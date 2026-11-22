@@ -6,7 +6,7 @@
  */
 import { WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURES, HUMANS, ORGANS, OUTPOST } from '../content/content';
 import { damageBrain } from './evolution';
-import { damageOrgan } from './organs';
+import { damageOrgan, sectorRadius } from './organs';
 import { rand } from './rng';
 import { planetScale, reprisalBoost } from './scale';
 import { canAfford, deliver, gain, pay } from './stock';
@@ -146,6 +146,17 @@ function tickDefense(state: GameState): void {
   }
   for (const o of state.organs.values()) {
     const def = ORGANS[o.type];
+    if (def.lash) {
+      // fouet automatique, sans munition : un nodule défend son propre secteur
+      if (!o.connected || o.building !== 0) continue;
+      if (o.cooldown > 0) { o.cooldown--; continue; }
+      const t = nearest(hGrid, o.x + 0.5, o.y + 0.5, sectorRadius(state, o.type), isGround);
+      if (!t) { o.cooldown = 4; continue; }
+      t.hp -= def.lash.damage * mult * state.evo.mods.lash;
+      fx(state, 'morsure', o.x + 0.5, o.y + 0.5, t.x, t.y, 6, false);
+      o.cooldown = def.lash.cooldown;
+      continue;
+    }
     if (!def.range || !def.damage) continue;
     if (!o.connected || o.building !== 0) continue;
     if (o.cooldown > 0) { o.cooldown--; continue; }

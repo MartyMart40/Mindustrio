@@ -12,6 +12,7 @@ vi.mock('../src/sim/organs', () => ({
     const o = s.organs.get(id);
     if (o && (o.hp -= dmg) <= 0) { s.organs.delete(id); s.organAt.delete((o.x + 32768) * 65536 + (o.y + 32768)); }
   },
+  sectorRadius: (_s: unknown, t: string) => (t === 'nodule' ? 7 : 0),
 }));
 vi.mock('../src/sim/evolution', () => ({
   damageBrain: (s: any, dmg: number) => { s.brain.hp -= dmg; },
@@ -61,6 +62,17 @@ function run(s: GameState, n: number): void {
 }
 
 describe('organes de défense', () => {
+  it('un nodule fouette tout seul ce qui entre dans son secteur, sans munition', () => {
+    const s = makeState();
+    s.stock.biomasse = 0;
+    addOrgan(s, 'nodule', 40, 0, { hp: 1e9 });
+    const dans = spawnHuman(s, 'soldat', 44.5, 0.5);
+    const dehors = spawnHuman(s, 'soldat', 60.5, 0.5);
+    dans.hp = 1000; dehors.hp = 1000;
+    run(s, 60);
+    expect(dans.hp).toBeLessThan(1000);
+    expect(dehors.hp).toBe(1000);
+  });
   it('une épine tue un soldat à portée et consomme de la biomasse', () => {
     const s = makeState();
     s.stock.biomasse = 10;

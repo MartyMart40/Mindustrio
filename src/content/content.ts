@@ -139,6 +139,8 @@ export interface OrganDef {
   maxRate?: number;
   /** mycélium : biomasse produite par seconde. */
   yield?: number;
+  /** fouet automatique (dégâts, intervalle en tics) : frappe au sol dans tout le secteur. */
+  lash?: { damage: number; cooldown: number };
   /** nodule : rayon du secteur (tuiles) et intervalle entre deux décisions (tics). */
   sector?: number; sectorTicks?: number;
 }
@@ -187,9 +189,10 @@ export const SCAR_MAX = 200;
 
 export const ORGANS: Record<OrganId, OrganDef> = {
   nodule: {
-    name: 'Nodule', desc: 'Mini-cerveau greffé sur un tentacule. Il envoie tout seul des tentacules vers les arbres et gisements de son secteur, et rétracte les branches vides.',
+    name: 'Nodule', desc: 'Mini-cerveau greffé sur un tentacule. Il envoie tout seul des tentacules vers les arbres et gisements de son secteur, rétracte les branches vides, et fouette ce qui entre dans son secteur.',
     cost: { biomasse: 40 }, hp: 150, color: '#ffb86b', stage: 1, place: 'ligne', buildTicks: 2 * TPS,
     sector: 7, sectorTicks: 45,
+    lash: { damage: 7, cooldown: 20 },
   },
   mycelium: {
     name: 'Mycélium', desc: 'Champignon qui digère le sol sous le tapis vivant : un filet de biomasse en continu, à l\'abri près du cerveau. Il lui faut de la place : pas deux côte à côte.',
