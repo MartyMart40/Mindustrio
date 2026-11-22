@@ -215,9 +215,9 @@ describe('créatures', () => {
 describe('avant-postes', () => {
   it('tire sur les créatures à portée et envoie une patrouille si l’infestation est proche', () => {
     const s = makeState();
-    const o = addOutpost(s, 60, 0, 2);
+    const o = addOutpost(s, 45, 0, 2);
     o.hp = 1e9; o.spawnTimer = 5; s.waves.number = 3;
-    const c = spawnCreature(s, 'broyeur', 66.5, 0.5);
+    const c = spawnCreature(s, 'broyeur', 51.5, 0.5);
     run(s, 5);
     expect(c.hp).toBeLessThan(c.maxHp);
     expect(s.humans.size).toBe(6);
