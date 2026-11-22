@@ -1,4 +1,4 @@
-# Mindustrio : plan de match
+# Voracine : plan de match
 
 Jeu d'usine et de défense original, en 2D vue de dessus, jouable dans le navigateur.
 
@@ -32,7 +32,11 @@ l'envahisseur alien, et tout ce qu'on bâtit est vivant.
 | Plateforme | Navigateur web, TypeScript |
 | Visuel | 2D vue de dessus, grille carrée, formes dessinées par code (aucun fichier d'art), allure organique |
 | Joueur | Caméra libre, pas de personnage. Tu es le cerveau-mère, qu'il faut protéger |
-| Rôle | On est les envahisseurs. Les défenseurs de la planète sont l'ennemi |
+| Nom | Voracine (vorace + racine). Les bâtiments s'appellent des organes |
+| Rôle | On est les envahisseurs. L'ennemi : des humains futuristes, dont cette planète n'est qu'une colonie |
+| Croissance | Rien ne pousse sans consommer : arbres et faune donnent la biomasse, puis il faut trouver fer, or, méthane et ichor pour changer de stade |
+| Créatures | Les couveuses font éclore des créatures entièrement autonomes, qui partent seules au combat |
+| Durée | Sans fin. Environ 2 heures pour dominer une planète |
 | Logistique de départ | Tentacules souterrains qui relient les gisements au cerveau-mère |
 | Riposte | Niveau d'alerte (taille de l'infestation, gisements absorbés, force de frappe) + assauts par vagues |
 | Expansion | Gisements finis qui s'épuisent, minéraux avancés seulement loin du départ |
@@ -48,7 +52,8 @@ l'anglais plus tard.
 
 ## 2. La boucle de jeu
 
-1. **Se répandre** : faire pousser des tentacules depuis le cerveau-mère.
+1. **Se répandre** : faire pousser des tentacules depuis le cerveau-mère. Chaque tuile
+   coûte de la biomasse : au début on dévore les arbres et la faune (chevreuils, vaches).
 2. **Absorber** : un tentacule branché sur un gisement en aspire les minéraux, qui
    voyagent en pulsations jusqu'au cerveau-mère.
 3. **Digérer** : des organes transforment les minéraux bruts en matières utiles.
@@ -104,6 +109,19 @@ l'anglais plus tard.
   antiaérien, paroi osseuse (mur). Les organes à projectiles doivent être nourris
   par tentacule.
 
+### Matières et stades
+- **Biomasse** (arbres, faune) : fait tout pousser. **Fer** : durcit les organes.
+  **Or** : conducteur nerveux. **Méthane** : carburant des organes avancés.
+  **Ichor** : la matière rare que la race traque d'un monde à l'autre.
+- Stades du cerveau : Larve, Racine (il faut avoir trouvé du fer), Ganglion (de l'or),
+  Cortex (du méthane et de l'ichor). Chaque stade débloque de nouveaux organes.
+- Plus un tentacule voit passer de matière, plus il grossit (plus rapide, plus solide).
+
+### Créatures
+- Les couveuses font éclore des rampants avec de la biomasse. Aucune commande : ils
+  attaquent les humains proches, sinon les avant-postes, sinon se postent du côté
+  d'où viendra le prochain assaut.
+
 ### Évolution
 - Arbre en branches : tentacules, digestion, défense, énergie, propagation.
 - Au bout de chaque branche, mutations répétables (débit, dégâts, vitesse de pousse,
@@ -119,8 +137,9 @@ l'anglais plus tard.
 
 ### Presque infini
 - Carte sans limite, mutations répétables, assauts sans plafond.
-- Idée gardée en réserve, hors des jalons : conquérir une planète puis lancer ses
-  spores vers une autre, plus dure, en gardant ses mutations.
+- Pour plus tard : une planète dominée, on envoie une portion du cerveau vers la
+  suivante, plus dure, en gardant ses mutations. De planète en planète on se
+  rapproche du monde d'origine des humains.
 
 ### Sauvegarde
 - Automatique à intervalle et avant chaque assaut, dans le navigateur (IndexedDB).
@@ -215,5 +234,4 @@ optimisation pour les très grosses infestations, niveaux de difficulté.
 
 ## 8. Points encore ouverts
 
-- Les habitants : humains futuristes, ou une espèce inventée par planète?
 - Publication sur GitHub Pages dès le jalon 1, pour jouer par lien?
