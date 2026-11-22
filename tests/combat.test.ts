@@ -114,6 +114,51 @@ describe('organes de défense', () => {
   });
 });
 
+describe('portée et titan', () => {
+  it('dards effilés : organRange allonge la portée des organes de défense', () => {
+    const shoots = (range: number): boolean => {
+      const s = makeState();
+      s.stock.biomasse = 10;
+      s.evo.mods.organRange = range;
+      addOrgan(s, 'epine', 40, 0);
+      const h = spawnHuman(s, 'soldat', 40.5 + (ORGANS.epine.range as number) + 0.8, 0.5);
+      h.cooldown = 1e9; h.retarget = 1e9; // immobile et inoffensif le temps du test
+      const hp = h.hp;
+      const x = h.x;
+      run(s, 3);
+      expect(h.x).toBeLessThanOrEqual(x);
+      return h.hp < hp;
+    };
+    expect(shoots(1)).toBe(false);
+    expect(shoots(1.2)).toBe(true);
+  });
+  it('un titan encaisse 4500 points de vie puis meurt comme les autres', () => {
+    const s = makeState();
+    s.stock.biomasse = 1000;
+    for (let i = 0; i < 12; i++) addOrgan(s, 'epine', 38 + (i % 4), -1 + Math.floor(i / 4));
+    const h = spawnHuman(s, 'titan', 43.5, 0.5);
+    expect(h.hp).toBe(HUMANS.titan.hp);
+    expect(h.maxHp).toBe(4500);
+    run(s, 30);
+    expect(h.hp).toBeLessThan(4500);
+    expect(s.humans.size).toBe(1);
+    h.hp = 5;
+    run(s, 60);
+    expect(s.humans.size).toBe(0);
+    expect(s.stats.humansKilled).toBe(1);
+  });
+  it('un titan abat un organe en quelques coups et entame le cerveau', () => {
+    const s = makeState();
+    const o = addOrgan(s, 'paroi', 5, 0);
+    const h = spawnHuman(s, 'titan', 9.5, 0.5);
+    run(s, 400);
+    expect(s.organs.has(o.id)).toBe(false);
+    run(s, 1200);
+    expect(s.brain.hp).toBeLessThan(1500);
+    expect(h.hp).toBeGreaterThan(0);
+  });
+});
+
 describe('humains', () => {
   it("un soldat marche vers le cerveau et l'endommage", () => {
     const s = makeState();

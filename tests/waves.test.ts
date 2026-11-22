@@ -176,6 +176,36 @@ describe('assauts', () => {
     for (const t of q) real[t]++;
     expect(p).toEqual(real);
   });
+  it('assauts de boss : floor(n / 10) titans en fin de file, hors budget, jamais ailleurs', () => {
+    const count = (q: HumanId[]): number => q.filter((t) => t === 'titan').length;
+    const q10 = startWave(makeState(), 10);
+    expect(count(q10)).toBe(1);
+    expect(q10[q10.length - 1]).toBe('titan');
+    const q20 = startWave(makeState(), 20);
+    expect(count(q20)).toBe(2);
+    expect(q20.slice(-2)).toEqual(['titan', 'titan']);
+    expect(q20.slice(0, -2)).not.toContain('titan');
+    expect(count(startWave(makeState(), 30))).toBe(3);
+    // hors budget : le reste de la file est le même tirage que sans titan
+    const rest = q10.slice(0, -1);
+    expect(cost(rest)).toBeGreaterThan(1.7 * cost(startWave(makeState(), 9)));
+    // jamais dans le tirage ordinaire, même avec un budget énorme
+    for (const n of [9, 11, 15, 19, 21, 25, 39]) {
+      const s = makeState(n);
+      for (let i = 0; i < 400; i++) addSegment(s, 3 + i, 0, true);
+      expect(count(startWave(s, n))).toBe(0);
+    }
+  });
+  it('previewWave montre les titans du prochain assaut de boss', () => {
+    const s = makeState(7);
+    s.waves.number = 20;
+    expect(previewWave(s).titan).toBe(2);
+    s.waves.number = 19;
+    expect(previewWave(s).titan).toBe(0);
+    // pendant l'assaut 19, le prochain est le 20
+    s.waves.phase = 'assaut';
+    expect(previewWave(s).titan).toBe(2);
+  });
   it('déterminisme', () => {
     const play = (): string => {
       const s = makeState(5);

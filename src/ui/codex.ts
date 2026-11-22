@@ -1,0 +1,275 @@
+/**
+ * Codex : la page d'aide du jeu, entièrement générée à partir de content.ts.
+ * Si un chiffre change dans les données, l'aide suit toute seule.
+ */
+import {
+  ANIMALS, ANIMAL_GRAB_RANGE, BRAIN, CREATURES, DIGEST, EVOLUTIONS, GLAND_BUFFER, HUMANS, ITEMS, ITEM_ORDER,
+  NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, RECIPES, STAGE_NAMES, TENTACLE, WAVES,
+} from '../content/content';
+import { TPS } from '../sim/types';
+import type { AnimalId, CreatureId, HumanId, ItemId } from '../sim/types';
+import { drawCreature, drawHuman, drawOrgan } from '../render/shapes';
+import { h } from './dom';
+import { costChips, costWords, icon, num } from './widgets';
+
+const sec = (ticks: number): string => num(ticks / TPS, 1) + ' s';
+const low = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
+
+function listNames(names: string[], max = 7): string {
+  if (names.length <= max) return names.join(', ');
+  return names.slice(0, max).join(', ') + ' et ' + (names.length - max) + ' autres';
+}
+
+/** D'où vient une matière. */
+function sources(id: ItemId): string[] {
+  const out: string[] = [];
+  for (const k of Object.keys(NODES)) {
+    const n = NODES[Number(k)];
+    if (n.item !== id) continue;
+    const d = NODE_MIN_DIST[Number(k)] || 0;
+    out.push(n.name + (d > 0 ? ', à partir de ' + d + ' tuiles du cerveau' : ', dès le point de chute') + ' (un tentacule posé dessus l’absorbe)');
+  }
+  if (id === 'biomasse') {
+    const a = (Object.keys(ANIMALS) as AnimalId[]).map((k) => low(ANIMALS[k].name) + ' ' + ANIMALS[k].biomasse);
+    out.push('Animaux happés quand ils passent à moins de ' + num(ANIMAL_GRAB_RANGE) + ' tuile d’un tentacule relié (' + a.join(', ') + ')');
+  }
+  for (const raw of Object.keys(DIGEST) as ItemId[]) {
+    if (DIGEST[raw] === id) out.push(ITEMS[raw].name + ' digéré : lentement par le cerveau (1 toutes les ' + sec(BRAIN.digestTicks) + '), vite par un digesteur greffé sur la ligne');
+  }
+  for (const r of RECIPES) if (r.out === id) out.push('Glande de synthèse : ' + costWords(r.in));
+  if (OUTPOST.loot[id]) out.push('Butin d’un avant-poste humain détruit (' + OUTPOST.loot[id] + ')');
+  return out;
+}
+
+/** À quoi sert une matière. */
+function uses(id: ItemId): string[] {
+  const out: string[] = [];
+  if (TENTACLE.cost[id]) out.push('Pousse des tentacules : ' + TENTACLE.cost[id] + ' par tuile');
+  if (id === 'biomasse') out.push('Métabolisme : le cerveau en brûle en continu pour rester en vie');
+  const dg = DIGEST[id];
+  if (dg) out.push('Se digère en ' + low(ITEMS[dg].name));
+  const organs = ORGAN_ORDER.filter((o) => ORGANS[o].cost[id]).map((o) => low(ORGANS[o].name));
+  if (organs.length) out.push('Coût des organes : ' + listNames(organs, 9));
+  const ammo = ORGAN_ORDER.filter((o) => ORGANS[o].ammo?.[id]).map((o) => low(ORGANS[o].name));
+  if (ammo.length) out.push('Consommée à l’usage par : ' + ammo.join(', '));
+  const spawn = ORGAN_ORDER.filter((o) => ORGANS[o].spawnCost?.[id]).map((o) => low(ORGANS[o].name));
+  if (spawn.length) out.push('Éclosions : ' + spawn.join(', '));
+  const rec = RECIPES.filter((r) => r.in[id]).map((r) => low(ITEMS[r.out].name));
+  if (rec.length) out.push('Ingrédient des glandes pour : ' + rec.join(', '));
+  const evo = EVOLUTIONS.filter((e) => e.cost[id]).map((e) => e.name);
+  if (evo.length) out.push('Évolutions : ' + listNames(evo, 5));
+  return out;
+}
+
+function section(parent: HTMLElement, nav: HTMLElement, scroller: HTMLElement, title: string): HTMLElement {
+  const s = h('section', 'vx-cx-sec', undefined, parent);
+  h('h3', undefined, title, s);
+  const b = h('button', 'vx-btn vx-cx-nav', title, nav);
+  b.addEventListener('click', () => { scroller.scrollTop = s.offsetTop - scroller.offsetTop - 4; });
+  return s;
+}
+
+function entry(parent: HTMLElement, ic: HTMLElement | null, name: string, tag?: string): HTMLElement {
+  const e = h('div', 'vx-cx-entry', undefined, parent);
+  if (ic) { const box = h('div', 'vx-cx-icon', undefined, e); box.appendChild(ic); }
+  const body = h('div', 'vx-cx-body', undefined, e);
+  const head = h('div', 'vx-cx-name', undefined, body);
+  h('b', undefined, name, head);
+  if (tag) h('span', 'vx-cx-tag', tag, head);
+  return body;
+}
+
+function facts(parent: HTMLElement, rows: [string, string][]): void {
+  const dl = h('dl', 'vx-cx-facts', undefined, parent);
+  for (const [k, v] of rows) { h('dt', undefined, k, dl); h('dd', undefined, v, dl); }
+}
+
+function dotIcon(color: string): HTMLElement {
+  const d = h('i', 'vx-cx-dot');
+  d.style.background = color;
+  return d;
+}
+
+/** Construit le contenu du codex dans `body` (zone défilante) et sa navigation dans `nav`. */
+export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
+  const up = BRAIN.upkeep;
+
+  // ------------------------------------------------------------ règles clés
+  const rules = section(body, nav, body, 'Règles clés');
+  const ul = h('ul', 'vx-cx-rules', undefined, rules);
+  const rule = (title: string, text: string): void => {
+    const li = h('li', undefined, undefined, ul);
+    h('b', undefined, title, li);
+    h('span', undefined, text, li);
+  };
+  rule('Rien ne pousse sans biomasse.',
+    'Chaque tuile de tentacule coûte ' + costWords(TENTACLE.cost) + ', chaque organe a son prix. Commence par les arbres et la faune, étends-toi ensuite.');
+  rule('Le cerveau a un métabolisme.',
+    'Chaque seconde il brûle de la biomasse : ' + num(up.perSegment * 100) + ' pour 100 segments, ' + num(up.perOrgan) + ' par organe, ' + num(up.perCreature) + ' par créature. '
+    + 'À zéro c’est la famine : le cerveau perd ' + up.famineDamagePerSec + ' points de vie par seconde. Absorbe davantage, ou taille les branches mortes avec l’outil Retirer.');
+  rule('Les paquets remontent vers le cerveau.',
+    'Un segment enraciné sur une ressource l’absorbe et envoie des paquets, un par segment à la fois. Aux embranchements, les branches passent à tour de rôle : une ligne saturée ralentit tout ce qui est derrière.');
+  rule('Les tentacules grossissent avec le débit.',
+    'Après ' + TENTACLE.thicken[2] + ' paquets un segment passe en grosseur 2, après ' + TENTACLE.thicken[3] + ' en grosseur 3. '
+    + 'Plus gros, il transporte plus vite (' + [1, 2, 3].map((l) => num(TPS / TENTACLE.moveTicks[l], 1)).join(', puis ') + ' tuiles par seconde) et encaisse mieux ('
+    + [1, 2, 3].map((l) => TENTACLE.hp[l]).join(', ') + ' points de vie).');
+  rule('Un tentacule coupé isole ce qui est derrière.',
+    'Les segments coupés du cerveau dépérissent (' + TENTACLE.witherPerSec + ' points de vie par seconde) et les organes posés là s’éteignent. Repousse un tentacule pour les relier avant qu’ils meurent.');
+  rule('Le minerai brut doit être digéré.',
+    'Le cerveau le fait seul mais lentement. Un digesteur greffé sur un tentacule digère au passage tout le minerai de la ligne.');
+  rule('Les glandes fusionnent deux matières.',
+    'Une glande retient les ingrédients qui passent sur son tentacule (jusqu’à ' + GLAND_BUFFER + ' de chaque) et relâche le produit vers le cerveau. Il faut donc amener les deux matières sur la même ligne, en amont de la glande.');
+  rule('Le tapis vivant porte les organes.',
+    'Il s’étend à ' + TENTACLE.tapisRadius + ' tuiles autour de chaque tentacule relié et à ' + TENTACLE.brainTapisRadius + ' tuiles autour du cerveau. Les organes de défense se posent dessus. Digesteur, glande et vortex se greffent sur un tentacule.');
+  rule('Les défenses puisent dans ton stock.',
+    'Chaque tir consomme un peu de matière. Pas de stock, pas de tir. Le cerveau fouette aussi seul ce qui approche à moins de ' + BRAIN.lash.range + ' tuiles.');
+  rule('L’alerte monte quand tu absorbes des gisements.',
+    'Chaque segment enraciné compte (les arbres très peu), ainsi que les organes, les créatures, les évolutions, les avant-postes détruits et le temps qui passe. Plus l’alerte est haute, plus l’assaut suivant est lourd.');
+  rule('La direction de l’assaut est annoncée.',
+    'Une flèche au bord de l’écran et sur la mini-carte montre d’où viendront les humains, et le panneau Assaut détaille ce qui arrive. Premier assaut après ' + num(WAVES.firstDelay / TPS / 60, 1) + ' min, puis ' + Math.round(WAVES.calm / TPS) + ' s de répit entre deux assauts. Tous les 10 assauts, un Titan mène la charge.');
+  rule('Les avant-postes humains tiennent le terrain.',
+    'On les trouve à plus de ' + OUTPOST.minDist + ' tuiles du cerveau. Ils tirent à ' + OUTPOST.range + ' tuiles et envoient des patrouilles à partir de l’assaut ' + OUTPOST.patrolFromWave + '. En détruire un rapporte ' + costWords(OUTPOST.loot) + '.');
+
+  // ------------------------------------------------------------ matières
+  const mat = section(body, nav, body, 'Matières');
+  for (const id of ITEM_ORDER) {
+    const e = entry(mat, dotIcon(ITEMS[id].color), ITEMS[id].name);
+    h('p', 'vx-cx-desc', ITEMS[id].desc, e);
+    const rows: [string, string][] = [];
+    const so = sources(id), us = uses(id);
+    if (so.length) rows.push(['Vient de', so.join('. ') + '.']);
+    if (us.length) rows.push(['Sert à', us.join('. ') + '.']);
+    facts(e, rows);
+  }
+
+  // ------------------------------------------------------------ organes
+  const org = section(body, nav, body, 'Organes');
+  for (const id of ORGAN_ORDER) {
+    const d = ORGANS[id];
+    const e = entry(org, icon((g, x, y, u) => drawOrgan(g, id, x, y, u, 0, d.color), 96), d.name, 'Stade ' + d.stage + ', ' + STAGE_NAMES[d.stage]);
+    h('p', 'vx-cx-desc', d.desc, e);
+    const cost = h('div', 'vx-cx-cost', undefined, e);
+    h('span', 'vx-label', 'Coût', cost);
+    costChips(cost, d.cost);
+    const rows: [string, string][] = [];
+    rows.push(['Pose', d.place === 'ligne' ? 'greffé sur un tentacule relié' : 'sur une tuile libre du tapis vivant']);
+    rows.push(['Solidité', d.hp + ' points de vie, pousse en ' + sec(d.buildTicks)]);
+    if (d.range && d.damage && d.cooldown) {
+      const cible = d.hitsGround && d.hitsAir ? 'sol et air' : d.hitsAir ? 'ce qui vole uniquement' : 'ce qui marche uniquement';
+      rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + d.range + ' tuiles' + (d.splash ? ', zone de ' + d.splash + ' tuiles' : '') + ', touche ' + cible]);
+    }
+    if (d.ammo) rows.push([d.range ? 'Par tir' : 'Par paquet', costWords(d.ammo)]);
+    if (d.blocks) rows.push(['Effet', 'bloque le passage des humains au sol']);
+    if (d.digestTicks) rows.push(['Effet', 'digère un paquet de minerai en ' + sec(d.digestTicks)]);
+    if (d.spawn) {
+      rows.push(['Éclosion', 'un ' + low(CREATURES[d.spawn].name) + ' toutes les ' + sec(d.spawnTicks || 0) + (d.spawnCost ? ' pour ' + costWords(d.spawnCost) : '') + ', ' + (d.brood || 0) + ' créatures entretenues par organe']);
+    }
+    facts(e, rows);
+  }
+
+  // ------------------------------------------------------------ recettes
+  const rec = section(body, nav, body, 'Recettes des glandes');
+  h('p', 'vx-cx-desc', 'Une glande de synthèse greffée sur un tentacule applique toutes ces recettes. Les ingrédients doivent circuler sur la même ligne, en amont de la glande.', rec);
+  for (const r of RECIPES) {
+    const row = h('div', 'vx-cx-recipe', undefined, rec);
+    const ins = h('span', 'vx-cx-rin', undefined, row);
+    let first = true;
+    for (const id of ITEM_ORDER) {
+      const n = r.in[id];
+      if (!n) continue;
+      if (!first) h('span', 'vx-cx-op', '+', ins);
+      first = false;
+      const c = h('span', 'vx-cx-ing', undefined, ins);
+      c.appendChild(dotIcon(ITEMS[id].color));
+      h('span', undefined, n + ' ' + low(ITEMS[id].name), c);
+    }
+    h('span', 'vx-cx-op', '=', row);
+    const o = h('span', 'vx-cx-ing vx-cx-out', undefined, row);
+    o.appendChild(dotIcon(ITEMS[r.out].color));
+    h('span', undefined, '1 ' + low(ITEMS[r.out].name), o);
+    h('span', 'vx-cx-time', 'en ' + sec(r.ticks), row);
+  }
+
+  // ------------------------------------------------------------ stades
+  const st = section(body, nav, body, 'Stades du cerveau');
+  for (let n = 1; n < STAGE_NAMES.length; n++) {
+    const up2 = EVOLUTIONS.find((e) => e.toStage === n);
+    const e = entry(st, null, 'Stade ' + n + ', ' + STAGE_NAMES[n]);
+    if (up2) {
+      h('p', 'vx-cx-desc', up2.desc, e);
+      const cost = h('div', 'vx-cx-cost', undefined, e);
+      h('span', 'vx-label', 'Coût du passage', cost);
+      costChips(cost, up2.cost);
+    } else h('p', 'vx-cx-desc', 'Le stade de départ : le cerveau vient de tomber du ciel.', e);
+    const rows: [string, string][] = [];
+    const organs = ORGAN_ORDER.filter((o) => ORGANS[o].stage === n).map((o) => low(ORGANS[o].name));
+    if (n === 1) organs.unshift('tentacule');
+    if (organs.length) rows.push(['Organes', organs.join(', ')]);
+    const evos = EVOLUTIONS.filter((x) => x.stage === n && !x.toStage).map((x) => x.name + ' (' + low(x.desc.replace(/\.$/, '')) + ')');
+    if (evos.length) rows.push(['Évolutions', evos.join(' ; ')]);
+    facts(e, rows);
+  }
+
+  // ------------------------------------------------------------ humains
+  const hu = section(body, nav, body, 'Humains');
+  const hs = (Object.keys(HUMANS) as HumanId[]).sort((a, b) => HUMANS[a].fromWave - HUMANS[b].fromWave);
+  for (const id of hs) {
+    const d = HUMANS[id];
+    const k = id === 'titan' ? 0.26 : id === 'marcheur' ? 0.5 : 0.95;
+    const e = entry(hu, icon((g, x, y, u) => drawHuman(g, id, x, y, u * k, -0.5, 0, d.color), 96), d.name,
+      id === 'titan' ? 'Colosse, tous les 10 assauts' : 'Dès l’assaut ' + d.fromWave);
+    const rows: [string, string][] = [];
+    rows.push(['Vie', String(d.hp)]);
+    rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + num(d.range) + ' tuiles'
+      + (d.vsStructure !== 1 ? ', dégâts x' + num(d.vsStructure) + ' contre tentacules et organes' : '')]);
+    rows.push(['Déplacement', (d.flying ? 'vole (seul l’aiguillon l’atteint, les parois ne l’arrêtent pas), ' : 'au sol, ') + num(d.speed) + ' tuile par seconde']);
+    facts(e, rows);
+  }
+  const eo = entry(hu, null, 'Avant-poste', 'Structure fixe');
+  facts(eo, [
+    ['Vie', OUTPOST.hp + ', plus ' + OUTPOST.hpPerLevel + ' par niveau'],
+    ['Attaque', OUTPOST.damage + ' dégâts toutes les ' + sec(OUTPOST.cooldown) + ', portée ' + OUTPOST.range + ' tuiles'],
+    ['Butin', costWords(OUTPOST.loot)],
+  ]);
+
+  // ------------------------------------------------------------ créatures
+  const cr = section(body, nav, body, 'Tes créatures');
+  for (const id of Object.keys(CREATURES) as CreatureId[]) {
+    const d = CREATURES[id];
+    const from = ORGAN_ORDER.find((o) => ORGANS[o].spawn === id);
+    const e = entry(cr, icon((g, x, y, u) => drawCreature(g, id, x, y, u * (id === 'broyeur' ? 0.6 : 1.1), -0.5, 0, d.color), 96), d.name,
+      from ? 'Éclot dans : ' + low(ORGANS[from].name) : undefined);
+    facts(e, [
+      ['Vie', String(d.hp)],
+      ['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', au contact'],
+      ['Déplacement', num(d.speed) + ' tuile par seconde, part seule vers les humains à moins de ' + d.aggro + ' tuiles'],
+      ['Entretien', num(up.perCreature) + ' de biomasse par seconde'],
+    ]);
+  }
+
+  // ------------------------------------------------------------ commandes
+  const cm = section(body, nav, body, 'Commandes');
+  const two = h('div', 'vx-cx-two', undefined, cm);
+  const kb = h('div', undefined, undefined, two);
+  h('h4', undefined, 'Souris et clavier', kb);
+  facts(kb, [
+    ['Clic', 'agir avec l’outil choisi. Tentacule : clic sur une cible, ou glisser depuis un segment précis'],
+    ['Clic droit, molette', 'glisser la vue, zoomer'],
+    ['ZQSD, WASD, flèches', 'déplacer la vue'],
+    ['1 à 9, 0, R', 'choisir un outil (R : retirer)'],
+    ['Échap', 'aucun outil, fermer un panneau'],
+    ['Espace', 'pause'],
+    ['E, P, H, M', 'Évolution, Production, Codex, Menu'],
+    ['C', 'recentrer sur le cerveau'],
+  ]);
+  const tc = h('div', undefined, undefined, two);
+  h('h4', undefined, 'Au doigt', tc);
+  facts(tc, [
+    ['Glisser', 'déplacer la vue'],
+    ['Pincer', 'zoomer'],
+    ['Toucher', 'agir avec l’outil choisi. Tentacule : touche une cible, il pousse depuis le point relié le plus proche'],
+    ['Toucher un segment', 'avec l’outil Tentacule, le choisit comme point de départ du prochain tracé'],
+    ['Appui prolongé', 'infobulle de ce qui se trouve sous le doigt'],
+    ['Retoucher l’outil actif', 'le range : un simple toucher affiche alors l’infobulle'],
+  ]);
+}

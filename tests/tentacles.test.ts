@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { ORGANS, TENTACLE } from '../src/content/content';
+import { GLAND_BUFFER, ORGANS, RECIPES, TENTACLE } from '../src/content/content';
 import { placeOrgan } from '../src/sim/organs';
 import { deserialize, serialize } from '../src/sim/save';
 import {
@@ -25,6 +25,13 @@ function grow(state: GameState, from: { x: number; y: number }, to: { x: number;
   expect(state.growth.length).toBe(0);
 }
 const seg = (s: GameState, x: number, y: number) => s.segments.get(tkey(x, y));
+/** Comme grow, pour un état dont le stock a été vidé : la pousse est offerte. */
+function grow0(state: GameState, from: { x: number; y: number }, to: { x: number; y: number }): void {
+  const bio = state.stock.biomasse;
+  state.stock.biomasse += 1000;
+  grow(state, from, to);
+  state.stock.biomasse = bio;
+}
 
 beforeEach(() => resetWorld());
 
@@ -408,6 +415,285 @@ describe('digesteur en ligne', () => {
     run(s, 1);
     expect(s.stock.fer).toBe(41);
     expect(s.stock.minerai_fer).toBe(0);
+  });
+});
+
+/** Ligne de (2,0) à (len,0) avec un organe en ligne actif en (x,0). */
+function lineWith(type: 'glande' | 'vortex', x: number, len = 8): GameState {
+  const s = makeState(500);
+  s.stock.fer = 100; s.stock.chitine = 100; s.stock.neurogel = 100; s.stock.ichor = 10;
+  s.evo.stage = 4;
+  rebuildDerived(s);
+  grow(s, { x: 0, y: 0 }, { x: len, y: 0 });
+  expect(placeOrgan(s, type, x, 0).ok).toBe(true);
+  [...s.organs.values()][0].building = 0;
+  for (const k of ['biomasse', 'fer', 'chitine', 'neurogel', 'ichor', 'methane', 'or'] as const) s.stock[k] = 0;
+  return s;
+}
+const organ0 = (s: GameState) => [...s.organs.values()][0];
+const chitine = RECIPES.find((r) => r.out === 'chitine')!;
+const MT = TENTACLE.moveTicks[1];
+
+describe('glande de synthèse', () => {
+  it('retient les ingrédients, puis relâche le produit vers le cerveau', () => {
+    const s = lineWith('glande', 3);
+    seg(s, 4, 0)!.item = 'fer';
+    seg(s, 5, 0)!.item = 'biomasse';
+    seg(s, 6, 0)!.item = 'biomasse';
+    run(s, MT + 1);
+    expect(organ0(s).buf).toEqual({ fer: 1 });
+    expect(seg(s, 3, 0)!.item).toBe(null); // avalé : le segment est libre
+    run(s, MT * 2 + 2);
+    expect(organ0(s).buf).toEqual({ fer: 1, biomasse: 2 });
+    expect(s.stock.chitine).toBe(0);
+    run(s, chitine.ticks + MT * 2 + 4);
+    expect(s.stock.chitine).toBe(1);
+    expect(s.stats.absorbed.chitine).toBe(1);
+    expect(s.stock.fer).toBe(0);
+    expect(s.stock.biomasse).toBe(0);
+    expect(organ0(s).buf).toEqual({ fer: 0, biomasse: 0 });
+  });
+
+  it('attend `ticks` tics une fois la recette complète', () => {
+    const s = lineWith('glande', 2);
+    organ0(s).buf = { fer: 1, biomasse: 2 };
+    run(s, chitine.ticks);
+    expect(seg(s, 2, 0)!.item).toBe(null);
+    run(s, 1);
+    expect(seg(s, 2, 0)!.item).toBe('chitine');
+    run(s, MT);
+    expect(s.stock.chitine).toBe(1);
+  });
+
+  it('fabrique aussi le neurogel (or + méthane)', () => {
+    const s = lineWith('glande', 3);
+    organ0(s).buf = { or: 1, methane: 1 };
+    seg(s, 4, 0)!.item = 'methane';
+    run(s, 200);
+    expect(s.stock.neurogel).toBe(1);
+    expect(s.stock.methane).toBe(0);
+  });
+
+  it('tampon plein : le surplus passe ; une matière sans recette passe toujours', () => {
+    const s = lineWith('glande', 3);
+    for (let i = 0; i < GLAND_BUFFER + 2; i++) {
+      seg(s, 4, 0)!.item = 'fer';
+      run(s, MT * 4);
+    }
+    expect(organ0(s).buf).toEqual({ fer: GLAND_BUFFER });
+    expect(s.stock.fer).toBe(2);
+    for (const item of ['ichor', 'minerai_fer', 'chitine'] as const) {
+      seg(s, 4, 0)!.item = item;
+      run(s, MT * 4);
+      expect(s.stock[item]).toBe(1);
+    }
+    expect(organ0(s).buf).toEqual({ fer: GLAND_BUFFER });
+  });
+
+  it('ne bloque pas une ligne saturée et sort quand même son produit', () => {
+    const s = lineWith('glande', 3);
+    setNode(9, 0, NodeKind.Arbre, 500);
+    grow0(s, { x: 8, y: 0 }, { x: 9, y: 0 });
+    organ0(s).buf = { fer: GLAND_BUFFER, biomasse: GLAND_BUFFER };
+    run(s, 600);
+    // le fer du tampon est devenu chitine, en avalant la biomasse qui passait
+    expect(s.stock.chitine).toBe(GLAND_BUFFER);
+    expect(organ0(s).buf!.fer).toBe(0);
+    // et la biomasse continue de couler au débit normal de la ligne
+    const bio = s.stock.biomasse;
+    run(s, MT * 20);
+    expect(s.stock.biomasse - bio).toBeGreaterThanOrEqual(18);
+  });
+
+  it('en construction ou coupée du cerveau, elle laisse tout passer', () => {
+    const s = lineWith('glande', 3);
+    organ0(s).building = 50;
+    seg(s, 4, 0)!.item = 'fer';
+    run(s, MT * 4);
+    expect(s.stock.fer).toBe(1);
+    expect(organ0(s).buf).toBeUndefined();
+  });
+
+  it('retirée ou détruite : le contenu du tampon est perdu', () => {
+    const s = lineWith('glande', 3);
+    organ0(s).buf = { fer: 1, biomasse: 2 };
+    expect(removeAt(s, 3, 0).ok).toBe(true);
+    expect(s.organs.size).toBe(0);
+    const before = { ...s.stock };
+    run(s, 200);
+    expect(s.stock.chitine).toBe(0);
+    expect(s.stock.fer).toBe(before.fer);
+    // le segment est redevenu une ligne ordinaire
+    seg(s, 4, 0)!.item = 'fer';
+    run(s, MT * 4);
+    expect(s.stock.fer).toBe(before.fer + 1);
+  });
+
+  it('le tampon survit à la sauvegarde', () => {
+    const s = lineWith('glande', 3);
+    organ0(s).buf = { fer: 1, biomasse: 1 };
+    const t = deserialize(serialize(s));
+    expect(organ0(t).buf).toEqual({ fer: 1, biomasse: 1 });
+    seg(t, 4, 0)!.item = 'biomasse';
+    run(t, 200);
+    expect(t.stock.chitine).toBe(1);
+  });
+
+  it('le tourniquet reste équitable en amont d\'une glande', () => {
+    const s = makeState(2000);
+    s.stock.fer = 100; s.evo.stage = 2;
+    rebuildDerived(s);
+    setNode(8, 0, NodeKind.Arbre, 300);
+    setNode(5, 4, NodeKind.Arbre, 300);
+    grow(s, { x: 0, y: 0 }, { x: 8, y: 0 });
+    grow(s, { x: 5, y: 0 }, { x: 5, y: 4 });
+    placeOrgan(s, 'glande', 5, 0);
+    organ0(s).building = 0;
+    run(s, 300);
+    const a0 = seg(s, 6, 0)!.flowed, b0 = seg(s, 5, 1)!.flowed;
+    run(s, 1500);
+    const a = seg(s, 6, 0)!.flowed - a0, b = seg(s, 5, 1)!.flowed - b0;
+    expect(a).toBeGreaterThan(50);
+    expect(Math.abs(a - b)).toBeLessThanOrEqual(2);
+    expect(organ0(s).buf).toEqual({ biomasse: GLAND_BUFFER });
+  });
+});
+
+describe('vortex', () => {
+  it('livre tout de suite au cerveau contre un peu de méthane', () => {
+    const s = lineWith('vortex', 7);
+    s.stock.methane = 1;
+    seg(s, 8, 0)!.item = 'fer';
+    run(s, MT + 1);
+    expect(s.stock.fer).toBe(1);
+    expect(s.stats.absorbed.fer).toBe(1);
+    expect(s.stock.methane).toBeCloseTo(1 - (ORGANS.vortex.ammo!.methane as number), 8);
+    expect(seg(s, 7, 0)!.item).toBe(null);
+  });
+
+  it('sans méthane, le paquet continue normalement', () => {
+    const s = lineWith('vortex', 7);
+    seg(s, 8, 0)!.item = 'fer';
+    run(s, MT + 1);
+    expect(s.stock.fer).toBe(0);
+    expect(seg(s, 7, 0)!.item).toBe('fer');
+    run(s, MT * 6 - 2);
+    expect(s.stock.fer).toBe(0);
+    run(s, 2);
+    expect(s.stock.fer).toBe(1);
+  });
+
+  it('avale aussi ce que son propre segment absorbe, avec un effet de temps en temps', () => {
+    const s = lineWith('vortex', 8);
+    s.stock.methane = 50;
+    setNode(9, 0, NodeKind.Arbre, 100);
+    grow0(s, { x: 8, y: 0 }, { x: 9, y: 0 });
+    run(s, 9 * 100 + 60);
+    expect(s.stock.biomasse).toBe(100);
+    expect(seg(s, 5, 0)!.flowed).toBe(0); // rien n'a parcouru la ligne
+    expect(s.stock.methane).toBeCloseTo(50 - 100 * (ORGANS.vortex.ammo!.methane as number), 6);
+    expect(s.fx.filter((f) => f.kind === 'absorbe').length).toBeGreaterThan(0);
+  });
+
+  it('en construction, il ne fait rien', () => {
+    const s = lineWith('vortex', 7);
+    s.stock.methane = 1;
+    organ0(s).building = 10;
+    seg(s, 8, 0)!.item = 'fer';
+    run(s, MT + 1);
+    expect(s.stock.fer).toBe(0);
+    expect(s.stock.methane).toBe(1);
+  });
+});
+
+/** Nombre de changements de direction le long d'un tracé (depuis `from`). */
+function turns(path: { x: number; y: number }[]): number {
+  let n = 0;
+  for (let i = 2; i < path.length; i++) {
+    const ax = path[i - 1].x - path[i - 2].x, ay = path[i - 1].y - path[i - 2].y;
+    const bx = path[i].x - path[i - 1].x, by = path[i].y - path[i - 1].y;
+    if (ax !== bx || ay !== by) n++;
+  }
+  return n;
+}
+
+describe('tracés droits', () => {
+  it('en terrain libre : deux segments droits et un seul coude, sans allonger', () => {
+    const s = makeState();
+    rebuildDerived(s);
+    grow(s, { x: 0, y: 0 }, { x: 5, y: 0 });
+    for (const [tx, ty] of [[25, 17], [30, -9], [-12, 20], [5, 30], [-20, -3]]) {
+      const plan = planGrowth(s, { x: 5, y: 0 }, { x: tx, y: ty });
+      expect(plan.ok).toBe(true);
+      expect(plan.path.length).toBe(Math.abs(tx - 5) + Math.abs(ty));
+      expect(turns([{ x: 5, y: 0 }, ...plan.path])).toBeLessThanOrEqual(1);
+      expect(plan.path[plan.path.length - 1]).toEqual({ x: tx, y: ty });
+    }
+  });
+
+  it('depuis le cerveau : un seul coude au plus', () => {
+    const s = makeState();
+    rebuildDerived(s);
+    const plan = planGrowth(s, { x: 0, y: 0 }, { x: 22, y: 13 });
+    expect(plan.path.length).toBe(21 + 12);
+    expect(turns(plan.path)).toBeLessThanOrEqual(1);
+  });
+
+  it('autour d\'un obstacle : toujours un plus court chemin, avec peu de virages', () => {
+    const s = makeState();
+    rebuildDerived(s);
+    grow(s, { x: 0, y: 0 }, { x: 3, y: 0 });
+    // mur vertical en x = 10, de y = -6 à y = 6
+    for (let y = -6; y <= 6; y++) setTerrain(10, y, Terrain.Roche);
+    const plan = planGrowth(s, { x: 3, y: 0 }, { x: 20, y: 0 });
+    expect(plan.ok).toBe(true);
+    // plus court chemin : 17 de large + 2 x 7 de détour
+    expect(plan.path.length).toBe(17 + 14);
+    expect(turns([{ x: 3, y: 0 }, ...plan.path])).toBeLessThanOrEqual(4);
+    expect(plan.path[plan.path.length - 1]).toEqual({ x: 20, y: 0 });
+    for (const p of plan.path) expect(p.x === 10 && Math.abs(p.y) <= 6).toBe(false);
+  });
+
+  it('la longueur reste celle du plus court chemin dans un terrain encombré', () => {
+    const s = makeState();
+    rebuildDerived(s);
+    // semis déterministe de rochers
+    const rock = new Set<number>();
+    let h = 12345;
+    for (let y = -20; y <= 20; y++) for (let x = -20; x <= 20; x++) {
+      h = (Math.imul(h, 1103515245) + 12345) | 0;
+      if (((h >>> 16) & 7) < 2 && (Math.abs(x) > 2 || Math.abs(y) > 2)) { setTerrain(x, y, Terrain.Roche); rock.add(tkey(x, y)); }
+    }
+    for (const [tx, ty] of [[15, 9], [-14, 12], [8, -16], [-17, -15]]) {
+      if (rock.has(tkey(tx, ty))) continue;
+      // largeur d'abord, depuis les 9 tuiles du cerveau
+      const dist = new Map<number, number>();
+      const queue: number[][] = [];
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { dist.set(tkey(dx, dy), 0); queue.push([dx, dy]); }
+      for (let i = 0; i < queue.length; i++) {
+        const [x, y] = queue[i];
+        const d = dist.get(tkey(x, y))!;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy, k = tkey(nx, ny);
+          if (Math.abs(nx) > 30 || Math.abs(ny) > 30 || dist.has(k) || rock.has(k)) continue;
+          dist.set(k, d + 1); queue.push([nx, ny]);
+        }
+      }
+      const want = dist.get(tkey(tx, ty));
+      if (want === undefined) continue;
+      const plan = planGrowth(s, { x: 0, y: 0 }, { x: tx, y: ty });
+      expect(plan.path.length).toBe(want);
+      expect(plan.path[plan.path.length - 1]).toEqual({ x: tx, y: ty });
+    }
+  });
+
+  it("l'aperçu reste rapide (tracé de 60 tuiles en terrain libre)", () => {
+    const s = makeState();
+    rebuildDerived(s);
+    planGrowth(s, { x: 0, y: 0 }, { x: 35, y: 26 });
+    const t0 = performance.now();
+    for (let i = 0; i < 50; i++) planGrowth(s, { x: 0, y: 0 }, { x: 35 - (i % 5), y: 26 });
+    expect((performance.now() - t0) / 50).toBeLessThan(3);
   });
 });
 

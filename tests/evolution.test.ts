@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { BRAIN, TENTACLE } from '../src/content/content';
+import { BASE_MODS, BRAIN, EVOLUTIONS, TENTACLE } from '../src/content/content';
 import { canEvolve, damageBrain, evolutionCost, evolve, tickBrain } from '../src/sim/evolution';
 import { placeOrgan } from '../src/sim/organs';
 import { deserialize, serialize } from '../src/sim/save';
@@ -15,6 +15,7 @@ import { makeState, resetWorld } from './_fauxMonde';
 function rich(stage = 1): GameState {
   const s = makeState(100000);
   s.stock.fer = 100000; s.stock.or = 100000; s.stock.methane = 100000; s.stock.ichor = 1000;
+  s.stock.chitine = 100000; s.stock.neurogel = 100000;
   s.evo.stage = stage;
   rebuildDerived(s);
   return s;
@@ -71,17 +72,17 @@ describe('évolutions', () => {
 
   it('mutations répétables : coût croissant, arrondi au supérieur, effets cumulés', () => {
     const s = rich(4);
-    expect(evolutionCost(s, 'm_degats')).toEqual({ or: 100, ichor: 2 });
+    expect(evolutionCost(s, 'm_degats')).toEqual({ neurogel: 40, ichor: 2 });
     expect(evolve(s, 'm_degats').ok).toBe(true);
     expect(s.evo.levels.m_degats).toBe(1);
     expect(s.evo.done).not.toContain('m_degats');
-    expect(evolutionCost(s, 'm_degats')).toEqual({ or: 160, ichor: 4 }); // 3,2 -> 4
+    expect(evolutionCost(s, 'm_degats')).toEqual({ neurogel: 64, ichor: 4 }); // 3,2 -> 4
     expect(evolve(s, 'm_degats').ok).toBe(true);
-    expect(evolutionCost(s, 'm_degats')).toEqual({ or: 256, ichor: 6 }); // 5,12 -> 6
+    expect(evolutionCost(s, 'm_degats')).toEqual({ neurogel: 103, ichor: 6 }); // 102,4 -> 103 ; 5,12 -> 6
     expect(evolve(s, 'm_degats').ok).toBe(true);
     expect(s.evo.levels.m_degats).toBe(3);
     expect(s.evo.mods.organDamage).toBeCloseTo(1.3);
-    expect(s.stock.or).toBe(100000 - 100 - 160 - 256);
+    expect(s.stock.neurogel).toBe(100000 - 40 - 64 - 103);
     expect(s.stock.ichor).toBe(1000 - 2 - 4 - 6);
     expect(evolve(s, 'm_flux').ok).toBe(true);
     expect(s.evo.mods.flowSpeed).toBeCloseTo(1.1);
@@ -108,7 +109,7 @@ describe('évolutions', () => {
     evolve(s, 'pousse_rapide');
     const t = deserialize(serialize(s));
     expect(t.evo).toEqual(s.evo);
-    expect(evolutionCost(t, 'm_degats')).toEqual({ or: 160, ichor: 4 });
+    expect(evolutionCost(t, 'm_degats')).toEqual({ neurogel: 64, ichor: 4 });
   });
 });
 
@@ -154,5 +155,103 @@ describe('cerveau', () => {
     damageBrain(s, 1e9);
     expect(s.brain.hp).toBe(0);
     expect(() => serialize(s)).not.toThrow();
+  });
+});
+
+describe('nouvelles matières et nouvelles évolutions', () => {
+  it('les stades 3 et 4 exigent chitine et neurogel', () => {
+    const s = rich(2);
+    s.stock.chitine = 0;
+    expect(canEvolve(s, 'stade3').ok).toBe(false);
+    s.stock.chitine = 30;
+    expect(evolve(s, 'stade3').ok).toBe(true);
+    expect(s.stock.chitine).toBe(0);
+    s.stock.chitine = 1000; s.stock.neurogel = 0;
+    expect(canEvolve(s, 'stade4').ok).toBe(false);
+    s.stock.neurogel = 1000;
+    expect(evolve(s, 'stade4').ok).toBe(true);
+    expect(s.stock.neurogel).toBeLessThan(1000);
+  });
+
+  it('toutes les mutations répétables consomment du neurogel et de l\'ichor', () => {
+    for (const e of EVOLUTIONS) if (e.repeatable) {
+      expect(e.cost.neurogel, e.id).toBeGreaterThan(0);
+      expect(e.cost.ichor, e.id).toBeGreaterThan(0);
+    }
+    // les évolutions de stade 3 demandent une matière composée
+    for (const e of EVOLUTIONS) if (e.stage === 3 && !e.repeatable) {
+      expect((e.cost.chitine ?? 0) + (e.cost.neurogel ?? 0), e.id).toBeGreaterThan(0);
+    }
+  });
+
+  it('aucun texte ne contient de tiret cadratin ou demi-cadratin', () => {
+    for (const e of EVOLUTIONS) expect(e.name + e.desc).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it('chaque mod a une valeur de base, et chaque évolution ne touche que des mods connus', () => {
+    for (const e of EVOLUTIONS) for (const k in e.mods ?? {}) expect(BASE_MODS).toHaveProperty(k);
+    expect(new Set(EVOLUTIONS.map((e) => e.id)).size).toBe(EVOLUTIONS.length);
+  });
+
+  it('métabolisme économe : le métabolisme baisse de 30 %', () => {
+    const upkeep = (evolved: boolean): number => {
+      const s = rich(2);
+      startGrowth(s, { x: 0, y: 0 }, { x: 30, y: 0 });
+      while (s.growth.length > 0) { s.tick++; tickTentacles(s); }
+      placeOrgan(s, 'epine', 4, 2);
+      if (evolved) expect(evolve(s, 'metabolisme').ok).toBe(true);
+      const bio = s.stock.biomasse;
+      s.tick = TPS * 10; tickBrain(s);
+      expect(s.brain.upkeep).toBeCloseTo(bio - s.stock.biomasse, 8);
+      return s.brain.upkeep as number;
+    };
+    const base = upkeep(false);
+    expect(base).toBeCloseTo(29 * BRAIN.upkeep.perSegment + BRAIN.upkeep.perOrgan, 8);
+    expect(upkeep(true)).toBeCloseTo(base * 0.7, 8);
+  });
+
+  it('sucs gastriques : le cerveau digère deux fois plus vite', () => {
+    const s = rich();
+    s.stock.fer = 0;
+    s.stock.minerai_fer = 100;
+    expect(evolve(s, 'sucs_gastriques').ok).toBe(true);
+    expect(s.evo.mods.brainDigest).toBe(2);
+    for (let i = 0; i < BRAIN.digestTicks * 10; i++) { s.tick++; tickBrain(s); }
+    expect(s.stock.fer).toBe(Math.floor((BRAIN.digestTicks * 10) / Math.ceil(BRAIN.digestTicks / 2)));
+    expect(s.stock.fer).toBeGreaterThanOrEqual(19);
+  });
+
+  it('chair régénérante : le cerveau se régénère trois fois plus vite', () => {
+    const s = rich(3);
+    expect(evolve(s, 'regeneration').ok).toBe(true);
+    s.brain.hp = s.brain.maxHp - 500;
+    for (let i = 0; i < TPS; i++) { s.tick++; tickBrain(s); }
+    expect(s.brain.hp).toBeCloseTo(s.brain.maxHp - 500 + BRAIN.regenPerSec * 3, 5);
+  });
+
+  it('dards effilés et couvées nombreuses règlent leur mod', () => {
+    const s = rich(3);
+    expect(evolve(s, 'dards_longs').ok).toBe(true);
+    expect(s.evo.mods.organRange).toBeCloseTo(1.2);
+    expect(evolve(s, 'couvees').ok).toBe(true);
+    expect(s.evo.mods.brood).toBeCloseTo(1.5);
+  });
+
+  it("une ancienne sauvegarde sans les nouveaux champs se charge avec les valeurs par défaut", () => {
+    const s = rich(2);
+    evolve(s, 'peristaltisme');
+    const raw = JSON.parse(serialize(s));
+    delete raw.stock.chitine; delete raw.stock.neurogel;
+    delete raw.stats.absorbed.chitine; delete raw.stats.absorbed.neurogel;
+    for (const k of ['upkeep', 'organRange', 'brood', 'brainRegen', 'brainDigest']) delete raw.evo.mods[k];
+    const t = deserialize(JSON.stringify(raw));
+    expect(t.stock.chitine).toBe(0);
+    expect(t.stock.neurogel).toBe(0);
+    expect(t.stats.absorbed.chitine).toBe(0);
+    expect(t.evo.mods).toEqual({ ...BASE_MODS, flowSpeed: 1.35 });
+    expect(t.stock.fer).toBe(s.stock.fer);
+    for (let i = 0; i < TPS * 3; i++) { t.tick++; tickTentacles(t); tickBrain(t); }
+    expect(Number.isFinite(t.stock.biomasse)).toBe(true);
+    expect(Number.isFinite(t.brain.hp)).toBe(true);
   });
 });

@@ -201,3 +201,64 @@ describe('couveuse', () => {
     expect(s.creatures.size).toBe(1);
   });
 });
+
+describe('matrice et plafond par type', () => {
+  const countOf = (s: GameState, type: string): number => [...s.creatures.values()].filter((c) => c.type === type).length;
+
+  it('la matrice fait éclore des broyeurs en payant biomasse et chitine', () => {
+    const s = base(3);
+    s.stock.chitine = 200;
+    expect(placeOrgan(s, 'matrice', 8, 2).ok).toBe(true);
+    const def = ORGANS.matrice;
+    expect(s.stock.chitine).toBe(200 - (def.cost.chitine as number));
+    const chitine = s.stock.chitine;
+    run(s, def.buildTicks + 1);
+    expect(countOf(s, 'broyeur')).toBe(1);
+    expect(s.stock.chitine).toBe(chitine - (def.spawnCost!.chitine as number));
+    run(s, (def.spawnTicks as number) * 5);
+    expect(countOf(s, 'broyeur')).toBe(def.brood);
+    expect(s.creatures.size).toBe(def.brood);
+  });
+
+  it('refuse la matrice sans chitine', () => {
+    const s = base(3);
+    expect(placeOrgan(s, 'matrice', 8, 2).ok).toBe(false);
+  });
+
+  it('le plafond se compte par type : rampants et broyeurs ne se gênent pas', () => {
+    const s = base(3);
+    s.stock.chitine = 500;
+    placeOrgan(s, 'matrice', 8, 2);
+    placeOrgan(s, 'couveuse', 6, 2);
+    run(s, (ORGANS.matrice.spawnTicks as number) * 6);
+    expect(countOf(s, 'rampant')).toBe(ORGANS.couveuse.brood);
+    expect(countOf(s, 'broyeur')).toBe(ORGANS.matrice.brood);
+    // des broyeurs en trop ne bloquent pas les rampants, et inversement
+    for (const c of [...s.creatures.values()]) if (c.type === 'rampant') s.creatures.delete(c.id);
+    for (let i = 0; i < 5; i++) {
+      const id = s.nextId++;
+      s.creatures.set(id, { id, type: 'broyeur', x: 0, y: 0, hp: 1, maxHp: 1, cooldown: 0, target: 0 });
+    }
+    run(s, (ORGANS.couveuse.spawnTicks as number) * 6);
+    expect(countOf(s, 'rampant')).toBe(ORGANS.couveuse.brood);
+    expect(countOf(s, 'broyeur')).toBe((ORGANS.matrice.brood as number) + 5);
+  });
+
+  it('couvées nombreuses : le plafond suit mods.brood', () => {
+    const s = base(3);
+    s.evo.mods.brood = 1.5;
+    placeOrgan(s, 'couveuse', 8, 2);
+    run(s, (ORGANS.couveuse.spawnTicks as number) * 10);
+    expect(s.creatures.size).toBe(6);
+  });
+
+  it('une matrice en construction ou coupée ne compte pas dans le plafond', () => {
+    const s = base(3);
+    s.stock.chitine = 500;
+    placeOrgan(s, 'couveuse', 8, 2);
+    placeOrgan(s, 'couveuse', 6, 2);
+    [...s.organs.values()][1].building = 1e9;
+    run(s, (ORGANS.couveuse.spawnTicks as number) * 10);
+    expect(s.creatures.size).toBe(ORGANS.couveuse.brood);
+  });
+});
