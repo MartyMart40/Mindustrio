@@ -1,0 +1,251 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../src/sim/tentacles', () => ({
+  isBrainTile: (s: any, x: number, y: number) => Math.abs(x - s.brain.x) <= 1 && Math.abs(y - s.brain.y) <= 1,
+  damageSegment: (s: any, key: number, dmg: number) => {
+    const seg = s.segments.get(key);
+    if (seg && (seg.hp -= dmg) <= 0) s.segments.delete(key);
+  },
+}));
+vi.mock('../src/sim/organs', () => ({
+  damageOrgan: (s: any, id: number, dmg: number) => {
+    const o = s.organs.get(id);
+    if (o && (o.hp -= dmg) <= 0) { s.organs.delete(id); s.organAt.delete((o.x + 32768) * 65536 + (o.y + 32768)); }
+  },
+}));
+vi.mock('../src/sim/evolution', () => ({
+  damageBrain: (s: any, dmg: number) => { s.brain.hp -= dmg; },
+}));
+vi.mock('../src/sim/world', () => ({}));
+
+import { BASE_MODS, HUMANS, ORGANS, OUTPOST } from '../src/content/content';
+import { spawnCreature, spawnHuman, tickCombat } from '../src/sim/combat';
+import { emptyStock } from '../src/sim/stock';
+import type { GameState, Organ, OrganId, Outpost, Segment } from '../src/sim/types';
+import { tkey } from '../src/sim/types';
+
+export function makeState(seed = 1): GameState {
+  return {
+    version: 1, seed, tick: 0, rng: seed | 0, nextId: 1,
+    chunks: new Map(),
+    brain: { x: 0, y: 0, hp: 1500, maxHp: 1500, digest: 0 },
+    stock: emptyStock(),
+    segments: new Map(), growth: [], tapis: new Set(), dirty: false,
+    organs: new Map(), organAt: new Map(),
+    animals: new Map(), creatures: new Map(), humans: new Map(), outposts: new Map(),
+    waves: { number: 1, phase: 'calme', timer: 100000, dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
+    evo: { stage: 1, done: [], levels: {}, mods: { ...BASE_MODS }, crossWater: false, crossRock: false },
+    stats: { absorbed: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
+    events: [], fx: [], gameOver: false,
+  };
+}
+function addOrgan(s: GameState, type: OrganId, x: number, y: number, over: Partial<Organ> = {}): Organ {
+  const o: Organ = { id: s.nextId++, type, x, y, hp: ORGANS[type].hp, maxHp: ORGANS[type].hp, connected: true, cooldown: 0, building: 0, ...over };
+  s.organs.set(o.id, o); s.organAt.set(tkey(x, y), o.id);
+  return o;
+}
+function addSegment(s: GameState, x: number, y: number): Segment {
+  const seg: Segment = { x, y, parent: -1, hp: 40, maxHp: 40, flowed: 0, level: 1, item: null, progress: 0, rooted: false, absorbTimer: 0, connected: true, organ: 0, rr: 0 };
+  s.segments.set(tkey(x, y), seg);
+  return seg;
+}
+function addOutpost(s: GameState, x: number, y: number, level = 1): Outpost {
+  const o: Outpost = { id: s.nextId++, x, y, hp: 20, maxHp: 20, cooldown: 0, spawnTimer: 100000, level };
+  s.outposts.set(o.id, o);
+  return o;
+}
+function run(s: GameState, n: number): void {
+  for (let i = 0; i < n; i++) { s.tick++; tickCombat(s); }
+}
+
+describe('organes de défense', () => {
+  it('une épine tue un soldat à portée et consomme de la biomasse', () => {
+    const s = makeState();
+    s.stock.biomasse = 10;
+    addOrgan(s, 'epine', 40, 0);
+    spawnHuman(s, 'soldat', 44.5, 0.5);
+    run(s, 120);
+    expect(s.humans.size).toBe(0);
+    expect(s.stats.humansKilled).toBe(1);
+    expect(s.stock.biomasse).toBeLessThan(10);
+    expect(s.stock.biomasse).toBeCloseTo(10 - 4 * 0.15, 5); // 35 pv, 9 par dard
+    expect(s.fx.some((f) => f.kind === 'mort')).toBe(true);
+  });
+  it('ne tire pas sans stock, ni déconnectée, ni en construction', () => {
+    for (const over of [{}, { connected: false }, { building: 10 }] as Partial<Organ>[]) {
+      const s = makeState();
+      s.stock.biomasse = Object.keys(over).length ? 10 : 0;
+      addOrgan(s, 'epine', 40, 0, { hp: 1e9, ...over });
+      const h = spawnHuman(s, 'soldat', 44.5, 0.5);
+      run(s, 60);
+      expect(h.hp).toBe(HUMANS.soldat.hp);
+    }
+  });
+  it("une épine n'atteint pas un drone, un aiguillon oui", () => {
+    const s = makeState();
+    s.stock.biomasse = 10;
+    addOrgan(s, 'epine', 40, 0, { hp: 1e9 });
+    const d = spawnHuman(s, 'drone', 43.5, 0.5);
+    run(s, 60);
+    expect(d.hp).toBe(HUMANS.drone.hp);
+    expect(s.stock.biomasse).toBe(10);
+
+    const s2 = makeState();
+    s2.stock.biomasse = 10;
+    addOrgan(s2, 'aiguillon', 40, 0, { hp: 1e9 });
+    const d2 = spawnHuman(s2, 'drone', 43.5, 0.5);
+    const sol = spawnHuman(s2, 'soldat', 43.5, 1.5);
+    run(s2, 60);
+    expect(d2.hp).toBeLessThanOrEqual(0);
+    expect(s2.humans.has(d2.id)).toBe(false);
+    expect(sol.hp).toBe(HUMANS.soldat.hp);
+  });
+  it("le cracheur touche tout un groupe au sol", () => {
+    const s = makeState();
+    s.stock.methane = 5;
+    addOrgan(s, 'cracheur', 40, 0, { hp: 1e9 });
+    const a = spawnHuman(s, 'marcheur', 46.5, 0.5);
+    const b = spawnHuman(s, 'marcheur', 47.5, 0.5);
+    run(s, 1);
+    expect(a.hp).toBe(HUMANS.marcheur.hp - 22);
+    expect(b.hp).toBe(HUMANS.marcheur.hp - 22);
+    expect(s.stock.methane).toBe(4.5);
+    expect(s.fx[0].kind).toBe('acide');
+  });
+});
+
+describe('humains', () => {
+  it("un soldat marche vers le cerveau et l'endommage", () => {
+    const s = makeState();
+    const h = spawnHuman(s, 'soldat', 15.5, 0.5);
+    run(s, 30);
+    expect(h.x).toBeCloseTo(15.5 - HUMANS.soldat.speed, 3);
+    run(s, 400);
+    expect(s.brain.hp).toBeLessThan(1500);
+    expect(h.target).toEqual({ kind: 'cerveau' });
+    expect(s.fx.every((f) => f.humain)).toBe(true);
+  });
+  it('un humain attaque le segment sur son chemin', () => {
+    const s = makeState();
+    addSegment(s, 20, 0);
+    spawnHuman(s, 'soldat', 30.5, 0.5);
+    run(s, 400);
+    expect(s.segments.size).toBe(0);
+  });
+  it('une paroi bloque un soldat mais pas un drone', () => {
+    const s = makeState();
+    for (let y = -40; y <= 40; y++) addOrgan(s, 'paroi', 10, y, { hp: 1e9 });
+    const wallHp = [...s.organs.values()].reduce((a, o) => a + o.hp, 0);
+    const sol = spawnHuman(s, 'incinerateur', 20.5, 0.5);
+    const dr = spawnHuman(s, 'drone', 20.5, 3.5);
+    for (const h of [sol, dr]) h.hp = 1e9;
+    run(s, 600);
+    expect(sol.x).toBeGreaterThanOrEqual(11);
+    expect([...s.organs.values()].reduce((a, o) => a + o.hp, 0)).toBeLessThan(wallHp);
+    expect(sol.target?.kind).toBe('organe');
+
+    // drone seul, paroi hors de vue des cibles : il passe par-dessus
+    const s2 = makeState();
+    addOrgan(s2, 'paroi', 10, 0, { hp: 1e9 });
+    const d2 = spawnHuman(s2, 'drone', 12.5, 0.5);
+    d2.retarget = 1e9; // ne cherche pas de cible : vol en ligne droite vers le cerveau
+    const s3 = makeState();
+    addOrgan(s3, 'paroi', 10, 0, { hp: 1e9 });
+    const g3 = spawnHuman(s3, 'soldat', 12.5, 0.5);
+    g3.retarget = 1e9;
+    run(s2, 60); run(s3, 60);
+    expect(d2.x).toBeLessThan(10);
+    expect(g3.x).toBeGreaterThanOrEqual(11);
+    expect(g3.target).toEqual({ kind: 'organe', id: [...s3.organs.keys()][0] });
+  });
+  it("les humains ne s'empilent pas au même point", () => {
+    const s = makeState();
+    const a = spawnHuman(s, 'soldat', 50.6, 0.6);
+    const b = spawnHuman(s, 'soldat', 50.6, 0.6);
+    run(s, 30);
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(0.1);
+  });
+});
+
+describe('créatures', () => {
+  it("une créature attaque l'humain le plus proche et ignore les drones", () => {
+    const s = makeState();
+    const c = spawnCreature(s, 'rampant', 50.5, 0.5);
+    const drone = spawnHuman(s, 'drone', 51.5, 0.5);
+    const far = spawnHuman(s, 'marcheur', 80.5, 0.5);
+    const near = spawnHuman(s, 'marcheur', 60.5, 0.5);
+    for (const h of [drone, far, near]) h.retarget = 1e9;
+    drone.hp = far.hp = near.hp = 1e6;
+    s.brain.x = -500; // les humains ne tirent pas : pas de cible en vue avant longtemps
+    run(s, 1);
+    expect(c.target).toBe(near.id);
+    run(s, 300);
+    expect(near.hp).toBeLessThan(1e6);
+    expect(far.hp).toBe(1e6);
+    expect(drone.hp).toBe(1e6);
+    expect(s.fx.some((f) => f.kind === 'morsure') || near.hp < 1e6).toBe(true);
+  });
+  it('points de vie et dégâts suivent les mutations', () => {
+    const s = makeState();
+    s.evo.mods.creatureHp = 1.5;
+    expect(spawnCreature(s, 'rampant', 0, 0).maxHp).toBe(105);
+  });
+  it("sans ennemi, elle se poste du côté annoncé de l'assaut", () => {
+    const s = makeState();
+    s.waves.dir = Math.PI / 2;
+    const c = spawnCreature(s, 'rampant', 0.5, 0.5);
+    run(s, 600);
+    expect(c.y).toBeGreaterThan(6);
+    expect(Math.abs(c.x)).toBeLessThan(7);
+  });
+  it('avant-poste détruit : butin, statistique et événement', () => {
+    const s = makeState();
+    const o = addOutpost(s, 60, 0, 2);
+    o.cooldown = 1e9;
+    spawnCreature(s, 'broyeur', 55.5, 0.5);
+    run(s, 300);
+    expect(s.outposts.size).toBe(0);
+    expect(s.stock.fer).toBe((OUTPOST.loot.fer as number) * 2);
+    expect(s.stock.or).toBe((OUTPOST.loot.or as number) * 2);
+    expect(s.stats.outpostsDestroyed).toBe(1);
+    expect(s.events).toContainEqual({ type: 'avantPosteDetruit', x: 60, y: 0 });
+  });
+});
+
+describe('avant-postes', () => {
+  it('tire sur les créatures à portée et envoie une patrouille si l’infestation est proche', () => {
+    const s = makeState();
+    const o = addOutpost(s, 60, 0, 2);
+    o.hp = 1e9; o.spawnTimer = 5;
+    const c = spawnCreature(s, 'broyeur', 66.5, 0.5);
+    run(s, 5);
+    expect(c.hp).toBeLessThan(c.maxHp);
+    expect(s.humans.size).toBe(6);
+    expect([...s.humans.values()].filter((h) => h.type === 'incinerateur').length).toBe(1);
+    expect(o.spawnTimer).toBe(OUTPOST.patrolTicks);
+
+    const s2 = makeState();
+    const o2 = addOutpost(s2, 200, 0, 1);
+    o2.spawnTimer = 1;
+    run(s2, 3);
+    expect(s2.humans.size).toBe(0);
+  });
+});
+
+describe('déterminisme', () => {
+  it('même état initial + mêmes tics = même résultat', () => {
+    const play = (): string => {
+      const s = makeState(7);
+      s.stock.biomasse = 50;
+      for (let i = 0; i < 6; i++) addSegment(s, 3 + i, 0);
+      addOrgan(s, 'epine', 6, 2);
+      addOrgan(s, 'paroi', 9, 1);
+      const o = addOutpost(s, 30, 5, 1); o.hp = 500; o.spawnTimer = 20;
+      for (let i = 0; i < 12; i++) spawnHuman(s, i % 4 === 0 ? 'drone' : 'soldat', 18 + (i % 3), -4 + i);
+      for (let i = 0; i < 5; i++) spawnCreature(s, 'rampant', 2, 2 + i * 0.1);
+      run(s, 500);
+      return JSON.stringify([[...s.humans], [...s.creatures], [...s.organs], [...s.segments], [...s.outposts], s.brain, s.stock, s.stats, s.rng, s.nextId]);
+    };
+    expect(play()).toBe(play());
+  });
+});

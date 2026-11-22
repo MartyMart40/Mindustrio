@@ -1,0 +1,189 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../src/sim/tentacles', () => ({ isBrainTile: () => false, damageSegment: () => {} }));
+vi.mock('../src/sim/organs', () => ({ damageOrgan: () => {} }));
+vi.mock('../src/sim/evolution', () => ({ damageBrain: (s: any, d: number) => { s.brain.hp -= d; } }));
+vi.mock('../src/sim/world', () => ({}));
+
+import { BASE_MODS, HUMANS, ORGANS, WAVES } from '../src/content/content';
+import { emptyStock } from '../src/sim/stock';
+import type { GameState, HumanId, OrganId, Segment } from '../src/sim/types';
+import { TPS, tkey } from '../src/sim/types';
+import { computeAlerte, previewWave, tickWaves } from '../src/sim/waves';
+
+function makeState(seed = 1): GameState {
+  return {
+    version: 1, seed, tick: 0, rng: seed | 0, nextId: 1,
+    chunks: new Map(),
+    brain: { x: 0, y: 0, hp: 1500, maxHp: 1500, digest: 0 },
+    stock: emptyStock(),
+    segments: new Map(), growth: [], tapis: new Set(), dirty: false,
+    organs: new Map(), organAt: new Map(),
+    animals: new Map(), creatures: new Map(), humans: new Map(), outposts: new Map(),
+    waves: { number: 1, phase: 'calme', timer: WAVES.firstDelay, dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
+    evo: { stage: 1, done: [], levels: {}, mods: { ...BASE_MODS }, crossWater: false, crossRock: false },
+    stats: { absorbed: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
+    events: [], fx: [], gameOver: false,
+  };
+}
+function addSegment(s: GameState, x: number, y: number, rooted: boolean, connected = true): Segment {
+  const seg: Segment = { x, y, parent: -1, hp: 40, maxHp: 40, flowed: 0, level: 1, item: null, progress: 0, rooted, absorbTimer: 0, connected, organ: 0, rr: 0 };
+  s.segments.set(tkey(x, y), seg);
+  return seg;
+}
+function addOrgan(s: GameState, type: OrganId, x: number, y: number): void {
+  const id = s.nextId++;
+  s.organs.set(id, { id, type, x, y, hp: ORGANS[type].hp, maxHp: ORGANS[type].hp, connected: true, cooldown: 0, building: 0 });
+  s.organAt.set(tkey(x, y), id);
+}
+const step = (s: GameState, n = 1): void => { for (let i = 0; i < n; i++) { s.tick++; tickWaves(s); } };
+const cost = (q: HumanId[]): number => q.reduce((a, t) => a + HUMANS[t].cost, 0);
+/** Lance l'assaut numéro n tout de suite et renvoie sa file. */
+function startWave(s: GameState, n: number): HumanId[] {
+  s.waves.number = n; s.waves.phase = 'calme'; s.waves.timer = 1;
+  step(s);
+  return [...s.waves.queue];
+}
+
+describe('alerte', () => {
+  it('monte avec les segments enracinés reliés, les organes, le stade, le temps', () => {
+    const s = makeState();
+    expect(computeAlerte(s)).toBe(0);
+    addSegment(s, 3, 0, false);
+    expect(computeAlerte(s)).toBe(0);
+    addSegment(s, 4, 0, true);
+    addSegment(s, 5, 0, true);
+    addSegment(s, 6, 0, true, false); // coupé : ne compte pas
+    expect(computeAlerte(s)).toBe(2 * WAVES.alerte.perRooted);
+    const before = computeAlerte(s);
+    addOrgan(s, 'epine', 2, 2);
+    s.evo.stage = 2; s.evo.done.push('stade2'); s.evo.levels.m_flux = 2;
+    s.stats.outpostsDestroyed = 1;
+    s.tick = 60 * TPS;
+    const a = WAVES.alerte;
+    expect(computeAlerte(s)).toBeCloseTo(before + a.perOrgan + a.perStage + 3 * a.perEvolution + a.perOutpostKilled + a.perMinute, 6);
+  });
+  it('est recalculée toutes les 30 tics dans state.waves.alerte, et computeAlerte est pur', () => {
+    const s = makeState();
+    addSegment(s, 4, 0, true);
+    const snap = JSON.stringify(s.waves) + s.rng;
+    computeAlerte(s);
+    expect(JSON.stringify(s.waves) + s.rng).toBe(snap);
+    step(s, 29);
+    expect(s.waves.alerte).toBe(0);
+    step(s, 1);
+    expect(s.waves.alerte).toBeGreaterThan(0);
+  });
+});
+
+describe('assauts', () => {
+  it('le budget et la taille des assauts croissent', () => {
+    const q1 = startWave(makeState(), 1);
+    const q2 = startWave(makeState(), 2);
+    const q5 = startWave(makeState(), 5);
+    expect(q1.length).toBe(Math.floor(WAVES.budgetBase + WAVES.budgetPerWave));
+    expect(q1.every((t) => t === 'soldat')).toBe(true);
+    expect(q2.length).toBeGreaterThan(q1.length);
+    expect(cost(q5)).toBeGreaterThan(cost(q2));
+    // l'alerte augmente le budget
+    const s = makeState();
+    for (let i = 0; i < 40; i++) addSegment(s, 3 + i, 0, true);
+    expect(cost(startWave(s, 2))).toBeGreaterThan(cost(q2));
+    // assaut de boss
+    expect(cost(startWave(makeState(), 10))).toBeGreaterThan(1.7 * cost(startWave(makeState(), 9)));
+    // jamais de type avant son assaut
+    for (let n = 1; n < 12; n++) for (const t of startWave(makeState(n), n)) expect(HUMANS[t].fromWave).toBeLessThanOrEqual(n);
+  });
+  it("s'adapte à la défense : parois → incinérateurs, épines → drones", () => {
+    const count = (prep: (s: GameState) => void, type: HumanId): number => {
+      let n = 0;
+      for (let seed = 1; seed <= 30; seed++) {
+        const s = makeState(seed); prep(s);
+        n += startWave(s, 12).filter((t) => t === type).length;
+      }
+      return n;
+    };
+    // même nombre d'organes (donc même alerte) dans les deux cas
+    const digesteurs = (s: GameState) => { for (let i = 0; i < 30; i++) addOrgan(s, 'digesteur', i, 5); };
+    const parois = (s: GameState) => { for (let i = 0; i < 30; i++) addOrgan(s, 'paroi', i, 5); };
+    const epines = (s: GameState) => { for (let i = 0; i < 30; i++) addOrgan(s, 'epine', i, 5); };
+    expect(count(parois, 'incinerateur')).toBeGreaterThan(count(digesteurs, 'incinerateur') * 1.3);
+    expect(count(epines, 'drone')).toBeGreaterThan(count(digesteurs, 'drone') * 1.3);
+  });
+  it('les unités apparaissent au-delà de l’infestation, dans la direction annoncée', () => {
+    const s = makeState();
+    for (let i = 2; i <= 20; i++) addSegment(s, i, 0, false);
+    addSegment(s, 60, 0, false, false); // coupé : ignoré
+    s.waves.timer = 3;
+    step(s, 2);
+    expect(s.waves.phase).toBe('calme');
+    step(s, 1);
+    expect(s.waves.phase).toBe('assaut');
+    expect(s.events).toContainEqual({ type: 'assautDebut', number: 1 });
+    const total = s.waves.queue.length;
+    step(s, 1);
+    expect(s.humans.size).toBe(1);
+    step(s, WAVES.spawnEvery * total);
+    expect(s.humans.size).toBe(total);
+    expect(s.waves.queue.length).toBe(0);
+    for (const h of s.humans.values()) {
+      expect(h.x).toBeCloseTo(0.5 + 20 + WAVES.spawnMargin, 6);
+      expect(Math.abs(h.y - 0.5)).toBeLessThanOrEqual(8);
+    }
+  });
+  it("l'assaut se termine et le répit redémarre", () => {
+    const s = makeState();
+    s.waves.timer = 1;
+    step(s, 1);
+    const total = s.waves.queue.length;
+    step(s, 1 + WAVES.spawnEvery * total);
+    expect(s.waves.phase).toBe('assaut'); // des humains sont encore en vie
+    s.humans.clear();
+    step(s, 1);
+    expect(s.waves.phase).toBe('calme');
+    expect(s.waves.timer).toBe(WAVES.calm);
+    expect(s.waves.number).toBe(2);
+    expect(s.waves.dir).toBeGreaterThanOrEqual(0);
+    expect(s.waves.dir).toBeLessThan(Math.PI * 2);
+    expect(s.events).toContainEqual({ type: 'assautFin', number: 1 });
+    const dir = s.waves.dir;
+    step(s, WAVES.calm - 1);
+    expect(s.waves.phase).toBe('calme');
+    expect(s.waves.dir).toBe(dir); // annoncée pendant tout le répit
+    step(s, 1);
+    expect(s.waves.phase).toBe('assaut');
+  });
+  it('se termine après 90 s même si des humains survivent', () => {
+    const s = makeState();
+    s.waves.timer = 1;
+    step(s, 1);
+    step(s, 1 + WAVES.spawnEvery * s.waves.queue.length);
+    expect(s.humans.size).toBeGreaterThan(0);
+    step(s, 90 * TPS - 20);
+    expect(s.waves.phase).toBe('assaut');
+    step(s, 25);
+    expect(s.waves.phase).toBe('calme');
+  });
+  it("previewWave est pur et annonce l'assaut qui vient", () => {
+    const s = makeState(42);
+    s.waves.number = 9;
+    const snap = JSON.stringify(s.waves) + '|' + s.rng;
+    const p = previewWave(s);
+    expect(JSON.stringify(s.waves) + '|' + s.rng).toBe(snap);
+    expect(previewWave(s)).toEqual(p);
+    const q = startWave(s, 9);
+    const real: Record<HumanId, number> = { soldat: 0, incinerateur: 0, marcheur: 0, drone: 0 };
+    for (const t of q) real[t]++;
+    expect(p).toEqual(real);
+  });
+  it('déterminisme', () => {
+    const play = (): string => {
+      const s = makeState(5);
+      for (let i = 2; i < 12; i++) addSegment(s, i, 0, i % 2 === 0);
+      s.waves.timer = 10;
+      for (let i = 0; i < 4000; i++) { step(s, 1); if (i % 700 === 0) s.humans.clear(); }
+      return JSON.stringify([s.waves, [...s.humans], s.rng, s.nextId, s.events]);
+    };
+    expect(play()).toBe(play());
+  });
+});

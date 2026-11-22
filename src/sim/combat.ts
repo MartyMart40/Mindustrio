@@ -27,7 +27,7 @@ const RALLY_DIST = 12;
 const PATROL_HUMAN_CAP = 500;
 /** demi-taille d'un avant-poste, ajoutée à la portée de mêlée des créatures. */
 const OUTPOST_RADIUS = 0.7;
-const PUSH = 0.03;
+const PUSH = 0.04;
 const GOLDEN = 2.399963229728653;
 
 // ---------------------------------------------------------------- apparition
