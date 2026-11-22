@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { BASE_MODS, EVOLUTIONS, NODULE_RESERVE, ORGAN_ORDER, ORGANS } from '../src/content/content';
+import { BASE_MODS, EVOLUTIONS, NODULE_MAX_TREES, NODULE_RESERVE, ORGAN_ORDER, ORGANS } from '../src/content/content';
 import { deserialize, serialize } from '../src/sim/save';
 import { evolve } from '../src/sim/evolution';
 import { canPlaceOrgan, damageOrgan, placeOrgan, sectorRadius, tickOrgans } from '../src/sim/organs';
@@ -403,6 +403,23 @@ describe('nodule', () => {
     }
     run(s, 60 * TPS);
     expect(s.stats.absorbed.biomasse).toBe(200);
+  });
+
+  it('ne tient pas plus de NODULE_MAX_TREES arbres enracinés à la fois', () => {
+    const s = withNodule();
+    for (let x = 4; x <= 12; x++) for (const y of [3, -3]) setNode(x, y, NodeKind.Arbre, 60000);
+    let most = 0;
+    for (let i = 0; i < 40 * TPS; i++) {
+      run(s, 1);
+      let n = 0;
+      for (const g of s.segments.values()) if (g.rooted) n++;
+      most = Math.max(most, n);
+    }
+    expect(most).toBe(NODULE_MAX_TREES);
+    // un gisement passe quand même : les matières rares ne sont pas plafonnées
+    setNode(8, 5, NodeKind.GisementFer, 50);
+    run(s, 10 * TPS);
+    expect(at(s, 8, 5)).toBeDefined();
   });
 
   it('inactif en construction ou coupé du cerveau', () => {

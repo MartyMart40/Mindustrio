@@ -402,13 +402,15 @@ export class Hud {
     };
     add({ kind: 'tentacule' }, TOOL_KEYS[0], 'Tentacule', 'Tentacule', 'touche une cible pour y pousser. Pour une nouvelle branche, touche d’abord le cerveau ou un tentacule : il devient le départ. Coût par tuile.',
       icon(drawTentacleIcon), TENTACLE.cost, null);
+    // Retirer vient tout de suite après Tentacule : il doit rester visible sur téléphone
+    add({ kind: 'retirer' }, 'R', 'Retirer', 'Retirer', "touche l'organe ou le tentacule à supprimer, avec tout ce qui en dépend. Tailler les branches mortes réduit le métabolisme.",
+      icon(drawRemoveIcon), null, null);
     ORGAN_ORDER.forEach((id, i) => {
       const def = ORGANS[id];
       add({ kind: 'organe', organ: id }, TOOL_KEYS[i + 1] || '', SHORT[id] || def.name, def.name, def.desc + (def.place === 'ligne' ? ' Se pose sur un tentacule.' : ' Se pose sur le tapis vivant.'),
         icon((g, x, y, u) => drawOrgan(g, id, x, y, u, 0, def.color)), def.cost, id);
     });
-    add({ kind: 'retirer' }, 'R', 'Retirer', 'Retirer', "touche l'organe ou le tentacule à supprimer, avec tout ce qui en dépend. Tailler les branches mortes réduit le métabolisme.",
-      icon(drawRemoveIcon), null, null);
+
 
     // bandeau du mode courant : une seule ligne (outil, coût, départ, croix)
     try { for (const k of JSON.parse(window.localStorage.getItem(SEEN_TOOLS_KEY) || '[]') as string[]) this.seenTools.add(k); } catch { /* rien */ }

@@ -136,6 +136,11 @@ export interface OrganDef {
 
 /** Un nodule ne lance pas de pousse qui ferait passer le stock de biomasse sous cette réserve. */
 export const NODULE_RESERVE = 30;
+/**
+ * Un nodule ne vise pas d'arbre de plus tant qu'il en a déjà autant d'enracinés dans son
+ * secteur : inutile de payer des branches que la ligne ne peut pas écouler.
+ */
+export const NODULE_MAX_TREES = 3;
 /** Tics pendant lesquels un nodule ignore une cible qu'il n'a pas su atteindre. */
 export const NODULE_RETRY_TICKS = 60 * TPS;
 /** Tics entre deux rétractations de segment par nodule. */

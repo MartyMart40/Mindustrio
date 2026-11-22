@@ -3,7 +3,7 @@
  * traduit les gestes du joueur en commandes pour la simulation.
  */
 import { ANIMALS, CREATURES, EVOLUTIONS, GLAND_BUFFER, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
-import { TPS, Terrain, tkey } from '../sim/types';
+import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Command, Fx, GameState, GrowthPlan, Pt } from '../sim/types';
 import { applyCommand, createGame, tick } from '../sim/sim';
 import { deserialize, serialize } from '../sim/save';
@@ -316,6 +316,9 @@ export function mount(root: HTMLElement): void {
     return n;
   }
 
+  /** segment dont le retrait attend une seconde touche, ou -1. */
+  let pendingRemove = -1;
+
   function pinTip(x: number, y: number, ms: number): void { tipPin = { x, y, until: performance.now() + ms }; }
 
   /** Clic ou toucher court sur la tuile t. */
@@ -347,8 +350,28 @@ export function mount(root: HTMLElement): void {
     } else if (tool.kind === 'organe') {
       command({ type: 'organe', organ: tool.organ, x: t.x, y: t.y });
     } else if (tool.kind === 'retirer') {
-      if (game.organAt.has(k) || game.segments.has(k)) command({ type: 'retirer', x: t.x, y: t.y });
-      else if (touch) pinTip(p.x, p.y, 3000);
+      // au doigt, on vise large : la chose retirable la plus proche à moins de 1,5 tuile
+      let rk = game.organAt.has(k) || game.segments.has(k) ? k : -1;
+      if (rk < 0) {
+        const wx = cam.wx(p.x), wy = cam.wy(p.y);
+        let bd = 1.5 * 1.5;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const kk = tkey(t0.x + dx, t0.y + dy);
+          if (!game.organAt.has(kk) && !game.segments.has(kk)) continue;
+          const d = (t0.x + dx + 0.5 - wx) ** 2 + (t0.y + dy + 0.5 - wy) ** 2;
+          if (d < bd) { bd = d; rk = kk; }
+        }
+      }
+      if (rk < 0) { hud.toast('Rien à retirer ici. Touche un tentacule ou un organe.', 'info', undefined, 'cmd:retirer'); pendingRemove = -1; return; }
+      const n = game.organAt.has(rk) ? 1 : subtree(rk).length;
+      if (n > 1 && pendingRemove !== rk) {
+        // retirer un tentacule emporte tout ce qui est derrière : on demande une seconde touche
+        pendingRemove = rk;
+        hud.toast('Retirer ' + n + ' segments et ce qui en dépend ? Touche encore pour confirmer.', 'bad', undefined, 'cmd:retirer');
+        return;
+      }
+      pendingRemove = -1;
+      command({ type: 'retirer', x: tkeyX(rk), y: tkeyY(rk) });
     }
   }
 
@@ -613,6 +636,8 @@ export function mount(root: HTMLElement): void {
       previewKey = '';
       overlay.plan = null; overlay.planFrom = null; overlay.organCheck = null;
       overlay.removeKeys = null; overlay.removeOrgan = 0;
+      // retrait en attente de confirmation (tactile) : on garde la surbrillance
+      if (tool.kind === 'retirer' && pendingRemove >= 0 && game.segments.has(pendingRemove)) overlay.removeKeys = subtree(pendingRemove);
       return;
     }
     if (key === previewKey) return;

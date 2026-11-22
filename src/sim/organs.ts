@@ -3,7 +3,7 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { NODES, NODULE_RESERVE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
+import { NODES, NODULE_MAX_TREES, NODULE_RESERVE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
 import { canAfford, pay } from './stock';
 import { isBrainTile, planGrowth, retractSegment, startGrowth } from './tentacles';
@@ -134,13 +134,22 @@ function sprout(state: GameState, o: Organ, radius: number, aimed: Set<number>):
   const segs: Segment[] = [];
   let nodes: number[] = []; // x, y à plat, pour la meilleure priorité rencontrée
   let rank = -1;
+  let trees = 0; // arbres déjà enracinés dans le secteur
   for (let dy = -r; dy <= r; dy++) {
     for (let dx = -r; dx <= r; dx++) {
       if (dx * dx + dy * dy > r2) continue;
       const x = o.x + dx, y = o.y + dy;
       const k = tkey(x, y);
       const seg = state.segments.get(k);
-      if (seg !== undefined) { if (seg.connected) segs.push(seg); continue; }
+      if (seg !== undefined) {
+        if (!seg.connected) continue;
+        segs.push(seg);
+        if (seg.rooted) {
+          const under = nodeAt(state, x, y);
+          if (under !== null && under.kind === NodeKind.Arbre) trees++;
+        }
+        continue;
+      }
       const node = nodeAt(state, x, y);
       if (node === null || node.amount <= 0 || NODES[node.kind] === undefined) continue;
       const nr = NODE_RANK[node.kind] ?? 0;
@@ -157,6 +166,7 @@ function sprout(state: GameState, o: Organ, radius: number, aimed: Set<number>):
     }
   }
   if (rank < 0 || segs.length === 0) return -1;
+  if (rank === 0 && trees >= NODULE_MAX_TREES) return -1; // la ligne a déjà de quoi faire
   // à priorité égale : le nœud le plus proche du réseau du secteur
   let bx = 0, by = 0, from: Segment = segs[0], bd = Infinity;
   for (let i = 0; i < nodes.length; i += 2) {
