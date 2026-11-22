@@ -26,6 +26,10 @@ interface Cache {
   roots: Segment[];
   /** segments coupés du cerveau, qui dépérissent. */
   orphans: Segment[];
+  /** nombre de segments reliés (ou le cerveau) qui couvrent chaque tuile de tapis. */
+  cover: Map<number, number>;
+  /** segments qui viennent de perdre le lien au cerveau, pas encore retirés du cache. */
+  lost: Segment[];
 }
 const caches = new WeakMap<GameState, Cache>();
 
@@ -290,10 +294,91 @@ export function damageSegment(state: GameState, key: number, dmg: number): void 
   seg.hp -= dmg;
   if (seg.hp > 0) return;
   const wasConnected = seg.connected;
-  dropSegment(state, key, seg);
   state.events.push({ type: 'coupe', x: seg.x, y: seg.y });
+
+  // voie rapide : le cache est à jour (aux coupes en attente près), on y note
+  // les segments perdus ; tickTentacles retirera leur tapis sans tout refaire.
+  const cache = caches.get(state);
+  const i = cache !== undefined ? cache.index.get(key) : undefined;
+  if (cache !== undefined && cache.n === state.segments.size && (!state.dirty || cache.lost.length > 0)
+    && (!wasConnected || (i !== undefined && cache.order[i] === seg))) {
+    dropSegment(state, key, seg);
+    cache.n = state.segments.size;
+    if (!wasConnected) return; // un segment déjà coupé : rien d'autre ne change
+    const lost = cache.lost;
+    let from = lost.length;
+    lost.push(seg);
+    for (; from < lost.length; from++) {
+      const ks = cache.kids[cache.index.get(tkey(lost[from].x, lost[from].y)) as number];
+      if (ks === null) continue;
+      for (const c of ks) {
+        if (!c.connected) continue;
+        c.connected = false;
+        lost.push(c);
+      }
+    }
+    state.dirty = true;
+    return;
+  }
+
+  dropSegment(state, key, seg);
   if (wasConnected) for (const s of descendants(state, key)) s.connected = false;
+  if (cache !== undefined) cache.n = -1; // cache périmé : reconstruction complète
   state.dirty = true;
+}
+
+/** Retire du cache et du tapis les segments notés par damageSegment. */
+function applyCuts(state: GameState, cache: Cache): void {
+  const { lost, cover } = cache;
+  const tapis = state.tapis;
+  for (const s of lost) {
+    const k = tkey(s.x, s.y);
+    for (let j = 0; j < TAPIS_OFFSETS.length; j++) {
+      const t = k + TAPIS_OFFSETS[j];
+      const c = (cover.get(t) as number) - 1;
+      if (c > 0) { cover.set(t, c); continue; }
+      cover.delete(t);
+      tapis.delete(t);
+      const oid = state.organAt.get(t);
+      if (oid !== undefined) {
+        const o = state.organs.get(oid);
+        if (o && ORGANS[o.type].place === 'tapis') o.connected = false;
+      }
+    }
+    if (state.segments.get(k) === s) {
+      cache.orphans.push(s);
+      if (s.organ !== 0) {
+        const o = state.organs.get(s.organ);
+        if (o) o.connected = false;
+      }
+    }
+  }
+  lost.length = 0;
+
+  // l'ordre de parcours garde les segments encore reliés, dans le même ordre
+  const { order, kids, index } = cache;
+  index.clear();
+  let n = 0;
+  for (let i = 0; i < order.length; i++) {
+    const s = order[i];
+    if (!s.connected) continue;
+    let ks = kids[i];
+    if (ks !== null) {
+      let m = 0;
+      for (let j = 0; j < ks.length; j++) if (ks[j].connected) ks[m++] = ks[j];
+      ks.length = m;
+      if (m === 0) ks = null;
+    }
+    order[n] = s; kids[n] = ks;
+    index.set(tkey(s.x, s.y), n);
+    n++;
+  }
+  order.length = n; kids.length = n;
+  let r = 0;
+  for (let i = 0; i < cache.roots.length; i++) if (cache.roots[i].connected) cache.roots[r++] = cache.roots[i];
+  cache.roots.length = r;
+  cache.n = state.segments.size;
+  state.dirty = false;
 }
 
 // ---------------------------------------------------------------- dérivés
@@ -332,12 +417,17 @@ export function rebuildDerived(state: GameState): void {
   // tapis vivant
   const tapis = state.tapis;
   tapis.clear();
+  const cover = new Map<number, number>();
   const bk = tkey(state.brain.x, state.brain.y);
-  for (let j = 0; j < BRAIN_OFFSETS.length; j++) tapis.add(bk + BRAIN_OFFSETS[j]);
+  for (let j = 0; j < BRAIN_OFFSETS.length; j++) cover.set(bk + BRAIN_OFFSETS[j], 1);
   for (let i = 0; i < order.length; i++) {
     const k = tkey(order[i].x, order[i].y);
-    for (let j = 0; j < TAPIS_OFFSETS.length; j++) tapis.add(k + TAPIS_OFFSETS[j]);
+    for (let j = 0; j < TAPIS_OFFSETS.length; j++) {
+      const t = k + TAPIS_OFFSETS[j];
+      cover.set(t, (cover.get(t) ?? 0) + 1);
+    }
   }
+  for (const t of cover.keys()) tapis.add(t);
 
   // organes
   state.organAt.clear();
@@ -353,17 +443,18 @@ export function rebuildDerived(state: GameState): void {
     }
   }
 
-  caches.set(state, { n: segs.size, order, kids, index, roots, orphans });
+  caches.set(state, { n: segs.size, order, kids, index, roots, orphans, cover, lost: [] });
   state.dirty = false;
 }
 
 function freshCache(state: GameState): Cache {
-  let cache = caches.get(state);
-  if (state.dirty || cache === undefined || cache.n !== state.segments.size) {
-    rebuildDerived(state);
-    cache = caches.get(state) as Cache;
+  const cache = caches.get(state);
+  if (cache !== undefined && cache.n === state.segments.size) {
+    if (!state.dirty) return cache;
+    if (cache.lost.length > 0) { applyCuts(state, cache); return cache; }
   }
-  return cache;
+  rebuildDerived(state);
+  return caches.get(state) as Cache;
 }
 
 // ---------------------------------------------------------------- pousse
@@ -401,6 +492,7 @@ function addSegment(state: GameState, cache: Cache, x: number, y: number, parent
   for (let j = 0; j < TAPIS_OFFSETS.length; j++) {
     const t = k + TAPIS_OFFSETS[j];
     state.tapis.add(t);
+    cache.cover.set(t, (cache.cover.get(t) ?? 0) + 1);
     const oid = state.organAt.get(t);
     if (oid !== undefined) {
       const o = state.organs.get(oid);

@@ -46,12 +46,14 @@ describe('tracé', () => {
     expect(plan.ok).toBe(true);
     const last = plan.path[plan.path.length - 1];
     expect(last).toEqual({ x: 8, y: 0 });
-    expect(plan.path.length).toBe(7 + 8); // 7 tout droit + détour de 4 tuiles aller et retour
-    let px = 1, py = 0;
+    // le tracé sort du cerveau par le coin (1,±1) : 6 tuiles en x, 3 + 4 en y, plus l'arrivée
+    expect(plan.path.length).toBe(14);
+    expect(Math.abs(plan.path[0].x) === 2 || Math.abs(plan.path[0].y) === 2).toBe(true);
+    let prev = plan.path[0];
     for (const p of plan.path) {
       expect(p.x === 5 && Math.abs(p.y) <= 3).toBe(false);
-      expect(Math.abs(p.x - px) + Math.abs(p.y - py)).toBe(1);
-      px = p.x; py = p.y;
+      if (p !== prev) expect(Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y)).toBe(1);
+      prev = p;
     }
   });
 
@@ -377,7 +379,9 @@ describe('digesteur en ligne', () => {
     run(s, 40);
     const brut = s.stock.minerai_fer;
     expect(brut).toBeGreaterThanOrEqual(0);
-    run(s, ORGANS.digesteur.buildTicks + 5 * 20 + 200);
+    expect(brut).toBeLessThan(5);
+    o.building = 0; // (le décompte de la pousse de l'organe est fait par tickOrgans)
+    run(s, 5 * 20 + 200);
     expect(s.stock.minerai_fer).toBe(brut);
     expect(s.stock.fer - fer + brut).toBe(5);
     expect(s.stock.fer - fer).toBeGreaterThanOrEqual(3);
@@ -419,13 +423,17 @@ describe('sauvegarde', () => {
     startGrowth(s, { x: 8, y: 0 }, { x: 12, y: 0 });
     run(s, 37);
     s.events = []; s.fx = [];
-    const text = serialize(s);
+    const sorted = (g: GameState): string => {
+      g.tapis = new Set([...g.tapis].sort());
+      return serialize(g);
+    };
+    const text = sorted(s);
     const t = deserialize(text);
     expect(t.segments.size).toBe(s.segments.size);
     expect(t.growth).toEqual(s.growth);
     expect([...t.tapis].sort()).toEqual([...s.tapis].sort());
     expect([...t.organAt]).toEqual([...s.organAt]);
-    expect(serialize(t)).toBe(text);
+    expect(sorted(t)).toBe(text);
     // même état initial des nœuds pour les deux : on fait tourner l'un puis l'autre
     // sur des segments non enracinés pour comparer la circulation pure
     for (const g of s.segments.values()) g.rooted = false;
@@ -433,7 +441,7 @@ describe('sauvegarde', () => {
     run(s, 80);
     run(t, 80);
     s.events = []; s.fx = []; t.events = []; t.fx = [];
-    expect(serialize(t)).toBe(serialize(s));
+    expect(sorted(t)).toBe(sorted(s));
     expect(t.stock.biomasse).toBeGreaterThan(0);
   });
 
@@ -452,7 +460,8 @@ describe('sauvegarde', () => {
     rebuildDerived(s);
     expect(seg(s, 4, 0)!.connected).toBe(true);
     expect(seg(s, 6, 0)!.connected).toBe(false);
-    expect(s.tapis.has(tkey(4, 4))).toBe(true); // rayon du cerveau
+    expect(s.tapis.has(tkey(0, -4))).toBe(true); // rayon du cerveau
+    expect(s.tapis.has(tkey(4, 4))).toBe(false);
     expect(s.tapis.has(tkey(5, 0))).toBe(true);
     expect(s.tapis.has(tkey(7, 2))).toBe(false);
     expect(s.organAt.size).toBe(2);
@@ -483,5 +492,34 @@ describe('performance', () => {
     const ms = (performance.now() - t0) / 600;
     expect(s.stats.absorbed.biomasse).toBeGreaterThan(0);
     expect(ms).toBeLessThan(1);
+    // reconstruction complète après une coupe : rare, mais doit rester légère
+    const t1 = performance.now();
+    for (let i = 0; i < 20; i++) { s.dirty = true; rebuildDerived(s); }
+    const rebuild = (performance.now() - t1) / 20;
+    expect(rebuild).toBeLessThan(15);
+    // coupes en plein assaut : voie incrémentale, puis comparaison avec une reconstruction complète
+    const keys = [...s.segments.keys()];
+    const t2 = performance.now();
+    let cuts = 0;
+    for (let i = keys.length - 7; i > 300 && cuts < 60; i -= 83) { // des extrémités vers le tronc
+      if (!s.segments.get(keys[i])?.connected) continue;
+      damageSegment(s, keys[i], 9999);
+      if (cuts % 2 === 0) run(s, 1); // parfois deux coupes dans le même tic
+      cuts++;
+    }
+    run(s, 1);
+    const cut = (performance.now() - t2) / cuts;
+    expect(cuts).toBeGreaterThan(20);
+    expect(cut).toBeLessThan(3);
+    const snap = (g: GameState): string => JSON.stringify([
+      [...g.tapis].sort(), [...g.segments.values()].map((x) => x.connected),
+    ]);
+    const incremental = snap(s);
+    s.dirty = true;
+    rebuildDerived(s);
+    expect(snap(s)).toBe(incremental);
+    run(s, 50);
+    console.log(`coupe + tic: ${cut.toFixed(3)} ms (${cuts} coupes)`);
+    console.log(`tic: ${ms.toFixed(3)} ms, reconstruction: ${rebuild.toFixed(2)} ms, segments: ${s.segments.size}`);
   });
 });

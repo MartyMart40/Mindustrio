@@ -67,8 +67,8 @@ function removeOrgan(state: GameState, o: Organ): void {
   if (state.organAt.get(k) === o.id) state.organAt.delete(k);
   const seg = state.segments.get(k);
   if (seg && seg.organ === o.id) seg.organ = 0;
-  // une paroi qui tombe rouvre un passage : les dérivés sont à revoir
-  if (ORGANS[o.type].blocks) state.dirty = true;
+  // organAt et Segment.organ sont tenus à jour ici : rien d'autre n'est dérivé d'un
+  // organe, donc pas de dirty (une reconstruction complète coûterait cher en plein assaut).
 }
 
 /** Inflige des dégâts à un organe ; le retire s'il meurt. */
