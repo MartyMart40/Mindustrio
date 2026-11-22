@@ -189,8 +189,14 @@ function sprout(state: GameState, o: Organ, radius: number, aimed: Set<number>):
   let fits = plan.path.length > 0 && end.x === bx && end.y === by;
   if (fits) {
     const lim = (radius + SECTOR_SLACK) * (radius + SECTOR_SLACK);
-    for (const p of plan.path) {
-      if ((p.x - o.x) * (p.x - o.x) + (p.y - o.y) * (p.y - o.y) > lim) { fits = false; break; }
+    for (let i = 0; i < plan.path.length && fits; i++) {
+      const p = plan.path[i];
+      if ((p.x - o.x) * (p.x - o.x) + (p.y - o.y) * (p.y - o.y) > lim) fits = false;
+      else if (i < plan.path.length - 1) {
+        // ne pas s'enraciner au passage sur un gisement dont on ne veut plus
+        const n = nodeAt(state, p.x, p.y);
+        if (n !== null && (NODE_RANK[n.kind] ?? 0) > 0 && glutted(state, n.kind, rooted)) fits = false;
+      }
     }
   }
   if (!fits) {

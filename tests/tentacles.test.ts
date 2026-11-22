@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { GLAND_BUFFER, ORGANS, RECIPES, TENTACLE } from '../src/content/content';
+import { GLAND_BUFFER, GLAND_EVERY, GLAND_RESERVE, ORGANS, RECIPES, TENTACLE } from '../src/content/content';
 import { placeOrgan } from '../src/sim/organs';
 import { deserialize, serialize } from '../src/sim/save';
 import {
@@ -438,23 +438,30 @@ const chitine = RECIPES.find((r) => r.out === 'chitine')!;
 const MT = TENTACLE.moveTicks[1];
 
 describe('glande de synthèse', () => {
-  it('retient les ingrédients, puis relâche le produit vers le cerveau', () => {
+  /** Fait passer un paquet par la glande posée en (3,0) et attend qu'il soit traité. */
+  function feed(s: GameState, item: 'fer' | 'or' | 'biomasse' | 'ichor' | 'minerai_fer' | 'chitine' | 'methane'): void {
+    seg(s, 4, 0)!.item = item;
+    run(s, MT * 4);
+  }
+
+  it('avale un paquet de fer sur deux, puise la biomasse au stock et relâche la chitine', () => {
     const s = lineWith('glande', 3);
+    s.stock.biomasse = GLAND_RESERVE + 10;
+    feed(s, 'fer');
+    // le premier passe : le joueur garde la moitié de son fer
+    expect(s.stock.fer).toBe(1);
+    expect(organ0(s).buf).toBeUndefined();
     seg(s, 4, 0)!.item = 'fer';
-    seg(s, 5, 0)!.item = 'biomasse';
-    seg(s, 6, 0)!.item = 'biomasse';
     run(s, MT + 1);
-    expect(organ0(s).buf).toEqual({ fer: 1 });
     expect(seg(s, 3, 0)!.item).toBe(null); // avalé : le segment est libre
-    run(s, MT * 2 + 2);
     expect(organ0(s).buf).toEqual({ fer: 1, biomasse: 2 });
-    expect(s.stock.chitine).toBe(0);
+    expect(s.stock.biomasse).toBe(GLAND_RESERVE + 8);
     run(s, chitine.ticks + MT * 2 + 4);
     expect(s.stock.chitine).toBe(1);
     expect(s.stats.absorbed.chitine).toBe(1);
-    expect(s.stock.fer).toBe(0);
-    expect(s.stock.biomasse).toBe(0);
+    expect(s.stock.fer).toBe(1);
     expect(organ0(s).buf).toEqual({ fer: 0, biomasse: 0 });
+    expect(GLAND_EVERY).toBe(2);
   });
 
   it('attend `ticks` tics une fois la recette complète', () => {
@@ -468,27 +475,46 @@ describe('glande de synthèse', () => {
     expect(s.stock.chitine).toBe(1);
   });
 
-  it('fabrique aussi le neurogel (or + méthane)', () => {
+  it('respecte la réserve de biomasse du stock', () => {
     const s = lineWith('glande', 3);
-    organ0(s).buf = { or: 1, methane: 1 };
-    seg(s, 4, 0)!.item = 'methane';
+    s.stock.biomasse = GLAND_RESERVE + 1;
+    organ0(s).pass = 1;
+    feed(s, 'fer');
     run(s, 200);
-    expect(s.stock.neurogel).toBe(1);
-    expect(s.stock.methane).toBe(0);
+    expect(organ0(s).buf).toEqual({ fer: 1 });
+    expect(s.stock.biomasse).toBe(GLAND_RESERVE + 1);
+    expect(s.stock.chitine).toBe(0);
+    s.stock.biomasse = GLAND_RESERVE + 2;
+    run(s, 200);
+    expect(s.stock.chitine).toBe(1);
+    expect(s.stock.biomasse).toBe(GLAND_RESERVE);
   });
 
-  it('tampon plein : le surplus passe ; une matière sans recette passe toujours', () => {
+  it("fabrique le neurogel sur une ligne d'or, mais pas sans méthane en stock", () => {
     const s = lineWith('glande', 3);
-    for (let i = 0; i < GLAND_BUFFER + 2; i++) {
-      seg(s, 4, 0)!.item = 'fer';
-      run(s, MT * 4);
-    }
+    organ0(s).pass = 1;
+    feed(s, 'or');
+    run(s, 200);
+    expect(organ0(s).buf).toEqual({ or: 1 });
+    expect(s.stock.neurogel).toBe(0);
+    s.stock.methane = 5;
+    run(s, 200);
+    expect(s.stock.neurogel).toBe(1);
+    expect(s.stock.methane).toBe(3);
+    expect(s.stock.or).toBe(0);
+  });
+
+  it('tampon plein : le surplus passe ; ce qui n\'est pas une matière principale passe toujours', () => {
+    const s = lineWith('glande', 3);
+    for (let i = 0; i < (GLAND_BUFFER + 2) * 2; i++) feed(s, 'fer');
+    // sans biomasse en stock, le fer avalé attend dans le tampon, jusqu'à GLAND_BUFFER
     expect(organ0(s).buf).toEqual({ fer: GLAND_BUFFER });
-    expect(s.stock.fer).toBe(2);
-    for (const item of ['ichor', 'minerai_fer', 'chitine'] as const) {
-      seg(s, 4, 0)!.item = item;
-      run(s, MT * 4);
-      expect(s.stock[item]).toBe(1);
+    expect(s.stock.fer).toBe(GLAND_BUFFER + 4);
+    // la biomasse et le méthane de la ligne ne sont jamais avalés, ni la chitine déjà faite
+    for (const item of ['ichor', 'minerai_fer', 'chitine', 'biomasse', 'methane'] as const) {
+      feed(s, item);
+      feed(s, item);
+      expect(s.stock[item]).toBe(2);
     }
     expect(organ0(s).buf).toEqual({ fer: GLAND_BUFFER });
   });
@@ -497,9 +523,9 @@ describe('glande de synthèse', () => {
     const s = lineWith('glande', 3);
     setNode(9, 0, NodeKind.Arbre, 500);
     grow0(s, { x: 8, y: 0 }, { x: 9, y: 0 });
-    organ0(s).buf = { fer: GLAND_BUFFER, biomasse: GLAND_BUFFER };
+    s.stock.biomasse = GLAND_RESERVE + 2 * GLAND_BUFFER;
+    organ0(s).buf = { fer: GLAND_BUFFER };
     run(s, 600);
-    // le fer du tampon est devenu chitine, en avalant la biomasse qui passait
     expect(s.stock.chitine).toBe(GLAND_BUFFER);
     expect(organ0(s).buf!.fer).toBe(0);
     // et la biomasse continue de couler au débit normal de la ligne
@@ -510,11 +536,13 @@ describe('glande de synthèse', () => {
 
   it('en construction ou coupée du cerveau, elle laisse tout passer', () => {
     const s = lineWith('glande', 3);
+    s.stock.biomasse = 500;
     organ0(s).building = 50;
-    seg(s, 4, 0)!.item = 'fer';
-    run(s, MT * 4);
-    expect(s.stock.fer).toBe(1);
+    feed(s, 'fer');
+    feed(s, 'fer');
+    expect(s.stock.fer).toBe(2);
     expect(organ0(s).buf).toBeUndefined();
+    expect(s.stock.biomasse).toBe(500);
   });
 
   it('retirée ou détruite : le contenu du tampon est perdu', () => {
@@ -527,19 +555,23 @@ describe('glande de synthèse', () => {
     expect(s.stock.chitine).toBe(0);
     expect(s.stock.fer).toBe(before.fer);
     // le segment est redevenu une ligne ordinaire
-    seg(s, 4, 0)!.item = 'fer';
-    run(s, MT * 4);
-    expect(s.stock.fer).toBe(before.fer + 1);
+    feed(s, 'fer');
+    feed(s, 'fer');
+    expect(s.stock.fer).toBe(before.fer + 2);
   });
 
-  it('le tampon survit à la sauvegarde', () => {
+  it('le tampon et le compteur survivent à la sauvegarde', () => {
     const s = lineWith('glande', 3);
-    organ0(s).buf = { fer: 1, biomasse: 1 };
+    s.stock.biomasse = GLAND_RESERVE + 10;
+    feed(s, 'fer');
+    organ0(s).buf = { or: 1 };
     const t = deserialize(serialize(s));
-    expect(organ0(t).buf).toEqual({ fer: 1, biomasse: 1 });
-    seg(t, 4, 0)!.item = 'biomasse';
-    run(t, 200);
+    expect(organ0(t).buf).toEqual({ or: 1 });
+    expect(organ0(t).pass).toBe(1);
+    feed(t, 'fer');
+    run(t, 100);
     expect(t.stock.chitine).toBe(1);
+    expect(t.stock.fer).toBe(1);
   });
 
   it('le tourniquet reste équitable en amont d\'une glande', () => {
@@ -558,7 +590,7 @@ describe('glande de synthèse', () => {
     const a = seg(s, 6, 0)!.flowed - a0, b = seg(s, 5, 1)!.flowed - b0;
     expect(a).toBeGreaterThan(50);
     expect(Math.abs(a - b)).toBeLessThanOrEqual(2);
-    expect(organ0(s).buf).toEqual({ biomasse: GLAND_BUFFER });
+    expect(organ0(s).buf).toBeUndefined(); // la biomasse de la ligne n'est pas avalée
   });
 });
 
@@ -913,6 +945,7 @@ describe('jonctions', () => {
     run(s, 10);
     expect(s.growth.length).toBe(0);
     // le segment visé pend au tracé, et l'ancienne chaîne qui montait depuis lui est inversée
+    expect(s.events.filter((e) => e.type === 'jonction')).toEqual([{ type: 'jonction', x: 7, y: 0, kind: 'reconnecte' }]);
     expect(seg(s, 7, 0)!.parent).toBe(key(7, 1));
     expect(seg(s, 6, 0)!.parent).toBe(key(7, 0));
     expect(seg(s, 8, 0)!.parent).toBe(key(7, 0));
@@ -952,6 +985,7 @@ describe('jonctions', () => {
     expect(plan.path).toEqual([4, 5, 6, 7].map((x) => ({ x, y: 0 })));
     expect(startGrowth(s, { x: 3, y: 0 }, { x: 8, y: 0 }).ok).toBe(true);
     while (s.growth.length > 0) run(s, 1);
+    expect(s.events).toContainEqual({ type: 'jonction', x: 8, y: 0, kind: 'raccourci' });
     expect(seg(s, 8, 0)!.parent).toBe(key(7, 0));
     expect(depth(s, 8, 0)).toBe(7);
     // l'ancien tronçon amont reste en place et coule toujours vers le cerveau
@@ -1059,6 +1093,8 @@ describe('jonctions', () => {
     removeAt(s, 8, 0);
     while (s.growth.length > 0) run(s, 1);
     expect(seg(s, 7, 0)).toBeDefined();
+    expect(s.events).toContainEqual({ type: 'jonctionRatee', x: 8, y: 0 });
+    expect(s.events.some((e) => e.type === 'jonction')).toBe(false);
     expectTree(s);
   });
 

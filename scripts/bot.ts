@@ -465,28 +465,29 @@ function think(i: number): void {
   const wave = s.waves.number;
   const bio = st.biomasse;
   if (i % 60 === 0 && bio > 80) placeDigester(net);
-  const CHITINE = BIT.fer | BIT.biomasse, NEUROGEL = BIT.or | BIT.methane;
   // glandes : une par recette voulue, là où ses deux matières se rejoignent. La glande à
   // chitine dévore la biomasse : on la retire dès qu'il y a assez de chitine.
   const wantChitine = (reserve.chitine ?? 0) + (stage === 2 ? 10 : 120);
   const wantGel = stage >= 3 && st.neurogel < (reserve.neurogel ?? 0) + 120;
+  // une glande se pose simplement sur une ligne de fer (chitine) ou d'or (neurogel) : le
+  // complément vient du stock. On la retire quand le produit suffit, ou que la biomasse manque.
   if (stage >= 2 && i % 90 === 0) {
-    const needChit = st.chitine < wantChitine * 1.25 && bio >= 40;
+    const needChit = st.chitine < wantChitine * 1.25 && bio >= 150;
+    const needGel = wantGel && st.methane >= 10;
     let chit = false, gel = false;
     for (const o of [...s.organs.values()]) {
       if (o.type !== 'glande') continue;
       const m = net.mask.get(tkey(o.x, o.y)) ?? 0;
-      const canChit = (m & CHITINE) === CHITINE, canGel = (m & NEUROGEL) === NEUROGEL;
-      // à retirer : inutile, ou en train de transformer la biomasse en chitine dont on ne veut plus
-      if ((canChit && !needChit) || !((canGel && wantGel) || (canChit && needChit))) {
+      const forChit = (m & BIT.fer) !== 0, forGel = (m & BIT.or) !== 0;
+      if ((forChit && !needChit) || (forGel && !needGel) || (!forChit && !forGel)) {
         applyCommand(s, { type: 'retirer', x: o.x, y: o.y });
         continue;
       }
-      chit ||= canChit;
-      gel ||= canGel;
+      chit ||= forChit;
+      gel ||= forGel;
     }
-    if (!chit && st.chitine < wantChitine && st.fer >= 40 && bio > 120) placeGland(net, CHITINE);
-    if (wantGel && !gel && bio > 120) placeGland(net, NEUROGEL, needChit ? 0 : CHITINE);
+    if (!chit && st.chitine < wantChitine && bio > 220) placeGland(net, BIT.fer, BIT.or);
+    if (needGel && !gel && bio > 120) placeGland(net, BIT.or, BIT.fer);
   }
 
   // --- disette : on abat les épines perdues au loin, leur entretien n'est plus payé
@@ -527,14 +528,9 @@ function think(i: number): void {
   if (free() && live(T.GisementFer) < (stage >= 2 ? 3 : 2) && ferTotal < 450 && bio > 60) grow(net, T.GisementFer, r + 40, 0, 0, 30);
   // or : tôt, dès que la racine tient debout
   if (free() && (stage >= 2 || ferTotal >= 25) && live(T.GisementOr) < 3 && bio > 140) {
-    // pour le neurogel, l'or doit rejoindre une ligne de méthane (les évents durent, l'or s'épuise vite)
-    if (wantGel && live(T.EventMethane) > 0) {
-      if (!grow(net, T.GisementOr, scanned, 0, BIT.methane, 50)) grow(net, T.GisementOr, scanned, 0, 0, 50);
-    } else if (orTotal < 400) grow(net, T.GisementOr, scanned, 0, 0, 50);
+    if (orTotal < 400 || wantGel) grow(net, T.GisementOr, scanned, 0, 0, 50);
   }
-  if (free() && stage >= 3 && live(T.EventMethane) < 2 && (wantGel || st.methane < 400) && bio > 150) {
-    if (!grow(net, T.EventMethane, scanned, 0, BIT.or | BIT.minerai_or, 30)) grow(net, T.EventMethane, scanned, 0, 0, 30);
-  }
+  if (free() && stage >= 3 && live(T.EventMethane) < 2 && st.methane < 600 && bio > 150) grow(net, T.EventMethane, scanned, 0, 0, 30);
   if (free() && stage >= 3 && live(T.VeineIchor) < 2 && st.ichor < (reserve.ichor ?? 0) + 30 && bio > 150) grow(net, T.VeineIchor, scanned, 0, 0, 30);
 
   if (i % 90 === 0) prune(net);

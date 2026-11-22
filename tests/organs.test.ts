@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { BASE_MODS, EVOLUTIONS, NODULE_MAX_TREES, NODULE_RESERVE, NODULE_SPEND_SHARE, ORGAN_ORDER, ORGANS } from '../src/content/content';
+import { BASE_MODS, EVOLUTIONS, NODULE_MAX_ORES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, TENTACLE, NODULE_MAX_TREES, NODULE_RESERVE, NODULE_SPEND_SHARE, ORGAN_ORDER, ORGANS } from '../src/content/content';
 import { deserialize, serialize } from '../src/sim/save';
 import { evolve } from '../src/sim/evolution';
 import { canPlaceOrgan, damageOrgan, placeOrgan, sectorRadius, tickOrgans } from '../src/sim/organs';
@@ -132,7 +132,7 @@ describe('vie des organes', () => {
     expect(canPlaceOrgan(s, 'paroi', 8, 2).ok).toBe(true);
   });
 
-  it('un organe coupé du réseau est inactif et perd 4 hp par seconde', () => {
+  it('un organe coupé du réseau est inactif et dépérit lentement (ORGAN_WITHER_PER_SEC)', () => {
     const s = base(2);
     placeOrgan(s, 'epine', 8, 2);
     placeOrgan(s, 'digesteur', 9, 0);
@@ -144,11 +144,19 @@ describe('vie des organes', () => {
     const hp = epine.hp;
     run(s, TPS);
     expect(epine.building).toBe(b);
-    expect(epine.hp).toBeCloseTo(hp - 4, 4);
-    // le digesteur en ligne disparaît avec son segment (40 hp à 8/s = 5 s)
-    run(s, TPS * 5);
+    expect(epine.hp).toBeCloseTo(hp - ORGAN_WITHER_PER_SEC, 4);
+    // le digesteur en ligne disparaît avec son segment, qui dépérit à TENTACLE.witherPerSec
+    const segLife = Math.ceil(40 / TENTACLE.witherPerSec);
+    run(s, TPS * (segLife - 6));
+    expect([...s.organs.values()].some((o) => o.type === 'digesteur')).toBe(true);
+    run(s, TPS * 8);
     expect([...s.organs.values()].some((o) => o.type === 'digesteur')).toBe(false);
-    run(s, TPS * 30);
+    // une épine tient environ une minute : le temps de rebrancher
+    const life = ORGANS.epine.hp / ORGAN_WITHER_PER_SEC;
+    expect(life).toBeGreaterThanOrEqual(45);
+    expect(life).toBeLessThanOrEqual(90);
+    expect(s.organs.size).toBe(1);
+    run(s, TPS * life);
     expect(s.organs.size).toBe(0);
     expect(s.organAt.size).toBe(0);
   });
@@ -431,6 +439,30 @@ describe('nodule', () => {
     setNode(8, 5, NodeKind.GisementFer, 50);
     run(s, 10 * TPS);
     expect(at(s, 8, 5)).toBeDefined();
+  });
+
+  it('plafonds par matière : pas plus de NODULE_MAX_ORES gisements à la fois, rien si le stock est plein', () => {
+    const s = withNodule();
+    for (let x = 5; x <= 11; x++) setNode(x, 4, NodeKind.GisementFer, 60000);
+    let most = 0;
+    for (let i = 0; i < 30 * TPS; i++) {
+      run(s, 1);
+      let n = 0;
+      for (const g of s.segments.values()) if (g.rooted) n++;
+      most = Math.max(most, n);
+    }
+    expect(most).toBe(NODULE_MAX_ORES);
+    // stock de fer (brut compris) au plafond : le nodule se rabat sur les arbres
+    const t = withNodule();
+    t.stock.minerai_fer = NODULE_STOCK_CAP;
+    setNode(8, 4, NodeKind.GisementFer, 50);
+    setNode(8, -6, NodeKind.Arbre, 5000);
+    run(t, 20 * TPS);
+    expect([...t.segments.values()].some((g) => g.y === 4)).toBe(false);
+    expect(at(t, 8, -6)).toBeDefined();
+    t.stock.minerai_fer = 0;
+    run(t, 20 * TPS);
+    expect([...t.segments.values()].filter((g) => g.rooted && g.y === 4).length).toBe(NODULE_MAX_ORES);
   });
 
   it('inactif en construction ou coupé du cerveau', () => {
