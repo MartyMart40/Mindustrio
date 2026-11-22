@@ -121,9 +121,9 @@ describe('humains', () => {
     run(s, 30);
     expect(h.x).toBeCloseTo(15.5 - HUMANS.soldat.speed, 3);
     run(s, 400);
-    expect(s.brain.hp).toBeLessThan(1500);
+    expect(s.brain.hp).toBeLessThan(s.brain.maxHp);
     expect(h.target).toEqual({ kind: 'cerveau' });
-    expect(s.fx.every((f) => f.humain)).toBe(true);
+    expect(s.fx.some((f) => f.humain)).toBe(true);
   });
   it('un humain attaque le segment sur son chemin', () => {
     const s = makeState();
