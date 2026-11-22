@@ -128,6 +128,10 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     'Après ' + TENTACLE.thicken[2] + ' paquets un segment passe en grosseur 2, après ' + TENTACLE.thicken[3] + ' en grosseur 3. '
     + 'Plus gros, il transporte plus vite (' + [1, 2, 3].map((l) => num(TPS / TENTACLE.moveTicks[l], 1)).join(', puis ') + ' tuiles par seconde) et encaisse mieux ('
     + [1, 2, 3].map((l) => TENTACLE.hp[l]).join(', ') + ' points de vie).');
+  rule('Joindre deux tentacules.',
+    'Avec l’outil Tentacule, choisis un départ (touche un tentacule ou le cerveau), puis touche un autre tentacule : le tracé s’y soude. '
+    + 'Sur une branche grise, coupée du cerveau, la jonction la rebranche et elle revit. Entre deux branches vivantes, elle crée un raccourci : les paquets prennent le chemin le plus court. '
+    + 'Si la jonction ne raccourcit rien, elle est refusée et la raison s’affiche.');
   rule('Un tentacule coupé isole ce qui est derrière.',
     'Les segments coupés du cerveau dépérissent (' + TENTACLE.witherPerSec + ' points de vie par seconde) et les organes posés là s’éteignent. Repousse un tentacule pour les relier avant qu’ils meurent.');
   rule('Le minerai brut doit être digéré.',
@@ -290,6 +294,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     ['Pincer', 'zoomer'],
     ['Toucher', 'agir avec l’outil choisi. Tentacule : touche une cible, il pousse depuis le point relié le plus proche'],
     ['Toucher le cerveau ou un segment', 'avec l’outil Tentacule, le choisit comme point de départ des prochains tracés. « Départ auto » revient au choix automatique'],
+    ['Joindre', 'un départ étant choisi, toucher un autre tentacule les soude. Toucher une branche grise (coupée) la rebranche directement'],
     ['Appui prolongé', 'infobulle de ce qui se trouve sous le doigt'],
     ['Retoucher l’outil actif', 'le range : un simple toucher affiche alors l’infobulle'],
   ]);

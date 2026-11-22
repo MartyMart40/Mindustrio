@@ -857,6 +857,227 @@ describe('cerveau qui grandit', () => {
   });
 });
 
+describe('jonctions', () => {
+  const key = (x: number, y: number) => tkey(x, y);
+  /** Profondeur par la chaîne des parents ; échoue s'il y a un cycle. */
+  function depth(s: GameState, x: number, y: number): number {
+    let d = 0;
+    for (let k = key(x, y); k !== -1; d++) {
+      expect(d).toBeLessThanOrEqual(s.segments.size);
+      const g = s.segments.get(k);
+      expect(g).toBeDefined();
+      k = g!.parent;
+    }
+    return d;
+  }
+  /** Toutes les chaînes de parents mènent au cerveau : c'est toujours un arbre. */
+  function expectTree(s: GameState): void {
+    for (const g of s.segments.values()) {
+      expect(depth(s, g.x, g.y)).toBeGreaterThan(0);
+      expect(g.connected).toBe(true);
+    }
+  }
+  /** Tronc (2,0)..(3,0), puis une grande boucle (3,1)..(3,6)..(8,6)..(8,0) : (8,0) est à 19 segments du cerveau. */
+  function loop(): GameState {
+    const s = makeState(5000);
+    rebuildDerived(s);
+    grow(s, { x: 0, y: 0 }, { x: 3, y: 0 });
+    grow(s, { x: 3, y: 0 }, { x: 3, y: 6 });
+    grow(s, { x: 3, y: 6 }, { x: 8, y: 6 });
+    grow(s, { x: 8, y: 6 }, { x: 8, y: 0 });
+    expect(depth(s, 8, 0)).toBe(19);
+    return s;
+  }
+
+  it('reconnecte une branche coupée : elle cesse de dépérir et ses paquets remontent', () => {
+    const s = makeState(5000);
+    rebuildDerived(s);
+    grow(s, { x: 0, y: 0 }, { x: 12, y: 0 });
+    grow(s, { x: 4, y: 0 }, { x: 4, y: 2 });
+    grow(s, { x: 4, y: 2 }, { x: 7, y: 2 });
+    expect(placeOrgan(s, 'epine', 11, 2).ok).toBe(true);
+    const o = [...s.organs.values()][0];
+    seg(s, 10, 0)!.item = 'ichor';
+    damageSegment(s, key(5, 0), 1e9);
+    run(s, 30);
+    expect(seg(s, 7, 0)!.connected).toBe(false);
+    expect(o.connected).toBe(false);
+    expect(s.tapis.has(key(12, 2))).toBe(false);
+    const hurt = seg(s, 9, 0)!.hp;
+    expect(hurt).toBeLessThan(40);
+
+    const plan = planGrowth(s, { x: 7, y: 2 }, { x: 7, y: 0 });
+    expect(plan).toMatchObject({ ok: true, join: key(7, 0), joinKind: 'reconnecte', path: [{ x: 7, y: 1 }], cost: 2 });
+    expect(startGrowth(s, { x: 7, y: 2 }, { x: 7, y: 0 }).ok).toBe(true);
+    expect(s.growth[0].join).toBe(key(7, 0));
+    run(s, 10);
+    expect(s.growth.length).toBe(0);
+    // le segment visé pend au tracé, et l'ancienne chaîne qui montait depuis lui est inversée
+    expect(seg(s, 7, 0)!.parent).toBe(key(7, 1));
+    expect(seg(s, 6, 0)!.parent).toBe(key(7, 0));
+    expect(seg(s, 8, 0)!.parent).toBe(key(7, 0));
+    expectTree(s);
+    expect(o.connected).toBe(true);
+    expect(s.tapis.has(key(12, 2))).toBe(true);
+    // elle ne dépérit plus, et le paquet resté en transit arrive au cerveau
+    run(s, 600);
+    for (let x = 6; x <= 12; x++) expect(seg(s, x, 0)).toBeDefined();
+    expect(seg(s, 9, 0)!.hp).toBeGreaterThan(hurt);
+    expect(s.stock.ichor).toBe(1);
+  });
+
+  it('tracé vide entre deux segments voisins : jonction immédiate et gratuite', () => {
+    const s = makeState(5000);
+    rebuildDerived(s);
+    grow(s, { x: 0, y: 0 }, { x: 10, y: 0 });
+    grow(s, { x: 4, y: 0 }, { x: 4, y: 1 });
+    grow(s, { x: 4, y: 1 }, { x: 8, y: 1 });
+    damageSegment(s, key(5, 0), 1e9);
+    run(s, 5);
+    const bio = s.stock.biomasse;
+    const plan = planGrowth(s, { x: 7, y: 1 }, { x: 7, y: 0 });
+    expect(plan).toMatchObject({ ok: true, path: [], cost: 0, join: key(7, 0), joinKind: 'reconnecte' });
+    expect(startGrowth(s, { x: 7, y: 1 }, { x: 7, y: 0 }).ok).toBe(true);
+    expect(s.growth.length).toBe(0);
+    expect(s.stock.biomasse).toBe(bio);
+    expect(seg(s, 7, 0)!.parent).toBe(key(7, 1));
+    expectTree(s);
+  });
+
+  it('raccourci : le segment visé prend le bout du tracé pour parent', () => {
+    const s = loop();
+    seg(s, 8, 2)!.item = 'ichor';
+    const plan = planGrowth(s, { x: 3, y: 0 }, { x: 8, y: 0 });
+    expect(plan).toMatchObject({ ok: true, join: key(8, 0), joinKind: 'raccourci' });
+    expect(plan.path).toEqual([4, 5, 6, 7].map((x) => ({ x, y: 0 })));
+    expect(startGrowth(s, { x: 3, y: 0 }, { x: 8, y: 0 }).ok).toBe(true);
+    while (s.growth.length > 0) run(s, 1);
+    expect(seg(s, 8, 0)!.parent).toBe(key(7, 0));
+    expect(depth(s, 8, 0)).toBe(7);
+    // l'ancien tronçon amont reste en place et coule toujours vers le cerveau
+    expect(seg(s, 8, 1)!.parent).toBe(key(8, 2));
+    expectTree(s);
+    run(s, 400);
+    expect(s.stock.ichor).toBe(1);
+  });
+
+  it('cas inverse : le tracé (et son origine) coule vers le segment visé, sans cycle sur une boucle', () => {
+    const s = loop();
+    // du bout de la boucle vers son propre ancêtre (3,0)
+    const plan = planGrowth(s, { x: 8, y: 0 }, { x: 3, y: 0 });
+    expect(plan).toMatchObject({ ok: true, join: key(3, 0), joinKind: 'raccourci' });
+    expect(plan.path).toEqual([7, 6, 5, 4].map((x) => ({ x, y: 0 })));
+    expect(startGrowth(s, { x: 8, y: 0 }, { x: 3, y: 0 }).ok).toBe(true);
+    while (s.growth.length > 0) run(s, 1);
+    expect(seg(s, 4, 0)!.parent).toBe(key(3, 0));
+    expect(seg(s, 7, 0)!.parent).toBe(key(6, 0));
+    expect(seg(s, 8, 0)!.parent).toBe(key(7, 0));
+    expect(depth(s, 8, 0)).toBe(7);
+    expectTree(s);
+    // le reste de la boucle se partage : chacun garde son chemin d'origine
+    expect(seg(s, 8, 1)!.parent).toBe(key(8, 2));
+    seg(s, 8, 0)!.item = 'ichor';
+    run(s, 8 * 7 + 4);
+    expect(s.stock.ichor).toBe(1);
+    // refermer encore la boucle ne crée jamais de cycle
+    startGrowth(s, { x: 8, y: 1 }, { x: 8, y: 0 });
+    startGrowth(s, { x: 8, y: 0 }, { x: 8, y: 1 });
+    startGrowth(s, { x: 3, y: 1 }, { x: 4, y: 0 });
+    run(s, 50);
+    expectTree(s);
+  });
+
+  it("cas inverse partiel : chaque tuile du tracé coule du côté le plus court, l'origine reste où elle est", () => {
+    const s = makeState(5000);
+    rebuildDerived(s);
+    grow(s, { x: 0, y: 0 }, { x: 8, y: 0 });   // (8,0) à 7 segments
+    grow(s, { x: 0, y: 0 }, { x: 0, y: 3 });   // (0,3) à 2 segments
+    const plan = planGrowth(s, { x: 8, y: 0 }, { x: 0, y: 3 });
+    expect(plan).toMatchObject({ ok: true, join: key(0, 3), joinKind: 'raccourci' });
+    const path = plan.path, len = path.length;
+    expect(startGrowth(s, { x: 8, y: 0 }, { x: 0, y: 3 }).ok).toBe(true);
+    while (s.growth.length > 0) run(s, 1);
+    expectTree(s);
+    expect(seg(s, 8, 0)!.parent).toBe(key(7, 0));
+    let flipped = 0;
+    for (let i = 0; i < len; i++) {
+      const viaFrom = 7 + i + 1, viaTarget = 2 + (len - i);
+      expect(depth(s, path[i].x, path[i].y)).toBe(Math.min(viaFrom, viaTarget));
+      if (viaTarget < viaFrom) flipped++;
+    }
+    expect(flipped).toBeGreaterThan(0);
+    expect(flipped).toBeLessThan(len);
+  });
+
+  it('refuse quand rien ne serait raccourci, en donnant le tracé', () => {
+    const s = makeState(5000);
+    rebuildDerived(s);
+    grow(s, { x: 0, y: 0 }, { x: 8, y: 0 });
+    grow(s, { x: 2, y: 0 }, { x: 2, y: 1 });
+    grow(s, { x: 2, y: 1 }, { x: 8, y: 1 });
+    const near = planGrowth(s, { x: 8, y: 1 }, { x: 8, y: 0 });
+    expect(near).toMatchObject({ ok: false, path: [], join: key(8, 0), joinKind: 'raccourci' });
+    expect(near.reason).toBe('Ces deux tentacules sont déjà reliés au cerveau par un chemin plus court.');
+    grow(s, { x: 8, y: 1 }, { x: 8, y: 3 });
+    grow(s, { x: 8, y: 0 }, { x: 10, y: 0 });
+    grow(s, { x: 10, y: 0 }, { x: 10, y: 2 });
+    const far = planGrowth(s, { x: 8, y: 3 }, { x: 10, y: 2 });
+    expect(far.ok).toBe(false);
+    expect(far.path.length).toBeGreaterThan(0);
+    expect(far.join).toBe(key(10, 2));
+    const snap = JSON.stringify([...s.segments]);
+    expect(startGrowth(s, { x: 8, y: 3 }, { x: 10, y: 2 }).ok).toBe(false);
+    expect(JSON.stringify([...s.segments])).toBe(snap);
+    // viser son propre parent ou son propre enfant ne change rien non plus
+    expect(planGrowth(s, { x: 5, y: 0 }, { x: 4, y: 0 }).ok).toBe(false);
+    expect(planGrowth(s, { x: 5, y: 0 }, { x: 6, y: 0 }).ok).toBe(false);
+  });
+
+  it('rejoindre le cerveau respecte la limite de racines', () => {
+    const s = makeState(5000);
+    rebuildDerived(s);
+    grow(s, { x: 0, y: 0 }, { x: 4, y: 0 });
+    grow(s, { x: 0, y: 0 }, { x: -4, y: 0 });
+    grow(s, { x: 0, y: 0 }, { x: 0, y: -4 });
+    grow(s, { x: 3, y: 0 }, { x: 3, y: 2 });
+    grow(s, { x: 3, y: 2 }, { x: 0, y: 2 });
+    expect(depth(s, 0, 2)).toBe(7);
+    const full = planGrowth(s, { x: 0, y: 0 }, { x: 0, y: 2 });
+    expect(full).toMatchObject({ ok: false, path: [], join: key(0, 2) });
+    expect(full.reason).toContain('Le cerveau ne peut porter que 3 tentacules');
+    s.evo.stage = 2; // (cerveau laissé en 3x3 pour le test : seule la limite change)
+    expect(startGrowth(s, { x: 0, y: 0 }, { x: 0, y: 2 }).ok).toBe(true);
+    expect(seg(s, 0, 2)!.parent).toBe(-1);
+    expect(rootCount(s)).toBe(4);
+    expectTree(s);
+  });
+
+  it('une jonction devenue impossible pendant la pousse est simplement abandonnée', () => {
+    const s = loop();
+    expect(startGrowth(s, { x: 3, y: 0 }, { x: 8, y: 0 }).ok).toBe(true);
+    run(s, 3);
+    removeAt(s, 8, 0);
+    while (s.growth.length > 0) run(s, 1);
+    expect(seg(s, 7, 0)).toBeDefined();
+    expectTree(s);
+  });
+
+  it('sauvegarde aller-retour avec une pousse en cours qui porte join', () => {
+    const s = loop();
+    expect(startGrowth(s, { x: 3, y: 0 }, { x: 8, y: 0 }).ok).toBe(true);
+    run(s, 8);
+    expect(s.growth[0].index).toBeGreaterThan(0);
+    const t = deserialize(serialize(s));
+    expect(t.growth).toEqual(s.growth);
+    expect(t.growth[0].join).toBe(key(8, 0));
+    while (t.growth.length > 0) run(t, 1);
+    expect(seg(t, 8, 0)!.parent).toBe(key(7, 0));
+    expectTree(t);
+    while (s.growth.length > 0) run(s, 1);
+    expect([...t.segments]).toEqual([...s.segments]);
+  });
+});
+
 describe('sauvegarde', () => {
   it('aller-retour : le réseau est conservé et continue de tourner à l\'identique', () => {
     const s = makeState(300);

@@ -66,6 +66,7 @@ export class Renderer {
   private autoCur = new Map<number, number>();
   private puffs: { x: number; y: number; t: number }[] = [];
   private autoTick = -1;
+  private joins: { x: number; y: number; t: number }[] = [];
   private br = 1;
   private lastR = 0;
   private growFrom = 1;
@@ -81,6 +82,12 @@ export class Renderer {
     const W = Math.max(1, Math.round(w * dpr)), H = Math.max(1, Math.round(h * dpr));
     if (this.canvas.width !== W) this.canvas.width = W;
     if (this.canvas.height !== H) this.canvas.height = H;
+  }
+
+  /** Effet de soudure à l'endroit où deux tentacules viennent de se joindre. */
+  joinFx(x: number, y: number, time: number): void {
+    if (this.joins.length > 20) this.joins.shift();
+    this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
   reset(seed: number): void { this.chunks.reset(seed); this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev.clear(); this.puffs.length = 0; this.autoTick = -1; }
@@ -324,9 +331,17 @@ export class Renderer {
     }
     g.lineCap = 'round'; g.lineJoin = 'round';
     const breath = 1 + Math.sin(time * 2.4) * 0.05;
-    // segments coupés du cerveau
-    if (!far) { g.strokeStyle = OUTLINE; g.lineWidth = 0.3; g.stroke(paths[0]); }
-    g.strokeStyle = '#5c4a58'; g.lineWidth = 0.17; g.stroke(paths[0]);
+    // segments coupés du cerveau : gris, hachés, et ils clignotent car ils vont mourir
+    if (!far) { g.strokeStyle = OUTLINE; g.lineWidth = 0.34; g.stroke(paths[0]); }
+    g.strokeStyle = '#4a3c47'; g.lineWidth = 0.21; g.stroke(paths[0]);
+    {
+      const bl = 0.5 + Math.sin(time * 5) * 0.5;
+      g.strokeStyle = `rgba(${170 + Math.round(bl * 70)},${150 - Math.round(bl * 40)},${160 - Math.round(bl * 60)},${0.75 + bl * 0.25})`;
+      g.lineWidth = 0.13;
+      if (!far) g.setLineDash([0.3, 0.22]);
+      g.stroke(paths[0]);
+      g.setLineDash([]);
+    }
     if (!far) for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = SEG_W[lv] * breath + 0.13; g.stroke(paths[lv]); }
     for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = SEG_COL[lv]; g.lineWidth = SEG_W[lv] * breath; g.stroke(paths[lv]); }
     if (this.zoomNow >= 16) {
@@ -844,13 +859,16 @@ export class Renderer {
         g.fillRect(o.x, o.y, 1, 1); g.strokeRect(o.x, o.y, 1, 1);
       }
     }
-    if (ov.plan && ov.planFrom && ov.plan.path.length) {
+    const joinKey = ov.plan ? (ov.plan as { join?: number }).join : undefined;
+    if (ov.plan && ov.planFrom && (ov.plan.path.length || joinKey !== undefined)) {
       const ok = ov.plan.ok;
       const path = ov.plan.path;
+      const jx = joinKey !== undefined ? tkeyX(joinKey) + 0.5 : 0, jy = joinKey !== undefined ? tkeyY(joinKey) + 0.5 : 0;
       const trace = (): void => {
         g.beginPath();
         g.moveTo(ov.planFrom!.x + 0.5, ov.planFrom!.y + 0.5);
         for (const p of path) g.lineTo(p.x + 0.5, p.y + 0.5);
+        if (joinKey !== undefined) g.lineTo(jx, jy);
       };
       g.strokeStyle = 'rgba(10,4,10,0.6)'; g.lineWidth = 0.36; trace(); g.stroke();
       g.strokeStyle = ok ? 'rgba(255,150,200,0.9)' : 'rgba(255,90,60,0.9)';
@@ -858,11 +876,51 @@ export class Renderer {
       g.setLineDash([0.34, 0.3]); g.lineDashOffset = -time * 1.6;
       trace(); g.stroke();
       g.setLineDash([]); g.lineDashOffset = 0;
-      const e = path[path.length - 1];
-      g.fillStyle = ok ? '#ffd0ee' : '#ff6b4a';
-      g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, 0.2, 0, TAU); g.fill();
-      g.strokeStyle = ok ? '#ffd0ee' : '#ff6b4a'; g.lineWidth = 0.06;
+      const col = ok ? '#ffd0ee' : '#ff6b4a';
+      if (joinKey !== undefined) {
+        // jonction : une agrafe sur le segment visé, deux anneaux qui se resserrent
+        const pr = 0.5 + ((time * 1.4) % 1) * 0.35;
+        g.strokeStyle = '#1a0b10'; g.lineWidth = 0.2;
+        g.beginPath(); g.arc(jx, jy, 0.46, 0, TAU); g.stroke();
+        g.strokeStyle = ok ? '#9dff8a' : '#ff6b4a'; g.lineWidth = 0.1;
+        g.beginPath(); g.arc(jx, jy, 0.46, 0, TAU); g.stroke();
+        g.globalAlpha = 1 - (pr - 0.5) / 0.35;
+        g.lineWidth = 0.06;
+        g.beginPath(); g.arc(jx, jy, 1.35 - pr, 0, TAU); g.stroke();
+        g.globalAlpha = 1;
+        g.lineWidth = 0.09; g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(jx - 0.2, jy - 0.2); g.lineTo(jx + 0.2, jy + 0.2);
+        g.moveTo(jx + 0.2, jy - 0.2); g.lineTo(jx - 0.2, jy + 0.2);
+        if (ok) { g.strokeStyle = '#eaffe0'; }
+        g.stroke();
+      } else {
+        const e = path[path.length - 1];
+        g.fillStyle = col;
+        g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, 0.2, 0, TAU); g.fill();
+      }
+      g.strokeStyle = col; g.lineWidth = 0.06;
       g.beginPath(); g.arc(ov.planFrom.x + 0.5, ov.planFrom.y + 0.5, 0.42, 0, TAU); g.stroke();
+    }
+    if (this.joins.length) {
+      // soudure réussie : éclat vert qui s'ouvre
+      while (this.joins.length && time - this.joins[0].t > 0.9) this.joins.shift();
+      for (const j of this.joins) {
+        const a = (time - j.t) / 0.9;
+        if (a < 0 || a > 1) continue;
+        g.globalAlpha = 1 - a;
+        g.strokeStyle = '#c8ffb0'; g.lineWidth = 0.16 * (1 - a) + 0.04;
+        g.beginPath(); g.arc(j.x, j.y, 0.3 + a * 1.6, 0, TAU); g.stroke();
+        g.fillStyle = '#eaffe0';
+        g.beginPath(); g.arc(j.x, j.y, 0.28 * (1 - a), 0, TAU); g.fill();
+        g.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const an = (i * TAU) / 6 + 0.4, d = 0.4 + a * 1.2;
+          g.moveTo(j.x + Math.cos(an) * d + 0.06, j.y + Math.sin(an) * d); g.arc(j.x + Math.cos(an) * d, j.y + Math.sin(an) * d, 0.06, 0, TAU);
+        }
+        g.fill();
+      }
+      g.globalAlpha = 1;
     }
     if (ov.brainRange) this.range(state.brain.x + 0.5, state.brain.y + 0.5, lashRange(state), '#ff8fc0');
     if (ov.originBrain) {

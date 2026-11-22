@@ -132,6 +132,15 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
     sources.push(tkey(fx, fy));
   }
 
+  // viser un segment existant, c'est vouloir s'y joindre : le tracé s'arrête à côté de lui
+  const targetKey = tkey(tx, ty);
+  const joining = state.segments.has(targetKey) && (fromBrain || targetKey !== tkey(fx, fy));
+  if (joining) {
+    for (const k of sources) {
+      if (Math.abs(tkeyX(k) - tx) + Math.abs(tkeyY(k) - ty) === 1) return finishJoin(state, fromBrain, fromBrain ? -1 : tkey(fx, fy), [], targetKey);
+    }
+  }
+
   const reserved = reservedTiles(state);
   const maxPath = TENTACLE.maxPath;
   // départages, trop petits pour changer la longueur : d'abord peu de virages
@@ -200,7 +209,7 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
     const h = Math.abs(x - tx) + Math.abs(y - ty);
     if (gk > 0 && (h < bestH || (h === bestH && best !== -1 && gk < bestG))) {
       best = k; bestH = h; bestG = gk;
-      if (h === floorH) break;
+      if (h === floorH || (joining && h === 1)) break;
     }
     if (gk >= maxPath) continue;
     const tk = turn.get(k);
@@ -232,6 +241,14 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
   }
   path.reverse();
 
+  if (joining) {
+    const end = path[path.length - 1];
+    if (end === undefined || Math.abs(end.x - tx) + Math.abs(end.y - ty) !== 1) {
+      return { ok: false, reason: 'Aucun passage par ici.', path, cost: tileCost(state, path.length) };
+    }
+    return finishJoin(state, fromBrain, fromBrain ? -1 : tkey(fx, fy), path, targetKey);
+  }
+
   const cost = tileCost(state, path.length);
   if (path.length === 0) return { ok: false, reason: 'Aucun passage par ici.', path, cost };
   if (fromBrain && rootCount(state) >= maxRoots(state)) {
@@ -246,10 +263,146 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
   return { ok: true, path, cost };
 }
 
-/** Lance la pousse (paie le coût). */
+// ---------------------------------------------------------------- jonctions
+/** Nombre de segments entre ce segment et le cerveau (une racine vaut 1 ; -1 si la chaîne est rompue). */
+function depthOf(state: GameState, key: number): number {
+  let d = 0;
+  for (let k = key; k !== -1; d++) {
+    const s = state.segments.get(k);
+    if (s === undefined || d > state.segments.size) return -1;
+    k = s.parent;
+  }
+  return d;
+}
+
+/** Vrai si `key` est `ancestor` ou l'un de ses descendants (on remonte la chaîne des parents). */
+function isUnder(state: GameState, key: number, ancestor: number): boolean {
+  let n = 0;
+  for (let k = key; k !== -1; n++) {
+    if (k === ancestor) return true;
+    const s = state.segments.get(k);
+    if (s === undefined || n > state.segments.size) return false;
+    k = s.parent;
+  }
+  return false;
+}
+
+const ALREADY_LINKED = 'Ces deux tentacules sont déjà reliés au cerveau par un chemin plus court.';
+const rootsFull = (state: GameState): string =>
+  `Le cerveau ne peut porter que ${maxRoots(state)} tentacules à ce stade. Fais-le évoluer, ou branche-toi sur un tentacule existant.`;
+
+/**
+ * Ce que ferait la jonction d'un tracé de `len` tuiles parti de `fromKey` (-1 : le cerveau)
+ * avec le segment `targetKey`. 'cible' : le segment visé prend le bout du tracé pour parent ;
+ * 'trace' : c'est le tracé (et `from` si son chemin raccourcit aussi) qui coule vers le
+ * segment visé. null : rien ne serait raccourci.
+ */
+function shortcut(state: GameState, fromKey: number, len: number, targetKey: number): 'cible' | 'trace' | null {
+  const dFrom = fromKey === -1 ? 0 : depthOf(state, fromKey);
+  const dT = depthOf(state, targetKey);
+  if (dFrom < 0 || dT < 0) return null;
+  const dL = dFrom + len;
+  if (dL + 1 < dT) return 'cible';
+  // l'inverse : sans tracé, c'est `from` lui-même qui doit y gagner (et ce ne peut pas être le cerveau)
+  if (dT + 1 < dL && (len > 0 || fromKey !== -1)) return 'trace';
+  return null;
+}
+
+/** Termine un plan de jonction : nature de la jonction, limite de racines, coût. */
+function finishJoin(state: GameState, fromBrain: boolean, fromKey: number, path: Pt[], targetKey: number): GrowthPlan {
+  const cost = tileCost(state, path.length);
+  const target = state.segments.get(targetKey) as Segment;
+  const joinKind = target.connected ? 'raccourci' : 'reconnecte';
+  const base = { path, cost, join: targetKey, joinKind } as const;
+  if (fromBrain && rootCount(state) >= maxRoots(state)) return { ok: false, reason: rootsFull(state), ...base };
+  if (target.connected && shortcut(state, fromKey, path.length, targetKey) === null) {
+    return { ok: false, reason: ALREADY_LINKED, ...base };
+  }
+  if (!canAfford(state, TENTACLE.cost, path.length * state.evo.mods.growthCost)) {
+    return { ok: false, reason: 'Pas assez de biomasse.', ...base };
+  }
+  return { ok: true, ...base };
+}
+
+/**
+ * Applique la jonction d'un tracé terminé (`path` entièrement poussé, éventuellement vide)
+ * avec le segment `targetKey`, si elle est encore valable. Le réseau reste un arbre : on ne
+ * fait que changer des parents, jamais vers un descendant. Renvoie vrai si quelque chose a changé.
+ */
+function applyJoin(state: GameState, fromKey: number, path: Pt[], targetKey: number): boolean {
+  const target = state.segments.get(targetKey);
+  if (target === undefined) return false;
+  const len = path.length;
+  const lastKey = len > 0 ? tkey(path[len - 1].x, path[len - 1].y) : fromKey;
+  // le bout du tracé doit exister, être relié, et toucher le segment visé
+  if (lastKey === -1) {
+    const b = state.brain, r = brainRadius(state);
+    const dx = Math.max(Math.abs(target.x - b.x) - r, 0), dy = Math.max(Math.abs(target.y - b.y) - r, 0);
+    if (dx + dy !== 1) return false;
+  } else {
+    const last = state.segments.get(lastKey);
+    if (last === undefined || !last.connected) return false;
+    if (Math.abs(last.x - target.x) + Math.abs(last.y - target.y) !== 1) return false;
+  }
+  for (const p of path) if (!state.segments.has(tkey(p.x, p.y))) return false;
+
+  if (!target.connected) {
+    // 'reconnecte' : toute la branche coupée est ré-enracinée par le segment visé
+    if (lastKey === -1 && rootCount(state) >= maxRoots(state)) return false;
+    let parent = lastKey;
+    for (let cur: Segment | undefined = target, n = 0; cur !== undefined && n <= state.segments.size; n++) {
+      const up: number = cur.parent;
+      cur.parent = parent;
+      cur.rr = 0;
+      parent = tkey(cur.x, cur.y);
+      cur = up === -1 ? undefined : state.segments.get(up);
+    }
+  } else {
+    const how = shortcut(state, fromKey, len, targetKey);
+    if (how === null) return false;
+    if (how === 'cible') {
+      if (lastKey === -1 ? rootCount(state) >= maxRoots(state) : isUnder(state, lastKey, targetKey)) return false;
+      const old = state.segments.get(target.parent);
+      if (old) old.rr = 0;
+      target.parent = lastKey;
+    } else {
+      // chaque tuile du tracé coule du côté le plus court ; `from` suit si son chemin raccourcit aussi
+      const dFrom = fromKey === -1 ? 0 : depthOf(state, fromKey);
+      const dT = depthOf(state, targetKey);
+      let parent = targetKey;
+      for (let i = len - 1; i >= 0; i--) {
+        if (dT + (len - i) >= dFrom + i + 1) break; // d'ici jusqu'à `from`, le chemin d'origine reste le plus court
+        const s = state.segments.get(tkey(path[i].x, path[i].y)) as Segment;
+        s.parent = parent;
+        s.rr = 0;
+        parent = tkey(s.x, s.y);
+      }
+      if (fromKey !== -1 && dT + len + 1 < dFrom && !isUnder(state, targetKey, fromKey)) {
+        const f = state.segments.get(fromKey) as Segment;
+        const old = state.segments.get(f.parent);
+        if (old) old.rr = 0;
+        f.parent = parent;
+        f.rr = 0;
+      }
+    }
+    target.rr = 0;
+  }
+  if (lastKey !== -1) (state.segments.get(lastKey) as Segment).rr = 0;
+  state.dirty = true;
+  rebuildDerived(state);
+  return true;
+}
+
+/** Lance la pousse (paie le coût). Un tracé vide vers un segment voisin le joint tout de suite. */
 export function startGrowth(state: GameState, from: Pt, to: Pt, owner?: number): CmdResult {
   const plan = planGrowth(state, from, to);
   if (!plan.ok) return { ok: false, reason: plan.reason };
+  if (plan.join !== undefined && plan.path.length === 0) {
+    const ffx = Math.floor(from.x), ffy = Math.floor(from.y);
+    return applyJoin(state, isBrainTile(state, ffx, ffy) ? -1 : tkey(ffx, ffy), [], plan.join)
+      ? { ok: true }
+      : { ok: false, reason: ALREADY_LINKED };
+  }
   if (!pay(state, TENTACLE.cost, plan.path.length * state.evo.mods.growthCost)) {
     return { ok: false, reason: 'Pas assez de biomasse.' };
   }
@@ -261,8 +414,9 @@ export function startGrowth(state: GameState, from: Pt, to: Pt, owner?: number):
     progress: 0,
     fromKey: isBrainTile(state, fx, fy) ? -1 : tkey(fx, fy),
   });
+  const job = state.growth[state.growth.length - 1];
+  if (plan.join !== undefined) job.join = plan.join;
   if (owner !== undefined) {
-    const job = state.growth[state.growth.length - 1];
     job.auto = true;
     job.owner = owner;
   }
@@ -616,7 +770,9 @@ function addSegment(state: GameState, cache: Cache, x: number, y: number, parent
   }
 }
 
-function tickGrowth(state: GameState, cache: Cache): void {
+/** Renvoie vrai si une jonction a refait les dérivés (le cache de l'appelant est alors périmé). */
+function tickGrowth(state: GameState, cache: Cache): boolean {
+  let joined = false;
   const jobs = state.growth;
   const speed = state.evo.mods.growthSpeed;
   for (let j = 0; j < jobs.length; j++) {
@@ -646,8 +802,15 @@ function tickGrowth(state: GameState, cache: Cache): void {
       addSegment(state, cache, p.x, p.y, prevKey, wide, job.auto === true);
       job.index++;
     }
-    if (done) { jobs.splice(j, 1); j--; }
+    if (done) {
+      jobs.splice(j, 1); j--;
+      if (job.join !== undefined && job.index >= job.path.length && applyJoin(state, job.fromKey, job.path, job.join)) {
+        joined = true;
+        cache = freshCache(state);
+      }
+    }
   }
+  return joined;
 }
 
 // ---------------------------------------------------------------- circulation
@@ -784,8 +947,8 @@ function absorb(state: GameState, s: Segment): void {
 
 /** Pousse, absorption, circulation, grossissement, dépérissement des segments coupés. */
 export function tickTentacles(state: GameState): void {
-  const cache = freshCache(state);
-  if (state.growth.length > 0) tickGrowth(state, cache);
+  let cache = freshCache(state);
+  if (state.growth.length > 0 && tickGrowth(state, cache)) cache = freshCache(state);
 
   const flow = state.evo.mods.flowSpeed;
   const regen = 1 / TPS;

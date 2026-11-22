@@ -78,11 +78,15 @@ const START: Objective[] = hasNodule ? [
   { text: 'Trouve un gisement de fer et relie-le', test: (s) => s.stats.absorbed.minerai_fer > 0 || s.stats.absorbed.fer > 0 },
 ];
 
+/** vrai dès qu'une jonction de tentacules a abouti pendant cette partie */
+let joinDone = false;
+
 const OBJECTIVES: Objective[] = [
   ...START,
   { text: 'Pose une épine sur le tapis vivant', test: (s) => hasOrgan(s, 'epine') },
   { text: 'Atteins le stade Racine (panneau Évolution)', test: (s) => s.evo.stage >= 2 },
   { text: 'Survis au premier assaut', test: (s) => survived(s, 1) },
+  { text: 'Joins deux tentacules : choisis un départ, puis touche un autre tentacule (ou une branche grise coupée)', test: () => joinDone },
   { text: 'Greffe un digesteur sur un tentacule qui porte du minerai', test: (s) => hasOrgan(s, 'digesteur') },
   { text: 'Greffe une glande de synthèse sur une ligne où passent fer et biomasse', test: (s) => hasOrgan(s, 'glande') || made(s, 'chitine') },
   { text: 'Produis de la chitine', test: (s) => made(s, 'chitine') },
@@ -361,6 +365,9 @@ export class Hud {
     li('Touche ou clique', ' n’importe quoi pour l’examiner.');
     this.introEl = el;
   }
+
+  /** Une jonction de tentacules vient d'aboutir (pour l'objectif guidé). */
+  markJoin(): void { joinDone = true; }
 
   /** Le joueur a déplacé la vue : l'encart de départ ne reviendra plus. */
   dismissIntro(): void {
@@ -720,6 +727,7 @@ export class Hud {
     this.seen.clear();
     this.objDone = OBJECTIVES.map(() => false);
     this.objKey = '';
+    joinDone = false;
     this.toasts.textContent = '';
     this.lastToast.clear();
     this.meter.reset();

@@ -87,6 +87,7 @@ export function mount(root: HTMLElement): void {
     overlay.origin = null; overlay.originBrain = false;
     previewKey = '';
     down = null; tipPin = null;
+    pendingJoins = [];
     lastR = brainR(state);
     // on repart toujours en vue libre : construire est un choix explicite
     tool = { kind: 'aucun' };
@@ -218,6 +219,10 @@ export function mount(root: HTMLElement): void {
   let down: Down | null = null;
   /** infobulle épinglée par un toucher */
   let tipPin: { x: number; y: number; until: number } | null = null;
+  /** jonctions lancées, en attente d'aboutir : pour l'effet et le son au moment de la soudure */
+  interface PendingJoin { key: number; kind: string; parent: number; fromKey: number; fromParent: number; until: number }
+  let pendingJoins: PendingJoin[] = [];
+  type JoinPlan = GrowthPlan & { join?: number; joinKind?: string };
   /** dernier contact tactile : les faux mouvements de souris qui le suivent sont ignorés */
   let lastTouch = -1e9;
   let seenMouse: { x: number; y: number } | null = null;
@@ -321,6 +326,38 @@ export function mount(root: HTMLElement): void {
 
   function pinTip(x: number, y: number, ms: number): void { tipPin = { x, y, until: performance.now() + ms }; }
 
+  /** Lance une pousse. Si elle vise un segment existant, c'est une jonction : on la suit jusqu'à la soudure. */
+  function grow(from: Pt, to: Pt): CmdResult {
+    let plan: JoinPlan | null = null;
+    if (game.segments.has(tkey(to.x, to.y))) { try { plan = planGrowth(game, from, to) as JoinPlan; } catch { plan = null; } }
+    const r = command({ type: 'pousser', from, to });
+    if (r.ok && plan && plan.ok && plan.join !== undefined) {
+      const s = game.segments.get(plan.join);
+      const fk = tkey(from.x, from.y), fs = game.segments.get(fk);
+      pendingJoins.push({ key: plan.join, kind: plan.joinKind || '', parent: s ? s.parent : -2, fromKey: fk, fromParent: fs ? fs.parent : -2, until: game.tick + 90 * TPS });
+      hud.toast(plan.joinKind === 'reconnecte' ? 'Rebranchement lancé : la branche grise va revivre.' : 'Jonction lancée : les paquets prendront le chemin le plus court.', 'good', undefined, 'jonction');
+      overlay.origin = null; overlay.originBrain = false;
+    }
+    return r;
+  }
+
+  /** Une jonction en attente vient-elle d'aboutir ? (branche redevenue vivante, ou parent changé) */
+  function checkJoins(now: number): void {
+    if (!pendingJoins.length) return;
+    pendingJoins = pendingJoins.filter((j) => {
+      const s = game.segments.get(j.key);
+      if (!s || game.tick > j.until) return false;
+      const fs = game.segments.get(j.fromKey);
+      const done = j.kind === 'reconnecte' ? s.connected : s.parent !== j.parent || (!!fs && j.fromParent !== -2 && fs.parent !== j.fromParent);
+      if (!done) return true;
+      renderer.joinFx(s.x, s.y, now / 1000);
+      sfx.play('jonction');
+      hud.markJoin();
+      hud.toast(j.kind === 'reconnecte' ? 'Branche rebranchée : elle revit.' : 'Tentacules joints : chemin raccourci.', 'good', { x: s.x, y: s.y }, 'jonction-ok');
+      return false;
+    });
+  }
+
   /** Clic ou toucher court sur la tuile t. */
   function act(t0: Pt, p: { x: number; y: number }, touch: boolean): void {
     if (game.gameOver) return;
@@ -329,21 +366,40 @@ export function mount(root: HTMLElement): void {
     if (tool.kind === 'aucun') { pinTip(p.x, p.y, touch ? 5000 : 2500); return; }
     if (tool.kind === 'tentacule') {
       const o = overlay.origin;
+      const seg = game.segments.get(k);
       if (isBrainTile(game, t.x, t.y)) {
         // le cerveau devient le départ, et le reste jusqu'à nouvel ordre
         overlay.origin = { x: game.brain.x, y: game.brain.y }; overlay.originBrain = true;
         hud.toast('Départ : cerveau, touche une cible.', 'info', undefined, 'depart');
-      } else if (isOrigin(t.x, t.y)) {
-        if (o && !overlay.originBrain && o.x === t.x && o.y === t.y) { overlay.origin = null; }
+      } else if (seg && !seg.connected) {
+        // branche coupée : on la rebranche, depuis le départ choisi ou le point relié le plus proche
+        let from: Pt | null = null;
+        if (o) { try { if (planGrowth(game, o, t).ok) from = o; } catch { from = null; } }
+        if (!from) { const bp = bestPlan(t); if (bp) from = bp.from; }
+        if (from) grow(from, t);
+        else { hud.toast('Aucun point relié d’où rebrancher cette branche.', 'bad', undefined, 'cmd:depart'); sfx.play('refus'); }
+      } else if (seg) {
+        if (o && !overlay.originBrain && o.x === t.x && o.y === t.y) overlay.origin = null; // retoucher le départ l'annule
+        else if (o) {
+          // un départ est choisi : toucher un autre segment les joint, si cela raccourcit quelque chose
+          let plan: JoinPlan | null = null;
+          try { plan = planGrowth(game, o, t) as JoinPlan; } catch { plan = null; }
+          if (plan && plan.ok) grow(o, t);
+          else {
+            overlay.origin = t; overlay.originBrain = false;
+            hud.toast((plan && plan.reason ? plan.reason + ' ' : '') + 'Ce tentacule devient le départ.', 'info', undefined, 'depart-refus:' + (plan && plan.reason ? plan.reason : ''));
+          }
+        }
         else {
           overlay.origin = t; overlay.originBrain = false;
-          hud.toast('Départ : ce tentacule, touche une cible.', 'info', undefined, 'depart');
+          hud.toast('Départ : ce tentacule. Touche une cible, ou un autre tentacule pour les joindre.', 'info', undefined, 'depart');
         }
       } else if (o) {
-        command({ type: 'pousser', from: o, to: t });
+        // une pousse réussie depuis un tentacule rend la main au départ automatique ; le cerveau, lui, reste choisi
+        if (grow(o, t).ok && !overlay.originBrain) overlay.origin = null;
       } else {
         const bp = bestPlan(t);
-        if (bp) command({ type: 'pousser', from: bp.from, to: t });
+        if (bp) grow(bp.from, t);
         else { hud.toast('Aucun point relié d’où pousser.', 'bad', undefined, 'cmd:depart'); sfx.play('refus'); }
       }
       previewKey = '';
@@ -464,7 +520,7 @@ export function mount(root: HTMLElement): void {
       if (!cancel && had && game && !game.gameOver) {
         const t = tileAt(p.x, p.y);
         if (d.mode === 'trace' && d.from) {
-          if (d.from.x !== t.x || d.from.y !== t.y) command({ type: 'pousser', from: d.from, to: t });
+          if (d.from.x !== t.x || d.from.y !== t.y) grow(d.from, t);
           previewKey = '';
         } else if (d.mode === 'attente' && !d.consumed) {
           act(t, p, d.type === 'touch');
@@ -567,7 +623,7 @@ export function mount(root: HTMLElement): void {
           sfx.play('cerveau');
           break;
         case 'coupe':
-          hud.toast('Tentacule coupé', 'bad', { x: ev.x, y: ev.y }, 'coupe');
+          hud.toast('Tentacule coupé : trace un tentacule jusqu’à la branche grise pour la rebrancher.', 'bad', { x: ev.x, y: ev.y }, 'coupe');
           break;
         case 'epuise':
           if (NODES[ev.kind] && NODES[ev.kind].item !== 'biomasse') hud.toast(nodeLabel(ev.kind) + ' épuisé', 'info', { x: ev.x, y: ev.y }, 'epuise' + ev.kind);
@@ -770,7 +826,11 @@ export function mount(root: HTMLElement): void {
     if (tool.kind === 'aucun' && !lines.length && tipPin) dim('Sol nu, rien à signaler');
     if (tool.kind === 'tentacule' && overlay.plan) {
       const p = overlay.plan;
-      if (p.ok) lines.push({ t: 'Pousser ' + p.path.length + (p.path.length > 1 ? ' tuiles' : ' tuile') + ' : ' + fmt(Math.ceil(p.cost)) + ' de biomasse', cls: 'vx-tip-ok' });
+      const jp = p as JoinPlan;
+      if (jp.join !== undefined && p.ok) {
+        const cost = p.path.length ? fmt(Math.ceil(p.cost)) + ' de biomasse' : 'gratuit, ils se touchent déjà';
+        lines.push({ t: (jp.joinKind === 'reconnecte' ? 'Reconnecter cette branche : ' : 'Joindre : chemin plus court, ') + cost, cls: 'vx-tip-ok' });
+      } else if (p.ok) lines.push({ t: 'Pousser ' + p.path.length + (p.path.length > 1 ? ' tuiles' : ' tuile') + ' : ' + fmt(Math.ceil(p.cost)) + ' de biomasse', cls: 'vx-tip-ok' });
       else lines.push({ t: p.reason || 'Tracé impossible', cls: 'vx-tip-bad' });
     } else if (tool.kind === 'organe') {
       const c = overlay.organCheck;
@@ -832,7 +892,7 @@ export function mount(root: HTMLElement): void {
       }
       overlay.alpha = Math.max(0, Math.min(1, acc));
     } else overlay.alpha = 1;
-    try { processEvents(); playSimSounds(); } catch (e) { console.error(e); }
+    try { processEvents(); playSimSounds(); checkJoins(now); } catch (e) { console.error(e); }
 
     if (game.gameOver && !defeatShown) {
       defeatShown = true;

@@ -78,6 +78,8 @@ export interface GrowthJob {
   index: number;    // prochaine tuile à créer
   progress: number; // tics accumulés pour la tuile courante
   fromKey: number;  // clé du segment d'origine, ou -1 si on part du cerveau
+  /** clé du segment à rejoindre à la fin de la pousse (voir GrowthPlan.join). */
+  join?: number;
   /** pousse lancée par un nodule (ses segments porteront auto), et id de ce nodule. */
   auto?: boolean;
   owner?: number;
@@ -275,4 +277,10 @@ export type Command =
 
 export interface CmdResult { ok: boolean; reason?: string }
 
-export interface GrowthPlan extends CmdResult { path: Pt[]; cost: number }
+export interface GrowthPlan extends CmdResult {
+  path: Pt[]; cost: number;
+  /** le tracé vise un segment existant : sa clé, et ce que fera la jonction. */
+  join?: number;
+  /** 'reconnecte' : répare une branche coupée ; 'raccourci' : raccourcit un chemin vers le cerveau. */
+  joinKind?: 'reconnecte' | 'raccourci';
+}
