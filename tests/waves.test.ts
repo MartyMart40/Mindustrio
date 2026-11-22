@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/tentacles', () => ({ isBrainTile: () => false, damageSegment: () => {} }));
 vi.mock('../src/sim/organs', () => ({ damageOrgan: () => {} }));
 vi.mock('../src/sim/evolution', () => ({ damageBrain: (s: any, d: number) => { s.brain.hp -= d; } }));
-vi.mock('../src/sim/world', () => ({}));
+vi.mock('../src/sim/world', () => ({ nodeAt: () => null }));
 
 import { BASE_MODS, HUMANS, ORGANS, WAVES } from '../src/content/content';
 import { emptyStock } from '../src/sim/stock';

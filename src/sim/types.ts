@@ -209,7 +209,7 @@ export interface GameState {
 
   chunks: Map<string, Chunk>;
   /** cerveau-mère : occupe les 3x3 tuiles centrées sur (x,y). */
-  brain: { x: number; y: number; hp: number; maxHp: number; digest: number };
+  brain: { x: number; y: number; hp: number; maxHp: number; digest: number; lash?: number };
   stock: Stock;
 
   segments: Map<number, Segment>;

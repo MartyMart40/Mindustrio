@@ -47,11 +47,13 @@ export const ANIMAL_GRAB_RANGE = 1.6;
 
 // ------------------------------------------------------------ cerveau et tentacules
 export const BRAIN = {
-  hp: 1500,
+  hp: 2500,
   regenPerSec: 2,
   /** tics pour que le cerveau digère seul 1 minerai brut (lent : d'où les digesteurs). */
   digestTicks: 45,
   startStock: { biomasse: 80 } as Cost,
+  /** le cerveau fouette ce qui approche au sol : laisse une chance au tout début. */
+  lash: { range: 5, damage: 12, cooldown: 12 },
 };
 
 export const TENTACLE = {
@@ -145,7 +147,7 @@ export interface HumanDef {
   vsStructure: number;
 }
 export const HUMANS: Record<HumanId, HumanDef> = {
-  soldat:       { name: 'Soldat',       hp: 35,  damage: 4,  cooldown: 15, range: 4,   speed: 1.5, color: '#5fb0ff', flying: false, cost: 1,  fromWave: 1,  vsStructure: 1 },
+  soldat:       { name: 'Soldat',       hp: 35,  damage: 3,  cooldown: 15, range: 4,   speed: 1.5, color: '#5fb0ff', flying: false, cost: 1,  fromWave: 1,  vsStructure: 1 },
   incinerateur: { name: 'Incinérateur', hp: 70,  damage: 6,  cooldown: 6,  range: 1.8, speed: 1.2, color: '#ff9a3c', flying: false, cost: 3,  fromWave: 3,  vsStructure: 2.5 },
   drone:        { name: 'Drone',        hp: 40,  damage: 5,  cooldown: 10, range: 5,   speed: 2.6, color: '#9fe8ff', flying: true,  cost: 4,  fromWave: 6,  vsStructure: 1 },
   marcheur:     { name: 'Marcheur',     hp: 480, damage: 30, cooldown: 45, range: 6.5, speed: 0.8, color: '#3d6fd9', flying: false, cost: 12, fromWave: 8,  vsStructure: 1.5 },
@@ -153,26 +155,28 @@ export const HUMANS: Record<HumanId, HumanDef> = {
 
 export const OUTPOST = {
   /** distance minimale au point de chute. */
-  minDist: 60,
+  minDist: 90,
   hp: 900, hpPerLevel: 500,
   range: 9, damage: 12, cooldown: 20,
   /** un avant-poste envoie une patrouille à cet intervalle si l'infestation est à portée. */
-  patrolTicks: 75 * TPS, patrolRange: 70,
+  patrolTicks: 120 * TPS, patrolRange: 55,
+  /** pas de patrouille avant cet assaut. */
+  patrolFromWave: 3,
   /** butin versé au stock à la destruction. */
   loot: { fer: 60, or: 25 } as Cost,
 };
 
 // ------------------------------------------------------------ assauts
 export const WAVES = {
-  firstDelay: 150 * TPS,   // premier assaut après 2 min 30
+  firstDelay: 180 * TPS,   // premier assaut après 3 min
   calm: 110 * TPS,         // répit entre deux assauts
   spawnEvery: 12,          // tics entre deux apparitions pendant un assaut
   /** distance d'apparition au-delà du segment le plus éloigné dans la direction. */
   spawnMargin: 26,
   /** budget = base + parAssaut * numero + alerte * parAlerte */
-  budgetBase: 3, budgetPerWave: 1.5, budgetPerAlerte: 0.08,
+  budgetBase: 2, budgetPerWave: 1.5, budgetPerAlerte: 0.06,
   /** poids de l'alerte. */
-  alerte: { perRooted: 6, perOrgan: 2, perCreature: 1.5, perStage: 20, perEvolution: 6, perMinute: 2, perOutpostKilled: 15 },
+  alerte: { perRooted: 2, treeFactor: 0.04, perOrgan: 2, perCreature: 1.5, perStage: 20, perEvolution: 6, perMinute: 2, perOutpostKilled: 15 },
 };
 
 // ------------------------------------------------------------ évolution

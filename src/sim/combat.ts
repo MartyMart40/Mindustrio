@@ -4,7 +4,7 @@
  * Les grilles spatiales ci-dessous sont des variables de module reconstruites à
  * chaque tic : elles ne font pas partie de l'état et n'ont aucune mémoire.
  */
-import { CREATURES, HUMANS, ORGANS, OUTPOST } from '../content/content';
+import { BRAIN, CREATURES, HUMANS, ORGANS, OUTPOST } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan } from './organs';
 import { rand } from './rng';
@@ -129,6 +129,17 @@ function blockerAt(state: GameState, nx: number, ny: number, x: number, y: numbe
 // ---------------------------------------------------------------- organes de défense
 function tickDefense(state: GameState): void {
   const mult = state.evo.mods.organDamage;
+  // le cerveau-mère fouette lui-même ce qui s'approche (hors état de vol)
+  const b = state.brain;
+  if ((b.lash ?? 0) > 0) b.lash = (b.lash ?? 0) - 1;
+  else {
+    const t = nearest(hGrid, b.x + 0.5, b.y + 0.5, BRAIN.lash.range, isGround);
+    if (t) {
+      t.hp -= BRAIN.lash.damage * mult;
+      fx(state, 'morsure', b.x + 0.5, b.y + 0.5, t.x, t.y, 6, false);
+      b.lash = BRAIN.lash.cooldown;
+    } else b.lash = 4;
+  }
   for (const o of state.organs.values()) {
     const def = ORGANS[o.type];
     if (!def.range || !def.damage) continue;
@@ -385,7 +396,7 @@ function tickOutposts(state: GameState): void {
 
     if (--p.spawnTimer <= 0) {
       p.spawnTimer = OUTPOST.patrolTicks;
-      if (state.humans.size < PATROL_HUMAN_CAP && infestationNear(state, px, py, OUTPOST.patrolRange)) {
+      if (state.waves.number >= OUTPOST.patrolFromWave && state.humans.size < PATROL_HUMAN_CAP && infestationNear(state, px, py, OUTPOST.patrolRange)) {
         const n = 2 + 2 * p.level;
         const burners = p.level >= 2 ? Math.min(n - 1, p.level - 1) : 0;
         for (let i = 0; i < n; i++) {

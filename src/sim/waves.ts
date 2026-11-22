@@ -5,7 +5,8 @@ import { HUMANS, ORGANS, WAVES } from '../content/content';
 import { spawnHuman } from './combat';
 import { rand } from './rng';
 import type { GameState, HumanId } from './types';
-import { TPS } from './types';
+import { NodeKind, TPS } from './types';
+import { nodeAt } from './world';
 
 const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur'];
 /** poids de tirage de base de chaque type. */
@@ -22,8 +23,12 @@ const MAX_UNITS = 300;
 /** Niveau d'alerte courant, selon WAVES.alerte. Pur. */
 export function computeAlerte(state: GameState): number {
   const w = WAVES.alerte;
+  // un arbre compte très peu : c'est en vidant les gisements qu'on alarme la colonie
   let rooted = 0;
-  for (const s of state.segments.values()) if (s.rooted && s.connected) rooted++;
+  for (const s of state.segments.values()) if (s.rooted && s.connected) {
+    const n = nodeAt(state, s.x, s.y);
+    rooted += n && n.kind === NodeKind.Arbre ? w.treeFactor : 1;
+  }
   let evolutions = state.evo.done.length;
   for (const k in state.evo.levels) evolutions += state.evo.levels[k];
   return w.perRooted * rooted
