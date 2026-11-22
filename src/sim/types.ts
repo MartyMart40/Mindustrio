@@ -102,6 +102,8 @@ export interface Organ {
   building: number;
   /** glande de synthèse : ingrédients en attente. */
   buf?: Partial<Record<ItemId, number>>;
+  /** glande : nombre de paquets de matière principale vus (elle n'en avale qu'un sur GLAND_EVERY). */
+  pass?: number;
   /** nodule : cibles à ignorer un moment (clé de tuile -> tic jusqu'auquel l'ignorer). */
   avoid?: Record<string, number>;
 }
@@ -205,6 +207,9 @@ export type SimEvent =
   | { type: 'evolution'; id: string }
   | { type: 'cerveauTouche' }
   | { type: 'coupe'; x: number; y: number }
+  /** une jonction a réussi (x,y : le segment rejoint), ou a été abandonnée en fin de pousse. */
+  | { type: 'jonction'; x: number; y: number; kind: 'reconnecte' | 'raccourci' }
+  | { type: 'jonctionRatee'; x: number; y: number }
   | { type: 'epuise'; x: number; y: number; kind: NodeKind }
   | { type: 'ichor'; x: number; y: number }
   | { type: 'avantPosteDetruit'; x: number; y: number }

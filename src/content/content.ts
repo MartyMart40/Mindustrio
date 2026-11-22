@@ -34,6 +34,15 @@ export const RECIPES: Recipe[] = [
 ];
 /** nombre maximal d'unités d'un même ingrédient retenues par une glande ; au-delà, ça passe. */
 export const GLAND_BUFFER = 4;
+/** Biomasse que les glandes laissent toujours au stock quand elles y puisent leur complément. */
+export const GLAND_RESERVE = 100;
+/**
+ * Une glande n'avale qu'un paquet de matière principale sur GLAND_EVERY : le reste continue
+ * vers le cerveau, pour que la chitine n'affame pas le joueur en fer (ni le neurogel en or).
+ */
+export const GLAND_EVERY = 2;
+/** Points de vie perdus par seconde par un organe coupé du réseau (une épine tient environ 60 s). */
+export const ORGAN_WITHER_PER_SEC = 2;
 
 /** Ce que le cerveau (lentement) ou un digesteur (vite) tire d'un minerai brut. */
 export const DIGEST: Partial<Record<ItemId, ItemId>> = { minerai_fer: 'fer', minerai_or: 'or' };
@@ -149,6 +158,13 @@ export const NODULE_MIN_HOP = 8;
  * secteur : inutile de payer des branches que la ligne ne peut pas écouler.
  */
 export const NODULE_MAX_TREES = 3;
+/**
+ * Plafonds des nodules par matière : pas plus de NODULE_MAX_ORES gisements d'un même type
+ * enracinés à la fois dans un secteur, et plus aucun gisement d'une matière dont le stock
+ * (brut compris) dépasse NODULE_STOCK_CAP. Les arbres ne sont pas concernés par le second.
+ */
+export const NODULE_MAX_ORES = 2;
+export const NODULE_STOCK_CAP = 1500;
 /** Tics pendant lesquels un nodule ignore une cible qu'il n'a pas su atteindre. */
 export const NODULE_RETRY_TICKS = 60 * TPS;
 /** Tics entre deux rétractations de segment par nodule. */

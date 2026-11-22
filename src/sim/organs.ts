@@ -3,7 +3,7 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { NODES, NODULE_MAX_TREES, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
+import { DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
 import { canAfford, pay } from './stock';
 import { isBrainTile, planGrowth, retractSegment, startGrowth } from './tentacles';
@@ -11,8 +11,6 @@ import type { CmdResult, CreatureId, GameState, Organ, OrganId, Segment } from '
 import { NodeKind, Terrain, TPS, tkey } from './types';
 import { nodeAt, terrainAt } from './world';
 
-/** Points de vie perdus par seconde par un organe coupé du réseau. */
-const ORPHAN_DECAY_PER_SEC = 4;
 
 /** Vérifie sans rien modifier : stade, coût, emplacement. */
 export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: number): CmdResult {
@@ -126,6 +124,14 @@ function tickNodules(state: GameState, nodules: Organ[]): void {
   }
 }
 
+/** Vrai si le nodule n'a pas à viser un gisement de plus de ce type : déjà assez d'enracinés, ou stock plein. */
+function glutted(state: GameState, kind: NodeKind, rooted: Record<number, number>): boolean {
+  if ((rooted[kind] ?? 0) >= NODULE_MAX_ORES) return true;
+  const item = NODES[kind].item;
+  const made = DIGEST[item];
+  return state.stock[item] + (made !== undefined ? state.stock[made] : 0) >= NODULE_STOCK_CAP;
+}
+
 /** Lance la pousse du nodule vers le meilleur nœud de son secteur. Renvoie la clé visée, ou -1. */
 function sprout(state: GameState, o: Organ, radius: number, aimed: Set<number>): number {
   if (state.stock.biomasse < NODULE_RESERVE) return -1;
@@ -134,7 +140,7 @@ function sprout(state: GameState, o: Organ, radius: number, aimed: Set<number>):
   const segs: Segment[] = [];
   let nodes: number[] = []; // x, y à plat, pour la meilleure priorité rencontrée
   let rank = -1;
-  let trees = 0; // arbres déjà enracinés dans le secteur
+  const rooted: Record<number, number> = {}; // nœuds déjà enracinés dans le secteur, par type
   for (let dy = -r; dy <= r; dy++) {
     for (let dx = -r; dx <= r; dx++) {
       if (dx * dx + dy * dy > r2) continue;
@@ -146,13 +152,14 @@ function sprout(state: GameState, o: Organ, radius: number, aimed: Set<number>):
         segs.push(seg);
         if (seg.rooted) {
           const under = nodeAt(state, x, y);
-          if (under !== null && under.kind === NodeKind.Arbre) trees++;
+          if (under !== null) rooted[under.kind] = (rooted[under.kind] ?? 0) + 1;
         }
         continue;
       }
       const node = nodeAt(state, x, y);
       if (node === null || node.amount <= 0 || NODES[node.kind] === undefined) continue;
       const nr = NODE_RANK[node.kind] ?? 0;
+      if (nr > 0 && glutted(state, node.kind, rooted)) continue;
       if (nr < rank || aimed.has(k) || state.organAt.has(k)) continue;
       if (o.avoid !== undefined) {
         const until = o.avoid[k];
@@ -166,7 +173,7 @@ function sprout(state: GameState, o: Organ, radius: number, aimed: Set<number>):
     }
   }
   if (rank < 0 || segs.length === 0) return -1;
-  if (rank === 0 && trees >= NODULE_MAX_TREES) return -1; // la ligne a déjà de quoi faire
+  if (rank === 0 && (rooted[NodeKind.Arbre] ?? 0) >= NODULE_MAX_TREES) return -1; // la ligne a déjà de quoi faire
   // à priorité égale : le nœud le plus proche du réseau du secteur
   let bx = 0, by = 0, from: Segment = segs[0], bd = Infinity;
   for (let i = 0; i < nodes.length; i += 2) {
@@ -225,7 +232,7 @@ function retractOne(state: GameState, o: Organ, radius: number, held: Set<number
 /** Pousse des organes en construction, nodules, couveuses et matrices. */
 export function tickOrgans(state: GameState): void {
   if (state.organs.size === 0) return;
-  const decay = ORPHAN_DECAY_PER_SEC / TPS;
+  const decay = ORGAN_WITHER_PER_SEC / TPS;
   let broods: Organ[] | null = null;
   let nodules: Organ[] | null = null;
   let due = false;

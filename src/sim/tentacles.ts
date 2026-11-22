@@ -6,7 +6,7 @@
  * l'ordre de parcours « parent avant enfant » des segments reliés ; il est
  * complété au fil de la pousse et reconstruit après une coupe ou un retrait.
  */
-import { BRAIN, DIGEST, GLAND_BUFFER, NODES, ORGANS, RECIPES, TENTACLE } from '../content/content';
+import { BRAIN, DIGEST, GLAND_BUFFER, GLAND_EVERY, GLAND_RESERVE, NODES, ORGANS, RECIPES, TENTACLE } from '../content/content';
 import type { Recipe } from '../content/content';
 import { canAfford, deliver, gain, pay } from './stock';
 import type { CmdResult, GameState, GrowthPlan, ItemId, Organ, Pt, Segment } from './types';
@@ -346,7 +346,8 @@ function applyJoin(state: GameState, fromKey: number, path: Pt[], targetKey: num
   }
   for (const p of path) if (!state.segments.has(tkey(p.x, p.y))) return false;
 
-  if (!target.connected) {
+  const wasCut = !target.connected;
+  if (wasCut) {
     // 'reconnecte' : toute la branche coupée est ré-enracinée par le segment visé
     if (lastKey === -1 && rootCount(state) >= maxRoots(state)) return false;
     let parent = lastKey;
@@ -388,6 +389,7 @@ function applyJoin(state: GameState, fromKey: number, path: Pt[], targetKey: num
     target.rr = 0;
   }
   if (lastKey !== -1) (state.segments.get(lastKey) as Segment).rr = 0;
+  state.events.push({ type: 'jonction', x: target.x, y: target.y, kind: wasCut ? 'reconnecte' : 'raccourci' });
   state.dirty = true;
   rebuildDerived(state);
   return true;
@@ -804,9 +806,13 @@ function tickGrowth(state: GameState, cache: Cache): boolean {
     }
     if (done) {
       jobs.splice(j, 1); j--;
-      if (job.join !== undefined && job.index >= job.path.length && applyJoin(state, job.fromKey, job.path, job.join)) {
-        joined = true;
-        cache = freshCache(state);
+      if (job.join !== undefined && job.index >= job.path.length) {
+        if (applyJoin(state, job.fromKey, job.path, job.join)) {
+          joined = true;
+          cache = freshCache(state);
+        } else {
+          state.events.push({ type: 'jonctionRatee', x: tkeyX(job.join), y: tkeyY(job.join) });
+        }
       }
     }
   }
@@ -837,8 +843,6 @@ function completeRecipe(buf: Partial<Record<ItemId, number>>): Recipe | null {
 /** ingrédient -> vrai, pour ne pas fouiller RECIPES à chaque paquet. */
 const INGREDIENT: Partial<Record<ItemId, boolean>> = {};
 for (const r of RECIPES) INGREDIENT[r.primary] = true;
-/** biomasse que les glandes laissent toujours au stock. */
-const GLAND_RESERVE = 30;
 const VORTEX_AMMO = ORGANS.vortex.ammo ?? {};
 
 /**
@@ -852,6 +856,9 @@ function arrive(state: GameState, s: Segment): void {
   const item = s.item as ItemId;
   if (o.type === 'glande') {
     if (INGREDIENT[item] !== true) return;
+    // un paquet sur GLAND_EVERY seulement : le reste du métal arrive au cerveau
+    o.pass = ((o.pass ?? 0) + 1) % GLAND_EVERY;
+    if (o.pass !== 0) return;
     const buf = (o.buf ??= {});
     const have = buf[item] ?? 0;
     if (have >= GLAND_BUFFER) return; // tampon plein : ça passe
