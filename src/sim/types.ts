@@ -23,7 +23,9 @@ export interface Pt { x: number; y: number }
 
 // ---------------------------------------------------------------- matières
 export type ItemId =
-  | 'biomasse' | 'minerai_fer' | 'minerai_or' | 'fer' | 'or' | 'methane' | 'ichor';
+  | 'biomasse' | 'minerai_fer' | 'minerai_or' | 'fer' | 'or' | 'methane' | 'ichor'
+  /** matières composées, fabriquées par une glande de synthèse. */
+  | 'chitine' | 'neurogel';
 export type Stock = Record<ItemId, number>;
 export type Cost = Partial<Record<ItemId, number>>;
 
@@ -78,7 +80,8 @@ export interface GrowthJob {
 
 // ---------------------------------------------------------------- organes
 export type OrganId =
-  | 'digesteur' | 'epine' | 'paroi' | 'couveuse' | 'cracheur' | 'aiguillon';
+  | 'digesteur' | 'epine' | 'paroi' | 'couveuse' | 'cracheur' | 'aiguillon'
+  | 'glande' | 'vortex' | 'matrice';
 
 export interface Organ {
   id: number; type: OrganId;
@@ -90,6 +93,8 @@ export interface Organ {
   cooldown: number;
   /** tics restants avant la fin de la pousse de l'organe (0 = actif). */
   building: number;
+  /** glande de synthèse : ingrédients en attente. */
+  buf?: Partial<Record<ItemId, number>>;
 }
 
 // ---------------------------------------------------------------- vivant mobile
@@ -108,7 +113,7 @@ export interface Creature {
   target: number;
 }
 
-export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone';
+export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan';
 export interface Human {
   id: number; type: HumanId; x: number; y: number;
   hp: number; maxHp: number; cooldown: number;

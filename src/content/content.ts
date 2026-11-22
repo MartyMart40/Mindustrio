@@ -16,8 +16,23 @@ export const ITEMS: Record<ItemId, { name: string; color: string; desc: string }
   or:          { name: 'Or',             color: '#ffd84a', desc: "Conducteur nerveux. Paie l'évolution du cerveau." },
   methane:     { name: 'Méthane',        color: '#58d6c4', desc: 'Gaz des marais. Carburant des organes avancés.' },
   ichor:       { name: 'Ichor',          color: '#ff4fd8', desc: "Matière rare que ta race traque d'un monde à l'autre." },
+  chitine:     { name: 'Chitine',        color: '#e8c9a0', desc: 'Fer et biomasse fusionnés par une glande. Armure des organes lourds.' },
+  neurogel:    { name: 'Neurogel',       color: '#7aa8ff', desc: 'Or et méthane fusionnés par une glande. Nourrit les organes pensants.' },
 };
-export const ITEM_ORDER: ItemId[] = ['biomasse', 'fer', 'or', 'methane', 'ichor', 'minerai_fer', 'minerai_or'];
+export const ITEM_ORDER: ItemId[] = ['biomasse', 'fer', 'or', 'methane', 'chitine', 'neurogel', 'ichor', 'minerai_fer', 'minerai_or'];
+
+/**
+ * Recettes des glandes de synthèse. Une glande se greffe SUR un tentacule : elle
+ * retient les ingrédients qui passent et relâche le produit vers le cerveau.
+ * Il faut donc amener les deux matières sur la même ligne, en amont de la glande.
+ */
+export interface Recipe { out: ItemId; in: Cost; ticks: number }
+export const RECIPES: Recipe[] = [
+  { out: 'chitine',  in: { fer: 1, biomasse: 2 }, ticks: 20 },
+  { out: 'neurogel', in: { or: 1, methane: 2 },   ticks: 30 },
+];
+/** nombre maximal d'unités d'un même ingrédient retenues par une glande ; au-delà, ça passe. */
+export const GLAND_BUFFER = 4;
 
 /** Ce que le cerveau (lentement) ou un digesteur (vite) tire d'un minerai brut. */
 export const DIGEST: Partial<Record<ItemId, ItemId>> = { minerai_fer: 'fer', minerai_or: 'or' };
@@ -130,9 +145,22 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     name: 'Aiguillon', desc: 'Dard à longue portée contre tout ce qui vole.',
     cost: { biomasse: 50, fer: 25, or: 10 }, hp: 140, color: '#6ad8e8', stage: 3, place: 'tapis', buildTicks: 3 * TPS,
     range: 9, damage: 14, cooldown: 12, ammo: { biomasse: 0.2 }, hitsGround: false, hitsAir: true,
+  },  glande: {
+    name: 'Glande de synthèse', desc: 'Se greffe sur un tentacule. Fusionne deux matières qui passent : fer + biomasse = chitine, or + méthane = neurogel.',
+    cost: { biomasse: 60, fer: 30 }, hp: 180, color: '#e8a0c8', stage: 2, place: 'ligne', buildTicks: 4 * TPS,
+  },
+  matrice: {
+    name: 'Matrice', desc: 'Fait éclore des broyeurs, lourds et blindés, qui partent seuls au combat.',
+    cost: { biomasse: 200, chitine: 60, or: 30 }, hp: 400, color: '#7b2cbf', stage: 3, place: 'tapis', buildTicks: 8 * TPS,
+    spawn: 'broyeur', spawnTicks: 30 * TPS, spawnCost: { biomasse: 60, chitine: 6 }, brood: 2,
+  },
+  vortex: {
+    name: 'Vortex', desc: 'Se greffe sur un tentacule. Tout paquet qui y arrive est transporté instantanément au cerveau, contre un peu de méthane.',
+    cost: { chitine: 80, neurogel: 60, ichor: 2 }, hp: 250, color: '#58d6c4', stage: 4, place: 'ligne', buildTicks: 6 * TPS,
+    ammo: { methane: 0.05 },
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'matrice', 'vortex'];
 
 // ------------------------------------------------------------ créatures
 export const CREATURES: Record<CreatureId, { name: string; hp: number; damage: number; cooldown: number; range: number; speed: number; color: string; aggro: number }> = {
@@ -152,6 +180,8 @@ export interface HumanDef {
   vsStructure: number;
 }
 export const HUMANS: Record<HumanId, HumanDef> = {
+  /** colosse des assauts de boss (tous les 10 assauts). */
+  titan:        { name: 'Titan',        hp: 4500, damage: 70, cooldown: 40, range: 7,  speed: 0.6, color: '#1f3fa8', flying: false, cost: 80, fromWave: 10, vsStructure: 2 },
   soldat:       { name: 'Soldat',       hp: 35,  damage: 3,  cooldown: 15, range: 4,   speed: 1.5, color: '#5fb0ff', flying: false, cost: 1,  fromWave: 1,  vsStructure: 1 },
   incinerateur: { name: 'Incinérateur', hp: 70,  damage: 6,  cooldown: 6,  range: 1.8, speed: 1.2, color: '#ff9a3c', flying: false, cost: 3,  fromWave: 3,  vsStructure: 2.5 },
   drone:        { name: 'Drone',        hp: 40,  damage: 5,  cooldown: 10, range: 5,   speed: 2.6, color: '#9fe8ff', flying: true,  cost: 4,  fromWave: 6,  vsStructure: 1 },
