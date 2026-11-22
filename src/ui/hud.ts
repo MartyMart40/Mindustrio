@@ -58,10 +58,28 @@ const hasOrgan = (s: GameState, ...types: OrganId[]): boolean => {
 const made = (s: GameState, id: ItemId): boolean => s.stats.absorbed[id] > 0 || s.stock[id] >= 1;
 const survived = (s: GameState, n: number): boolean => s.waves.number > n + 1 || (s.waves.number === n + 1 && s.waves.phase === 'calme');
 
-const OBJECTIVES: Objective[] = [
+const countOrgan = (s: GameState, type: string): number => {
+  let n = 0;
+  for (const o of s.organs.values()) if ((o.type as string) === type) n++;
+  return n;
+};
+const hasNodule = 'nodule' in (ORGANS as Record<string, unknown>);
+
+const START: Objective[] = hasNodule ? [
+  { text: "Outil Tentacule : trace un tentacule du cerveau jusqu'à un bosquet d'arbres", test: (s) => { for (const g of s.segments.values()) if (g.rooted) return true; return s.stats.absorbed.biomasse > 0; } },
+  { text: 'Pose un nodule sur ce tentacule, au milieu des arbres', test: (s) => countOrgan(s, 'nodule') > 0 },
+  { text: 'Regarde le nodule étendre ses branches et absorber son secteur', test: (s) => { for (const g of s.segments.values()) if ((g as { auto?: boolean }).auto && g.rooted) return true; return false; } },
+  { text: 'Dévore un animal : il suffit qu’il passe près d’un tentacule', test: (s) => s.stats.animalsEaten > 0 },
+  { text: 'Amène un tentacule jusqu’à un gisement de fer', test: (s) => s.stats.absorbed.minerai_fer > 0 || s.stats.absorbed.fer > 0 },
+  { text: 'Pose un second nodule près du fer : il reliera tout le gisement', test: (s) => countOrgan(s, 'nodule') >= 2 && (s.stats.absorbed.minerai_fer > 0 || s.stats.absorbed.fer > 0) },
+] : [
   { text: "Trace un tentacule du cerveau jusqu'à un arbre", test: (s) => { for (const g of s.segments.values()) if (g.rooted) return true; return s.stats.absorbed.biomasse > 0; } },
   { text: 'Dévore un animal : il suffit qu’il passe près d’un tentacule', test: (s) => s.stats.animalsEaten > 0 },
   { text: 'Trouve un gisement de fer et relie-le', test: (s) => s.stats.absorbed.minerai_fer > 0 || s.stats.absorbed.fer > 0 },
+];
+
+const OBJECTIVES: Objective[] = [
+  ...START,
   { text: 'Pose une épine sur le tapis vivant', test: (s) => hasOrgan(s, 'epine') },
   { text: 'Atteins le stade Racine (panneau Évolution)', test: (s) => s.evo.stage >= 2 },
   { text: 'Survis au premier assaut', test: (s) => survived(s, 1) },
@@ -85,8 +103,8 @@ const OBJECTIVES: Objective[] = [
 ];
 
 /** Noms courts pour la barre d'outils. */
-const SHORT: Record<OrganId, string> = {
-  epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
+const SHORT: Record<string, string> = {
+  nodule: 'Nodule', epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
   cracheur: 'Cracheur', aiguillon: 'Aiguillon', matrice: 'Matrice', vortex: 'Vortex',
 };
 /** Touches des outils, dans l'ordre de la barre : tentacule, organes, retirer. */
@@ -339,6 +357,7 @@ export class Hud {
     li('Glisse', ' pour déplacer la vue.');
     li('Pince ou molette', ' pour zoomer.');
     li('Choisis un outil', ' en bas pour construire, puis touche le terrain.');
+    li('Le nodule', ' fait le gros du travail : amène un tentacule dans une zone riche, pose un nodule, il s’occupe du reste.');
     li('Touche ou clique', ' n’importe quoi pour l’examiner.');
     this.introEl = el;
   }

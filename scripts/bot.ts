@@ -5,11 +5,11 @@
 // taille les branches mortes. La dernière ligne (RESUME ...) sert aux tableaux de mesures.
 import { applyCommand, createGame, tick } from '../src/sim/sim';
 import { generateChunk, nodeAt } from '../src/sim/world';
-import { canPlaceOrgan } from '../src/sim/organs';
+import { canPlaceOrgan, sectorRadius } from '../src/sim/organs';
 import { canEvolve, evolutionCost } from '../src/sim/evolution';
 import { maxRoots, planGrowth, rootCount } from '../src/sim/tentacles';
 import { CHUNK, NodeKind, TPS, tkey } from '../src/sim/types';
-import type { Cost, ItemId, OrganId, Pt, Segment } from '../src/sim/types';
+import type { Cost, ItemId, Organ, OrganId, Pt, Segment } from '../src/sim/types';
 import { EVOLUTIONS, HUMANS, NODES, ORGANS, TENTACLE } from '../src/content/content';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -202,57 +202,53 @@ function growTo(from: Pt, sp: Spot, keep: number, budget = Infinity): boolean {
   return true;
 }
 
-/**
- * Arbres : d'abord ceux qui bordent le réseau (quelques tuiles de trajet), sinon une
- * expédition vers le bosquet le plus rentable. `n` pousses au plus.
- */
-function growTrees(net: Net, n: number, maxR: number): number {
-  // cases occupées par le réseau (et le cerveau), avec leurs segments
-  const cells = new Map<number, Pt[]>();
-  if (net.order.length === 0 || rootCount(s) < maxRoots(s)) cells.set(tkey(0, 0), [{ x: 0, y: 0 }]);
-  const growing = new Set<number>();
-  for (const job of s.growth) for (const p of job.path) growing.add(tkey(p.x, p.y));
-  for (const g of net.order) {
-    // jamais d'arbres en amont d'une ligne de minerai (ils s'y étoufferaient), ni au bout
-    // d'une ligne interminable, ni sur une pousse en cours dont on ignore encore le rôle
-    const k = keyOf(g);
-    if (((net.mask.get(k) ?? 0) & MINERAL) !== 0 || (net.depth.get(k) as number) > 110 || growing.has(k)) continue;
-    const c = tkey(g.x >> 3, g.y >> 3);
-    const l = cells.get(c);
-    if (l) l.push(g); else cells.set(c, [g]);
+/** Richesse (quantités restantes) des nœuds sans segment à moins de `radius` tuiles. */
+function sectorValue(x0: number, y0: number, radius: number): number {
+  const r = Math.floor(radius);
+  let v = 0;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (dx * dx + dy * dy > radius * radius || s.segments.has(tkey(x0 + dx, y0 + dy))) continue;
+    const n = nodeAt(s, x0 + dx, y0 + dy);
+    if (n) v += n.kind === NodeKind.Arbre ? n.amount : Math.min(n.amount, 150);
   }
-  const found: { sp: Spot; from: Pt; d: number }[] = [];
-  const seen = new Set<number>();
-  for (const c of cells.keys()) {
-    const cx = Math.floor(c / 65536) - 32768, cy = (c % 65536) - 32768;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const nc = tkey(cx + dx, cy + dy);
-      if (seen.has(nc)) continue;
-      seen.add(nc);
-      const trees = groves.get(nc);
-      if (!trees) continue;
-      for (const sp of trees) {
-        const k = tkey(sp.x, sp.y);
-        if (aimed.has(k) || s.segments.has(k)) continue;
-        let bd = Infinity, from: Pt = sp;
-        for (let ey = -1; ey <= 1; ey++) for (let ex = -1; ex <= 1; ex++) {
-          const segs = cells.get(tkey(cx + dx + ex, cy + dy + ey));
-          if (!segs) continue;
-          for (const g of segs) {
-            const d = Math.abs(g.x - sp.x) + Math.abs(g.y - sp.y);
-            if (d < bd) { bd = d; from = g; }
-          }
-        }
-        if (bd * 2 <= sp.amount * 0.5 + 1) found.push({ sp, from: { x: from.x, y: from.y }, d: bd });
-      }
+  return v;
+}
+
+/**
+ * Nodules : le bot ne clique plus chaque arbre. Il greffe un nodule là où le secteur est
+ * riche et pas déjà tenu par un autre, et retire ceux dont le secteur est vide.
+ */
+let noduleTurn = 0;
+function manageNodules(net: Net): void {
+  const radius = sectorRadius(s);
+  const nodules: Organ[] = [];
+  for (const o of s.organs.values()) if (o.type === 'nodule') nodules.push(o);
+  for (const o of nodules) {
+    if ((o.id + noduleTurn) % 8 === 0 && o.building === 0 && sectorValue(o.x, o.y, radius) === 0) {
+      applyCommand(s, { type: 'retirer', x: o.x, y: o.y });
     }
   }
-  let done = 0;
-  if (found.length > 0) {
-    found.sort((a, b) => a.d - b.d || a.sp.d - b.sp.d);
-    for (let i = 0; i < found.length && done < n && i < 12; i++) if (growTo(found[i].from, found[i].sp, 0, found[i].sp.amount * 0.5 + 1)) done++;
-    if (done > 0) return done;
+  noduleTurn++;
+  if (s.stock.biomasse < (ORGANS.nodule.cost.biomasse ?? 0) + 40) return;
+  const apart = radius * radius;
+  let best: Segment | null = null, bs = 80;
+  for (let i = noduleTurn % 4; i < net.order.length; i += 4) {
+    const g = net.order[i];
+    const k = keyOf(g);
+    // pas sur une ligne de minerai (les arbres s'y étoufferaient), ni au bout du monde
+    if (g.organ !== 0 || ((net.mask.get(k) ?? 0) & MINERAL) !== 0 || (net.depth.get(k) as number) > 110) continue;
+    let far = true;
+    for (const o of nodules) if ((o.x - g.x) ** 2 + (o.y - g.y) ** 2 < apart) { far = false; break; }
+    if (!far) continue;
+    const v = sectorValue(g.x, g.y, radius);
+    if (v > bs) { bs = v; best = g; }
   }
+  if (best !== null) applyCommand(s, { type: 'organe', organ: 'nodule', x: best.x, y: best.y });
+}
+
+/** Expédition vers le bosquet le plus rentable hors de portée des nodules. */
+function growTrees(net: Net, n: number, maxR: number): number {
+  let done = 0;
   // rien à portée de main : expédition vers un bosquet
   let best: Spot | null = null, bestFrom: Pt = { x: 0, y: 0 }, bs = 0, tried = 0;
   for (const sp of spots.get(NodeKind.Arbre) ?? []) {
@@ -524,8 +520,9 @@ function think(i: number): void {
   const free = (): boolean => s.growth.length < 5;
   const ferTotal = st.fer + st.minerai_fer;
   const orTotal = st.or + st.minerai_or;
-  // inutile d'enraciner plus d'arbres que les lignes ne peuvent en écouler
-  if (free() && bio >= 8 && live(T.Arbre) < 24 + 12 * stage) growTrees(net, bio > 60 ? 3 : 1, r + 30);
+  // les arbres sont l'affaire des nodules ; le bot ne fait que les amener près des bosquets
+  manageNodules(net);
+  if (free() && bio >= 50 && live(T.Arbre) < 10 + 8 * stage && i % 60 === 0) growTrees(net, 1, r + 30);
   // fer : dès le début, tant que le stock n'est pas confortable
   if (free() && live(T.GisementFer) < (stage >= 2 ? 3 : 2) && ferTotal < 450 && bio > 60) grow(net, T.GisementFer, r + 40, 0, 0, 30);
   // or : tôt, dès que la racine tient debout

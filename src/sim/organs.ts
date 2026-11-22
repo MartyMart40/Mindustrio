@@ -3,12 +3,12 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { ORGANS, STAGE_NAMES } from '../content/content';
+import { NODES, NODULE_RESERVE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
 import { canAfford, pay } from './stock';
-import { isBrainTile } from './tentacles';
-import type { CmdResult, CreatureId, GameState, Organ, OrganId } from './types';
-import { Terrain, TPS, tkey } from './types';
+import { isBrainTile, planGrowth, retractSegment, startGrowth } from './tentacles';
+import type { CmdResult, CreatureId, GameState, Organ, OrganId, Segment } from './types';
+import { NodeKind, Terrain, TPS, tkey } from './types';
 import { nodeAt, terrainAt } from './world';
 
 /** Points de vie perdus par seconde par un organe coupé du réseau. */
@@ -79,11 +79,143 @@ export function damageOrgan(state: GameState, id: number, dmg: number): void {
   if (o.hp <= 0) removeOrgan(state, o);
 }
 
-/** Pousse des organes en construction, couveuses et matrices. */
+// ---------------------------------------------------------------- nodules
+/** Rayon effectif du secteur d'un nodule, en tuiles. */
+export function sectorRadius(state: GameState): number {
+  return (ORGANS.nodule.sector ?? 0) * state.evo.mods.sector;
+}
+
+/** Priorité d'un nœud pour un nodule : les matières rares d'abord, les arbres en dernier. */
+const NODE_RANK: Record<number, number> = {
+  [NodeKind.VeineIchor]: 4, [NodeKind.EventMethane]: 3, [NodeKind.GisementOr]: 2, [NodeKind.GisementFer]: 1, [NodeKind.Arbre]: 0,
+};
+const SECTOR_TICKS = ORGANS.nodule.sectorTicks ?? 45;
+/** un tracé de nodule ne sort pas de son secteur de plus de ce nombre de tuiles. */
+const SECTOR_SLACK = 2;
+
+/**
+ * Nodules : chacun, à son tour (les décisions sont étalées selon l'id), lance au plus
+ * une pousse vers le meilleur nœud libre de son secteur, et rétracte une à une les
+ * branches automatiques devenues inutiles.
+ */
+function tickNodules(state: GameState, nodules: Organ[]): void {
+  let busy: Set<number> | null = null;   // nodules qui ont déjà une pousse en cours
+  let aimed: Set<number> | null = null;  // tuiles visées par une pousse
+  let held: Set<number> | null = null;   // segments d'où part (ou vient d'arriver) une pousse
+  const survey = (): void => {
+    busy = new Set(); aimed = new Set(); held = new Set();
+    for (const job of state.growth) {
+      if (job.owner !== undefined) busy.add(job.owner);
+      const end = job.path[job.path.length - 1];
+      aimed.add(tkey(end.x, end.y));
+      held.add(job.index === 0 ? job.fromKey : tkey(job.path[job.index - 1].x, job.path[job.index - 1].y));
+    }
+  };
+  const radius = sectorRadius(state);
+  for (const o of nodules) {
+    const phase = state.tick + o.id * 7;
+    const decide = phase % SECTOR_TICKS === 0;
+    const retract = phase % NODULE_RETRACT_TICKS === 0;
+    if (!decide && !retract) continue;
+    if (busy === null) survey();
+    if (retract) retractOne(state, o, radius, held as unknown as Set<number>);
+    if (decide && !(busy as unknown as Set<number>).has(o.id)) {
+      const target = sprout(state, o, radius, aimed as unknown as Set<number>);
+      if (target >= 0) { (busy as unknown as Set<number>).add(o.id); (aimed as unknown as Set<number>).add(target); }
+    }
+  }
+}
+
+/** Lance la pousse du nodule vers le meilleur nœud de son secteur. Renvoie la clé visée, ou -1. */
+function sprout(state: GameState, o: Organ, radius: number, aimed: Set<number>): number {
+  if (state.stock.biomasse < NODULE_RESERVE) return -1;
+  const r = Math.floor(radius), r2 = radius * radius;
+  // segments reliés du secteur (points de départ possibles) et nœuds libres
+  const segs: Segment[] = [];
+  let nodes: number[] = []; // x, y à plat, pour la meilleure priorité rencontrée
+  let rank = -1;
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      if (dx * dx + dy * dy > r2) continue;
+      const x = o.x + dx, y = o.y + dy;
+      const k = tkey(x, y);
+      const seg = state.segments.get(k);
+      if (seg !== undefined) { if (seg.connected) segs.push(seg); continue; }
+      const node = nodeAt(state, x, y);
+      if (node === null || node.amount <= 0 || NODES[node.kind] === undefined) continue;
+      const nr = NODE_RANK[node.kind] ?? 0;
+      if (nr < rank || aimed.has(k) || state.organAt.has(k)) continue;
+      if (o.avoid !== undefined) {
+        const until = o.avoid[k];
+        if (until !== undefined) {
+          if (until > state.tick) continue;
+          delete o.avoid[k];
+        }
+      }
+      if (nr > rank) { rank = nr; nodes = []; }
+      nodes.push(x, y);
+    }
+  }
+  if (rank < 0 || segs.length === 0) return -1;
+  // à priorité égale : le nœud le plus proche du réseau du secteur
+  let bx = 0, by = 0, from: Segment = segs[0], bd = Infinity;
+  for (let i = 0; i < nodes.length; i += 2) {
+    const x = nodes[i], y = nodes[i + 1];
+    for (let j = 0; j < segs.length; j++) {
+      const d = Math.abs(segs[j].x - x) + Math.abs(segs[j].y - y);
+      if (d < bd) { bd = d; bx = x; by = y; from = segs[j]; }
+    }
+  }
+  const key = tkey(bx, by);
+  const plan = planGrowth(state, from, { x: bx, y: by });
+  const end = plan.path[plan.path.length - 1];
+  let fits = plan.path.length > 0 && end.x === bx && end.y === by;
+  if (fits) {
+    const lim = (radius + SECTOR_SLACK) * (radius + SECTOR_SLACK);
+    for (const p of plan.path) {
+      if ((p.x - o.x) * (p.x - o.x) + (p.y - o.y) * (p.y - o.y) > lim) { fits = false; break; }
+    }
+  }
+  if (!fits) {
+    // inatteignable, ou seulement par un détour hors secteur : on l'oublie un moment
+    (o.avoid ??= {})[key] = state.tick + NODULE_RETRY_TICKS;
+    return -1;
+  }
+  if (!plan.ok || state.stock.biomasse - plan.cost < NODULE_RESERVE) return -1; // on attend la biomasse
+  return startGrowth(state, from, { x: bx, y: by }, o.id).ok ? key : -1;
+}
+
+const NEIGHBOURS = [1, 0, -1, 0, 0, 1, 0, -1];
+
+/** Rétracte un segment automatique du secteur devenu inutile (un seul par appel). */
+function retractOne(state: GameState, o: Organ, radius: number, held: Set<number>): void {
+  const r = Math.floor(radius), r2 = radius * radius;
+  let best = -1, bd = -1;
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const d = dx * dx + dy * dy;
+      if (d > r2 || d <= bd) continue;
+      const x = o.x + dx, y = o.y + dy;
+      const k = tkey(x, y);
+      const seg = state.segments.get(k);
+      if (seg === undefined || seg.auto !== true || seg.rooted || seg.item !== null || seg.organ !== 0 || held.has(k)) continue;
+      let leaf = true;
+      for (let n = 0; n < 8 && leaf; n += 2) {
+        const c = state.segments.get(tkey(x + NEIGHBOURS[n], y + NEIGHBOURS[n + 1]));
+        if (c !== undefined && c.parent === k) leaf = false;
+      }
+      if (leaf) { best = k; bd = d; }
+    }
+  }
+  if (best >= 0) retractSegment(state, best);
+}
+
+/** Pousse des organes en construction, nodules, couveuses et matrices. */
 export function tickOrgans(state: GameState): void {
   if (state.organs.size === 0) return;
   const decay = ORPHAN_DECAY_PER_SEC / TPS;
   let broods: Organ[] | null = null;
+  let nodules: Organ[] | null = null;
   let due = false;
   for (const o of state.organs.values()) {
     if (!o.connected) {
@@ -92,11 +224,13 @@ export function tickOrgans(state: GameState): void {
       continue;
     }
     if (o.building > 0) { o.building--; continue; }
+    if (o.type === 'nodule') { (nodules ??= []).push(o); continue; }
     if (ORGANS[o.type].spawn !== undefined) {
       (broods ??= []).push(o);
       if (o.cooldown > 0) o.cooldown--; else due = true;
     }
   }
+  if (nodules !== null) tickNodules(state, nodules);
   if (broods === null || !due) return;
 
   // plafond et effectif PAR TYPE de créature : les rampants ne prennent pas la place des broyeurs

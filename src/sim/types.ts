@@ -67,6 +67,8 @@ export interface Segment {
   organ: number;
   /** tourniquet pour alterner entre les enfants qui veulent entrer. */
   rr: number;
+  /** vrai si le segment a été poussé par un nodule : il se rétracte seul une fois inutile. */
+  auto?: boolean;
 }
 
 /** Une pousse en cours : les tuiles de path sont créées une à une. */
@@ -76,12 +78,15 @@ export interface GrowthJob {
   index: number;    // prochaine tuile à créer
   progress: number; // tics accumulés pour la tuile courante
   fromKey: number;  // clé du segment d'origine, ou -1 si on part du cerveau
+  /** pousse lancée par un nodule (ses segments porteront auto), et id de ce nodule. */
+  auto?: boolean;
+  owner?: number;
 }
 
 // ---------------------------------------------------------------- organes
 export type OrganId =
   | 'digesteur' | 'epine' | 'paroi' | 'couveuse' | 'cracheur' | 'aiguillon'
-  | 'glande' | 'vortex' | 'matrice';
+  | 'glande' | 'vortex' | 'matrice' | 'nodule';
 
 export interface Organ {
   id: number; type: OrganId;
@@ -95,6 +100,8 @@ export interface Organ {
   building: number;
   /** glande de synthèse : ingrédients en attente. */
   buf?: Partial<Record<ItemId, number>>;
+  /** nodule : cibles à ignorer un moment (clé de tuile -> tic jusqu'auquel l'ignorer). */
+  avoid?: Record<string, number>;
 }
 
 // ---------------------------------------------------------------- vivant mobile
@@ -171,6 +178,7 @@ export interface Mods {
   brood: number;         // multiplicateur du plafond de créatures par couveuse / matrice
   brainRegen: number;    // régénération du cerveau
   brainDigest: number;   // vitesse de digestion du minerai brut par le cerveau
+  sector: number;        // multiplicateur du rayon de secteur des nodules
 }
 
 export interface EvolutionState {

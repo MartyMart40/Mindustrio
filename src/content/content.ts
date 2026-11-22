@@ -130,9 +130,23 @@ export interface OrganDef {
   spawn?: CreatureId; spawnTicks?: number; spawnCost?: Cost; brood?: number;
   /** digesteur : tics pour digérer un paquet. */
   digestTicks?: number;
+  /** nodule : rayon du secteur (tuiles) et intervalle entre deux décisions (tics). */
+  sector?: number; sectorTicks?: number;
 }
 
+/** Un nodule ne lance pas de pousse qui ferait passer le stock de biomasse sous cette réserve. */
+export const NODULE_RESERVE = 30;
+/** Tics pendant lesquels un nodule ignore une cible qu'il n'a pas su atteindre. */
+export const NODULE_RETRY_TICKS = 60 * TPS;
+/** Tics entre deux rétractations de segment par nodule. */
+export const NODULE_RETRACT_TICKS = TPS;
+
 export const ORGANS: Record<OrganId, OrganDef> = {
+  nodule: {
+    name: 'Nodule', desc: 'Mini-cerveau greffé sur un tentacule. Il envoie tout seul des tentacules vers les arbres et gisements de son secteur, et rétracte les branches vides.',
+    cost: { biomasse: 40 }, hp: 150, color: '#ffb86b', stage: 1, place: 'ligne', buildTicks: 2 * TPS,
+    sector: 7, sectorTicks: 45,
+  },
   epine: {
     name: 'Épine', desc: 'Crache des dards sur ce qui approche au sol. Consomme un peu de biomasse par tir.',
     cost: { biomasse: 25 }, hp: 120, color: '#e86a8f', stage: 1, place: 'tapis', buildTicks: 2 * TPS,
@@ -178,7 +192,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     ammo: { methane: 0.05 },
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'matrice', 'vortex'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'matrice', 'vortex'];
 
 // ------------------------------------------------------------ créatures
 export const CREATURES: Record<CreatureId, { name: string; hp: number; damage: number; cooldown: number; range: number; speed: number; color: string; aggro: number }> = {
@@ -243,7 +257,7 @@ export const WAVES = {
 export const BASE_MODS: Mods = {
   growthSpeed: 1, flowSpeed: 1, absorbRate: 1, organDamage: 1, organHp: 1,
   creatureHp: 1, creatureDamage: 1, growthCost: 1,
-  upkeep: 1, organRange: 1, brood: 1, brainRegen: 1, brainDigest: 1,
+  upkeep: 1, organRange: 1, brood: 1, brainRegen: 1, brainDigest: 1, sector: 1,
 };
 
 export interface EvolutionDef {
@@ -288,6 +302,8 @@ export const EVOLUTIONS: EvolutionDef[] = [
     desc: "Les tentacules traversent l'eau." },
   { id: 'peristaltisme', branch: 'tentacules', name: 'Péristaltisme', stage: 2, cost: { biomasse: 150, fer: 80 }, mods: { flowSpeed: 0.35 },
     desc: 'Les paquets circulent 35 % plus vite.' },
+  { id: 'nodules_etendus', branch: 'tentacules', name: 'Nodules étendus', stage: 2, cost: { biomasse: 200, fer: 50 }, mods: { sector: 0.4 },
+    desc: 'Le secteur de chaque nodule est 40 % plus large.' },
   { id: 'sous_roche', branch: 'tentacules', name: 'Acide lithophage', stage: 3, cost: { chitine: 60, or: 60, methane: 40 }, flag: 'crossRock',
     desc: 'Les tentacules percent la roche.' },
   { id: 'succion', branch: 'tentacules', name: 'Succion profonde', stage: 3, cost: { chitine: 50, or: 80 }, mods: { absorbRate: 0.5 },

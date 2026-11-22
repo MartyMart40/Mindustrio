@@ -38,7 +38,32 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
   g.lineJoin = 'round';
   g.lineWidth = 0.055 * u;
   g.strokeStyle = OUTLINE;
-  switch (type) {
+  switch (type as string) {
+    case 'nodule': {
+      // un petit cerveau : rappel du cerveau-mère, avec son propre battement
+      const p = 1 + Math.sin(t * 3.4) * 0.05;
+      g.fillStyle = 'rgba(255,79,180,0.22)';
+      disc(g, x, y, 0.5 * u); g.fill();
+      g.fillStyle = OUTLINE;
+      disc(g, x, y, 0.41 * u * p); g.fill();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * TAU) / 6 + 0.3;
+        const q = 1 + Math.sin(t * 3.4 - i * 0.9) * 0.07;
+        g.fillStyle = i % 2 ? '#8a2f78' : '#a8408a';
+        disc(g, x + Math.cos(a) * 0.23 * u * p, y + Math.sin(a) * 0.23 * u * p, 0.155 * u * q); g.fill();
+      }
+      g.fillStyle = '#d95a9c';
+      disc(g, x, y, 0.235 * u * p); g.fill();
+      g.fillStyle = '#ffb3d9';
+      disc(g, x - 0.06 * u, y - 0.07 * u, 0.09 * u); g.fill();
+      g.strokeStyle = 'rgba(70,16,60,0.8)'; g.lineWidth = 0.035 * u; g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(x, y - 0.22 * u * p);
+      g.bezierCurveTo(x + 0.07 * u, y - 0.08 * u, x - 0.07 * u, y + 0.08 * u, x, y + 0.22 * u * p);
+      g.stroke();
+      g.lineCap = 'butt';
+      break;
+    }
     case 'epine': {
       g.fillStyle = '#3d1838';
       disc(g, x, y, 0.3 * u); g.fill(); g.stroke();

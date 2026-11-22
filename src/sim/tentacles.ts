@@ -247,7 +247,7 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
 }
 
 /** Lance la pousse (paie le coût). */
-export function startGrowth(state: GameState, from: Pt, to: Pt): CmdResult {
+export function startGrowth(state: GameState, from: Pt, to: Pt, owner?: number): CmdResult {
   const plan = planGrowth(state, from, to);
   if (!plan.ok) return { ok: false, reason: plan.reason };
   if (!pay(state, TENTACLE.cost, plan.path.length * state.evo.mods.growthCost)) {
@@ -261,6 +261,11 @@ export function startGrowth(state: GameState, from: Pt, to: Pt): CmdResult {
     progress: 0,
     fromKey: isBrainTile(state, fx, fy) ? -1 : tkey(fx, fy),
   });
+  if (owner !== undefined) {
+    const job = state.growth[state.growth.length - 1];
+    job.auto = true;
+    job.owner = owner;
+  }
   return { ok: true };
 }
 
@@ -334,8 +339,19 @@ export function damageSegment(state: GameState, key: number, dmg: number): void 
   if (!seg) return;
   seg.hp -= dmg;
   if (seg.hp > 0) return;
-  const wasConnected = seg.connected;
   state.events.push({ type: 'coupe', x: seg.x, y: seg.y });
+  cutSegment(state, key, seg);
+}
+
+/** Rétracte un segment (nodule) : comme une coupe, mais sans événement ni alerte. */
+export function retractSegment(state: GameState, key: number): void {
+  const seg = state.segments.get(key);
+  if (seg) cutSegment(state, key, seg);
+}
+
+/** Retire le segment et note la perte de son sous-arbre. */
+function cutSegment(state: GameState, key: number, seg: Segment): void {
+  const wasConnected = seg.connected;
 
   // voie rapide : le cache est à jour (aux coupes en attente près), on y note
   // les segments perdus ; tickTentacles retirera leur tapis sans tout refaire.
@@ -557,7 +573,7 @@ export function growBrain(state: GameState): void {
 
 // ---------------------------------------------------------------- pousse
 /** Crée le segment d'une pousse et met à jour les dérivés de façon incrémentale. */
-function addSegment(state: GameState, cache: Cache, x: number, y: number, parent: number, wide: boolean): void {
+function addSegment(state: GameState, cache: Cache, x: number, y: number, parent: number, wide: boolean, auto: boolean): void {
   if (wide) ensureArea(state, x, y, 40);
   const k = tkey(x, y);
   const node = nodeAt(state, x, y);
@@ -568,6 +584,7 @@ function addSegment(state: GameState, cache: Cache, x: number, y: number, parent
     rooted: node !== null && node.amount > 0 && NODES[node.kind] !== undefined,
     absorbTimer: 0, connected: true, organ: 0, rr: 0,
   };
+  if (auto) seg.auto = true;
   state.segments.set(k, seg);
   state.stats.segmentsGrown++;
   if (seg.rooted && node !== null && node.kind === NodeKind.VeineIchor) {
@@ -626,7 +643,7 @@ function tickGrowth(state: GameState, cache: Cache): void {
       if (job.progress < TENTACLE.growTicks) break;
       job.progress -= TENTACLE.growTicks;
       const wide = job.index % 8 === 0 || job.index === job.path.length - 1;
-      addSegment(state, cache, p.x, p.y, prevKey, wide);
+      addSegment(state, cache, p.x, p.y, prevKey, wide, job.auto === true);
       job.index++;
     }
     if (done) { jobs.splice(j, 1); j--; }

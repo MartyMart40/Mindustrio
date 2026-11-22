@@ -3,6 +3,7 @@
  * le cerveau grandit à chaque stade (rayon 1 = 3x3 tuiles, 2 = 5x5, ...).
  */
 import { BRAIN } from '../content/content';
+import { sectorRadius } from '../sim/organs';
 import { brainRadius, maxRoots, rootCount } from '../sim/tentacles';
 import type { GameState } from '../sim/types';
 
@@ -31,3 +32,9 @@ export function lashRange(state: GameState): number {
 }
 
 export { maxRoots, rootCount };
+
+/** Rayon effectif du secteur d'un nodule, en tuiles. */
+export function noduleSector(state: GameState): number {
+  const r = sectorRadius(state);
+  return typeof r === 'number' && r > 0 ? r : 0;
+}

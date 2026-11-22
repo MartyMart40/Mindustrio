@@ -248,7 +248,7 @@ describe('nouvelles matières et nouvelles évolutions', () => {
     const raw = JSON.parse(serialize(s));
     delete raw.stock.chitine; delete raw.stock.neurogel;
     delete raw.stats.absorbed.chitine; delete raw.stats.absorbed.neurogel;
-    for (const k of ['upkeep', 'organRange', 'brood', 'brainRegen', 'brainDigest']) delete raw.evo.mods[k];
+    for (const k of ['upkeep', 'organRange', 'brood', 'brainRegen', 'brainDigest', 'sector']) delete raw.evo.mods[k];
     const t = deserialize(JSON.stringify(raw));
     expect(t.stock.chitine).toBe(0);
     expect(t.stock.neurogel).toBe(0);

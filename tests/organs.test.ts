@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { ORGANS } from '../src/content/content';
-import { canPlaceOrgan, damageOrgan, placeOrgan, tickOrgans } from '../src/sim/organs';
+import { BASE_MODS, EVOLUTIONS, NODULE_RESERVE, ORGAN_ORDER, ORGANS } from '../src/content/content';
+import { deserialize, serialize } from '../src/sim/save';
+import { evolve } from '../src/sim/evolution';
+import { canPlaceOrgan, damageOrgan, placeOrgan, sectorRadius, tickOrgans } from '../src/sim/organs';
 import { damageSegment, rebuildDerived, startGrowth, tickTentacles } from '../src/sim/tentacles';
 import type { GameState } from '../src/sim/types';
 import { NodeKind, Terrain, TPS, tkey } from '../src/sim/types';
@@ -260,5 +262,214 @@ describe('matrice et plafond par type', () => {
     [...s.organs.values()][1].building = 1e9;
     run(s, (ORGANS.couveuse.spawnTicks as number) * 10);
     expect(s.creatures.size).toBe(ORGANS.couveuse.brood);
+  });
+});
+
+describe('nodule', () => {
+  const at = (s: GameState, x: number, y: number) => s.segments.get(tkey(x, y));
+  /** Ligne (2,0)..(10,0) posée à la main, avec un nodule actif en (x,0). */
+  function withNodule(x = 8, biomasse = 2000): GameState {
+    const s = makeState(biomasse + 18 + 40);
+    rebuildDerived(s);
+    expect(startGrowth(s, { x: 0, y: 0 }, { x: 10, y: 0 }).ok).toBe(true);
+    while (s.growth.length > 0) run(s, 1);
+    expect(placeOrgan(s, 'nodule', x, 0).ok).toBe(true);
+    organ(s).building = 0;
+    expect(s.stock.biomasse).toBe(biomasse);
+    return s;
+  }
+  const autos = (s: GameState) => [...s.segments.values()].filter((g) => g.auto);
+
+  it('est dans les premiers organes, se greffe sur un tentacule, secteur de 7 tuiles', () => {
+    expect(ORGAN_ORDER.indexOf('nodule')).toBeLessThan(3);
+    expect(ORGANS.nodule).toMatchObject({ name: 'Nodule', stage: 1, place: 'ligne', hp: 150, sector: 7 });
+    expect(ORGANS.nodule.range).toBeUndefined();
+    const s = makeState(500);
+    rebuildDerived(s);
+    expect(canPlaceOrgan(s, 'nodule', 5, 5).ok).toBe(false);
+    expect(sectorRadius(s)).toBe(7);
+    s.evo.mods.sector = 1.4;
+    expect(sectorRadius(s)).toBeCloseTo(9.8);
+  });
+
+  it('vide les arbres de son secteur sans intervention, puis rétracte ses branches', () => {
+    const s = withNodule();
+    const trees = [[8, 4], [6, -5], [12, 3], [9, -2], [8, 6]];
+    for (const [x, y] of trees) setNode(x, y, NodeKind.Arbre, 6);
+    const manual = s.segments.size;
+    run(s, 60 * TPS);
+    expect(s.stats.absorbed.biomasse).toBe(trees.length * 6);
+    for (const [x, y] of trees) expect(s.events.some((e) => e.type === 'epuise' && e.x === x && e.y === y)).toBe(true);
+    // les branches automatiques, vidées, se sont rétractées ; la ligne manuelle est intacte
+    run(s, 60 * TPS);
+    expect(autos(s).length).toBe(0);
+    expect(s.segments.size).toBe(manual);
+    expect(s.growth.length).toBe(0);
+    expect(s.events.some((e) => e.type === 'coupe')).toBe(false);
+  });
+
+  it('une seule pousse à la fois, marquée auto et rattachée au nodule', () => {
+    const s = withNodule();
+    for (const [x, y] of [[8, 5], [8, -5], [11, 4], [5, 4]]) setNode(x, y, NodeKind.Arbre, 50);
+    let most = 0;
+    for (let i = 0; i < 400; i++) {
+      run(s, 1);
+      most = Math.max(most, s.growth.length);
+      for (const job of s.growth) expect(job).toMatchObject({ auto: true, owner: organ(s).id });
+    }
+    expect(most).toBe(1);
+    expect(autos(s).length).toBeGreaterThan(8);
+    // les tuiles posées à la main ne sont pas marquées
+    for (let x = 2; x <= 10; x++) expect(at(s, x, 0)!.auto).toBeUndefined();
+  });
+
+  it('respecte la réserve de biomasse', () => {
+    const s = withNodule(8, NODULE_RESERVE + 5);
+    setNode(8, 4, NodeKind.Arbre, 50);
+    run(s, 300);
+    // 4 tuiles = 8 de biomasse : le stock passerait sous la réserve
+    expect(s.growth.length).toBe(0);
+    expect(autos(s).length).toBe(0);
+    expect(s.stock.biomasse).toBe(NODULE_RESERVE + 5);
+    s.stock.biomasse = NODULE_RESERVE + 8;
+    run(s, 300);
+    expect(at(s, 8, 4)).toBeDefined();
+  });
+
+  it('ne vise pas hors de son secteur, et n\'en sort pas pour contourner', () => {
+    const s = withNodule();
+    setNode(8, 8, NodeKind.Arbre, 50);   // à 8 tuiles : hors secteur
+    setNode(16, 0, NodeKind.GisementFer, 50);
+    setNode(8, -7, NodeKind.Arbre, 50);  // dans le secteur, mais derrière un long mur
+    for (let x = -4; x <= 20; x++) setTerrain(x, -3, Terrain.Roche);
+    run(s, 40 * TPS);
+    expect(autos(s).length).toBe(0);
+    expect(s.growth.length).toBe(0);
+    expect(s.stock.biomasse).toBe(2000);
+    // l'échec est mémorisé sur l'organe (et sérialisable), pas retenté à chaque intervalle
+    expect(Object.keys(organ(s).avoid ?? {})).toEqual([String(tkey(8, -7))]);
+    // le secteur élargi par l'évolution atteint l'arbre à 8 tuiles
+    s.evo.mods.sector = 1.4;
+    run(s, 20 * TPS);
+    expect(at(s, 8, 8)).toBeDefined();
+  });
+
+  it('priorité aux matières rares : le fer avant les arbres, même plus loin', () => {
+    const s = withNodule();
+    setNode(8, 2, NodeKind.Arbre, 50);
+    setNode(8, -6, NodeKind.GisementFer, 50);
+    run(s, 50);
+    expect(s.growth.length).toBe(1);
+    const end = s.growth[0].path[s.growth[0].path.length - 1];
+    expect(end).toEqual({ x: 8, y: -6 });
+    run(s, 20 * TPS);
+    expect(at(s, 8, -6)!.rooted).toBe(true);
+    expect(at(s, 8, 2)).toBeDefined();
+  });
+
+  it('rétracte une branche auto épuisée, un segment à la fois, mais jamais une branche manuelle', () => {
+    const s = withNodule();
+    // branche manuelle vers un arbre vite épuisé
+    setNode(5, 4, NodeKind.Arbre, 2);
+    expect(startGrowth(s, { x: 5, y: 0 }, { x: 5, y: 4 }).ok).toBe(true);
+    // branche automatique vers un autre
+    setNode(9, 5, NodeKind.Arbre, 2);
+    let most = 0, guard = 0;
+    while ((autos(s).length >= most || most === 0) && guard++ < 3000) { most = Math.max(most, autos(s).length); run(s, 1); }
+    expect(most).toBeGreaterThanOrEqual(5);
+    // la première tuile vient de se rétracter : la suivante part une seconde plus tard, pas avant
+    expect(autos(s).length).toBe(most - 1);
+    run(s, TPS - 1);
+    expect(autos(s).length).toBe(most - 1);
+    run(s, 1);
+    expect(autos(s).length).toBe(most - 2);
+    run(s, 10 * TPS);
+    expect(autos(s).length).toBe(0);
+    expect(s.stats.absorbed.biomasse).toBe(4);
+    for (let y = 1; y <= 4; y++) expect(at(s, 5, y)).toBeDefined();
+    expect(at(s, 5, 4)!.rooted).toBe(false);
+  });
+
+  it('deux nodules voisins ne visent jamais la même cible', () => {
+    const s = withNodule(6);
+    expect(placeOrgan(s, 'nodule', 9, 0).ok).toBe(true);
+    for (const o of s.organs.values()) o.building = 0;
+    for (const [x, y] of [[7, 4], [8, 4], [7, -4], [8, -5], [8, 3]]) setNode(x, y, NodeKind.Arbre, 40);
+    for (let i = 0; i < 600; i++) {
+      run(s, 1);
+      const ends = s.growth.map((j) => tkey(j.path[j.path.length - 1].x, j.path[j.path.length - 1].y));
+      expect(new Set(ends).size).toBe(ends.length);
+      expect(new Set(s.growth.map((j) => j.owner)).size).toBe(s.growth.length);
+    }
+    run(s, 60 * TPS);
+    expect(s.stats.absorbed.biomasse).toBe(200);
+  });
+
+  it('inactif en construction ou coupé du cerveau', () => {
+    const s = withNodule();
+    setNode(8, 4, NodeKind.Arbre, 50);
+    organ(s).building = 1e9;
+    run(s, 200);
+    expect(s.growth.length).toBe(0);
+    organ(s).building = 0;
+    damageSegment(s, tkey(4, 0), 1e9);
+    run(s, 60);
+    expect(s.growth.length).toBe(0);
+  });
+
+  it('sauvegarde aller-retour en cours de pousse : même suite, tic pour tic', () => {
+    const s = withNodule();
+    for (const [x, y] of [[8, 5], [11, -4], [5, 4]]) setNode(x, y, NodeKind.Arbre, 5);
+    setNode(8, -7, NodeKind.Arbre, 50);
+    for (let x = -2; x <= 18; x++) setTerrain(x, -5, Terrain.Roche);
+    while (s.growth.length === 0 || s.growth[0].index < 2) run(s, 1);
+    const t = deserialize(serialize(s));
+    expect(t.growth).toEqual(s.growth);
+    expect(t.growth[0]).toMatchObject({ auto: true, owner: organ(s).id });
+    expect([...t.segments.values()].filter((g) => g.auto).length).toBe(autos(s).length);
+    expect(organ(t).avoid).toEqual(organ(s).avoid);
+    // les deux parties consomment les mêmes nœuds (faux monde partagé) : on fait avancer
+    // l'une, puis on compare à une seconde copie rechargée au même tic
+    run(s, 15);
+    const u = deserialize(serialize(s));
+    expect([...u.segments]).toEqual([...s.segments]);
+    expect(u.growth).toEqual(s.growth);
+    run(u, 40 * TPS);
+    expect(u.stats.absorbed.biomasse).toBe(15);
+    expect([...u.segments.values()].filter((g) => g.auto).length).toBe(0);
+  });
+
+  it('nodules étendus : +40 % de secteur, et les anciennes sauvegardes reçoivent mods.sector', () => {
+    expect(BASE_MODS.sector).toBe(1);
+    const def = EVOLUTIONS.find((e) => e.id === 'nodules_etendus')!;
+    expect(def).toMatchObject({ stage: 2, branch: 'tentacules' });
+    const s = makeState(5000);
+    s.stock.fer = 500; s.evo.stage = 2;
+    rebuildDerived(s);
+    expect(evolve(s, 'nodules_etendus').ok).toBe(true);
+    expect(sectorRadius(s)).toBeCloseTo(7 * 1.4);
+    const raw = JSON.parse(serialize(makeState(10)));
+    delete raw.evo.mods.sector;
+    expect(deserialize(JSON.stringify(raw)).evo.mods.sector).toBe(1);
+  });
+
+  it('100 nodules : coût négligeable par tic', () => {
+    const s = makeState(1e6);
+    s.evo.stage = 2; s.brain.r = 1;
+    rebuildDerived(s);
+    expect(startGrowth(s, { x: 0, y: 0 }, { x: 60, y: 0 }).ok).toBe(true);
+    while (s.growth.length > 0) run(s, 1);
+    for (let n = 0; n < 4; n++) {
+      const end = [...s.segments.values()].reduce((a, b) => (b.x > a.x ? b : a));
+      expect(startGrowth(s, end, { x: end.x + 60, y: 0 }).ok).toBe(true);
+      while (s.growth.length > 0) run(s, 1);
+    }
+    for (let i = 0; i < 100; i++) expect(placeOrgan(s, 'nodule', 3 + i * 3, 0).ok).toBe(true);
+    for (const o of s.organs.values()) o.building = 0;
+    for (let x = 2; x < 300; x += 2) for (let y = -7; y <= 7; y += 2) if (y !== 0 && y !== 1 && y !== -1) setNode(x, y, NodeKind.Arbre, 30);
+    run(s, 100);
+    const t0 = performance.now();
+    for (let i = 0; i < 600; i++) { s.tick++; tickOrgans(s); }
+    expect((performance.now() - t0) / 600).toBeLessThan(0.5);
   });
 });

@@ -4,7 +4,7 @@
 import { ANIMALS, BRAIN, CREATURES, HUMANS, ITEMS, ITEM_ORDER, ORGANS, TENTACLE } from '../content/content';
 import { CHUNK, NodeKind, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Fx, GameState, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
-import { brainR, lashRange } from './brain';
+import { brainR, lashRange, noduleSector } from './brain';
 import { Camera } from './camera';
 import { ChunkCache, SOL_CSS, hash2 } from './terrain';
 import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawOrgan, drawOutpost } from './shapes';
@@ -61,6 +61,11 @@ export class Renderer {
   private qx = 0;
   private qy = 0;
   /** demi-côté où s'attachent les racines, et suivi de la croissance du cerveau */
+  /** segments poussés par un nodule vus à l'image précédente, et bouffées de rétractation */
+  private autoPrev = new Map<number, number>();
+  private autoCur = new Map<number, number>();
+  private puffs: { x: number; y: number; t: number }[] = [];
+  private autoTick = -1;
   private br = 1;
   private lastR = 0;
   private growFrom = 1;
@@ -78,7 +83,7 @@ export class Renderer {
     if (this.canvas.height !== H) this.canvas.height = H;
   }
 
-  reset(seed: number): void { this.chunks.reset(seed); this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; }
+  reset(seed: number): void { this.chunks.reset(seed); this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev.clear(); this.puffs.length = 0; this.autoTick = -1; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -249,6 +254,10 @@ export class Renderer {
     const far = this.zoomNow < 8.5;
     const rooted: number[] = [];
     const hurt: number[] = [];
+    const autoPath = new Path2D();
+    let anyAuto = false;
+    const autoCur = this.autoCur;
+    autoCur.clear();
     // Chaque segment a au plus un enfant « principal » (même grosseur, même état) :
     // les segments se dessinent en longues polylignes plutôt qu'en milliers de traits.
     const segs = state.segments;
@@ -262,6 +271,17 @@ export class Renderer {
     const vis = (x: number, y: number): boolean => x > x0 - 2 && x < x1 + 2 && y > y0 - 2 && y < y1 + 2;
     for (const [k, s0] of segs) {
       const sx = s0.x + 0.5, sy = s0.y + 0.5;
+      if ((s0 as { auto?: boolean }).auto) {
+        autoCur.set(k, 0);
+        if (!lod && vis(sx, sy)) {
+          // nervure claire : ce segment a été poussé par un nodule
+          anyAuto = true;
+          let ax: number, ay: number;
+          if (s0.parent === -1) { ax = Math.max(bx - this.br, Math.min(bx + this.br, sx)); ay = Math.max(by - this.br, Math.min(by + this.br, sy)); }
+          else { ax = tkeyX(s0.parent) + 0.5; ay = tkeyY(s0.parent) + 0.5; }
+          autoPath.moveTo(sx, sy); autoPath.lineTo((sx + ax) / 2, (sy + ay) / 2);
+        }
+      }
       if (vis(sx, sy)) {
         if (s0.rooted) rooted.push(sx, sy);
         if (s0.hp < s0.maxHp) hurt.push(sx, sy, s0.hp / s0.maxHp);
@@ -312,6 +332,35 @@ export class Renderer {
     if (this.zoomNow >= 16) {
       g.strokeStyle = 'rgba(255,170,210,0.28)';
       for (let lv = 1; lv <= 3; lv++) { g.lineWidth = SEG_W[lv] * 0.3; g.stroke(paths[lv]); }
+    }
+    if (anyAuto) {
+      g.strokeStyle = 'rgba(255,214,238,0.5)'; g.lineWidth = 0.07;
+      g.setLineDash([0.16, 0.34]);
+      g.stroke(autoPath);
+      g.setLineDash([]);
+    }
+    // rétractation : un segment de nodule qui disparaît laisse une bouffée qui se referme
+    if (this.autoTick >= 0 && state.tick >= this.autoTick && state.tick - this.autoTick < 90) {
+      let n = 0;
+      for (const k of this.autoPrev.keys()) {
+        if (autoCur.has(k) || n >= 60) continue;
+        n++;
+        this.puffs.push({ x: tkeyX(k) + 0.5, y: tkeyY(k) + 0.5, t: time });
+      }
+    }
+    this.autoTick = state.tick;
+    this.autoCur = this.autoPrev; this.autoPrev = autoCur;
+    if (this.puffs.length) {
+      while (this.puffs.length && time - this.puffs[0].t > 0.45) this.puffs.shift();
+      if (this.puffs.length > 300) this.puffs.splice(0, this.puffs.length - 300);
+      g.fillStyle = '#a8407f'; g.strokeStyle = OUTLINE; g.lineWidth = 0.05;
+      for (const p of this.puffs) {
+        const a = 1 - (time - p.t) / 0.45;
+        if (a <= 0 || !vis(p.x, p.y)) continue;
+        g.globalAlpha = a;
+        g.beginPath(); g.arc(p.x, p.y, 0.05 + a * 0.2, 0, TAU); g.fill(); g.stroke();
+      }
+      g.globalAlpha = 1;
     }
     // ventouses des segments enracinés
     if (rooted.length) {
@@ -497,6 +546,9 @@ export class Renderer {
   // ------------------------------------------------------------ organes
   private drawOrgans(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, ov: Overlay): void {
     const g = this.g;
+    const sector = noduleSector(state);
+    const sectors = new Path2D();
+    let anySector = false;
     for (const o of state.organs.values()) {
       if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
       const def = ORGANS[o.type];
@@ -531,7 +583,30 @@ export class Renderer {
       }
       if (o.hp < o.maxHp) this.bar(x, y - 0.62, 0.9, o.hp / o.maxHp, false);
       if (ov.rangeOrgan === o.id && def.range) this.range(x, y, def.range, def.color);
+      if ((o.type as string) === 'nodule' && sector > 0) {
+        if (ov.rangeOrgan === o.id) this.zone(x, y, sector, true);
+        else if (o.connected) { sectors.moveTo(x + sector, y); sectors.arc(x, y, sector, 0, TAU); anySector = true; }
+      }
     }
+    if (anySector) {
+      // contour très discret du secteur de chaque nodule
+      g.strokeStyle = 'rgba(255,170,215,0.2)'; g.lineWidth = 0.06;
+      g.setLineDash([0.5, 0.5]);
+      g.stroke(sectors);
+      g.setLineDash([]);
+    }
+  }
+
+  /** Zone d'influence d'un nodule : un voile plein et léger, pas un cercle de tir. */
+  private zone(x: number, y: number, r: number, ok: boolean): void {
+    const g = this.g;
+    const grad = g.createRadialGradient(x, y, r * 0.2, x, y, r);
+    grad.addColorStop(0, ok ? 'rgba(255,143,192,0.05)' : 'rgba(255,90,60,0.05)');
+    grad.addColorStop(1, ok ? 'rgba(255,143,192,0.2)' : 'rgba(255,90,60,0.2)');
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    g.strokeStyle = ok ? 'rgba(255,190,225,0.75)' : 'rgba(255,120,90,0.75)'; g.lineWidth = 0.07;
+    g.stroke();
   }
 
   private range(x: number, y: number, r: number, col: string): void {
@@ -819,6 +894,7 @@ export class Renderer {
         drawOrgan(g, ov.organ, h.x + 0.5, h.y + 0.5, 1, time, def.color);
         g.globalAlpha = 1;
         if (def.range) this.range(h.x + 0.5, h.y + 0.5, def.range, ok ? def.color : '#ff6b4a');
+        if ((ov.organ as string) === 'nodule' && noduleSector(state) > 0) this.zone(h.x + 0.5, h.y + 0.5, noduleSector(state), ok);
       } else {
         g.strokeStyle = 'rgba(255,230,245,0.35)'; g.lineWidth = 0.05;
         g.strokeRect(h.x + 0.04, h.y + 0.04, 0.92, 0.92);

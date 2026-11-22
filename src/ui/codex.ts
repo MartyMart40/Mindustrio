@@ -105,6 +105,12 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
   };
   rule('Rien ne pousse sans biomasse.',
     'Chaque tuile de tentacule coûte ' + costWords(TENTACLE.cost) + ', chaque organe a son prix. Commence par les arbres et la faune, étends-toi ensuite.');
+  if ('nodule' in (ORGANS as Record<string, unknown>)) {
+    const nd = (ORGANS as unknown as Record<string, { sector?: number }>).nodule;
+    rule('Le nodule travaille à ta place.',
+      'Amène un tentacule dans une zone riche, pose un nodule, il s’occupe du reste : ce mini-cerveau greffé sur un tentacule envoie seul des branches vers les ressources de son secteur'
+      + (nd.sector ? ' (' + nd.sector + ' tuiles autour de lui)' : '') + ' et rétracte celles qui ne rapportent plus. Ses branches portent une fine nervure claire.');
+  }
   rule('Le cerveau a un métabolisme.',
     'Chaque seconde il brûle de la biomasse : ' + num(up.perSegment * 100) + ' pour 100 segments, ' + num(up.perOrgan) + ' par organe, ' + num(up.perCreature) + ' par créature. '
     + 'À zéro c’est la famine : le cerveau perd ' + up.famineDamagePerSec + ' points de vie par seconde. Absorbe davantage, ou taille les branches mortes avec l’outil Retirer.');
@@ -169,6 +175,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     }
     if (d.ammo) rows.push([d.range ? 'Par tir' : 'Par paquet', costWords(d.ammo)]);
     if (d.blocks) rows.push(['Effet', 'bloque le passage des humains au sol']);
+    { const sc = (d as { sector?: number }).sector; if (sc) rows.push(['Secteur', sc + ' tuiles autour de lui : il y pousse seul vers les ressources et rétracte les branches vides']); }
     if (d.digestTicks) rows.push(['Effet', 'digère un paquet de minerai en ' + sec(d.digestTicks)]);
     if (d.spawn) {
       rows.push(['Éclosion', 'un ' + low(CREATURES[d.spawn].name) + ' toutes les ' + sec(d.spawnTicks || 0) + (d.spawnCost ? ' pour ' + costWords(d.spawnCost) : '') + ', ' + (d.brood || 0) + ' créatures entretenues par organe']);

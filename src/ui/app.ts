@@ -2,14 +2,14 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
-import { ANIMALS, CREATURES, EVOLUTIONS, GLAND_BUFFER, HUMANS, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { ANIMALS, CREATURES, EVOLUTIONS, GLAND_BUFFER, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey } from '../sim/types';
 import type { CmdResult, Command, Fx, GameState, GrowthPlan, Pt } from '../sim/types';
 import { applyCommand, createGame, tick } from '../sim/sim';
 import { deserialize, serialize } from '../sim/save';
 import { isBrainTile, planGrowth } from '../sim/tentacles';
 import { canPlaceOrgan } from '../sim/organs';
-import { brainR, brainSize, lashRange, maxRoots, rootCount } from '../render/brain';
+import { brainR, brainSize, lashRange, maxRoots, noduleSector, rootCount } from '../render/brain';
 import { Camera } from '../render/camera';
 import { Minimap } from '../render/minimap';
 import { Renderer } from '../render/renderer';
@@ -283,11 +283,45 @@ export function mount(root: HTMLElement): void {
     return best || first;
   }
 
+  /**
+   * Organe en ligne : viser une tuile précise au doigt est difficile, on prend donc
+   * le segment relié et libre le plus proche du point visé (tolérance 1,5 tuile).
+   */
+  function snapLine(t: Pt, wx: number, wy: number): Pt {
+    if (tool.kind !== 'organe' || ORGANS[tool.organ].place !== 'ligne') return t;
+    const here = game.segments.get(tkey(t.x, t.y));
+    if (here && here.connected && here.organ === 0) return t;
+    let best: Pt | null = null, bd = 1.5 * 1.5;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const s = game.segments.get(tkey(t.x + dx, t.y + dy));
+      if (!s || !s.connected || s.organ !== 0) continue;
+      const d = (s.x + 0.5 - wx) * (s.x + 0.5 - wx) + (s.y + 0.5 - wy) * (s.y + 0.5 - wy);
+      if (d < bd) { bd = d; best = { x: s.x, y: s.y }; }
+    }
+    return best || t;
+  }
+
+  /** Nœuds de ressource encore pleins dans le secteur d'un nodule (compté par l'interface). */
+  let sectorCache = { id: 0, at: -1000, n: 0 };
+  function sectorNodes(id: number, x: number, y: number, r: number): number {
+    if (sectorCache.id === id && Math.abs(game.tick - sectorCache.at) < 30) return sectorCache.n;
+    let n = 0;
+    const R = Math.ceil(r);
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      if (dx * dx + dy * dy > r * r) continue;
+      const nd = renderer.chunks.nodeAt(game, x + dx, y + dy);
+      if (nd && nd.amount > 0) n++;
+    }
+    sectorCache = { id, at: game.tick, n };
+    return n;
+  }
+
   function pinTip(x: number, y: number, ms: number): void { tipPin = { x, y, until: performance.now() + ms }; }
 
   /** Clic ou toucher court sur la tuile t. */
-  function act(t: Pt, p: { x: number; y: number }, touch: boolean): void {
+  function act(t0: Pt, p: { x: number; y: number }, touch: boolean): void {
     if (game.gameOver) return;
+    const t = snapLine(t0, cam.wx(p.x), cam.wy(p.y));
     const k = tkey(t.x, t.y);
     if (tool.kind === 'aucun') { pinTip(p.x, p.y, touch ? 5000 : 2500); return; }
     if (tool.kind === 'tentacule') {
@@ -652,7 +686,21 @@ export function mount(root: HTMLElement): void {
       if (organ.building > 0) dim('En croissance, ' + fmtTime(organ.building / TPS));
       else if (!organ.connected) lines.push({ t: 'Coupé du réseau : inactif', cls: 'vx-tip-bad' });
       const od = ORGANS[organ.type];
-      if (organ.type === 'glande') {
+      if ((organ.type as string) === 'nodule') {
+        const r = noduleSector(game);
+        if (r > 0) {
+          const left = sectorNodes(organ.id, organ.x, organ.y, r);
+          dim('Secteur : ' + String(Math.round(r * 10) / 10).replace('.', ',') + ' tuiles, ' + (left ? left + (left > 1 ? ' ressources restantes' : ' ressource restante') : 'plus aucune ressource'));
+          let growing = false;
+          for (const j of game.growth) if ((j as { owner?: number }).owner === organ.id) { growing = true; break; }
+          if (organ.building > 0) { /* déjà dit plus haut */ }
+          else if (!organ.connected) { /* déjà dit plus haut */ }
+          else if (growing) lines.push({ t: 'Pousse en cours', cls: 'vx-tip-ok' });
+          else if (!left) dim('Secteur vide : il a rétracté ses branches. Retire-le ou déplace-le.');
+          else if (game.stock.biomasse < NODULE_RESERVE + (TENTACLE.cost.biomasse || 0)) lines.push({ t: 'En attente de biomasse (il garde ' + NODULE_RESERVE + ' en réserve)', cls: 'vx-tip-bad' });
+          else dim('Cherche sa prochaine cible');
+        }
+      } else if (organ.type === 'glande') {
         const buf = organ.buf || {};
         const held = ITEM_ORDER.filter((id) => (buf[id] || 0) > 0).map((id) => ITEMS[id].name.toLowerCase() + ' ' + Math.floor(buf[id] || 0) + '/' + GLAND_BUFFER);
         dim('Tampon : ' + (held.length ? held.join(', ') : 'vide'));
@@ -772,7 +820,7 @@ export function mount(root: HTMLElement): void {
     if (tipPin && now > tipPin.until) tipPin = null;
     const panning = !!down && down.mode === 'vue' && down.moved;
     const at = hud.open !== 'aucun' || panning || pinch ? null : tipPin || mouse;
-    const hover = at ? tileAt(at.x, at.y) : null;
+    const hover = at ? snapLine(tileAt(at.x, at.y), cam.wx(at.x), cam.wy(at.y)) : null;
     updatePreview(hover);
     if (hover && at && !game.gameOver) {
       const lines = buildTip(hover, cam.wx(at.x), cam.wy(at.y));
