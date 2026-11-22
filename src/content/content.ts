@@ -1,0 +1,242 @@
+/**
+ * Contenu du jeu, en données. Équilibrer = modifier ces chiffres.
+ * Les durées sont en tics (TPS = 30 par seconde), les distances en tuiles.
+ */
+import { NodeKind, TPS } from '../sim/types';
+import type { AnimalId, Cost, CreatureId, HumanId, ItemId, OrganId, Mods } from '../sim/types';
+
+export const GAME_NAME = 'Voracine';
+
+// ------------------------------------------------------------ matières
+export const ITEMS: Record<ItemId, { name: string; color: string; desc: string }> = {
+  biomasse:    { name: 'Biomasse',       color: '#8fd14f', desc: 'Chair et bois digérés. Fait pousser tout le reste.' },
+  minerai_fer: { name: 'Minerai de fer', color: '#b0764f', desc: 'Brut. Doit être digéré pour donner du fer.' },
+  minerai_or:  { name: "Minerai d'or",   color: '#d9b64a', desc: "Brut. Doit être digéré pour donner de l'or." },
+  fer:         { name: 'Fer',            color: '#c9d2dc', desc: 'Durcit les organes : parois, épines.' },
+  or:          { name: 'Or',             color: '#ffd84a', desc: "Conducteur nerveux. Paie l'évolution du cerveau." },
+  methane:     { name: 'Méthane',        color: '#58d6c4', desc: 'Gaz des marais. Carburant des organes avancés.' },
+  ichor:       { name: 'Ichor',          color: '#ff4fd8', desc: "Matière rare que ta race traque d'un monde à l'autre." },
+};
+export const ITEM_ORDER: ItemId[] = ['biomasse', 'fer', 'or', 'methane', 'ichor', 'minerai_fer', 'minerai_or'];
+
+/** Ce que le cerveau (lentement) ou un digesteur (vite) tire d'un minerai brut. */
+export const DIGEST: Partial<Record<ItemId, ItemId>> = { minerai_fer: 'fer', minerai_or: 'or' };
+
+// ------------------------------------------------------------ nœuds du monde
+export const NODES: Record<number, { name: string; item: ItemId; color: string; absorbTicks: number }> = {
+  [NodeKind.Arbre]:        { name: 'Arbre',             item: 'biomasse',    color: '#3f8a3a', absorbTicks: 8 },
+  [NodeKind.GisementFer]:  { name: 'Gisement de fer',   item: 'minerai_fer', color: '#b0764f', absorbTicks: 20 },
+  [NodeKind.GisementOr]:   { name: "Gisement d'or",     item: 'minerai_or',  color: '#d9b64a', absorbTicks: 30 },
+  [NodeKind.EventMethane]: { name: 'Évent de méthane',  item: 'methane',     color: '#58d6c4', absorbTicks: 25 },
+  [NodeKind.VeineIchor]:   { name: "Veine d'ichor",     item: 'ichor',       color: '#ff4fd8', absorbTicks: 90 },
+};
+
+/** Distance (tuiles) au point de chute à partir de laquelle chaque nœud apparaît. */
+export const NODE_MIN_DIST: Record<number, number> = {
+  [NodeKind.Arbre]: 0, [NodeKind.GisementFer]: 14, [NodeKind.GisementOr]: 45,
+  [NodeKind.EventMethane]: 70, [NodeKind.VeineIchor]: 100,
+};
+
+// ------------------------------------------------------------ faune
+export const ANIMALS: Record<AnimalId, { name: string; biomasse: number; speed: number; color: string }> = {
+  chevreuil: { name: 'Chevreuil', biomasse: 30, speed: 1.4, color: '#c8a070' },
+  vache:     { name: 'Vache',     biomasse: 70, speed: 0.6, color: '#e8e2d6' },
+};
+/** Un animal à cette distance (tuiles) d'un segment relié ou du cerveau est happé. */
+export const ANIMAL_GRAB_RANGE = 1.6;
+
+// ------------------------------------------------------------ cerveau et tentacules
+export const BRAIN = {
+  hp: 1500,
+  regenPerSec: 2,
+  /** tics pour que le cerveau digère seul 1 minerai brut (lent : d'où les digesteurs). */
+  digestTicks: 45,
+  startStock: { biomasse: 80 } as Cost,
+};
+
+export const TENTACLE = {
+  cost: { biomasse: 2 } as Cost,      // par tuile
+  growTicks: 6,                        // tics par tuile poussée
+  hp: [0, 40, 80, 160],                // par grosseur 1..3
+  /** tics pour qu'un paquet avance d'un segment, par grosseur 1..3. */
+  moveTicks: [0, 8, 5, 3],
+  /** nombre de paquets passés pour atteindre la grosseur 2 puis 3. */
+  thicken: [0, 0, 60, 400],
+  /** rayon du tapis vivant autour d'un segment relié. */
+  tapisRadius: 2,
+  /** rayon du tapis autour du cerveau. */
+  brainTapisRadius: 4,
+  /** points de vie perdus par seconde par un segment coupé du cerveau. */
+  witherPerSec: 8,
+  /** longueur maximale d'un tracé en un seul geste. */
+  maxPath: 60,
+};
+
+// ------------------------------------------------------------ organes
+export interface OrganDef {
+  name: string; desc: string; cost: Cost; hp: number; color: string;
+  /** stade minimal du cerveau pour le faire pousser. */
+  stage: number;
+  /** 'ligne' : se pose SUR un segment. 'tapis' : se pose sur une tuile de tapis libre. */
+  place: 'ligne' | 'tapis';
+  buildTicks: number;
+  /** défense */
+  range?: number; damage?: number; cooldown?: number; splash?: number;
+  /** ce qu'un tir consomme dans le stock du cerveau. Pas de stock = pas de tir. */
+  ammo?: Cost;
+  hitsGround?: boolean; hitsAir?: boolean;
+  /** vrai si l'organe bloque le passage des humains au sol. */
+  blocks?: boolean;
+  /** couveuse */
+  spawn?: CreatureId; spawnTicks?: number; spawnCost?: Cost; brood?: number;
+  /** digesteur : tics pour digérer un paquet. */
+  digestTicks?: number;
+}
+
+export const ORGANS: Record<OrganId, OrganDef> = {
+  epine: {
+    name: 'Épine', desc: 'Crache des dards sur ce qui approche au sol. Consomme un peu de biomasse par tir.',
+    cost: { biomasse: 25 }, hp: 120, color: '#e86a8f', stage: 1, place: 'tapis', buildTicks: 2 * TPS,
+    range: 6, damage: 9, cooldown: 18, ammo: { biomasse: 0.15 }, hitsGround: true, hitsAir: false,
+  },
+  digesteur: {
+    name: 'Digesteur', desc: 'Se greffe sur un tentacule. Digère le minerai brut qui passe, bien plus vite que le cerveau.',
+    cost: { biomasse: 40, fer: 10 }, hp: 150, color: '#d98a3a', stage: 2, place: 'ligne', buildTicks: 3 * TPS,
+    digestTicks: 10,
+  },
+  paroi: {
+    name: 'Paroi osseuse', desc: 'Mur de fer et de cartilage. Bloque les humains au sol.',
+    cost: { biomasse: 10, fer: 6 }, hp: 450, color: '#d8d2c4', stage: 2, place: 'tapis', buildTicks: 1 * TPS,
+    blocks: true,
+  },
+  couveuse: {
+    name: 'Couveuse', desc: 'Fait éclore des rampants qui partent seuls au combat. Chaque éclosion coûte de la biomasse.',
+    cost: { biomasse: 80, fer: 30 }, hp: 250, color: '#b06ae8', stage: 3, place: 'tapis', buildTicks: 5 * TPS,
+    spawn: 'rampant', spawnTicks: 12 * TPS, spawnCost: { biomasse: 18 }, brood: 4,
+  },
+  cracheur: {
+    name: "Cracheur d'acide", desc: 'Projette une flaque acide qui ronge tout un groupe. Brûle du méthane.',
+    cost: { biomasse: 60, fer: 40, or: 15 }, hp: 200, color: '#b4e83a', stage: 3, place: 'tapis', buildTicks: 4 * TPS,
+    range: 8, damage: 22, cooldown: 60, splash: 2, ammo: { methane: 0.5 }, hitsGround: true, hitsAir: false,
+  },
+  aiguillon: {
+    name: 'Aiguillon', desc: 'Dard à longue portée contre tout ce qui vole.',
+    cost: { biomasse: 50, fer: 25, or: 10 }, hp: 140, color: '#6ad8e8', stage: 3, place: 'tapis', buildTicks: 3 * TPS,
+    range: 9, damage: 14, cooldown: 12, ammo: { biomasse: 0.2 }, hitsGround: false, hitsAir: true,
+  },
+};
+export const ORGAN_ORDER: OrganId[] = ['epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon'];
+
+// ------------------------------------------------------------ créatures
+export const CREATURES: Record<CreatureId, { name: string; hp: number; damage: number; cooldown: number; range: number; speed: number; color: string; aggro: number }> = {
+  rampant: { name: 'Rampant', hp: 70,  damage: 9,  cooldown: 15, range: 1.2, speed: 2.4, color: '#c77dff', aggro: 60 },
+  broyeur: { name: 'Broyeur', hp: 420, damage: 40, cooldown: 30, range: 1.5, speed: 1.3, color: '#7b2cbf', aggro: 60 },
+};
+
+// ------------------------------------------------------------ humains
+export interface HumanDef {
+  name: string; hp: number; damage: number; cooldown: number; range: number; speed: number;
+  color: string; flying: boolean;
+  /** coût dans le budget d'un assaut. */
+  cost: number;
+  /** numéro d'assaut à partir duquel ce type peut apparaître. */
+  fromWave: number;
+  /** multiplicateur de dégâts contre segments et organes (lance-flammes). */
+  vsStructure: number;
+}
+export const HUMANS: Record<HumanId, HumanDef> = {
+  soldat:       { name: 'Soldat',       hp: 35,  damage: 4,  cooldown: 15, range: 4,   speed: 1.5, color: '#5fb0ff', flying: false, cost: 1,  fromWave: 1,  vsStructure: 1 },
+  incinerateur: { name: 'Incinérateur', hp: 70,  damage: 6,  cooldown: 6,  range: 1.8, speed: 1.2, color: '#ff9a3c', flying: false, cost: 3,  fromWave: 3,  vsStructure: 2.5 },
+  drone:        { name: 'Drone',        hp: 40,  damage: 5,  cooldown: 10, range: 5,   speed: 2.6, color: '#9fe8ff', flying: true,  cost: 4,  fromWave: 6,  vsStructure: 1 },
+  marcheur:     { name: 'Marcheur',     hp: 480, damage: 30, cooldown: 45, range: 6.5, speed: 0.8, color: '#3d6fd9', flying: false, cost: 12, fromWave: 8,  vsStructure: 1.5 },
+};
+
+export const OUTPOST = {
+  /** distance minimale au point de chute. */
+  minDist: 60,
+  hp: 900, hpPerLevel: 500,
+  range: 9, damage: 12, cooldown: 20,
+  /** un avant-poste envoie une patrouille à cet intervalle si l'infestation est à portée. */
+  patrolTicks: 75 * TPS, patrolRange: 70,
+  /** butin versé au stock à la destruction. */
+  loot: { fer: 60, or: 25 } as Cost,
+};
+
+// ------------------------------------------------------------ assauts
+export const WAVES = {
+  firstDelay: 150 * TPS,   // premier assaut après 2 min 30
+  calm: 110 * TPS,         // répit entre deux assauts
+  spawnEvery: 12,          // tics entre deux apparitions pendant un assaut
+  /** distance d'apparition au-delà du segment le plus éloigné dans la direction. */
+  spawnMargin: 26,
+  /** budget = base + parAssaut * numero + alerte * parAlerte */
+  budgetBase: 3, budgetPerWave: 1.5, budgetPerAlerte: 0.08,
+  /** poids de l'alerte. */
+  alerte: { perRooted: 6, perOrgan: 2, perCreature: 1.5, perStage: 20, perEvolution: 6, perMinute: 2, perOutpostKilled: 15 },
+};
+
+// ------------------------------------------------------------ évolution
+export const BASE_MODS: Mods = {
+  growthSpeed: 1, flowSpeed: 1, absorbRate: 1, organDamage: 1, organHp: 1,
+  creatureHp: 1, creatureDamage: 1, growthCost: 1,
+};
+
+export interface EvolutionDef {
+  id: string; name: string; desc: string;
+  cost: Cost;
+  /** stade requis pour l'acheter. */
+  stage: number;
+  requires?: string[];
+  /** si présent : cette évolution fait passer le cerveau à ce stade. */
+  toStage?: number;
+  /** répétable : le coût est multiplié par costGrowth^niveau. */
+  repeatable?: boolean; costGrowth?: number;
+  /** effets : multiplicateurs ajoutés (0.15 = +15 %) aux Mods, ou drapeaux. */
+  mods?: Partial<Mods>;
+  flag?: 'crossWater' | 'crossRock';
+  branch: 'cerveau' | 'tentacules' | 'defense' | 'creatures';
+}
+
+export const STAGE_NAMES = ['', 'Larve', 'Racine', 'Ganglion', 'Cortex'];
+
+export const EVOLUTIONS: EvolutionDef[] = [
+  // --- stades : il faut avoir TROUVÉ et consommé la bonne matière pour passer au suivant
+  { id: 'stade2', branch: 'cerveau', name: 'Stade Racine', stage: 1, toStage: 2, cost: { biomasse: 150, fer: 25 },
+    desc: 'Le fer durcit tes tissus. Débloque le digesteur et la paroi osseuse.' },
+  { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 400, fer: 150, or: 40 },
+    desc: "L'or relie tes nerfs. Débloque la couveuse, le cracheur d'acide et l'aiguillon." },
+  { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { fer: 500, or: 250, methane: 150, ichor: 6 },
+    desc: "L'ichor éveille le cerveau-mère. Débloque les mutations sans fin." },
+
+  // --- tentacules
+  { id: 'pousse_rapide', branch: 'tentacules', name: 'Pousse vive', stage: 1, cost: { biomasse: 100 }, mods: { growthSpeed: 0.5 },
+    desc: 'Les tentacules poussent 50 % plus vite.' },
+  { id: 'sous_eau', branch: 'tentacules', name: 'Racines noyées', stage: 2, cost: { biomasse: 200, fer: 60 }, flag: 'crossWater',
+    desc: "Les tentacules traversent l'eau." },
+  { id: 'peristaltisme', branch: 'tentacules', name: 'Péristaltisme', stage: 2, cost: { biomasse: 150, fer: 80 }, mods: { flowSpeed: 0.35 },
+    desc: 'Les paquets circulent 35 % plus vite.' },
+  { id: 'sous_roche', branch: 'tentacules', name: 'Acide lithophage', stage: 3, cost: { fer: 200, or: 60, methane: 40 }, flag: 'crossRock',
+    desc: 'Les tentacules percent la roche.' },
+  { id: 'succion', branch: 'tentacules', name: 'Succion profonde', stage: 3, cost: { fer: 150, or: 80 }, mods: { absorbRate: 0.5 },
+    desc: 'Absorbe les gisements 50 % plus vite.' },
+
+  // --- défense
+  { id: 'carapace', branch: 'defense', name: 'Carapace', stage: 2, cost: { biomasse: 150, fer: 100 }, mods: { organHp: 0.4 },
+    desc: 'Organes et tentacules 40 % plus solides.' },
+  { id: 'venin', branch: 'defense', name: 'Venin', stage: 3, cost: { fer: 120, or: 60, methane: 30 }, mods: { organDamage: 0.4 },
+    desc: 'Les organes de défense frappent 40 % plus fort.' },
+
+  // --- créatures
+  { id: 'meute', branch: 'creatures', name: 'Meute', stage: 3, cost: { biomasse: 300, or: 50 }, mods: { creatureHp: 0.3, creatureDamage: 0.3 },
+    desc: 'Créatures 30 % plus résistantes et plus fortes.' },
+
+  // --- mutations répétables (stade Cortex) : le côté sans fin
+  { id: 'm_degats', branch: 'defense', name: 'Mutation : venin', stage: 4, repeatable: true, costGrowth: 1.6,
+    cost: { or: 100, ichor: 2 }, mods: { organDamage: 0.1 }, desc: '+10 % de dégâts des organes par niveau.' },
+  { id: 'm_solidite', branch: 'defense', name: 'Mutation : chitine', stage: 4, repeatable: true, costGrowth: 1.6,
+    cost: { fer: 200, ichor: 2 }, mods: { organHp: 0.1 }, desc: '+10 % de solidité par niveau.' },
+  { id: 'm_flux', branch: 'tentacules', name: 'Mutation : flux', stage: 4, repeatable: true, costGrowth: 1.6,
+    cost: { or: 80, methane: 60, ichor: 1 }, mods: { flowSpeed: 0.1, absorbRate: 0.1 }, desc: '+10 % de débit et d’absorption par niveau.' },
+  { id: 'm_meute', branch: 'creatures', name: 'Mutation : meute', stage: 4, repeatable: true, costGrowth: 1.6,
+    cost: { biomasse: 400, ichor: 2 }, mods: { creatureHp: 0.1, creatureDamage: 0.1 }, desc: '+10 % aux créatures par niveau.' },
+];

@@ -1,0 +1,254 @@
+/**
+ * VORACINE : contrat partagé de la simulation.
+ *
+ * Règles pour tout le dossier src/sim :
+ *  - aucun accès au DOM, à Date, à Math.random (utiliser rng.ts) ;
+ *  - tout l'état vit dans GameState et doit rester sérialisable par save.ts
+ *    (objets simples, tableaux, Map, Set, Uint8Array, Uint16Array) ;
+ *  - coordonnées en tuiles ; les tuiles ont des coordonnées entières, les unités
+ *    mobiles des coordonnées flottantes (le centre de la tuile (x,y) est x+0.5,y+0.5) ;
+ *  - le temps est compté en tics, TPS tics par seconde.
+ */
+
+export const TPS = 30;
+export const CHUNK = 32;
+
+/** Clé numérique d'une tuile, valable pour |x|,|y| < 32768. */
+export const tkey = (x: number, y: number): number => (x + 32768) * 65536 + (y + 32768);
+export const tkeyX = (k: number): number => Math.floor(k / 65536) - 32768;
+export const tkeyY = (k: number): number => (k % 65536) - 32768;
+export const ckey = (cx: number, cy: number): string => cx + ',' + cy;
+
+export interface Pt { x: number; y: number }
+
+// ---------------------------------------------------------------- matières
+export type ItemId =
+  | 'biomasse' | 'minerai_fer' | 'minerai_or' | 'fer' | 'or' | 'methane' | 'ichor';
+export type Stock = Record<ItemId, number>;
+export type Cost = Partial<Record<ItemId, number>>;
+
+// ---------------------------------------------------------------- monde
+export const enum Terrain { Sol = 0, Roche = 1, Eau = 2 }
+export const enum NodeKind {
+  Aucun = 0, Arbre = 1, GisementFer = 2, GisementOr = 3, EventMethane = 4, VeineIchor = 5,
+}
+
+/** Données pures d'un morceau : résultat déterministe de (graine, cx, cy). */
+export interface Chunk {
+  cx: number; cy: number;
+  terrain: Uint8Array;     // CHUNK*CHUNK, index = ly*CHUNK+lx, valeurs Terrain
+  nodeKind: Uint8Array;    // valeurs NodeKind
+  nodeAmount: Uint16Array; // quantité restante (0 si aucun nœud)
+}
+
+// ---------------------------------------------------------------- tentacules
+export interface Segment {
+  x: number; y: number;
+  /** clé du segment parent (vers le cerveau), ou -1 si le parent est le cerveau-mère. */
+  parent: number;
+  hp: number; maxHp: number;
+  /** nombre total de paquets passés : fait grossir le segment. */
+  flowed: number;
+  /** grosseur 1..3, dérivée de flowed ; plus gros = plus rapide et plus solide. */
+  level: number;
+  /** paquet en transit sur ce segment, ou null. */
+  item: ItemId | null;
+  /** avancement du paquet (tics) vers le parent. */
+  progress: number;
+  /** vrai si le segment est posé sur un nœud qu'il absorbe. */
+  rooted: boolean;
+  /** tics avant la prochaine absorption (si rooted). */
+  absorbTimer: number;
+  /** faux si le chemin vers le cerveau est coupé : le segment dépérit. */
+  connected: boolean;
+  /** id de l'organe en ligne posé sur ce segment (digesteur), ou 0. */
+  organ: number;
+  /** tourniquet pour alterner entre les enfants qui veulent entrer. */
+  rr: number;
+}
+
+/** Une pousse en cours : les tuiles de path sont créées une à une. */
+export interface GrowthJob {
+  id: number;
+  path: Pt[];       // tuiles à créer, dans l'ordre ; path[0] est adjacente à fromKey
+  index: number;    // prochaine tuile à créer
+  progress: number; // tics accumulés pour la tuile courante
+  fromKey: number;  // clé du segment d'origine, ou -1 si on part du cerveau
+}
+
+// ---------------------------------------------------------------- organes
+export type OrganId =
+  | 'digesteur' | 'epine' | 'paroi' | 'couveuse' | 'cracheur' | 'aiguillon';
+
+export interface Organ {
+  id: number; type: OrganId;
+  x: number; y: number;
+  hp: number; maxHp: number;
+  /** vrai si relié au réseau vivant (sur le tapis connecté). Sinon inactif. */
+  connected: boolean;
+  /** minuterie d'usage général (rechargement, incubation, digestion). */
+  cooldown: number;
+  /** tics restants avant la fin de la pousse de l'organe (0 = actif). */
+  building: number;
+}
+
+// ---------------------------------------------------------------- vivant mobile
+export type AnimalId = 'chevreuil' | 'vache';
+export interface Animal {
+  id: number; type: AnimalId; x: number; y: number;
+  tx: number; ty: number; // destination d'errance
+  wait: number;
+}
+
+export type CreatureId = 'rampant' | 'broyeur';
+export interface Creature {
+  id: number; type: CreatureId; x: number; y: number;
+  hp: number; maxHp: number; cooldown: number;
+  /** cible courante : id d'un humain ou d'un avant-poste, 0 si aucune. */
+  target: number;
+}
+
+export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone';
+export interface Human {
+  id: number; type: HumanId; x: number; y: number;
+  hp: number; maxHp: number; cooldown: number;
+  /** minuterie de recherche de cible (pour ne pas chercher à chaque tic). */
+  retarget: number;
+  /** cible courante, voir TargetRef. */
+  target: TargetRef | null;
+}
+
+/** Désigne une chose attaquable de l'infestation. */
+export type TargetRef =
+  | { kind: 'cerveau' }
+  | { kind: 'segment'; key: number }
+  | { kind: 'organe'; id: number }
+  | { kind: 'creature'; id: number };
+
+/** Avant-poste humain : structure fixe qui tire et envoie des patrouilles. */
+export interface Outpost {
+  id: number; x: number; y: number;
+  hp: number; maxHp: number; cooldown: number; spawnTimer: number;
+  /** niveau 1..n selon la distance au point de chute. */
+  level: number;
+}
+
+// ---------------------------------------------------------------- assauts
+export interface WaveState {
+  /** numéro du prochain assaut (1 = premier). */
+  number: number;
+  phase: 'calme' | 'assaut';
+  /** tics avant le prochain assaut (phase calme). */
+  timer: number;
+  /** direction annoncée du prochain assaut, en radians. */
+  dir: number;
+  /** niveau d'alerte courant (recalculé régulièrement). */
+  alerte: number;
+  /** unités encore à faire apparaître pour l'assaut en cours. */
+  queue: HumanId[];
+  spawnTimer: number;
+}
+
+// ---------------------------------------------------------------- évolution
+export interface Mods {
+  growthSpeed: number;   // vitesse de pousse des tentacules
+  flowSpeed: number;     // vitesse des paquets
+  absorbRate: number;    // vitesse d'absorption
+  organDamage: number;   // dégâts des organes de défense
+  organHp: number;       // points de vie des organes et segments
+  creatureHp: number;
+  creatureDamage: number;
+  growthCost: number;    // multiplicateur du coût de pousse
+}
+
+export interface EvolutionState {
+  /** stade courant 1..4. */
+  stage: number;
+  /** ids des évolutions non répétables acquises. */
+  done: string[];
+  /** niveau de chaque mutation répétable. */
+  levels: Record<string, number>;
+  mods: Mods;
+  /** l'eau / la roche deviennent traversables par les tentacules. */
+  crossWater: boolean;
+  crossRock: boolean;
+}
+
+// ---------------------------------------------------------------- événements / effets
+/** Message de la simulation vers l'interface. Vidé par l'interface. */
+export type SimEvent =
+  | { type: 'assautDebut'; number: number }
+  | { type: 'assautFin'; number: number }
+  | { type: 'stade'; stage: number }
+  | { type: 'evolution'; id: string }
+  | { type: 'cerveauTouche' }
+  | { type: 'coupe'; x: number; y: number }
+  | { type: 'epuise'; x: number; y: number; kind: NodeKind }
+  | { type: 'ichor'; x: number; y: number }
+  | { type: 'avantPosteDetruit'; x: number; y: number }
+  | { type: 'defaite' };
+
+/** Effet visuel éphémère. La simulation les crée, sim.ts décompte ttl. */
+export interface Fx {
+  kind: 'tir' | 'acide' | 'flamme' | 'mort' | 'morsure' | 'absorbe';
+  x1: number; y1: number; x2: number; y2: number;
+  ttl: number;
+  /** vrai si l'effet vient des humains (pour la couleur). */
+  humain: boolean;
+}
+
+// ---------------------------------------------------------------- état global
+export interface GameState {
+  version: number;
+  seed: number;
+  tick: number;
+  rng: number; // état du générateur, voir rng.ts
+  nextId: number;
+
+  chunks: Map<string, Chunk>;
+  /** cerveau-mère : occupe les 3x3 tuiles centrées sur (x,y). */
+  brain: { x: number; y: number; hp: number; maxHp: number; digest: number };
+  stock: Stock;
+
+  segments: Map<number, Segment>;
+  growth: GrowthJob[];
+  /** tuiles couvertes par le tapis vivant (dérivé, reconstruit par rebuildDerived). */
+  tapis: Set<number>;
+  /** vrai quand la topologie a changé et que tapis/connected doivent être recalculés. */
+  dirty: boolean;
+
+  organs: Map<number, Organ>;
+  /** index tuile -> id d'organe (dérivé). */
+  organAt: Map<number, number>;
+
+  animals: Map<number, Animal>;
+  creatures: Map<number, Creature>;
+  humans: Map<number, Human>;
+  outposts: Map<number, Outpost>;
+
+  waves: WaveState;
+  evo: EvolutionState;
+
+  stats: {
+    absorbed: Stock;          // total absorbé depuis le début
+    humansKilled: number;
+    outpostsDestroyed: number;
+    animalsEaten: number;
+    segmentsGrown: number;
+  };
+
+  events: SimEvent[];
+  fx: Fx[];
+  gameOver: boolean;
+}
+
+// ---------------------------------------------------------------- commandes du joueur
+export type Command =
+  | { type: 'pousser'; from: Pt; to: Pt }
+  | { type: 'organe'; organ: OrganId; x: number; y: number }
+  | { type: 'retirer'; x: number; y: number }
+  | { type: 'evoluer'; id: string };
+
+export interface CmdResult { ok: boolean; reason?: string }
+
+export interface GrowthPlan extends CmdResult { path: Pt[]; cost: number }

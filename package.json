@@ -1,0 +1,30 @@
+{
+  "name": "voracine",
+  "version": "1.0.0",
+  "description": "Mindustry et factorio",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "build": "node scripts/build.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MartyMart40/Mindustrio.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/MartyMart40/Mindustrio/issues"
+  },
+  "homepage": "https://github.com/MartyMart40/Mindustrio#readme",
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^5.4.21",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^2.1.9"
+  },
+  "private": true,
+  "type": "module"
+}
