@@ -147,6 +147,8 @@ export interface WaveState {
   /** unités encore à faire apparaître pour l'assaut en cours. */
   queue: HumanId[];
   spawnTimer: number;
+  /** portée de l'infestation dans la direction de l'assaut en cours (calculée au début de l'assaut). */
+  reach?: number;
 }
 
 // ---------------------------------------------------------------- évolution

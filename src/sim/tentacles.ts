@@ -1,13 +1,81 @@
 /**
  * TENTACULES : tracé, pousse, enracinement, absorption, circulation des paquets,
  * grossissement, coupures, tapis vivant.
- * (ébauche : signatures du contrat, à implémenter)
+ *
+ * Le réseau est un arbre enraciné au cerveau. Un cache (hors sauvegarde) garde
+ * l'ordre de parcours « parent avant enfant » des segments reliés ; il est
+ * complété au fil de la pousse et reconstruit après une coupe ou un retrait.
  */
-import type { CmdResult, GameState, GrowthPlan, Pt } from './types';
+import { DIGEST, NODES, ORGANS, TENTACLE } from '../content/content';
+import { canAfford, deliver, gain, pay } from './stock';
+import type { CmdResult, GameState, GrowthPlan, Organ, Pt, Segment } from './types';
+import { NodeKind, Terrain, TPS, tkey, tkeyX, tkeyY } from './types';
+import { ensureArea, nodeAt, takeFromNode, terrainAt } from './world';
+
+// ---------------------------------------------------------------- cache dérivé
+interface Cache {
+  /** taille attendue de state.segments : si elle diffère, le cache est périmé. */
+  n: number;
+  /** segments reliés, parent toujours avant ses enfants. */
+  order: Segment[];
+  /** enfants reliés de order[i], ou null. */
+  kids: (Segment[] | null)[];
+  /** clé de tuile -> indice dans order. */
+  index: Map<number, number>;
+  /** segments dont le parent est le cerveau. */
+  roots: Segment[];
+  /** segments coupés du cerveau, qui dépérissent. */
+  orphans: Segment[];
+}
+const caches = new WeakMap<GameState, Cache>();
+
+function disc(radius: number): number[] {
+  const out: number[] = [];
+  const r = Math.ceil(radius);
+  for (let dx = -r; dx <= r; dx++) {
+    for (let dy = -r; dy <= r; dy++) {
+      if (dx * dx + dy * dy <= radius * radius) out.push(dx * 65536 + dy);
+    }
+  }
+  return out;
+}
+/** Décalages de clé des tuiles de tapis autour d'un segment / du cerveau. */
+const TAPIS_OFFSETS = disc(TENTACLE.tapisRadius);
+const BRAIN_OFFSETS = disc(TENTACLE.brainTapisRadius);
 
 /** Vrai si (x,y) fait partie des 3x3 tuiles du cerveau-mère. */
 export function isBrainTile(state: GameState, x: number, y: number): boolean {
   return Math.abs(x - state.brain.x) <= 1 && Math.abs(y - state.brain.y) <= 1;
+}
+
+// ---------------------------------------------------------------- tracé
+/** Vrai si un tentacule peut occuper la tuile. */
+function passable(state: GameState, x: number, y: number, reserved: Set<number> | null): boolean {
+  if (isBrainTile(state, x, y)) return false;
+  const k = tkey(x, y);
+  if (state.segments.has(k) || state.organAt.has(k)) return false;
+  if (reserved !== null && reserved.has(k)) return false;
+  const t = terrainAt(state, x, y);
+  if (t === Terrain.Roche) return state.evo.crossRock;
+  if (t === Terrain.Eau) return state.evo.crossWater;
+  return true;
+}
+
+function reservedTiles(state: GameState): Set<number> | null {
+  if (state.growth.length === 0) return null;
+  const set = new Set<number>();
+  for (const job of state.growth) {
+    for (let i = job.index; i < job.path.length; i++) set.add(tkey(job.path[i].x, job.path[i].y));
+  }
+  return set;
+}
+
+/** Nombre maximal de tuiles explorées par un tracé. */
+const MAX_EXPAND = 6000;
+const DIRS = [1, 0, -1, 0, 0, 1, 0, -1];
+
+function tileCost(state: GameState, tiles: number): number {
+  return tiles * (TENTACLE.cost.biomasse ?? 0) * state.evo.mods.growthCost;
 }
 
 /**
@@ -16,33 +84,509 @@ export function isBrainTile(state: GameState, x: number, y: number): boolean {
  * Le chemin évite ce qui est infranchissable et s'arrête au besoin avant `to`.
  */
 export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
-  throw new Error('à implémenter');
+  const fx = Math.floor(from.x), fy = Math.floor(from.y);
+  const tx = Math.floor(to.x), ty = Math.floor(to.y);
+
+  // sources : toutes les tuiles du cerveau, ou le segment d'origine
+  const sources: number[] = [];
+  if (isBrainTile(state, fx, fy)) {
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) sources.push(tkey(state.brain.x + dx, state.brain.y + dy));
+    }
+  } else {
+    const seg = state.segments.get(tkey(fx, fy));
+    if (!seg || !seg.connected) {
+      return { ok: false, reason: "Il faut partir du cerveau ou d'un tentacule relié.", path: [], cost: 0 };
+    }
+    sources.push(tkey(fx, fy));
+  }
+
+  const reserved = reservedTiles(state);
+  const maxPath = TENTACLE.maxPath;
+  const eps = 0.4 / (maxPath * maxPath * 2 + 1);
+  const g = new Map<number, number>();
+  const came = new Map<number, number>();
+  const closed = new Set<number>();
+  // tas binaire (clé, priorité)
+  const hk: number[] = [];
+  const hp: number[] = [];
+  const push = (k: number, p: number): void => {
+    let i = hk.length;
+    hk.push(k); hp.push(p);
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if (hp[up] <= p) break;
+      hk[i] = hk[up]; hp[i] = hp[up];
+      i = up;
+    }
+    hk[i] = k; hp[i] = p;
+  };
+  const pop = (): number => {
+    const top = hk[0];
+    const lk = hk.pop() as number;
+    const lp = hp.pop() as number;
+    const n = hk.length;
+    if (n > 0) {
+      let i = 0;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= n) break;
+        if (c + 1 < n && hp[c + 1] < hp[c]) c++;
+        if (hp[c] >= lp) break;
+        hk[i] = hk[c]; hp[i] = hp[c];
+        i = c;
+      }
+      hk[i] = lk; hp[i] = lp;
+    }
+    return top;
+  };
+
+  let h0 = Infinity;
+  for (const k of sources) {
+    const h = Math.abs(tkeyX(k) - tx) + Math.abs(tkeyY(k) - ty);
+    if (h < h0) h0 = h;
+    g.set(k, 0);
+    push(k, h);
+  }
+  /** on ne peut pas faire mieux que cette distance restante en maxPath tuiles. */
+  const floorH = Math.max(0, h0 - maxPath);
+  let best = -1, bestH = h0, bestG = 0;
+  let expanded = 0;
+
+  while (hk.length > 0 && expanded < MAX_EXPAND) {
+    const k = pop();
+    if (closed.has(k)) continue;
+    closed.add(k);
+    expanded++;
+    const x = tkeyX(k), y = tkeyY(k);
+    const gk = g.get(k) as number;
+    const h = Math.abs(x - tx) + Math.abs(y - ty);
+    if (gk > 0 && (h < bestH || (h === bestH && best !== -1 && gk < bestG))) {
+      best = k; bestH = h; bestG = gk;
+      if (h === floorH) break;
+    }
+    if (gk >= maxPath) continue;
+    for (let d = 0; d < 8; d += 2) {
+      const nx = x + DIRS[d], ny = y + DIRS[d + 1];
+      const nk = tkey(nx, ny);
+      if (closed.has(nk)) continue;
+      const ng = gk + 1;
+      const old = g.get(nk);
+      if (old !== undefined && old <= ng) continue;
+      if (old === undefined && !passable(state, nx, ny, reserved)) continue;
+      g.set(nk, ng);
+      came.set(nk, k);
+      const nh = Math.abs(nx - tx) + Math.abs(ny - ty);
+      // départage : rester près de la droite origine -> cible
+      const cross = Math.abs((nx - tx) * (fy - ty) - (ny - ty) * (fx - tx));
+      push(nk, ng + nh + cross * eps);
+    }
+  }
+
+  const path: Pt[] = [];
+  for (let k = best; k !== -1 && came.has(k); k = came.get(k) as number) {
+    path.push({ x: tkeyX(k), y: tkeyY(k) });
+  }
+  path.reverse();
+
+  const cost = tileCost(state, path.length);
+  if (path.length === 0) return { ok: false, reason: 'Aucun passage par ici.', path, cost };
+  if (!canAfford(state, TENTACLE.cost, path.length * state.evo.mods.growthCost)) {
+    return { ok: false, reason: 'Pas assez de biomasse.', path, cost };
+  }
+  return { ok: true, path, cost };
 }
 
 /** Lance la pousse (paie le coût). */
 export function startGrowth(state: GameState, from: Pt, to: Pt): CmdResult {
-  throw new Error('à implémenter');
+  const plan = planGrowth(state, from, to);
+  if (!plan.ok) return { ok: false, reason: plan.reason };
+  if (!pay(state, TENTACLE.cost, plan.path.length * state.evo.mods.growthCost)) {
+    return { ok: false, reason: 'Pas assez de biomasse.' };
+  }
+  const fx = Math.floor(from.x), fy = Math.floor(from.y);
+  state.growth.push({
+    id: state.nextId++,
+    path: plan.path,
+    index: 0,
+    progress: 0,
+    fromKey: isBrainTile(state, fx, fy) ? -1 : tkey(fx, fy),
+  });
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------- retraits et dégâts
+/** Retire l'organe (sans remboursement) et nettoie les index. */
+function dropOrgan(state: GameState, o: Organ): void {
+  state.organs.delete(o.id);
+  const k = tkey(o.x, o.y);
+  if (state.organAt.get(k) === o.id) state.organAt.delete(k);
+  const seg = state.segments.get(k);
+  if (seg && seg.organ === o.id) seg.organ = 0;
+}
+
+/** Retire un segment de la carte, avec son organe en ligne. */
+function dropSegment(state: GameState, key: number, seg: Segment): void {
+  state.segments.delete(key);
+  const oid = seg.organ !== 0 ? seg.organ : state.organAt.get(key);
+  if (oid !== undefined && oid !== 0) {
+    const o = state.organs.get(oid);
+    if (o && ORGANS[o.type].place === 'ligne') dropOrgan(state, o);
+  }
+  seg.organ = 0;
+  seg.connected = false;
+}
+
+/** Tous les descendants (sans la racine) du segment de clé `key`. */
+function descendants(state: GameState, key: number): Segment[] {
+  const byParent = new Map<number, Segment[]>();
+  for (const s of state.segments.values()) {
+    if (s.parent === -1) continue;
+    const list = byParent.get(s.parent);
+    if (list) list.push(s); else byParent.set(s.parent, [s]);
+  }
+  const out: Segment[] = [];
+  const first = byParent.get(key);
+  if (first) for (const s of first) out.push(s);
+  for (let i = 0; i < out.length; i++) {
+    const ks = byParent.get(tkey(out[i].x, out[i].y));
+    if (ks) for (const s of ks) out.push(s);
+  }
+  return out;
 }
 
 /** Retire ce qui se trouve sur la tuile : organe, sinon segment (et tout son sous-arbre). */
 export function removeAt(state: GameState, x: number, y: number): CmdResult {
-  throw new Error('à implémenter');
+  const k = tkey(x, y);
+  let oid = state.organAt.get(k);
+  if (oid === undefined) {
+    for (const o of state.organs.values()) if (o.x === x && o.y === y) { oid = o.id; break; }
+  }
+  const organ = oid !== undefined ? state.organs.get(oid) : undefined;
+  if (organ) {
+    gain(state, ORGANS[organ.type].cost, 0.5);
+    dropOrgan(state, organ);
+    if (ORGANS[organ.type].blocks) state.dirty = true;
+    return { ok: true };
+  }
+  const seg = state.segments.get(k);
+  if (!seg) return { ok: false, reason: 'Rien à retirer ici.' };
+  const subtree = descendants(state, k);
+  dropSegment(state, k, seg);
+  for (const s of subtree) dropSegment(state, tkey(s.x, s.y), s);
+  state.dirty = true;
+  rebuildDerived(state);
+  return { ok: true };
 }
 
 /** Inflige des dégâts à un segment. S'il meurt : coupure, événement 'coupe', dirty. */
 export function damageSegment(state: GameState, key: number, dmg: number): void {
-  throw new Error('à implémenter');
+  const seg = state.segments.get(key);
+  if (!seg) return;
+  seg.hp -= dmg;
+  if (seg.hp > 0) return;
+  const wasConnected = seg.connected;
+  dropSegment(state, key, seg);
+  state.events.push({ type: 'coupe', x: seg.x, y: seg.y });
+  if (wasConnected) for (const s of descendants(state, key)) s.connected = false;
+  state.dirty = true;
 }
 
-/** Pousse, absorption, circulation, grossissement, dépérissement des segments coupés. */
-export function tickTentacles(state: GameState): void {
-  throw new Error('à implémenter');
-}
-
+// ---------------------------------------------------------------- dérivés
 /**
  * Recalcule tout ce qui est dérivé : Segment.connected, state.tapis,
  * state.organAt, Organ.connected. Appelé après un chargement et quand dirty.
  */
 export function rebuildDerived(state: GameState): void {
-  throw new Error('à implémenter');
+  const segs = state.segments;
+  const byParent = new Map<number, Segment[]>();
+  const roots: Segment[] = [];
+  for (const s of segs.values()) {
+    s.connected = false;
+    s.organ = 0;
+    if (s.parent === -1) roots.push(s);
+    else {
+      const list = byParent.get(s.parent);
+      if (list) list.push(s); else byParent.set(s.parent, [s]);
+    }
+  }
+  const order: Segment[] = roots.slice();
+  const kids: (Segment[] | null)[] = [];
+  const index = new Map<number, number>();
+  for (let i = 0; i < order.length; i++) {
+    const s = order[i];
+    const k = tkey(s.x, s.y);
+    s.connected = true;
+    index.set(k, i);
+    const ks = byParent.get(k) ?? null;
+    kids.push(ks);
+    if (ks) for (const c of ks) order.push(c);
+  }
+  const orphans: Segment[] = [];
+  if (order.length !== segs.size) for (const s of segs.values()) if (!s.connected) orphans.push(s);
+
+  // tapis vivant
+  const tapis = state.tapis;
+  tapis.clear();
+  const bk = tkey(state.brain.x, state.brain.y);
+  for (let j = 0; j < BRAIN_OFFSETS.length; j++) tapis.add(bk + BRAIN_OFFSETS[j]);
+  for (let i = 0; i < order.length; i++) {
+    const k = tkey(order[i].x, order[i].y);
+    for (let j = 0; j < TAPIS_OFFSETS.length; j++) tapis.add(k + TAPIS_OFFSETS[j]);
+  }
+
+  // organes
+  state.organAt.clear();
+  for (const o of state.organs.values()) {
+    const k = tkey(o.x, o.y);
+    state.organAt.set(k, o.id);
+    if (ORGANS[o.type].place === 'ligne') {
+      const seg = segs.get(k);
+      if (seg) seg.organ = o.id;
+      o.connected = seg !== undefined && seg.connected;
+    } else {
+      o.connected = tapis.has(k);
+    }
+  }
+
+  caches.set(state, { n: segs.size, order, kids, index, roots, orphans });
+  state.dirty = false;
+}
+
+function freshCache(state: GameState): Cache {
+  let cache = caches.get(state);
+  if (state.dirty || cache === undefined || cache.n !== state.segments.size) {
+    rebuildDerived(state);
+    cache = caches.get(state) as Cache;
+  }
+  return cache;
+}
+
+// ---------------------------------------------------------------- pousse
+/** Crée le segment d'une pousse et met à jour les dérivés de façon incrémentale. */
+function addSegment(state: GameState, cache: Cache, x: number, y: number, parent: number, wide: boolean): void {
+  if (wide) ensureArea(state, x, y, 40);
+  const k = tkey(x, y);
+  const node = nodeAt(state, x, y);
+  const maxHp = TENTACLE.hp[1] * state.evo.mods.organHp;
+  const seg: Segment = {
+    x, y, parent, hp: maxHp, maxHp,
+    flowed: 0, level: 1, item: null, progress: 0,
+    rooted: node !== null && node.amount > 0 && NODES[node.kind] !== undefined,
+    absorbTimer: 0, connected: true, organ: 0, rr: 0,
+  };
+  state.segments.set(k, seg);
+  state.stats.segmentsGrown++;
+  if (seg.rooted && node !== null && node.kind === NodeKind.VeineIchor) {
+    state.events.push({ type: 'ichor', x, y });
+  }
+
+  // cache : un nouveau segment est toujours une feuille, donc en fin d'ordre
+  if (parent === -1) cache.roots.push(seg);
+  else {
+    const pi = cache.index.get(parent) as number;
+    const ks = cache.kids[pi];
+    if (ks) ks.push(seg); else cache.kids[pi] = [seg];
+  }
+  cache.index.set(k, cache.order.length);
+  cache.order.push(seg);
+  cache.kids.push(null);
+  cache.n = state.segments.size;
+
+  // tapis, et organes isolés que le tapis rejoint
+  for (let j = 0; j < TAPIS_OFFSETS.length; j++) {
+    const t = k + TAPIS_OFFSETS[j];
+    state.tapis.add(t);
+    const oid = state.organAt.get(t);
+    if (oid !== undefined) {
+      const o = state.organs.get(oid);
+      if (o && !o.connected && ORGANS[o.type].place === 'tapis') o.connected = true;
+    }
+  }
+}
+
+function tickGrowth(state: GameState, cache: Cache): void {
+  const jobs = state.growth;
+  const speed = state.evo.mods.growthSpeed;
+  for (let j = 0; j < jobs.length; j++) {
+    const job = jobs[j];
+    job.progress += speed;
+    let done = false;
+    for (;;) {
+      if (job.index >= job.path.length) { done = true; break; }
+      const p = job.path[job.index];
+      const prevKey = job.index === 0
+        ? job.fromKey
+        : tkey(job.path[job.index - 1].x, job.path[job.index - 1].y);
+      let blocked = false;
+      if (prevKey !== -1) {
+        const prev = state.segments.get(prevKey);
+        blocked = prev === undefined || !prev.connected || !cache.index.has(prevKey);
+      }
+      if (blocked || !passable(state, p.x, p.y, null)) {
+        // la pousse s'arrête : le reste est remboursé
+        gain(state, TENTACLE.cost, (job.path.length - job.index) * state.evo.mods.growthCost);
+        done = true;
+        break;
+      }
+      if (job.progress < TENTACLE.growTicks) break;
+      job.progress -= TENTACLE.growTicks;
+      const wide = job.index % 8 === 0 || job.index === job.path.length - 1;
+      addSegment(state, cache, p.x, p.y, prevKey, wide);
+      job.index++;
+    }
+    if (done) { jobs.splice(j, 1); j--; }
+  }
+}
+
+// ---------------------------------------------------------------- circulation
+const DIGEST_TICKS = ORGANS.digesteur.digestTicks ?? 10;
+
+/** Digesteur actif posé sur le segment, ou null. */
+function digesterOf(state: GameState, s: Segment): Organ | null {
+  const o = state.organs.get(s.organ);
+  if (o === undefined || o.type !== 'digesteur' || !o.connected || o.building > 0) return null;
+  return o;
+}
+
+/** Fait avancer le paquet du segment (et sa digestion). */
+function advance(state: GameState, s: Segment, flow: number): void {
+  const mt = TENTACLE.moveTicks[s.level];
+  if (s.progress < mt) {
+    s.progress += flow;
+    if (s.progress > mt) s.progress = mt;
+  }
+  if (s.organ !== 0) {
+    const out = DIGEST[s.item as keyof typeof DIGEST];
+    if (out !== undefined) {
+      const o = digesterOf(state, s);
+      if (o !== null && ++o.cooldown >= DIGEST_TICKS) {
+        s.item = out;
+        o.cooldown = 0;
+      }
+    }
+  }
+}
+
+/** Vrai si le paquet du segment peut passer au parent. */
+function ready(state: GameState, s: Segment): boolean {
+  if (s.item === null || s.progress < TENTACLE.moveTicks[s.level]) return false;
+  if (s.organ !== 0 && DIGEST[s.item] !== undefined && digesterOf(state, s) !== null) return false;
+  return true;
+}
+
+/** Le paquet quitte le segment : il grossit à force d'en voir passer. */
+function leave(state: GameState, s: Segment): void {
+  s.item = null;
+  s.progress = 0;
+  s.flowed++;
+  if (s.level < 3 && s.flowed >= TENTACLE.thicken[s.level + 1]) {
+    s.level++;
+    const maxHp = TENTACLE.hp[s.level] * state.evo.mods.organHp;
+    if (maxHp > s.maxHp) { s.hp += maxHp - s.maxHp; s.maxHp = maxHp; }
+  }
+}
+
+function absorb(state: GameState, s: Segment): void {
+  const node = nodeAt(state, s.x, s.y);
+  const def = node !== null ? NODES[node.kind] : undefined;
+  if (node === null || def === undefined || node.amount <= 0) { s.rooted = false; return; }
+  const got = takeFromNode(state, s.x, s.y, 1);
+  if (got <= 0) { s.rooted = false; return; }
+  s.item = def.item;
+  s.progress = 0;
+  s.absorbTimer = def.absorbTicks / state.evo.mods.absorbRate;
+  if (node.amount - got <= 0 || nodeAt(state, s.x, s.y) === null) s.rooted = false;
+  if ((state.tick + s.x * 7 + s.y * 13) % 8 === 0) {
+    state.fx.push({
+      kind: 'absorbe', x1: s.x + 0.5, y1: s.y + 0.5, x2: s.x + 0.5, y2: s.y + 0.5,
+      ttl: 10, humain: false,
+    });
+  }
+}
+
+/** Pousse, absorption, circulation, grossissement, dépérissement des segments coupés. */
+export function tickTentacles(state: GameState): void {
+  const cache = freshCache(state);
+  if (state.growth.length > 0) tickGrowth(state, cache);
+
+  const flow = state.evo.mods.flowSpeed;
+  const regen = 1 / TPS;
+
+  // le cerveau avale tout ce qui arrive
+  const roots = cache.roots;
+  for (let i = 0; i < roots.length; i++) {
+    const c = roots[i];
+    if (c.item === null) continue;
+    advance(state, c, flow);
+    if (ready(state, c)) {
+      deliver(state, c.item);
+      leave(state, c);
+    }
+  }
+
+  // du cerveau vers les extrémités : un segment vidé se remplit dans le même tic
+  const order = cache.order;
+  const kids = cache.kids;
+  for (let i = 0; i < order.length; i++) {
+    const s = order[i];
+    if (s.hp < s.maxHp) {
+      s.hp += regen;
+      if (s.hp > s.maxHp) s.hp = s.maxHp;
+    }
+    const ks = kids[i];
+    if (ks !== null) {
+      const n = ks.length;
+      if (n === 1) {
+        const c = ks[0];
+        if (c.item !== null) {
+          advance(state, c, flow);
+          if (s.item === null && ready(state, c)) {
+            s.item = c.item; s.progress = 0;
+            leave(state, c);
+          }
+        }
+      } else {
+        for (let j = 0; j < n; j++) if (ks[j].item !== null) advance(state, ks[j], flow);
+        if (s.item === null) {
+          const start = s.rr % n;
+          for (let j = 0; j < n; j++) {
+            const ci = (start + j) % n;
+            const c = ks[ci];
+            if (ready(state, c)) {
+              s.item = c.item; s.progress = 0;
+              leave(state, c);
+              s.rr = (ci + 1) % n;
+              break;
+            }
+          }
+        }
+      }
+    }
+    if (s.rooted) {
+      if (s.absorbTimer > 0) s.absorbTimer--;
+      if (s.item === null && s.absorbTimer <= 0) absorb(state, s);
+    }
+  }
+
+  // segments coupés : ils dépérissent, leurs paquets sont perdus
+  const orphans = cache.orphans;
+  if (orphans.length > 0) {
+    const wither = TENTACLE.witherPerSec / TPS;
+    let kept = 0;
+    for (let i = 0; i < orphans.length; i++) {
+      const s = orphans[i];
+      const k = tkey(s.x, s.y);
+      if (state.segments.get(k) !== s) continue;
+      s.hp -= wither;
+      if (s.hp <= 0) {
+        s.item = null;
+        dropSegment(state, k, s);
+        continue;
+      }
+      orphans[kept++] = s;
+    }
+    orphans.length = kept;
+    cache.n = state.segments.size;
+  }
 }

@@ -1,19 +1,173 @@
 /**
  * ASSAUTS : niveau d'alerte, minuterie, direction annoncée, composition, apparition.
- * (ébauche : signatures du contrat, à implémenter)
  */
+import { HUMANS, ORGANS, WAVES } from '../content/content';
+import { spawnHuman } from './combat';
+import { rand } from './rng';
 import type { GameState, HumanId } from './types';
+import { TPS } from './types';
+
+const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur'];
+/** poids de tirage de base de chaque type. */
+const BASE_WEIGHT: Record<HumanId, number> = { soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1 };
+/** tics entre deux recalculs de l'alerte. */
+const ALERTE_EVERY = 30;
+/** un assaut dont il reste des humains se termine quand même après ce délai sans apparition. */
+const ASSAULT_TIMEOUT = 90 * TPS;
+/** écart latéral maximal des apparitions (tuiles). */
+const LATERAL = 8;
+/** plafond d'unités par assaut : au-delà, le budget part en unités plus lourdes. */
+const MAX_UNITS = 300;
 
 /** Niveau d'alerte courant, selon WAVES.alerte. Pur. */
 export function computeAlerte(state: GameState): number {
-  throw new Error('à implémenter');
+  const w = WAVES.alerte;
+  let rooted = 0;
+  for (const s of state.segments.values()) if (s.rooted && s.connected) rooted++;
+  let evolutions = state.evo.done.length;
+  for (const k in state.evo.levels) evolutions += state.evo.levels[k];
+  return w.perRooted * rooted
+    + w.perOrgan * state.organs.size
+    + w.perCreature * state.creatures.size
+    + w.perStage * (state.evo.stage - 1)
+    + w.perEvolution * evolutions
+    + w.perMinute * (state.tick / TPS / 60)
+    + w.perOutpostKilled * state.stats.outpostsDestroyed;
+}
+
+/** Budget de l'assaut numéro n pour ce niveau d'alerte (doublé tous les 10 assauts). */
+function budgetFor(n: number, alerte: number): number {
+  const b = WAVES.budgetBase + WAVES.budgetPerWave * n + alerte * WAVES.budgetPerAlerte;
+  return Math.floor(n % 10 === 0 ? b * 2 : b);
+}
+
+/** Poids de tirage adaptés à la défense du joueur. */
+function weights(state: GameState, budget: number): Record<HumanId, number> {
+  let ground = 0, air = 0, walls = 0;
+  for (const o of state.organs.values()) {
+    const def = ORGANS[o.type];
+    if (def.blocks) walls++;
+    if (def.range) {
+      if (def.hitsGround) ground++;
+      if (def.hitsAir) air++;
+    }
+  }
+  const w = { ...BASE_WEIGHT };
+  // beaucoup de défenses au sol et peu d'aiguillons : les humains passent par les airs
+  w.drone *= 1 + Math.min(2.5, Math.max(0, ground - 2 * air) / 5);
+  // beaucoup de parois : lance-flammes
+  w.incinerateur *= 1 + Math.min(2.5, walls / 8);
+  // gros budgets : plus d'unités lourdes plutôt qu'une marée de soldats
+  w.marcheur *= 1 + budget / 60;
+  w.drone *= 1 + budget / 240;
+  return w;
+}
+
+/** Dépense le budget de l'assaut n en unités. rnd renvoie [0,1). */
+function compose(state: GameState, n: number, alerte: number, rnd: () => number): HumanId[] {
+  let budget = budgetFor(n, alerte);
+  const w = weights(state, budget);
+  const avail = TYPES.filter((t) => HUMANS[t].fromWave <= n);
+  const queue: HumanId[] = [];
+  for (;;) {
+    // une fois le plafond d'unités proche, seuls les types assez chers pour écouler le reste sont tirés
+    const slots = MAX_UNITS - queue.length;
+    if (slots <= 0) break;
+    const minCost = budget / slots;
+    let total = 0;
+    let fallback: HumanId | null = null;
+    for (const t of avail) {
+      const c = HUMANS[t].cost;
+      if (c > budget) continue;
+      if (!fallback || c > HUMANS[fallback].cost) fallback = t;
+      if (c >= minCost) total += w[t];
+    }
+    if (!fallback) break;
+    let pick: HumanId = fallback;
+    if (total > 0) {
+      let r = rnd() * total;
+      for (const t of avail) {
+        const c = HUMANS[t].cost;
+        if (c > budget || c < minCost) continue;
+        pick = t;
+        r -= w[t];
+        if (r < 0) break;
+      }
+    }
+    queue.push(pick);
+    budget -= HUMANS[pick].cost;
+  }
+  return queue;
 }
 
 /** Composition du prochain assaut pour l'alerte courante (aperçu pour l'interface). Pur. */
 export function previewWave(state: GameState): Record<HumanId, number> {
-  throw new Error('à implémenter');
+  // copie locale du générateur (même algorithme que rng.ts) : l'état n'est pas touché
+  let s = state.rng;
+  const rnd = (): number => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  // pendant un assaut, le « prochain » est le suivant
+  const n = state.waves.phase === 'assaut' ? state.waves.number + 1 : state.waves.number;
+  const out: Record<HumanId, number> = { soldat: 0, incinerateur: 0, marcheur: 0, drone: 0 };
+  for (const t of compose(state, n, state.waves.alerte, rnd)) out[t]++;
+  return out;
+}
+
+/** Plus grande projection des segments reliés sur la direction, depuis le cerveau. */
+function reachAlong(state: GameState, dir: number): number {
+  const ux = Math.cos(dir), uy = Math.sin(dir);
+  const bx = state.brain.x, by = state.brain.y;
+  let reach = 2; // le cerveau lui-même
+  for (const s of state.segments.values()) {
+    if (!s.connected) continue;
+    const p = (s.x - bx) * ux + (s.y - by) * uy;
+    if (p > reach) reach = p;
+  }
+  return reach;
 }
 
 export function tickWaves(state: GameState): void {
-  throw new Error('à implémenter');
+  const w = state.waves;
+  if (state.tick % ALERTE_EVERY === 0) w.alerte = computeAlerte(state);
+
+  if (w.phase === 'calme') {
+    if (--w.timer > 0) return;
+    w.timer = 0;
+    w.alerte = computeAlerte(state);
+    w.queue = compose(state, w.number, w.alerte, () => rand(state));
+    w.reach = reachAlong(state, w.dir);
+    w.spawnTimer = 0;
+    w.phase = 'assaut';
+    state.events.push({ type: 'assautDebut', number: w.number });
+    return;
+  }
+
+  // phase 'assaut' ; une fois la file vide, spawnTimer descend sous zéro et sert de délai de fin
+  w.spawnTimer--;
+  if (w.queue.length > 0) {
+    if (w.spawnTimer > 0) return;
+    const type = w.queue.shift() as HumanId;
+    const ux = Math.cos(w.dir), uy = Math.sin(w.dir);
+    const dist = (w.reach ?? reachAlong(state, w.dir)) + WAVES.spawnMargin;
+    const lat = (rand(state) * 2 - 1) * LATERAL;
+    spawnHuman(state, type,
+      state.brain.x + 0.5 + ux * dist - uy * lat,
+      state.brain.y + 0.5 + uy * dist + ux * lat);
+    w.spawnTimer = w.queue.length > 0 ? WAVES.spawnEvery : 0;
+    return;
+  }
+  if (state.humans.size > 0 && w.spawnTimer > -ASSAULT_TIMEOUT) return;
+
+  state.events.push({ type: 'assautFin', number: w.number });
+  w.phase = 'calme';
+  w.timer = WAVES.calm;
+  w.number++;
+  w.dir = rand(state) * Math.PI * 2;
+  w.spawnTimer = 0;
+  w.reach = undefined;
 }
