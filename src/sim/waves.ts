@@ -42,7 +42,9 @@ export function computeAlerte(state: GameState): number {
 
 /** Budget de l'assaut numéro n pour ce niveau d'alerte (doublé tous les 10 assauts). */
 function budgetFor(n: number, alerte: number): number {
-  const b = WAVES.budgetBase + WAVES.budgetPerWave * n + alerte * WAVES.budgetPerAlerte;
+  // les premiers assauts sont adoucis : la colonie met du temps à prendre la menace au sérieux
+  const ramp = Math.min(1, WAVES.rampStart + WAVES.rampPerWave * n);
+  const b = (WAVES.budgetBase + WAVES.budgetPerWave * n + alerte * WAVES.budgetPerAlerte) * ramp;
   return Math.floor(n % 10 === 0 ? b * 2 : b);
 }
 

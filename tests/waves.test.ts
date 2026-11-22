@@ -81,7 +81,7 @@ describe('assauts', () => {
     const q1 = startWave(makeState(), 1);
     const q2 = startWave(makeState(), 2);
     const q5 = startWave(makeState(), 5);
-    expect(q1.length).toBe(Math.floor(WAVES.budgetBase + WAVES.budgetPerWave));
+    expect(q1.length).toBe(Math.floor((WAVES.budgetBase + WAVES.budgetPerWave) * Math.min(1, WAVES.rampStart + WAVES.rampPerWave)));
     expect(q1.every((t) => t === 'soldat')).toBe(true);
     expect(q2.length).toBeGreaterThan(q1.length);
     expect(cost(q5)).toBeGreaterThan(cost(q2));

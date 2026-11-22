@@ -473,7 +473,11 @@ export class Hud {
       if (!this.seen.has(id) && (id === 'biomasse' || v >= 1 || state.stats.absorbed[id] > 0)) this.seen.add(id);
       const show = this.seen.has(id);
       if (els.chip.hidden === show) els.chip.hidden = !show;
-      if (show) setText(els.num, fmt(v));
+      if (show) {
+        const up = state.brain.upkeep || 0;
+        setText(els.num, id === 'biomasse' && up >= 0.05 ? fmt(v) + '  (-' + up.toFixed(1) + '/s)' : fmt(v));
+        if (id === 'biomasse') els.chip.title = state.brain.famine ? 'Famine : le cerveau dépérit. Absorbe de la biomasse ou taille des branches.' : 'Métabolisme : chaque tentacule, organe et créature brûle un peu de biomasse.';
+      }
     }
     setText(this.stage, 'Stade ' + state.evo.stage + ', ' + (STAGE_NAMES[state.evo.stage] || ''));
     const b = state.brain, f = Math.max(0, Math.min(1, b.hp / b.maxHp));

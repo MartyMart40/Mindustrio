@@ -197,9 +197,10 @@ export class Renderer {
         else { px = tkeyX(cur.parent) + 0.5; py = tkeyY(cur.parent) + 0.5; }
         if (vis(cx, cy) || vis(px, py)) {
           if (!pen) { p.moveTo(cx, cy); pen = true; }
-          p.lineTo(px, py);
+          // coins arrondis : on vise le milieu de chaque arête, le centre de la tuile sert de point de contrôle
+          p.quadraticCurveTo(cx, cy, (cx + px) / 2, (cy + py) / 2);
         } else pen = false;
-        if (!par || primary.get(cur.parent) !== ck) break;
+        if (!par || primary.get(cur.parent) !== ck) { if (pen) p.lineTo(px, py); break; }
         ck = cur.parent; cur = par;
       }
     }

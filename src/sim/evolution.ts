@@ -107,6 +107,16 @@ export function tickBrain(state: GameState): void {
     if (brain.hp > brain.maxHp) brain.hp = brain.maxHp;
   }
 
+  // métabolisme : une fois par seconde
+  if (state.tick % TPS === 0) {
+    const u = BRAIN.upkeep;
+    const cost = state.segments.size * u.perSegment + state.organs.size * u.perOrgan + state.creatures.size * u.perCreature;
+    brain.upkeep = cost;
+    state.stock.biomasse -= cost;
+    brain.famine = state.stock.biomasse <= 0;
+    if (brain.famine) { state.stock.biomasse = 0; brain.hp -= u.famineDamagePerSec; }
+  }
+
   // le compteur ne tourne que s'il y a du minerai à digérer
   let any = false;
   for (let i = 0; i < RAW.length; i++) if (state.stock[RAW[i]] >= 1) { any = true; break; }

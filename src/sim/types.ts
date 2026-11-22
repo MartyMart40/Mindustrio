@@ -209,7 +209,9 @@ export interface GameState {
 
   chunks: Map<string, Chunk>;
   /** cerveau-mère : occupe les 3x3 tuiles centrées sur (x,y). */
-  brain: { x: number; y: number; hp: number; maxHp: number; digest: number; lash?: number };
+  brain: { x: number; y: number; hp: number; maxHp: number; digest: number; lash?: number;
+    /** biomasse brûlée par seconde (métabolisme), et vrai si le stock est à sec. */
+    upkeep?: number; famine?: boolean };
   stock: Stock;
 
   segments: Map<number, Segment>;

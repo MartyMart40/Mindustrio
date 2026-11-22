@@ -52,6 +52,11 @@ export const BRAIN = {
   /** tics pour que le cerveau digère seul 1 minerai brut (lent : d'où les digesteurs). */
   digestTicks: 45,
   startStock: { biomasse: 80 } as Cost,
+  /**
+   * Métabolisme : biomasse brûlée par seconde pour rester en vie. À zéro c'est la
+   * famine : le cerveau s'abîme. Tailler les branches mortes économise.
+   */
+  upkeep: { perSegment: 0.002, perOrgan: 0.02, perCreature: 0.04, famineDamagePerSec: 5 },
   /** le cerveau fouette ce qui approche au sol : laisse une chance au tout début. */
   lash: { range: 5, damage: 12, cooldown: 12 },
 };
@@ -174,7 +179,8 @@ export const WAVES = {
   /** distance d'apparition au-delà du segment le plus éloigné dans la direction. */
   spawnMargin: 26,
   /** budget = base + parAssaut * numero + alerte * parAlerte */
-  budgetBase: 2, budgetPerWave: 1.5, budgetPerAlerte: 0.06,
+  budgetBase: 4, budgetPerWave: 1.5, budgetPerAlerte: 0.05,
+  rampStart: 0.45, rampPerWave: 0.11,
   /** poids de l'alerte. */
   alerte: { perRooted: 2, treeFactor: 0.04, perOrgan: 2, perCreature: 1.5, perStage: 20, perEvolution: 6, perMinute: 2, perOutpostKilled: 15 },
 };
