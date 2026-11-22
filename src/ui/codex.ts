@@ -93,6 +93,10 @@ function dotIcon(color: string): HTMLElement {
 
 /** Construit le contenu du codex dans `body` (zone défilante) et sa navigation dans `nav`. */
 export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
+  // sur téléphone, le sommaire est une liste repliable plutôt que des onglets coupés
+  const sum = h('button', 'vx-btn vx-cx-sum', 'Sommaire', nav);
+  sum.addEventListener('click', () => nav.classList.toggle('vx-open'));
+  nav.addEventListener('click', (e) => { if (e.target !== sum) nav.classList.remove('vx-open'); });
   const up = BRAIN.upkeep;
 
   // ------------------------------------------------------------ règles clés

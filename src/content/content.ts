@@ -492,7 +492,7 @@ export const CONQUEST = {
   /** nombre de bastions : base sur la planète 1, puis perPlanet de plus par planète, plafonné. */
   bastionsBase: 3, bastionsPerPlanet: 1, bastionsMax: 8,
   /** distance du premier bastion, écart entre deux bastions, distance de la forteresse (plus perPlanet par planète). */
-  firstDist: 78, distStep: 26, fortressDist: 190, fortressDistPerPlanet: 8, fortressDistMax: 240,
+  firstDist: 78, distStep: 26, fortressDist: 155, fortressDistPerPlanet: 8, fortressDistMax: 220,
   /** rayon de Sol dégagé (sans roche, eau ni nœud) garanti autour de chaque site. */
   clear: 4,
   bastion: {

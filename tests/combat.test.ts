@@ -18,7 +18,7 @@ vi.mock('../src/sim/evolution', () => ({
 }));
 vi.mock('../src/sim/world', () => ({}));
 
-import { BASE_MODS, BRAIN, CORPSE_BIOMASS, HUMANS, ORGANS, OUTPOST } from '../src/content/content';
+import { BASE_MODS, BRAIN, CORPSE_BIOMASS, CORPSE_REACH, HUMANS, ORGANS, OUTPOST, WAVES } from '../src/content/content';
 import { spawnCreature, spawnHuman, tickCombat } from '../src/sim/combat';
 import { emptyStock } from '../src/sim/stock';
 import type { GameState, Organ, OrganId, Outpost, Segment } from '../src/sim/types';
@@ -200,6 +200,40 @@ describe('dépouilles', () => {
     };
     expect(kill(false)).toBe(0);
     expect(kill(true)).toBe(HUMANS.marcheur.cost * CORPSE_BIOMASS);
+  });
+});
+
+describe('repli et dépouilles à portée', () => {
+  it('un humain qui survit à son temps d\'assaut se replie : ni tué, ni dépouille', () => {
+    const s = makeState();
+    s.tapis.add(tkey(60, 0));
+    const h = spawnHuman(s, 'soldat', 60.5, 0.5);
+    expect(h.ttl).toBe(WAVES.stayTicks);
+    expect(spawnHuman(s, 'titan', 90.5, 0.5).ttl).toBe(WAVES.titanStayTicks);
+    h.ttl = 3;
+    run(s, 2);
+    expect(s.humans.has(h.id)).toBe(true);
+    run(s, 1);
+    expect(s.humans.has(h.id)).toBe(false);
+    expect(s.stats.humansKilled).toBe(0);
+    expect(s.stock.biomasse).toBe(0);
+    // une ancienne sauvegarde sans ce champ reçoit la durée par défaut
+    const old = spawnHuman(s, 'soldat', 70.5, 0.5);
+    delete old.ttl;
+    run(s, 1);
+    expect(old.ttl).toBe(WAVES.stayTicks - 1);
+  });
+  it('une dépouille est digérée si elle tombe à moins de CORPSE_REACH tuiles du tapis', () => {
+    const kill = (x: number): number => {
+      const s = makeState();
+      s.tapis.add(tkey(44, 0));
+      spawnHuman(s, 'marcheur', x + 0.5, 0.5).hp = 0;
+      run(s, 1);
+      return s.stock.biomasse;
+    };
+    expect(kill(44 + CORPSE_REACH)).toBe(HUMANS.marcheur.cost * CORPSE_BIOMASS);
+    expect(kill(44 + 2)).toBe(HUMANS.marcheur.cost * CORPSE_BIOMASS);
+    expect(kill(44 + CORPSE_REACH + 3)).toBe(0);
   });
 });
 

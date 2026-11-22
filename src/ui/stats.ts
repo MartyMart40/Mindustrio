@@ -5,6 +5,7 @@
 import { ITEM_ORDER } from '../content/content';
 import { TPS } from '../sim/types';
 import type { GameState, ItemId } from '../sim/types';
+import { uiState } from './objectives';
 
 const STEP = 10;            // tics entre deux relevés
 const KEEP = 70 * TPS;      // historique conservé
@@ -63,24 +64,30 @@ export class Meter {
 
 /** Historique de la partie pour l'écran de défaite : biomasse et alerte au fil du temps. */
 export class History {
-  /** triplets : seconde de jeu, biomasse, alerte */
-  data: number[] = [];
-  private last = -1e9;
-  private step = 5 * TPS;
-  private seed = 0;
+  /**
+   * Triplets (seconde de jeu, biomasse, alerte) rangés dans `state.ui.hist` : l'historique
+   * est sauvegardé avec la partie et survit donc au rechargement.
+   */
+  static data(state: GameState): number[] {
+    const ui = uiState(state);
+    if (!Array.isArray(ui.hist)) ui.hist = [];
+    return ui.hist as number[];
+  }
 
-  reset(): void { this.data = []; this.last = -1e9; this.step = 5 * TPS; }
+  reset(): void { /* l'historique vit dans la partie : rien à vider ici */ }
 
   sample(state: GameState): void {
-    if (state.seed !== this.seed || state.tick < this.last) { this.reset(); this.seed = state.seed; }
-    if (state.tick - this.last < this.step) return;
-    this.last = state.tick;
-    this.data.push(state.tick / TPS, state.stock.biomasse, state.waves.alerte);
-    if (this.data.length > 3 * 480) {
+    const ui = uiState(state);
+    const d = History.data(state);
+    const step = typeof ui.histStep === 'number' && ui.histStep > 0 ? ui.histStep : 10;
+    const t = Math.floor(state.tick / TPS);
+    if (d.length && t - d[d.length - 3] < step) return;
+    d.push(t, Math.round(state.stock.biomasse), Math.round(state.waves.alerte));
+    if (d.length > 3 * 200) {
       // trop de points : on n'en garde qu'un sur deux et on espace les suivants
-      const d: number[] = [];
-      for (let i = 0; i < this.data.length; i += 6) d.push(this.data[i], this.data[i + 1], this.data[i + 2]);
-      this.data = d; this.step *= 2;
+      const k: number[] = [];
+      for (let i = 0; i < d.length; i += 6) k.push(d[i], d[i + 1], d[i + 2]);
+      ui.hist = k; ui.histStep = step * 2;
     }
   }
 }

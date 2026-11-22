@@ -449,9 +449,17 @@ function siege(net: Net, reserve: Cost): void {
   const cx = Math.round(target.x - (target.x / d) * back), cy = Math.round(target.y - (target.y / d) * back);
   const near = nearestFrom(net, { x: cx, y: cy }, 0, 0);
   const bio = s.stock.biomasse;
+  const safe0 = big.range + 2;
   if (near.d2 > 36) {
-    // pas encore au camp : une pousse à la fois dans sa direction
-    if (s.growth.some((j) => j.id === siegeJob) || bio < 220) return;
+    // pas encore au camp : la ligne de siège est jalonnée de nids (ils la rebranchent quand on la coupe)
+    if (s.growth.some((j) => j.id === siegeJob)) return;
+    const tip = near.from;
+    if (tip.x * tip.x + tip.y * tip.y > 30 * 30 && bio > 150 && canAffordCost(ORGANS.nid.cost)) {
+      let covered = false;
+      for (const o of s.organs.values()) if (o.type === 'nid' && (o.x - tip.x) ** 2 + (o.y - tip.y) ** 2 < 11 * 11) { covered = true; break; }
+      if (!covered && placeAt('nid', tip.x, tip.y, target, safe0)) return;
+    }
+    if (bio < 220) return;
     const before = s.growth.length;
     if (applyCommand(s, { type: 'pousser', from: near.from, to: { x: cx, y: cy } }).ok && s.growth.length > before) siegeJob = s.growth[s.growth.length - 1].id;
     return;

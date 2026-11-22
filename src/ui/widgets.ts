@@ -15,6 +15,17 @@ export function neg(n: number, digits = 2): string {
   return t === '0' ? '0' : '-' + t;
 }
 
+/** Noms courts des matières, à côté des pastilles de coût. */
+export const SHORT_ITEM: Partial<Record<ItemId, string>> = { minerai_fer: 'minerai de fer', minerai_or: 'minerai d’or' };
+
+/** Nombre compact pour la barre de stock : 24 460 devient 24 k. */
+export function fmtK(n: number): string {
+  const v = Math.floor(n + 1e-6);
+  if (v >= 1000000) return num(v / 1000000, 1) + ' M';
+  if (v >= 10000) return Math.floor(v / 1000) + ' k';
+  return fmt(v);
+}
+
 export function costChips(parent: HTMLElement, cost: Cost, exact = false): Map<ItemId, HTMLElement> {
   const map = new Map<ItemId, HTMLElement>();
   for (const id of ITEM_ORDER) {
@@ -25,6 +36,7 @@ export function costChips(parent: HTMLElement, cost: Cost, exact = false): Map<I
     const dot = h('i', 'vx-dot', undefined, c);
     dot.style.background = ITEMS[id].color;
     h('b', undefined, exact && n < 10 ? num(n) : fmt(Math.ceil(n)), c);
+    h('small', 'vx-cost-name', SHORT_ITEM[id] || ITEMS[id].name.toLowerCase(), c);
     map.set(id, c);
   }
   return map;

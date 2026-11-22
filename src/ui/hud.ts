@@ -14,10 +14,12 @@ import { drawOrgan, drawRemoveIcon, drawTentacleIcon } from '../render/shapes';
 import { compass, fmt, fmtDuration, fmtTime, h, setClass, setText } from './dom';
 import { brainR, brainSize } from '../render/brain';
 import { buildCodex } from './codex';
+import { evaluate, markDone, objectiveList } from './objectives';
+import type { Objective } from './objectives';
 import { DominationPanel, StartScreen, planetName, targetList } from './planet';
 import { conquestStatus } from '../sim/planet';
 import { History, Meter } from './stats';
-import { costChips, icon, neg, num } from './widgets';
+import { costChips, fmtK, icon, neg, num } from './widgets';
 
 export type Tool =
   | { kind: 'aucun' }
@@ -51,76 +53,17 @@ export interface HudActions {
   /** revient au départ automatique des tentacules */
   autoOrigin(): void;
   recenter(): void;
+  /** amène la vue sur la cible de l'objectif courant */
+  showGoal(): void;
+  /** centre la vue sur l'attaque en cours */
+  seeAttack(): void;
+  /** reprend le jeu s'il est en pause */
+  resume(): void;
 }
 
 export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil';
 
 export interface TipLine { t: string; cls?: string }
-
-interface Objective { text: string; test: (s: GameState) => boolean }
-
-const hasOrgan = (s: GameState, ...types: OrganId[]): boolean => {
-  for (const o of s.organs.values()) if (types.includes(o.type)) return true;
-  return false;
-};
-const made = (s: GameState, id: ItemId): boolean => s.stats.absorbed[id] > 0 || s.stock[id] >= 1;
-const survived = (s: GameState, n: number): boolean => s.waves.number > n + 1 || (s.waves.number === n + 1 && s.waves.phase === 'calme');
-
-const countOrgan = (s: GameState, type: string): number => {
-  let n = 0;
-  for (const o of s.organs.values()) if ((o.type as string) === type) n++;
-  return n;
-};
-const hasNodule = 'nodule' in (ORGANS as Record<string, unknown>);
-
-const START: Objective[] = hasNodule ? [
-  { text: "Outil Tentacule : trace un tentacule du cerveau jusqu'à un bosquet d'arbres", test: (s) => { for (const g of s.segments.values()) if (g.rooted) return true; return s.stats.absorbed.biomasse > 0; } },
-  { text: 'Pose un nodule sur ce tentacule, au milieu des arbres', test: (s) => countOrgan(s, 'nodule') > 0 },
-  { text: 'Regarde le nodule étendre ses branches et absorber son secteur', test: (s) => { for (const g of s.segments.values()) if ((g as { auto?: boolean }).auto && g.rooted) return true; return false; } },
-  { text: 'Dévore un animal : il suffit qu’il passe près d’un tentacule', test: (s) => s.stats.animalsEaten > 0 },
-  { text: 'Amène un tentacule jusqu’à un gisement de fer', test: (s) => s.stats.absorbed.minerai_fer > 0 || s.stats.absorbed.fer > 0 },
-  { text: 'Pose un second nodule près du fer : il reliera tout le gisement', test: (s) => countOrgan(s, 'nodule') >= 2 && (s.stats.absorbed.minerai_fer > 0 || s.stats.absorbed.fer > 0) },
-] : [
-  { text: "Trace un tentacule du cerveau jusqu'à un arbre", test: (s) => { for (const g of s.segments.values()) if (g.rooted) return true; return s.stats.absorbed.biomasse > 0; } },
-  { text: 'Dévore un animal : il suffit qu’il passe près d’un tentacule', test: (s) => s.stats.animalsEaten > 0 },
-  { text: 'Trouve un gisement de fer et relie-le', test: (s) => s.stats.absorbed.minerai_fer > 0 || s.stats.absorbed.fer > 0 },
-];
-
-/** vrai dès qu'une jonction de tentacules a abouti pendant cette partie */
-let joinDone = false;
-
-const conquest = (s: GameState): { bastions: number; bastionsTotal: number; conquered: boolean } => {
-  try { return conquestStatus(s); } catch { return { bastions: 0, bastionsTotal: 0, conquered: false }; }
-};
-
-const OBJECTIVES: Objective[] = [
-  ...START,
-  { text: 'Pose une épine sur le tapis vivant', test: (s) => hasOrgan(s, 'epine') },
-  { text: 'Atteins le stade Racine (panneau Évolution)', test: (s) => s.evo.stage >= 2 },
-  { text: 'Survis au premier assaut', test: (s) => survived(s, 1) },
-  { text: 'Joins deux tentacules : choisis un départ, puis touche un autre tentacule (ou une branche grise coupée)', test: () => joinDone },
-  { text: 'Greffe un digesteur sur un tentacule qui porte du minerai', test: (s) => hasOrgan(s, 'digesteur') },
-  { text: 'Greffe une glande de synthèse sur une ligne où passent fer et biomasse', test: (s) => hasOrgan(s, 'glande') || made(s, 'chitine') },
-  { text: 'Produis de la chitine', test: (s) => made(s, 'chitine') },
-  { text: "Trouve un gisement d'or, plus loin du cerveau, et relie-le", test: (s) => s.stats.absorbed.minerai_or > 0 || s.stats.absorbed.or > 0 },
-  { text: 'Atteins le stade Ganglion', test: (s) => s.evo.stage >= 3 },
-  { text: 'Pose une couveuse : ses rampants défendent seuls', test: (s) => hasOrgan(s, 'couveuse') },
-  { text: 'Pose un aiguillon avant les drones (assaut ' + HUMANS.drone.fromWave + ')', test: (s) => hasOrgan(s, 'aiguillon') },
-  { text: 'Capte un évent de méthane', test: (s) => s.stats.absorbed.methane > 0 },
-  { text: 'Produis du neurogel : or et méthane sur la même glande', test: (s) => made(s, 'neurogel') },
-  { text: 'Fais pousser une matrice et ses broyeurs', test: (s) => hasOrgan(s, 'matrice') },
-  { text: "Trouve une veine d'ichor et relie-la", test: (s) => s.stats.absorbed.ichor > 0 },
-  { text: 'Atteins le stade Cortex', test: (s) => s.evo.stage >= 4 },
-  { text: 'Greffe un vortex au bout d’une longue ligne', test: (s) => hasOrgan(s, 'vortex') },
-  { text: 'Détruis un avant-poste humain', test: (s) => s.stats.outpostsDestroyed > 0 },
-  { text: "Survis à l'assaut 10 et à son Titan", test: (s) => survived(s, 10) },
-  { text: 'Acquiers une mutation sans fin', test: (s) => Object.keys(s.evo.levels).some((k) => (s.evo.levels[k] || 0) > 0) },
-  { text: 'Étends ton réseau vers un bastion : suis une flèche bleue au bord de l’écran', test: (s) => { try { const ts = targetList(s); for (const g of s.segments.values()) { if (!g.connected) continue; for (const t of ts) if (t.kind === 'bastion' && Math.abs(g.x - t.x) + Math.abs(g.y - t.y) < 26) return true; } } catch { /* rien */ } return conquest(s).bastions > 0; } },
-  { text: 'Pose des couveuses près du bastion, puis détruis-le', test: (s) => conquest(s).bastions >= 1 },
-  { text: 'Détruis tous les bastions : attention, les humains ripostent à chaque fois', test: (s) => { const c = conquest(s); return c.bastionsTotal > 0 && c.bastions >= c.bastionsTotal; } },
-  { text: 'Le bouclier est tombé : détruis la forteresse', test: (s) => conquest(s).conquered },
-  { text: 'Essaime vers la planète suivante (panneau Domination)', test: (s) => (s.planet || 1) > 1 },
-];
 
 /** Noms courts pour la barre d'outils. */
 const SHORT: Record<string, string> = {
@@ -190,7 +133,13 @@ export class Hud {
   private waveTitle!: HTMLElement; private wavePhase!: HTMLElement; private waveDir!: HTMLElement;
   private waveComp!: HTMLElement; private wavePanel!: HTMLElement; private waveCompKey = '';
   private objPanel!: HTMLElement; private objList!: HTMLElement; private objCount!: HTMLElement;
-  private objDone: boolean[] = OBJECTIVES.map(() => false);
+  /** objectif courant (le premier non accompli), ou null quand tout est fait */
+  objective: Objective | null = null;
+  private objGo!: HTMLButtonElement;
+  /** instant du dernier message de refus (l'infobulle lui laisse la place) */
+  badAt = 0;
+  private pausedEl!: HTMLElement; private fadeEl!: HTMLElement; private cornerOpen = false; private cornerKey = '';
+  private lastSpeed = 1;
   private objKey = '';
   private toasts!: HTMLElement;
   private bannerEl!: HTMLElement; private bannerTimer = 0;
@@ -237,10 +186,17 @@ export class Hud {
     this.buildCorner(minimap);
     this.toasts = h('div', 'vx-toasts', undefined, this.under);
     this.buildIntro();
+    this.pausedEl = h('button', 'vx-paused', 'En pause, touche pour reprendre', root);
+    this.pausedEl.addEventListener('click', () => this.act.resume());
+    this.fadeEl = h('div', 'vx-toolfade', undefined, root);
+    this.fadeEl.addEventListener('click', () => { this.toolbar.scrollBy({ left: 180, behavior: 'smooth' }); });
+
     this.bannerEl = h('div', 'vx-banner', undefined, root);
     this.tipEl = h('div', 'vx-tip', undefined, root);
     this.buildModals();
     this.errorEl = h('div', 'vx-error', undefined, root);
+    // mention « en pause » dans l'en-tête des panneaux qui arrêtent le jeu
+    for (const hd of Array.from(root.querySelectorAll('.vx-dialog-head'))) { const n = h('span', 'vx-pause-note', 'jeu en pause'); hd.insertBefore(n, hd.querySelector('.vx-close')); }
   }
 
   // ------------------------------------------------------------ construction
@@ -268,6 +224,8 @@ export class Hud {
 
     // seules les matières utiles : les minerais bruts sont dans le panneau Production
     const stock = h('div', 'vx-stock vx-panel', undefined, top);
+    stock.title = 'Stock : toucher pour le détail (panneau Production)';
+    stock.addEventListener('click', () => this.toggle('production'));
     for (const id of USEFUL) {
       const chip = h('span', 'vx-chip', undefined, stock);
       chip.title = ITEMS[id].name + ' : ' + ITEMS[id].desc;
@@ -335,19 +293,27 @@ export class Hud {
     h('i', 'vx-pill-caret', undefined, w.head);
     this.waveDir = h('div', 'vx-wave-dir', '', w.body);
     this.waveComp = h('div', 'vx-wave-comp', '', w.body);
+    h('p', 'vx-wave-help', 'Alerte : la vigilance des humains. Elle monte quand tu absorbes des gisements, poses des organes, élèves des créatures ou évolues. Plus elle est haute, plus l’assaut suivant est gros.', w.body);
+    const see = h('button', 'vx-btn vx-wave-see', 'Voir l’attaque', w.body);
+    see.addEventListener('click', () => { w.root.classList.remove('vx-unfolded'); this.act.seeAttack(); });
     // conquête : résumé d'une ligne, ouvre le panneau Domination
     this.domBtn = h('button', 'vx-dompill vx-panel', undefined, side);
     this.domBtn.title = 'Domination : bastions, forteresse, essaimage (G)';
     h('i', 'vx-dom-ico', undefined, this.domBtn);
     this.domLine = h('span', undefined, '', this.domBtn);
     this.domBtn.addEventListener('click', () => this.toggle('domination'));
-    // objectifs : une pastille avec l'objectif courant
+    // objectifs : une pastille avec l'objectif courant, sur sa propre ligne en portrait
     const o = this.pill(side, 'vx-obj');
     this.objPanel = o.root;
-    h('span', 'vx-h', 'Objectifs', o.head);
-    this.objCount = h('span', 'vx-obj-count', '', o.head);
-    this.objLine = h('span', 'vx-pill-line', '', o.head);
+    const oh = h('span', 'vx-obj-title', undefined, o.head);
+    h('span', 'vx-h', 'Objectifs', oh);
+    this.objCount = h('span', 'vx-obj-count', '', oh);
+    this.objLine = h('span', 'vx-pill-line vx-obj-line', '', o.head);
     h('i', 'vx-pill-caret', undefined, o.head);
+    this.objGo = h('button', 'vx-btn vx-obj-go', 'Montre-moi', o.body);
+    this.objGo.title = 'Amène la vue sur ce que l’objectif demande';
+    this.objGo.hidden = true;
+    this.objGo.addEventListener('click', () => { o.root.classList.remove('vx-unfolded'); this.act.showGoal(); });
     h('p', 'vx-rule', 'Règle clé : rien ne pousse sans biomasse. Absorbe des arbres et dévore la faune avant de t’étendre.', o.body);
     this.objList = h('ul', 'vx-obj-list', undefined, o.body);
   }
@@ -364,6 +330,8 @@ export class Hud {
     btn('+', 'Zoomer', () => this.act.zoom(1.35));
     btn('<span style="margin-top:-3px">-</span>', 'Dézoomer', () => this.act.zoom(1 / 1.35));
     btn(ICON_TARGET, 'Recentrer sur le cerveau (C)', () => this.act.recenter());
+    const more = btn('<span style="letter-spacing:1px;margin-top:-6px">...</span>', 'Afficher les boutons de vue', () => { this.cornerOpen = true; this.corner.classList.remove('vx-compact'); });
+    more.classList.add('vx-cam-more');
     let open = (this.root.clientWidth || window.innerWidth) >= 900;
     try { const v = window.localStorage.getItem(MAP_KEY); if (v === '1') open = true; else if (v === '0') open = false; } catch { /* stockage indisponible */ }
     const mapBtn = btn(ICON_MAP, 'Afficher ou replier la mini-carte', () => {
@@ -390,13 +358,19 @@ export class Hud {
     li('Glisse', ' pour déplacer la vue.');
     li('Pince ou molette', ' pour zoomer.');
     li('Choisis un outil', ' en bas pour construire, puis touche le terrain.');
-    li('Le nodule', ' fait le gros du travail : amène un tentacule dans une zone riche, pose un nodule, il s’occupe du reste.');
+    li('Le nodule', ' fait le gros du travail : pose-le sur un tentacule dans une zone riche.');
     li('Touche ou clique', ' n’importe quoi pour l’examiner.');
+    h('p', 'vx-intro-pause', 'Le jeu est en pause.', el);
+    const ok = h('button', 'vx-btn vx-btn-evo', 'Compris', el);
+    ok.addEventListener('click', () => this.dismissIntro());
     this.introEl = el;
+    // le premier toucher, où qu'il tombe, referme l'encart
+    const close = (): void => { this.root.removeEventListener('pointerdown', close, true); if (this.open !== 'accueil') window.setTimeout(() => this.dismissIntro(), 0); else this.root.addEventListener('pointerdown', close, true); };
+    this.root.addEventListener('pointerdown', close, true);
   }
 
   /** Une jonction de tentacules vient d'aboutir (pour l'objectif guidé). */
-  markJoin(): void { joinDone = true; }
+  markJoin(state: GameState): void { markDone(state, 'jonction'); }
 
   /** Le joueur a déplacé la vue : l'encart de départ ne reviendra plus. */
   dismissIntro(): void {
@@ -698,8 +672,8 @@ export class Hud {
       if (err) this.status(err); else { this.status('Partie importée.'); this.close(); }
     });
     this.menuStatus = h('div', 'vx-menu-status', '', this.menuPanel);
-    h('h3', undefined, 'Touches', this.menuPanel);
-    const keys = h('dl', 'vx-keys', undefined, this.menuPanel);
+    h('h3', 'vx-hide-narrow', 'Touches', this.menuPanel);
+    const keys = h('dl', 'vx-keys vx-hide-narrow', undefined, this.menuPanel);
     for (const [k, v] of KEYS) { h('dt', undefined, k, keys); h('dd', undefined, v, keys); }
 
     // ---- défaite
@@ -747,10 +721,21 @@ export class Hud {
     this.applyOpen();
   }
 
+  /** Petit écran : les panneaux y sont en plein écran et cachent le jeu. */
+  private small(): boolean { return this.root.clientWidth <= 720 || this.root.clientHeight <= 520; }
+
+  /** Vrai quand l'interface cache le jeu ou demande de lire : la simulation attend. */
+  blocking(): boolean {
+    if (this.introEl) return true;
+    const o = this.open;
+    if (o === 'menu' || o === 'codex' || o === 'accueil' || o === 'defaite') return true;
+    return o !== 'aucun' && this.small();
+  }
+
   /** Écran de départ : choix de la difficulté. first : aucun retour possible (tout premier lancement). */
-  showStart(first: boolean, current?: Difficulty): void {
+  showStart(first: boolean, current?: Difficulty, resume?: string): void {
     this.firstStart = first;
-    this.startScreen.show(first, current);
+    this.startScreen.show(first, current, resume);
     this.open = 'accueil';
     this.applyOpen();
   }
@@ -815,15 +800,17 @@ export class Hud {
     add('Segments poussés', fmt(state.stats.segmentsGrown));
     this.defeatReload.disabled = !this.act.hasSave();
     this.defeatWave.disabled = !this.act.hasWaveSave();
-    this.drawChart();
+    this.drawChart(state);
     this.updateRecord(state);
     this.applyOpen();
   }
 
   /** Graphique de la partie : biomasse et alerte au fil du temps, chacune à sa propre échelle. */
-  private drawChart(): void {
+  private drawChart(state: GameState): void {
     const c = this.defeatChart, g = c.getContext('2d');
-    const d = this.history.data;
+    const d = History.data(state);
+    const lg = c.nextElementSibling as HTMLElement | null;
+    if (lg) lg.hidden = d.length / 3 < 3;
     if (!g) return;
     const W = c.width, H = c.height, n = d.length / 3;
     g.clearRect(0, 0, W, H);
@@ -859,6 +846,7 @@ export class Hud {
     const score = (planet - 1) * 1000 + waves;
     let best = { score: 0, waves: 0, planet: 1 };
     try { const r = JSON.parse(window.localStorage.getItem('voracine.record') || 'null'); if (r && typeof r.score === 'number') best = r; } catch { /* rien */ }
+    if (waves <= 0 && planet <= 1 && best.score <= 0) { this.defeatRecord.textContent = ''; this.defeatRecord.classList.remove('vx-new'); return; }
     if (score > best.score) {
       this.defeatRecord.textContent = 'Nouveau record personnel : ' + waves + (waves > 1 ? ' assauts survécus' : ' assaut survécu') + (planet > 1 ? ' sur la planète ' + planet : '') + '.';
       this.defeatRecord.classList.add('vx-new');
@@ -871,9 +859,8 @@ export class Hud {
 
   resetGame(): void {
     this.seen.clear();
-    this.objDone = OBJECTIVES.map(() => false);
     this.objKey = '';
-    joinDone = false;
+    this.objective = null;
     this.toasts.textContent = '';
     this.lastToast.clear();
     this.meter.reset();
@@ -904,6 +891,11 @@ export class Hud {
         return;
       }
     }
+    if (kind === 'bad') {
+      // un refus remplace le refus précédent
+      this.badAt = now;
+      for (const old of Array.from(this.toasts.querySelectorAll('.vx-toast-bad:not(.vx-toast-go)'))) old.remove();
+    }
     const el = h('div', 'vx-toast vx-toast-' + kind) as HTMLDivElement & { _goto?: { x: number; y: number } };
     h('span', 'vx-toast-text', text, el);
     if (goto) {
@@ -913,15 +905,21 @@ export class Hud {
       el.addEventListener('click', () => { if (el._goto) this.act.goto(el._goto.x, el._goto.y); });
     }
     this.toasts.appendChild(el);
-    while (this.toasts.childElementCount > 5) this.toasts.firstElementChild!.remove();
+    while (this.toasts.childElementCount > 4) this.toasts.firstElementChild!.remove();
     if (group) this.lastToast.set(group, { el, at: now, n: 1, base: text });
-    const life = goto ? 9000 : 5500;
+    const life = goto ? 7000 : kind === 'bad' ? 2800 : kind === 'good' ? 4200 : 3200;
     window.setTimeout(() => el.classList.add('vx-out'), life);
     window.setTimeout(() => el.remove(), life + 400);
   }
 
-  banner(text: string): void {
-    this.bannerEl.textContent = text;
+  banner(text: string, see = false): void {
+    this.bannerEl.textContent = '';
+    h('span', undefined, text, this.bannerEl);
+    if (see) {
+      const b = h('button', 'vx-btn vx-banner-see', 'Voir', this.bannerEl);
+      b.addEventListener('click', () => { this.act.seeAttack(); this.bannerEl.classList.remove('vx-show'); });
+    }
+    setClass(this.bannerEl, 'vx-clickable', see);
     this.bannerEl.classList.remove('vx-show');
     void this.bannerEl.offsetWidth;
     this.bannerEl.classList.add('vx-show');
@@ -929,7 +927,7 @@ export class Hud {
     this.bannerTimer = window.setTimeout(() => this.bannerEl.classList.remove('vx-show'), 5200);
   }
 
-  tip(lines: TipLine[] | null, x = 0, y = 0, above = false): void {
+    tip(lines: TipLine[] | null, x = 0, y = 0, above = false): void {
     if (!lines || !lines.length) { setClass(this.tipEl, 'vx-show', false); return; }
     const key = lines.map((l) => (l.cls || '') + '|' + l.t).join('\n');
     if (this.tipEl.dataset.k !== key) {
@@ -957,13 +955,22 @@ export class Hud {
       if (!els) continue;
       const show = this.seen.has(id);
       if (els.chip.hidden === show) els.chip.hidden = !show;
-      if (show) setText(els.num, fmt(v));
+      if (show) setText(els.num, fmtK(v));
     }
     this.updateBiomass(state);
     const tk = tool.kind + (tool.kind === 'organe' ? tool.organ : '');
     if (tk !== this.toolKey) { this.toolKey = tk; this.showMode(tool); }
     if (this.modeChips && this.modeCostDef) for (const [id, el] of this.modeChips) setClass(el, 'vx-lack', state.stock[id] < (this.modeCostDef[id] || 0));
     setClass(this.freeBtn, 'vx-on', tool.kind === 'aucun');
+    if (tool.kind !== this.cornerKey) { this.cornerKey = tool.kind; this.cornerOpen = false; }
+    setClass(this.corner, 'vx-compact', tool.kind !== 'aucun' && !this.cornerOpen);
+    if (speed > 0) this.lastSpeed = speed;
+    const paused = speed === 0 && this.open === 'aucun' && !this.introEl && !state.gameOver;
+    setClass(this.pausedEl, 'vx-show', paused);
+    setClass(this.modal, 'vx-pausing', this.blocking());
+    // indice de défilement de la barre d'outils
+    const tb = this.toolbar;
+    setClass(this.fadeEl, 'vx-show', tb.scrollWidth - tb.clientWidth - tb.scrollLeft > 12);
     setText(this.stage, STAGE_NAMES[state.evo.stage] || 'Stade ' + state.evo.stage);
     const b = state.brain, f = Math.max(0, Math.min(1, b.hp / b.maxHp));
     this.hpFill.style.width = (f * 100).toFixed(1) + '%';
@@ -986,6 +993,8 @@ export class Hud {
       }
       if (t.cost && !locked) for (const id of ITEM_ORDER) { const n = t.cost[id]; if (n && state.stock[id] < n) poor = true; }
       setClass(t.btn, 'vx-locked', locked);
+      const ord = locked ? '3' : t.tool.kind === 'organe' ? '2' : '1';
+      if (t.btn.style.order !== ord) t.btn.style.order = ord;
       setClass(t.btn, 'vx-poor', poor);
     }
 
@@ -1062,7 +1071,8 @@ export class Hud {
       const perMin = this.meter.rate(id, 60) * 60;
       setText(r.rate, perMin >= 0.05 ? '+' + (perMin < 10 ? num(perMin, 1) : fmt(Math.round(perMin))) : '0');
       setClass(r.rate, 'vx-pos', perMin >= 0.05);
-      setText(r.total, fmt(state.stats.absorbed[id] || 0));
+      const raw = !!DIGEST[id], cooked = Object.values(DIGEST).includes(id);
+      setText(r.total, fmt(state.stats.absorbed[id] || 0) + (raw ? ' brut' : cooked ? ' digéré' : ''));
     }
     const up = state.brain.upkeep || 0;
     const inc = this.meter.rate('biomasse', 60) * 60;
@@ -1140,37 +1150,29 @@ export class Hud {
   }
 
   private updateObjectives(state: GameState): void {
-    let done = 0;
-    for (let i = 0; i < OBJECTIVES.length; i++) {
-      if (!this.objDone[i]) { try { if (OBJECTIVES[i].test(state)) this.objDone[i] = true; } catch { /* rien */ } }
-      if (this.objDone[i]) done++;
-    }
-    const key = this.objDone.map((d) => (d ? '1' : '0')).join('');
+    const { list, done, fresh } = evaluate(state);
+    let n = 0;
+    for (const d of done) if (d) n++;
+    const key = (state.planet || 1) + ':' + done.map((d) => (d ? '1' : '0')).join('');
     if (key === this.objKey) return;
     const first = this.objKey === '';
-    const before = this.objKey;
     this.objKey = key;
-    setText(this.objCount, done + '/' + OBJECTIVES.length);
-    const next = OBJECTIVES.findIndex((_, i) => !this.objDone[i]);
-    setText(this.objLine, next >= 0 ? OBJECTIVES[next].text : 'Tout est accompli');
+    setText(this.objCount, n + '/' + list.length);
+    const next = done.indexOf(false);
+    this.objective = next >= 0 ? list[next] : null;
+    setText(this.objLine, next >= 0 ? list[next].text : 'Tout est accompli. La planète est à toi.');
+    this.objGo.hidden = !(this.objective && this.objective.cible);
+    if (!first) for (const o of fresh) this.toast('Objectif accompli : ' + o.text, 'good');
     this.objList.textContent = '';
     // la dernière accomplie, puis les trois suivantes
-    let lastDone = -1;
-    for (let i = 0; i < OBJECTIVES.length; i++) if (this.objDone[i]) lastDone = i;
+    const lastDone = done.lastIndexOf(true);
     let shown = 0;
-    for (let i = 0; i < OBJECTIVES.length && shown < 4; i++) {
-      const d = this.objDone[i];
-      if (d && i !== lastDone) continue;
-      const li = h('li', d ? 'vx-done' : undefined, undefined, this.objList);
+    for (let i = 0; i < list.length && shown < 4; i++) {
+      if (done[i] && i !== lastDone) continue;
+      const li = h('li', done[i] ? 'vx-done' : undefined, undefined, this.objList);
       h('i', 'vx-check', undefined, li);
-      h('span', undefined, OBJECTIVES[i].text, li);
+      h('span', undefined, list[i].text, li);
       shown++;
-      if (d && !first && before[i] === '0') this.toast('Objectif accompli : ' + OBJECTIVES[i].text, 'good');
-    }
-    if (done === OBJECTIVES.length) {
-      const li = h('li', 'vx-done', undefined, this.objList);
-      h('i', 'vx-check', undefined, li);
-      h('span', undefined, 'Tout est accompli. La planète est à toi, tiens bon.', li);
     }
   }
 

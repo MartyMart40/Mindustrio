@@ -189,6 +189,7 @@ export class DominationPanel {
 export class StartScreen {
   readonly el: HTMLElement;
   private cancel: HTMLButtonElement;
+  private resumeBox: HTMLElement; private resumeText: HTMLElement; private newTitle: HTMLElement; private go: HTMLButtonElement;
   private warn: HTMLElement;
   private cards: { id: Difficulty; el: HTMLButtonElement }[] = [];
   private picked: Difficulty = 'normal';
@@ -197,6 +198,12 @@ export class StartScreen {
     this.el = h('div', 'vx-dialog vx-start', undefined, parent);
     h('div', 'vx-start-title', title, this.el);
     h('p', 'vx-start-lead', 'Un cerveau-mère tombe du ciel sur une colonie humaine. Étends tes tentacules, dévore ce monde, brise ses bastions, puis essaime vers le suivant.', this.el);
+    this.resumeBox = h('div', 'vx-start-resume', undefined, this.el);
+    h('span', 'vx-label', 'Partie en cours', this.resumeBox);
+    this.resumeText = h('p', undefined, '', this.resumeBox);
+    const cont = h('button', 'vx-btn vx-btn-swarm', 'Continuer', this.resumeBox);
+    cont.addEventListener('click', () => act.close());
+    this.newTitle = h('h3', 'vx-start-new', 'Nouvelle partie', this.el);
     this.warn = h('p', 'vx-start-warn', 'Commencer une nouvelle partie remplace la partie en cours et sa sauvegarde.', this.el);
     h('h3', undefined, 'Difficulté', this.el);
     const list = h('div', 'vx-start-list', undefined, this.el);
@@ -211,6 +218,7 @@ export class StartScreen {
     }
     const row = h('div', 'vx-menu-row vx-start-go', undefined, this.el);
     const go = h('button', 'vx-btn vx-btn-swarm', 'Lancer la partie', row);
+    this.go = go;
     go.addEventListener('click', () => act.start(this.picked));
     this.cancel = h('button', 'vx-btn', 'Annuler', row);
     this.cancel.addEventListener('click', () => act.close());
@@ -222,10 +230,18 @@ export class StartScreen {
     for (const c of this.cards) c.el.classList.toggle('vx-on', c.id === id);
   }
 
-  /** first : tout premier lancement, sans partie à perdre ni retour possible. */
-  show(first: boolean, current?: Difficulty): void {
-    this.cancel.hidden = first;
+  /**
+   * first : tout premier lancement, sans partie à perdre ni retour possible.
+   * resume : résumé de la partie sauvegardée, qui fait apparaître « Continuer ».
+   */
+  show(first: boolean, current?: Difficulty, resume?: string): void {
+    this.resumeBox.hidden = !resume;
+    this.resumeText.textContent = resume || '';
+    this.newTitle.hidden = !resume;
+    this.cancel.hidden = first || !!resume;
     this.warn.hidden = first;
+    this.go.textContent = resume ? 'Lancer une nouvelle partie' : 'Lancer la partie';
+    this.go.classList.toggle('vx-btn-swarm', !resume);
     this.pick(current && DIFFICULTIES[current] ? current : 'normal');
   }
 }

@@ -37,6 +37,12 @@ export interface Overlay {
   originBrain: boolean;
   /** montre la portée du fouet du cerveau */
   brainRange: boolean;
+  /** cible de l'objectif courant : halo sur la carte, flèche au bord quand elle est hors de la vue */
+  goal: Pt | null;
+  /** dernière attaque hors écran (tentacule coupé) : flèche rouge au bord */
+  alertAt: { x: number; y: number; until: number } | null;
+  /** point de départ armé par un appui maintenu au doigt */
+  armed: Pt | null;
   /** cercle de portée libre (bastion, forteresse, avant-poste inspecté), ou null */
   rangeAt: { x: number; y: number; r: number } | null;
   /** hauteur prise par l'interface en haut et en bas (pixels) */
@@ -1166,7 +1172,31 @@ export class Renderer {
       g.strokeStyle = '#ffd0ee'; g.lineWidth = 0.1;
       g.beginPath(); g.arc(bx, by, r, 0, TAU); g.stroke();
       g.setLineDash([]); g.lineDashOffset = 0;
-    } else if (ov.origin) {
+    } else if (ov.origin || ov.armed) {
+      if (!ov.origin && ov.armed) {
+        const r = 0.62 + Math.sin(time * 9) * 0.08;
+        g.strokeStyle = '#1a0b10'; g.lineWidth = 0.18;
+        g.beginPath(); g.arc(ov.armed.x + 0.5, ov.armed.y + 0.5, r, 0, TAU); g.stroke();
+        g.strokeStyle = '#9dff8a'; g.lineWidth = 0.09;
+        g.beginPath(); g.arc(ov.armed.x + 0.5, ov.armed.y + 0.5, r, 0, TAU); g.stroke();
+      }
+    }
+    if (ov.goal) {
+      // halo de l'objectif : deux anneaux qui respirent
+      const gx = ov.goal.x + 0.5, gy = ov.goal.y + 0.5;
+      const p = (time * 0.9) % 1;
+      g.strokeStyle = 'rgba(20,30,8,0.7)'; g.lineWidth = 0.2;
+      g.beginPath(); g.arc(gx, gy, 0.9, 0, TAU); g.stroke();
+      g.strokeStyle = '#d6ff6a'; g.lineWidth = 0.1;
+      g.setLineDash([0.35, 0.25]); g.lineDashOffset = -time;
+      g.beginPath(); g.arc(gx, gy, 0.9, 0, TAU); g.stroke();
+      g.setLineDash([]); g.lineDashOffset = 0;
+      g.globalAlpha = 1 - p;
+      g.lineWidth = 0.07;
+      g.beginPath(); g.arc(gx, gy, 0.9 + p * 1.4, 0, TAU); g.stroke();
+      g.globalAlpha = 1;
+    }
+    if (ov.origin && !ov.originBrain) {
       const r = 0.5 + Math.sin(time * 6) * 0.06;
       g.strokeStyle = '#1a0b10'; g.lineWidth = 0.16;
       g.beginPath(); g.arc(ov.origin.x + 0.5, ov.origin.y + 0.5, r, 0, TAU); g.stroke();
@@ -1203,21 +1233,36 @@ export class Renderer {
     if (state.gameOver) return;
     const g = this.g, w = cam.w, h = cam.h;
     const top = ov.safeTop + 14, bottom = ov.safeBottom + 14, left = 22, right = 62;
-    const list: { d: number; x: number; y: number; fort: boolean; shield: boolean }[] = [];
+    const inView = (ox: number, oy: number): boolean => { const sx = cam.sx(ox), sy = cam.sy(oy); return sx > left && sx < w - right && sy > top && sy < h - bottom; };
+    const marks: { d: number; x: number; y: number; col: string; r: number; label: string }[] = [];
+    // l'attaque en cours hors de la vue passe d'abord, puis l'objectif, puis les bastions
+    if (ov.alertAt && !inView(ov.alertAt.x, ov.alertAt.y)) marks.push({ d: 0, x: ov.alertAt.x, y: ov.alertAt.y, col: '#ff6b4a', r: 12, label: 'attaque' });
+    if (ov.goal && !inView(ov.goal.x + 0.5, ov.goal.y + 0.5)) {
+      const d = Math.hypot(ov.goal.x + 0.5 - cam.x, ov.goal.y + 0.5 - cam.y);
+      marks.push({ d: 0.5, x: ov.goal.x + 0.5, y: ov.goal.y + 0.5, col: '#d6ff6a', r: 11, label: Math.round(d) + ' cases' });
+    }
+    const list: { d: number; x: number; y: number; col: string; r: number; label: string }[] = [];
     for (const o of state.outposts.values()) {
       if ((o.kind !== 'bastion' && o.kind !== 'forteresse') || o.hp <= 0) continue;
       const ox = o.x + 0.5, oy = o.y + 0.5;
-      const sx = cam.sx(ox), sy = cam.sy(oy);
-      if (sx > left && sx < w - right && sy > top && sy < h - bottom) continue;
-      list.push({ d: Math.hypot(ox - cam.x, oy - cam.y), x: ox, y: oy, fort: o.kind === 'forteresse', shield: !!o.shielded });
+      if (inView(ox, oy)) continue;
+      const d = Math.hypot(ox - cam.x, oy - cam.y);
+      const fort = o.kind === 'forteresse';
+      list.push({ d, x: ox, y: oy, col: fort ? (o.shielded ? '#7fdcff' : '#ff9a3c') : '#5fb0ff', r: fort ? 13 : 11, label: Math.round(d) + ' cases' });
     }
-    if (!list.length) return;
     list.sort((a, b) => a.d - b.d);
+    for (let i = 0; i < list.length && i < 3; i++) {
+      // un bastion qui est déjà la cible de l'objectif n'a pas besoin d'un second repère
+      if (ov.goal && Math.abs(list[i].x - ov.goal.x - 0.5) < 2 && Math.abs(list[i].y - ov.goal.y - 0.5) < 2) continue;
+      marks.push(list[i]);
+    }
+    if (!marks.length) return;
     const cx = Math.max(left + 1, Math.min(w - right - 1, w / 2)), cy = Math.max(top + 1, Math.min(h - bottom - 1, h / 2));
     g.font = '700 11px Figtree, system-ui, sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (let i = 0; i < list.length && i < 3; i++) {
-      const it = list[i];
+    // positions déjà prises (la flèche d'assaut d'abord) : aucun repère ne se pose sur un autre
+    const taken: number[] = [this.waveAt.x, this.waveAt.y];
+    for (const it of marks) {
       const dx = it.x - cam.x, dy = it.y - cam.y, len = Math.hypot(dx, dy) || 1;
       const ux = dx / len, uy = dy / len;
       let t = Infinity;
@@ -1225,27 +1270,37 @@ export class Renderer {
       if (uy > 1e-6) t = Math.min(t, (h - bottom - cy) / uy); else if (uy < -1e-6) t = Math.min(t, (top - cy) / uy);
       if (!isFinite(t)) continue;
       let x = cx + ux * t, y = cy + uy * t;
-      // ne pas se poser sur la flèche d'assaut : on glisse le long du bord
-      if (Math.hypot(x - this.waveAt.x, y - this.waveAt.y) < 52) {
-        if (Math.abs(ux) > Math.abs(uy)) y += y + 60 < h - bottom ? 60 : -60; else x += x + 60 < w - right ? 60 : -60;
+      const onSide = Math.abs(x - left) < 2 || Math.abs(x - (w - right)) < 2;
+      for (let tries = 0; tries < 8; tries++) {
+        let clash = false;
+        for (let k = 0; k < taken.length; k += 2) if (Math.hypot(x - taken[k], y - taken[k + 1]) < 58) { clash = true; break; }
+        if (!clash) break;
+        // on glisse le long du bord, d'un côté puis de l'autre
+        const step = (tries % 2 ? -1 : 1) * 62 * (1 + (tries >> 1));
+        if (onSide) y = Math.max(top, Math.min(h - bottom, cy + uy * t + step)); else x = Math.max(left, Math.min(w - right, cx + ux * t + step));
       }
+      taken.push(x, y);
       g.save();
       g.translate(x, y);
-      g.globalAlpha = 0.9;
-      g.fillStyle = it.fort ? (it.shield ? '#7fdcff' : '#ff9a3c') : '#5fb0ff';
+      g.globalAlpha = 0.92;
+      g.fillStyle = it.col;
       g.strokeStyle = '#0a1420'; g.lineWidth = 2; g.lineJoin = 'round';
-      g.beginPath(); g.arc(0, 0, it.fort ? 13 : 11, 0, TAU); g.fill(); g.stroke();
+      g.beginPath(); g.arc(0, 0, it.r, 0, TAU); g.fill(); g.stroke();
       g.rotate(Math.atan2(uy, ux));
       g.fillStyle = '#0a1420';
       g.beginPath(); g.moveTo(8, 0); g.lineTo(-3, 6); g.lineTo(-1, 0); g.lineTo(-3, -6); g.closePath(); g.fill();
       g.restore();
-      const label = Math.round(it.d) + '';
-      const lx = x - ux * 25, ly = y - uy * 22;
-      const tw = g.measureText(label).width + 8;
-      g.fillStyle = 'rgba(10,20,32,0.82)';
+      const tw = g.measureText(it.label).width + 8;
+      // l'étiquette se place vers l'intérieur de l'écran, sans sortir du cadre
+      let lx = x - ux * (it.r + 8 + tw / 2 * Math.abs(ux)), ly = y - uy * (it.r + 10);
+      if (Math.abs(ux) > 0.75) ly = y; else lx = x;
+      lx = Math.max(tw / 2 + 4, Math.min(w - tw / 2 - 4, lx));
+      if (Math.abs(ux) <= 0.75) ly = y - Math.sign(uy || 1) * (it.r + 11);
+      else lx = x - Math.sign(ux) * (it.r + 6 + tw / 2);
+      g.fillStyle = 'rgba(10,20,32,0.85)';
       g.fillRect(lx - tw / 2, ly - 8, tw, 16);
-      g.fillStyle = '#cfe6ff';
-      g.fillText(label, lx, ly + 0.5);
+      g.fillStyle = it.col;
+      g.fillText(it.label, lx, ly + 0.5);
       hits.push({ sx: x, sy: y, wx: it.x, wy: it.y });
     }
   }
@@ -1285,17 +1340,6 @@ export class Renderer {
     g.globalAlpha = beat * 0.6;
     g.fill(); g.stroke();
     g.restore();
-    if (ov.waveLabel) {
-      g.font = '600 12px Figtree, system-ui, sans-serif';
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      const tw = g.measureText(ov.waveLabel).width + 14;
-      const off = 30 + Math.abs(dx) * tw / 2 + Math.abs(dy) * 12;
-      const lx = Math.max(tw / 2 + 6, Math.min(w - tw / 2 - 6, x - dx * off)), ly = y - dy * off;
-      g.fillStyle = 'rgba(20,10,16,0.85)';
-      g.fillRect(lx - tw / 2, ly - 11, tw, 22);
-      g.fillStyle = attack ? '#ff9a80' : '#ffcf8a';
-      g.fillText(ov.waveLabel, lx, ly);
-    }
   }
 }
 

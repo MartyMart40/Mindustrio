@@ -248,7 +248,7 @@ describe('conquête : bastions et forteresse', () => {
       expect(dist[0]).toBeLessThanOrEqual(95);
       for (let i = 1; i < n; i++) expect(dist[i]).toBeGreaterThan(dist[i - 1]);
       expect(dist[n]).toBeGreaterThan(dist[n - 1]);
-      expect(dist[n]).toBeGreaterThanOrEqual(180);
+      expect(dist[n]).toBeGreaterThanOrEqual(CONQUEST.fortressDist);
       // directions différentes : jamais deux sites dans le même secteur étroit
       const angles = t.map((x) => Math.atan2(x.y, x.x));
       for (let i = 0; i < angles.length; i++) for (let j = i + 1; j < angles.length; j++) {

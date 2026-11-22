@@ -51,7 +51,7 @@ export function planetTargets(seed: number, planet: number): PlanetTarget[] {
     const dist = fortress
       ? Math.max(
         Math.min(CONQUEST.fortressDistMax, CONQUEST.fortressDist + CONQUEST.fortressDistPerPlanet * (p - 1)),
-        CONQUEST.firstDist + CONQUEST.distStep * (n - 1) + 40,
+        CONQUEST.firstDist + CONQUEST.distStep * (n - 1) + 25,
       ) + hash2(s, i, 92) * 20
       : CONQUEST.firstDist + CONQUEST.distStep * i + hash2(s, i, 92) * 12;
     list.push({ kind: fortress ? 'forteresse' : 'bastion', x: Math.round(Math.cos(angle) * dist), y: Math.round(Math.sin(angle) * dist), index: i });

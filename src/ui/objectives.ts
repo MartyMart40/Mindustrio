@@ -1,0 +1,125 @@
+/**
+ * Objectifs guidés. Un objectif accompli le reste : son id est rangé dans `state.ui.done`,
+ * la mémoire de l'interface sauvegardée avec la partie.
+ */
+import { HUMANS, ORGANS } from '../content/content';
+import { conquestStatus } from '../sim/planet';
+import type { GameState, ItemId, OrganId } from '../sim/types';
+import { targetList } from './planet';
+
+export interface Objective {
+  id: string;
+  text: string;
+  test: (s: GameState) => boolean;
+  /** tutoriel de base : seulement sur la première planète */
+  base?: boolean;
+  /** jalon : quand il est accompli, tout ce qui le précède est tenu pour accompli (devenu sans objet) */
+  jalon?: boolean;
+  /** ce que l'objectif demande d'atteindre, pour la flèche et le bouton « Montre-moi » */
+  cible?: 'arbre' | 'fer' | 'or' | 'methane' | 'ichor' | 'bastion' | 'forteresse';
+}
+
+/** Mémoire de l'interface dans l'état de la partie. */
+export function uiState(s: GameState): { done: string[]; [k: string]: unknown } {
+  const st = s as { ui?: { done?: string[]; [k: string]: unknown } };
+  if (!st.ui || typeof st.ui !== 'object') st.ui = {};
+  if (!Array.isArray(st.ui.done)) st.ui.done = [];
+  return st.ui as { done: string[]; [k: string]: unknown };
+}
+
+const hasOrgan = (s: GameState, ...types: OrganId[]): boolean => {
+  for (const o of s.organs.values()) if (types.includes(o.type)) return true;
+  return false;
+};
+const countOrgan = (s: GameState, type: string): number => {
+  let n = 0;
+  for (const o of s.organs.values()) if ((o.type as string) === type) n++;
+  return n;
+};
+const made = (s: GameState, id: ItemId): boolean => s.stats.absorbed[id] > 0 || s.stock[id] >= 1;
+const survived = (s: GameState, n: number): boolean => s.waves.number > n + 1 || (s.waves.number === n + 1 && s.waves.phase === 'calme');
+const iron = (s: GameState): boolean => s.stats.absorbed.minerai_fer > 0 || s.stats.absorbed.fer > 0;
+const conquest = (s: GameState): { bastions: number; bastionsTotal: number; conquered: boolean } => {
+  try { return conquestStatus(s); } catch { return { bastions: 0, bastionsTotal: 0, conquered: false }; }
+};
+const nearBastion = (s: GameState): boolean => {
+  try {
+    const ts = targetList(s).filter((t) => t.kind === 'bastion');
+    for (const g of s.segments.values()) {
+      if (!g.connected) continue;
+      for (const t of ts) if (Math.abs(g.x - t.x) + Math.abs(g.y - t.y) < 26) return true;
+    }
+  } catch { /* contrat absent */ }
+  return conquest(s).bastions > 0;
+};
+const hasNodule = 'nodule' in (ORGANS as Record<string, unknown>);
+
+const ALL: Objective[] = [
+  { id: 'arbre', base: true, cible: 'arbre', text: "Outil Tentacule : trace un tentacule du cerveau jusqu'à un bosquet d'arbres", test: (s) => { for (const g of s.segments.values()) if (g.rooted) return true; return s.stats.absorbed.biomasse > 0; } },
+  ...(hasNodule ? [
+    { id: 'nodule', base: true, text: 'Pose un nodule sur ce tentacule, au milieu des arbres', test: (s: GameState) => countOrgan(s, 'nodule') > 0 },
+    { id: 'nodule-travaille', base: true, text: 'Regarde le nodule étendre ses branches et absorber son secteur', test: (s: GameState) => { for (const g of s.segments.values()) if ((g as { auto?: boolean }).auto && g.rooted) return true; return false; } },
+  ] as Objective[] : []),
+  { id: 'animal', base: true, text: 'Dévore un animal : il suffit qu’il passe près d’un tentacule', test: (s) => s.stats.animalsEaten > 0 },
+  { id: 'fer', cible: 'fer', text: 'Amène un tentacule jusqu’à un gisement de fer', test: iron },
+  ...(hasNodule ? [
+    { id: 'nodule-fer', base: true, cible: 'fer', text: 'Pose un second nodule près du fer : il reliera tout le gisement', test: (s: GameState) => countOrgan(s, 'nodule') >= 2 && iron(s) },
+  ] as Objective[] : []),
+  { id: 'epine', base: true, text: 'Pose une épine sur le tapis vivant', test: (s) => hasOrgan(s, 'epine') },
+  { id: 'racine', jalon: true, text: 'Atteins le stade Racine (panneau Évolution)', test: (s) => s.evo.stage >= 2 },
+  { id: 'assaut1', text: 'Survis au premier assaut', test: (s) => survived(s, 1) },
+  { id: 'jonction', base: true, text: 'Joins deux tentacules : choisis un départ, puis touche un autre tentacule (ou une branche grise coupée)', test: () => false },
+  { id: 'digesteur', base: true, text: 'Greffe un digesteur sur un tentacule qui porte du minerai', test: (s) => hasOrgan(s, 'digesteur') },
+  { id: 'glande', base: true, text: 'Greffe une glande de synthèse sur une ligne où passent fer et biomasse', test: (s) => hasOrgan(s, 'glande') || made(s, 'chitine') },
+  { id: 'chitine', text: 'Produis de la chitine', test: (s) => made(s, 'chitine') },
+  { id: 'or', cible: 'or', text: "Trouve un gisement d'or, plus loin du cerveau, et relie-le", test: (s) => s.stats.absorbed.minerai_or > 0 || s.stats.absorbed.or > 0 },
+  { id: 'ganglion', jalon: true, text: 'Atteins le stade Ganglion', test: (s) => s.evo.stage >= 3 },
+  { id: 'couveuse', base: true, text: 'Pose une couveuse : ses rampants défendent seuls', test: (s) => hasOrgan(s, 'couveuse') },
+  { id: 'aiguillon', base: true, text: 'Pose un aiguillon avant les drones (assaut ' + HUMANS.drone.fromWave + ')', test: (s) => hasOrgan(s, 'aiguillon') },
+  { id: 'methane', cible: 'methane', text: 'Capte un évent de méthane', test: (s) => s.stats.absorbed.methane > 0 },
+  { id: 'neurogel', text: 'Produis du neurogel : or et méthane sur la même glande', test: (s) => made(s, 'neurogel') },
+  { id: 'matrice', base: true, text: 'Fais pousser une matrice et ses broyeurs', test: (s) => hasOrgan(s, 'matrice') },
+  { id: 'ichor', cible: 'ichor', text: "Trouve une veine d'ichor et relie-la", test: (s) => s.stats.absorbed.ichor > 0 },
+  { id: 'cortex', jalon: true, text: 'Atteins le stade Cortex', test: (s) => s.evo.stage >= 4 },
+  { id: 'vortex', base: true, text: 'Greffe un vortex au bout d’une longue ligne', test: (s) => hasOrgan(s, 'vortex') },
+  { id: 'avant-poste', base: true, text: 'Détruis un avant-poste humain', test: (s) => s.stats.outpostsDestroyed > 0 },
+  { id: 'mutation', base: true, text: 'Acquiers une mutation sans fin', test: (s) => Object.keys(s.evo.levels).some((k) => (s.evo.levels[k] || 0) > 0) },
+  { id: 'vers-bastion', cible: 'bastion', text: 'Étends ton réseau vers un bastion : suis une flèche bleue au bord de l’écran', test: nearBastion },
+  { id: 'bastion', jalon: true, cible: 'bastion', text: 'Pose des couveuses près du bastion, puis détruis-le', test: (s) => conquest(s).bastions >= 1 },
+  { id: 'assaut10', text: "Survis à l'assaut 10 et à son Titan", test: (s) => survived(s, 10) },
+  { id: 'bastions', jalon: true, cible: 'bastion', text: 'Détruis tous les bastions : attention, les humains ripostent à chaque fois', test: (s) => { const c = conquest(s); return c.bastionsTotal > 0 && c.bastions >= c.bastionsTotal; } },
+  { id: 'forteresse', jalon: true, cible: 'forteresse', text: 'Le bouclier est tombé : détruis la forteresse', test: (s) => conquest(s).conquered },
+  { id: 'essaimer', text: 'Essaime vers la planète suivante (panneau Domination)', test: () => false },
+];
+
+/** La liste de la planète courante : le tutoriel de base ne sert que sur la première. */
+export function objectiveList(s: GameState): Objective[] {
+  return (s.planet || 1) > 1 ? ALL.filter((o) => !o.base) : ALL;
+}
+
+export function markDone(s: GameState, id: string): void {
+  const ui = uiState(s);
+  if (!ui.done.includes(id)) ui.done.push(id);
+}
+
+/**
+ * Met à jour les objectifs accomplis (ils ne se décochent jamais) et renvoie l'état de la liste.
+ * `fresh` : ceux qui viennent d'être accomplis par leur propre condition, pour les messages.
+ */
+export function evaluate(s: GameState): { list: Objective[]; done: boolean[]; fresh: Objective[] } {
+  const list = objectiveList(s);
+  const ui = uiState(s);
+  const fresh: Objective[] = [];
+  const done = list.map((o) => ui.done.includes(o.id));
+  for (let i = 0; i < list.length; i++) {
+    if (done[i]) continue;
+    let ok = false;
+    try { ok = list[i].test(s); } catch { ok = false; }
+    if (ok) { done[i] = true; ui.done.push(list[i].id); fresh.push(list[i]); }
+  }
+  // un jalon accompli rend sans objet tout ce qui le précède
+  let last = -1;
+  for (let i = 0; i < list.length; i++) if (done[i] && list[i].jalon) last = i;
+  for (let i = 0; i < last; i++) if (!done[i]) { done[i] = true; ui.done.push(list[i].id); }
+  return { list, done, fresh };
+}
