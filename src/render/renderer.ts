@@ -34,6 +34,9 @@ export interface Overlay {
   origin: Pt | null;
   /** montre la portée du fouet du cerveau */
   brainRange: boolean;
+  /** hauteur prise par l'interface en haut et en bas (pixels) */
+  safeTop: number;
+  safeBottom: number;
 }
 
 interface Stain { x: number; y: number; t: number; humain: boolean; big: boolean }
@@ -730,7 +733,7 @@ export class Renderer {
     const g = this.g, w = cam.w, h = cam.h;
     const dir = state.waves.dir;
     const dx = Math.cos(dir), dy = Math.sin(dir);
-    const mx = 46, top = 96, bottom = 128;
+    const mx = w < 700 ? 34 : 58, top = ov.safeTop + 24, bottom = ov.safeBottom + 24;
     // départ : position du cerveau à l'écran, ramenée dans le cadre
     const ox = Math.max(mx + 1, Math.min(w - mx - 1, cam.sx(state.brain.x + 0.5)));
     const oy = Math.max(top + 1, Math.min(h - bottom - 1, cam.sy(state.brain.y + 0.5)));
@@ -740,9 +743,8 @@ export class Renderer {
     if (!isFinite(t)) return;
     let x = ox + dx * t;
     const y = oy + dy * t;
-    // évite les panneaux de gauche et la mini-carte
-    if (w > 700 && x < 286 && y < 400) x = 286;
-    if (w > 700 && x > w - 214 && y > h - 330) x = w - 214;
+    // évite la colonne de boutons et la mini-carte, en bas à droite
+    if (x > w - 150 && y > h - bottom - 300) x = Math.max(mx, w - 150);
     const attack = state.waves.phase === 'assaut';
     const beat = attack ? 0.5 + Math.abs(Math.sin(time * 5)) * 0.5 : 0.75 + Math.sin(time * 2) * 0.15;
     g.save();

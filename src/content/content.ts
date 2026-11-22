@@ -71,7 +71,7 @@ export const BRAIN = {
    * Métabolisme : biomasse brûlée par seconde pour rester en vie. À zéro c'est la
    * famine : le cerveau s'abîme. Tailler les branches mortes économise.
    */
-  upkeep: { perSegment: 0.002, perOrgan: 0.02, perCreature: 0.04, famineDamagePerSec: 5 },
+  upkeep: { perSegment: 0.003, perOrgan: 0.03, perCreature: 0.05, famineDamagePerSec: 5 },
   /** le cerveau fouette ce qui approche au sol : laisse une chance au tout début. */
   lash: { range: 7, damage: 12, cooldown: 12 },
 };
@@ -143,7 +143,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   },
   aiguillon: {
     name: 'Aiguillon', desc: 'Dard à longue portée contre tout ce qui vole.',
-    cost: { biomasse: 50, fer: 25, or: 10 }, hp: 140, color: '#6ad8e8', stage: 3, place: 'tapis', buildTicks: 3 * TPS,
+    cost: { biomasse: 50, fer: 25, or: 10 }, hp: 140, color: '#6ad8e8', stage: 2, place: 'tapis', buildTicks: 3 * TPS,
     range: 9, damage: 14, cooldown: 12, ammo: { biomasse: 0.2 }, hitsGround: false, hitsAir: true,
   },
   glande: {
@@ -182,10 +182,10 @@ export interface HumanDef {
 }
 export const HUMANS: Record<HumanId, HumanDef> = {
   /** colosse des assauts de boss (tous les 10 assauts). */
-  titan:        { name: 'Titan',        hp: 4500, damage: 70, cooldown: 40, range: 7,  speed: 0.6, color: '#1f3fa8', flying: false, cost: 80, fromWave: 10, vsStructure: 2 },
+  titan:        { name: 'Titan',        hp: 4500, damage: 50, cooldown: 40, range: 5.5, speed: 0.6, color: '#1f3fa8', flying: false, cost: 80, fromWave: 10, vsStructure: 1.5 },
   soldat:       { name: 'Soldat',       hp: 35,  damage: 3,  cooldown: 15, range: 4,   speed: 1.5, color: '#5fb0ff', flying: false, cost: 1,  fromWave: 1,  vsStructure: 1 },
   incinerateur: { name: 'Incinérateur', hp: 70,  damage: 6,  cooldown: 6,  range: 1.8, speed: 1.2, color: '#ff9a3c', flying: false, cost: 3,  fromWave: 3,  vsStructure: 2.5 },
-  drone:        { name: 'Drone',        hp: 40,  damage: 5,  cooldown: 10, range: 5,   speed: 2.6, color: '#9fe8ff', flying: true,  cost: 4,  fromWave: 6,  vsStructure: 1 },
+  drone:        { name: 'Drone',        hp: 40,  damage: 5,  cooldown: 10, range: 5,   speed: 2.6, color: '#9fe8ff', flying: true,  cost: 4,  fromWave: 7,  vsStructure: 1 },
   marcheur:     { name: 'Marcheur',     hp: 480, damage: 30, cooldown: 45, range: 6.5, speed: 0.8, color: '#3d6fd9', flying: false, cost: 12, fromWave: 8,  vsStructure: 1.5 },
 };
 
@@ -244,9 +244,9 @@ export const STAGE_NAMES = ['', 'Larve', 'Racine', 'Ganglion', 'Cortex'];
 export const EVOLUTIONS: EvolutionDef[] = [
   // --- stades : il faut avoir TROUVÉ et consommé la bonne matière pour passer au suivant
   { id: 'stade2', branch: 'cerveau', name: 'Stade Racine', stage: 1, toStage: 2, cost: { biomasse: 150, fer: 25 },
-    desc: 'Le fer durcit tes tissus. Débloque le digesteur, la glande de synthèse et la paroi osseuse.' },
+    desc: "Le fer durcit tes tissus. Débloque le digesteur, la glande de synthèse, la paroi osseuse et l'aiguillon." },
   { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 400, fer: 150, or: 40, chitine: 30 },
-    desc: "L'or relie tes nerfs, la chitine les protège. Débloque la couveuse, la matrice, le cracheur d'acide et l'aiguillon." },
+    desc: "L'or relie tes nerfs, la chitine les protège. Débloque la couveuse, la matrice et le cracheur d'acide." },
   { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { chitine: 200, neurogel: 80, methane: 100, ichor: 6 },
     desc: "L'ichor éveille le cerveau-mère. Débloque le vortex et les mutations sans fin." },
 

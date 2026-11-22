@@ -3,15 +3,18 @@
  * Tout le DOM est construit une fois puis mis à jour sur place.
  */
 import {
-  EVOLUTIONS, GAME_NAME, HUMANS, ITEMS, ITEM_ORDER, ORGANS, ORGAN_ORDER, STAGE_NAMES, TENTACLE,
+  BRAIN, CREATURES, DIGEST, EVOLUTIONS, HUMANS, ITEMS, ITEM_ORDER, ORGANS, ORGAN_ORDER, STAGE_NAMES, TENTACLE,
 } from '../content/content';
 import type { EvolutionDef } from '../content/content';
 import { NodeKind, TPS } from '../sim/types';
-import type { CmdResult, Cost, GameState, HumanId, ItemId, OrganId } from '../sim/types';
+import type { CmdResult, Cost, CreatureId, GameState, HumanId, ItemId, OrganId } from '../sim/types';
 import { canEvolve, evolutionCost } from '../sim/evolution';
 import { previewWave } from '../sim/waves';
 import { drawOrgan, drawRemoveIcon, drawTentacleIcon } from '../render/shapes';
 import { compass, fmt, fmtDuration, fmtTime, h, setClass, setText } from './dom';
+import { buildCodex } from './codex';
+import { Meter } from './stats';
+import { costChips, icon, num } from './widgets';
 
 export type Tool =
   | { kind: 'aucun' }
@@ -31,26 +34,60 @@ export interface HudActions {
   exportText(): string;
   /** renvoie un message d'erreur, ou null si le chargement a réussi */
   importText(text: string): string | null;
+  isMuted(): boolean;
+  setMuted(m: boolean): void;
+  togglePause(): void;
+  cycleSpeed(): void;
+  zoom(factor: number): void;
+  recenter(): void;
 }
+
+export type PanelId = 'evolution' | 'menu' | 'production' | 'codex';
 
 export interface TipLine { t: string; cls?: string }
 
 interface Objective { text: string; test: (s: GameState) => boolean }
 
+const hasOrgan = (s: GameState, ...types: OrganId[]): boolean => {
+  for (const o of s.organs.values()) if (types.includes(o.type)) return true;
+  return false;
+};
+const made = (s: GameState, id: ItemId): boolean => s.stats.absorbed[id] > 0 || s.stock[id] >= 1;
+const survived = (s: GameState, n: number): boolean => s.waves.number > n + 1 || (s.waves.number === n + 1 && s.waves.phase === 'calme');
+
 const OBJECTIVES: Objective[] = [
   { text: "Trace un tentacule du cerveau jusqu'à un arbre", test: (s) => { for (const g of s.segments.values()) if (g.rooted) return true; return s.stats.absorbed.biomasse > 0; } },
-  { text: 'Dévore un animal : il suffit qu’il passe près du tapis vivant', test: (s) => s.stats.animalsEaten > 0 },
-  { text: 'Trouve un gisement de fer et relie-le', test: (s) => s.stats.absorbed.minerai_fer > 0 },
-  { text: 'Pose une épine sur le tapis vivant', test: (s) => { for (const o of s.organs.values()) if (o.type === 'epine') return true; return false; } },
+  { text: 'Dévore un animal : il suffit qu’il passe près d’un tentacule', test: (s) => s.stats.animalsEaten > 0 },
+  { text: 'Trouve un gisement de fer et relie-le', test: (s) => s.stats.absorbed.minerai_fer > 0 || s.stats.absorbed.fer > 0 },
+  { text: 'Pose une épine sur le tapis vivant', test: (s) => hasOrgan(s, 'epine') },
   { text: 'Atteins le stade Racine (panneau Évolution)', test: (s) => s.evo.stage >= 2 },
-  { text: 'Survis au premier assaut', test: (s) => s.waves.number > 2 || (s.waves.number === 2 && s.waves.phase === 'calme') },
-  { text: 'Greffe un digesteur sur un tentacule qui porte du minerai', test: (s) => { for (const o of s.organs.values()) if (o.type === 'digesteur') return true; return false; } },
-  { text: "Trouve de l'or, plus loin du cerveau", test: (s) => s.stats.absorbed.minerai_or > 0 },
+  { text: 'Survis au premier assaut', test: (s) => survived(s, 1) },
+  { text: 'Greffe un digesteur sur un tentacule qui porte du minerai', test: (s) => hasOrgan(s, 'digesteur') },
+  { text: 'Greffe une glande de synthèse sur une ligne où passent fer et biomasse', test: (s) => hasOrgan(s, 'glande') || made(s, 'chitine') },
+  { text: 'Produis de la chitine', test: (s) => made(s, 'chitine') },
+  { text: "Trouve un gisement d'or, plus loin du cerveau, et relie-le", test: (s) => s.stats.absorbed.minerai_or > 0 || s.stats.absorbed.or > 0 },
   { text: 'Atteins le stade Ganglion', test: (s) => s.evo.stage >= 3 },
+  { text: 'Pose une couveuse : ses rampants défendent seuls', test: (s) => hasOrgan(s, 'couveuse') },
+  { text: 'Pose un aiguillon avant les drones (assaut ' + HUMANS.drone.fromWave + ')', test: (s) => hasOrgan(s, 'aiguillon') },
   { text: 'Capte un évent de méthane', test: (s) => s.stats.absorbed.methane > 0 },
-  { text: "Trouve une veine d'ichor", test: (s) => s.stats.absorbed.ichor > 0 },
+  { text: 'Produis du neurogel : or et méthane sur la même glande', test: (s) => made(s, 'neurogel') },
+  { text: 'Fais pousser une matrice et ses broyeurs', test: (s) => hasOrgan(s, 'matrice') },
+  { text: "Trouve une veine d'ichor et relie-la", test: (s) => s.stats.absorbed.ichor > 0 },
   { text: 'Atteins le stade Cortex', test: (s) => s.evo.stage >= 4 },
+  { text: 'Greffe un vortex au bout d’une longue ligne', test: (s) => hasOrgan(s, 'vortex') },
+  { text: 'Détruis un avant-poste humain', test: (s) => s.stats.outpostsDestroyed > 0 },
+  { text: "Survis à l'assaut 10 et à son Titan", test: (s) => survived(s, 10) },
+  { text: 'Acquiers une mutation sans fin', test: (s) => Object.keys(s.evo.levels).some((k) => (s.evo.levels[k] || 0) > 0) },
+  { text: "Survis à l'assaut 20", test: (s) => survived(s, 20) },
 ];
+
+/** Noms courts pour la barre d'outils. */
+const SHORT: Record<OrganId, string> = {
+  epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
+  cracheur: 'Cracheur', aiguillon: 'Aiguillon', matrice: 'Matrice', vortex: 'Vortex',
+};
+/** Touches des outils, dans l'ordre de la barre : tentacule, organes, retirer. */
+export const TOOL_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 
 const BRANCHES: { id: EvolutionDef['branch']; name: string }[] = [
   { id: 'cerveau', name: 'Cerveau' },
@@ -63,43 +100,37 @@ const KEYS: [string, string][] = [
   ['ZQSD, WASD, flèches', 'déplacer la vue'],
   ['Clic droit ou molette enfoncée', 'glisser la vue'],
   ['Molette', 'zoom sur le curseur'],
-  ['1 à 8', 'choisir un outil'],
+  ['1 à 9, 0', 'choisir un outil'],
+  ['R', 'outil Retirer'],
   ['Échap', 'aucun outil, fermer un panneau'],
   ['Espace', 'pause'],
   ['E', 'panneau Évolution'],
+  ['P', 'panneau Production'],
+  ['H', 'codex (aide)'],
   ['C ou Origine', 'recentrer sur le cerveau'],
   ['M', 'menu'],
+  ['Au doigt', 'glisser pour déplacer, pincer pour zoomer, toucher pour agir, appui prolongé pour l’infobulle'],
 ];
 
-function costChips(parent: HTMLElement, cost: Cost): Map<ItemId, HTMLElement> {
-  const map = new Map<ItemId, HTMLElement>();
-  for (const id of ITEM_ORDER) {
-    const n = cost[id];
-    if (!n) continue;
-    const c = h('span', 'vx-cost', undefined, parent);
-    c.title = ITEMS[id].name;
-    const dot = h('i', 'vx-dot', undefined, c);
-    dot.style.background = ITEMS[id].color;
-    h('b', undefined, fmt(Math.ceil(n)), c);
-    map.set(id, c);
-  }
-  return map;
-}
+const svg = (d: string): string => '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+const ICON_HAND = svg('<path d="M7 11V5.5a1.2 1.2 0 0 1 2.4 0V10M9.4 10V4.2a1.2 1.2 0 0 1 2.4 0V10M11.8 10V5a1.2 1.2 0 0 1 2.4 0v6M14.2 8.4a1.2 1.2 0 0 1 2.4 0v5.1c0 3-2 5-5 5-2.4 0-3.6-1-4.8-3L4.6 12a1.2 1.2 0 0 1 2-1.3L7.6 12"/>');
+const ICON_TARGET = svg('<circle cx="10" cy="10" r="5"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3"/>');
+const ICON_MAP = svg('<path d="M3 5l4.5-2 5 2L17 3v12l-4.5 2-5-2L3 17zM7.5 3v12M12.5 5v12"/>');
+const INTRO_KEY = 'voracine.intro';
+const MAP_KEY = 'voracine.carte';
+const USEFUL: ItemId[] = ITEM_ORDER.filter((id) => !DIGEST[id]);
 
-function icon(draw: (g: CanvasRenderingContext2D, x: number, y: number, u: number) => void): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = 72; c.height = 72; c.className = 'vx-icon';
-  const g = c.getContext('2d')!;
-  draw(g, 36, 36, 62);
-  return c;
-}
+const SOUND_ON = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M12.5 7a4 4 0 0 1 0 6M14.6 4.8a7 7 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const SOUND_OFF = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13 7.5l5 5M18 7.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 
 interface EvoCard {
   def: EvolutionDef; root: HTMLElement; name: HTMLElement; costBox: HTMLElement; status: HTMLElement;
   btn: HTMLButtonElement; costKey: string;
 }
 
-interface ToolBtn { tool: Tool; btn: HTMLButtonElement; note: HTMLElement; chips: Map<ItemId, HTMLElement> | null; organ: OrganId | null }
+interface ToolBtn { tool: Tool; btn: HTMLButtonElement; note: HTMLElement; chips: Map<ItemId, HTMLElement> | null; organ: OrganId | null; name: string; desc: string; cost: Cost | null }
+
+interface ProdRow { row: HTMLElement; stock: HTMLElement; rate: HTMLElement; total: HTMLElement }
 
 export class Hud {
   private root: HTMLElement;
@@ -109,7 +140,6 @@ export class Hud {
   private stage!: HTMLElement;
   private hpFill!: HTMLElement; private hpNum!: HTMLElement; private hpBox!: HTMLElement;
   private alerte!: HTMLElement;
-  private speedBtns: HTMLButtonElement[] = [];
   private evoBtn!: HTMLButtonElement;
   private tools: ToolBtn[] = [];
   private waveTitle!: HTMLElement; private wavePhase!: HTMLElement; private waveDir!: HTMLElement;
@@ -126,17 +156,35 @@ export class Hud {
   private confirmBox!: HTMLElement;
   private defeatPanel!: HTMLElement; private defeatStats!: HTMLElement; private defeatReload!: HTMLButtonElement;
   private errorEl!: HTMLElement;
+  private head!: HTMLElement; private under!: HTMLElement;
+  private rateEl!: HTMLElement; private bioChip!: HTMLElement;
+  private famineEl!: HTMLElement; private famineText!: HTMLElement; private famineKey = '';
+  private soundBtn!: HTMLButtonElement; private prodBtn!: HTMLButtonElement; private codexBtn!: HTMLButtonElement;
+  private toolKey = '?';
+  private modeEl!: HTMLElement; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
+  private modeChips: Map<ItemId, HTMLElement> | null = null; private modeCostDef: Cost | null = null;
+  private pauseBtn!: HTMLButtonElement; private speedBtn!: HTMLButtonElement;
+  private freeBtn!: HTMLButtonElement;
+  private corner!: HTMLElement; private toolbar!: HTMLElement;
+  private introEl: HTMLElement | null = null;
+  private waveShort!: HTMLElement; private objLine!: HTMLElement; private menuSound!: HTMLButtonElement;
+  private prodPanel!: HTMLElement; private prodRows = new Map<ItemId, ProdRow>();
+  private prodBio!: HTMLElement; private prodCounts!: HTMLElement; private prodCountKey = '';
+  private codexPanel!: HTMLElement; private codexBuilt = false; private codexNav!: HTMLElement; private codexBody!: HTMLElement;
+  readonly meter = new Meter();
+  /** dernier taux net de biomasse par seconde (revenu récent moins métabolisme) */
+  net = 0;
   private lastToast = new Map<string, { el: HTMLElement; at: number; n: number; base: string }>();
-  open: 'aucun' | 'evolution' | 'menu' | 'defaite' = 'aucun';
+  open: 'aucun' | PanelId | 'defaite' = 'aucun';
 
   constructor(root: HTMLElement, actions: HudActions, minimap: HTMLCanvasElement) {
     this.root = root; this.act = actions;
     this.buildTop();
     this.buildSide();
     this.buildToolbar();
-    const mm = h('div', 'vx-minimap vx-panel', undefined, root);
-    mm.appendChild(minimap);
-    this.toasts = h('div', 'vx-toasts', undefined, root);
+    this.buildCorner(minimap);
+    this.toasts = h('div', 'vx-toasts', undefined, this.under);
+    this.buildIntro();
     this.bannerEl = h('div', 'vx-banner', undefined, root);
     this.tipEl = h('div', 'vx-tip', undefined, root);
     this.buildModals();
@@ -145,98 +193,215 @@ export class Hud {
 
   // ------------------------------------------------------------ construction
   private buildTop(): void {
-    const top = h('div', 'vx-top', undefined, this.root);
-    const brand = h('div', 'vx-brand vx-panel', undefined, top);
-    h('span', 'vx-title', GAME_NAME, brand);
-    this.stage = h('span', 'vx-stage', '', brand);
-
-    const stock = h('div', 'vx-stock vx-panel', undefined, top);
-    for (const id of ITEM_ORDER) {
-      const chip = h('span', 'vx-chip', undefined, stock);
-      chip.title = ITEMS[id].name + ' : ' + ITEMS[id].desc;
-      const dot = h('i', 'vx-dot', undefined, chip);
-      dot.style.background = ITEMS[id].color;
-      h('span', 'vx-chip-name', ITEMS[id].name, chip);
-      const num = h('b', undefined, '0', chip);
-      this.stockEls.set(id, { chip, num });
-    }
+    this.head = h('div', 'vx-head', undefined, this.root);
+    const top = h('div', 'vx-top', undefined, this.head);
+    this.famineEl = h('div', 'vx-famine', undefined, this.head);
+    this.famineEl.hidden = true;
+    this.famineText = h('span', 'vx-famine-text', '', this.famineEl);
+    const fb = h('button', 'vx-btn vx-btn-danger', 'Outil Retirer', this.famineEl);
+    fb.addEventListener('click', () => this.act.selectTool({ kind: 'retirer' }));
+    this.under = h('div', 'vx-under', undefined, this.head);
 
     const status = h('div', 'vx-status vx-panel', undefined, top);
+    this.stage = h('span', 'vx-stage', '', status);
     this.hpBox = h('div', 'vx-hp', undefined, status);
     this.hpBox.title = 'Vie du cerveau-mère';
-    h('span', 'vx-label', 'Cerveau', this.hpBox);
     const bar = h('span', 'vx-bar', undefined, this.hpBox);
     this.hpFill = h('i', undefined, undefined, bar);
     this.hpNum = h('b', undefined, '', this.hpBox);
-    const al = h('div', 'vx-alerte', undefined, status);
+    const al = h('div', 'vx-alerte vx-hide-narrow', undefined, status);
     al.title = "Niveau d'alerte des humains : plus tu t'étends, plus les assauts sont lourds";
     h('span', 'vx-label', 'Alerte', al);
     this.alerte = h('b', undefined, '0', al);
 
-    const ctr = h('div', 'vx-controls vx-panel', undefined, top);
-    const sp = h('div', 'vx-speed', undefined, ctr);
-    const labels: [number, string, string][] = [[0, 'II', 'Pause (Espace)'], [1, 'x1', 'Vitesse normale'], [2, 'x2', 'Vitesse double'], [4, 'x4', 'Vitesse quadruple']];
-    for (const [n, label, title] of labels) {
-      const b = h('button', 'vx-btn vx-speed-btn', label, sp);
-      b.title = title; b.dataset.speed = String(n);
-      b.addEventListener('click', () => this.act.setSpeed(n));
-      this.speedBtns.push(b);
+    // seules les matières utiles : les minerais bruts sont dans le panneau Production
+    const stock = h('div', 'vx-stock vx-panel', undefined, top);
+    for (const id of USEFUL) {
+      const chip = h('span', 'vx-chip', undefined, stock);
+      chip.title = ITEMS[id].name + ' : ' + ITEMS[id].desc;
+      const dot = h('i', 'vx-dot', undefined, chip);
+      dot.style.background = ITEMS[id].color;
+      const num = h('b', undefined, '0', chip);
+      if (id === 'biomasse') { this.bioChip = chip; this.rateEl = h('em', 'vx-rate', '', chip); }
+      this.stockEls.set(id, { chip, num });
     }
+
+    const ctr = h('div', 'vx-controls vx-panel', undefined, top);
+    this.pauseBtn = h('button', 'vx-btn vx-btn-sq', 'II', ctr);
+    this.pauseBtn.title = 'Pause (Espace)';
+    this.pauseBtn.addEventListener('click', () => this.act.togglePause());
+    this.speedBtn = h('button', 'vx-btn vx-speed-cycle', 'x1', ctr);
+    this.speedBtn.title = 'Vitesse du jeu : x1, x2, x4';
+    this.speedBtn.addEventListener('click', () => this.act.cycleSpeed());
     this.evoBtn = h('button', 'vx-btn vx-btn-evo', 'Évolution', ctr);
     this.evoBtn.title = 'Panneau Évolution (E)';
     this.evoBtn.addEventListener('click', () => this.toggle('evolution'));
+    this.prodBtn = h('button', 'vx-btn vx-hide-narrow', 'Production', ctr);
+    this.prodBtn.title = 'Panneau Production (P)';
+    this.prodBtn.addEventListener('click', () => this.toggle('production'));
+    this.codexBtn = h('button', 'vx-btn vx-btn-sq vx-hide-narrow', '?', ctr);
+    this.codexBtn.title = 'Codex : aide et règles du jeu (H)';
+    this.codexBtn.setAttribute('aria-label', 'Codex');
+    this.codexBtn.addEventListener('click', () => this.toggle('codex'));
+    this.soundBtn = h('button', 'vx-btn vx-btn-sq vx-hide-narrow', undefined, ctr);
+    this.soundBtn.addEventListener('click', () => { this.act.setMuted(!this.act.isMuted()); this.refreshSound(); });
     const menu = h('button', 'vx-btn', 'Menu', ctr);
     menu.title = 'Menu (M)';
     menu.addEventListener('click', () => this.toggle('menu'));
   }
 
+  private refreshSound(): void {
+    const m = this.act.isMuted();
+    this.soundBtn.innerHTML = m ? SOUND_OFF : SOUND_ON;
+    this.soundBtn.title = m ? 'Son coupé : cliquer pour le rétablir' : 'Couper le son';
+    this.soundBtn.setAttribute('aria-label', m ? 'Rétablir le son' : 'Couper le son');
+    setClass(this.soundBtn, 'vx-muted', m);
+    if (this.menuSound) this.menuSound.textContent = m ? 'Son : coupé' : 'Son : activé';
+  }
+
+  private pill(parent: HTMLElement, cls: string): { root: HTMLElement; head: HTMLButtonElement; body: HTMLElement } {
+    const root = h('div', cls + ' vx-pill vx-panel', undefined, parent);
+    const head = h('button', 'vx-pill-head', undefined, root);
+    const body = h('div', 'vx-pill-body', undefined, root);
+    head.addEventListener('click', () => root.classList.toggle('vx-unfolded'));
+    return { root, head, body };
+  }
+
   private buildSide(): void {
-    const side = h('div', 'vx-side', undefined, this.root);
-    // assauts
-    this.wavePanel = h('div', 'vx-wave vx-panel', undefined, side);
-    const head = h('div', 'vx-wave-head', undefined, this.wavePanel);
-    this.waveTitle = h('span', 'vx-h', 'Assaut 1', head);
-    this.wavePhase = h('span', 'vx-wave-phase', '', head);
-    this.waveDir = h('div', 'vx-wave-dir', '', this.wavePanel);
-    this.waveComp = h('div', 'vx-wave-comp', '', this.wavePanel);
-    // objectifs
-    this.objPanel = h('div', 'vx-obj vx-panel', undefined, side);
-    const oh = h('button', 'vx-obj-head', undefined, this.objPanel);
-    h('span', 'vx-h', 'Objectifs', oh);
-    this.objCount = h('span', 'vx-obj-count', '', oh);
-    oh.addEventListener('click', () => this.objPanel.classList.toggle('vx-folded'));
-    const body = h('div', 'vx-obj-body', undefined, this.objPanel);
-    h('p', 'vx-rule', 'Règle clé : rien ne pousse sans biomasse. Absorbe des arbres et dévore la faune avant de t’étendre.', body);
-    this.objList = h('ul', 'vx-obj-list', undefined, body);
+    const side = h('div', 'vx-side', undefined, this.under);
+    // assauts : une ligne, le détail au toucher
+    const w = this.pill(side, 'vx-wave');
+    this.wavePanel = w.root;
+    w.head.title = 'Prochain assaut : toucher pour le détail';
+    this.waveTitle = h('span', 'vx-h', 'Assaut 1', w.head);
+    this.wavePhase = h('span', 'vx-wave-time', '', w.head);
+    this.waveShort = h('span', 'vx-pill-line', '', w.head);
+    h('i', 'vx-pill-caret', undefined, w.head);
+    this.waveDir = h('div', 'vx-wave-dir', '', w.body);
+    this.waveComp = h('div', 'vx-wave-comp', '', w.body);
+    // objectifs : une pastille avec l'objectif courant
+    const o = this.pill(side, 'vx-obj');
+    this.objPanel = o.root;
+    h('span', 'vx-h', 'Objectifs', o.head);
+    this.objCount = h('span', 'vx-obj-count', '', o.head);
+    this.objLine = h('span', 'vx-pill-line', '', o.head);
+    h('i', 'vx-pill-caret', undefined, o.head);
+    h('p', 'vx-rule', 'Règle clé : rien ne pousse sans biomasse. Absorbe des arbres et dévore la faune avant de t’étendre.', o.body);
+    this.objList = h('ul', 'vx-obj-list', undefined, o.body);
+  }
+
+  private buildCorner(minimap: HTMLCanvasElement): void {
+    this.corner = h('div', 'vx-corner', undefined, this.root);
+    const cam = h('div', 'vx-cam', undefined, this.corner);
+    const btn = (html: string, title: string, fn: () => void): HTMLButtonElement => {
+      const b = h('button', 'vx-btn', undefined, cam);
+      b.innerHTML = html; b.title = title; b.setAttribute('aria-label', title);
+      b.addEventListener('click', fn);
+      return b;
+    };
+    btn('+', 'Zoomer', () => this.act.zoom(1.35));
+    btn('<span style="margin-top:-3px">-</span>', 'Dézoomer', () => this.act.zoom(1 / 1.35));
+    btn(ICON_TARGET, 'Recentrer sur le cerveau (C)', () => this.act.recenter());
+    let open = (this.root.clientWidth || window.innerWidth) >= 900;
+    try { const v = window.localStorage.getItem(MAP_KEY); if (v === '1') open = true; else if (v === '0') open = false; } catch { /* stockage indisponible */ }
+    const mapBtn = btn(ICON_MAP, 'Afficher ou replier la mini-carte', () => {
+      const off = !this.corner.classList.contains('vx-nomap');
+      this.corner.classList.toggle('vx-nomap', off);
+      mapBtn.classList.toggle('vx-on', !off);
+      try { window.localStorage.setItem(MAP_KEY, off ? '0' : '1'); } catch { /* rien */ }
+    });
+    this.corner.classList.toggle('vx-nomap', !open);
+    mapBtn.classList.toggle('vx-on', open);
+    const mm = h('div', 'vx-minimap vx-panel', undefined, this.corner);
+    mm.appendChild(minimap);
+  }
+
+  /** Encart du tout premier lancement : il s'efface au premier déplacement de la vue. */
+  private buildIntro(): void {
+    let seen = false;
+    try { seen = window.localStorage.getItem(INTRO_KEY) === '1'; } catch { seen = false; }
+    if (seen) return;
+    const el = h('div', 'vx-intro', undefined, this.root);
+    h('h3', undefined, 'Pour commencer', el);
+    const ul = h('ul', undefined, undefined, el);
+    const li = (b: string, t: string): void => { const x = h('li', undefined, undefined, ul); h('b', undefined, b, x); h('span', undefined, t, x); };
+    li('Glisse', ' pour déplacer la vue.');
+    li('Pince ou molette', ' pour zoomer.');
+    li('Choisis un outil', ' en bas pour construire, puis touche le terrain.');
+    li('Touche', ' n’importe quoi pour l’examiner.');
+    this.introEl = el;
+  }
+
+  /** Le joueur a déplacé la vue : l'encart de départ ne reviendra plus. */
+  dismissIntro(): void {
+    const el = this.introEl;
+    if (!el) return;
+    this.introEl = null;
+    el.classList.add('vx-out');
+    window.setTimeout(() => el.remove(), 500);
+    try { window.localStorage.setItem(INTRO_KEY, '1'); } catch { /* rien */ }
+  }
+
+  /** Hauteur occupée en haut et en bas par l'interface, en pixels. */
+  insets(): { top: number; bottom: number } {
+    return { top: this.head.offsetHeight + 12, bottom: this.toolbar.offsetHeight + 14 + (this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0) };
   }
 
   private buildToolbar(): void {
     const bar = h('div', 'vx-toolbar vx-panel', undefined, this.root);
-    const add = (tool: Tool, key: string, name: string, title: string, ic: HTMLCanvasElement, cost: Cost | null, organ: OrganId | null): void => {
+    this.toolbar = bar;
+    // vue libre : toujours en tête
+    this.freeBtn = h('button', 'vx-tool vx-tool-free', undefined, bar);
+    this.freeBtn.title = 'Vue libre : glisser déplace la vue, un clic examine (Échap)';
+    const fi = h('span', 'vx-icon', undefined, this.freeBtn);
+    fi.innerHTML = ICON_HAND;
+    fi.style.display = 'flex'; fi.style.alignItems = 'center'; fi.style.justifyContent = 'center';
+    h('span', 'vx-tool-name', 'Vue libre', this.freeBtn);
+    this.freeBtn.addEventListener('click', () => this.act.selectTool({ kind: 'aucun' }));
+    const add = (tool: Tool, key: string, name: string, full: string, desc: string, ic: HTMLCanvasElement, cost: Cost | null, organ: OrganId | null): void => {
       const b = h('button', 'vx-tool', undefined, bar);
-      b.title = title;
-      h('span', 'vx-key', key, b);
+      b.title = full + ' : ' + desc + (key ? ' (touche ' + key + ')' : '');
+      if (key) h('span', 'vx-key', key, b);
       b.appendChild(ic);
       h('span', 'vx-tool-name', name, b);
-      const note = h('span', 'vx-tool-note', undefined, b);
-      let chips: Map<ItemId, HTMLElement> | null = null;
-      if (cost) {
-        const box = h('span', 'vx-tool-cost', undefined, b);
-        chips = costChips(box, cost);
-      }
-      b.addEventListener('click', () => this.act.selectTool(tool));
-      this.tools.push({ tool, btn: b, note, chips, organ });
+      b.addEventListener('click', () => {
+        // retoucher l'outil actif le range
+        this.act.selectTool(b.classList.contains('vx-on') ? { kind: 'aucun' } : tool);
+      });
+      this.tools.push({ tool, btn: b, note: b, chips: null, organ, name: full, desc, cost });
     };
-    add({ kind: 'tentacule' }, '1', 'Tentacule', 'Tentacule : clic sur une cible pour pousser depuis le point relié le plus proche, ou glisser depuis un segment précis.',
+    add({ kind: 'tentacule' }, TOOL_KEYS[0], 'Tentacule', 'Tentacule', 'touche une cible, il pousse depuis le point relié le plus proche. Ou glisse depuis un segment pour choisir le départ. Coût par tuile.',
       icon(drawTentacleIcon), TENTACLE.cost, null);
-    this.tools[0].note.textContent = 'par tuile';
     ORGAN_ORDER.forEach((id, i) => {
       const def = ORGANS[id];
-      add({ kind: 'organe', organ: id }, String(i + 2), def.name, def.name + ' : ' + def.desc + (def.place === 'ligne' ? ' Se pose sur un tentacule.' : ' Se pose sur le tapis vivant.'),
+      add({ kind: 'organe', organ: id }, TOOL_KEYS[i + 1] || '', SHORT[id] || def.name, def.name, def.desc + (def.place === 'ligne' ? ' Se pose sur un tentacule.' : ' Se pose sur le tapis vivant.'),
         icon((g, x, y, u) => drawOrgan(g, id, x, y, u, 0, def.color)), def.cost, id);
     });
-    add({ kind: 'retirer' }, String(ORGAN_ORDER.length + 2), 'Retirer', "Retirer : supprime l'organe ou le tentacule visé (et tout ce qui en dépend).",
+    add({ kind: 'retirer' }, 'R', 'Retirer', 'Retirer', "touche l'organe ou le tentacule à supprimer, avec tout ce qui en dépend. Tailler les branches mortes réduit le métabolisme.",
       icon(drawRemoveIcon), null, null);
+
+    // bandeau du mode courant
+    this.modeEl = h('div', 'vx-mode', undefined, this.root);
+    h('span', 'vx-label', 'Outil', this.modeEl);
+    this.modeName = h('span', 'vx-mode-name', '', this.modeEl);
+    this.modeCost = h('span', 'vx-mode-cost', undefined, this.modeEl);
+    this.modeDesc = h('span', 'vx-mode-desc', '', this.modeEl);
+    const x = h('button', 'vx-mode-x', undefined, this.modeEl);
+    x.title = "Quitter l'outil (Échap ou clic droit)";
+    x.setAttribute('aria-label', "Quitter l'outil");
+    x.addEventListener('click', () => this.act.selectTool({ kind: 'aucun' }));
+  }
+
+  /** Bandeau « Outil : ... » : dit dans quel mode on est et comment en sortir. */
+  private showMode(tool: Tool): void {
+    const t = this.tools.find((x) => x.tool.kind === tool.kind && (x.tool.kind !== 'organe' || (tool.kind === 'organe' && x.tool.organ === tool.organ)));
+    this.modeCost.textContent = '';
+    this.modeChips = null; this.modeCostDef = null;
+    if (!t) { this.modeEl.classList.remove('vx-show'); return; }
+    this.modeName.textContent = t.name;
+    this.modeDesc.textContent = t.desc.charAt(0).toUpperCase() + t.desc.slice(1);
+    if (t.cost) { this.modeChips = costChips(this.modeCost, t.cost); this.modeCostDef = t.cost; }
+    this.modeEl.classList.add('vx-show');
   }
 
   private buildModals(): void {
@@ -270,12 +435,56 @@ export class Hud {
       }
     }
 
+    // ---- production
+    this.prodPanel = h('div', 'vx-dialog vx-prod', undefined, this.modal);
+    const ph = h('div', 'vx-dialog-head', undefined, this.prodPanel);
+    h('h2', undefined, 'Production', ph);
+    const px = h('button', 'vx-btn vx-close', 'Fermer', ph);
+    px.addEventListener('click', () => this.close());
+    const table = h('div', 'vx-prod-table', undefined, this.prodPanel);
+    const hr = h('div', 'vx-prod-row vx-prod-head', undefined, table);
+    h('span', undefined, 'Matière', hr); h('span', undefined, 'Stock', hr); h('span', undefined, 'Revenu par minute', hr); h('span', undefined, 'Total absorbé', hr);
+    for (const id of ITEM_ORDER) {
+      const row = h('div', 'vx-prod-row', undefined, table);
+      const nm = h('span', 'vx-prod-name', undefined, row);
+      const dot = h('i', 'vx-dot', undefined, nm);
+      dot.style.background = ITEMS[id].color;
+      h('span', undefined, ITEMS[id].name, nm);
+      const stock = h('b', undefined, '0', row);
+      const rate = h('span', 'vx-prod-rate', '0', row);
+      const total = h('span', 'vx-prod-total', '0', row);
+      this.prodRows.set(id, { row, stock, rate, total });
+    }
+    this.prodBio = h('p', 'vx-prod-bio', '', this.prodPanel);
+    h('p', 'vx-hint', 'Revenus mesurés sur la dernière minute de jeu. Une matière apparaît ici dès que tu en as trouvé.', this.prodPanel);
+    h('h3', undefined, 'Infestation', this.prodPanel);
+    this.prodCounts = h('dl', 'vx-stats vx-prod-counts', undefined, this.prodPanel);
+
+    // ---- codex
+    this.codexPanel = h('div', 'vx-dialog vx-codex', undefined, this.modal);
+    const ch = h('div', 'vx-dialog-head', undefined, this.codexPanel);
+    h('h2', undefined, 'Codex', ch);
+    h('span', 'vx-evo-stage', 'Le jeu est en pause pendant la lecture', ch);
+    const cx = h('button', 'vx-btn vx-close', 'Fermer', ch);
+    cx.addEventListener('click', () => this.close());
+    this.codexNav = h('div', 'vx-cx-navbar', undefined, this.codexPanel);
+    this.codexBody = h('div', 'vx-cx-scroll', undefined, this.codexPanel);
+
     // ---- menu
     this.menuPanel = h('div', 'vx-dialog vx-menu', undefined, this.modal);
     const mh = h('div', 'vx-dialog-head', undefined, this.menuPanel);
     h('h2', undefined, 'Menu', mh);
     const mx = h('button', 'vx-btn vx-close', 'Reprendre', mh);
     mx.addEventListener('click', () => this.close());
+    const nav = h('div', 'vx-menu-row vx-menu-nav', undefined, this.menuPanel);
+    const mp = h('button', 'vx-btn', 'Production', nav);
+    mp.addEventListener('click', () => this.toggle('production'));
+    const mc = h('button', 'vx-btn', 'Codex (aide)', nav);
+    mc.addEventListener('click', () => this.toggle('codex'));
+    this.menuSound = h('button', 'vx-btn', '', nav);
+    this.menuSound.addEventListener('click', () => { this.act.setMuted(!this.act.isMuted()); this.refreshSound(); });
+    this.refreshSound();
+    h('h3', undefined, 'Partie', this.menuPanel);
     const row = h('div', 'vx-menu-row', undefined, this.menuPanel);
     const save = h('button', 'vx-btn', 'Sauvegarder maintenant', row);
     save.addEventListener('click', () => this.status(this.act.saveNow() ? 'Partie sauvegardée.' : 'Sauvegarde impossible dans ce navigateur : utilise Exporter.'));
@@ -348,10 +557,15 @@ export class Hud {
   private status(t: string): void { this.menuStatus.textContent = t; }
 
   // ------------------------------------------------------------ panneaux
-  toggle(which: 'evolution' | 'menu'): void {
+  toggle(which: PanelId): void {
     if (this.open === 'defaite') return;
     if (this.open === which) { this.close(); return; }
     this.open = which;
+    if (which === 'codex' && !this.codexBuilt) {
+      this.codexBuilt = true;
+      try { buildCodex(this.codexNav, this.codexBody); } catch (e) { console.error(e); h('p', 'vx-hint', 'Le codex n’a pas pu être généré.', this.codexBody); }
+    }
+    this.prodCountKey = '';
     this.confirmBox.hidden = true;
     this.status('');
     this.applyOpen();
@@ -371,7 +585,11 @@ export class Hud {
     this.evoPanel.hidden = this.open !== 'evolution';
     this.menuPanel.hidden = this.open !== 'menu';
     this.defeatPanel.hidden = this.open !== 'defaite';
+    this.prodPanel.hidden = this.open !== 'production';
+    this.codexPanel.hidden = this.open !== 'codex';
     setClass(this.evoBtn, 'vx-on', this.open === 'evolution');
+    setClass(this.prodBtn, 'vx-on', this.open === 'production');
+    setClass(this.codexBtn, 'vx-on', this.open === 'codex');
   }
 
   showDefeat(state: GameState): void {
@@ -399,6 +617,10 @@ export class Hud {
     this.objKey = '';
     this.toasts.textContent = '';
     this.lastToast.clear();
+    this.meter.reset();
+    this.net = 0;
+    this.famineKey = '';
+    this.famineEl.hidden = true;
     this.bannerEl.classList.remove('vx-show');
     this.setError('');
     if (this.open === 'defaite') this.close(true);
@@ -447,7 +669,7 @@ export class Hud {
     this.bannerTimer = window.setTimeout(() => this.bannerEl.classList.remove('vx-show'), 5200);
   }
 
-  tip(lines: TipLine[] | null, x = 0, y = 0): void {
+  tip(lines: TipLine[] | null, x = 0, y = 0, above = false): void {
     if (!lines || !lines.length) { setClass(this.tipEl, 'vx-show', false); return; }
     const key = lines.map((l) => (l.cls || '') + '|' + l.t).join('\n');
     if (this.tipEl.dataset.k !== key) {
@@ -459,7 +681,8 @@ export class Hud {
     const rw = this.root.clientWidth, rh = this.root.clientHeight;
     const tw = this.tipEl.offsetWidth, th = this.tipEl.offsetHeight;
     let tx = x + 18, ty = y + 18;
-    if (tx + tw > rw - 6) tx = x - tw - 12;
+    if (above) { tx = x - tw / 2; ty = y - th - 30; if (ty < 4) ty = y + 34; }
+    if (tx + tw > rw - 6) tx = above ? rw - tw - 6 : x - tw - 12;
     if (ty + th > rh - 6) ty = y - th - 12;
     this.tipEl.style.transform = `translate(${Math.max(4, tx)}px,${Math.max(4, ty)}px)`;
   }
@@ -468,51 +691,49 @@ export class Hud {
   update(state: GameState, speed: number, tool: Tool): void {
     // stock
     for (const id of ITEM_ORDER) {
-      const els = this.stockEls.get(id)!;
       const v = state.stock[id];
       if (!this.seen.has(id) && (id === 'biomasse' || v >= 1 || state.stats.absorbed[id] > 0)) this.seen.add(id);
+      const els = this.stockEls.get(id);
+      if (!els) continue;
       const show = this.seen.has(id);
       if (els.chip.hidden === show) els.chip.hidden = !show;
-      if (show) {
-        const up = state.brain.upkeep || 0;
-        setText(els.num, id === 'biomasse' && up >= 0.05 ? fmt(v) + '  (-' + up.toFixed(1) + '/s)' : fmt(v));
-        if (id === 'biomasse') els.chip.title = state.brain.famine ? 'Famine : le cerveau dépérit. Absorbe de la biomasse ou taille des branches.' : 'Métabolisme : chaque tentacule, organe et créature brûle un peu de biomasse.';
-      }
+      if (show) setText(els.num, fmt(v));
     }
-    setText(this.stage, 'Stade ' + state.evo.stage + ', ' + (STAGE_NAMES[state.evo.stage] || ''));
+    this.updateBiomass(state);
+    const tk = tool.kind + (tool.kind === 'organe' ? tool.organ : '');
+    if (tk !== this.toolKey) { this.toolKey = tk; this.showMode(tool); }
+    if (this.modeChips && this.modeCostDef) for (const [id, el] of this.modeChips) setClass(el, 'vx-lack', state.stock[id] < (this.modeCostDef[id] || 0));
+    setClass(this.freeBtn, 'vx-on', tool.kind === 'aucun');
+    setText(this.stage, STAGE_NAMES[state.evo.stage] || 'Stade ' + state.evo.stage);
+    if (this.stage.title !== 'Stade ' + state.evo.stage) this.stage.title = 'Stade ' + state.evo.stage;
     const b = state.brain, f = Math.max(0, Math.min(1, b.hp / b.maxHp));
     this.hpFill.style.width = (f * 100).toFixed(1) + '%';
     setText(this.hpNum, fmt(Math.ceil(b.hp)));
     setClass(this.hpBox, 'vx-low', f < 0.35);
     setText(this.alerte, fmt(state.waves.alerte));
-    for (const sb of this.speedBtns) setClass(sb, 'vx-on', Number(sb.dataset.speed) === speed);
+    setText(this.pauseBtn, speed === 0 ? '▶' : 'II');
+    setClass(this.pauseBtn, 'vx-on', speed === 0);
+    if (speed > 0) setText(this.speedBtn, 'x' + speed);
 
     // outils
     for (const t of this.tools) {
       const on = t.tool.kind === tool.kind && (t.tool.kind !== 'organe' || (tool.kind === 'organe' && tool.organ === t.tool.organ));
       setClass(t.btn, 'vx-on', on);
+      let locked = false, poor = false;
       if (t.organ) {
-        const def = ORGANS[t.organ];
-        const locked = state.evo.stage < def.stage;
-        let poor = false;
-        if (t.chips) for (const [id, el] of t.chips) {
-          const lack = state.stock[id] < (def.cost[id] || 0);
-          setClass(el, 'vx-lack', lack && !locked);
-          if (lack) poor = true;
-        }
-        setClass(t.btn, 'vx-locked', locked);
-        setClass(t.btn, 'vx-poor', !locked && poor);
-        if (t.btn.disabled !== locked) t.btn.disabled = locked;
-        setText(t.note, locked ? 'Stade ' + def.stage + ' requis' : '');
-      } else if (t.tool.kind === 'tentacule' && t.chips) {
-        const lack = state.stock.biomasse < (TENTACLE.cost.biomasse || 0);
-        for (const el of t.chips.values()) setClass(el, 'vx-lack', lack);
+        locked = state.evo.stage < ORGANS[t.organ].stage;
+        const lock = locked ? 'Stade ' + ORGANS[t.organ].stage : '';
+        if ((t.btn.dataset.lock || '') !== lock) t.btn.dataset.lock = lock;
       }
+      if (t.cost && !locked) for (const id of ITEM_ORDER) { const n = t.cost[id]; if (n && state.stock[id] < n) poor = true; }
+      setClass(t.btn, 'vx-locked', locked);
+      setClass(t.btn, 'vx-poor', poor);
     }
 
     this.updateWave(state);
     this.updateObjectives(state);
     if (this.open === 'evolution') this.updateEvolution(state);
+    if (this.open === 'production') this.updateProduction(state);
     let avail = false;
     if (!state.gameOver) {
       for (const c of this.evoCards) {
@@ -524,6 +745,89 @@ export class Hud {
     setClass(this.evoBtn, 'vx-notify', avail);
   }
 
+  /** Taux net de biomasse (revenu des 10 dernières secondes moins métabolisme) et alerte de famine. */
+  private updateBiomass(state: GameState): void {
+    this.meter.sample(state);
+    const b = state.brain;
+    const upkeep = b.upkeep || 0;
+    const income = this.meter.rate('biomasse', 10);
+    const net = income - upkeep;
+    this.net = net;
+    const famine = !!b.famine && !state.gameOver;
+    const txt = (net >= 0 ? '+' : '-') + num(Math.abs(net), 1) + '/s';
+    setText(this.rateEl, txt);
+    setClass(this.rateEl, 'vx-neg', net < -0.05);
+    setClass(this.rateEl, 'vx-pos', net > 0.05);
+    setClass(this.bioChip, 'vx-famished', famine);
+    const title = 'Biomasse. Revenu récent : +' + num(income, 1) + '/s. Métabolisme : -' + num(upkeep, 2) + '/s (tentacules, organes et créatures brûlent de la biomasse). Net : ' + txt + '.';
+    if (this.bioChip.title !== title) this.bioChip.title = title;
+    // bandeau : famine déclarée, ou réserve qui fond
+    let key = '', text = '';
+    const left = net < -0.05 ? state.stock.biomasse / -net : Infinity;
+    if (famine) {
+      key = 'famine';
+      text = 'Famine : plus de biomasse. Le cerveau dépérit et perd ' + BRAIN.upkeep.famineDamagePerSec + ' points de vie par seconde. '
+        + 'Absorbe de la biomasse (arbres, animaux), ou taille les branches mortes avec l’outil Retirer pour alléger le métabolisme (-' + num(upkeep, 1) + '/s).';
+    } else if (left < 45 && !state.gameOver && state.tick > 20 * TPS) {
+      key = 'warn' + Math.ceil(left / 5);
+      text = 'La biomasse fond (' + txt + ') : à sec dans ' + Math.max(5, Math.ceil(left / 5) * 5) + ' s environ. Relie des arbres ou taille les branches qui ne rapportent plus.';
+    }
+    if (key !== this.famineKey) {
+      this.famineKey = key;
+      this.famineEl.hidden = key === '';
+      setClass(this.famineEl, 'vx-famine-warn', key !== '' && key !== 'famine');
+      setText(this.famineText, text);
+    }
+  }
+
+  private updateProduction(state: GameState): void {
+    for (const id of ITEM_ORDER) {
+      const r = this.prodRows.get(id)!;
+      const show = this.seen.has(id);
+      if (r.row.hidden === show) r.row.hidden = !show;
+      if (!show) continue;
+      setText(r.stock, fmt(state.stock[id]));
+      const perMin = this.meter.rate(id, 60) * 60;
+      setText(r.rate, perMin >= 0.05 ? '+' + (perMin < 10 ? num(perMin, 1) : fmt(Math.round(perMin))) : '0');
+      setClass(r.rate, 'vx-pos', perMin >= 0.05);
+      setText(r.total, fmt(state.stats.absorbed[id] || 0));
+    }
+    const up = state.brain.upkeep || 0;
+    const inc = this.meter.rate('biomasse', 60) * 60;
+    setText(this.prodBio, 'Biomasse : revenu +' + num(inc, 1) + ' par minute, métabolisme -' + num(up * 60, 1) + ' par minute, soit '
+      + (inc - up * 60 >= 0 ? '+' : '-') + num(Math.abs(inc - up * 60), 1) + ' net hors dépenses.');
+    setClass(this.prodBio, 'vx-neg', inc - up * 60 < -0.5);
+    // compteurs
+    let rooted = 0, cut = 0;
+    const lv = [0, 0, 0, 0];
+    for (const g of state.segments.values()) { if (g.rooted) rooted++; if (!g.connected) cut++; lv[g.level < 1 ? 1 : g.level > 3 ? 3 : g.level]++; }
+    const organs = new Map<OrganId, number>();
+    let off = 0;
+    for (const o of state.organs.values()) { organs.set(o.type, (organs.get(o.type) || 0) + 1); if (!o.connected) off++; }
+    const crea = new Map<CreatureId, number>();
+    for (const c of state.creatures.values()) crea.set(c.type, (crea.get(c.type) || 0) + 1);
+    const rows: [string, string][] = [];
+    rows.push(['Segments de tentacule', fmt(state.segments.size) + ' (grosseur 1 : ' + fmt(lv[1]) + ', 2 : ' + fmt(lv[2]) + ', 3 : ' + fmt(lv[3]) + ')']);
+    rows.push(['Segments enracinés', fmt(rooted) + (rooted === 1 ? ' qui absorbe' : ' qui absorbent')]);
+    if (cut) rows.push(['Segments coupés du cerveau', fmt(cut) + ' qui dépérissent']);
+    const ol = ORGAN_ORDER.filter((id) => organs.get(id)).map((id) => organs.get(id) + ' ' + ORGANS[id].name.toLowerCase());
+    rows.push(['Organes', state.organs.size ? fmt(state.organs.size) + ' : ' + ol.join(', ') + (off ? ' (' + off + ' hors réseau)' : '') : 'aucun']);
+    const cl = (Object.keys(CREATURES) as CreatureId[]).filter((id) => crea.get(id)).map((id) => crea.get(id) + ' ' + CREATURES[id].name.toLowerCase() + ((crea.get(id) || 0) > 1 ? 's' : ''));
+    rows.push(['Créatures', state.creatures.size ? cl.join(', ') : 'aucune']);
+    rows.push(['Métabolisme', '-' + num(up, 2) + ' de biomasse par seconde']);
+    rows.push(['Humains en vue', fmt(state.humans.size)]);
+    rows.push(['Humains tués', fmt(state.stats.humansKilled)]);
+    rows.push(['Avant-postes détruits', fmt(state.stats.outpostsDestroyed)]);
+    rows.push(['Animaux dévorés', fmt(state.stats.animalsEaten)]);
+    rows.push(['Segments poussés depuis le début', fmt(state.stats.segmentsGrown)]);
+    rows.push(['Durée de la partie', fmtDuration(state.tick / TPS)]);
+    const key = rows.map((r) => r[1]).join('|');
+    if (key === this.prodCountKey) return;
+    this.prodCountKey = key;
+    this.prodCounts.textContent = '';
+    for (const [k, v] of rows) { h('dt', undefined, k, this.prodCounts); h('dd', undefined, v, this.prodCounts); }
+  }
+
   private updateWave(state: GameState): void {
     const w = state.waves;
     const attack = w.phase === 'assaut';
@@ -531,11 +835,13 @@ export class Hud {
     setText(this.waveTitle, 'Assaut ' + w.number);
     if (attack) {
       const left = w.queue.length + state.humans.size;
-      setText(this.wavePhase, 'En cours');
-      setText(this.waveDir, 'Depuis ' + compass(w.dir) + ', ' + left + (left > 1 ? ' humains restants' : ' humain restant'));
+      setText(this.wavePhase, 'en cours');
+      setText(this.waveShort, left + ' par ' + compass(w.dir));
+      setText(this.waveDir, 'Depuis ' + compass(w.dir) + ', ' + left + (left > 1 ? ' humains restants' : ' humain restant') + '. Alerte ' + fmt(w.alerte) + '.');
     } else {
-      setText(this.wavePhase, 'Répit ' + fmtTime(w.timer / TPS));
-      setText(this.waveDir, 'Arrivera par ' + compass(w.dir));
+      setText(this.wavePhase, fmtTime(w.timer / TPS));
+      setText(this.waveShort, compass(w.dir, true));
+      setText(this.waveDir, 'Arrivera par ' + compass(w.dir) + ' dans ' + fmtTime(w.timer / TPS) + '. Alerte ' + fmt(w.alerte) + (w.number % 10 === 0 ? '. Assaut de colosse : un Titan mène la charge.' : '.'));
     }
     let comp: Record<HumanId, number> | null = null;
     try { comp = previewWave(state); } catch { comp = null; }
@@ -571,7 +877,9 @@ export class Hud {
     const first = this.objKey === '';
     const before = this.objKey;
     this.objKey = key;
-    setText(this.objCount, done + ' / ' + OBJECTIVES.length);
+    setText(this.objCount, done + '/' + OBJECTIVES.length);
+    const next = OBJECTIVES.findIndex((_, i) => !this.objDone[i]);
+    setText(this.objLine, next >= 0 ? OBJECTIVES[next].text : 'Tout est accompli');
     this.objList.textContent = '';
     // la dernière accomplie, puis les trois suivantes
     let lastDone = -1;

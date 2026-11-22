@@ -2,9 +2,9 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
-import { ANIMALS, CREATURES, EVOLUTIONS, HUMANS, NODES, ORGANS, ORGAN_ORDER, STAGE_NAMES, TENTACLE } from '../content/content';
+import { ANIMALS, BRAIN, CREATURES, EVOLUTIONS, GLAND_BUFFER, HUMANS, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey } from '../sim/types';
-import type { CmdResult, Command, GameState, GrowthPlan, Pt } from '../sim/types';
+import type { CmdResult, Command, Fx, GameState, GrowthPlan, Pt } from '../sim/types';
 import { applyCommand, createGame, tick } from '../sim/sim';
 import { deserialize, serialize } from '../sim/save';
 import { isBrainTile, planGrowth } from '../sim/tentacles';
@@ -14,15 +14,20 @@ import { Minimap } from '../render/minimap';
 import { Renderer } from '../render/renderer';
 import type { Overlay } from '../render/renderer';
 import { compass, fmt, fmtTime, h } from './dom';
-import { Hud, nodeLabel } from './hud';
+import { Sfx } from './audio';
+import { Hud, TOOL_KEYS, nodeLabel } from './hud';
+import { costWords, num } from './widgets';
 import type { TipLine, Tool } from './hud';
 
 const SAVE_KEY = 'voracine.sauvegarde.v1';
 const AUTOSAVE_MS = 60000;
 const MAX_TICKS_PER_FRAME = 12;
 
-interface TestHook { readonly state: GameState; setSpeed(n: number): void; newGame(seed?: number): void }
-declare global { interface Window { __voracine?: TestHook } }
+interface TestHook { readonly state: GameState; readonly cam: Camera; readonly tool: Tool; setSpeed(n: number): void; newGame(seed?: number): void }
+/** données conservées par le rechargement à chaud de la page publiée */
+interface HotData { save?: string; speed?: number }
+interface HotApi { snapshot?(fn: () => HotData): void; ready?(fn: (data?: HotData | null) => void): void; data?: HotData | null }
+declare global { interface Window { __voracine?: TestHook; claude?: { hot?: HotApi } } }
 
 export function mount(root: HTMLElement): void {
   root.textContent = '';
@@ -38,7 +43,10 @@ export function mount(root: HTMLElement): void {
   let game!: GameState;
   let speed = 1;
   let lastSpeed = 1;
-  let tool: Tool = { kind: 'tentacule' };
+  let tool: Tool = { kind: 'aucun' };
+  const sfx = new Sfx();
+  const seenFx = new WeakSet<Fx>();
+  let lastGrown = 0, lastAbsorbed = 0, wasFamine = false;
   let memSave: string | null = null;
   let lastAutosave = performance.now();
   let defeatShown = false;
@@ -49,6 +57,7 @@ export function mount(root: HTMLElement): void {
     hover: null, plan: null, planFrom: null, organ: null, organCheck: null,
     removeKeys: null, removeOrgan: 0, rangeOrgan: 0,
     prevX: new Map(), prevY: new Map(), alpha: 1, waveLabel: '',
+    origin: null, brainRange: false, safeTop: 70, safeBottom: 80,
   };
 
   // ------------------------------------------------------------ sauvegarde
@@ -72,12 +81,23 @@ export function mount(root: HTMLElement): void {
     version++;
     overlay.prevX.clear(); overlay.prevY.clear();
     overlay.plan = null; overlay.planFrom = null; overlay.removeKeys = null; overlay.removeOrgan = 0;
+    overlay.origin = null;
     previewKey = '';
+    down = null; tipPin = null;
+    // on repart toujours en vue libre : construire est un choix explicite
+    tool = { kind: 'aucun' };
+    canvas.dataset.tool = tool.kind;
+    lastGrown = state.stats.segmentsGrown; lastAbsorbed = absorbedTotal(state); wasFamine = !!state.brain.famine;
     renderer.reset(state.seed);
     cam.x = state.brain.x + 0.5; cam.y = state.brain.y + 0.5;
     hud.resetGame();
     lastAutosave = performance.now();
     if (speed === 0) speed = lastSpeed || 1;
+  }
+  function absorbedTotal(st: GameState): number {
+    let n = 0;
+    for (const id of ITEM_ORDER) n += st.stats.absorbed[id] || 0;
+    return n;
   }
   function newGame(seed?: number): void {
     const s = seed === undefined ? ((Math.random() * 0x7fffffff) | 0) + 1 : seed | 0;
@@ -97,7 +117,9 @@ export function mount(root: HTMLElement): void {
     let r: CmdResult;
     try { r = applyCommand(game, cmd); } catch (e) { r = { ok: false, reason: e instanceof Error ? e.message : 'Erreur.' }; }
     version++;
-    if (!r.ok && !quiet) hud.toast(r.reason || 'Action impossible.', 'bad', undefined, 'cmd:' + (r.reason || ''));
+    if (!r.ok && !quiet) { hud.toast(r.reason || 'Action impossible.', 'bad', undefined, 'cmd:' + (r.reason || '')); sfx.play('refus'); }
+    else if (r.ok && cmd.type === 'organe') sfx.play('organe');
+    else if (r.ok && cmd.type === 'retirer') sfx.play('retire');
     return r;
   }
   function setSpeed(n: number): void {
@@ -110,11 +132,14 @@ export function mount(root: HTMLElement): void {
       return;
     }
     tool = t;
-    press = null;
+    down = null;
+    overlay.origin = null;
+    tipPin = null;
     previewKey = '';
     canvas.dataset.tool = t.kind;
   }
   function goto(x: number, y: number): void { cam.x = x + 0.5; cam.y = y + 0.5; if (cam.zoom < 14) cam.zoom = 18; }
+  function recenter(): void { cam.x = game.brain.x + 0.5; cam.y = game.brain.y + 0.5; }
 
   const hud = new Hud(wrap, {
     setSpeed, selectTool, goto,
@@ -125,27 +150,57 @@ export function mount(root: HTMLElement): void {
     hasSave: () => !!readSave(),
     exportText: () => serialize(game),
     importText: (t) => { const err = loadText(t); if (!err) writeSave(); return err; },
+    isMuted: () => sfx.muted,
+    setMuted: (m) => { sfx.unlock(); sfx.setMuted(m); },
+    togglePause: () => { if (game && !game.gameOver) setSpeed(speed === 0 ? lastSpeed || 1 : 0); },
+    cycleSpeed: () => { const cur = speed || lastSpeed || 1; setSpeed(cur === 1 ? 2 : cur === 2 ? 4 : 1); },
+    zoom: (f) => { cam.zoomAt(cam.w / 2, cam.h / 2, f); hud.dismissIntro(); },
+    recenter,
   }, minimap.canvas);
+  // le son ne peut démarrer qu'après un geste du joueur
+  const unlock = (): void => sfx.unlock();
+  window.addEventListener('pointerdown', unlock, true);
+  window.addEventListener('keydown', unlock, true);
   canvas.dataset.tool = tool.kind;
 
   // ------------------------------------------------------------ démarrage
   let acc = 0;
   let previewKey = '';
-  try {
-    const saved = readSave();
-    let ok = false;
-    if (saved) {
-      try { const st = deserialize(saved); if (st && !st.gameOver) { setGame(st); ok = true; } } catch { ok = false; }
+  /** Reprend data.save si présent (rechargement à chaud), sinon la sauvegarde locale, sinon une nouvelle partie. */
+  function start(data?: HotData | null): void {
+    try {
+      const tryLoad = (text: string): boolean => {
+        try {
+          const st = deserialize(text);
+          if (st && st.brain && st.segments && !st.gameOver) { setGame(st); return true; }
+        } catch { /* sauvegarde illisible */ }
+        return false;
+      };
+      let ok = false;
+      if (data && typeof data.save === 'string' && data.save) ok = tryLoad(data.save);
+      if (!ok) { const saved = readSave(); if (saved) ok = tryLoad(saved); }
+      if (!ok) newGame();
+      if (data && typeof data.speed === 'number' && [0, 1, 2, 4].includes(data.speed)) setSpeed(data.speed);
+    } catch (e) {
+      fatal = true;
+      hud.setError("La simulation n'a pas pu démarrer : " + (e instanceof Error ? e.message : String(e)));
     }
-    if (!ok) newGame();
-  } catch (e) {
-    fatal = true;
-    hud.setError("La simulation n'a pas pu démarrer : " + (e instanceof Error ? e.message : String(e)));
-    return;
   }
+  // rechargement à chaud de la page publiée : hors de ce cadre, window.claude n'existe pas
+  const hot = window.claude?.hot;
+  try {
+    hot?.snapshot?.(() => {
+      let save: string | undefined;
+      try { if (game && !fatal && !game.gameOver) save = serialize(game); } catch { save = undefined; }
+      return { save, speed };
+    });
+  } catch { /* rien */ }
+  if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
 
   window.__voracine = {
     get state() { return game; },
+    get cam() { return cam; },
+    get tool() { return tool; },
     setSpeed,
     newGame: (seed?: number) => newGame(seed),
   };
@@ -161,13 +216,21 @@ export function mount(root: HTMLElement): void {
   window.addEventListener('resize', resize);
 
   // ------------------------------------------------------------ pointeur
+  // Règle unique, souris comme doigt : glisser déplace la vue, un clic ou toucher court agit
+  // avec l'outil courant (sans outil : il examine). Seule exception : avec l'outil Tentacule,
+  // glisser depuis un segment relié ou le cerveau trace une pousse depuis ce point.
   interface Ptr { x: number; y: number; type: string }
+  interface Down {
+    id: number; x0: number; y0: number; type: string; button: number;
+    mode: 'attente' | 'vue' | 'trace'; moved: boolean; from: Pt | null; timer: number; consumed: boolean;
+  }
   const pointers = new Map<number, Ptr>();
+  /** position de la souris sur le canvas (survol), ou du doigt pendant un tracé */
   let mouse: { x: number; y: number } | null = null;
-  let panId = -1;
   let pinch: { d: number } | null = null;
-  /** geste d'outil en cours (bouton principal enfoncé) */
-  let press: { id: number; from: Pt | null; lastTile: number } | null = null;
+  let down: Down | null = null;
+  /** infobulle épinglée par un toucher */
+  let tipPin: { x: number; y: number; until: number } | null = null;
 
   const local = (e: PointerEvent | WheelEvent): { x: number; y: number } => {
     const r = canvas.getBoundingClientRect();
@@ -210,78 +273,128 @@ export function mount(root: HTMLElement): void {
     return best || first;
   }
 
-  function useTool(t: Pt, first: boolean): void {
-    if (tool.kind === 'organe') {
-      if (first) command({ type: 'organe', organ: tool.organ, x: t.x, y: t.y });
-      else {
-        let ok = false;
-        try { ok = canPlaceOrgan(game, tool.organ, t.x, t.y).ok; } catch { ok = false; }
-        if (ok) command({ type: 'organe', organ: tool.organ, x: t.x, y: t.y }, true);
+  function pinTip(x: number, y: number, ms: number): void { tipPin = { x, y, until: performance.now() + ms }; }
+
+  /** Clic ou toucher court sur la tuile t. */
+  function act(t: Pt, p: { x: number; y: number }, touch: boolean): void {
+    if (game.gameOver) return;
+    const k = tkey(t.x, t.y);
+    if (tool.kind === 'aucun') { pinTip(p.x, p.y, touch ? 5000 : 2500); return; }
+    if (tool.kind === 'tentacule') {
+      const o = overlay.origin;
+      if (o) {
+        if (o.x === t.x && o.y === t.y) { overlay.origin = null; return; }
+        if (isOrigin(t.x, t.y)) { overlay.origin = t; return; }
+        command({ type: 'pousser', from: o, to: t });
+        overlay.origin = null;
+      } else if (isOrigin(t.x, t.y)) {
+        overlay.origin = t;
+        hud.toast('Départ choisi : touche maintenant la cible à atteindre.', 'info', undefined, 'depart');
+      } else {
+        const bp = bestPlan(t);
+        if (bp) command({ type: 'pousser', from: bp.from, to: t });
+        else { hud.toast('Aucun point relié d’où pousser.', 'bad', undefined, 'cmd:depart'); sfx.play('refus'); }
       }
-    } else if (tool.kind === 'retirer' && first) {
-      if (game.organAt.has(tkey(t.x, t.y)) || game.segments.has(tkey(t.x, t.y))) command({ type: 'retirer', x: t.x, y: t.y });
+      previewKey = '';
+    } else if (tool.kind === 'organe') {
+      command({ type: 'organe', organ: tool.organ, x: t.x, y: t.y });
+    } else if (tool.kind === 'retirer') {
+      if (game.organAt.has(k) || game.segments.has(k)) command({ type: 'retirer', x: t.x, y: t.y });
+      else if (touch) pinTip(p.x, p.y, 3000);
     }
   }
+
+  const clearDown = (): void => { if (down) window.clearTimeout(down.timer); down = null; };
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
+    if (!game) return;
     const p = local(e);
+    const touch = e.pointerType === 'touch';
     pointers.set(e.pointerId, { x: p.x, y: p.y, type: e.pointerType });
     try { canvas.setPointerCapture(e.pointerId); } catch { /* rien */ }
-    mouse = p;
-    if (e.pointerType === 'touch' && pointers.size === 2) {
-      const [a, b] = [...pointers.values()];
-      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) };
-      press = null; panId = -1;
+    if (!touch) mouse = p;
+    tipPin = null;
+    if (touch && pointers.size >= 2) {
+      // deuxième doigt : pincement, on abandonne le geste en cours
+      clearDown();
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) };
+      }
+      mouse = null;
       return;
     }
-    if (game.gameOver) return;
-    const panButton = e.button === 1 || e.button === 2;
-    if (panButton || tool.kind === 'aucun') { panId = e.pointerId; e.preventDefault(); return; }
-    if (e.button !== 0) return;
+    clearDown();
+    if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
     const t = tileAt(p.x, p.y);
-    press = { id: e.pointerId, from: tool.kind === 'tentacule' && isOrigin(t.x, t.y) ? t : null, lastTile: tkey(t.x, t.y) };
-    useTool(t, true);
+    const d: Down = {
+      id: e.pointerId, x0: p.x, y0: p.y, type: e.pointerType, button: e.button,
+      mode: e.button === 0 ? 'attente' : 'vue', moved: false, consumed: false, timer: 0,
+      from: e.button === 0 && tool.kind === 'tentacule' && !game.gameOver && isOrigin(t.x, t.y) ? t : null,
+    };
+    if (e.button !== 0) e.preventDefault();
+    if (touch) {
+      // appui prolongé : infobulle de ce qui est sous le doigt
+      d.timer = window.setTimeout(() => {
+        if (down === d && !d.moved) { d.consumed = true; pinTip(d.x0, d.y0, 6000); }
+      }, 480);
+    }
+    down = d;
   });
   canvas.addEventListener('pointermove', (e) => {
     const p = local(e);
     const prev = pointers.get(e.pointerId);
-    mouse = p;
-    if (prev) {
-      if (pinch && pointers.size === 2) {
-        const other = [...pointers.entries()].find(([id]) => id !== e.pointerId)![1];
-        const d = Math.hypot(p.x - other.x, p.y - other.y);
-        const mx = (p.x + other.x) / 2, my = (p.y + other.y) / 2;
-        if (pinch.d > 0) cam.zoomAt(mx, my, d / pinch.d);
-        cam.x -= (p.x - prev.x) / 2 / cam.zoom; cam.y -= (p.y - prev.y) / 2 / cam.zoom;
-        pinch.d = d;
-      } else if (panId === e.pointerId) {
-        cam.x -= (p.x - prev.x) / cam.zoom; cam.y -= (p.y - prev.y) / cam.zoom;
-      } else if (press && press.id === e.pointerId) {
-        const t = tileAt(p.x, p.y), k = tkey(t.x, t.y);
-        if (k !== press.lastTile) { press.lastTile = k; useTool(t, false); }
+    if (e.pointerType !== 'touch') mouse = p;
+    if (!prev) return;
+    if (pinch && pointers.size === 2) {
+      const other = [...pointers.entries()].find(([id]) => id !== e.pointerId)![1];
+      const d = Math.hypot(p.x - other.x, p.y - other.y);
+      const mx = (p.x + other.x) / 2, my = (p.y + other.y) / 2;
+      if (pinch.d > 0 && d > 0) cam.zoomAt(mx, my, d / pinch.d);
+      cam.x -= (p.x - prev.x) / 2 / cam.zoom; cam.y -= (p.y - prev.y) / 2 / cam.zoom;
+      pinch.d = d;
+      hud.dismissIntro();
+    } else if (down && down.id === e.pointerId) {
+      const d = down;
+      if (!d.moved && Math.hypot(p.x - d.x0, p.y - d.y0) > (d.type === 'touch' ? 9 : 5)) {
+        d.moved = true;
+        window.clearTimeout(d.timer);
+        if (d.mode === 'attente') d.mode = d.from && !d.consumed ? 'trace' : 'vue';
+        if (d.mode === 'vue') { tipPin = null; hud.dismissIntro(); canvas.dataset.pan = '1'; }
       }
-      prev.x = p.x; prev.y = p.y;
+      if (d.moved && d.mode === 'vue') {
+        cam.x -= (p.x - prev.x) / cam.zoom; cam.y -= (p.y - prev.y) / cam.zoom;
+      } else if (d.mode === 'trace') mouse = p;
     }
+    prev.x = p.x; prev.y = p.y;
   });
   const release = (e: PointerEvent, cancel: boolean): void => {
     const p = local(e);
-    pointers.delete(e.pointerId);
-    if (pointers.size < 2) pinch = null;
-    if (panId === e.pointerId) panId = -1;
-    if (press && press.id === e.pointerId) {
-      const pr = press;
-      press = null;
-      if (!cancel && tool.kind === 'tentacule' && !game.gameOver) {
+    const had = pointers.delete(e.pointerId);
+    if (pinch && pointers.size < 2) {
+      pinch = null;
+      // le doigt restant continue en déplacement de vue
+      const rest = [...pointers.entries()][0];
+      if (rest) down = { id: rest[0], x0: rest[1].x, y0: rest[1].y, type: 'touch', button: 0, mode: 'vue', moved: true, from: null, timer: 0, consumed: true };
+    }
+    const d = down;
+    if (d && d.id === e.pointerId) {
+      window.clearTimeout(d.timer);
+      down = null;
+      delete canvas.dataset.pan;
+      if (!cancel && had && game && !game.gameOver) {
         const t = tileAt(p.x, p.y);
-        if (pr.from) {
-          if (pr.from.x !== t.x || pr.from.y !== t.y) command({ type: 'pousser', from: pr.from, to: t });
-        } else if (!isOrigin(t.x, t.y)) {
-          const bp = bestPlan(t);
-          if (bp) command({ type: 'pousser', from: bp.from, to: t });
+        if (d.mode === 'trace' && d.from) {
+          if (d.from.x !== t.x || d.from.y !== t.y) command({ type: 'pousser', from: d.from, to: t });
+          overlay.origin = null;
+          previewKey = '';
+        } else if (d.mode === 'attente' && !d.consumed) {
+          act(t, p, d.type === 'touch');
+        } else if (d.mode === 'vue' && !d.moved && d.button === 2 && tool.kind !== 'aucun') {
+          selectTool({ kind: 'aucun' }); // clic droit : on range l'outil
         }
-        previewKey = '';
       }
     }
     if (e.pointerType === 'touch') mouse = null;
@@ -294,6 +407,7 @@ export function mount(root: HTMLElement): void {
     const p = local(e);
     const dy = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
     cam.zoomAt(p.x, p.y, Math.exp(-Math.max(-300, Math.min(300, dy)) * 0.0016));
+    hud.dismissIntro();
   }, { passive: false });
 
   // mini-carte
@@ -307,7 +421,7 @@ export function mount(root: HTMLElement): void {
 
   // ------------------------------------------------------------ clavier
   const keys = new Set<string>();
-  const TOOLS: Tool[] = [{ kind: 'tentacule' }, ...ORGAN_ORDER.map((o) => ({ kind: 'organe', organ: o }) as Tool), { kind: 'retirer' }];
+  const TOOLS: Tool[] = [{ kind: 'tentacule' }, ...ORGAN_ORDER.map((o) => ({ kind: 'organe', organ: o }) as Tool)];
   window.addEventListener('keydown', (e) => {
     const tg = e.target as HTMLElement | null;
     if (tg && (tg.tagName === 'TEXTAREA' || tg.tagName === 'INPUT')) { if (e.key === 'Escape') tg.blur(); return; }
@@ -317,6 +431,7 @@ export function mount(root: HTMLElement): void {
       if (!hud.close()) selectTool({ kind: 'aucun' });
       return;
     }
+    if (!game) return;
     if (k === ' ' || e.code === 'Space') {
       e.preventDefault();
       if (!game.gameOver) setSpeed(speed === 0 ? lastSpeed || 1 : 0);
@@ -325,10 +440,13 @@ export function mount(root: HTMLElement): void {
     if (hud.open === 'defaite') return;
     if (k === 'e') { hud.toggle('evolution'); return; }
     if (k === 'm') { hud.toggle('menu'); return; }
-    if (k === 'c' || k === 'Home') { cam.x = game.brain.x + 0.5; cam.y = game.brain.y + 0.5; e.preventDefault(); return; }
-    const m = /^(Digit|Numpad)([1-9])$/.exec(e.code);
+    if (k === 'p') { hud.toggle('production'); return; }
+    if (k === 'h' || k === '?') { hud.toggle('codex'); return; }
+    if (k === 'r') { selectTool(tool.kind === 'retirer' ? { kind: 'aucun' } : { kind: 'retirer' }); return; }
+    if (k === 'c' || k === 'Home') { recenter(); e.preventDefault(); return; }
+    const m = /^(Digit|Numpad)([0-9])$/.exec(e.code);
     if (m) {
-      const t = TOOLS[Number(m[2]) - 1];
+      const t = TOOLS[TOOL_KEYS.indexOf(m[2])];
       if (t) selectTool(t);
       return;
     }
@@ -351,22 +469,26 @@ export function mount(root: HTMLElement): void {
       switch (ev.type) {
         case 'assautDebut':
           hud.banner('Assaut ' + ev.number + ' : les humains arrivent par ' + compass(game.waves.dir));
+          sfx.play('assaut');
           writeSave();
           break;
         case 'assautFin':
           hud.toast('Assaut ' + ev.number + ' repoussé. Profite du répit pour repousser et t’étendre.', 'good');
+          sfx.play('repousse');
           break;
         case 'stade':
           hud.banner('Nouveau stade : ' + (STAGE_NAMES[ev.stage] || ev.stage));
+          sfx.play('stade');
           hud.toast('Le cerveau-mère atteint le stade ' + (STAGE_NAMES[ev.stage] || ev.stage) + '.', 'good');
           break;
         case 'evolution': {
           const def = EVOLUTIONS.find((d) => d.id === ev.id);
-          if (def && !def.toStage) hud.toast('Évolution acquise : ' + def.name + '.', 'good');
+          if (def && !def.toStage) { hud.toast('Évolution acquise : ' + def.name + '.', 'good'); sfx.play('evolution'); }
           break;
         }
         case 'cerveauTouche':
           hud.toast('Le cerveau-mère est attaqué !', 'bad', { x: game.brain.x, y: game.brain.y }, 'cerveau');
+          sfx.play('cerveau');
           break;
         case 'coupe':
           hud.toast('Tentacule coupé', 'bad', { x: ev.x, y: ev.y }, 'coupe');
@@ -381,8 +503,33 @@ export function mount(root: HTMLElement): void {
           hud.toast('Avant-poste humain détruit. Butin absorbé.', 'good', { x: ev.x, y: ev.y });
           break;
         case 'defaite':
+          sfx.play('defaite');
           break;
       }
+    }
+  }
+
+  /** Sons tirés de ce que la simulation vient de produire : pousse, absorption, tirs, morts. */
+  function playSimSounds(): void {
+    const grown = game.stats.segmentsGrown;
+    if (grown > lastGrown) sfx.play('pousse');
+    lastGrown = grown;
+    const abs = absorbedTotal(game);
+    if (abs > lastAbsorbed) sfx.play('absorbe');
+    lastAbsorbed = abs;
+    const fam = !!game.brain.famine;
+    if (fam && !wasFamine) sfx.play('famine');
+    wasFamine = fam;
+    if (!game.fx.length) return;
+    const x0 = cam.wx(0) - 3, x1 = cam.wx(cam.w) + 3, y0 = cam.wy(0) - 3, y1 = cam.wy(cam.h) + 3;
+    for (const f of game.fx) {
+      if (seenFx.has(f)) continue;
+      seenFx.add(f);
+      // ce qui se passe hors de la vue s'entend à peine
+      const vol = f.x2 >= x0 && f.x2 <= x1 && f.y2 >= y0 && f.y2 <= y1 ? 1 : 0.22;
+      if (f.kind === 'tir') sfx.play(f.humain ? 'tirHumain' : 'tir', vol);
+      else if (f.kind === 'acide') sfx.play('acide', vol);
+      else if (f.kind === 'mort') sfx.play('mort', vol);
     }
   }
 
@@ -402,17 +549,18 @@ export function mount(root: HTMLElement): void {
   function updatePreview(hover: Pt | null): void {
     overlay.hover = hover;
     overlay.organ = tool.kind === 'organe' ? tool.organ : null;
+    const planFrom = down && down.mode !== 'vue' && down.from ? down.from : overlay.origin;
     const key = !hover ? '' : tool.kind + (tool.kind === 'organe' ? tool.organ : '') + ':' + hover.x + ',' + hover.y + ':' +
-      (press && press.from ? press.from.x + ',' + press.from.y : '') + ':' + version + ':' + Math.floor(game.tick / 10) + ':' + game.segments.size;
+      (planFrom ? planFrom.x + ',' + planFrom.y : '') + ':' + version + ':' + Math.floor(game.tick / 10) + ':' + game.segments.size;
     if (key === previewKey) return;
     previewKey = key;
     overlay.plan = null; overlay.planFrom = null; overlay.organCheck = null;
     overlay.removeKeys = null; overlay.removeOrgan = 0;
     if (!hover || game.gameOver) return;
     if (tool.kind === 'tentacule') {
-      if (press && press.from) {
-        if (press.from.x !== hover.x || press.from.y !== hover.y) {
-          try { overlay.plan = planGrowth(game, press.from, hover); overlay.planFrom = press.from; } catch { overlay.plan = null; }
+      if (planFrom) {
+        if (planFrom.x !== hover.x || planFrom.y !== hover.y) {
+          try { overlay.plan = planGrowth(game, planFrom, hover); overlay.planFrom = planFrom; } catch { overlay.plan = null; }
         }
       } else if (!isOrigin(hover.x, hover.y)) {
         const bp = bestPlan(hover);
@@ -437,6 +585,13 @@ export function mount(root: HTMLElement): void {
     let bestD = 0.75 * 0.75, found = false;
     let unit: TipLine[] = [];
     for (const u of game.humans.values()) {
+      if (u.type !== 'titan') continue;
+      if ((u.x - wx) * (u.x - wx) + (u.y - wy) * (u.y - wy) < 1.6 * 1.6) {
+        found = true; bestD = 0;
+        unit = [{ t: HUMANS.titan.name + ' (colosse humain)', cls: 'vx-tip-h' }, { t: hp(u.hp, u.maxHp), cls: 'vx-tip-dim' }, { t: 'Lent, mais il rase tentacules et organes.', cls: 'vx-tip-bad' }];
+      }
+    }
+    for (const u of game.humans.values()) {
       const d = (u.x - wx) * (u.x - wx) + (u.y - wy) * (u.y - wy);
       if (d < bestD) { bestD = d; found = true; unit = [{ t: HUMANS[u.type].name + ' (humain)', cls: 'vx-tip-h' }, { t: hp(u.hp, u.maxHp), cls: 'vx-tip-dim' }]; }
     }
@@ -460,12 +615,28 @@ export function mount(root: HTMLElement): void {
     const oid = game.organAt.get(k);
     const organ = oid ? game.organs.get(oid) : undefined;
     overlay.rangeOrgan = organ ? organ.id : 0;
+    overlay.brainRange = false;
     const seg = game.segments.get(k);
     if (organ) {
       head(ORGANS[organ.type].name);
       dim(hp(organ.hp, organ.maxHp));
       if (organ.building > 0) dim('En croissance, ' + fmtTime(organ.building / TPS));
       else if (!organ.connected) lines.push({ t: 'Coupé du réseau : inactif', cls: 'vx-tip-bad' });
+      const od = ORGANS[organ.type];
+      if (organ.type === 'glande') {
+        const buf = organ.buf || {};
+        const held = ITEM_ORDER.filter((id) => (buf[id] || 0) > 0).map((id) => ITEMS[id].name.toLowerCase() + ' ' + Math.floor(buf[id] || 0) + '/' + GLAND_BUFFER);
+        dim('Tampon : ' + (held.length ? held.join(', ') : 'vide'));
+        for (const r of RECIPES) dim('Recette : ' + costWords(r.in) + ' = ' + ITEMS[r.out].name.toLowerCase());
+        if (!held.length && organ.building <= 0) dim('Fais passer les deux ingrédients sur ce tentacule.');
+      } else if (od.spawn) {
+        dim('Fait éclore : ' + CREATURES[od.spawn].name.toLowerCase() + (od.spawnCost ? ' (' + costWords(od.spawnCost) + ')' : ''));
+        if (organ.building <= 0 && organ.connected && organ.cooldown > 0) dim('Prochaine éclosion dans ' + fmtTime(organ.cooldown / TPS));
+      } else if (organ.type === 'vortex') {
+        dim('Envoie chaque paquet droit au cerveau' + (od.ammo ? ' pour ' + costWords(od.ammo) : ''));
+      } else if (od.range && od.ammo) {
+        dim('Portée ' + od.range + ', ' + costWords(od.ammo) + ' par tir');
+      }
     }
     if (seg) {
       head('Tentacule, grosseur ' + seg.level);
@@ -477,6 +648,10 @@ export function mount(root: HTMLElement): void {
     } else if (isBrainTile(game, hover.x, hover.y) && !found) {
       head('Cerveau-mère');
       dim(hp(game.brain.hp, game.brain.maxHp));
+      dim('Métabolisme : -' + num(game.brain.upkeep || 0, 2) + ' de biomasse par seconde');
+      dim('Fouette ce qui approche à ' + BRAIN.lash.range + ' tuiles');
+      if (game.brain.famine) lines.push({ t: 'Famine : il dépérit', cls: 'vx-tip-bad' });
+      overlay.brainRange = true;
     }
     const node = renderer.chunks.nodeAt(game, hover.x, hover.y);
     if (node && node.amount > 0 && NODES[node.kind]) {
@@ -488,6 +663,7 @@ export function mount(root: HTMLElement): void {
       else if (t === Terrain.Roche) dim(game.evo.crossRock ? 'Roche' : 'Roche : infranchissable pour l’instant');
     }
     // ligne de l'outil
+    if (tool.kind === 'aucun' && !lines.length) dim('Sol nu');
     if (tool.kind === 'tentacule' && overlay.plan) {
       const p = overlay.plan;
       if (p.ok) lines.push({ t: 'Pousser ' + p.path.length + (p.path.length > 1 ? ' tuiles' : ' tuile') + ' : ' + fmt(Math.ceil(p.cost)) + ' de biomasse', cls: 'vx-tip-ok' });
@@ -520,7 +696,7 @@ export function mount(root: HTMLElement): void {
     const dt = Math.min(250, Math.max(0, now - last));
     last = now;
     frameNo++;
-    if (fatal) return;
+    if (fatal || !game) return;
 
     // caméra au clavier
     const typing = hud.open === 'menu';
@@ -533,7 +709,7 @@ export function mount(root: HTMLElement): void {
     }
 
     // simulation à pas fixe
-    const running = speed > 0 && !game.gameOver && hud.open !== 'menu';
+    const running = speed > 0 && !game.gameOver && hud.open !== 'menu' && hud.open !== 'codex';
     if (running) {
       acc += (dt / 1000) * TPS * speed;
       let n = Math.floor(acc);
@@ -552,22 +728,26 @@ export function mount(root: HTMLElement): void {
       }
       overlay.alpha = Math.max(0, Math.min(1, acc));
     } else overlay.alpha = 1;
-    try { processEvents(); } catch (e) { console.error(e); }
+    try { processEvents(); playSimSounds(); } catch (e) { console.error(e); }
 
     if (game.gameOver && !defeatShown) {
       defeatShown = true;
-      press = null;
+      clearDown();
       hud.showDefeat(game);
     }
     if (!game.gameOver && now - lastAutosave > AUTOSAVE_MS) writeSave();
 
-    // survol
-    const hover = mouse && hud.open === 'aucun' ? tileAt(mouse.x, mouse.y) : null;
+    // survol à la souris, tracé en cours, ou infobulle épinglée par un toucher
+    if (tipPin && now > tipPin.until) tipPin = null;
+    const panning = !!down && down.mode === 'vue' && down.moved;
+    const at = hud.open !== 'aucun' || panning || pinch ? null : tipPin || mouse;
+    const hover = at ? tileAt(at.x, at.y) : null;
     updatePreview(hover);
-    if (hover && mouse && !game.gameOver && panId === -1) {
-      const lines = buildTip(hover, cam.wx(mouse.x), cam.wy(mouse.y));
-      hud.tip(lines, mouse.x, mouse.y);
-    } else { overlay.rangeOrgan = 0; hud.tip(null); }
+    if (hover && at && !game.gameOver) {
+      const lines = buildTip(hover, cam.wx(at.x), cam.wy(at.y));
+      hud.tip(lines, at.x, at.y, !!tipPin || (!!down && down.type === 'touch'));
+    } else { overlay.rangeOrgan = 0; overlay.brainRange = false; hud.tip(null); }
+    if (frameNo % 30 === 2) { const ins = hud.insets(); overlay.safeTop = ins.top; overlay.safeBottom = ins.bottom; }
 
     const w = game.waves;
     overlay.waveLabel = w.phase === 'assaut' ? 'Assaut ' + w.number + ' en cours' : 'Assaut ' + w.number + ' dans ' + fmtTime(w.timer / TPS);
