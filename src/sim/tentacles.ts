@@ -107,6 +107,7 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
   const g = new Map<number, number>();
   const came = new Map<number, number>();
   const closed = new Set<number>();
+  const walls = new Set<number>();
   // tas binaire (clé, priorité)
   const hk: number[] = [];
   const hp: number[] = [];
@@ -173,7 +174,10 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
       const ng = gk + 1;
       const old = g.get(nk);
       if (old !== undefined && old <= ng) continue;
-      if (old === undefined && !passable(state, nx, ny, reserved)) continue;
+      if (old === undefined) {
+        if (walls.has(nk)) continue;
+        if (!passable(state, nx, ny, reserved)) { walls.add(nk); continue; }
+      }
       g.set(nk, ng);
       came.set(nk, k);
       const nh = Math.abs(nx - tx) + Math.abs(ny - ty);

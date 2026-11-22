@@ -245,7 +245,7 @@ export function generateChunk(seed: number, cx: number, cy: number): Chunk {
       const t = baseTerrain(seed, x, y);
       if (t !== Terrain.Sol) { terrain[i] = t; continue; }
       const f = 0.7 * vnoise(sF, x, y, 13) + 0.3 * vnoise(sF2, x, y, 5);
-      const density = f > 0.6 ? 0.62 : f > 0.54 ? 0.16 : 0.006;
+      const density = f > 0.62 ? 0.6 : f > 0.57 ? 0.15 : 0.005;
       if (hash2(sT, x, y) < density) {
         nodeKind[i] = NodeKind.Arbre;
         nodeAmount[i] = amountFor(NodeKind.Arbre, hash2(sA, x, y), 0);
