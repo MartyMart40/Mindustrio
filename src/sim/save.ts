@@ -13,7 +13,7 @@ export const SAVE_VERSION = 1;
 export function serialize(state: GameState): string {
   const chunks: [number, number, number[]][] = [];
   for (const c of state.chunks.values()) {
-    const base = generateChunk(state.seed, c.cx, c.cy);
+    const base = generateChunk(state.seed, c.cx, c.cy, state.planet);
     const diff: number[] = [];
     for (let i = 0; i < c.nodeAmount.length; i++)
       if (c.nodeAmount[i] !== base.nodeAmount[i] || c.nodeKind[i] !== base.nodeKind[i]) diff.push(i, c.nodeAmount[i]);
@@ -38,7 +38,7 @@ export function deserialize(text: string): GameState {
   if (!raw || raw.version !== SAVE_VERSION) throw new Error('Sauvegarde incompatible');
   const chunks = new Map<string, Chunk>();
   for (const [cx, cy, diff] of raw.chunks as [number, number, number[]][]) {
-    const c = generateChunk(raw.seed, cx, cy);
+    const c = generateChunk(raw.seed, cx, cy, raw.planet ?? 1);
     for (let i = 0; i < diff.length; i += 2) {
       c.nodeAmount[diff[i]] = diff[i + 1];
       if (diff[i + 1] === 0) c.nodeKind[diff[i]] = 0;
@@ -62,6 +62,14 @@ export function deserialize(text: string): GameState {
     segmentsGrown: stats.segmentsGrown ?? 0,
   };
   state.evo.mods = { ...BASE_MODS, ...raw.evo.mods };
+  state.planet = raw.planet ?? 1;
+  state.difficulty = raw.difficulty ?? 'normal';
+  state.genes = raw.genes ?? [];
+  state.scars = raw.scars ?? [];
+  state.career = {
+    planets: 0, waves: 0, humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0, ticks: 0,
+    ...raw.career,
+  };
   rebuildDerived(state);
   // sauvegarde d'avant la croissance du cerveau : il prend la taille de son stade
   if (raw.brain.r === undefined) {

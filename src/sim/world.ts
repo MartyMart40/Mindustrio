@@ -6,7 +6,9 @@
  * garanties de départ (bosquets, fer, or...) d'une courte liste calculée par graine.
  * Rien ne dépend de l'ordre dans lequel les morceaux sont générés.
  */
-import { ANIMALS, NODE_MIN_DIST, OUTPOST } from '../content/content';
+import { ANIMALS, BIOMES, NODE_MIN_DIST, OUTPOST, biomeOf } from '../content/content';
+import type { Biome } from '../content/content';
+import { planetRichness } from './scale';
 import { hash2, rand } from './rng';
 import { deliver } from './stock';
 import type { Animal, AnimalId, Chunk, GameState } from './types';
@@ -63,15 +65,22 @@ function vnoise(seed: number, x: number, y: number, scale: number): number {
 }
 
 /** Terrain « naturel » d'une tuile, avant qu'un nœud ne force éventuellement du Sol. */
+/**
+ * Biome et richesse de la planète en cours de génération. Posés au début de generateChunk
+ * (qui reste une fonction pure de ses arguments) pour ne pas les passer à chaque fonction.
+ */
+let BIO: Biome = BIOMES[0];
+let RICH = 1;
+
 function baseTerrain(seed: number, x: number, y: number): Terrain {
   const d2 = x * x + y * y;
   if (d2 <= SAFE_R2) return Terrain.Sol;
   // près du point de chute, le relief s'adoucit pour ne pas enfermer le joueur
   const guard = d2 < 576 ? ((24 - Math.sqrt(d2)) / 24) * 0.25 : 0;
   const rock = 0.65 * vnoise(mix(seed, 1), x, y, 11) + 0.35 * vnoise(mix(seed, 2), x, y, 5);
-  if (rock > 0.69 + guard) return Terrain.Roche;
+  if (rock > 0.69 + guard + BIO.rock) return Terrain.Roche;
   const water = 0.8 * vnoise(mix(seed, 3), x, y, 18) + 0.2 * vnoise(mix(seed, 4), x, y, 7);
-  if (water > 0.73 + guard) return Terrain.Eau;
+  if (water > 0.73 + guard + BIO.water) return Terrain.Eau;
   return Terrain.Sol;
 }
 
@@ -79,11 +88,11 @@ function baseTerrain(seed: number, x: number, y: number): Terrain {
 const cap = (n: number): number => Math.min(MAX_AMOUNT, Math.floor(n));
 function amountFor(kind: NodeKind, h: number, d: number): number {
   switch (kind) {
-    case NodeKind.Arbre: return 15 + Math.floor(h * 26);
-    case NodeKind.GisementFer: return cap((150 + h * 200) * (1 + d / 200));
-    case NodeKind.GisementOr: return cap((80 + h * 120) * (1 + d / 250));
-    case NodeKind.EventMethane: return cap((800 + h * 800) * (1 + d / 300));
-    case NodeKind.VeineIchor: return Math.min(40, 15 + Math.floor(h * Math.min(26, 10 + d / 20)));
+    case NodeKind.Arbre: return Math.floor((15 + Math.floor(h * 26)) * BIO.treeRich * RICH);
+    case NodeKind.GisementFer: return cap((150 + h * 200) * (1 + d / 200) * BIO.oreRich * RICH);
+    case NodeKind.GisementOr: return cap((80 + h * 120) * (1 + d / 250) * BIO.oreRich * RICH);
+    case NodeKind.EventMethane: return cap((800 + h * 800) * (1 + d / 300) * BIO.oreRich * RICH);
+    case NodeKind.VeineIchor: return Math.floor(Math.min(40, 15 + Math.floor(h * Math.min(26, 10 + d / 20))) * BIO.oreRich * RICH);
     default: return 0;
   }
 }
@@ -135,9 +144,9 @@ function cellCluster(seed: number, rule: ClusterRule, gx: number, gy: number): n
   const x = gx * CELL + 4 + Math.floor(hash2(mix(s, 1), gx, gy) * 8);
   const y = gy * CELL + 4 + Math.floor(hash2(mix(s, 2), gx, gy) * 8);
   const d = Math.sqrt(x * x + y * y);
-  const minD = NODE_MIN_DIST[rule.kind];
+  const minD = NODE_MIN_DIST[rule.kind] * BIO.oreDist;
   if (d < minD + 1) return null;
-  if (hash2(s, gx, gy) >= rule.prob(d)) return null;
+  if (hash2(s, gx, gy) >= rule.prob(d) * BIO.oreFreq) return null;
   if (rule.maxSize === 1) return [x, y];
   const n = rule.minSize + Math.floor(hash2(mix(s, 3), gx, gy) * (rule.maxSize - rule.minSize + 1));
   return growCluster(ihash(mix(s, 4), gx, gy), x, y, n, minD, Infinity);
@@ -206,7 +215,9 @@ function guaranteed(seed: number): Guaranteed {
  * Aucun état, aucun effet de bord : le rendu s'en sert aussi pour dessiner les
  * morceaux que la simulation n'a pas encore chargés.
  */
-export function generateChunk(seed: number, cx: number, cy: number): Chunk {
+export function generateChunk(seed: number, cx: number, cy: number, planet = 1): Chunk {
+  BIO = biomeOf(planet);
+  RICH = planetRichness(planet);
   const terrain = new Uint8Array(CHUNK * CHUNK);
   const nodeKind = new Uint8Array(CHUNK * CHUNK);
   const nodeAmount = new Uint16Array(CHUNK * CHUNK);
@@ -247,7 +258,7 @@ export function generateChunk(seed: number, cx: number, cy: number): Chunk {
       const t = baseTerrain(seed, x, y);
       if (t !== Terrain.Sol) { terrain[i] = t; continue; }
       const f = 0.7 * vnoise(sF, x, y, 13) + 0.3 * vnoise(sF2, x, y, 5);
-      const density = f > 0.62 ? 0.6 : f > 0.57 ? 0.15 : 0.005;
+      const density = Math.min(0.95, (f > 0.62 ? 0.6 : f > 0.57 ? 0.15 : 0.005) * BIO.forest);
       if (hash2(sT, x, y) < density) {
         nodeKind[i] = NodeKind.Arbre;
         nodeAmount[i] = amountFor(NodeKind.Arbre, hash2(sA, x, y), 0);
@@ -258,7 +269,7 @@ export function generateChunk(seed: number, cx: number, cy: number): Chunk {
   // 2. amas de la grille grossière (les plus rares écrasent les plus communs)
   const gx0 = Math.floor(x0 / CELL), gy0 = Math.floor(y0 / CELL), cells = CHUNK / CELL;
   for (const rule of RULES) {
-    const minD = NODE_MIN_DIST[rule.kind];
+    const minD = NODE_MIN_DIST[rule.kind] * BIO.oreDist;
     // morceau entièrement trop près de l'origine pour ce nœud : rien à chercher
     const fx = Math.max(Math.abs(x0), Math.abs(x0 + CHUNK - 1)), fy = Math.max(Math.abs(y0), Math.abs(y0 + CHUNK - 1));
     if (fx * fx + fy * fy < minD * minD) continue;
@@ -300,7 +311,7 @@ export function getChunk(state: GameState, cx: number, cy: number): Chunk {
   const key = ckey(cx, cy);
   let c = state.chunks.get(key);
   if (!c) {
-    c = generateChunk(state.seed, cx, cy);
+    c = generateChunk(state.seed, cx, cy, state.planet);
     state.chunks.set(key, c);
     populateChunk(state, c);
   }
@@ -533,7 +544,7 @@ function regrow(state: GameState): void {
   if (chunks.length === 0) return;
   for (let n = 0; n < 3; n++) {
     const c = chunks[Math.floor(rand(state) * chunks.length)];
-    const base = generateChunk(state.seed, c.cx, c.cy);
+    const base = generateChunk(state.seed, c.cx, c.cy, state.planet);
     for (let t = 0; t < 10; t++) {
       const i = Math.floor(rand(state) * CHUNK * CHUNK);
       if (base.nodeKind[i] !== NodeKind.Arbre || c.nodeKind[i] !== NodeKind.Aucun) continue;

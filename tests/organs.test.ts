@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { BASE_MODS, EVOLUTIONS, NODULE_MAX_ORES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, TENTACLE, NODULE_MAX_TREES, NODULE_RESERVE, NODULE_SPEND_SHARE, ORGAN_ORDER, ORGANS } from '../src/content/content';
+import { NID_REPAIR_PER_SEC, NID_RESERVE, SCAR_MAX, BASE_MODS, EVOLUTIONS, NODULE_MAX_ORES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, TENTACLE, NODULE_MAX_TREES, NODULE_RESERVE, NODULE_SPEND_SHARE, ORGAN_ORDER, ORGANS } from '../src/content/content';
 import { deserialize, serialize } from '../src/sim/save';
 import { evolve } from '../src/sim/evolution';
 import { canPlaceOrgan, damageOrgan, placeOrgan, sectorRadius, tickOrgans } from '../src/sim/organs';
-import { damageSegment, rebuildDerived, startGrowth, tickTentacles } from '../src/sim/tentacles';
+import { damageSegment, rebuildDerived, removeAt, startGrowth, tickTentacles } from '../src/sim/tentacles';
 import type { GameState } from '../src/sim/types';
 import { NodeKind, Terrain, TPS, tkey } from '../src/sim/types';
 import { makeState, resetWorld, setNode, setTerrain } from './_fauxMonde';
@@ -531,5 +531,158 @@ describe('nodule', () => {
     const t0 = performance.now();
     for (let i = 0; i < 600; i++) { s.tick++; tickOrgans(s); }
     expect((performance.now() - t0) / 600).toBeLessThan(0.5);
+  });
+});
+
+describe('cicatrices et nid de larves', () => {
+  const at = (s: GameState, x: number, y: number) => s.segments.get(tkey(x, y));
+  const find = (s: GameState, type: string) => [...s.organs.values()].find((o) => o.type === type);
+  /** Stade 2, ligne (2,0)..(12,0), nid actif en (7,2). */
+  function withNid(biomasse = 3000): GameState {
+    const s = makeState(biomasse + 22 + 80);
+    s.stock.fer = 540; s.evo.stage = 2;
+    rebuildDerived(s);
+    expect(startGrowth(s, { x: 0, y: 0 }, { x: 12, y: 0 }).ok).toBe(true);
+    while (s.growth.length > 0) run(s, 1);
+    expect(placeOrgan(s, 'nid', 7, 2).ok).toBe(true);
+    find(s, 'nid')!.building = 0;
+    expect(s.stock.biomasse).toBe(biomasse);
+    return s;
+  }
+
+  it('une cicatrice est notée quand un organe meurt sous les dégâts, pas quand le joueur le retire', () => {
+    const s = base(2);
+    placeOrgan(s, 'epine', 8, 2);
+    placeOrgan(s, 'paroi', 6, 2);
+    placeOrgan(s, 'digesteur', 9, 0);
+    removeAt(s, 6, 2);
+    expect(s.scars).toEqual([]);
+    damageOrgan(s, find(s, 'epine')!.id, 50);
+    expect(s.scars).toEqual([]);
+    damageOrgan(s, find(s, 'epine')!.id, 9999);
+    expect(s.scars).toEqual([{ type: 'epine', x: 8, y: 2 }]);
+    // un organe en ligne détruit avec son segment laisse aussi une cicatrice
+    damageSegment(s, tkey(9, 0), 9999);
+    expect(s.scars).toContainEqual({ type: 'digesteur', x: 9, y: 0 });
+    // l'outil Retirer efface la cicatrice, sans toucher au reste
+    const segs = s.segments.size;
+    expect(removeAt(s, 8, 2).ok).toBe(true);
+    expect(s.scars).toEqual([{ type: 'digesteur', x: 9, y: 0 }]);
+    expect(s.segments.size).toBe(segs);
+    // reposer un organe à la main efface la cicatrice de la tuile ; la liste est bornée
+    for (let i = 0; i < SCAR_MAX + 20; i++) s.scars.push({ type: 'epine', x: 100 + i, y: 50 });
+    placeOrgan(s, 'epine', 4, 2);
+    damageOrgan(s, find(s, 'epine')!.id, 9999);
+    expect(s.scars.length).toBe(SCAR_MAX);
+    expect(s.scars[s.scars.length - 1]).toEqual({ type: 'epine', x: 4, y: 2 });
+    expect(placeOrgan(s, 'epine', 4, 2).ok).toBe(true);
+    expect(s.scars.some((c) => c.x === 4 && c.y === 2)).toBe(false);
+  });
+
+  it('le nid rebranche tout seul une branche coupée, au prix normal', () => {
+    const s = withNid();
+    at(s, 11, 0)!.item = 'ichor';
+    damageSegment(s, tkey(6, 0), 9999);
+    run(s, 2);
+    expect(at(s, 9, 0)!.connected).toBe(false);
+    run(s, 8 * TPS);
+    expect(at(s, 6, 0)).toBeDefined();
+    for (const g of s.segments.values()) expect(g.connected).toBe(true);
+    expect(s.stock.biomasse).toBe(3000 - 2);
+    expect(s.events).toContainEqual({ type: 'jonction', x: 7, y: 0, kind: 'reconnecte' });
+    run(s, 10 * TPS);
+    expect(s.stock.ichor).toBe(1);
+    expect(s.growth.length).toBe(0);
+  });
+
+  it('il ne rebranche pas ce qui est hors de son secteur, ni sous la réserve', () => {
+    const s = withNid(NID_RESERVE + 1);
+    damageSegment(s, tkey(6, 0), 9999);
+    run(s, 6 * TPS);
+    expect(at(s, 6, 0)).toBeUndefined();
+    expect(s.stock.biomasse).toBe(NID_RESERVE + 1);
+    s.stock.biomasse = NID_RESERVE + 2;
+    run(s, 4 * TPS);
+    expect(at(s, 6, 0)).toBeDefined();
+    // loin du nid : personne ne répare
+    const far = makeState(3000);
+    far.stock.fer = 500; far.evo.stage = 2;
+    rebuildDerived(far);
+    startGrowth(far, { x: 0, y: 0 }, { x: 30, y: 0 });
+    while (far.growth.length > 0) run(far, 1);
+    placeOrgan(far, 'nid', 4, 2);
+    find(far, 'nid')!.building = 0;
+    damageSegment(far, tkey(22, 0), 9999);
+    run(far, 8 * TPS);
+    expect(at(far, 22, 0)).toBeUndefined();
+    expect(at(far, 25, 0)!.connected).toBe(false);
+  });
+
+  it('il refait pousser les organes détruits de son secteur, plein tarif, une fois l\'emplacement valide', () => {
+    const s = withNid();
+    placeOrgan(s, 'epine', 9, 2);
+    placeOrgan(s, 'paroi', 5, 2);
+    placeOrgan(s, 'epine', 30, 30 - 30); // (30,0) : hors tapis, refusé
+    const bio = s.stock.biomasse, fer = s.stock.fer;
+    damageOrgan(s, find(s, 'epine')!.id, 9999);
+    damageOrgan(s, find(s, 'paroi')!.id, 9999);
+    expect(s.scars.length).toBe(2);
+    run(s, 10 * TPS);
+    expect(s.scars).toEqual([]);
+    expect(find(s, 'epine')).toMatchObject({ x: 9, y: 2 });
+    expect(find(s, 'paroi')).toMatchObject({ x: 5, y: 2 });
+    expect(s.stock.biomasse).toBe(bio - 25 - 10);
+    expect(s.stock.fer).toBe(fer - 6);
+    // sous la réserve : la cicatrice attend
+    damageOrgan(s, find(s, 'epine')!.id, 9999);
+    s.stock.biomasse = NID_RESERVE + 24;
+    run(s, 6 * TPS);
+    expect(find(s, 'epine')).toBeUndefined();
+    expect(s.scars.length).toBe(1);
+    // emplacement pas encore valide (stade insuffisant) : elle attend aussi, sans rien casser
+    s.stock.biomasse = 3000;
+    s.scars.push({ type: 'cracheur', x: 6, y: 3 });
+    run(s, 6 * TPS);
+    expect(find(s, 'epine')).toBeDefined();
+    expect(s.scars).toEqual([{ type: 'cracheur', x: 6, y: 3 }]);
+  });
+
+  it('il soigne segments et organes blessés de son secteur plus vite que la régénération', () => {
+    const s = withNid();
+    placeOrgan(s, 'epine', 9, 2);
+    const e = find(s, 'epine')!;
+    e.building = 0;
+    e.hp = 20;
+    at(s, 8, 0)!.hp = 5;
+    const farSeg = makeState(100);
+    run(s, 4 * TPS);
+    void farSeg;
+    expect(e.hp).toBeCloseTo(20 + 4 * NID_REPAIR_PER_SEC, 5);
+    expect(at(s, 8, 0)!.hp).toBeGreaterThanOrEqual(5 + 4 * NID_REPAIR_PER_SEC);
+    run(s, 60 * TPS);
+    expect(e.hp).toBe(e.maxHp);
+    expect(at(s, 8, 0)!.hp).toBe(at(s, 8, 0)!.maxHp);
+  });
+
+  it('une seule action à la fois, et les cicatrices survivent à la sauvegarde', () => {
+    const s = withNid();
+    placeOrgan(s, 'epine', 9, 2);
+    placeOrgan(s, 'epine', 5, 2);
+    for (const o of [...s.organs.values()]) if (o.type === 'epine') damageOrgan(s, o.id, 9999);
+    damageSegment(s, tkey(6, 0), 9999);
+    const t = deserialize(serialize(s));
+    expect(t.scars).toEqual(s.scars);
+    let most = 0;
+    let rebuilt = 0;
+    for (let i = 0; i < 12 * TPS; i++) {
+      const before = s.organs.size;
+      run(s, 1);
+      most = Math.max(most, s.growth.length);
+      if (s.organs.size > before) { rebuilt++; expect(s.organs.size - before).toBe(1); expect(s.growth.length).toBe(0); }
+    }
+    expect(most).toBe(1);
+    expect(rebuilt).toBe(2);
+    expect(s.scars).toEqual([]);
+    for (const g of s.segments.values()) expect(g.connected).toBe(true);
   });
 });

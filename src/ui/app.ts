@@ -26,7 +26,7 @@ const MAX_TICKS_PER_FRAME = 12;
 /** en départ automatique, le cerveau est préféré s'il ne coûte pas plus que ce nombre de tuiles en plus */
 const BRAIN_BONUS = 4;
 
-interface TestHook { readonly state: GameState; readonly cam: Camera; readonly tool: Tool; setSpeed(n: number): void; newGame(seed?: number): void }
+interface TestHook { readonly state: GameState; readonly cam: Camera; readonly tool: Tool; readonly renderer: Renderer; readonly quality: number; readonly perf: { draw: number; draws: number; tick: number; ticks: number; frame: number; frames: number }; setSpeed(n: number): void; newGame(seed?: number): void }
 /** données conservées par le rechargement à chaud de la page publiée */
 interface HotData { save?: string; speed?: number }
 interface HotApi { snapshot?(fn: () => HotData): void; ready?(fn: (data?: HotData | null) => void): void; data?: HotData | null }
@@ -194,10 +194,12 @@ export function mount(root: HTMLElement): void {
     }
   }
   // ------------------------------------------------------------ taille
+  let quality = 1;
   function resize(): void {
     const w = wrap.clientWidth || 1, hh = wrap.clientHeight || 1;
     cam.w = w; cam.h = hh;
-    renderer.resize(w, hh, Math.min(2, window.devicePixelRatio || 1));
+    renderer.resize(w, hh, Math.min(2, window.devicePixelRatio || 1) * quality);
+    renderer.lowDetail = quality < 0.99;
   }
   resize();
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(wrap);
@@ -843,6 +845,21 @@ export function mount(root: HTMLElement): void {
     return lines;
   }
 
+  // Résolution adaptative : si les images traînent, on réduit la résolution interne du canvas
+  // (le plus gros levier sur téléphone) ; on la remonte quand l'appareil suit largement.
+  const QUALITY = [1, 0.8, 0.65, 0.5];
+  let qIndex = 0, slow = 0, fast = 0, qHold = 0;
+  function adaptQuality(dt: number): void {
+    if (dt > 200 || document.hidden) return;
+    if (qHold > 0) { qHold -= dt; return; }
+    if (dt > 30) { slow += dt; fast = 0; } else if (dt < 19) { fast += dt; slow = Math.max(0, slow - dt * 0.5); } else { fast = 0; slow = Math.max(0, slow - dt * 0.25); }
+    if (slow > 1500 && qIndex < QUALITY.length - 1) { qIndex++; slow = 0; fast = 0; qHold = 1200; quality = QUALITY[qIndex]; resize(); }
+    else if (fast > 12000 && qIndex > 0) { qIndex--; slow = 0; fast = 0; qHold = 3000; quality = QUALITY[qIndex]; resize(); }
+  }
+
+  /** cumul des temps (ms) pour les mesures de performance : rendu, simulation, image entière */
+  const perf = { draw: 0, draws: 0, tick: 0, ticks: 0, frame: 0, frames: 0 };
+
   // ------------------------------------------------------------ boucle
   let last = performance.now();
   let frameNo = 0;
@@ -861,6 +878,7 @@ export function mount(root: HTMLElement): void {
     last = now;
     frameNo++;
     if (fatal || !game) return;
+    adaptQuality(dt);
 
     // caméra au clavier
     const typing = hud.open === 'menu';
@@ -888,8 +906,10 @@ export function mount(root: HTMLElement): void {
           return;
         }
         acc -= 1;
+        perf.ticks++;
         if (performance.now() - t0 > 28) { if (acc > 1) acc = 1; break; }
       }
+      perf.tick += performance.now() - t0;
       overlay.alpha = Math.max(0, Math.min(1, acc));
     } else overlay.alpha = 1;
     try { processEvents(); playSimSounds(); checkJoins(now); } catch (e) { console.error(e); }
@@ -921,9 +941,13 @@ export function mount(root: HTMLElement): void {
     overlay.waveLabel = w.phase === 'assaut' ? 'Assaut ' + w.number + ' en cours' : 'Assaut ' + w.number + ' dans ' + fmtTime(w.timer / TPS);
 
     try {
+      const d0 = performance.now();
       renderer.draw(game, cam, overlay, now / 1000);
       if (frameNo % 12 === 1) minimap.draw(game, cam);
       if (frameNo % 6 === 1) hud.update(game, speed, tool);
+      const d1 = performance.now();
+      perf.draw += d1 - d0; perf.draws++;
+      perf.frame += d1 - now; perf.frames++;
     } catch (e) {
       console.error(e);
       hud.setError("Erreur d'affichage : " + (e instanceof Error ? e.message : String(e)));
@@ -945,6 +969,9 @@ export function mount(root: HTMLElement): void {
     get state() { return game; },
     get cam() { return cam; },
     get tool() { return tool; },
+    perf,
+    renderer,
+    get quality() { return quality; },
     setSpeed,
     newGame: (seed?: number) => newGame(seed),
   };

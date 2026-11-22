@@ -27,6 +27,8 @@ import { tkey } from '../src/sim/types';
 export function makeState(seed = 1): GameState {
   return {
     version: 1, seed, tick: 0, rng: seed | 0, nextId: 1,
+    planet: 1, difficulty: 'normal', genes: [], scars: [],
+    career: { planets: 0, waves: 0, humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0, ticks: 0 },
     chunks: new Map(),
     brain: { x: 0, y: 0, hp: 1500, maxHp: 1500, digest: 0 },
     stock: emptyStock(),
@@ -334,5 +336,24 @@ describe('déterminisme', () => {
       return JSON.stringify([[...s.humans], [...s.creatures], [...s.organs], [...s.segments], [...s.outposts], s.brain, s.stock, s.stats, s.rng, s.nextId]);
     };
     expect(play()).toBe(play());
+  });
+});
+
+describe('performance', () => {
+  it('500 humains et 300 créatures : un tic de combat en moins de 2 ms en moyenne', () => {
+    const s = makeState(9);
+    s.stock.biomasse = 1e9; s.stock.methane = 1e9;
+    for (let i = 0; i < 400; i++) addSegment(s, 3 + (i % 100), -20 + Math.floor(i / 100) * 13);
+    for (let i = 0; i < 60; i++) addOrgan(s, i % 3 === 0 ? 'aiguillon' : i % 3 === 1 ? 'cracheur' : 'epine', -12 + (i % 12) * 2, 4 + Math.floor(i / 12) * 2);
+    const types = ['soldat', 'soldat', 'incinerateur', 'drone', 'marcheur'] as const;
+    for (let i = 0; i < 500; i++) spawnHuman(s, types[i % 5], 30 + (i % 25) * 1.3, -15 + Math.floor(i / 25) * 1.5).hp = 1e7;
+    for (let i = 0; i < 300; i++) spawnCreature(s, i % 4 === 0 ? 'broyeur' : 'rampant', 10 + (i % 20), -14 + Math.floor(i / 20) * 2).hp = 1e7;
+    run(s, 30);
+    const t0 = performance.now();
+    run(s, 200);
+    const ms = (performance.now() - t0) / 200;
+    expect(s.humans.size).toBe(500);
+    expect(s.creatures.size).toBe(300);
+    expect(ms).toBeLessThan(2);
   });
 });

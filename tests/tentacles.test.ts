@@ -889,6 +889,30 @@ describe('cerveau qui grandit', () => {
   });
 });
 
+describe('enracinement', () => {
+  it('un tracé ne s\'enracine pas sur un gisement qu\'il ne fait que traverser, mais bien sur les arbres et sur sa dernière tuile', () => {
+    const s = makeState(2000);
+    rebuildDerived(s);
+    setNode(4, 0, NodeKind.GisementFer, 50);
+    setNode(6, 0, NodeKind.Arbre, 5);
+    setNode(9, 0, NodeKind.GisementOr, 4);
+    grow(s, { x: 0, y: 0 }, { x: 9, y: 0 });
+    expect(seg(s, 4, 0)!.rooted).toBe(false);
+    expect(seg(s, 6, 0)!.rooted).toBe(true);
+    expect(seg(s, 9, 0)!.rooted).toBe(true);
+    run(s, 600);
+    expect(s.stock.minerai_or).toBe(4);
+    expect(s.stock.biomasse).toBeGreaterThan(0);
+    expect(s.stock.minerai_fer).toBe(0);
+    // viser le gisement lui-même l'enracine : c'est le bout du tracé
+    setNode(4, 3, NodeKind.GisementFer, 3);
+    grow(s, { x: 4, y: 0 }, { x: 4, y: 3 });
+    expect(seg(s, 4, 3)!.rooted).toBe(true);
+    run(s, 400);
+    expect(s.stock.minerai_fer).toBe(3);
+  });
+});
+
 describe('jonctions', () => {
   const key = (x: number, y: number) => tkey(x, y);
   /** Profondeur par la chaîne des parents ; échoue s'il y a un cycle. */

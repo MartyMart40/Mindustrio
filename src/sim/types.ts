@@ -88,7 +88,7 @@ export interface GrowthJob {
 // ---------------------------------------------------------------- organes
 export type OrganId =
   | 'digesteur' | 'epine' | 'paroi' | 'couveuse' | 'cracheur' | 'aiguillon'
-  | 'glande' | 'vortex' | 'matrice' | 'nodule';
+  | 'glande' | 'vortex' | 'matrice' | 'nodule' | 'nid';
 
 export interface Organ {
   id: number; type: OrganId;
@@ -182,7 +182,10 @@ export interface Mods {
   brood: number;         // multiplicateur du plafond de créatures par couveuse / matrice
   brainRegen: number;    // régénération du cerveau
   brainDigest: number;   // vitesse de digestion du minerai brut par le cerveau
-  sector: number;        // multiplicateur du rayon de secteur des nodules
+  sector: number;        // multiplicateur du rayon de secteur des nodules et des nids
+  brainHp: number;       // multiplicateur des points de vie du cerveau
+  lash: number;          // multiplicateur des dégâts du fouet du cerveau
+  roots: number;         // tentacules en plus que le cerveau peut porter (0 de base)
 }
 
 export interface EvolutionState {
@@ -213,6 +216,7 @@ export type SimEvent =
   | { type: 'epuise'; x: number; y: number; kind: NodeKind }
   | { type: 'ichor'; x: number; y: number }
   | { type: 'avantPosteDetruit'; x: number; y: number }
+  | { type: 'essaimage'; planet: number }
   | { type: 'defaite' };
 
 /** Effet visuel éphémère. La simulation les crée, sim.ts décompte ttl. */
@@ -224,10 +228,38 @@ export interface Fx {
   humain: boolean;
 }
 
+// ---------------------------------------------------------------- planètes
+export type Difficulty = 'paisible' | 'normal' | 'brutal';
+
+/** Cicatrice : organe détruit par les humains, qu'un nid de larves peut refaire pousser. */
+export interface Scar { type: OrganId; x: number; y: number }
+
+/** Statistiques cumulées d'une planète à l'autre (mises à jour à chaque essaimage). */
+export interface Career {
+  /** planètes dominées (essaimages réussis). */
+  planets: number;
+  /** assauts survécus sur les planètes quittées. */
+  waves: number;
+  humansKilled: number;
+  outpostsDestroyed: number;
+  animalsEaten: number;
+  segmentsGrown: number;
+  /** tics joués sur les planètes quittées. */
+  ticks: number;
+}
+
 // ---------------------------------------------------------------- état global
 export interface GameState {
   version: number;
   seed: number;
+  /** numéro de la planète (1 = première) ; chaque essaimage l'augmente. */
+  planet: number;
+  difficulty: Difficulty;
+  /** ids des gènes acquis, permanents d'une planète à l'autre. */
+  genes: string[];
+  career: Career;
+  /** organes détruits par les humains, à refaire pousser par un nid. */
+  scars: Scar[];
   tick: number;
   rng: number; // état du générateur, voir rng.ts
   nextId: number;
@@ -278,7 +310,8 @@ export type Command =
   | { type: 'pousser'; from: Pt; to: Pt }
   | { type: 'organe'; organ: OrganId; x: number; y: number }
   | { type: 'retirer'; x: number; y: number }
-  | { type: 'evoluer'; id: string };
+  | { type: 'evoluer'; id: string }
+  | { type: 'essaimer'; gene: string };
 
 export interface CmdResult { ok: boolean; reason?: string }
 

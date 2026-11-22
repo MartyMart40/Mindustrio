@@ -53,6 +53,8 @@ export function tickCombat(): void {}
 export function makeState(biomasse = 1000): GameState {
   const state: GameState = {
     version: 1, seed: 1, tick: 0, rng: 1, nextId: 1,
+    planet: 1, difficulty: 'normal', genes: [], scars: [],
+    career: { planets: 0, waves: 0, humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0, ticks: 0 },
     chunks: new Map(),
     brain: { x: 0, y: 0, hp: BRAIN.hp, maxHp: BRAIN.hp, digest: 0, r: 1 },
     stock: emptyStock(),

@@ -2,10 +2,11 @@
  * Orchestration de la simulation : création d'une partie, pas de simulation,
  * commandes du joueur. Chaque système vit dans son propre fichier.
  */
-import { BASE_MODS, BRAIN } from '../content/content';
+import { BASE_MODS, BRAIN, DIFFICULTIES, GENES } from '../content/content';
+import { swarm } from './planet';
 import { SAVE_VERSION } from './save';
 import { emptyStock, gain } from './stock';
-import type { CmdResult, Command, GameState } from './types';
+import type { Career, CmdResult, Command, Difficulty, GameState, Mods } from './types';
 import { TPS } from './types';
 import { ensureArea, tickWorld } from './world';
 import { rebuildDerived, removeAt, startGrowth, tickTentacles } from './tentacles';
@@ -15,21 +16,41 @@ import { tickCombat } from './combat';
 import { tickWaves } from './waves';
 import { WAVES } from '../content/content';
 
-export function createGame(seed: number): GameState {
+/** Mods de départ d'une planète : la base, plus les gènes acquis. */
+export function startMods(genes: string[]): Mods {
+  const mods: Mods = { ...BASE_MODS };
+  for (const g of GENES) {
+    if (!genes.includes(g.id) || !g.mods) continue;
+    for (const k in g.mods) mods[k as keyof Mods] += g.mods[k as keyof Mods] as number;
+  }
+  return mods;
+}
+
+export const emptyCareer = (): Career => ({
+  planets: 0, waves: 0, humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0, ticks: 0,
+});
+
+export function createGame(seed: number, opts: { difficulty?: Difficulty; planet?: number; genes?: string[] } = {}): GameState {
+  const genes = [...(opts.genes ?? [])];
+  const mods = startMods(genes);
+  const hp = BRAIN.sizes[1].hp * mods.brainHp;
+  const difficulty = opts.difficulty ?? 'normal';
   const state: GameState = {
     version: SAVE_VERSION, seed, tick: 0, rng: seed | 0, nextId: 1,
+    planet: Math.max(1, Math.floor(opts.planet ?? 1)), difficulty, genes, career: emptyCareer(), scars: [],
     chunks: new Map(),
-    brain: { x: 0, y: 0, hp: BRAIN.sizes[1].hp, maxHp: BRAIN.sizes[1].hp, digest: 0, r: BRAIN.sizes[1].r },
+    brain: { x: 0, y: 0, hp, maxHp: hp, digest: 0, r: BRAIN.sizes[1].r },
     stock: emptyStock(),
     segments: new Map(), growth: [], tapis: new Set(), dirty: true,
     organs: new Map(), organAt: new Map(),
     animals: new Map(), creatures: new Map(), humans: new Map(), outposts: new Map(),
-    waves: { number: 1, phase: 'calme', timer: WAVES.firstDelay, dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
-    evo: { stage: 1, done: [], levels: {}, mods: { ...BASE_MODS }, crossWater: false, crossRock: false },
+    waves: { number: 1, phase: 'calme', timer: Math.round(WAVES.firstDelay * DIFFICULTIES[difficulty].calm), dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
+    evo: { stage: 1, done: [], levels: {}, mods, crossWater: false, crossRock: false },
     stats: { absorbed: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
     events: [], fx: [], gameOver: false,
   };
   gain(state, BRAIN.startStock);
+  for (const g of GENES) if (genes.includes(g.id) && g.startBiomass) state.stock.biomasse += g.startBiomass;
   ensureArea(state, 0, 0, 48);
   rebuildDerived(state);
   return state;
@@ -60,6 +81,7 @@ export function applyCommand(state: GameState, cmd: Command): CmdResult {
     case 'organe': return placeOrgan(state, cmd.organ, cmd.x, cmd.y);
     case 'retirer': return removeAt(state, cmd.x, cmd.y);
     case 'evoluer': return evolve(state, cmd.id);
+    case 'essaimer': return swarm(state, cmd.gene);
   }
 }
 

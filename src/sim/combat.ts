@@ -8,6 +8,7 @@ import { BRAIN, CORPSE_BIOMASS, CREATURES, HUMANS, ORGANS, OUTPOST } from '../co
 import { damageBrain } from './evolution';
 import { damageOrgan } from './organs';
 import { rand } from './rng';
+import { planetScale } from './scale';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
 import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, TargetRef } from './types';
@@ -39,7 +40,7 @@ export function spawnCreature(state: GameState, type: CreatureId, x: number, y: 
 }
 
 export function spawnHuman(state: GameState, type: HumanId, x: number, y: number): Human {
-  const hp = HUMANS[type].hp;
+  const hp = Math.round(HUMANS[type].hp * planetScale(state).enemy);
   const id = state.nextId++;
   // la première recherche de cible est décalée selon l'id pour étaler le travail
   const h: Human = { id, type, x, y, hp, maxHp: hp, cooldown: 0, retarget: 1 + (id % RETARGET), target: null };
@@ -137,7 +138,7 @@ function tickDefense(state: GameState): void {
     const size = BRAIN.sizes[state.evo.stage] ?? BRAIN.sizes[1];
     const t = nearest(hGrid, b.x + 0.5, b.y + 0.5, size.lash, isGround);
     if (t) {
-      t.hp -= BRAIN.lash.damage * mult;
+      t.hp -= BRAIN.lash.damage * mult * state.evo.mods.lash;
       fx(state, 'morsure', b.x + 0.5, b.y + 0.5, t.x, t.y, 6, false);
       b.lash = BRAIN.lash.cooldown;
     } else b.lash = 4;
@@ -319,6 +320,7 @@ function strike(state: GameState, t: TargetRef, dmg: number, vs: number): void {
 }
 
 function tickHumans(state: GameState): void {
+  const enemy = planetScale(state).enemy;
   const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
   const occ = new Map<number, Mobile>();
   for (const h of state.humans.values()) {
@@ -342,7 +344,7 @@ function tickHumans(state: GameState): void {
       if (h.cooldown <= 0) {
         h.cooldown = def.cooldown;
         fx(state, h.type === 'incinerateur' ? 'flamme' : 'tir', h.x, h.y, gx, gy, 6, true);
-        strike(state, h.target, def.damage, def.vsStructure);
+        strike(state, h.target, def.damage * enemy, def.vsStructure);
       }
     } else {
       const dx = gx - h.x, dy = gy - h.y;

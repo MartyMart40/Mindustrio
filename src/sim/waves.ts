@@ -1,7 +1,8 @@
 /**
  * ASSAUTS : niveau d'alerte, minuterie, direction annoncée, composition, apparition.
  */
-import { HUMANS, ORGANS, WAVES } from '../content/content';
+import { DIFFICULTIES, HUMANS, ORGANS, WAVES } from '../content/content';
+import { planetScale } from './scale';
 import { spawnHuman } from './combat';
 import { rand } from './rng';
 import type { GameState, HumanId } from './types';
@@ -75,7 +76,7 @@ function weights(state: GameState, budget: number): Record<HumanId, number> {
 
 /** Dépense le budget de l'assaut n en unités (plus les titans d'un assaut de boss). rnd renvoie [0,1). */
 function compose(state: GameState, n: number, alerte: number, rnd: () => number): HumanId[] {
-  let budget = budgetFor(n, alerte);
+  let budget = Math.floor(budgetFor(n, alerte) * planetScale(state).budget);
   const w = weights(state, budget);
   const avail = TYPES.filter((t) => HUMANS[t].fromWave <= n);
   const queue: HumanId[] = [];
@@ -177,7 +178,7 @@ export function tickWaves(state: GameState): void {
 
   state.events.push({ type: 'assautFin', number: w.number });
   w.phase = 'calme';
-  w.timer = WAVES.calm;
+  w.timer = Math.round(WAVES.calm * (DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal).calm);
   w.number++;
   w.dir = rand(state) * Math.PI * 2;
   w.spawnTimer = 0;

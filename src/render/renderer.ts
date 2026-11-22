@@ -47,10 +47,14 @@ const STAIN_LIFE = 9;
 
 const SEG_W = [0, 0.27, 0.39, 0.52];
 const SEG_COL = ['', '#8d3b7c', '#a8407f', '#c2457f'];
+/** pixels par tuile du cache des tentacules */
+const SEG_TP = 24;
 
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
   readonly chunks = new ChunkCache();
+  /** couches à sauter, pour les mesures de performance (vide en jeu) */
+  readonly skip = new Set<string>();
   private g: CanvasRenderingContext2D;
   private dpr = 1;
   private fxMax = new WeakMap<Fx, number>();
@@ -67,6 +71,14 @@ export class Renderer {
   private puffs: { x: number; y: number; t: number }[] = [];
   private autoTick = -1;
   private joins: { x: number; y: number; t: number }[] = [];
+  private segTex = new Map<number, { canvas: HTMLCanvasElement; sig: number; used: number }>();
+  private segSig = new Map<number, number>();
+  private segFrame = 0;
+  private prevParent = new Map<number, number>();
+  private prevParentTick = -1000;
+  private links = new Map<number, number>();
+  /** qualité réduite : formes simples pour les foules et les paquets */
+  lowDetail = false;
   private br = 1;
   private lastR = 0;
   private growFrom = 1;
@@ -90,7 +102,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number): void { this.chunks.reset(seed); this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev.clear(); this.puffs.length = 0; this.autoTick = -1; }
+  reset(seed: number): void { this.chunks.reset(seed); this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev.clear(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.prevParent.clear(); this.links.clear(); this.joins.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -120,13 +132,13 @@ export class Renderer {
 
     // ---- terrain
     g.imageSmoothingEnabled = true;
-    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+    if (!this.skip.has('terrain')) for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
       const tex = this.chunks.terrainTex(state, cx, cy, far);
       if (tex) g.drawImage(tex, cx * CHUNK, cy * CHUNK, CHUNK + 0.03, CHUNK + 0.03);
     }
     // ---- tapis vivant
     g.globalAlpha = 0.9;
-    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+    if (!this.skip.has('tapis')) for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
       const tex = this.chunks.tapisTex(state, cx, cy);
       if (tex) g.drawImage(tex, cx * CHUNK, cy * CHUNK, CHUNK, CHUNK);
     }
@@ -160,7 +172,7 @@ export class Renderer {
         } else others.push(kind, wx, wy, hh);
       }
     }
-    if (trees) {
+    if (trees && !this.skip.has('trees')) {
       if (!lod) { g.fillStyle = 'rgba(10,14,8,0.45)'; g.fill(tShadow); }
       g.fillStyle = '#28572b'; g.fill(tDark);
       g.fillStyle = '#3a7636'; g.fill(tMid);
@@ -168,12 +180,13 @@ export class Renderer {
     }
     for (let i = 0; i < others.length; i += 4) drawNode(g, others[i], others[i + 1] + 0.5, others[i + 2] + 0.5, 1, time, others[i + 3]);
 
+    const sk = this.skip;
     this.drawStains(time, x0, y0, x1, y1);
     this.drawGrowth(state, time);
-    this.drawSegments(state, x0, y0, x1, y1, time, lod);
-    this.drawBrain(state, time);
-    this.drawOrgans(state, x0, y0, x1, y1, time, ov);
-    this.drawUnits(state, x0, y0, x1, y1, time, ov);
+    if (!sk.has('seg')) this.drawSegments(state, x0, y0, x1, y1, time, lod);
+    if (!sk.has('brain')) this.drawBrain(state, time);
+    if (!sk.has('org')) this.drawOrgans(state, x0, y0, x1, y1, time, ov);
+    if (!sk.has('unit')) this.drawUnits(state, x0, y0, x1, y1, time, ov);
     this.drawFx(state, x0, y0, x1, y1, time);
     this.drawOverlay(state, ov, time);
 
@@ -253,10 +266,78 @@ export class Renderer {
     g.fill(bud); g.stroke(bud);
   }
 
+  /**
+   * Tracés des chaînes de segments dans la zone donnée : [coupés, grosseur 1, 2, 3].
+   * `live` : seulement les segments coupés (dessinés à chaque image) ; sinon seulement les reliés (mis en cache).
+   */
+  private chainPaths(state: GameState, x0: number, y0: number, x1: number, y1: number, live: boolean): Path2D[] {
+    const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+    const segs = state.segments, primary = this.primary;
+    const bx = state.brain.x + 0.5, by = state.brain.y + 0.5, br = this.br;
+    const vis = (x: number, y: number): boolean => x > x0 && x < x1 && y > y0 && y < y1;
+    for (const [k, s0] of segs) {
+      if (s0.connected === live || primary.has(k)) continue; // pas le bon lot, ou pas un bout de chaîne
+      const lv = s0.level < 1 ? 1 : s0.level > 3 ? 3 : s0.level;
+      const p = paths[s0.connected ? lv : 0];
+      let cur = s0, ck = k, pen = false;
+      for (;;) {
+        const cx = cur.x + 0.5, cy = cur.y + 0.5;
+        let px: number, py: number;
+        const par = cur.parent === -1 ? undefined : segs.get(cur.parent);
+        if (cur.parent === -1) { px = Math.max(bx - br, Math.min(bx + br, cx)); py = Math.max(by - br, Math.min(by + br, cy)); }
+        else if (par) { px = par.x + 0.5; py = par.y + 0.5; }
+        else { px = tkeyX(cur.parent) + 0.5; py = tkeyY(cur.parent) + 0.5; }
+        if (vis(cx, cy) || vis(px, py)) {
+          if (!pen) { p.moveTo(cx, cy); pen = true; }
+          // coins arrondis : on vise le milieu de chaque arête, le centre de la tuile sert de point de contrôle
+          p.quadraticCurveTo(cx, cy, (cx + px) / 2, (cy + py) / 2);
+        } else pen = false;
+        if (!par || primary.get(cur.parent) !== ck) { if (pen) p.lineTo(px, py); break; }
+        ck = cur.parent; cur = par;
+      }
+    }
+    return paths;
+  }
+
+  /** Les tentacules reliés d'un morceau, dessinés une fois sur un canvas hors écran. */
+  private buildSegTex(state: GameState, cx: number, cy: number, reuse: HTMLCanvasElement | null): HTMLCanvasElement {
+    const canvas = reuse ?? document.createElement('canvas');
+    const size = CHUNK * SEG_TP;
+    if (!reuse) { canvas.width = size; canvas.height = size; }
+    const g = canvas.getContext('2d')!;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, size, size);
+    const ox = cx * CHUNK, oy = cy * CHUNK;
+    const paths = this.chainPaths(state, ox - 2, oy - 2, ox + CHUNK + 2, oy + CHUNK + 2, false);
+    g.setTransform(SEG_TP, 0, 0, SEG_TP, -ox * SEG_TP, -oy * SEG_TP);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = SEG_W[lv] + 0.13; g.stroke(paths[lv]); }
+    for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = SEG_COL[lv]; g.lineWidth = SEG_W[lv]; g.stroke(paths[lv]); }
+    g.strokeStyle = 'rgba(255,170,210,0.28)';
+    for (let lv = 1; lv <= 3; lv++) { g.lineWidth = SEG_W[lv] * 0.3; g.stroke(paths[lv]); }
+    return canvas;
+  }
+
+  /**
+   * Une jonction vient d'aboutir : là où deux voisins étaient parent et enfant et ne le sont
+   * plus (le courant s'est inversé), on garde un lien purement visuel pour que le trait reste continu.
+   */
+  noteJoin(state: GameState): void {
+    const prev = this.prevParent;
+    if (!prev.size) return;
+    const segs = state.segments;
+    for (const [k, was] of prev) {
+      if (was === -1) continue;
+      const a = segs.get(k), b = segs.get(was);
+      if (!a || !b || a.parent === was || b.parent === k) continue;
+      if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) !== 1) continue;
+      this.links.set(k, was);
+    }
+  }
+
   private drawSegments(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, lod: boolean): void {
     const g = this.g;
     const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
-    const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
     const packets = new Map<ItemId, Path2D>();
     const far = this.zoomNow < 8.5;
     const rooted: number[] = [];
@@ -275,9 +356,33 @@ export class Renderer {
       const par = segs.get(s.parent);
       if (par && par.level === s.level && par.connected === s.connected && !primary.has(s.parent)) primary.set(s.parent, k);
     }
+    // tant qu'une jonction est en route, on retient qui est le parent de qui (voir noteJoin)
+    let joining = false;
+    for (const j of state.growth) if ((j as { join?: number }).join !== undefined) { joining = true; break; }
+    const prevParent = this.prevParent;
+    if (joining) prevParent.clear();
+    else if (prevParent.size && state.tick - this.prevParentTick > 60) prevParent.clear();
+    if (joining) this.prevParentTick = state.tick;
+    const sigs = this.segSig;
+    sigs.clear();
+    const sig0 = Math.round(this.br * 1000) + 1;
     const vis = (x: number, y: number): boolean => x > x0 - 2 && x < x1 + 2 && y > y0 - 2 && y < y1 + 2;
+    let anyCut = false;
     for (const [k, s0] of segs) {
       const sx = s0.x + 0.5, sy = s0.y + 0.5;
+      if (joining) prevParent.set(k, s0.parent);
+      if (s0.connected) {
+        // signature du morceau (et de ses voisins si le segment est au bord) : le cache suit le réseau
+        const ccx = Math.floor(s0.x / CHUNK), ccy = Math.floor(s0.y / CHUNK);
+        const lx = s0.x - ccx * CHUNK, ly = s0.y - ccy * CHUNK;
+        const h = ((Math.imul((k | 0) ^ (k >>> 16), 2654435761) >>> 0) + s0.level * 977 + (s0.parent & 0xffff) * 7 + sig0) >>> 0;
+        const ck = (ccx + 4096) * 8192 + (ccy + 4096);
+        sigs.set(ck, ((sigs.get(ck) ?? 0) + h) >>> 0);
+        const ex = lx <= 1 ? -1 : lx >= CHUNK - 2 ? 1 : 0, ey = ly <= 1 ? -1 : ly >= CHUNK - 2 ? 1 : 0;
+        if (ex) { const c2 = ck + ex * 8192; sigs.set(c2, ((sigs.get(c2) ?? 0) + h) >>> 0); }
+        if (ey) { const c2 = ck + ey; sigs.set(c2, ((sigs.get(c2) ?? 0) + h) >>> 0); }
+        if (ex && ey) { const c2 = ck + ex * 8192 + ey; sigs.set(c2, ((sigs.get(c2) ?? 0) + h) >>> 0); }
+      } else anyCut = true;
       if ((s0 as { auto?: boolean }).auto) {
         autoCur.set(k, 0);
         if (!lod && vis(sx, sy)) {
@@ -293,26 +398,27 @@ export class Renderer {
         if (s0.rooted) rooted.push(sx, sy);
         if (s0.hp < s0.maxHp) hurt.push(sx, sy, s0.hp / s0.maxHp);
       }
-      if (primary.has(k)) continue; // pas un bout de chaîne
-      const lv = s0.level < 1 ? 1 : s0.level > 3 ? 3 : s0.level;
-      const p = paths[s0.connected ? lv : 0];
-      let cur = s0, ck = k, pen = false;
-      for (;;) {
-        const cx = cur.x + 0.5, cy = cur.y + 0.5;
-        let px: number, py: number;
-        const par = cur.parent === -1 ? undefined : segs.get(cur.parent);
-        if (cur.parent === -1) { px = Math.max(bx - this.br, Math.min(bx + this.br, cx)); py = Math.max(by - this.br, Math.min(by + this.br, cy)); }
-        else if (par) { px = par.x + 0.5; py = par.y + 0.5; }
-        else { px = tkeyX(cur.parent) + 0.5; py = tkeyY(cur.parent) + 0.5; }
-        if (vis(cx, cy) || vis(px, py)) {
-          if (!pen) { p.moveTo(cx, cy); pen = true; }
-          // coins arrondis : on vise le milieu de chaque arête, le centre de la tuile sert de point de contrôle
-          p.quadraticCurveTo(cx, cy, (cx + px) / 2, (cy + py) / 2);
-        } else pen = false;
-        if (!par || primary.get(cur.parent) !== ck) { if (pen) p.lineTo(px, py); break; }
-        ck = cur.parent; cur = par;
-      }
     }
+    // tentacules reliés : un canvas par morceau, redessiné seulement quand son réseau change
+    this.segFrame++;
+    let built = 0;
+    const tex = this.segTex;
+    const ccx0 = Math.floor((x0 - 1) / CHUNK), ccy0 = Math.floor((y0 - 1) / CHUNK), ccx1 = Math.floor((x1 + 1) / CHUNK), ccy1 = Math.floor((y1 + 1) / CHUNK);
+    for (let cy = ccy0; cy <= ccy1; cy++) for (let cx = ccx0; cx <= ccx1; cx++) {
+      const ck = (cx + 4096) * 8192 + (cy + 4096);
+      const sig = sigs.get(ck);
+      let t = tex.get(ck);
+      if (sig === undefined) { if (t) tex.delete(ck); continue; }
+      if (!t || (t.sig !== sig && built < 2)) {
+        built++;
+        const canvas = this.buildSegTex(state, cx, cy, t ? t.canvas : null);
+        if (t) t.sig = sig; else { t = { canvas, sig, used: 0 }; tex.set(ck, t); }
+      }
+      t.used = this.segFrame;
+      g.drawImage(t.canvas, cx * CHUNK, cy * CHUNK, CHUNK, CHUNK);
+    }
+    if (tex.size > 20) for (const [ck, t] of tex) if (this.segFrame - t.used > 90) tex.delete(ck);
+    const paths = anyCut ? this.chainPaths(state, x0 - 2, y0 - 2, x1 + 2, y1 + 2, true) : null;
     // paquets : ils suivent le même tracé arrondi que le trait
     for (const [k, s] of segs) {
       if (!s.item || !s.connected) continue;
@@ -326,27 +432,37 @@ export class Renderer {
       if (!pp) { pp = new Path2D(); packets.set(s.item, pp); }
       const X = this.qx, Y = this.qy;
       const r = 0.115 + lv * 0.018;
-      if (far) pp.rect(X - r, Y - r, r * 2, r * 2);
+      if (far || this.lowDetail) pp.rect(X - r, Y - r, r * 2, r * 2);
       else { pp.moveTo(X + r, Y); pp.arc(X, Y, r, 0, TAU); }
     }
     g.lineCap = 'round'; g.lineJoin = 'round';
-    const breath = 1 + Math.sin(time * 2.4) * 0.05;
+    // liens visuels des raccourcis : deux voisins soudés qui ne sont pas parent et enfant
+    if (this.links.size) {
+      const lp = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+      let any = false;
+      for (const [ka, kb] of this.links) {
+        const a = segs.get(ka), b = segs.get(kb);
+        if (!a || !b || !a.connected || !b.connected || a.parent === kb || b.parent === ka) { this.links.delete(ka); continue; }
+        if (!vis(a.x + 0.5, a.y + 0.5)) continue;
+        const lv = Math.max(1, Math.min(3, Math.min(a.level, b.level)));
+        lp[lv].moveTo(a.x + 0.5, a.y + 0.5); lp[lv].lineTo(b.x + 0.5, b.y + 0.5);
+        any = true;
+      }
+      if (any) {
+        for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = SEG_W[lv] + 0.13; g.stroke(lp[lv]); }
+        for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = SEG_COL[lv]; g.lineWidth = SEG_W[lv]; g.stroke(lp[lv]); }
+      }
+    }
     // segments coupés du cerveau : gris, hachés, et ils clignotent car ils vont mourir
-    if (!far) { g.strokeStyle = OUTLINE; g.lineWidth = 0.34; g.stroke(paths[0]); }
-    g.strokeStyle = '#4a3c47'; g.lineWidth = 0.21; g.stroke(paths[0]);
-    {
+    if (paths) {
+      if (!far) { g.strokeStyle = OUTLINE; g.lineWidth = 0.34; g.stroke(paths[0]); }
+      g.strokeStyle = '#4a3c47'; g.lineWidth = 0.21; g.stroke(paths[0]);
       const bl = 0.5 + Math.sin(time * 5) * 0.5;
       g.strokeStyle = `rgba(${170 + Math.round(bl * 70)},${150 - Math.round(bl * 40)},${160 - Math.round(bl * 60)},${0.75 + bl * 0.25})`;
       g.lineWidth = 0.13;
       if (!far) g.setLineDash([0.3, 0.22]);
       g.stroke(paths[0]);
       g.setLineDash([]);
-    }
-    if (!far) for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = SEG_W[lv] * breath + 0.13; g.stroke(paths[lv]); }
-    for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = SEG_COL[lv]; g.lineWidth = SEG_W[lv] * breath; g.stroke(paths[lv]); }
-    if (this.zoomNow >= 16) {
-      g.strokeStyle = 'rgba(255,170,210,0.28)';
-      for (let lv = 1; lv <= 3; lv++) { g.lineWidth = SEG_W[lv] * 0.3; g.stroke(paths[lv]); }
     }
     if (anyAuto) {
       g.strokeStyle = 'rgba(255,214,238,0.5)'; g.lineWidth = 0.07;
@@ -393,7 +509,7 @@ export class Renderer {
       if (!pp) continue;
       g.fillStyle = ITEMS[item].color;
       g.fill(pp);
-      if (!lod) g.stroke(pp);
+      if (!lod && !this.lowDetail) g.stroke(pp);
     }
     for (let i = 0; i < hurt.length; i += 3) this.bar(hurt[i], hurt[i + 1] - 0.42, 0.7, hurt[i + 2], false);
   }
@@ -666,7 +782,7 @@ export class Renderer {
       drawOutpost(g, ox, oy, 1, o.level, time);
       if (o.hp < o.maxHp) this.bar(ox, oy - 1.75, 2.2, o.hp / o.maxHp, true);
     }
-    if (this.zoomNow < 15) { this.drawUnitsFar(state, x0, y0, x1, y1, ov); return; }
+    if (this.zoomNow < 15 || (this.lowDetail && state.humans.size + state.creatures.size > 120 && this.zoomNow < 26)) { this.drawUnitsFar(state, x0, y0, x1, y1, ov); return; }
     for (const an of state.animals.values()) {
       if (an.x < x0 - 1 || an.x > x1 + 1 || an.y < y0 - 1 || an.y > y1 + 1) continue;
       const [x, y, ang] = pos(an.id, an.x, an.y);

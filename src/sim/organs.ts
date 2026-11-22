@@ -3,10 +3,10 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
+import { NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
 import { canAfford, pay } from './stock';
-import { isBrainTile, planGrowth, retractSegment, startGrowth } from './tentacles';
+import { addScar, isBrainTile, planGrowth, retractSegment, startGrowth } from './tentacles';
 import type { CmdResult, CreatureId, GameState, Organ, OrganId, Segment } from './types';
 import { NodeKind, Terrain, TPS, tkey } from './types';
 import { nodeAt, terrainAt } from './world';
@@ -52,6 +52,7 @@ export function placeOrgan(state: GameState, organ: OrganId, x: number, y: numbe
   state.organs.set(o.id, o);
   const k = tkey(x, y);
   state.organAt.set(k, o.id);
+  for (let i = state.scars.length - 1; i >= 0; i--) if (state.scars[i].x === x && state.scars[i].y === y) state.scars.splice(i, 1);
   if (def.place === 'ligne') {
     const seg = state.segments.get(k);
     if (seg) seg.organ = o.id;
@@ -74,13 +75,16 @@ export function damageOrgan(state: GameState, id: number, dmg: number): void {
   const o = state.organs.get(id);
   if (!o) return;
   o.hp -= dmg;
-  if (o.hp <= 0) removeOrgan(state, o);
+  if (o.hp <= 0) {
+    addScar(state, o); // détruit par les humains : un nid pourra le refaire pousser
+    removeOrgan(state, o);
+  }
 }
 
 // ---------------------------------------------------------------- nodules
-/** Rayon effectif du secteur d'un nodule, en tuiles. */
-export function sectorRadius(state: GameState): number {
-  return (ORGANS.nodule.sector ?? 0) * state.evo.mods.sector;
+/** Rayon effectif du secteur d'un nodule (par défaut) ou d'un nid, en tuiles. */
+export function sectorRadius(state: GameState, type: OrganId = 'nodule'): number {
+  return (ORGANS[type].sector ?? 0) * state.evo.mods.sector;
 }
 
 /** Priorité d'un nœud pour un nodule : les matières rares d'abord, les arbres en dernier. */
@@ -235,12 +239,94 @@ function retractOne(state: GameState, o: Organ, radius: number, held: Set<number
   if (best >= 0) retractSegment(state, best);
 }
 
-/** Pousse des organes en construction, nodules, couveuses et matrices. */
+// ---------------------------------------------------------------- nids de larves
+const NID_TICKS = ORGANS.nid.sectorTicks ?? 60;
+/** tics pendant lesquels un nid oublie une branche qu'il n'a pas su rebrancher. */
+const NID_RETRY_TICKS = 15 * TPS;
+
+/**
+ * Nids : à chaque décision (étalée selon l'id), un nid soigne segments et organes de son
+ * secteur, puis fait UNE chose : rebrancher une branche coupée (jonction payée au prix
+ * normal), sinon refaire pousser un organe détruit (plein tarif), en gardant NID_RESERVE.
+ */
+function tickNids(state: GameState, nids: Organ[]): void {
+  const radius = sectorRadius(state, 'nid');
+  const r = Math.floor(radius), r2 = radius * radius;
+  const heal = (NID_REPAIR_PER_SEC * NID_TICKS) / TPS;
+  for (const o of nids) {
+    if ((state.tick + o.id * 7) % NID_TICKS !== 0) continue;
+    const linked: Segment[] = [], cut: Segment[] = [];
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dy * dy > r2) continue;
+        const k = tkey(o.x + dx, o.y + dy);
+        const seg = state.segments.get(k);
+        if (seg !== undefined) {
+          if (seg.connected) {
+            linked.push(seg);
+            if (seg.hp < seg.maxHp) seg.hp = Math.min(seg.maxHp, seg.hp + heal);
+          } else cut.push(seg);
+        }
+        const oid = state.organAt.get(k);
+        if (oid !== undefined) {
+          const other = state.organs.get(oid);
+          if (other !== undefined && other.connected && other.hp < other.maxHp) other.hp = Math.min(other.maxHp, other.hp + heal);
+        }
+      }
+    }
+    let busy = false;
+    for (const job of state.growth) if (job.owner === o.id) { busy = true; break; }
+    if (busy) continue;
+    if (cut.length > 0 && linked.length > 0 && rejoin(state, o, linked, cut)) continue;
+    regrowScar(state, o, r2);
+  }
+}
+
+/** Pousse un court pont du réseau vers la branche coupée la plus proche. Vrai si une pousse est lancée. */
+function rejoin(state: GameState, o: Organ, linked: Segment[], cut: Segment[]): boolean {
+  let from: Segment | null = null, to: Segment | null = null, bd = Infinity;
+  for (const c of cut) {
+    const k = tkey(c.x, c.y);
+    if (o.avoid !== undefined) {
+      const until = o.avoid[k];
+      if (until !== undefined) {
+        if (until > state.tick) continue;
+        delete o.avoid[k];
+      }
+    }
+    for (const l of linked) {
+      const d = Math.abs(l.x - c.x) + Math.abs(l.y - c.y);
+      if (d < bd) { bd = d; from = l; to = c; }
+    }
+  }
+  if (from === null || to === null) return false;
+  const plan = planGrowth(state, from, to);
+  if (plan.joinKind !== 'reconnecte' || plan.path.length > NID_BRIDGE || (!plan.ok && plan.reason !== 'Pas assez de biomasse.')) {
+    (o.avoid ??= {})[tkey(to.x, to.y)] = state.tick + NID_RETRY_TICKS;
+    return false;
+  }
+  if (!plan.ok || state.stock.biomasse - plan.cost < NID_RESERVE) return false; // on attend la biomasse
+  return startGrowth(state, from, to, o.id, false).ok;
+}
+
+/** Refait pousser un organe détruit du secteur, si l'emplacement est redevenu valide et le stock suffisant. */
+function regrowScar(state: GameState, o: Organ, r2: number): void {
+  for (const scar of state.scars) {
+    if ((scar.x - o.x) * (scar.x - o.x) + (scar.y - o.y) * (scar.y - o.y) > r2) continue;
+    if (state.stock.biomasse - (ORGANS[scar.type].cost.biomasse ?? 0) < NID_RESERVE) continue;
+    if (!canPlaceOrgan(state, scar.type, scar.x, scar.y).ok) continue;
+    placeOrgan(state, scar.type, scar.x, scar.y); // retire la cicatrice
+    return;
+  }
+}
+
+/** Pousse des organes en construction, nodules, nids, couveuses et matrices. */
 export function tickOrgans(state: GameState): void {
   if (state.organs.size === 0) return;
   const decay = ORGAN_WITHER_PER_SEC / TPS;
   let broods: Organ[] | null = null;
   let nodules: Organ[] | null = null;
+  let nids: Organ[] | null = null;
   let due = false;
   for (const o of state.organs.values()) {
     if (!o.connected) {
@@ -250,12 +336,14 @@ export function tickOrgans(state: GameState): void {
     }
     if (o.building > 0) { o.building--; continue; }
     if (o.type === 'nodule') { (nodules ??= []).push(o); continue; }
+    if (o.type === 'nid') { (nids ??= []).push(o); continue; }
     if (ORGANS[o.type].spawn !== undefined) {
       (broods ??= []).push(o);
       if (o.cooldown > 0) o.cooldown--; else due = true;
     }
   }
   if (nodules !== null) tickNodules(state, nodules);
+  if (nids !== null) tickNids(state, nids);
   if (broods === null || !due) return;
 
   // plafond et effectif PAR TYPE de créature : les rampants ne prennent pas la place des broyeurs

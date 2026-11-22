@@ -6,7 +6,7 @@
  * l'ordre de parcours « parent avant enfant » des segments reliés ; il est
  * complété au fil de la pousse et reconstruit après une coupe ou un retrait.
  */
-import { BRAIN, DIGEST, GLAND_BUFFER, GLAND_EVERY, GLAND_RESERVE, NODES, ORGANS, RECIPES, TENTACLE } from '../content/content';
+import { SCAR_MAX, BRAIN, DIGEST, GLAND_BUFFER, GLAND_EVERY, GLAND_RESERVE, NODES, ORGANS, RECIPES, TENTACLE } from '../content/content';
 import type { Recipe } from '../content/content';
 import { canAfford, deliver, gain, pay } from './stock';
 import type { CmdResult, GameState, GrowthPlan, ItemId, Organ, Pt, Segment } from './types';
@@ -58,7 +58,7 @@ export function brainRadius(state: GameState): number {
 }
 /** Nombre maximal de tentacules qui peuvent partir directement du cerveau à ce stade. */
 export function maxRoots(state: GameState): number {
-  return brainSize(state).roots;
+  return brainSize(state).roots + Math.round(state.evo.mods.roots);
 }
 /** Tentacules qui partent du cerveau : segments racines, plus les pousses qui n'ont pas encore leur premier segment. */
 export function rootCount(state: GameState): number {
@@ -396,7 +396,7 @@ function applyJoin(state: GameState, fromKey: number, path: Pt[], targetKey: num
 }
 
 /** Lance la pousse (paie le coût). Un tracé vide vers un segment voisin le joint tout de suite. */
-export function startGrowth(state: GameState, from: Pt, to: Pt, owner?: number): CmdResult {
+export function startGrowth(state: GameState, from: Pt, to: Pt, owner?: number, auto = owner !== undefined): CmdResult {
   const plan = planGrowth(state, from, to);
   if (!plan.ok) return { ok: false, reason: plan.reason };
   if (plan.join !== undefined && plan.path.length === 0) {
@@ -418,14 +418,20 @@ export function startGrowth(state: GameState, from: Pt, to: Pt, owner?: number):
   });
   const job = state.growth[state.growth.length - 1];
   if (plan.join !== undefined) job.join = plan.join;
-  if (owner !== undefined) {
-    job.auto = true;
-    job.owner = owner;
-  }
+  if (owner !== undefined) job.owner = owner;
+  if (auto) job.auto = true;
   return { ok: true };
 }
 
 // ---------------------------------------------------------------- retraits et dégâts
+/** Note qu'un organe vient d'être détruit par les humains : un nid de larves pourra le refaire pousser. */
+export function addScar(state: GameState, o: Organ): void {
+  const scars = state.scars;
+  for (let i = scars.length - 1; i >= 0; i--) if (scars[i].x === o.x && scars[i].y === o.y) scars.splice(i, 1);
+  scars.push({ type: o.type, x: o.x, y: o.y });
+  if (scars.length > SCAR_MAX) scars.splice(0, scars.length - SCAR_MAX);
+}
+
 /** Retire l'organe (sans remboursement) et nettoie les index. */
 function dropOrgan(state: GameState, o: Organ): void {
   state.organs.delete(o.id);
@@ -479,6 +485,9 @@ export function removeAt(state: GameState, x: number, y: number): CmdResult {
     if (ORGANS[organ.type].blocks) state.dirty = true;
     return { ok: true };
   }
+  // une cicatrice (organe détruit qu'un nid referait pousser) s'efface avant de toucher au tentacule
+  const scar = state.scars.findIndex((c) => c.x === x && c.y === y);
+  if (scar >= 0) { state.scars.splice(scar, 1); return { ok: true }; }
   const seg = state.segments.get(k);
   if (!seg) return { ok: false, reason: 'Rien à retirer ici.' };
   const subtree = descendants(state, k);
@@ -496,6 +505,10 @@ export function damageSegment(state: GameState, key: number, dmg: number): void 
   seg.hp -= dmg;
   if (seg.hp > 0) return;
   state.events.push({ type: 'coupe', x: seg.x, y: seg.y });
+  if (seg.organ !== 0) {
+    const o = state.organs.get(seg.organ);
+    if (o) addScar(state, o);
+  }
   cutSegment(state, key, seg);
 }
 
@@ -682,7 +695,8 @@ function freshCache(state: GameState): Cache {
 export function growBrain(state: GameState): void {
   const size = brainSize(state);
   const brain = state.brain;
-  if (size.hp > brain.maxHp) { brain.hp += size.hp - brain.maxHp; brain.maxHp = size.hp; }
+  const maxHp = size.hp * state.evo.mods.brainHp;
+  if (maxHp > brain.maxHp) { brain.hp += maxHp - brain.maxHp; brain.maxHp = maxHp; }
   const r = Math.max(size.r, brain.r ?? 1);
   brain.r = r;
 
@@ -729,7 +743,7 @@ export function growBrain(state: GameState): void {
 
 // ---------------------------------------------------------------- pousse
 /** Crée le segment d'une pousse et met à jour les dérivés de façon incrémentale. */
-function addSegment(state: GameState, cache: Cache, x: number, y: number, parent: number, wide: boolean, auto: boolean): void {
+function addSegment(state: GameState, cache: Cache, x: number, y: number, parent: number, wide: boolean, auto: boolean, last: boolean): void {
   if (wide) ensureArea(state, x, y, 40);
   const k = tkey(x, y);
   const node = nodeAt(state, x, y);
@@ -737,7 +751,9 @@ function addSegment(state: GameState, cache: Cache, x: number, y: number, parent
   const seg: Segment = {
     x, y, parent, hp: maxHp, maxHp,
     flowed: 0, level: 1, item: null, progress: 0,
-    rooted: node !== null && node.amount > 0 && NODES[node.kind] !== undefined,
+    // un tracé ne s'enracine que sur les arbres qu'il traverse et sur sa dernière tuile :
+    // les gisements de minerai simplement traversés sont laissés tranquilles
+    rooted: node !== null && node.amount > 0 && NODES[node.kind] !== undefined && (last || node.kind === NodeKind.Arbre),
     absorbTimer: 0, connected: true, organ: 0, rr: 0,
   };
   if (auto) seg.auto = true;
@@ -800,8 +816,8 @@ function tickGrowth(state: GameState, cache: Cache): boolean {
       }
       if (job.progress < TENTACLE.growTicks) break;
       job.progress -= TENTACLE.growTicks;
-      const wide = job.index % 8 === 0 || job.index === job.path.length - 1;
-      addSegment(state, cache, p.x, p.y, prevKey, wide, job.auto === true);
+      const last = job.index === job.path.length - 1;
+      addSegment(state, cache, p.x, p.y, prevKey, last || job.index % 8 === 0, job.auto === true, last);
       job.index++;
     }
     if (done) {

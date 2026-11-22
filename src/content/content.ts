@@ -3,7 +3,7 @@
  * Les durées sont en tics (TPS = 30 par seconde), les distances en tuiles.
  */
 import { NodeKind, TPS } from '../sim/types';
-import type { AnimalId, Cost, CreatureId, HumanId, ItemId, OrganId, Mods } from '../sim/types';
+import type { AnimalId, Cost, CreatureId, Difficulty, HumanId, ItemId, OrganId, Mods } from '../sim/types';
 
 export const GAME_NAME = 'Voracine';
 
@@ -170,11 +170,25 @@ export const NODULE_RETRY_TICKS = 60 * TPS;
 /** Tics entre deux rétractations de segment par nodule. */
 export const NODULE_RETRACT_TICKS = TPS;
 
+/** Un nid ne dépense pas (jonction, organe à refaire) si le stock de biomasse passerait sous cette réserve. */
+export const NID_RESERVE = 60;
+/** Points de vie rendus par seconde par un nid aux segments et organes blessés de son secteur. */
+export const NID_REPAIR_PER_SEC = 4;
+/** Longueur maximale (tuiles) du pont qu'un nid pousse pour rebrancher une branche coupée. */
+export const NID_BRIDGE = 4;
+/** Nombre maximal de cicatrices gardées en mémoire (les plus anciennes sont oubliées). */
+export const SCAR_MAX = 200;
+
 export const ORGANS: Record<OrganId, OrganDef> = {
   nodule: {
     name: 'Nodule', desc: 'Mini-cerveau greffé sur un tentacule. Il envoie tout seul des tentacules vers les arbres et gisements de son secteur, et rétracte les branches vides.',
     cost: { biomasse: 40 }, hp: 150, color: '#ffb86b', stage: 1, place: 'ligne', buildTicks: 2 * TPS,
     sector: 7, sectorTicks: 45,
+  },
+  nid: {
+    name: 'Nid de larves', desc: 'Ses larves entretiennent le secteur : elles rebranchent les branches coupées, soignent tentacules et organes, et refont pousser les organes détruits.',
+    cost: { biomasse: 80, fer: 40 }, hp: 220, color: '#ffe08a', stage: 2, place: 'tapis', buildTicks: 4 * TPS,
+    sector: 8, sectorTicks: 60,
   },
   epine: {
     name: 'Épine', desc: 'Crache des dards sur ce qui approche au sol. Consomme un peu de biomasse par tir.',
@@ -221,7 +235,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     ammo: { methane: 0.05 },
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'matrice', 'vortex'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'matrice', 'vortex'];
 
 // ------------------------------------------------------------ créatures
 export const CREATURES: Record<CreatureId, { name: string; hp: number; damage: number; cooldown: number; range: number; speed: number; color: string; aggro: number }> = {
@@ -287,6 +301,7 @@ export const BASE_MODS: Mods = {
   growthSpeed: 1, flowSpeed: 1, absorbRate: 1, organDamage: 1, organHp: 1,
   creatureHp: 1, creatureDamage: 1, growthCost: 1,
   upkeep: 1, organRange: 1, brood: 1, brainRegen: 1, brainDigest: 1, sector: 1,
+  brainHp: 1, lash: 1, roots: 0,
 };
 
 export interface EvolutionDef {
@@ -362,3 +377,84 @@ export const EVOLUTIONS: EvolutionDef[] = [
   { id: 'm_meute', branch: 'creatures', name: 'Mutation : meute', stage: 4, repeatable: true, costGrowth: 1.6,
     cost: { biomasse: 400, neurogel: 30, ichor: 2 }, mods: { creatureHp: 0.1, creatureDamage: 0.1 }, desc: '+10 % aux créatures par niveau.' },
 ];
+
+// ------------------------------------------------------------ difficulté
+/** enemy : vie et dégâts des humains ; budget : taille des assauts ; calm : durée du répit. */
+export const DIFFICULTIES: Record<Difficulty, { name: string; desc: string; enemy: number; budget: number; calm: number }> = {
+  paisible: { name: 'Paisible', desc: 'Humains plus fragiles, assauts plus petits et plus espacés. Pour découvrir.', enemy: 0.7, budget: 0.7, calm: 1.3 },
+  normal:   { name: 'Normal',   desc: "L'équilibre prévu : la colonie riposte à la mesure de l'infestation.", enemy: 1, budget: 1, calm: 1 },
+  brutal:   { name: 'Brutal',   desc: 'Humains plus solides, assauts plus gros et plus rapprochés.', enemy: 1.35, budget: 1.4, calm: 0.8 },
+};
+/** Chaque planète après la première ajoute cette part à la force des humains, au budget des assauts et à la richesse du sol. */
+export const PLANET_STEP = { enemy: 0.3, budget: 0.4, richness: 0.25 };
+
+// ------------------------------------------------------------ gènes
+/**
+ * Gènes : acquis un par un à chaque essaimage, gardés pour toujours. `mods` s'ajoute aux
+ * Mods de départ de chaque planète ; `startBiomass` s'ajoute au stock de départ.
+ */
+export interface GeneDef { id: string; name: string; desc: string; mods?: Partial<Mods>; startBiomass?: number }
+export const GENES: GeneDef[] = [
+  { id: 'g_absorption',  name: 'Racines avides',      desc: 'Absorbe arbres et gisements 25 % plus vite.', mods: { absorbRate: 0.25 } },
+  { id: 'g_pousse',      name: 'Fibres légères',      desc: 'Les tentacules coûtent 20 % de biomasse en moins.', mods: { growthCost: -0.2 } },
+  { id: 'g_cerveau',     name: 'Crâne épais',         desc: 'Le cerveau-mère a 30 % de points de vie en plus.', mods: { brainHp: 0.3 } },
+  { id: 'g_venin',       name: 'Venin ancestral',     desc: 'Les organes de défense frappent 20 % plus fort.', mods: { organDamage: 0.2 } },
+  { id: 'g_secteur',     name: 'Larves voyageuses',   desc: 'Le secteur des nodules et des nids est 25 % plus large.', mods: { sector: 0.25 } },
+  { id: 'g_meute',       name: 'Sang de meute',       desc: 'Créatures 25 % plus résistantes et plus fortes.', mods: { creatureHp: 0.25, creatureDamage: 0.25 } },
+  { id: 'g_metabolisme', name: 'Sommeil cellulaire',  desc: "L'infestation brûle 20 % de biomasse en moins.", mods: { upkeep: -0.2 } },
+  { id: 'g_reserves',    name: 'Réserves de voyage',  desc: 'Chaque planète commence avec 200 de biomasse en plus.', startBiomass: 200 },
+  { id: 'g_racine',      name: 'Cerveau ramifié',     desc: 'Le cerveau porte deux tentacules de plus, à tous les stades.', mods: { roots: 2 } },
+  { id: 'g_fouet',       name: 'Fouet barbelé',       desc: 'Le fouet du cerveau frappe 60 % plus fort.', mods: { lash: 0.6 } },
+  { id: 'g_flux',        name: 'Veines larges',       desc: 'Les paquets circulent 25 % plus vite.', mods: { flowSpeed: 0.25 } },
+  { id: 'g_carapace',    name: 'Écorce de fer',       desc: 'Organes et tentacules 25 % plus solides.', mods: { organHp: 0.25 } },
+  { id: 'g_pousse_vive', name: 'Germes pressés',      desc: 'Les tentacules poussent 30 % plus vite.', mods: { growthSpeed: 0.3 } },
+];
+
+// ------------------------------------------------------------ biomes
+/**
+ * Biome d'une planète : il change la génération du monde. water / rock décalent les seuils
+ * (négatif = plus d'eau, plus de roche) ; forest multiplie la densité des arbres ; treeRich et
+ * oreRich les quantités ; oreFreq la fréquence des amas ; oreDist la distance où ils apparaissent.
+ */
+export interface Biome {
+  id: string; name: string; desc: string;
+  palette: { sol: string; sol2: string; roche: string; eau: string; arbre: string };
+  water: number; rock: number; forest: number; treeRich: number; oreRich: number; oreFreq: number; oreDist: number;
+}
+export const BIOMES: Biome[] = [
+  { id: 'prairie', name: 'Prairie', desc: 'Plaines tempérées, bosquets et rivières. Le monde où tout commence.',
+    palette: { sol: '#2e3a2a', sol2: '#34422f', roche: '#55585c', eau: '#27506b', arbre: '#3f8a3a' },
+    water: 0, rock: 0, forest: 1, treeRich: 1, oreRich: 1, oreFreq: 1, oreDist: 1 },
+  { id: 'marais', name: 'Marais', desc: "De l'eau partout, des forêts touffues entre les bras morts. Les gisements se cachent derrière les étangs.",
+    palette: { sol: '#2b3a33', sol2: '#31443a', roche: '#4d5650', eau: '#1f5a5a', arbre: '#4d9a52' },
+    water: -0.09, rock: 0.03, forest: 1.4, treeRich: 1.1, oreRich: 1.1, oreFreq: 0.9, oreDist: 1 },
+  { id: 'steppe', name: 'Steppe rouge', desc: 'Terre sèche et nue : peu de bois, mais des filons énormes, loin les uns des autres.',
+    palette: { sol: '#4a3327', sol2: '#553a2b', roche: '#6b5a52', eau: '#3a5a6b', arbre: '#8a7a3a' },
+    water: 0.06, rock: 0, forest: 0.4, treeRich: 1.5, oreRich: 1.8, oreFreq: 0.8, oreDist: 1.3 },
+  { id: 'massif', name: 'Massif', desc: 'Des crêtes de roche barrent le chemin. Il faut contourner, ou percer.',
+    palette: { sol: '#33363d', sol2: '#3a3e46', roche: '#6a6f7a', eau: '#2a4a70', arbre: '#3a7a5a' },
+    water: 0.03, rock: -0.08, forest: 0.8, treeRich: 1.2, oreRich: 1.4, oreFreq: 1.3, oreDist: 1 },
+  { id: 'jungle', name: 'Jungle', desc: 'Une forêt sans fin, gorgée de biomasse. Le métal y est rare.',
+    palette: { sol: '#22381f', sol2: '#284224', roche: '#4a5346', eau: '#1f4f58', arbre: '#2f9a3a' },
+    water: -0.03, rock: 0.02, forest: 2.2, treeRich: 1.2, oreRich: 1, oreFreq: 0.6, oreDist: 1.15 },
+  { id: 'cendres', name: 'Terres de cendres', desc: "Le monde d'origine des humains approche : sol brûlé, forêts rares, veines d'ichor à fleur de roche.",
+    palette: { sol: '#2f2b2e', sol2: '#373236', roche: '#5c5560', eau: '#33405a', arbre: '#7a6a6a' },
+    water: 0.05, rock: -0.04, forest: 0.55, treeRich: 1.6, oreRich: 1.6, oreFreq: 1.2, oreDist: 0.9 },
+];
+/** Biome de la planète numéro `planet` (1 = prairie, puis les autres en boucle). */
+export function biomeOf(planet: number): Biome {
+  const n = Math.max(1, Math.floor(planet));
+  return BIOMES[(n - 1) % BIOMES.length];
+}
+
+// ------------------------------------------------------------ essaimage
+/**
+ * Essaimer : envoyer une portion du cerveau sur la planète suivante. Conditions (voir
+ * dominationProgress) : stade atteint, avant-postes détruits, assauts survécus, et le coût.
+ */
+export const SWARM = {
+  stage: 4,
+  outposts: 1,
+  waves: 12,
+  cost: { biomasse: 1500, neurogel: 150, ichor: 40 } as Cost,
+};
