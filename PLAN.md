@@ -1,11 +1,29 @@
 # Mindustrio : plan de match
 
-Jeu d'usine et de conquête original, en 2D vue de dessus, jouable dans le navigateur.
+Jeu d'usine et de défense original, en 2D vue de dessus, jouable dans le navigateur.
 
 **Tu es une race d'aliens qui débarque sur une planète pour la conquérir.** Tu es le
 cerveau-mère. Tes tentacules se glissent dans le sol jusqu'aux gisements, absorbent
 les minéraux et les ramènent vers toi. Plus tu te répands, plus les habitants de la
 planète ripostent fort. Une planète conquise, tu envoies tes spores sur la suivante.
+
+**Le principe reste celui d'un jeu d'usine et de défense** : extraire, transporter,
+transformer, se défendre contre des vagues, s'étendre vers de nouveaux gisements,
+sans fin. Seul l'habillage change : au lieu de robots et de machines, on incarne
+l'envahisseur alien, et tout ce qu'on bâtit est vivant.
+
+| Jeu d'usine classique | Ici |
+|---|---|
+| Noyau | Cerveau-mère |
+| Foreuse + convoyeur | Tentacule (absorbe le gisement et transporte) |
+| Répartiteur, trieur | Nœud, nœud trieur |
+| Fonderie, assembleur | Digesteur, glande de synthèse |
+| Tourelle, mur | Épine, paroi osseuse |
+| Robots de transport | Spores porteuses |
+| Robots constructeurs | Larves bâtisseuses |
+| Téléporteur | Vortex |
+| Arbre de recherche | Arbre d'évolution |
+| Vagues d'ennemis | Assauts des habitants de la planète |
 
 ## 1. Décisions prises
 
@@ -37,8 +55,8 @@ l'anglais plus tard.
 4. **Évoluer** : les matières nourrissent le cerveau-mère et paient les mutations.
 5. **Résister** : les habitants attaquent l'infestation. On la défend avec des
    organes de défense et des créatures.
-6. **Conquérir** : détruire les bastions des habitants, absorber leurs villes, puis
-   passer à la planète suivante, plus dure.
+6. **S'étendre** : les gisements s'épuisent, les meilleurs minéraux sont plus loin.
+   Chaque nouvelle zone absorbée fait monter l'alerte. La carte n'a pas de fin.
 
 ## 3. Systèmes
 
@@ -63,15 +81,14 @@ l'anglais plus tard.
 - **Digesteur** : transforme les minéraux bruts (équivalent d'une fonderie).
 - **Glande de synthèse** : combine des matières selon des recettes.
 - **Poche de réserve** : stockage local, tampon sur une ligne.
-- **Couveuse** : produit des créatures de combat à partir de biomasse.
 - Recettes définies dans des fichiers de données : ajouter une matière ou un organe
   = ajouter une entrée, sans toucher au code.
 
 ### Monde
-- Planète générée par morceaux de 32 x 32 tuiles à partir d'une graine.
+- Planète infinie, générée par morceaux de 32 x 32 tuiles à partir d'une graine.
 - Terrain : sol, roche, eau. Minéraux par anneaux de distance : communs près du point
-  de chute, rares et riches au loin, là où les habitants sont installés.
-- Villes, avant-postes et bastions des habitants répartis sur la carte.
+  de chute, rares et riches au loin.
+- Chaque gisement a une quantité finie, plus grosse avec la distance.
 
 ### Les habitants (l'ennemi)
 - `alerte = surface infestée + gisements absorbés + force de frappe + mutations + temps`.
@@ -79,19 +96,16 @@ l'anglais plus tard.
   « achète » des unités : plus d'alerte = plus d'unités et de nouveaux types.
 - Escalade : miliciens, soldats, lance-flammes (brûlent le tapis), blindés,
   artillerie, aviation (ignore les défenses au sol), puis armes lourdes en fin de partie.
-- Les assauts partent des bastions encore debout, dans une direction annoncée. Ils
-  visent le cerveau-mère et coupent les tentacules sur leur chemin.
-- Détruire un bastion ferme une source d'assauts, mais fait bondir l'alerte.
+- Les assauts arrivent d'une direction annoncée. Ils visent le cerveau-mère et
+  coupent les tentacules sur leur chemin.
 
-### Défense et attaque
+### Défense
 - Organes de défense : épine (tir de base), cracheur d'acide (zone), aiguillon
   antiaérien, paroi osseuse (mur). Les organes à projectiles doivent être nourris
   par tentacule.
-- Créatures sorties des couveuses : on leur désigne une cible ou une zone à garder,
-  on ne les pilote pas une par une. Elles servent à raser les bastions.
 
 ### Évolution
-- Arbre en branches : tentacules, digestion, défense, créatures, énergie, propagation.
+- Arbre en branches : tentacules, digestion, défense, énergie, propagation.
 - Au bout de chaque branche, mutations répétables (débit, dégâts, vitesse de pousse,
   rendement d'absorption) dont le coût monte à chaque niveau.
 
@@ -104,9 +118,9 @@ l'anglais plus tard.
 - **Cerveaux secondaires** : relais lointains qui raccourcissent les lignes.
 
 ### Presque infini
-- Planète conquise (bastions détruits) : on lance les spores vers une nouvelle
-  planète, générée d'une autre graine, plus grande, avec des habitants plus forts et
-  un nouveau minéral. On garde ses mutations. Pas de plafond au nombre de planètes.
+- Carte sans limite, mutations répétables, assauts sans plafond.
+- Idée gardée en réserve, hors des jalons : conquérir une planète puis lancer ses
+  spores vers une autre, plus dure, en gardant ses mutations.
 
 ### Sauvegarde
 - Automatique à intervalle et avant chaque assaut, dans le navigateur (IndexedDB).
@@ -130,7 +144,7 @@ l'anglais plus tard.
 
 ```
 src/
-  sim/        monde, tentacules, organes, créatures, habitants, assauts, évolution
+  sim/        monde, tentacules, organes, habitants, assauts, évolution
   content/    définitions (matières, recettes, organes, unités, arbre)
   render/     caméra, terrain, tapis vivant, tentacules, effets
   ui/         barre d'organes, infos, arbre d'évolution, alertes d'assaut
@@ -150,12 +164,12 @@ Critère : on joue 30 minutes, on sent la pression monter, on perd, on recharge.
 Arbre d'évolution, bioénergie, glande de synthèse, nœud trieur, tentacules épais,
 cracheur d'acide, lance-flammes et blindés ennemis, minimap, statistiques.
 
-**Jalon 3 : conquête**
-Couveuses et créatures, bastions à détruire, villes à absorber, aviation ennemie et
-aiguillon antiaérien, spores porteuses, larves bâtisseuses, cerveaux secondaires.
+**Jalon 3 : logistique avancée**
+Spores porteuses, larves bâtisseuses, cerveaux secondaires, aviation ennemie et
+aiguillon antiaérien, assauts de boss, copier/coller de constructions.
 
 **Jalon 4 : fin de jeu infinie**
-Vortex, passage à la planète suivante, mutations répétables, assauts sans plafond,
+Vortex, minéral exotique, mutations répétables, assauts sans plafond,
 optimisation pour les très grosses infestations, niveaux de difficulté.
 
 ## 6. Organisation du travail (cerveau central + agents)
@@ -163,7 +177,7 @@ optimisation pour les très grosses infestations, niveaux de difficulté.
 1. **Socle (moi, en premier)** : structure du projet, types partagés, boucle de
    simulation, format des données. C'est le contrat que tous respectent.
 2. **Agents en parallèle**, chacun dans sa copie de travail, une fois le socle fixé :
-   - Monde : génération, gisements, bastions.
+   - Monde : génération, gisements.
    - Tentacules : pousse, graphe, débit, enracinement.
    - Organes et recettes.
    - Habitants : unités, déplacement, assauts, alerte.
@@ -188,7 +202,7 @@ optimisation pour les très grosses infestations, niveaux de difficulté.
 5. **Annoncer d'où vient l'assaut.** L'inconnu total pousse à tout murer en cercle.
    Une direction connue donne des décisions à prendre.
 6. **Des habitants qui s'adaptent.** Beaucoup d'épines chez toi = plus d'artillerie
-   chez eux. Beaucoup de créatures = plus de lance-flammes. Ça empêche la stratégie
+   chez eux. Beaucoup de parois = plus de lance-flammes. Ça empêche la stratégie
    unique qui gagne toujours.
 7. **Vitesse réglable** (pause, x1, x2, x4), et pause pendant qu'on trace. Presque
    gratuit grâce au pas fixe.
@@ -202,7 +216,4 @@ optimisation pour les très grosses infestations, niveaux de difficulté.
 ## 8. Points encore ouverts
 
 - Les habitants : humains futuristes, ou une espèce inventée par planète?
-- Conquête : détruire tous les bastions, ou atteindre un pourcentage d'infestation?
-- Les créatures : simples à diriger (zone ou cible), ou veux-tu un vrai contrôle d'armée?
-- Durée visée pour une planète (30 minutes, 2 heures, une soirée)?
 - Publication sur GitHub Pages dès le jalon 1, pour jouer par lien?
