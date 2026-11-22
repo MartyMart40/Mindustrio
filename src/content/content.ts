@@ -137,6 +137,13 @@ export interface OrganDef {
 /** Un nodule ne lance pas de pousse qui ferait passer le stock de biomasse sous cette réserve. */
 export const NODULE_RESERVE = 30;
 /**
+ * Un nodule reste économe : une pousse ne coûte jamais plus que cette part de la biomasse
+ * au-dessus de la réserve (les petits sauts de NODULE_MIN_HOP ou moins passent toujours).
+ * Le stock peut ainsi monter pour payer un stade au lieu de rester collé à la réserve.
+ */
+export const NODULE_SPEND_SHARE = 1 / 6;
+export const NODULE_MIN_HOP = 8;
+/**
  * Un nodule ne vise pas d'arbre de plus tant qu'il en a déjà autant d'enracinés dans son
  * secteur : inutile de payer des branches que la ligne ne peut pas écouler.
  */

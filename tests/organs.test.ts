@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { BASE_MODS, EVOLUTIONS, NODULE_MAX_TREES, NODULE_RESERVE, ORGAN_ORDER, ORGANS } from '../src/content/content';
+import { BASE_MODS, EVOLUTIONS, NODULE_MAX_TREES, NODULE_RESERVE, NODULE_SPEND_SHARE, ORGAN_ORDER, ORGANS } from '../src/content/content';
 import { deserialize, serialize } from '../src/sim/save';
 import { evolve } from '../src/sim/evolution';
 import { canPlaceOrgan, damageOrgan, placeOrgan, sectorRadius, tickOrgans } from '../src/sim/organs';
@@ -403,6 +403,17 @@ describe('nodule', () => {
     }
     run(s, 60 * TPS);
     expect(s.stats.absorbed.biomasse).toBe(200);
+  });
+
+  it('reste économe : une longue pousse attend que le stock dépasse largement la réserve', () => {
+    const s = withNodule(8, NODULE_RESERVE + 40);
+    setNode(8, 7, NodeKind.Arbre, 50); // 7 tuiles = 14 de biomasse, plus que le sixième de la marge
+    run(s, 300);
+    expect(s.growth.length).toBe(0);
+    expect(s.stock.biomasse).toBe(NODULE_RESERVE + 40);
+    s.stock.biomasse = NODULE_RESERVE + 14 / NODULE_SPEND_SHARE;
+    run(s, 300);
+    expect(at(s, 8, 7)).toBeDefined();
   });
 
   it('ne tient pas plus de NODULE_MAX_TREES arbres enracinés à la fois', () => {

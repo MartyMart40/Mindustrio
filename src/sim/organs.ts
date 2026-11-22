@@ -3,7 +3,7 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { NODES, NODULE_MAX_TREES, NODULE_RESERVE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
+import { NODES, NODULE_MAX_TREES, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
 import { canAfford, pay } from './stock';
 import { isBrainTile, planGrowth, retractSegment, startGrowth } from './tentacles';
@@ -191,7 +191,9 @@ function sprout(state: GameState, o: Organ, radius: number, aimed: Set<number>):
     (o.avoid ??= {})[key] = state.tick + NODULE_RETRY_TICKS;
     return -1;
   }
-  if (!plan.ok || state.stock.biomasse - plan.cost < NODULE_RESERVE) return -1; // on attend la biomasse
+  // on attend la biomasse : jamais sous la réserve, et jamais une grosse part du stock d'un coup
+  const spare = state.stock.biomasse - NODULE_RESERVE;
+  if (!plan.ok || plan.cost > spare || plan.cost > Math.max(NODULE_MIN_HOP, spare * NODULE_SPEND_SHARE)) return -1;
   return startGrowth(state, from, { x: bx, y: by }, o.id).ok ? key : -1;
 }
 
