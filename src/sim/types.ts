@@ -181,6 +181,8 @@ export interface WaveState {
   spawnTimer: number;
   /** portée de l'infestation dans la direction de l'assaut en cours (calculée au début de l'assaut). */
   reach?: number;
+  /** id du bastion (ou de la forteresse) d'où partira l'assaut annoncé, 0 ou absent = aucun. */
+  src?: number;
 }
 
 // ---------------------------------------------------------------- évolution

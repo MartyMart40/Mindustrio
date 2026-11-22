@@ -43,7 +43,9 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
   const hp = Math.round(HUMANS[type].hp * planetScale(state).enemy);
   const id = state.nextId++;
   // la première recherche de cible est décalée selon l'id pour étaler le travail
-  const ttl = type === 'titan' ? WAVES.titanStayTicks : WAVES.stayTicks;
+  // le délai de séjour compte à partir de l'arrivée : on y ajoute le temps de marche depuis le point d'apparition
+  const walk = Math.hypot(x - state.brain.x, y - state.brain.y) / HUMANS[type].speed * TPS;
+  const ttl = (type === 'titan' ? WAVES.titanStayTicks : WAVES.stayTicks) + Math.round(walk);
   const h: Human = { id, type, x, y, hp, maxHp: hp, cooldown: 0, retarget: 1 + (id % RETARGET), target: null, ttl };
   state.humans.set(id, h);
   return h;

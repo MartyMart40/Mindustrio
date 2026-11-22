@@ -5,7 +5,7 @@ import { CONQUEST, DIFFICULTIES, HUMANS, ORGANS, WAVES } from '../content/conten
 import { planetScale } from './scale';
 import { spawnHuman } from './combat';
 import { rand } from './rng';
-import type { GameState, HumanId } from './types';
+import type { GameState, HumanId, Outpost } from './types';
 import { NodeKind, TPS } from './types';
 import { nodeAt } from './world';
 
@@ -144,8 +144,34 @@ function reachAlong(state: GameState, dir: number): number {
   return reach;
 }
 
+/**
+ * Source de l'assaut : un bastion encore debout, à tour de rôle, sinon la forteresse.
+ * Détruire un bastion ferme donc un front pour de bon. Sans aucun site, l'assaut
+ * arrive d'une direction tirée au hasard, comme avant.
+ */
+function pickSource(state: GameState, n: number): Outpost | null {
+  const list = [...state.outposts.values()].filter((o) => o.kind === 'bastion').sort((a, b) => a.id - b.id);
+  if (list.length > 0) return list[(n - 1) % list.length];
+  for (const o of state.outposts.values()) if (o.kind === 'forteresse') return o;
+  return null;
+}
+
+/** Annonce (ou rétablit) la source et la direction du prochain assaut. */
+function announce(state: GameState): void {
+  const w = state.waves;
+  const src = pickSource(state, w.number);
+  if (src) {
+    w.src = src.id;
+    w.dir = Math.atan2(src.y + 0.5 - (state.brain.y + 0.5), src.x + 0.5 - (state.brain.x + 0.5));
+  } else {
+    w.src = 0;
+  }
+}
+
 export function tickWaves(state: GameState): void {
   const w = state.waves;
+  // la source annoncée doit exister ; sinon on en choisit une autre (vérification une fois par seconde)
+  if (w.phase === 'calme' && state.tick % TPS === 0 && !(w.src && state.outposts.has(w.src))) announce(state);
   if (state.tick % ALERTE_EVERY === 0) w.alerte = computeAlerte(state);
 
   if (w.phase === 'calme') {
@@ -165,6 +191,13 @@ export function tickWaves(state: GameState): void {
   if (w.queue.length > 0) {
     if (w.spawnTimer > 0) return;
     const type = w.queue.shift() as HumanId;
+    const src = w.src ? state.outposts.get(w.src) : undefined;
+    if (src) {
+      // les humains sortent du bastion annoncé
+      spawnHuman(state, type, src.x + 0.5 + (rand(state) * 2 - 1) * 3, src.y + 0.5 + (rand(state) * 2 - 1) * 3);
+      w.spawnTimer = w.queue.length > 0 ? WAVES.spawnEvery : 0;
+      return;
+    }
     const ux = Math.cos(w.dir), uy = Math.sin(w.dir);
     const dist = (w.reach ?? reachAlong(state, w.dir)) + WAVES.spawnMargin;
     const lat = (rand(state) * 2 - 1) * LATERAL;
@@ -180,7 +213,8 @@ export function tickWaves(state: GameState): void {
   w.phase = 'calme';
   w.timer = Math.round(WAVES.calm * (DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal).calm * Math.pow(CONQUEST.reprisal.calm, state.reprisal ?? 0));
   w.number++;
-  w.dir = rand(state) * Math.PI * 2;
+  w.dir = rand(state) * Math.PI * 2; // repli si aucun site n'existe
+  announce(state);
   w.spawnTimer = 0;
   w.reach = undefined;
 }

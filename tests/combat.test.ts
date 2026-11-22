@@ -23,7 +23,7 @@ import { BASE_MODS, BRAIN, CORPSE_BIOMASS, CORPSE_REACH, HUMANS, ORGANS, OUTPOST
 import { spawnCreature, spawnHuman, tickCombat } from '../src/sim/combat';
 import { emptyStock } from '../src/sim/stock';
 import type { GameState, Organ, OrganId, Outpost, Segment } from '../src/sim/types';
-import { tkey } from '../src/sim/types';
+import { TPS, tkey } from '../src/sim/types';
 
 export function makeState(seed = 1): GameState {
   return {
@@ -220,8 +220,9 @@ describe('repli et dépouilles à portée', () => {
     const s = makeState();
     s.tapis.add(tkey(60, 0));
     const h = spawnHuman(s, 'soldat', 60.5, 0.5);
-    expect(h.ttl).toBe(WAVES.stayTicks);
-    expect(spawnHuman(s, 'titan', 90.5, 0.5).ttl).toBe(WAVES.titanStayTicks);
+    // le séjour s'ajoute au temps de marche jusqu'au cerveau
+    expect(h.ttl).toBe(WAVES.stayTicks + Math.round(Math.hypot(60.5, 0.5) / HUMANS.soldat.speed * TPS));
+    expect(spawnHuman(s, 'titan', 90.5, 0.5).ttl).toBeGreaterThan(WAVES.titanStayTicks);
     h.ttl = 3;
     run(s, 2);
     expect(s.humans.has(h.id)).toBe(true);

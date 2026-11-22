@@ -219,3 +219,35 @@ describe('assauts', () => {
     expect(play()).toBe(play());
   });
 });
+
+describe('assauts depuis les bastions', () => {
+  const bastion = (s: GameState, id: number, x: number, y: number) =>
+    s.outposts.set(id, { id, x, y, hp: 100, maxHp: 100, cooldown: 0, spawnTimer: 0, level: 1, kind: 'bastion' } as any);
+
+  it("annonce un bastion debout, fait sortir les humains de là, et change quand il tombe", () => {
+    const s = makeState();
+    bastion(s, 10, 80, 0); bastion(s, 11, 0, 100);
+    s.waves.timer = 100;
+    for (let i = 0; i < TPS * 2; i++) { s.tick++; tickWaves(s); }
+    expect(s.waves.src).toBe(10);
+    expect(Math.abs(s.waves.dir)).toBeLessThan(0.01); // à l'est
+    s.waves.timer = 1;
+    for (let i = 0; i < TPS * 3; i++) { s.tick++; tickWaves(s); }
+    expect(s.humans.size).toBeGreaterThan(0);
+    for (const h of s.humans.values()) expect(Math.hypot(h.x - 80.5, h.y - 0.5)).toBeLessThan(5);
+    // le bastion est détruit pendant le répit suivant : l'autre prend le relais
+    s.outposts.delete(10);
+    s.waves.phase = 'calme'; s.waves.timer = 1e6; s.waves.queue = [];
+    for (let i = 0; i < TPS * 2; i++) { s.tick++; tickWaves(s); }
+    expect(s.waves.src).toBe(11);
+    expect(Math.abs(s.waves.dir - Math.PI / 2)).toBeLessThan(0.01);
+  });
+
+  it("sans aucun site, la direction reste aléatoire comme avant", () => {
+    const s = makeState();
+    s.waves.timer = 1;
+    for (let i = 0; i < TPS * 3; i++) { s.tick++; tickWaves(s); }
+    expect(s.waves.src ?? 0).toBe(0);
+    expect(s.humans.size).toBeGreaterThan(0);
+  });
+});
