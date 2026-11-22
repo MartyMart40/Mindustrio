@@ -4,7 +4,7 @@
  * Les grilles spatiales ci-dessous sont des variables de module reconstruites à
  * chaque tic : elles ne font pas partie de l'état et n'ont aucune mémoire.
  */
-import { BRAIN, CONQUEST, CORPSE_BIOMASS, CREATURES, HUMANS, ORGANS, OUTPOST } from '../content/content';
+import { WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURES, HUMANS, ORGANS, OUTPOST } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan } from './organs';
 import { rand } from './rng';
@@ -43,7 +43,8 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
   const hp = Math.round(HUMANS[type].hp * planetScale(state).enemy);
   const id = state.nextId++;
   // la première recherche de cible est décalée selon l'id pour étaler le travail
-  const h: Human = { id, type, x, y, hp, maxHp: hp, cooldown: 0, retarget: 1 + (id % RETARGET), target: null };
+  const ttl = type === 'titan' ? WAVES.titanStayTicks : WAVES.stayTicks;
+  const h: Human = { id, type, x, y, hp, maxHp: hp, cooldown: 0, retarget: 1 + (id % RETARGET), target: null, ttl };
   state.humans.set(id, h);
   return h;
 }
@@ -404,6 +405,13 @@ function tickHumans(state: GameState): void {
   const occ = new Map<number, Mobile>();
   for (const h of state.humans.values()) {
     if (h.hp <= 0) continue;
+    // repli : le temps de l'assaut écoulé, il s'en va (ni tué, ni dépouille)
+    if (h.ttl === undefined) h.ttl = WAVES.stayTicks;
+    if (--h.ttl <= 0) {
+      state.humans.delete(h.id);
+      fx(state, 'mort', h.x, h.y, h.x, h.y, 8, true);
+      continue;
+    }
     const def = HUMANS[h.type];
     if (h.cooldown > 0) h.cooldown--;
 
@@ -596,6 +604,18 @@ function bastionFell(state: GameState, fallen: Outpost): void {
 }
 
 // ---------------------------------------------------------------- morts
+/** Vrai si la tuile est sur le tapis vivant ou à moins de CORPSE_REACH tuiles de lui (8 directions sondées). */
+function nearTapis(state: GameState, x: number, y: number): boolean {
+  const tapis = state.tapis;
+  if (tapis.has(tkey(x, y))) return true;
+  for (let r = 2; r <= CORPSE_REACH; r += 2) {
+    const d = Math.round(r * 0.7);
+    if (tapis.has(tkey(x + r, y)) || tapis.has(tkey(x - r, y)) || tapis.has(tkey(x, y + r)) || tapis.has(tkey(x, y - r))
+      || tapis.has(tkey(x + d, y + d)) || tapis.has(tkey(x - d, y + d)) || tapis.has(tkey(x + d, y - d)) || tapis.has(tkey(x - d, y - d))) return true;
+  }
+  return false;
+}
+
 function cleanup(state: GameState): void {
   for (const h of state.humans.values()) {
     if (h.hp > 0) continue;
@@ -603,7 +623,7 @@ function cleanup(state: GameState): void {
     state.stats.humansKilled++;
     fx(state, 'mort', h.x, h.y, h.x, h.y, 12, true);
     // tombé sur le tapis vivant : la dépouille est digérée sur place
-    if (state.tapis.has(tkey(Math.floor(h.x), Math.floor(h.y)))) {
+    if (nearTapis(state, Math.floor(h.x), Math.floor(h.y))) {
       deliver(state, 'biomasse', HUMANS[h.type].cost * CORPSE_BIOMASS);
     }
   }

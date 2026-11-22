@@ -3,9 +3,9 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
+import { MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
-import { canAfford, pay } from './stock';
+import { canAfford, deliver, pay } from './stock';
 import { addScar, isBrainTile, planGrowth, retractSegment, startGrowth } from './tentacles';
 import type { CmdResult, CreatureId, GameState, Organ, OrganId, Segment } from './types';
 import { NodeKind, Terrain, TPS, tkey } from './types';
@@ -36,6 +36,16 @@ export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: nu
   if (!state.tapis.has(k)) return { ok: false, reason: 'Hors du tapis vivant.' };
   if (terrainAt(state, x, y) !== Terrain.Sol) return { ok: false, reason: 'Terrain impraticable.' };
   if (nodeAt(state, x, y) !== null) return { ok: false, reason: 'Une ressource occupe cette tuile.' };
+  if (organ === 'mycelium') {
+    const n = MYCELIUM_SPACING - 1;
+    for (let dy = -n; dy <= n; dy++) {
+      for (let dx = -n; dx <= n; dx++) {
+        if (dx * dx + dy * dy >= MYCELIUM_SPACING * MYCELIUM_SPACING) continue;
+        const oid = state.organAt.get(tkey(x + dx, y + dy));
+        if (oid !== undefined && state.organs.get(oid)?.type === 'mycelium') return { ok: false, reason: "Trop près d'un autre mycélium." };
+      }
+    }
+  }
   return { ok: true };
 }
 
@@ -327,6 +337,7 @@ export function tickOrgans(state: GameState): void {
   let broods: Organ[] | null = null;
   let nodules: Organ[] | null = null;
   let nids: Organ[] | null = null;
+  let fungi = 0;
   let due = false;
   for (const o of state.organs.values()) {
     if (!o.connected) {
@@ -337,11 +348,14 @@ export function tickOrgans(state: GameState): void {
     if (o.building > 0) { o.building--; continue; }
     if (o.type === 'nodule') { (nodules ??= []).push(o); continue; }
     if (o.type === 'nid') { (nids ??= []).push(o); continue; }
+    if (o.type === 'mycelium') { fungi++; continue; }
     if (ORGANS[o.type].spawn !== undefined) {
       (broods ??= []).push(o);
       if (o.cooldown > 0) o.cooldown--; else due = true;
     }
   }
+  // mycéliums : chacun rend sa biomasse, une fois par seconde
+  if (fungi > 0 && state.tick % TPS === 0) deliver(state, 'biomasse', fungi * (ORGANS.mycelium.yield ?? 0));
   if (nodules !== null) tickNodules(state, nodules);
   if (nids !== null) tickNids(state, nids);
   if (broods === null || !due) return;

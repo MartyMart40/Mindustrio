@@ -140,6 +140,8 @@ export interface OrganDef {
   spawn?: CreatureId; spawnTicks?: number; spawnCost?: Cost; brood?: number;
   /** digesteur : tics pour digérer un paquet. */
   digestTicks?: number;
+  /** mycélium : biomasse produite par seconde. */
+  yield?: number;
   /** nodule : rayon du secteur (tuiles) et intervalle entre deux décisions (tics). */
   sector?: number; sectorTicks?: number;
 }
@@ -152,12 +154,12 @@ export const NODULE_RESERVE = 30;
  * Le stock peut ainsi monter pour payer un stade au lieu de rester collé à la réserve.
  */
 export const NODULE_SPEND_SHARE = 1 / 6;
-export const NODULE_MIN_HOP = 8;
+export const NODULE_MIN_HOP = 16;
 /**
  * Un nodule ne vise pas d'arbre de plus tant qu'il en a déjà autant d'enracinés dans son
  * secteur : inutile de payer des branches que la ligne ne peut pas écouler.
  */
-export const NODULE_MAX_TREES = 3;
+export const NODULE_MAX_TREES = 5;
 /**
  * Plafonds des nodules par matière : pas plus de NODULE_MAX_ORES gisements d'un même type
  * enracinés à la fois dans un secteur, et plus aucun gisement d'une matière dont le stock
@@ -170,6 +172,8 @@ export const NODULE_RETRY_TICKS = 60 * TPS;
 /** Tics entre deux rétractations de segment par nodule. */
 export const NODULE_RETRACT_TICKS = TPS;
 
+/** Deux mycéliums ne peuvent pas être posés à moins de cette distance (tuiles) l'un de l'autre. */
+export const MYCELIUM_SPACING = 4;
 /**
  * Couveuses et matrices ne font pas éclore si le stock de biomasse passerait sous cette réserve :
  * les éclosions en plein combat ne vident plus le stock qui paie les tirs des épines.
@@ -189,6 +193,11 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     name: 'Nodule', desc: 'Mini-cerveau greffé sur un tentacule. Il envoie tout seul des tentacules vers les arbres et gisements de son secteur, et rétracte les branches vides.',
     cost: { biomasse: 40 }, hp: 150, color: '#ffb86b', stage: 1, place: 'ligne', buildTicks: 2 * TPS,
     sector: 7, sectorTicks: 45,
+  },
+  mycelium: {
+    name: 'Mycélium', desc: 'Champignon qui digère le sol sous le tapis vivant : un filet de biomasse en continu, à l\'abri près du cerveau. Il lui faut de la place : pas deux côte à côte.',
+    cost: { biomasse: 120 }, hp: 160, color: '#c9b8ff', stage: 2, place: 'tapis', buildTicks: 6 * TPS,
+    yield: 0.5,
   },
   nid: {
     name: 'Nid de larves', desc: 'Ses larves entretiennent le secteur : elles rebranchent les branches coupées, soignent tentacules et organes, et refont pousser les organes détruits.',
@@ -240,7 +249,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     ammo: { methane: 0.05 },
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'matrice', 'vortex'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'matrice', 'vortex'];
 
 // ------------------------------------------------------------ créatures
 export const CREATURES: Record<CreatureId, { name: string; hp: number; damage: number; cooldown: number; range: number; speed: number; color: string; aggro: number }> = {
@@ -273,6 +282,8 @@ export const HUMANS: Record<HumanId, HumanDef> = {
  * (soldat 1, incinérateur 3, drone 4, marcheur 12, titan 80) : bien se défendre nourrit.
  */
 export const CORPSE_BIOMASS = 8;
+/** ...ou à moins de cette distance (tuiles) du tapis : les tentacules vont chercher la dépouille. */
+export const CORPSE_REACH = 4;
 
 export const OUTPOST = {
   /** distance minimale au point de chute. */
@@ -289,6 +300,11 @@ export const OUTPOST = {
 
 // ------------------------------------------------------------ assauts
 export const WAVES = {
+  /**
+   * Repli : un humain qui n'est pas mort au bout de ce temps quitte le champ de bataille.
+   * Un assaut est une vague qui reflue, pas des rôdeurs qui rasent le réseau pendant des heures.
+   */
+  stayTicks: 150 * TPS, titanStayTicks: 300 * TPS,
   firstDelay: 180 * TPS,   // premier assaut après 3 min
   calm: 110 * TPS,         // répit entre deux assauts
   spawnEvery: 12,          // tics entre deux apparitions pendant un assaut

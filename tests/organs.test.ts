@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { BROOD_RESERVE, NID_REPAIR_PER_SEC, NID_RESERVE, SCAR_MAX, BASE_MODS, EVOLUTIONS, NODULE_MAX_ORES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, TENTACLE, NODULE_MAX_TREES, NODULE_RESERVE, NODULE_SPEND_SHARE, ORGAN_ORDER, ORGANS } from '../src/content/content';
+import { MYCELIUM_SPACING, BROOD_RESERVE, NID_REPAIR_PER_SEC, NID_RESERVE, SCAR_MAX, BASE_MODS, EVOLUTIONS, NODULE_MAX_ORES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, TENTACLE, NODULE_MAX_TREES, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, ORGAN_ORDER, ORGANS } from '../src/content/content';
 import { deserialize, serialize } from '../src/sim/save';
 import { evolve } from '../src/sim/evolution';
 import { canPlaceOrgan, damageOrgan, placeOrgan, sectorRadius, tickOrgans } from '../src/sim/organs';
@@ -416,13 +416,15 @@ describe('nodule', () => {
 
   it('reste économe : une longue pousse attend que le stock dépasse largement la réserve', () => {
     const s = withNodule(8, NODULE_RESERVE + 40);
-    setNode(8, 7, NodeKind.Arbre, 50); // 7 tuiles = 14 de biomasse, plus que le sixième de la marge
+    s.evo.mods.sector = 1.5;
+    setNode(8, 10, NodeKind.Arbre, 50); // 10 tuiles = 20 de biomasse : plus que NODULE_MIN_HOP et que le sixième de la marge
+    expect(NODULE_MIN_HOP).toBeLessThan(20);
     run(s, 300);
     expect(s.growth.length).toBe(0);
     expect(s.stock.biomasse).toBe(NODULE_RESERVE + 40);
-    s.stock.biomasse = NODULE_RESERVE + 14 / NODULE_SPEND_SHARE;
+    s.stock.biomasse = NODULE_RESERVE + 20 / NODULE_SPEND_SHARE;
     run(s, 300);
-    expect(at(s, 8, 7)).toBeDefined();
+    expect(at(s, 8, 10)).toBeDefined();
   });
 
   it('ne tient pas plus de NODULE_MAX_TREES arbres enracinés à la fois', () => {
@@ -685,5 +687,34 @@ describe('cicatrices et nid de larves', () => {
     expect(rebuilt).toBe(2);
     expect(s.scars).toEqual([]);
     for (const g of s.segments.values()) expect(g.connected).toBe(true);
+  });
+});
+
+describe('mycélium', () => {
+  it('produit de la biomasse en continu une fois poussé, tant qu\'il est relié', () => {
+    const s = base(2);
+    expect(placeOrgan(s, 'mycelium', 8, 2).ok).toBe(true);
+    const def = ORGANS.mycelium;
+    const bio = s.stock.biomasse, absorbed = s.stats.absorbed.biomasse;
+    run(s, def.buildTicks);
+    expect(s.stock.biomasse).toBe(bio);
+    run(s, 10 * TPS);
+    expect(s.stock.biomasse).toBeCloseTo(bio + 10 * (def.yield as number), 6);
+    expect(s.stats.absorbed.biomasse).toBeCloseTo(absorbed + 10 * (def.yield as number), 6);
+    // coupé du réseau : plus rien
+    damageSegment(s, tkey(5, 0), 9999);
+    run(s, 2);
+    const cut = s.stock.biomasse;
+    run(s, 5 * TPS);
+    expect(s.stock.biomasse).toBe(cut);
+  });
+  it('pas deux mycéliums côte à côte (MYCELIUM_SPACING), stade 2 requis', () => {
+    const s = base(2);
+    expect(placeOrgan(s, 'mycelium', 6, 2).ok).toBe(true);
+    const near = canPlaceOrgan(s, 'mycelium', 8, 2);
+    expect(near).toEqual({ ok: false, reason: "Trop près d'un autre mycélium." });
+    expect(canPlaceOrgan(s, 'epine', 8, 2).ok).toBe(true);
+    expect(canPlaceOrgan(s, 'mycelium', 6 + MYCELIUM_SPACING, 2).ok).toBe(true);
+    expect(canPlaceOrgan(base(1), 'mycelium', 6, 2).ok).toBe(false);
   });
 });

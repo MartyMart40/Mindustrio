@@ -88,7 +88,7 @@ export interface GrowthJob {
 // ---------------------------------------------------------------- organes
 export type OrganId =
   | 'digesteur' | 'epine' | 'paroi' | 'couveuse' | 'cracheur' | 'aiguillon'
-  | 'glande' | 'vortex' | 'matrice' | 'nodule' | 'nid';
+  | 'glande' | 'vortex' | 'matrice' | 'nodule' | 'nid' | 'mycelium';
 
 export interface Organ {
   id: number; type: OrganId;
@@ -132,6 +132,8 @@ export interface Human {
   retarget: number;
   /** cible courante, voir TargetRef. */
   target: TargetRef | null;
+  /** tics avant que l'humain ne se replie (il quitte le champ de bataille sans être tué). Absent : valeur par défaut. */
+  ttl?: number;
 }
 
 /** Désigne une chose attaquable de l'infestation. */
@@ -314,6 +316,12 @@ export interface GameState {
     animalsEaten: number;
     segmentsGrown: number;
   };
+
+  /**
+   * Mémoire de l'interface, sauvegardée avec la partie mais ignorée par la simulation :
+   * objectifs accomplis, etc. Remise à zéro à l'essaimage si l'interface le souhaite.
+   */
+  ui?: { done?: string[]; [k: string]: unknown };
 
   events: SimEvent[];
   fx: Fx[];

@@ -11,7 +11,7 @@ import { maxRoots, planGrowth, rootCount } from '../src/sim/tentacles';
 import { CHUNK, NodeKind, TPS, tkey } from '../src/sim/types';
 import type { Cost, Difficulty, ItemId, Organ, OrganId, Outpost, Pt, Segment } from '../src/sim/types';
 import { canSwarm, swarmOptions } from '../src/sim/planet';
-import { CONQUEST, EVOLUTIONS, HUMANS, NODES, ORGANS, TENTACLE } from '../src/content/content';
+import { BRAIN, CONQUEST, CORPSE_BIOMASS, EVOLUTIONS, HUMANS, NODES, ORGANS, TENTACLE } from '../src/content/content';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const quiet = process.argv.includes('--quiet');
@@ -296,13 +296,15 @@ function defend(reserve: Cost): void {
   if (s.humans.size === 0) return;
   let placed = 0, looked = 0;
   for (const h of s.humans.values()) {
-    if (placed >= 2 || looked >= 8) break;
+    if (placed >= 1 || looked >= 8) break;
     const def = HUMANS[h.type];
     const type: OrganId = def.flying ? 'aiguillon' : 'epine';
     const odef = ORGANS[type];
     if (s.evo.stage < odef.stage || !canAffordCost(odef.cost, def.flying ? reserve : {})) continue;
-    if (s.stock.biomasse < (odef.cost.biomasse ?? 0) + 30) continue;
+    if (s.stock.biomasse < (odef.cost.biomasse ?? 0) + 60) continue;
     const hx = Math.floor(h.x), hy = Math.floor(h.y);
+    // défense en profondeur : on ne court pas après ceux qui grignotent les bouts de ligne lointains
+    if (hx * hx + hy * hy > 34 * 34) continue;
     // encore loin de l'infestation : on attend qu'il arrive
     let close = false;
     for (let d = 0; d <= 6 && !close; d += 3) {
@@ -552,7 +554,8 @@ function think(i: number): void {
   delete reserve.biomasse;
   // tout est réuni sauf la biomasse : on met de côté au lieu de la dépenser en confort
   const stageBio = next ? (evolutionCost(s, next).biomasse ?? 0) + 150 : 0;
-  const saving = next !== undefined && next !== '' && stage >= 2 && canAffordCost(reserve) && s.stock.biomasse < stageBio;
+  // un joueur correct économise pour le stade suivant au lieu de tout convertir en épines
+  const saving = next !== undefined && next !== '' && stage >= 2 && s.stock.biomasse < stageBio;
   evolveStep(reserve, saving);
 
   // --- transformation
@@ -597,14 +600,23 @@ function think(i: number): void {
   // --- défense : réactive d'abord, puis un socle autour du cerveau qui suit les assauts
   defend(reserve);
   const rich = bio > 700;
+  // socle minimal, même en période d'économie : quelques épines du côté annoncé, des aiguillons contre les drones
+  const epines = nearBrain('epine');
+  if (epines < Math.min(26, 6 + wave) && bio > 110) placeNear('epine');
+  if (nearBrain('aiguillon') < Math.min(8, wave - 4) && bio > 150 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
+  // mycéliums : un revenu durable, à l'abri près du cerveau, que les assauts ne rasent pas
+  if (stage >= 2 && count('mycelium') < 4 + 4 * stage && bio > 150) placeNear('mycelium', 2.5);
+  // des nids autour du cerveau (ils rebranchent et soignent), et deux couveuses dont les rampants chassent les rôdeurs
+  if (stage >= 2 && nearBrain('nid') < (stage >= 3 ? 3 : 2) && bio > 170 && canAffordCost(ORGANS.nid.cost)) placeNear('nid', 0.35 + 0.5 * nearBrain('nid'));
+  if (stage >= 3 && nearBrain('couveuse') < 2 && bio > 200 && canAffordCost(ORGANS.couveuse.cost)) placeNear('couveuse', 1.2);
   if (!saving) {
   // (à partir du stade 3, le confort passe après les lignes lointaines : méthane, ichor)
   const spare = stage >= 3 ? 260 : 90;
-  if (count('epine') < Math.min(rich ? 70 : 36, 3 + wave * 2 + (rich ? 20 : 0)) && bio > spare) placeNear('epine');
+  if (epines < Math.min(rich ? 60 : 36, 3 + wave * 2 + (rich ? 20 : 0)) && bio > spare) placeNear('epine');
   // les aiguillons collés au cerveau : c'est lui que les drones visent
   if (count('aiguillon') < Math.min(16, wave - 3) && bio > spare + 40 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
   if (stage >= 3) {
-    if (nearBrain('couveuse') < 2 && bio > 400 && canAffordCost(ORGANS.couveuse.cost, reserve)) placeNear('couveuse', 1.2);
+    if (nearBrain('couveuse') < 3 && bio > 400 && canAffordCost(ORGANS.couveuse.cost, reserve)) placeNear('couveuse', 1.2);
     if (nearBrain('matrice') < 1 && bio > 600 && canAffordCost(ORGANS.matrice.cost, reserve)) placeNear('matrice', 1.2);
     if (count('cracheur') < Math.min(10, Math.floor(wave / 3)) && st.methane > 30 && bio > spare && canAffordCost(ORGANS.cracheur.cost, reserve)) placeNear('cracheur', 0.8);
   }
@@ -638,10 +650,96 @@ function think(i: number): void {
   }
 }
 
+// ------------------------------------------------------------ bilan de biomasse (--bilan)
+/**
+ * Par tranche de 10 minutes : d'où vient la biomasse et où elle part. Tout est déduit en
+ * observant l'état d'un tic à l'autre ; le poste « tirs et divers » est le reste de l'équation.
+ */
+const bilan = process.argv.includes('--bilan');
+const zero = () => ({ mycelium: 0, arbres: 0, faune: 0, depouilles: 0, filet: 0, butin: 0, pousse: 0, entretien: 0, eclosions: 0, organes: 0, evolutions: 0, glandes: 0, tirs: 0, tues: 0, coupes: 0, organesPerdus: 0, creaturesPerdues: 0 });
+let led = zero();
+let ledStock = s.stock.biomasse;
+const seenOrgans = new Set<number>(), seenCreatures = new Set<number>();
+const EVO_BIO = new Map(EVOLUTIONS.map((e) => [e.id, e]));
+function nearTapisBot(x: number, y: number): boolean {
+  if (s.tapis.has(tkey(x, y))) return true;
+  for (let r = 2; r <= 4; r += 2) {
+    const d = Math.round(r * 0.7);
+    for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r], [d, d], [-d, d], [d, -d], [-d, -d]]) if (s.tapis.has(tkey(x + dx, y + dy))) return true;
+  }
+  return false;
+}
+function treesNear(net: Net): number {
+  // arbres encore debout à moins de 40 tuiles du réseau (morceaux chargés seulement)
+  const cells = new Set<number>();
+  for (const g of net.order) cells.add(tkey(g.x >> 4, g.y >> 4));
+  cells.add(tkey(0, 0));
+  const seen = new Set<number>();
+  let n = 0;
+  for (const c of cells) {
+    const cx = Math.floor(c / 65536) - 32768, cy = (c % 65536) - 32768;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const k = tkey(cx + dx, cy + dy);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const x0 = (cx + dx) * 16, y0 = (cy + dy) * 16;
+      const chunk = s.chunks.get(`${x0 >> 5},${y0 >> 5}`);
+      if (!chunk) continue;
+      for (let y = y0; y < y0 + 16; y++) for (let x = x0; x < x0 + 16; x++) {
+        if (chunk.nodeKind[((y & 31) << 5) | (x & 31)] === NodeKind.Arbre) n++;
+      }
+    }
+  }
+  return n;
+}
+function ledgerLine(i: number): void {
+  const net = readNet();
+  const delta = s.stock.biomasse - ledStock;
+  const income = led.mycelium + led.arbres + led.faune + led.depouilles + led.filet + led.butin;
+  const known = led.pousse + led.entretien + led.eclosions + led.organes + led.evolutions + led.glandes;
+  led.tirs = income - known - delta;
+  const r = (n: number): string => String(Math.round(n)).padStart(5);
+  console.log(`BILAN ${String(Math.round(i / TPS / 60)).padStart(3)} min P${s.planet} st${s.evo.stage} | + arbres${r(led.arbres)} mycélium${r(led.mycelium)} faune${r(led.faune)} dépouilles${r(led.depouilles)} filet${r(led.filet)} butin${r(led.butin)} | - pousse${r(led.pousse)} entretien${r(led.entretien)} éclosions${r(led.eclosions)} organes${r(led.organes)} évol${r(led.evolutions)} glandes${r(led.glandes)} tirs/divers${r(led.tirs)} | stock${r(s.stock.biomasse)} | enracinés ${net.rooted.get(NodeKind.Arbre) ?? 0} arbres<40t ${treesNear(net)} seg ${s.segments.size} org ${s.organs.size} cré ${s.creatures.size} | tués ${led.tues} coupes ${led.coupes} org perdus ${led.organesPerdus} cré perdues ${led.creaturesPerdues} | assaut ${s.waves.number} repr ${s.reprisal} | nodules ${count('nodule')} myc ${count('mycelium')} épines ${count('epine')} couv ${count('couveuse')} cerveau ${Math.round(s.brain.hp)}`);
+  led = zero();
+  ledStock = s.stock.biomasse;
+}
+
 for (let i = 0; i < total && !s.gameOver; i++) {
   const stage = s.evo.stage;
   const organs = s.organs.size;
+  // --- avant le tic : de quoi reconnaître ce qui change
+  const b0 = bilan ? { abs: s.stats.absorbed.biomasse, eaten: s.stats.animalsEaten, grown: s.stats.segmentsGrown, chit: s.stats.absorbed.chitine, killed: s.stats.humansKilled, cre: s.creatures.size, org: s.organs.size, planet: s.planet, post: s.stats.outpostsDestroyed } : null;
+  let corpses = 0;
+  const humansBefore = b0 ? new Map([...s.humans].map(([id, h]) => [id, { type: h.type, x: h.x, y: h.y, ttl: h.ttl }])) : null;
   tick(s);
+  if (b0 && humansBefore && s.planet === b0.planet) {
+    for (const [id, h] of humansBefore) {
+      if (s.humans.has(id) || (h.ttl ?? 99) <= 1) continue; // (un repli n'est pas une dépouille)
+      if (nearTapisBot(Math.floor(h.x), Math.floor(h.y))) corpses += HUMANS[h.type].cost * CORPSE_BIOMASS;
+    }
+    const absorbed = s.stats.absorbed.biomasse - b0.abs;
+    const eaten = s.stats.animalsEaten - b0.eaten;
+    led.depouilles += corpses;
+    const fungus = s.tick % TPS === 0 ? [...s.organs.values()].filter((o) => o.type === 'mycelium' && o.connected && o.building === 0).length * (ORGANS.mycelium.yield ?? 0) : 0;
+    led.mycelium += fungus;
+    led.faune += eaten * 44;
+    led.arbres += absorbed - corpses - eaten * 44 - fungus;
+    led.pousse += (s.stats.segmentsGrown - b0.grown) * (TENTACLE.cost.biomasse ?? 0) * s.evo.mods.growthCost;
+    led.glandes += (s.stats.absorbed.chitine - b0.chit) * 2;
+    led.tues += s.stats.humansKilled - b0.killed;
+    if (s.tick % TPS === 0) {
+      led.entretien += s.brain.upkeep ?? 0;
+      // (le filet est versé avant l'entretien, quand le stock est sous le seuil)
+      if (s.stock.biomasse + (s.brain.upkeep ?? 0) - BRAIN.forage.perSec < BRAIN.forage.below) led.filet += BRAIN.forage.perSec;
+    }
+    for (const c of s.creatures.values()) if (!seenCreatures.has(c.id)) { seenCreatures.add(c.id); led.eclosions += c.type === 'broyeur' ? 60 : 18; }
+    for (const id of seenCreatures) if (!s.creatures.has(id)) { seenCreatures.delete(id); led.creaturesPerdues++; }
+    for (const e of s.events) {
+      if (e.type === 'evolution') led.evolutions += EVO_BIO.get(e.id)?.cost.biomasse ?? 0;
+      else if (e.type === 'coupe') led.coupes++;
+    }
+    if (s.organs.size < b0.org) led.organesPerdus += b0.org - s.organs.size;
+  }
   for (const e of s.events) {
     if (e.type === 'coupe') stats.cuts++;
     else if (e.type === 'bastionDetruit') { journal.push(`P${s.planet} bastion ${now(i)}`); siegePause = s.tick + 4 * 60 * TPS; }
@@ -656,6 +754,12 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   if (s.organs.size < organs) stats.organsLost += organs - s.organs.size;
   if (s.brain.famine && i % TPS === 0) stats.famine++;
   if (i % 30 === 0) think(i);
+  if (bilan) {
+    // organes posés par le bot (pendant think) ou refaits par un nid
+    for (const o of s.organs.values()) if (!seenOrgans.has(o.id)) { seenOrgans.add(o.id); led.organes += ORGANS[o.type].cost.biomasse ?? 0; }
+    if (seenOrgans.size > 4 * s.organs.size + 50) for (const id of seenOrgans) if (!s.organs.has(id)) seenOrgans.delete(id);
+    if ((i + 1) % (600 * TPS) === 0) ledgerLine(i + 1);
+  }
   if (s.evo.stage !== stage) stats.stageAt[s.evo.stage] = i / TPS / 60;
   if (s.brain.hp < stats.minBrain) stats.minBrain = s.brain.hp;
   if (i % TPS === 0) {
