@@ -21,7 +21,7 @@ export function hash2(x: number, y: number, s: number): number {
 
 const nkey = (cx: number, cy: number): number => (cx + 4096) * 8192 + (cy + 4096);
 
-interface Tex { canvas: HTMLCanvasElement; used: number }
+interface Tex { canvas: HTMLCanvasElement; small: HTMLCanvasElement | null; used: number }
 interface TapisTex { canvas: HTMLCanvasElement | null; sig: number; drawn: number; cx: number; cy: number }
 
 type RGB = [number, number, number];
@@ -107,20 +107,38 @@ export class ChunkCache {
   }
 
   /** Texture du terrain d'un morceau, ou null si le budget de l'image est épuisé. */
-  terrainTex(state: GameState, cx: number, cy: number): HTMLCanvasElement | null {
+  terrainTex(state: GameState, cx: number, cy: number, small = false): HTMLCanvasElement | null {
     const k = ckey(cx, cy);
-    const t = this.tex.get(k);
-    if (t) { t.used = this.frame; return t.canvas; }
-    if (this.built >= 2) return null;
-    this.built++;
-    const canvas = this.buildTerrain(state, cx, cy);
-    this.tex.set(k, { canvas, used: this.frame });
+    let t = this.tex.get(k);
+    if (!t) {
+      if (this.built >= 2) return null;
+      this.built++;
+      t = { canvas: this.buildTerrain(state, cx, cy), small: null, used: this.frame };
+      this.tex.set(k, t);
+      this.trim();
+    }
+    t.used = this.frame;
+    if (small) {
+      // version réduite pour la vue éloignée : moins de pixels à rééchantillonner
+      if (!t.small) {
+        const c = document.createElement('canvas');
+        c.width = SIZE / 2; c.height = SIZE / 2;
+        const g = c.getContext('2d')!;
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(t.canvas, 0, 0, SIZE / 2, SIZE / 2);
+        t.small = c;
+      }
+      return t.small;
+    }
+    return t.canvas;
+  }
+
+  private trim(): void {
     if (this.tex.size > MAX_TEX) {
       let oldK = '', old = Infinity;
       for (const [kk, v] of this.tex) if (v.used < old) { old = v.used; oldK = kk; }
       this.tex.delete(oldK);
     }
-    return canvas;
   }
 
   private buildTerrain(state: GameState, cx: number, cy: number): HTMLCanvasElement {

@@ -2,7 +2,7 @@
  * Rendu du monde sur le canvas principal. Lecture seule de l'état.
  */
 import { ANIMALS, CREATURES, HUMANS, ITEMS, ITEM_ORDER, ORGANS, TENTACLE } from '../content/content';
-import { CHUNK, tkey, tkeyX, tkeyY } from '../sim/types';
+import { CHUNK, NodeKind, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Fx, GameState, GrowthPlan, ItemId, OrganId, Pt } from '../sim/types';
 import { Camera } from './camera';
 import { ChunkCache, SOL_CSS, hash2 } from './terrain';
@@ -32,7 +32,7 @@ export interface Overlay {
   waveLabel: string;
 }
 
-const SEG_W = [0, 0.22, 0.34, 0.48];
+const SEG_W = [0, 0.27, 0.39, 0.52];
 const SEG_COL = ['', '#8d3b7c', '#a8407f', '#c2457f'];
 
 export class Renderer {
@@ -42,6 +42,8 @@ export class Renderer {
   private dpr = 1;
   private fxMax = new WeakMap<Fx, number>();
   private facing = new Map<number, number>();
+  private zoomNow = 22;
+  private primary = new Map<number, number>();
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -73,12 +75,13 @@ export class Renderer {
     const x0 = cam.wx(0), y0 = cam.wy(0), x1 = cam.wx(cam.w), y1 = cam.wy(cam.h);
     const cx0 = Math.floor(x0 / CHUNK), cy0 = Math.floor(y0 / CHUNK);
     const cx1 = Math.floor(x1 / CHUNK), cy1 = Math.floor(y1 / CHUNK);
-    const lod = z < 11;
+    const lod = z < 11, far = z < 8.5;
+    this.zoomNow = z;
 
     // ---- terrain
     g.imageSmoothingEnabled = true;
     for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
-      const tex = this.chunks.terrainTex(state, cx, cy);
+      const tex = this.chunks.terrainTex(state, cx, cy, far);
       if (tex) g.drawImage(tex, cx * CHUNK, cy * CHUNK, CHUNK + 0.03, CHUNK + 0.03);
     }
     // ---- tapis vivant
@@ -90,6 +93,9 @@ export class Renderer {
     g.globalAlpha = 1;
 
     // ---- nœuds de ressources
+    const tShadow = new Path2D(), tDark = new Path2D(), tMid = new Path2D(), tLight = new Path2D();
+    const others: number[] = [];
+    let trees = false;
     for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
       const c = this.chunks.chunk(state, cx, cy);
       const list = this.chunks.nodeList(cx, cy, c);
@@ -101,9 +107,26 @@ export class Renderer {
         const lx = i % CHUNK, ly = (i - lx) / CHUNK;
         const wx = ox + lx, wy = oy + ly;
         if (wx < x0 - 1 || wx > x1 + 1 || wy < y0 - 1 || wy > y1 + 1) continue;
-        drawNode(g, kind, wx + 0.5, wy + 0.5, 1, time, hash2(wx, wy, 77));
+        const hh = hash2(wx, wy, 77);
+        if (kind === NodeKind.Arbre) {
+          // les arbres sont nombreux : regroupés en quelques tracés
+          const x = wx + 0.5, y = wy + 0.5, r = 0.3 + hh * 0.1;
+          if (far) { tDark.rect(x - r, y - r, r * 2, r * 2); tMid.rect(x - r, y - r, r * 1.3, r * 1.3); trees = true; continue; }
+          if (!lod) { tShadow.moveTo(x + 0.06 + r * 1.15, y + 0.1); tShadow.arc(x + 0.06, y + 0.1, r * 1.15, 0, TAU); }
+          tDark.moveTo(x + r * 1.12, y); tDark.arc(x, y, r * 1.12, 0, TAU);
+          tMid.moveTo(x - 0.08 + r * 0.82, y - 0.07); tMid.arc(x - 0.08, y - 0.07, r * 0.82, 0, TAU);
+          if (!lod) { const hx = x - 0.13 + hh * 0.08; tLight.moveTo(hx + r * 0.42, y - 0.14); tLight.arc(hx, y - 0.14, r * 0.42, 0, TAU); }
+          trees = true;
+        } else others.push(kind, wx, wy, hh);
       }
     }
+    if (trees) {
+      if (!lod) { g.fillStyle = 'rgba(10,14,8,0.45)'; g.fill(tShadow); }
+      g.fillStyle = '#28572b'; g.fill(tDark);
+      g.fillStyle = '#3a7636'; g.fill(tMid);
+      if (!lod) { g.fillStyle = '#5c9549'; g.fill(tLight); }
+    }
+    for (let i = 0; i < others.length; i += 4) drawNode(g, others[i], others[i + 1] + 0.5, others[i + 2] + 0.5, 1, time, others[i + 3]);
 
     this.drawGrowth(state);
     this.drawSegments(state, x0, y0, x1, y1, time, lod);
@@ -141,41 +164,73 @@ export class Renderer {
     const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
     const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
     const packets = new Map<ItemId, Path2D>();
+    const far = this.zoomNow < 8.5;
     const rooted: number[] = [];
     const hurt: number[] = [];
-    for (const s of state.segments.values()) {
-      const sx = s.x + 0.5, sy = s.y + 0.5;
-      let px: number, py: number;
-      if (s.parent === -1) {
-        px = Math.max(bx - 1, Math.min(bx + 1, sx)); py = Math.max(by - 1, Math.min(by + 1, sy));
-      } else { px = tkeyX(s.parent) + 0.5; py = tkeyY(s.parent) + 0.5; }
-      if ((sx < x0 - 2 && px < x0 - 2) || (sx > x1 + 2 && px > x1 + 2) || (sy < y0 - 2 && py < y0 - 2) || (sy > y1 + 2 && py > y1 + 2)) continue;
-      const lv = s.level < 1 ? 1 : s.level > 3 ? 3 : s.level;
-      const p = paths[s.connected ? lv : 0];
-      p.moveTo(sx, sy); p.lineTo(px, py);
-      if (s.rooted) rooted.push(sx, sy);
-      if (s.hp < s.maxHp) hurt.push(sx, sy, s.hp / s.maxHp);
-      if (s.item && s.connected) {
-        const mt = TENTACLE.moveTicks[lv] || 1;
-        const f = Math.max(0, Math.min(1, s.progress / mt));
-        let pp = packets.get(s.item);
-        if (!pp) { pp = new Path2D(); packets.set(s.item, pp); }
-        const X = sx + (px - sx) * f, Y = sy + (py - sy) * f;
-        const r = 0.115 + lv * 0.018;
-        pp.moveTo(X + r, Y); pp.arc(X, Y, r, 0, TAU);
+    // Chaque segment a au plus un enfant « principal » (même grosseur, même état) :
+    // les segments se dessinent en longues polylignes plutôt qu'en milliers de traits.
+    const segs = state.segments;
+    const primary = this.primary;
+    primary.clear();
+    for (const [k, s] of segs) {
+      if (s.parent === -1) continue;
+      const par = segs.get(s.parent);
+      if (par && par.level === s.level && par.connected === s.connected && !primary.has(s.parent)) primary.set(s.parent, k);
+    }
+    const vis = (x: number, y: number): boolean => x > x0 - 2 && x < x1 + 2 && y > y0 - 2 && y < y1 + 2;
+    for (const [k, s0] of segs) {
+      const sx = s0.x + 0.5, sy = s0.y + 0.5;
+      if (vis(sx, sy)) {
+        if (s0.rooted) rooted.push(sx, sy);
+        if (s0.hp < s0.maxHp) hurt.push(sx, sy, s0.hp / s0.maxHp);
       }
+      if (primary.has(k)) continue; // pas un bout de chaîne
+      const lv = s0.level < 1 ? 1 : s0.level > 3 ? 3 : s0.level;
+      const p = paths[s0.connected ? lv : 0];
+      let cur = s0, ck = k, pen = false;
+      for (;;) {
+        const cx = cur.x + 0.5, cy = cur.y + 0.5;
+        let px: number, py: number;
+        const par = cur.parent === -1 ? undefined : segs.get(cur.parent);
+        if (cur.parent === -1) { px = Math.max(bx - 1, Math.min(bx + 1, cx)); py = Math.max(by - 1, Math.min(by + 1, cy)); }
+        else if (par) { px = par.x + 0.5; py = par.y + 0.5; }
+        else { px = tkeyX(cur.parent) + 0.5; py = tkeyY(cur.parent) + 0.5; }
+        if (vis(cx, cy) || vis(px, py)) {
+          if (!pen) { p.moveTo(cx, cy); pen = true; }
+          p.lineTo(px, py);
+        } else pen = false;
+        if (!par || primary.get(cur.parent) !== ck) break;
+        ck = cur.parent; cur = par;
+      }
+    }
+    // paquets
+    for (const s of segs.values()) {
+      if (!s.item || !s.connected) continue;
+      const sx = s.x + 0.5, sy = s.y + 0.5;
+      if (!vis(sx, sy)) continue;
+      let px: number, py: number;
+      if (s.parent === -1) { px = Math.max(bx - 1, Math.min(bx + 1, sx)); py = Math.max(by - 1, Math.min(by + 1, sy)); }
+      else { px = tkeyX(s.parent) + 0.5; py = tkeyY(s.parent) + 0.5; }
+      const lv = s.level < 1 ? 1 : s.level > 3 ? 3 : s.level;
+      const mt = TENTACLE.moveTicks[lv] || 1;
+      const f = Math.max(0, Math.min(1, s.progress / mt));
+      let pp = packets.get(s.item);
+      if (!pp) { pp = new Path2D(); packets.set(s.item, pp); }
+      const X = sx + (px - sx) * f, Y = sy + (py - sy) * f;
+      const r = 0.115 + lv * 0.018;
+      if (far) pp.rect(X - r, Y - r, r * 2, r * 2);
+      else { pp.moveTo(X + r, Y); pp.arc(X, Y, r, 0, TAU); }
     }
     g.lineCap = 'round'; g.lineJoin = 'round';
     const breath = 1 + Math.sin(time * 2.4) * 0.05;
     // segments coupés du cerveau
-    g.strokeStyle = OUTLINE; g.lineWidth = 0.3; g.stroke(paths[0]);
+    if (!far) { g.strokeStyle = OUTLINE; g.lineWidth = 0.3; g.stroke(paths[0]); }
     g.strokeStyle = '#5c4a58'; g.lineWidth = 0.17; g.stroke(paths[0]);
-    for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = SEG_W[lv] * breath + 0.13; g.stroke(paths[lv]); }
+    if (!far) for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = SEG_W[lv] * breath + 0.13; g.stroke(paths[lv]); }
     for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = SEG_COL[lv]; g.lineWidth = SEG_W[lv] * breath; g.stroke(paths[lv]); }
-    if (!lod) {
-      for (let lv = 1; lv <= 3; lv++) {
-        g.strokeStyle = 'rgba(255,170,210,0.28)'; g.lineWidth = SEG_W[lv] * 0.3; g.stroke(paths[lv]);
-      }
+    if (this.zoomNow >= 16) {
+      g.strokeStyle = 'rgba(255,170,210,0.28)';
+      for (let lv = 1; lv <= 3; lv++) { g.lineWidth = SEG_W[lv] * 0.3; g.stroke(paths[lv]); }
     }
     // ventouses des segments enracinés
     if (rooted.length) {
@@ -304,6 +359,7 @@ export class Renderer {
       drawOutpost(g, ox, oy, 1, o.level, time);
       if (o.hp < o.maxHp) this.bar(ox, oy - 1.75, 2.2, o.hp / o.maxHp, true);
     }
+    if (this.zoomNow < 11) { this.drawUnitsFar(state, x0, y0, x1, y1, ov); return; }
     for (const an of state.animals.values()) {
       if (an.x < x0 - 1 || an.x > x1 + 1 || an.y < y0 - 1 || an.y > y1 + 1) continue;
       const [x, y, ang] = pos(an.id, an.x, an.y);
@@ -322,6 +378,39 @@ export class Renderer {
       drawHuman(g, h.type, x, y, 1, ang, time, HUMANS[h.type].color);
       if (h.hp < h.maxHp) this.bar(x, y - (h.type === 'marcheur' ? 0.95 : 0.55), h.type === 'marcheur' ? 1.2 : 0.6, h.hp / h.maxHp, true);
     }
+  }
+
+  /** Vue éloignée : une forme simple par unité, regroupées par couleur. */
+  private drawUnitsFar(state: GameState, x0: number, y0: number, x1: number, y1: number, ov: Overlay): void {
+    const g = this.g, a = ov.alpha;
+    const batch = new Map<string, Path2D>();
+    const get = (col: string): Path2D => { let p = batch.get(col); if (!p) { p = new Path2D(); batch.set(col, p); } return p; };
+    const lerp = (id: number, x: number, y: number): [number, number] => {
+      const px = ov.prevX.get(id), py = ov.prevY.get(id);
+      if (px === undefined || py === undefined || Math.abs(x - px) > 2 || Math.abs(y - py) > 2) return [x, y];
+      return [px + (x - px) * a, py + (y - py) * a];
+    };
+    for (const an of state.animals.values()) {
+      if (an.x < x0 - 1 || an.x > x1 + 1 || an.y < y0 - 1 || an.y > y1 + 1) continue;
+      const [x, y] = lerp(an.id, an.x, an.y);
+      get(ANIMALS[an.type].color).rect(x - 0.24, y - 0.16, 0.48, 0.32);
+    }
+    for (const c of state.creatures.values()) {
+      if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
+      const [x, y] = lerp(c.id, c.x, c.y);
+      const r = c.type === 'broyeur' ? 0.5 : 0.3;
+      const p = get(CREATURES[c.type].color);
+      p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
+    }
+    for (const h of state.humans.values()) {
+      if (h.x < x0 - 2 || h.x > x1 + 2 || h.y < y0 - 2 || h.y > y1 + 2) continue;
+      const [x, y] = lerp(h.id, h.x, h.y);
+      const r = h.type === 'marcheur' ? 0.6 : 0.34;
+      const p = get(HUMANS[h.type].color);
+      p.moveTo(x, y - r); p.lineTo(x + r, y); p.lineTo(x, y + r); p.lineTo(x - r, y); p.closePath();
+    }
+    g.strokeStyle = '#0a0a10'; g.lineWidth = 0.09;
+    for (const [col, p] of batch) { g.fillStyle = col; g.stroke(p); g.fill(p); }
   }
 
   // ------------------------------------------------------------ effets
@@ -484,7 +573,11 @@ export class Renderer {
     if (dx > 1e-6) t = Math.min(t, (w - mx - ox) / dx); else if (dx < -1e-6) t = Math.min(t, (mx - ox) / dx);
     if (dy > 1e-6) t = Math.min(t, (h - bottom - oy) / dy); else if (dy < -1e-6) t = Math.min(t, (top - oy) / dy);
     if (!isFinite(t)) return;
-    const x = ox + dx * t, y = oy + dy * t;
+    let x = ox + dx * t;
+    const y = oy + dy * t;
+    // évite les panneaux de gauche et la mini-carte
+    if (w > 700 && x < 286 && y < 400) x = 286;
+    if (w > 700 && x > w - 214 && y > h - 330) x = w - 214;
     const attack = state.waves.phase === 'assaut';
     const beat = attack ? 0.5 + Math.abs(Math.sin(time * 5)) * 0.5 : 0.75 + Math.sin(time * 2) * 0.15;
     g.save();
@@ -504,8 +597,9 @@ export class Renderer {
     if (ov.waveLabel) {
       g.font = '600 12px Figtree, system-ui, sans-serif';
       g.textAlign = 'center'; g.textBaseline = 'middle';
-      const lx = Math.max(70, Math.min(w - 70, x - dx * 44)), ly = y - dy * 44;
       const tw = g.measureText(ov.waveLabel).width + 14;
+      const off = 30 + Math.abs(dx) * tw / 2 + Math.abs(dy) * 12;
+      const lx = Math.max(tw / 2 + 6, Math.min(w - tw / 2 - 6, x - dx * off)), ly = y - dy * off;
       g.fillStyle = 'rgba(20,10,16,0.85)';
       g.fillRect(lx - tw / 2, ly - 11, tw, 22);
       g.fillStyle = attack ? '#ff9a80' : '#ffcf8a';

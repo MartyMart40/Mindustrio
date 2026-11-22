@@ -1,31 +1,52 @@
-import type { GameState } from './types';
+import type { Chunk, GameState } from './types';
 import { rebuildDerived } from './tentacles';
+import { generateChunk } from './world';
 
 export const SAVE_VERSION = 1;
 
-/** Sérialise l'état complet en texte JSON. */
+/**
+ * Sérialise l'état complet en texte JSON. Les morceaux ne sont pas stockés en
+ * entier : on les régénère depuis la graine et on ne garde que les nœuds entamés.
+ */
 export function serialize(state: GameState): string {
-  return JSON.stringify(state, (_k, v) => {
+  const chunks: [number, number, number[]][] = [];
+  for (const c of state.chunks.values()) {
+    const base = generateChunk(state.seed, c.cx, c.cy);
+    const diff: number[] = [];
+    for (let i = 0; i < c.nodeAmount.length; i++)
+      if (c.nodeAmount[i] !== base.nodeAmount[i] || c.nodeKind[i] !== base.nodeKind[i]) diff.push(i, c.nodeAmount[i]);
+    chunks.push([c.cx, c.cy, diff]);
+  }
+  return JSON.stringify({ ...state, chunks, tapis: 0, organAt: 0, events: [], fx: [] }, (_k, v) => {
     if (v instanceof Map) return { __t: 'Map', v: [...v.entries()] };
     if (v instanceof Set) return { __t: 'Set', v: [...v.values()] };
-    if (v instanceof Uint8Array) return { __t: 'U8', v: Array.from(v) };
-    if (v instanceof Uint16Array) return { __t: 'U16', v: Array.from(v) };
     return v;
   });
 }
 
 /** Reconstruit un état à partir du texte produit par serialize. Lance une erreur si invalide. */
 export function deserialize(text: string): GameState {
-  const state = JSON.parse(text, (_k, v) => {
+  const raw = JSON.parse(text, (_k, v) => {
     if (v && typeof v === 'object' && '__t' in v) {
       if (v.__t === 'Map') return new Map(v.v);
       if (v.__t === 'Set') return new Set(v.v);
-      if (v.__t === 'U8') return Uint8Array.from(v.v);
-      if (v.__t === 'U16') return Uint16Array.from(v.v);
     }
     return v;
-  }) as GameState;
-  if (!state || state.version !== SAVE_VERSION) throw new Error('Sauvegarde incompatible');
+  });
+  if (!raw || raw.version !== SAVE_VERSION) throw new Error('Sauvegarde incompatible');
+  const chunks = new Map<string, Chunk>();
+  for (const [cx, cy, diff] of raw.chunks as [number, number, number[]][]) {
+    const c = generateChunk(raw.seed, cx, cy);
+    for (let i = 0; i < diff.length; i += 2) {
+      c.nodeAmount[diff[i]] = diff[i + 1];
+      if (diff[i + 1] === 0) c.nodeKind[diff[i]] = 0;
+    }
+    chunks.set(cx + ',' + cy, c);
+  }
+  const state = raw as GameState;
+  state.chunks = chunks;
+  state.tapis = new Set();
+  state.organAt = new Map();
   state.events = [];
   state.fx = [];
   rebuildDerived(state);

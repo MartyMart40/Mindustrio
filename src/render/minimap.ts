@@ -110,10 +110,10 @@ export class Minimap {
       g.fillStyle = '#0a1420'; g.fillRect(x - 3.5, y - 3.5, 7, 7);
       g.fillStyle = '#5fb0ff'; g.fillRect(x - 2.5, y - 2.5, 5, 5);
     }
-    g.fillStyle = '#ff8a4a';
+    g.fillStyle = '#bfe4ff';
     for (const h of state.humans.values()) {
       const x = Math.max(1, Math.min(S - 3, X(h.x))), y = Math.max(1, Math.min(S - 3, Y(h.y)));
-      g.fillRect(x - 1, y - 1, 2.4, 2.4);
+      g.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
     // cerveau
     g.fillStyle = '#170a18';

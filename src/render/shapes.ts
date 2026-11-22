@@ -141,11 +141,11 @@ export function drawNode(g: Ctx, kind: number, x: number, y: number, u: number, 
       const r = (0.3 + h * 0.1) * u;
       g.fillStyle = 'rgba(10,14,8,0.45)';
       disc(g, x + 0.06 * u, y + 0.1 * u, r * 1.15); g.fill();
-      g.fillStyle = '#2c6a2e';
+      g.fillStyle = '#28572b';
       disc(g, x, y, r * 1.12); g.fill();
-      g.fillStyle = '#3f8a3a';
+      g.fillStyle = '#3a7636';
       disc(g, x - 0.08 * u, y - 0.07 * u, r * 0.82); g.fill();
-      g.fillStyle = '#62a84a';
+      g.fillStyle = '#5c9549';
       disc(g, x - 0.13 * u + h * 0.08 * u, y - 0.14 * u, r * 0.42); g.fill();
       break;
     }
@@ -280,7 +280,7 @@ export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number
   switch (type) {
     case 'soldat':
       g.fillStyle = col;
-      poly(g, x, y, [0.3, 0, -0.2, 0.2, -0.1, 0, -0.2, -0.2], u, ang); g.fill(); g.stroke();
+      poly(g, x, y, [0.36, 0, -0.24, 0.24, -0.12, 0, -0.24, -0.24], u, ang); g.fill(); g.stroke();
       g.fillStyle = '#eaf6ff';
       disc(g, x + Math.cos(ang) * 0.08 * u, y + Math.sin(ang) * 0.08 * u, 0.055 * u); g.fill();
       break;
