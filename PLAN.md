@@ -1,0 +1,208 @@
+# Mindustrio : plan de match
+
+Jeu d'usine et de conquête original, en 2D vue de dessus, jouable dans le navigateur.
+
+**Tu es une race d'aliens qui débarque sur une planète pour la conquérir.** Tu es le
+cerveau-mère. Tes tentacules se glissent dans le sol jusqu'aux gisements, absorbent
+les minéraux et les ramènent vers toi. Plus tu te répands, plus les habitants de la
+planète ripostent fort. Une planète conquise, tu envoies tes spores sur la suivante.
+
+## 1. Décisions prises
+
+| Sujet | Décision |
+|---|---|
+| Plateforme | Navigateur web, TypeScript |
+| Visuel | 2D vue de dessus, grille carrée, formes dessinées par code (aucun fichier d'art), allure organique |
+| Joueur | Caméra libre, pas de personnage. Tu es le cerveau-mère, qu'il faut protéger |
+| Rôle | On est les envahisseurs. Les défenseurs de la planète sont l'ennemi |
+| Logistique de départ | Tentacules souterrains qui relient les gisements au cerveau-mère |
+| Riposte | Niveau d'alerte (taille de l'infestation, gisements absorbés, force de frappe) + assauts par vagues |
+| Expansion | Gisements finis qui s'épuisent, minéraux avancés seulement loin du départ |
+| Défaite | Cerveau-mère détruit = partie finie, on recharge la dernière sauvegarde automatique |
+| Multijoueur | Solo, mais simulation déterministe séparée de l'affichage (coop possible plus tard) |
+| Progression | Arbre d'évolution payé en ressources, puis mutations répétables à coût croissant |
+| Premier jalon | Boucle complète minimale (voir section 5) |
+
+Choix par défaut, là où tu n'avais pas de préférence (faciles à changer) :
+logistique avancée par spores porteuses, larves bâtisseuses et vortex ; bioénergie
+simple au jalon 2 ; PC souris/clavier, en français, textes centralisés pour ajouter
+l'anglais plus tard.
+
+## 2. La boucle de jeu
+
+1. **Se répandre** : faire pousser des tentacules depuis le cerveau-mère.
+2. **Absorber** : un tentacule branché sur un gisement en aspire les minéraux, qui
+   voyagent en pulsations jusqu'au cerveau-mère.
+3. **Digérer** : des organes transforment les minéraux bruts en matières utiles.
+4. **Évoluer** : les matières nourrissent le cerveau-mère et paient les mutations.
+5. **Résister** : les habitants attaquent l'infestation. On la défend avec des
+   organes de défense et des créatures.
+6. **Conquérir** : détruire les bastions des habitants, absorber leurs villes, puis
+   passer à la planète suivante, plus dure.
+
+## 3. Systèmes
+
+### Tentacules (le cœur du jeu)
+- On trace un tentacule à la souris, de l'infestation vers une cible. Il **pousse**
+  avec le temps et coûte de la biomasse par tuile : s'étendre loin est un vrai choix.
+- Un bout de tentacule posé sur un gisement s'y **enracine** et l'absorbe tout seul.
+  Pas besoin de foreuse séparée au début.
+- Les minéraux remontent vers le cerveau-mère. Les tentacules se **ramifient** : un
+  nœud relie plusieurs branches, avec un débit limité, donc il y a des goulots à gérer.
+- Évolutions : tentacule épais (plus de débit), nœud trieur (envoie telle matière vers
+  tel organe), tentacule blindé, tentacule qui passe sous l'eau ou la roche.
+- Un tentacule coupé par l'ennemi isole tout ce qui est au bout. Protéger ses lignes
+  devient aussi important que protéger le cerveau.
+
+### Infestation
+- Autour des tentacules et des organes, le sol se couvre de **tapis vivant**. Les
+  organes ne se posent que sur le tapis. C'est ton territoire, visible d'un coup d'œil.
+- Le pourcentage de planète couvert sert de mesure de conquête et nourrit l'alerte.
+
+### Organes (les bâtiments)
+- **Digesteur** : transforme les minéraux bruts (équivalent d'une fonderie).
+- **Glande de synthèse** : combine des matières selon des recettes.
+- **Poche de réserve** : stockage local, tampon sur une ligne.
+- **Couveuse** : produit des créatures de combat à partir de biomasse.
+- Recettes définies dans des fichiers de données : ajouter une matière ou un organe
+  = ajouter une entrée, sans toucher au code.
+
+### Monde
+- Planète générée par morceaux de 32 x 32 tuiles à partir d'une graine.
+- Terrain : sol, roche, eau. Minéraux par anneaux de distance : communs près du point
+  de chute, rares et riches au loin, là où les habitants sont installés.
+- Villes, avant-postes et bastions des habitants répartis sur la carte.
+
+### Les habitants (l'ennemi)
+- `alerte = surface infestée + gisements absorbés + force de frappe + mutations + temps`.
+- Un assaut toutes les quelques minutes. Le budget de l'assaut suit l'alerte et
+  « achète » des unités : plus d'alerte = plus d'unités et de nouveaux types.
+- Escalade : miliciens, soldats, lance-flammes (brûlent le tapis), blindés,
+  artillerie, aviation (ignore les défenses au sol), puis armes lourdes en fin de partie.
+- Les assauts partent des bastions encore debout, dans une direction annoncée. Ils
+  visent le cerveau-mère et coupent les tentacules sur leur chemin.
+- Détruire un bastion ferme une source d'assauts, mais fait bondir l'alerte.
+
+### Défense et attaque
+- Organes de défense : épine (tir de base), cracheur d'acide (zone), aiguillon
+  antiaérien, paroi osseuse (mur). Les organes à projectiles doivent être nourris
+  par tentacule.
+- Créatures sorties des couveuses : on leur désigne une cible ou une zone à garder,
+  on ne les pilote pas une par une. Elles servent à raser les bastions.
+
+### Évolution
+- Arbre en branches : tentacules, digestion, défense, créatures, énergie, propagation.
+- Au bout de chaque branche, mutations répétables (débit, dégâts, vitesse de pousse,
+  rendement d'absorption) dont le coût monte à chaque niveau.
+
+### Technologies plus tardives
+- **Spores porteuses** : créatures volantes qui transportent du stock d'un point A à
+  un point B sans tentacule (équivalent des robots).
+- **Larves bâtisseuses** : réparent et font repousser ce que l'ennemi détruit.
+- **Vortex** : paire d'organes liés, transfert instantané sur toute distance, très
+  coûteux en bioénergie (équivalent du téléporteur).
+- **Cerveaux secondaires** : relais lointains qui raccourcissent les lignes.
+
+### Presque infini
+- Planète conquise (bastions détruits) : on lance les spores vers une nouvelle
+  planète, générée d'une autre graine, plus grande, avec des habitants plus forts et
+  un nouveau minéral. On garde ses mutations. Pas de plafond au nombre de planètes.
+
+### Sauvegarde
+- Automatique à intervalle et avant chaque assaut, dans le navigateur (IndexedDB).
+  Export et import en fichier pour ne jamais perdre une partie.
+
+## 4. Architecture technique
+
+- **Vite + TypeScript**, rendu Canvas 2D par morceaux (WebGL seulement si les mesures
+  le demandent).
+- **Simulation séparée de l'affichage** : `src/sim` ne touche jamais au DOM. Pas fixe
+  de 60 tics par seconde, hasard à graine. C'est ce qui rend possibles les tests
+  automatiques, la vitesse réglable et le coop plus tard.
+- **Tentacules en graphe** : le réseau est un graphe de nœuds et de segments avec
+  débit, pas des milliers d'objets suivis un à un. Ça tient la route en fin de partie.
+- **Contenu en données** : `src/content` (matières, recettes, organes, habitants,
+  évolutions). Équilibrer = modifier des chiffres.
+- **Tests** : Vitest sur la simulation, plus un test Playwright qui lance le jeu et
+  joue quelques minutes en accéléré.
+- **GitHub** : tout est poussé sur le dépôt. Actions GitHub pour les tests à chaque
+  poussée, et publication sur GitHub Pages pour jouer par un simple lien.
+
+```
+src/
+  sim/        monde, tentacules, organes, créatures, habitants, assauts, évolution
+  content/    définitions (matières, recettes, organes, unités, arbre)
+  render/     caméra, terrain, tapis vivant, tentacules, effets
+  ui/         barre d'organes, infos, arbre d'évolution, alertes d'assaut
+  save/       sérialisation, IndexedDB, export/import
+  i18n/       textes français
+```
+
+## 5. Jalons
+
+**Jalon 1 : boucle complète minimale**
+Planète générée, cerveau-mère, tentacules qui poussent, s'enracinent et se ramifient,
+2 minéraux, digesteur, tapis vivant, épine et paroi, 3 types d'habitants, niveau
+d'alerte, assauts croissants, épuisement des gisements, sauvegarde, écran de défaite.
+Critère : on joue 30 minutes, on sent la pression monter, on perd, on recharge.
+
+**Jalon 2 : profondeur**
+Arbre d'évolution, bioénergie, glande de synthèse, nœud trieur, tentacules épais,
+cracheur d'acide, lance-flammes et blindés ennemis, minimap, statistiques.
+
+**Jalon 3 : conquête**
+Couveuses et créatures, bastions à détruire, villes à absorber, aviation ennemie et
+aiguillon antiaérien, spores porteuses, larves bâtisseuses, cerveaux secondaires.
+
+**Jalon 4 : fin de jeu infinie**
+Vortex, passage à la planète suivante, mutations répétables, assauts sans plafond,
+optimisation pour les très grosses infestations, niveaux de difficulté.
+
+## 6. Organisation du travail (cerveau central + agents)
+
+1. **Socle (moi, en premier)** : structure du projet, types partagés, boucle de
+   simulation, format des données. C'est le contrat que tous respectent.
+2. **Agents en parallèle**, chacun dans sa copie de travail, une fois le socle fixé :
+   - Monde : génération, gisements, bastions.
+   - Tentacules : pousse, graphe, débit, enracinement.
+   - Organes et recettes.
+   - Habitants : unités, déplacement, assauts, alerte.
+   - Affichage et interface.
+   - Sauvegarde et tests.
+3. **Intégration (moi)** : fusion, essai du jeu réel dans un navigateur, revue de
+   code, équilibrage, puis poussée sur GitHub.
+
+## 7. Mes suggestions pour que ça aille mieux
+
+1. **Le tentacule doit être un plaisir à tracer.** C'est le geste qu'on fait mille
+   fois. Glisser la souris, voir le tracé et le coût avant de confirmer, puis le
+   regarder pousser. C'est la priorité d'ergonomie du jalon 1.
+2. **Faire du tentacule plus qu'un convoyeur déguisé.** Trois différences qui donnent
+   une identité au jeu : il pousse avec le temps, il absorbe lui-même le gisement, et
+   le couper isole tout ce qui est derrière.
+3. **Un répit garanti après chaque assaut.** Si l'alerte ne fait que monter, c'est une
+   course perdue d'avance. Une période calme laisse le temps de faire repousser.
+4. **L'alerte doit récompenser l'efficacité.** Peser surtout les gisements absorbés
+   et la force de frappe plutôt que la surface, sinon s'étendre devient une punition
+   alors que c'est le but du jeu.
+5. **Annoncer d'où vient l'assaut.** L'inconnu total pousse à tout murer en cercle.
+   Une direction connue donne des décisions à prendre.
+6. **Des habitants qui s'adaptent.** Beaucoup d'épines chez toi = plus d'artillerie
+   chez eux. Beaucoup de créatures = plus de lance-flammes. Ça empêche la stratégie
+   unique qui gagne toujours.
+7. **Vitesse réglable** (pause, x1, x2, x4), et pause pendant qu'on trace. Presque
+   gratuit grâce au pas fixe.
+8. **Mesurer la performance dès le départ**, avec un test de charge au jalon 1.
+9. **Un monde inventé plutôt que la Terre.** Des habitants et une planète de notre
+   cru évitent le malaise d'exterminer des humains réalistes, et laissent toute la
+   liberté pour varier les planètes suivantes.
+10. **Un nom à lui.** « Mindustrio » ne colle plus au thème et rappelle de près deux
+    jeux existants. À changer avant une publication, rien d'urgent.
+
+## 8. Points encore ouverts
+
+- Les habitants : humains futuristes, ou une espèce inventée par planète?
+- Conquête : détruire tous les bastions, ou atteindre un pourcentage d'infestation?
+- Les créatures : simples à diriger (zone ou cible), ou veux-tu un vrai contrôle d'armée?
+- Durée visée pour une planète (30 minutes, 2 heures, une soirée)?
+- Publication sur GitHub Pages dès le jalon 1, pour jouer par lien?
