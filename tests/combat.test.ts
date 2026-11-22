@@ -117,7 +117,7 @@ describe('organes de défense', () => {
 describe('humains', () => {
   it("un soldat marche vers le cerveau et l'endommage", () => {
     const s = makeState();
-    const h = spawnHuman(s, 'soldat', 15.5, 0.5);
+    const h = spawnHuman(s, 'soldat', 15.5, 0.5); h.hp = 1e6;
     run(s, 30);
     expect(h.x).toBeCloseTo(15.5 - HUMANS.soldat.speed, 3);
     run(s, 400);

@@ -58,7 +58,7 @@ export const BRAIN = {
    */
   upkeep: { perSegment: 0.002, perOrgan: 0.02, perCreature: 0.04, famineDamagePerSec: 5 },
   /** le cerveau fouette ce qui approche au sol : laisse une chance au tout début. */
-  lash: { range: 5, damage: 12, cooldown: 12 },
+  lash: { range: 7, damage: 12, cooldown: 12 },
 };
 
 export const TENTACLE = {
@@ -182,7 +182,7 @@ export const WAVES = {
   budgetBase: 4, budgetPerWave: 1.5, budgetPerAlerte: 0.05,
   rampStart: 0.45, rampPerWave: 0.11,
   /** poids de l'alerte. */
-  alerte: { perRooted: 2, treeFactor: 0.04, perOrgan: 2, perCreature: 1.5, perStage: 20, perEvolution: 6, perMinute: 2, perOutpostKilled: 15 },
+  alerte: { perRooted: 1.2, treeFactor: 0.04, perOrgan: 2, perCreature: 1.5, perStage: 20, perEvolution: 6, perMinute: 2, perOutpostKilled: 15 },
 };
 
 // ------------------------------------------------------------ évolution
