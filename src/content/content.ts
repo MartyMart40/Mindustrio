@@ -75,7 +75,7 @@ export const BRAIN = {
    * Le cerveau puise un filet de biomasse dans le sol quand le stock est presque vide :
    * même rasé, on peut toujours relancer un premier tentacule.
    */
-  forage: { perSec: 0.4, below: 30 },
+  forage: { perSec: 1.5, below: 200 },
   upkeep: { perSegment: 0.002, perOrgan: 0.02, perCreature: 0.04, famineDamagePerSec: 5 },
   /** le cerveau fouette ce qui approche au sol : laisse une chance au tout début. */
   lash: { range: 7, damage: 12, cooldown: 12 },
@@ -191,7 +191,7 @@ export const HUMANS: Record<HumanId, HumanDef> = {
   soldat:       { name: 'Soldat',       hp: 35,  damage: 3,  cooldown: 15, range: 4,   speed: 1.5, color: '#5fb0ff', flying: false, cost: 1,  fromWave: 1,  vsStructure: 1 },
   incinerateur: { name: 'Incinérateur', hp: 70,  damage: 6,  cooldown: 6,  range: 1.8, speed: 1.2, color: '#ff9a3c', flying: false, cost: 3,  fromWave: 3,  vsStructure: 1.5 },
   drone:        { name: 'Drone',        hp: 40,  damage: 3,  cooldown: 10, range: 5,   speed: 2.6, color: '#9fe8ff', flying: true,  cost: 4,  fromWave: 7,  vsStructure: 1 },
-  marcheur:     { name: 'Marcheur',     hp: 480, damage: 30, cooldown: 45, range: 6.5, speed: 0.8, color: '#3d6fd9', flying: false, cost: 12, fromWave: 8,  vsStructure: 1.5 },
+  marcheur:     { name: 'Marcheur',     hp: 480, damage: 30, cooldown: 45, range: 5.5, speed: 0.8, color: '#3d6fd9', flying: false, cost: 12, fromWave: 8,  vsStructure: 1.5 },
 };
 
 /**
@@ -256,9 +256,9 @@ export const EVOLUTIONS: EvolutionDef[] = [
   // --- stades : il faut avoir TROUVÉ et consommé la bonne matière pour passer au suivant
   { id: 'stade2', branch: 'cerveau', name: 'Stade Racine', stage: 1, toStage: 2, cost: { biomasse: 150, fer: 25 },
     desc: "Le fer durcit tes tissus. Débloque le digesteur, la glande de synthèse, la paroi osseuse et l'aiguillon." },
-  { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 1500, fer: 400, or: 400, chitine: 300 },
+  { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 1800, fer: 500, or: 450, chitine: 350 },
     desc: "L'or relie tes nerfs, la chitine les protège. Débloque la couveuse, la matrice et le cracheur d'acide." },
-  { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { biomasse: 2000, chitine: 400, neurogel: 250, methane: 300, ichor: 30 },
+  { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { biomasse: 1200, chitine: 300, neurogel: 120, methane: 250, ichor: 25 },
     desc: "L'ichor éveille le cerveau-mère. Débloque le vortex et les mutations sans fin." },
 
   // --- cerveau
@@ -283,7 +283,7 @@ export const EVOLUTIONS: EvolutionDef[] = [
 
   // --- défense
   { id: 'dards_longs', branch: 'defense', name: 'Dards effilés', stage: 2, cost: { biomasse: 200, fer: 80 }, mods: { organRange: 0.2 },
-    desc: 'Épines, cracheurs et aiguillons portent 20 % plus loin : de quoi atteindre les marcheurs.' },
+    desc: 'Épines, cracheurs et aiguillons portent 20 % plus loin.' },
   { id: 'carapace', branch: 'defense', name: 'Carapace', stage: 2, cost: { biomasse: 150, fer: 100 }, mods: { organHp: 0.4 },
     desc: 'Organes et tentacules 40 % plus solides.' },
   { id: 'venin', branch: 'defense', name: 'Venin', stage: 3, cost: { chitine: 50, or: 60, methane: 30 }, mods: { organDamage: 0.4 },

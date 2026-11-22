@@ -62,6 +62,8 @@ function scan(radius: number): void {
 /** cibles déjà visées : clé -> tic limite pour y arriver ; -1 = abandonnée. */
 const aimed = new Map<number, number>();
 const failures = new Map<number, number>();
+/** tracé resté en chemin (plus de maxPath tuiles) : cible -> bout d'où repartir. */
+const relay = new Map<number, Pt>();
 
 // ------------------------------------------------------------ lecture du réseau
 const BIT: Record<ItemId, number> = {
@@ -154,6 +156,11 @@ function grow(net: Net, kind: NodeKind, maxR: number, worth = 0, need = 0, keep 
   }
   if (best === null) return false;
   const k = tkey(best.x, best.y);
+  const tip = relay.get(k);
+  if (tip !== undefined) {
+    const g = s.segments.get(tkey(tip.x, tip.y));
+    if (g !== undefined && g.connected) bestFrom = tip; else relay.delete(k);
+  }
   const plan = planGrowth(s, bestFrom, best);
   if (plan.path.length === 0) { aimed.set(k, -1); return false; }
   const end = plan.path[plan.path.length - 1];
@@ -165,9 +172,10 @@ function grow(net: Net, kind: NodeKind, maxR: number, worth = 0, need = 0, keep 
   if (worth > 0 && plan.cost > best.value * worth) { aimed.set(k, -1); return false; }
   if (!plan.ok || s.stock.biomasse - plan.cost < keep) return false; // pas assez de biomasse : on attend
   if (!applyCommand(s, { type: 'pousser', from: bestFrom, to: best }).ok) return false;
-  if (reaches) aimed.set(k, s.tick + plan.path.length * TENTACLE.growTicks + 10 * TPS);
+  if (reaches) { aimed.set(k, s.tick + plan.path.length * TENTACLE.growTicks + 10 * TPS); relay.delete(k); }
   else {
     // étape intermédiaire : on repartira du bout
+    relay.set(k, end);
     const f = (failures.get(k) ?? 0) + 1;
     failures.set(k, f);
     if (f > 6) aimed.set(k, -1);
@@ -312,7 +320,7 @@ function defend(reserve: Cost): void {
       const d = Math.hypot(x + 0.5 - h.x, y + 0.5 - h.y);
       if (d < 2 || d > reach - 0.5) continue;
       // plutôt du côté du cerveau : l'humain vient vers nous
-      const sc = Math.abs(d - 3.5) + Math.hypot(x, y) * 0.05;
+      const sc = Math.abs(d - 4.5) + Math.hypot(x, y) * 0.05;
       if (sc >= bs || !canPlaceOrgan(s, type, x, y).ok) continue;
       bs = sc; bx = x; by = y;
     }
@@ -343,14 +351,19 @@ function placeDigester(net: Net): boolean {
   return false;
 }
 
-/** Greffe une glande là où les deux matières se rejoignent, le plus près possible du cerveau. */
-function placeGland(net: Net, need: number): boolean {
+/**
+ * Greffe une glande là où les deux matières se rejoignent, le plus près possible du cerveau.
+ * `avoid` : recette dont on ne veut pas (une glande fabrique tout ce qu'elle peut) ; on
+ * cherche d'abord un segment où elle est impossible.
+ */
+function placeGland(net: Net, need: number, avoid = 0): boolean {
   if (s.evo.stage < 2 || !canAffordCost(ORGANS.glande.cost)) return false;
   let best: Segment | null = null, bd = Infinity;
   for (const g of net.order) {
     const k = keyOf(g);
-    if (g.organ !== 0 || ((net.mask.get(k) ?? 0) & need) !== need) continue;
-    const d = net.depth.get(k) as number;
+    const m = net.mask.get(k) ?? 0;
+    if (g.organ !== 0 || (m & need) !== need) continue;
+    const d = (net.depth.get(k) as number) + (avoid !== 0 && (m & avoid) === avoid ? 100000 : 0);
     if (d < bd) { bd = d; best = g; }
   }
   return best !== null && applyCommand(s, { type: 'organe', organ: 'glande', x: best.x, y: best.y }).ok;
@@ -399,7 +412,7 @@ function canAffordCost(cost: Cost, reserve: Cost = {}): boolean {
 }
 const NEXT_STAGE = ['', 'stade2', 'stade3', 'stade4'];
 
-function evolveStep(reserve: Cost): void {
+function evolveStep(reserve: Cost, saving: boolean): void {
   const next = NEXT_STAGE[s.evo.stage];
   if (next && canEvolve(s, next).ok) {
     // pas en plein assaut, et sans vider la réserve de biomasse qui paie la défense
@@ -409,6 +422,7 @@ function evolveStep(reserve: Cost): void {
     }
     return;
   }
+  if (saving) return;
   reserve = { ...reserve, biomasse: 150 };
   for (const e of EVOLUTIONS) {
     if (e.toStage !== undefined || !canEvolve(s, e.id).ok) continue;
@@ -444,7 +458,10 @@ function think(i: number): void {
   const next = NEXT_STAGE[stage];
   const reserve: Cost = next ? { ...evolutionCost(s, next) } : {};
   delete reserve.biomasse;
-  evolveStep(reserve);
+  // tout est réuni sauf la biomasse : on met de côté au lieu de la dépenser en confort
+  const stageBio = next ? (evolutionCost(s, next).biomasse ?? 0) + 150 : 0;
+  const saving = next !== undefined && next !== '' && stage >= 2 && canAffordCost(reserve) && s.stock.biomasse < stageBio;
+  evolveStep(reserve, saving);
 
   // --- transformation
   const wave = s.waves.number;
@@ -456,18 +473,22 @@ function think(i: number): void {
   const wantChitine = (reserve.chitine ?? 0) + (stage === 2 ? 10 : 120);
   const wantGel = stage >= 3 && st.neurogel < (reserve.neurogel ?? 0) + 120;
   if (stage >= 2 && i % 90 === 0) {
+    const needChit = st.chitine < wantChitine * 1.25 && bio >= 40;
     let chit = false, gel = false;
     for (const o of [...s.organs.values()]) {
       if (o.type !== 'glande') continue;
       const m = net.mask.get(tkey(o.x, o.y)) ?? 0;
-      const forGel = wantGel && (m & NEUROGEL) === NEUROGEL;
-      const forChit = (m & CHITINE) === CHITINE && st.chitine < wantChitine * 1.25 && bio >= 40;
-      if (!forGel && !forChit) { applyCommand(s, { type: 'retirer', x: o.x, y: o.y }); continue; }
-      chit ||= (m & CHITINE) === CHITINE;
-      gel ||= (m & NEUROGEL) === NEUROGEL;
+      const canChit = (m & CHITINE) === CHITINE, canGel = (m & NEUROGEL) === NEUROGEL;
+      // à retirer : inutile, ou en train de transformer la biomasse en chitine dont on ne veut plus
+      if ((canChit && !needChit) || !((canGel && wantGel) || (canChit && needChit))) {
+        applyCommand(s, { type: 'retirer', x: o.x, y: o.y });
+        continue;
+      }
+      chit ||= canChit;
+      gel ||= canGel;
     }
     if (!chit && st.chitine < wantChitine && st.fer >= 40 && bio > 120) placeGland(net, CHITINE);
-    if (wantGel && !gel && bio > 120) placeGland(net, NEUROGEL);
+    if (wantGel && !gel && bio > 120) placeGland(net, NEUROGEL, needChit ? 0 : CHITINE);
   }
 
   // --- disette : on abat les épines perdues au loin, leur entretien n'est plus payé
@@ -483,6 +504,7 @@ function think(i: number): void {
   // --- défense : réactive d'abord, puis un socle autour du cerveau qui suit les assauts
   defend(reserve);
   const rich = bio > 700;
+  if (!saving) {
   if (count('epine') < Math.min(rich ? 70 : 36, 3 + wave * 2 + (rich ? 20 : 0)) && bio > 90) placeNear('epine');
   // les aiguillons collés au cerveau : c'est lui que les drones visent
   if (count('aiguillon') < Math.min(16, wave - 3) && bio > 130 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
@@ -491,6 +513,7 @@ function think(i: number): void {
     if (count('matrice') < 2 && bio > 600 && canAffordCost(ORGANS.matrice.cost, reserve)) placeNear('matrice', 1.2);
     if (count('cracheur') < Math.min(10, Math.floor(wave / 3)) && st.methane > 30 && bio > 150 && canAffordCost(ORGANS.cracheur.cost, reserve)) placeNear('cracheur', 0.8);
   }
+  }
 
   // --- pousse : chaque matière a sa propre pousse, les arbres passent quand la biomasse manque
   const r = 26 + Math.floor(min) * 4;
@@ -498,7 +521,7 @@ function think(i: number): void {
   const ferTotal = st.fer + st.minerai_fer;
   const orTotal = st.or + st.minerai_or;
   // inutile d'enraciner plus d'arbres que les lignes ne peuvent en écouler
-  if (free() && bio >= 8 && bio < 1200 && live(T.Arbre) < 24 + 12 * stage) growTrees(net, bio > 60 ? 3 : 1, r + 30);
+  if (free() && bio >= 8 && live(T.Arbre) < 24 + 12 * stage) growTrees(net, bio > 60 ? 3 : 1, r + 30);
   // fer : dès le début, tant que le stock n'est pas confortable
   if (free() && live(T.GisementFer) < (stage >= 2 ? 3 : 2) && ferTotal < 450 && bio > 60) grow(net, T.GisementFer, r + 40, 0, 0, 30);
   // or : tôt, dès que la racine tient debout
