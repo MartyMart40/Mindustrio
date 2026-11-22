@@ -122,6 +122,20 @@ interface ToolBtn { tool: Tool; btn: HTMLButtonElement; note: HTMLElement; chips
 
 interface ProdRow { row: HTMLElement; stock: HTMLElement; rate: HTMLElement; total: HTMLElement }
 
+const USAGE_KEY = 'voracine.usage';
+/** Catégories de la barre d'outils. Un organe absent de toutes les listes va dans Récolte. */
+const TOOL_CATS: { id: string; name: string; icon: string; title: string; organs: OrganId[] }[] = [
+  { id: 'fav', name: 'Favoris', icon: '★', title: 'Tes 5 organes les plus utilisés', organs: [] },
+  { id: 'recolte', name: 'Récolte', icon: '❀', title: 'Récolter et acheminer : nodule, mycélium, vortex', organs: ['nodule', 'mycelium', 'vortex'] },
+  { id: 'production', name: 'Digestion', icon: '⚙', title: 'Transformer les matières : digesteur, glande', organs: ['digesteur', 'glande'] },
+  { id: 'defense', name: 'Défense', icon: '⛨', title: 'Défendre et réparer : épine, paroi, cracheur, aiguillon, nid', organs: ['epine', 'paroi', 'cracheur', 'aiguillon', 'nid'] },
+  { id: 'attaque', name: 'Attaque', icon: '⚔', title: 'Créatures qui partent au combat : couveuse, matrice', organs: ['couveuse', 'matrice'] },
+];
+{
+  const known = new Set(TOOL_CATS.flatMap((c) => c.organs));
+  for (const o of ORGAN_ORDER) if (!known.has(o)) TOOL_CATS[1].organs.push(o);
+}
+
 export class Hud {
   private root: HTMLElement;
   private act: HudActions;
@@ -410,6 +424,41 @@ export class Hud {
     return { top: top + 10, bottom: this.toolbar.offsetHeight + 14 + (this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0) };
   }
 
+  private tray!: HTMLElement; private trayHint!: HTMLElement;
+  private cat = ''; private catBtns = new Map<string, HTMLButtonElement>();
+
+  private usage(): Record<string, number> {
+    try { return JSON.parse(window.localStorage.getItem(USAGE_KEY) || '{}') as Record<string, number>; } catch { return {}; }
+  }
+  private bumpUsage(organ: OrganId): void {
+    const u = this.usage(); u[organ] = (u[organ] || 0) + 1;
+    try { window.localStorage.setItem(USAGE_KEY, JSON.stringify(u)); } catch { /* stockage indisponible */ }
+  }
+  /** Organes d'une catégorie ; « fav » = les 5 plus utilisés. */
+  private catOrgans(id: string): OrganId[] {
+    if (id === 'fav') {
+      const u = this.usage();
+      return ORGAN_ORDER.filter((o) => (u[o] || 0) > 0).sort((a, b) => (u[b] || 0) - (u[a] || 0)).slice(0, 5);
+    }
+    const c = TOOL_CATS.find((x) => x.id === id);
+    return c ? ORGAN_ORDER.filter((o) => (c.organs as string[]).includes(o)) : [];
+  }
+  /** Ouvre le tiroir d'une catégorie, ou le ferme avec ''. */
+  private openCat(id: string): void {
+    this.cat = id;
+    const list = id ? this.catOrgans(id) : [];
+    for (const t of this.tools) if (t.organ) t.btn.hidden = !list.includes(t.organ);
+    // dans l'ordre de la liste (utile aux favoris)
+    for (const o of list) { const t = this.tools.find((x) => x.organ === o); if (t) this.tray.appendChild(t.btn); }
+    this.trayHint.textContent = id === 'fav' && list.length === 0 ? 'Tes 5 organes les plus utilisés apparaîtront ici.' : '';
+    this.trayHint.hidden = this.trayHint.textContent === '';
+    // au-dessus de la barre, et du bandeau d'outil s'il est affiché
+    const mode = this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0;
+    this.tray.style.bottom = 'calc(' + (this.toolbar.offsetHeight + 12 + mode) + 'px + var(--sab))';
+    this.tray.classList.toggle('vx-show', id !== '');
+    for (const [k, b] of this.catBtns) b.classList.toggle('vx-open', k === id);
+  }
+
   private buildToolbar(): void {
     const bar = h('div', 'vx-toolbar vx-panel', undefined, this.root);
     this.toolbar = bar;
@@ -421,8 +470,13 @@ export class Hud {
     fi.style.display = 'flex'; fi.style.alignItems = 'center'; fi.style.justifyContent = 'center';
     h('span', 'vx-tool-name', 'Vue libre', this.freeBtn);
     this.freeBtn.addEventListener('click', () => this.act.selectTool({ kind: 'aucun' }));
+    // les organes vivent dans un tiroir ouvert par catégorie, pour ne pas noyer la barre
+    const tray = h('div', 'vx-tray vx-panel', undefined, this.root);
+    this.tray = tray;
+    this.trayHint = h('p', 'vx-tray-hint', '', tray);
     const add = (tool: Tool, key: string, name: string, full: string, desc: string, ic: HTMLCanvasElement, cost: Cost | null, organ: OrganId | null): void => {
-      const b = h('button', 'vx-tool', undefined, bar);
+      const b = h('button', 'vx-tool', undefined, organ ? tray : bar);
+      if (organ) b.addEventListener('click', () => { this.bumpUsage(organ); this.openCat(''); });
       b.title = full + ' : ' + desc + (key ? ' (touche ' + key + ')' : '');
       if (key) h('span', 'vx-key', key, b);
       b.appendChild(ic);
@@ -443,6 +497,15 @@ export class Hud {
       add({ kind: 'organe', organ: id }, TOOL_KEYS[i + 1] || '', SHORT[id] || def.name, def.name, def.desc + (def.place === 'ligne' ? ' Se pose sur un tentacule.' : ' Se pose sur le tapis vivant.'),
         icon((g, x, y, u) => drawOrgan(g, id, x, y, u, 0, def.color)), def.cost, id);
     });
+    for (const c of TOOL_CATS) {
+      const b = h('button', 'vx-tool vx-cat', undefined, bar);
+      b.style.order = '2'; // après Vue libre, Tentacule et Retirer
+      b.title = c.title;
+      h('span', 'vx-icon vx-cat-ico', c.icon, b);
+      h('span', 'vx-tool-name', c.name, b);
+      b.addEventListener('click', () => this.openCat(this.cat === c.id ? '' : c.id));
+      this.catBtns.set(c.id, b);
+    }
 
 
     // bandeau du mode courant : une seule ligne (outil, coût, départ, croix)
@@ -1007,6 +1070,9 @@ export class Hud {
     if (speed > 0) setText(this.speedBtn, 'x' + speed);
 
     // outils
+    for (const [k, b] of this.catBtns) {
+      setClass(b, 'vx-on', k !== 'fav' && tool.kind === 'organe' && this.catOrgans(k).includes(tool.organ));
+    }
     for (const t of this.tools) {
       const on = t.tool.kind === tool.kind && (t.tool.kind !== 'organe' || (tool.kind === 'organe' && tool.organ === t.tool.organ));
       setClass(t.btn, 'vx-on', on);
