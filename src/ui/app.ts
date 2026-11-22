@@ -2,11 +2,12 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
-import { ANIMALS, CONQUEST, CREATURES, OUTPOST, EVOLUTIONS, GLAND_BUFFER, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Command, Difficulty, Fx, GameState, GrowthPlan, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
 import { planetName, targetList } from './planet';
+import { TuneSheet, idleReason, organRate, tunable, tuneSummary } from './reglage';
 import { markDone, uiState } from './objectives';
 import { CHUNK, NodeKind } from '../sim/types';
 import { applyCommand, createGame, tick } from '../sim/sim';
@@ -17,6 +18,7 @@ import { brainR, brainSize, lashRange, maxRoots, noduleSector, rootCount } from 
 import { Camera } from '../render/camera';
 import { Minimap } from '../render/minimap';
 import { Renderer } from '../render/renderer';
+import { ORGAN_SHAPES } from '../render/shapes';
 import type { Overlay } from '../render/renderer';
 import { compass, fmt, fmtDuration, fmtTime, h } from './dom';
 import { Sfx } from './audio';
@@ -151,6 +153,7 @@ export function mount(root: HTMLElement): void {
     lastAutosave = performance.now();
     if (speed === 0) speed = lastSpeed || 1;
     goal = null; goalKey = ''; pendingPlace = null; pendingRemove = -1;
+    tune.close();
     overlay.goal = null; overlay.alertAt = null; overlay.armed = null;
     const v = uiState(state).view as { x?: number; y?: number; z?: number; v?: number } | undefined;
     if (v && typeof v.x === 'number' && typeof v.y === 'number' && typeof v.z === 'number' && state.tick > 0) {
@@ -251,6 +254,7 @@ export function mount(root: HTMLElement): void {
     tool = t;
     down = null;
     pendingRemove = -1; pendingPlace = null;
+    if (t.kind !== 'aucun') tune.close();
     hud.dismissIntro();
     overlay.origin = null; overlay.originBrain = false;
     tipPin = null;
@@ -269,6 +273,7 @@ export function mount(root: HTMLElement): void {
     loadLast: () => { const t = readSave(); return !!t && loadText(t) === null; },
     hasWaveSave: () => !!waveSave(),
     loadWaveSave: () => { const t = waveSave(); return !!t && loadText(t) === null; },
+    tuneFirst: (type) => { for (const o of game.organs.values()) if (o.type === type) { hud.close(); goto(o.x, o.y); tune.open(o); tune.update(game); return; } },
     showGoal: () => { if (goal) { goto(goal.x, goal.y); } else hud.toast('Rien de précis à montrer pour cet objectif.', 'info', undefined, 'but'); },
     seeAttack,
     resume: () => { if (speed === 0 && game && !game.gameOver) setSpeed(lastSpeed || 1); },
@@ -289,6 +294,16 @@ export function mount(root: HTMLElement): void {
     autoOrigin: () => { overlay.origin = null; overlay.originBrain = false; previewKey = ''; },
     recenter,
   }, minimap.canvas);
+  // en développement : tout organe du contenu doit avoir une forme, sinon on le signale (il reçoit la pastille de repli)
+  try {
+    if (/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) {
+      for (const id of ALL_ORGANS) if (!ORGAN_SHAPES.has(id)) console.warn('Voracine : l’organe « ' + id + ' » n’a pas de forme dédiée dans shapes.ts (pastille de repli utilisée).');
+    }
+  } catch { /* sans importance */ }
+  const tune = new TuneSheet(wrap, {
+    command: (cmd) => command(cmd, true),
+    goto,
+  });
   // le son ne peut démarrer qu'après un geste du joueur
   const unlock = (): void => sfx.unlock();
   window.addEventListener('pointerdown', unlock, true);
@@ -485,7 +500,15 @@ export function mount(root: HTMLElement): void {
     if (game.gameOver) return;
     const t = snapLine(t0, cam.wx(p.x), cam.wy(p.y));
     const k = tkey(t.x, t.y);
-    if (tool.kind === 'aucun') { pinTip(p.x, p.y, touch ? 5000 : 2500); return; }
+    if (tool.kind === 'aucun') {
+      // un organe de traitement : sa fiche de réglage plutôt que l'infobulle
+      const oid = game.organAt.get(k);
+      const org = oid ? game.organs.get(oid) : undefined;
+      if (org && tunable(org.type)) { tipPin = null; tune.open(org, { x: cam.sx(org.x + 0.5), y: cam.sy(org.y + 0.5) }); tune.update(game); return; }
+      tune.close();
+      pinTip(p.x, p.y, touch ? 5000 : 2500);
+      return;
+    }
     if (tool.kind === 'tentacule') {
       const o = overlay.origin;
       const seg = game.segments.get(k);
@@ -1064,15 +1087,21 @@ export function mount(root: HTMLElement): void {
           else if (game.stock.biomasse < NODULE_RESERVE + (TENTACLE.cost.biomasse || 0)) lines.push({ t: 'En attente de biomasse (il garde ' + NODULE_RESERVE + ' en réserve)', cls: 'vx-tip-bad' });
           else dim('Cherche sa prochaine cible');
         }
-      } else if (organ.type === 'glande') {
-        const buf = organ.buf || {};
-        const held = ITEM_ORDER.filter((id) => (buf[id] || 0) > 0).map((id) => ITEMS[id].name.toLowerCase() + ' ' + Math.floor(buf[id] || 0) + '/' + GLAND_BUFFER);
-        dim('Tampon : ' + (held.length ? held.join(', ') : 'vide'));
-        for (const r of RECIPES) dim('Recette : ' + costWords(r.in) + ' = ' + ITEMS[r.out].name.toLowerCase());
-        if (!held.length && organ.building <= 0) dim('Fais passer les deux ingrédients sur ce tentacule.');
+      } else if (tunable(organ.type)) {
+        dim(tuneSummary(organ).replace(/^./, (c) => c.toUpperCase()));
+        const rate = organRate(organ);
+        dim('Réglage : ' + (rate <= 0 ? 'à l’arrêt' : String(rate).replace('.', ',') + ' par seconde') + ', réel : ' + String(Math.round((organ.actual || 0) * 10) / 10).replace('.', ',') + ' par seconde');
+        const why = idleReason(organ);
+        if (why && rate > 0 && (organ.actual || 0) < rate - 0.05) lines.push({ t: why.replace(/^./, (c) => c.toUpperCase()), cls: 'vx-tip-bad' });
+        if (tool.kind === 'aucun') lines.push({ t: 'Touche pour régler son débit', cls: 'vx-tip-ok' });
       } else if (od.spawn) {
         dim('Fait éclore : ' + CREATURES[od.spawn].name.toLowerCase() + (od.spawnCost ? ' (' + costWords(od.spawnCost) + ')' : ''));
         if (organ.building <= 0 && organ.connected && organ.cooldown > 0) dim('Prochaine éclosion dans ' + fmtTime(organ.cooldown / TPS));
+      } else if ((organ.type as string) === 'mycelium') {
+        const y = (od as { yield?: number }).yield || 0;
+        if (organ.building <= 0 && organ.connected) lines.push({ t: 'Produit +' + String(y).replace('.', ',') + ' de biomasse par seconde', cls: 'vx-tip-ok' });
+        else dim('Produira +' + String(y).replace('.', ',') + ' de biomasse par seconde');
+        dim('Pas deux mycéliums à moins de ' + MYCELIUM_SPACING + ' tuiles');
       } else if (organ.type === 'vortex') {
         dim('Envoie chaque paquet droit au cerveau' + (od.ammo ? ' pour ' + costWords(od.ammo) : ''));
       } else if (od.range && od.ammo) {
@@ -1222,6 +1251,7 @@ export function mount(root: HTMLElement): void {
     if (overlay.origin && !overlay.originBrain && !isOrigin(overlay.origin.x, overlay.origin.y)) overlay.origin = null;
     if (tool.kind !== 'tentacule') { overlay.origin = null; overlay.originBrain = false; }
     hud.setRoots(overlay.origin ? (overlay.originBrain ? 'cerveau' : 'tentacule') : 'auto', rootCount(game), maxRoots(game));
+    if (frameNo % 10 === 4) tune.update(game);
     if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);
     if (frameNo % 30 === 2) { const ins = hud.insets(); overlay.safeTop = ins.top; overlay.safeBottom = ins.bottom; }
 

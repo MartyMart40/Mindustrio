@@ -6,8 +6,7 @@
  * l'ordre de parcours « parent avant enfant » des segments reliés ; il est
  * complété au fil de la pousse et reconstruit après une coupe ou un retrait.
  */
-import { SCAR_MAX, BRAIN, DIGEST, GLAND_BUFFER, GLAND_EVERY, GLAND_RESERVE, NODES, ORGANS, RECIPES, TENTACLE } from '../content/content';
-import type { Recipe } from '../content/content';
+import { SCAR_MAX, BRAIN, NODES, ORGANS, TENTACLE } from '../content/content';
 import { canAfford, deliver, gain, pay } from './stock';
 import type { CmdResult, GameState, GrowthPlan, ItemId, Organ, Pt, Segment } from './types';
 import { NodeKind, Terrain, TPS, tkey, tkeyX, tkeyY } from './types';
@@ -838,122 +837,40 @@ function tickGrowth(state: GameState, cache: Cache): boolean {
 }
 
 // ---------------------------------------------------------------- circulation
-const DIGEST_TICKS = ORGANS.digesteur.digestTicks ?? 10;
-
-/** Digesteur actif posé sur le segment, ou null. */
-function digesterOf(state: GameState, s: Segment): Organ | null {
-  const o = state.organs.get(s.organ);
-  if (o === undefined || o.type !== 'digesteur' || !o.connected || o.building > 0) return null;
-  return o;
-}
-
-/** Recette dont tous les ingrédients sont dans le tampon, ou null. */
-function completeRecipe(buf: Partial<Record<ItemId, number>>): Recipe | null {
-  for (let i = 0; i < RECIPES.length; i++) {
-    const need = RECIPES[i].in;
-    let ok = true;
-    for (const k in need) if ((buf[k as ItemId] ?? 0) < (need[k as ItemId] as number)) { ok = false; break; }
-    if (ok) return RECIPES[i];
-  }
-  return null;
-}
-
-/** ingrédient -> vrai, pour ne pas fouiller RECIPES à chaque paquet. */
-const INGREDIENT: Partial<Record<ItemId, boolean>> = {};
-for (const r of RECIPES) INGREDIENT[r.primary] = true;
 const VORTEX_AMMO = ORGANS.vortex.ammo ?? {};
 
 /**
- * Un paquet vient d'arriver sur un segment qui porte un organe : une glande
- * avale les ingrédients qui lui manquent, un vortex livre tout de suite au cerveau.
- * Dans les deux cas le segment redevient libre ; sinon le paquet continue.
+ * Un paquet vient d'arriver sur un segment qui porte un vortex actif : il est livré tout
+ * de suite au cerveau, contre un peu de méthane ; sinon il continue normalement.
  */
 function arrive(state: GameState, s: Segment): void {
   const o = state.organs.get(s.organ);
-  if (o === undefined || !o.connected || o.building > 0) return;
+  if (o === undefined || o.type !== 'vortex' || !o.connected || o.building > 0) return;
   const item = s.item as ItemId;
-  if (o.type === 'glande') {
-    if (INGREDIENT[item] !== true) return;
-    // un paquet sur GLAND_EVERY seulement : le reste du métal arrive au cerveau
-    o.pass = ((o.pass ?? 0) + 1) % GLAND_EVERY;
-    if (o.pass !== 0) return;
-    const buf = (o.buf ??= {});
-    const have = buf[item] ?? 0;
-    if (have >= GLAND_BUFFER) return; // tampon plein : ça passe
-    buf[item] = have + 1;
-    s.item = null;
-    s.progress = 0;
-  } else if (o.type === 'vortex') {
-    if (!pay(state, VORTEX_AMMO)) return;
-    deliver(state, item);
-    s.item = null;
-    s.progress = 0;
-    if ((state.tick + s.x * 7 + s.y * 13) % 8 === 0) {
-      state.fx.push({
-        kind: 'absorbe', x1: s.x + 0.5, y1: s.y + 0.5, x2: state.brain.x + 0.5, y2: state.brain.y + 0.5,
-        ttl: 10, humain: false,
-      });
-    }
-  }
-}
-
-/**
- * Glande du segment : dès qu'une recette est complète, elle mûrit pendant `ticks`
- * tics, puis le produit est déposé sur le segment quand il est libre. Appelé AVANT
- * que le segment ne se serve chez ses enfants : le produit ne peut pas être bloqué
- * par une ligne saturée. Un seul produit à la fois.
- */
-function synthesize(state: GameState, s: Segment): void {
-  const o = state.organs.get(s.organ);
-  if (o === undefined || o.type !== 'glande' || o.buf === undefined || !o.connected || o.building > 0) return;
-  // la matière principale vient de la ligne ; le complément est puisé dans le stock du cerveau
-  for (let i = 0; i < RECIPES.length; i++) {
-    const rc = RECIPES[i];
-    if ((o.buf[rc.primary] ?? 0) < (rc.in[rc.primary] as number)) continue;
-    for (const k in rc.in) {
-      const id = k as ItemId;
-      if (id === rc.primary) continue;
-      const miss = (rc.in[id] as number) - (o.buf[id] ?? 0);
-      if (miss <= 0) continue;
-      if (state.stock[id] - (id === 'biomasse' ? GLAND_RESERVE : 0) < miss) continue;
-      state.stock[id] -= miss;
-      o.buf[id] = (o.buf[id] ?? 0) + miss;
-    }
-  }
-  const r = completeRecipe(o.buf);
-  if (r === null) { o.cooldown = 0; return; }
-  if (o.cooldown < r.ticks) { o.cooldown++; return; }
-  if (s.item !== null) return;
-  for (const k in r.in) (o.buf[k as ItemId] as number) -= r.in[k as ItemId] as number;
-  o.cooldown = 0;
-  s.item = r.out;
+  if (!pay(state, VORTEX_AMMO)) return;
+  deliver(state, item);
+  s.item = null;
   s.progress = 0;
+  if ((state.tick + s.x * 7 + s.y * 13) % 8 === 0) {
+    state.fx.push({
+      kind: 'absorbe', x1: s.x + 0.5, y1: s.y + 0.5, x2: state.brain.x + 0.5, y2: state.brain.y + 0.5,
+      ttl: 10, humain: false,
+    });
+  }
 }
 
-/** Fait avancer le paquet du segment (et sa digestion). */
-function advance(state: GameState, s: Segment, flow: number): void {
+/** Fait avancer le paquet du segment. */
+function advance(s: Segment, flow: number): void {
   const mt = TENTACLE.moveTicks[s.level];
   if (s.progress < mt) {
     s.progress += flow;
     if (s.progress > mt) s.progress = mt;
   }
-  if (s.organ !== 0) {
-    const out = DIGEST[s.item as keyof typeof DIGEST];
-    if (out !== undefined) {
-      const o = digesterOf(state, s);
-      if (o !== null && ++o.cooldown >= DIGEST_TICKS) {
-        s.item = out;
-        o.cooldown = 0;
-      }
-    }
-  }
 }
 
 /** Vrai si le paquet du segment peut passer au parent. */
-function ready(state: GameState, s: Segment): boolean {
-  if (s.item === null || s.progress < TENTACLE.moveTicks[s.level]) return false;
-  if (s.organ !== 0 && DIGEST[s.item] !== undefined && digesterOf(state, s) !== null) return false;
-  return true;
+function ready(s: Segment): boolean {
+  return s.item !== null && s.progress >= TENTACLE.moveTicks[s.level];
 }
 
 /** Le paquet quitte le segment : il grossit à force d'en voir passer. */
@@ -999,8 +916,8 @@ export function tickTentacles(state: GameState): void {
   for (let i = 0; i < roots.length; i++) {
     const c = roots[i];
     if (c.item === null) continue;
-    advance(state, c, flow);
-    if (ready(state, c)) {
+    advance(c, flow);
+    if (ready(c)) {
       deliver(state, c.item as ItemId);
       leave(state, c);
     }
@@ -1015,28 +932,27 @@ export function tickTentacles(state: GameState): void {
       s.hp += regen;
       if (s.hp > s.maxHp) s.hp = s.maxHp;
     }
-    if (s.organ !== 0) synthesize(state, s);
     const ks = kids[i];
     if (ks !== null) {
       const n = ks.length;
       if (n === 1) {
         const c = ks[0];
         if (c.item !== null) {
-          advance(state, c, flow);
-          if (s.item === null && ready(state, c)) {
+          advance(c, flow);
+          if (s.item === null && ready(c)) {
             s.item = c.item; s.progress = 0;
             leave(state, c);
             if (s.organ !== 0) arrive(state, s);
           }
         }
       } else {
-        for (let j = 0; j < n; j++) if (ks[j].item !== null) advance(state, ks[j], flow);
+        for (let j = 0; j < n; j++) if (ks[j].item !== null) advance(ks[j], flow);
         if (s.item === null) {
           const start = s.rr % n;
           for (let j = 0; j < n; j++) {
             const ci = (start + j) % n;
             const c = ks[ci];
-            if (ready(state, c)) {
+            if (ready(c)) {
               s.item = c.item; s.progress = 0;
               leave(state, c);
               s.rr = (ci + 1) % n;

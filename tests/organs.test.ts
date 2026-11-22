@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { MYCELIUM_SPACING, BROOD_RESERVE, NID_REPAIR_PER_SEC, NID_RESERVE, SCAR_MAX, BASE_MODS, EVOLUTIONS, NODULE_MAX_ORES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, TENTACLE, NODULE_MAX_TREES, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, ORGAN_ORDER, ORGANS } from '../src/content/content';
+import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_REPAIR_PER_SEC, NID_RESERVE, SCAR_MAX, BASE_MODS, EVOLUTIONS, NODULE_MAX_ORES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, TENTACLE, NODULE_MAX_TREES, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, ORGAN_ORDER, ORGANS } from '../src/content/content';
 import { deserialize, serialize } from '../src/sim/save';
 import { evolve } from '../src/sim/evolution';
-import { canPlaceOrgan, damageOrgan, placeOrgan, sectorRadius, tickOrgans } from '../src/sim/organs';
+import { canPlaceOrgan, damageOrgan, isTunable, placeOrgan, sectorRadius, tickOrgans, tuneOrgan } from '../src/sim/organs';
 import { damageSegment, rebuildDerived, removeAt, startGrowth, tickTentacles } from '../src/sim/tentacles';
 import type { GameState } from '../src/sim/types';
 import { NodeKind, Terrain, TPS, tkey } from '../src/sim/types';
@@ -85,18 +85,18 @@ describe('pose', () => {
     expect(s.organs.size).toBe(0);
   });
 
-  it('le digesteur se greffe sur un segment relié, un seul par segment', () => {
+  it('le nodule se greffe sur un segment relié, un seul par segment', () => {
     const s = base(2);
-    expect(canPlaceOrgan(s, 'digesteur', 8, 2).ok).toBe(false); // pas un segment
-    expect(placeOrgan(s, 'digesteur', 8, 0).ok).toBe(true);
+    expect(canPlaceOrgan(s, 'nodule', 8, 2).ok).toBe(false); // pas un segment
+    expect(placeOrgan(s, 'nodule', 8, 0).ok).toBe(true);
     const o = organ(s);
     expect(s.segments.get(tkey(8, 0))!.organ).toBe(o.id);
-    expect(canPlaceOrgan(s, 'digesteur', 8, 0).ok).toBe(false);
+    expect(canPlaceOrgan(s, 'nodule', 8, 0).ok).toBe(false);
     // segment coupé : refus
     damageSegment(s, tkey(4, 0), 9999);
     run(s, 1);
-    expect(canPlaceOrgan(s, 'digesteur', 6, 0).ok).toBe(false);
-    expect(canPlaceOrgan(s, 'digesteur', 3, 0).ok).toBe(true);
+    expect(canPlaceOrgan(s, 'nodule', 6, 0).ok).toBe(false);
+    expect(canPlaceOrgan(s, 'nodule', 3, 0).ok).toBe(true);
   });
 });
 
@@ -112,7 +112,7 @@ describe('vie des organes', () => {
 
   it('damageOrgan retire l\'organe à 0 hp', () => {
     const s = base(2);
-    placeOrgan(s, 'digesteur', 8, 0);
+    placeOrgan(s, 'nodule', 8, 0);
     const o = organ(s);
     damageOrgan(s, o.id, 100);
     expect(s.organs.size).toBe(1);
@@ -135,7 +135,7 @@ describe('vie des organes', () => {
   it('un organe coupé du réseau est inactif et dépérit lentement (ORGAN_WITHER_PER_SEC)', () => {
     const s = base(2);
     placeOrgan(s, 'epine', 8, 2);
-    placeOrgan(s, 'digesteur', 9, 0);
+    placeOrgan(s, 'nodule', 9, 0);
     damageSegment(s, tkey(5, 0), 9999);
     run(s, 1);
     const epine = [...s.organs.values()].find((o) => o.type === 'epine')!;
@@ -145,12 +145,12 @@ describe('vie des organes', () => {
     run(s, TPS);
     expect(epine.building).toBe(b);
     expect(epine.hp).toBeCloseTo(hp - ORGAN_WITHER_PER_SEC, 4);
-    // le digesteur en ligne disparaît avec son segment, qui dépérit à TENTACLE.witherPerSec
+    // le nodule en ligne disparaît avec son segment, qui dépérit à TENTACLE.witherPerSec
     const segLife = Math.ceil(40 / TENTACLE.witherPerSec);
     run(s, TPS * (segLife - 6));
-    expect([...s.organs.values()].some((o) => o.type === 'digesteur')).toBe(true);
+    expect([...s.organs.values()].some((o) => o.type === 'nodule')).toBe(true);
     run(s, TPS * 8);
-    expect([...s.organs.values()].some((o) => o.type === 'digesteur')).toBe(false);
+    expect([...s.organs.values()].some((o) => o.type === 'nodule')).toBe(false);
     // une épine tient environ une minute : le temps de rebrancher
     const life = ORGANS.epine.hp / ORGAN_WITHER_PER_SEC;
     expect(life).toBeGreaterThanOrEqual(45);
@@ -557,7 +557,7 @@ describe('cicatrices et nid de larves', () => {
     const s = base(2);
     placeOrgan(s, 'epine', 8, 2);
     placeOrgan(s, 'paroi', 6, 2);
-    placeOrgan(s, 'digesteur', 9, 0);
+    placeOrgan(s, 'nodule', 9, 0);
     removeAt(s, 6, 2);
     expect(s.scars).toEqual([]);
     damageOrgan(s, find(s, 'epine')!.id, 50);
@@ -566,11 +566,11 @@ describe('cicatrices et nid de larves', () => {
     expect(s.scars).toEqual([{ type: 'epine', x: 8, y: 2 }]);
     // un organe en ligne détruit avec son segment laisse aussi une cicatrice
     damageSegment(s, tkey(9, 0), 9999);
-    expect(s.scars).toContainEqual({ type: 'digesteur', x: 9, y: 0 });
+    expect(s.scars).toContainEqual({ type: 'nodule', x: 9, y: 0 });
     // l'outil Retirer efface la cicatrice, sans toucher au reste
     const segs = s.segments.size;
     expect(removeAt(s, 8, 2).ok).toBe(true);
-    expect(s.scars).toEqual([{ type: 'digesteur', x: 9, y: 0 }]);
+    expect(s.scars).toEqual([{ type: 'nodule', x: 9, y: 0 }]);
     expect(s.segments.size).toBe(segs);
     // reposer un organe à la main efface la cicatrice de la tuile ; la liste est bornée
     for (let i = 0; i < SCAR_MAX + 20; i++) s.scars.push({ type: 'epine', x: 100 + i, y: 50 });
@@ -716,5 +716,188 @@ describe('mycélium', () => {
     expect(canPlaceOrgan(s, 'epine', 8, 2).ok).toBe(true);
     expect(canPlaceOrgan(s, 'mycelium', 6 + MYCELIUM_SPACING, 2).ok).toBe(true);
     expect(canPlaceOrgan(base(1), 'mycelium', 6, 2).ok).toBe(false);
+  });
+});
+
+describe('digesteur et glande : ils puisent dans le stock, à débit réglable', () => {
+  const find = (s: GameState, type: string) => [...s.organs.values()].find((o) => o.type === type)!;
+  /** Stade 2, ligne (2,0)..(10,0), un organe actif en (x,2), stock remis à zéro. */
+  function plant(type: 'digesteur' | 'glande', x = 6): GameState {
+    const s = base(2);
+    expect(placeOrgan(s, type, x, 2).ok).toBe(true);
+    for (const o of s.organs.values()) o.building = 0;
+    for (const k in s.stock) s.stock[k as keyof typeof s.stock] = 0;
+    return s;
+  }
+
+  it('contenu : sur le tapis, débit maximal, recettes', () => {
+    expect(ORGANS.digesteur).toMatchObject({ place: 'tapis', maxRate: 2 });
+    expect(ORGANS.glande).toMatchObject({ place: 'tapis', maxRate: 1 });
+    expect(isTunable('digesteur') && isTunable('glande')).toBe(true);
+    expect(isTunable('epine') || isTunable('nodule')).toBe(false);
+    expect(DIGESTS).toEqual([{ in: 'minerai_fer', out: 'fer' }, { in: 'minerai_or', out: 'or' }]);
+    expect(RECIPES[0]).toEqual({ out: 'chitine', in: { fer: 1, biomasse: 2 } });
+    expect(RECIPES[1]).toEqual({ out: 'neurogel', in: { or: 1, methane: 2 } });
+    for (const d of [ORGANS.digesteur.desc, ORGANS.glande.desc]) { expect(d).toMatch(/[Pp]uise/); expect(d).toMatch(/[Dd]ébit réglable/); expect(d).not.toMatch(/[\u2013\u2014]/); }
+  });
+
+  it('le digesteur convertit le minerai du stock à son débit maximal, puis au débit réglé', () => {
+    const s = plant('digesteur');
+    s.stock.minerai_fer = 100;
+    run(s, 10 * TPS);
+    expect(s.stock.fer).toBe(20);
+    expect(s.stock.minerai_fer).toBe(80);
+    expect(s.stats.produced.fer).toBe(20);
+    expect(s.stats.absorbed.fer).toBe(0); // ce n'est pas une absorption
+    expect(find(s, 'digesteur')).toMatchObject({ actual: 2, idle: null });
+    expect(tuneOrgan(s, find(s, 'digesteur').id, 0.5).ok).toBe(true);
+    run(s, 10 * TPS);
+    expect(s.stock.fer).toBe(25);
+    run(s, 2 * TPS);
+    expect(find(s, 'digesteur').actual).toBeLessThanOrEqual(1);
+  });
+
+  it('débit 0 = arrêt ; le maximum est respecté ; la commande est bornée', () => {
+    const s = plant('digesteur');
+    const o = find(s, 'digesteur');
+    s.stock.minerai_fer = 500;
+    expect(tuneOrgan(s, o.id, 0).ok).toBe(true);
+    run(s, 5 * TPS);
+    expect(s.stock.fer).toBe(0);
+    expect(o).toMatchObject({ actual: 0, idle: null });
+    expect(tuneOrgan(s, o.id, 99).ok).toBe(true);
+    expect(o.rate).toBe(2);
+    expect(tuneOrgan(s, o.id, -3).ok).toBe(true);
+    expect(o.rate).toBe(0);
+    tuneOrgan(s, o.id, 99);
+    run(s, 10 * TPS);
+    expect(s.stock.fer).toBe(20);
+    // recette bornée ; organe absent ou non réglable : refus avec une raison
+    tuneOrgan(s, o.id, undefined, 7);
+    expect(o.recipe).toBe(DIGESTS.length - 1);
+    tuneOrgan(s, o.id, undefined, -9);
+    expect(o.recipe).toBe(-1);
+    expect(tuneOrgan(s, 999999, 1)).toMatchObject({ ok: false });
+    placeOrgan(s, 'epine', 8, 2);
+    s.stock.biomasse = 100;
+    placeOrgan(s, 'epine', 8, 2);
+    const r = tuneOrgan(s, find(s, 'epine').id, 1);
+    expect(r.ok).toBe(false);
+    expect(typeof r.reason).toBe('string');
+  });
+
+  it('le digesteur digère tout minerai en alternance, ou seulement celui qu\'on lui choisit', () => {
+    const s = plant('digesteur');
+    s.stock.minerai_fer = 10; s.stock.minerai_or = 10;
+    run(s, 5 * TPS);
+    expect(s.stock.fer).toBe(5);
+    expect(s.stock.or).toBe(5);
+    tuneOrgan(s, find(s, 'digesteur').id, undefined, 1);
+    run(s, 2 * TPS);
+    expect(s.stock.fer).toBe(5);
+    expect(s.stock.or).toBe(9);
+    run(s, 3 * TPS);
+    expect(s.stock.or).toBe(10);
+    expect(s.stock.minerai_fer).toBe(5);
+    expect(find(s, 'digesteur').idle).toBe('stock');
+  });
+
+  it('la glande fabrique la recette choisie, et rien sans ses ingrédients', () => {
+    const s = plant('glande');
+    const o = find(s, 'glande');
+    s.stock.fer = 10; s.stock.biomasse = GLAND_RESERVE + 8; s.stock.or = 10; s.stock.methane = 5;
+    run(s, 3 * TPS);
+    expect(s.stock.chitine).toBe(3);
+    expect(s.stock.fer).toBe(7);
+    expect(s.stock.biomasse).toBe(GLAND_RESERVE + 2);
+    expect(s.stock.neurogel).toBe(0);
+    expect(s.stats.produced.chitine).toBe(3);
+    // recette 1 : le neurogel, tant qu'il y a du méthane
+    tuneOrgan(s, o.id, undefined, 1);
+    run(s, 5 * TPS);
+    expect(s.stock.neurogel).toBe(2);
+    expect(s.stock.methane).toBe(1);
+    expect(s.stock.or).toBe(8);
+    expect(o.idle).toBe('stock');
+    expect(s.stock.chitine).toBe(3);
+  });
+
+  it('la glande respecte la réserve de biomasse', () => {
+    const s = plant('glande');
+    s.stock.fer = 50; s.stock.biomasse = GLAND_RESERVE + 5;
+    run(s, 10 * TPS);
+    expect(s.stock.chitine).toBe(2);
+    expect(s.stock.biomasse).toBe(GLAND_RESERVE + 1);
+    expect(find(s, 'glande')).toMatchObject({ idle: 'reserve', actual: 0 });
+    for (const k in s.stock) expect(s.stock[k as keyof typeof s.stock]).toBeGreaterThanOrEqual(0);
+  });
+
+  it('deux organes se partagent équitablement un stock qui manque', () => {
+    const s = plant('digesteur', 4);
+    s.stock.biomasse = 100; s.stock.fer = 50;
+    expect(placeOrgan(s, 'digesteur', 8, 2).ok).toBe(true);
+    for (const o of s.organs.values()) o.building = 0;
+    s.stock.fer = 0;
+    const [a, b] = [...s.organs.values()];
+    let da = 0, db = 0;
+    // le minerai arrive au compte-gouttes : un par seconde pour deux digesteurs qui en voudraient quatre
+    for (let sec = 0; sec < 40; sec++) {
+      s.stock.minerai_fer += 1;
+      run(s, TPS);
+      da += a.actual ?? 0; db += b.actual ?? 0;
+    }
+    expect(s.stock.fer).toBe(40);
+    expect(da + db).toBe(40);
+    expect(Math.abs(da - db)).toBeLessThanOrEqual(4);
+  });
+
+  it('coupé du réseau, il ne traite rien et le dit', () => {
+    const s = plant('digesteur', 8);
+    s.stock.minerai_fer = 50;
+    damageSegment(s, tkey(5, 0), 9999);
+    run(s, 3 * TPS);
+    expect(find(s, 'digesteur')).toMatchObject({ connected: false, idle: 'coupe', actual: 0 });
+    expect(s.stock.fer).toBe(0);
+  });
+
+  it('en construction, il attend', () => {
+    const s = plant('glande');
+    find(s, 'glande').building = 60;
+    s.stock.fer = 10; s.stock.biomasse = 500;
+    run(s, 59);
+    expect(s.stock.chitine).toBe(0);
+    run(s, 2 * TPS);
+    expect(s.stock.chitine).toBeGreaterThan(0);
+  });
+
+  it('ancienne sauvegarde : digesteur et glande greffés sur un segment restent en place et suivent la nouvelle règle', () => {
+    const s = base(2);
+    const raw = JSON.parse(serialize(s));
+    delete raw.stats.produced;
+    const id = raw.nextId;
+    raw.organs.v.push([id, { id, type: 'digesteur', x: 4, y: 0, hp: 150, maxHp: 150, connected: true, cooldown: 3, building: 0 }]);
+    raw.organs.v.push([id + 1, { id: id + 1, type: 'glande', x: 7, y: 0, hp: 180, maxHp: 180, connected: true, cooldown: 0, building: 0, buf: { fer: 3 }, pass: 1 }]);
+    raw.nextId = id + 2;
+    raw.stock.minerai_or = 6; raw.stock.fer = 20; raw.stock.biomasse = 1000;
+    const t = deserialize(JSON.stringify(raw));
+    expect(t.organs.size).toBe(2);
+    expect(t.stats.produced.fer).toBe(0);
+    for (const g of t.segments.values()) expect(g.organ).toBe(0); // le lien au segment est libéré
+    expect((find(t, 'glande') as unknown as { buf?: unknown }).buf).toBeUndefined();
+    const fer = t.stock.fer;
+    run(t, 4 * TPS);
+    expect(t.organs.size).toBe(2);
+    expect(t.stock.minerai_or).toBe(0);
+    expect(t.stats.produced.or).toBe(6);
+    expect(t.stock.chitine).toBe(4);
+    expect(t.stock.fer).toBe(fer - 4);
+    // et la ligne passe toujours sous eux
+    t.segments.get(tkey(9, 0))!.item = 'ichor';
+    run(t, 8 * 10);
+    expect(t.stock.ichor).toBe(1);
+    // le réglage et la recette survivent à une sauvegarde
+    tuneOrgan(t, find(t, 'glande').id, 0.25, 1);
+    const u = deserialize(serialize(t));
+    expect(find(u, 'glande')).toMatchObject({ rate: 0.25, recipe: 1 });
   });
 });

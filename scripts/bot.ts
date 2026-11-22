@@ -1,7 +1,7 @@
 // Joueur automatique, pour mesurer l'équilibrage :
 //   npx vite-node scripts/bot.ts [graine] [minutes] [--quiet] [--check] [--difficulte=paisible|normal|brutal] [--planete=N] [--sans-siege]
 // Il joue « correctement » sans plus : il dévore les arbres proches, relie le fer puis l'or,
-// greffe digesteurs et glandes, passe les stades, pose ses défenses autour du cerveau et
+// pose digesteurs et glandes sur le tapis, passe les stades, pose ses défenses autour du cerveau et
 // taille les branches mortes. La dernière ligne (RESUME ...) sert aux tableaux de mesures.
 import { applyCommand, createGame, tick } from '../src/sim/sim';
 import { generateChunk, nodeAt } from '../src/sim/world';
@@ -82,8 +82,6 @@ interface Net {
   /** matières qui sortent du segment vers le cerveau. */
   mask: Map<number, number>;
   depth: Map<number, number>;
-  /** vrai s'il y a un digesteur sur le segment ou en aval. */
-  digested: Map<number, boolean>;
   /** nombre de bouts de ligne enracinés, par type de nœud. */
   rooted: Map<NodeKind, number>;
 }
@@ -97,12 +95,11 @@ function readNet(): Net {
     if (g.parent === -1) order.push(g);
     else { const l = kids.get(g.parent); if (l) l.push(g); else kids.set(g.parent, [g]); }
   }
-  const depth = new Map<number, number>(), digested = new Map<number, boolean>();
+  const depth = new Map<number, number>();
   for (let i = 0; i < order.length; i++) {
     const g = order[i], k = keyOf(g);
     const o = g.organ !== 0 ? s.organs.get(g.organ) : undefined;
     depth.set(k, g.parent === -1 ? 0 : (depth.get(g.parent) as number) + 1);
-    digested.set(k, (o !== undefined && o.type === 'digesteur') || (g.parent !== -1 && digested.get(g.parent) === true));
     const ks = kids.get(k);
     if (ks) for (const c of ks) order.push(c);
   }
@@ -120,14 +117,10 @@ function readNet(): Net {
       }
     }
     const o = g.organ !== 0 ? s.organs.get(g.organ) : undefined;
-    if (o !== undefined && o.type === 'digesteur') {
-      if (m & BIT.minerai_fer) m = (m & ~BIT.minerai_fer) | BIT.fer;
-      if (m & BIT.minerai_or) m = (m & ~BIT.minerai_or) | BIT.or;
-    }
     mask.set(k, m);
     if (g.parent !== -1) mask.set(g.parent, (mask.get(g.parent) ?? 0) | m);
   }
-  return { order, kids, mask, depth, digested, rooted };
+  return { order, kids, mask, depth, rooted };
 }
 
 // ------------------------------------------------------------ pousse
@@ -335,44 +328,26 @@ function defend(reserve: Cost): void {
   }
 }
 
-/** Digesteur sur chaque ligne de minerai qui n'en a pas encore en aval. */
-function placeDigester(net: Net): boolean {
-  if (s.evo.stage < 2 || !canAffordCost(ORGANS.digesteur.cost)) return false;
-  for (const g of net.order) {
-    if (!g.rooted || net.digested.get(keyOf(g))) continue;
-    if (((net.mask.get(keyOf(g)) ?? 0) & ORE) === 0) continue;
-    const n = nodeAt(s, g.x, g.y);
-    if (!n || (n.kind !== NodeKind.GisementFer && n.kind !== NodeKind.GisementOr)) continue;
-    // en aval tant que la ligne ne porte que du minerai : un seul digesteur sert tout l'amas,
-    // sans ralentir une ligne de biomasse (il retient chaque paquet de minerai)
-    let cur = g;
-    while (cur.parent !== -1) {
-      const p = s.segments.get(cur.parent);
-      if (!p || p.organ !== 0 || ((net.mask.get(cur.parent) ?? 0) & ~ORE) !== 0) break;
-      cur = p;
-    }
-    if (cur.organ !== 0) continue;
-    if (applyCommand(s, { type: 'organe', organ: 'digesteur', x: cur.x, y: cur.y }).ok) return true;
-  }
-  return false;
-}
-
 /**
- * Greffe une glande là où les deux matières se rejoignent, le plus près possible du cerveau.
- * `avoid` : recette dont on ne veut pas (une glande fabrique tout ce qu'elle peut) ; on
- * cherche d'abord un segment où elle est impossible.
+ * Digesteurs et glandes : posés sur le tapis près du cerveau, ils puisent dans le stock. Le bot
+ * en pose selon le minerai qui attend, puis règle recettes et débits selon ses besoins.
  */
-function placeGland(net: Net, need: number, avoid = 0): boolean {
-  if (s.evo.stage < 2 || !canAffordCost(ORGANS.glande.cost)) return false;
-  let best: Segment | null = null, bd = Infinity;
-  for (const g of net.order) {
-    const k = keyOf(g);
-    const m = net.mask.get(k) ?? 0;
-    if (g.organ !== 0 || (m & need) !== need) continue;
-    const d = (net.depth.get(k) as number) + (avoid !== 0 && (m & avoid) === avoid ? 100000 : 0);
-    if (d < bd) { bd = d; best = g; }
-  }
-  return best !== null && applyCommand(s, { type: 'organe', organ: 'glande', x: best.x, y: best.y }).ok;
+function managePlants(wantChitine: number, wantGel: boolean): void {
+  if (s.evo.stage < 2) return;
+  const st = s.stock, bio = st.biomasse;
+  const raw = st.minerai_fer + st.minerai_or;
+  const digesters = count('digesteur');
+  if (digesters < Math.min(4, 1 + Math.floor(raw / 150)) && bio > 90 && canAffordCost(ORGANS.digesteur.cost)) placeNear('digesteur', 2.2);
+  const glands: Organ[] = [];
+  for (const o of s.organs.values()) if (o.type === 'glande') glands.push(o);
+  if (glands.length < (s.evo.stage >= 3 ? 2 : 1) && bio > 160 && canAffordCost(ORGANS.glande.cost)) placeNear('glande', 2.2);
+  // la première fait la chitine, la seconde le neurogel ; débit coupé quand le produit suffit ou que la biomasse manque
+  const needChit = st.chitine < wantChitine && bio >= 220;
+  glands.forEach((o, n) => {
+    const recipe = n === 0 ? 0 : 1;
+    const rate = recipe === 0 ? (needChit ? 1 : 0) : (wantGel ? 1 : 0);
+    if ((o.recipe ?? 0) !== recipe || (o.rate ?? 1) !== rate) applyCommand(s, { type: 'regler', id: o.id, rate, recipe });
+  });
 }
 
 // ------------------------------------------------------------ taille des branches mortes
@@ -569,31 +544,9 @@ function think(i: number): void {
   // --- transformation
   const wave = s.waves.number;
   const bio = st.biomasse;
-  if (i % 60 === 0 && bio > 80) placeDigester(net);
-  // glandes : une par recette voulue, là où ses deux matières se rejoignent. La glande à
-  // chitine dévore la biomasse : on la retire dès qu'il y a assez de chitine.
   const wantChitine = (reserve.chitine ?? 0) + (stage === 2 ? 10 : 120);
   const wantGel = stage >= 3 && st.neurogel < (reserve.neurogel ?? 0) + 120;
-  // une glande se pose simplement sur une ligne de fer (chitine) ou d'or (neurogel) : le
-  // complément vient du stock. On la retire quand le produit suffit, ou que la biomasse manque.
-  if (stage >= 2 && i % 90 === 0) {
-    const needChit = st.chitine < wantChitine * 1.25 && bio >= 150;
-    const needGel = wantGel && st.methane >= 10;
-    let chit = false, gel = false;
-    for (const o of [...s.organs.values()]) {
-      if (o.type !== 'glande') continue;
-      const m = net.mask.get(tkey(o.x, o.y)) ?? 0;
-      const forChit = (m & BIT.fer) !== 0, forGel = (m & BIT.or) !== 0;
-      if ((forChit && !needChit) || (forGel && !needGel) || (!forChit && !forGel)) {
-        applyCommand(s, { type: 'retirer', x: o.x, y: o.y });
-        continue;
-      }
-      chit ||= forChit;
-      gel ||= forGel;
-    }
-    if (!chit && st.chitine < wantChitine && bio > 220) placeGland(net, BIT.fer, BIT.or);
-    if (needGel && !gel && bio > 120) placeGland(net, BIT.or, BIT.fer);
-  }
+  if (i % 60 === 0) managePlants(wantChitine, wantGel);
 
   // --- disette : on abat les épines perdues au loin, leur entretien n'est plus payé
   if (bio < 25 && i % 150 === 0) {
@@ -640,7 +593,7 @@ function think(i: number): void {
   if (free() && bio >= 50 && live(T.Arbre) < 10 + 8 * stage && i % 60 === 0) growTrees(net, 1, r + 30);
   // fer : dès le début, tant que le stock n'est pas confortable
   // (la chitine se fait avec du fer qui PASSE sur une ligne : il faut un gisement en service tant qu'on en veut)
-  if (free() && live(T.GisementFer) < (stage >= 2 ? 3 : 2) && (ferTotal < 450 || (stage >= 2 && st.chitine < wantChitine)) && bio > 60) grow(net, T.GisementFer, scanned, 0, 0, 30);
+  if (free() && live(T.GisementFer) < (stage >= 2 ? 3 : 2) && ferTotal < Math.max(450, (reserve.fer ?? 0) + wantChitine - st.chitine + 150) && bio > 60) grow(net, T.GisementFer, r + 60, 0, 0, 30);
   // or : tôt, dès que la racine tient debout
   if (free() && (stage >= 2 || ferTotal >= 25) && live(T.GisementOr) < 3 && bio > 140) {
     if (orTotal < 400 || wantGel) grow(net, T.GisementOr, scanned, 0, 0, 50);
@@ -716,7 +669,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   const stage = s.evo.stage;
   const organs = s.organs.size;
   // --- avant le tic : de quoi reconnaître ce qui change
-  const b0 = bilan ? { abs: s.stats.absorbed.biomasse, eaten: s.stats.animalsEaten, grown: s.stats.segmentsGrown, chit: s.stats.absorbed.chitine, killed: s.stats.humansKilled, cre: s.creatures.size, org: s.organs.size, planet: s.planet, post: s.stats.outpostsDestroyed } : null;
+  const b0 = bilan ? { abs: s.stats.absorbed.biomasse, eaten: s.stats.animalsEaten, grown: s.stats.segmentsGrown, chit: s.stats.produced.chitine, killed: s.stats.humansKilled, cre: s.creatures.size, org: s.organs.size, planet: s.planet, post: s.stats.outpostsDestroyed } : null;
   let corpses = 0;
   const humansBefore = b0 ? new Map([...s.humans].map(([id, h]) => [id, { type: h.type, x: h.x, y: h.y, ttl: h.ttl }])) : null;
   tick(s);
@@ -733,7 +686,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     led.faune += eaten * 44;
     led.arbres += absorbed - corpses - eaten * 44 - fungus;
     led.pousse += (s.stats.segmentsGrown - b0.grown) * (TENTACLE.cost.biomasse ?? 0) * s.evo.mods.growthCost;
-    led.glandes += (s.stats.absorbed.chitine - b0.chit) * 2;
+    led.glandes += (s.stats.produced.chitine - b0.chit) * 2;
     led.tues += s.stats.humansKilled - b0.killed;
     if (s.tick % TPS === 0) {
       led.entretien += s.brain.upkeep ?? 0;

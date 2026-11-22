@@ -585,3 +585,29 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-hp:not(.vx-low) b { display: none; }
   .vx-wave .vx-pill-line { display: none; }
 }
+
+/* ---------------------------------------------------------------- fiche de réglage des organes de traitement */
+.vx-tune { position: absolute; left: calc(6px + var(--sal)); right: calc(6px + var(--sar)); bottom: calc(74px + var(--sab)); z-index: 8; padding: 9px 11px 11px; display: flex; flex-direction: column; gap: 7px; border-color: var(--flesh-hi); background: rgba(30, 14, 30, 0.97); }
+.vx-tune.vx-tune-float { right: auto; bottom: auto; width: 340px; }
+.vx-tune-head { display: flex; align-items: center; gap: 8px; }
+.vx-tune-title { font: 700 17px/1.1 var(--display); color: var(--flesh-hi); }
+.vx-tune-what { margin: 0; font-size: 13px; color: var(--ink); }
+.vx-tune-choices { display: flex; gap: 6px; }
+.vx-tune-chip { flex: 1 1 0; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 5px 9px; text-align: left; cursor: pointer; background: var(--panel-2); border: 1px solid var(--edge); border-radius: 8px; font-size: 11px; line-height: 1.25; color: var(--ink-dim); }
+.vx-tune-chip b { font-size: 13.5px; color: var(--ink); }
+.vx-tune-chip.vx-on { border-color: var(--ok); background: #24331a; box-shadow: 0 0 0 1px var(--ok); }
+.vx-tune-rate { display: flex; align-items: center; gap: 6px; }
+.vx-tune-rate .vx-btn { min-height: 44px; flex: none; }
+.vx-tune-step { width: 46px; font-size: 22px; padding: 0; line-height: 1; }
+.vx-tune-stop, .vx-tune-max { padding: 6px 9px; font-size: 12.5px; }
+.vx-tune-range { flex: 1 1 auto; max-width: none; min-width: 60px; height: 44px; }
+.vx-tune-value { font-size: 13px; font-weight: 700; }
+.vx-tune-real { font-size: 12.5px; line-height: 1.35; color: var(--ink-dim); }
+.vx-tune-real.vx-ok { color: var(--ok); }
+.vx-tune-real.vx-slow { color: var(--warn); }
+.vx-tune-all { min-height: 40px; align-self: flex-start; }
+.vx-prod-row[data-org]:not([data-org=''])::after { content: attr(data-org); grid-column: 1 / -1; font-size: 11.5px; color: var(--ink-faint); text-align: left; margin-top: -4px; }
+.vx-prod-trow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 6px; background: var(--panel-2); border: 1px solid var(--edge-soft); border-radius: 8px; }
+.vx-prod-trow > div { flex: 1 1 auto; display: flex; flex-direction: column; font-size: 12.5px; color: var(--ink-dim); }
+.vx-prod-trow b { font-size: 14px; color: var(--ink); }
+.vx-prod-trow .vx-btn { min-height: 40px; }

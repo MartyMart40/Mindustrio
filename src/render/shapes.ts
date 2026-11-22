@@ -34,11 +34,60 @@ export function shade(hex: string, k: number): string {
 }
 
 // ------------------------------------------------------------------ organes
+/** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex']);
+
 export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number, t: number, col: string): void {
   g.lineJoin = 'round';
   g.lineWidth = 0.055 * u;
   g.strokeStyle = OUTLINE;
   switch (type as string) {
+    default: {
+      // organe sans forme dédiée : une pastille de sa couleur avec son initiale, toujours bien visible
+      g.fillStyle = OUTLINE;
+      disc(g, x, y, 0.46 * u); g.fill();
+      g.fillStyle = col;
+      disc(g, x, y, 0.39 * u); g.fill();
+      g.strokeStyle = shade(col, 0.5); g.lineWidth = 0.05 * u;
+      disc(g, x, y, (0.3 + Math.sin(t * 3) * 0.02) * u); g.stroke();
+      g.fillStyle = OUTLINE;
+      g.font = `700 ${Math.max(6, 0.5 * u)}px Figtree, system-ui, sans-serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(String(type).charAt(0).toUpperCase(), x, y + 0.03 * u);
+      break;
+    }
+    case 'mycelium': {
+      // filaments qui s'étalent sur le tapis, puis une touffe de champignons qui respire en produisant
+      g.lineCap = 'round';
+      const beat = 0.5 + Math.sin(t * 2.1) * 0.5;
+      for (let i = 0; i < 7; i++) {
+        const a = (i * TAU) / 7 + 0.3, len = (0.5 + (i % 3) * 0.09) * u;
+        const mx = x + Math.cos(a + 0.5) * len * 0.55, my = y + Math.sin(a + 0.5) * len * 0.55;
+        const ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len;
+        g.strokeStyle = OUTLINE; g.lineWidth = 0.075 * u;
+        g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
+        g.strokeStyle = shade(col, -0.15 + beat * 0.2); g.lineWidth = 0.04 * u;
+        g.stroke();
+        g.fillStyle = shade(col, 0.35);
+        disc(g, ex, ey, 0.035 * u); g.fill();
+      }
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.05 * u;
+      // trois champignons : pied clair, chapeau bombé
+      for (const [cx, cy, k] of [[-0.17, 0.08, 0.8], [0.18, 0.1, 0.72], [0, -0.1, 1.05]] as const) {
+        const s = k * (1 + beat * 0.06);
+        g.fillStyle = '#efe6ff';
+        g.beginPath(); g.ellipse(x + cx * u, y + (cy + 0.1 * s) * u, 0.055 * s * u, 0.12 * s * u, 0, 0, TAU); g.fill(); g.stroke();
+        g.fillStyle = col;
+        g.beginPath(); g.ellipse(x + cx * u, y + (cy - 0.03 * s) * u, 0.19 * s * u, 0.13 * s * u, 0, Math.PI, TAU);
+        g.quadraticCurveTo(x + cx * u, y + (cy + 0.045 * s) * u, x + (cx - 0.19 * s) * u, y + (cy - 0.03 * s) * u);
+        g.closePath(); g.fill(); g.stroke();
+        g.fillStyle = shade(col, 0.6);
+        disc(g, x + (cx - 0.06 * s) * u, y + (cy - 0.09 * s) * u, 0.03 * s * u); g.fill();
+        disc(g, x + (cx + 0.07 * s) * u, y + (cy - 0.07 * s) * u, 0.022 * s * u); g.fill();
+      }
+      g.lineCap = 'butt';
+      break;
+    }
     case 'nid': {
       // grappe d'oeufs dans un creux sombre, et de petites larves qui s'affairent autour
       g.fillStyle = '#2a1a12';

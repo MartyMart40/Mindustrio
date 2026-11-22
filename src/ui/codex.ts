@@ -3,7 +3,7 @@
  * Si un chiffre change dans les données, l'aide suit toute seule.
  */
 import {
-  ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BRAIN, CONQUEST, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_BUFFER, HUMANS, ITEMS, ITEM_ORDER,
+  ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BRAIN, CONQUEST, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
   NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, RECIPES, STAGE_NAMES, TENTACLE, WAVES,
 } from '../content/content';
 import { TPS } from '../sim/types';
@@ -35,7 +35,7 @@ function sources(id: ItemId): string[] {
     out.push('Animaux happés quand ils passent à moins de ' + num(ANIMAL_GRAB_RANGE) + ' tuile d’un tentacule relié (' + a.join(', ') + ')');
   }
   for (const raw of Object.keys(DIGEST) as ItemId[]) {
-    if (DIGEST[raw] === id) out.push(ITEMS[raw].name + ' digéré : lentement par le cerveau (1 toutes les ' + sec(BRAIN.digestTicks) + '), vite par un digesteur greffé sur la ligne');
+    if (DIGEST[raw] === id) out.push(ITEMS[raw].name + ' digéré : lentement par le cerveau (1 toutes les ' + sec(BRAIN.digestTicks) + '), vite par un digesteur posé sur le tapis');
   }
   for (const r of RECIPES) if (r.out === id) out.push('Glande de synthèse : ' + costWords(r.in));
   if (OUTPOST.loot[id]) out.push('Butin d’un avant-poste humain détruit (' + OUTPOST.loot[id] + ')');
@@ -139,11 +139,11 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
   rule('Un tentacule coupé isole ce qui est derrière.',
     'Les segments coupés du cerveau dépérissent (' + TENTACLE.witherPerSec + ' points de vie par seconde) et les organes posés là s’éteignent. Repousse un tentacule pour les relier avant qu’ils meurent.');
   rule('Le minerai brut doit être digéré.',
-    'Le cerveau le fait seul mais lentement. Un digesteur greffé sur un tentacule digère au passage tout le minerai de la ligne.');
+    'Le cerveau le fait seul mais lentement. Un digesteur posé sur le tapis vivant puise le minerai dans le stock et le digère bien plus vite, sans jamais bloquer un tentacule. Touche-le en vue libre pour régler son débit ou choisir ce qu’il digère.');
   rule('Les glandes fusionnent deux matières.',
-    'Une glande retient les ingrédients qui passent sur son tentacule (jusqu’à ' + GLAND_BUFFER + ' de chaque) et relâche le produit vers le cerveau. Il faut donc amener les deux matières sur la même ligne, en amont de la glande.');
+    'Une glande posée sur le tapis vivant puise ses ingrédients dans le stock et y dépose le produit, selon la recette choisie sur sa fiche (' + RECIPES.map((r) => costWords(r.in) + ' = ' + low(ITEMS[r.out].name)).join(' ; ') + '). Son débit se règle, et elle laisse toujours ' + GLAND_RESERVE + ' de biomasse au stock.');
   rule('Le tapis vivant porte les organes.',
-    'Il s’étend à ' + TENTACLE.tapisRadius + ' tuiles autour de chaque tentacule relié et à ' + TENTACLE.brainTapisRadius + ' tuiles autour du cerveau. Les organes de défense se posent dessus. Digesteur, glande et vortex se greffent sur un tentacule.');
+    'Il s’étend à ' + TENTACLE.tapisRadius + ' tuiles autour de chaque tentacule relié et à ' + TENTACLE.brainTapisRadius + ' tuiles autour du cerveau. Presque tous les organes se posent dessus. Seuls le nodule et le vortex se greffent sur un tentacule.');
   rule('Les défenses puisent dans ton stock.',
     'Chaque tir consomme un peu de matière. Pas de stock, pas de tir. Le cerveau fouette aussi seul ce qui approche à moins de ' + BRAIN.lash.range + ' tuiles.');
   rule('L’alerte monte quand tu absorbes des gisements.',
@@ -197,7 +197,9 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     if (d.ammo) rows.push([d.range ? 'Par tir' : 'Par paquet', costWords(d.ammo)]);
     if (d.blocks) rows.push(['Effet', 'bloque le passage des humains au sol']);
     { const sc = (d as { sector?: number }).sector; if (sc) rows.push(['Secteur', sc + ' tuiles autour de lui : il y pousse seul vers les ressources et rétracte les branches vides']); }
-    if (d.digestTicks) rows.push(['Effet', 'digère un paquet de minerai en ' + sec(d.digestTicks)]);
+    if (d.maxRate) rows.push(['Débit', 'réglable de 0 à ' + num(d.maxRate, 1) + ' par seconde, sur sa fiche (touche l’organe en vue libre)']);
+
+    { const yl = (d as { yield?: number }).yield; if (yl) rows.push(['Production', '+' + num(yl) + ' de biomasse par seconde, en continu, tant qu’il est relié']); }
     if (d.spawn) {
       rows.push(['Éclosion', 'un ' + low(CREATURES[d.spawn].name) + ' toutes les ' + sec(d.spawnTicks || 0) + (d.spawnCost ? ' pour ' + costWords(d.spawnCost) : '') + ', ' + (d.brood || 0) + ' créatures entretenues par organe']);
     }
@@ -206,7 +208,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
 
   // ------------------------------------------------------------ recettes
   const rec = section(body, nav, body, 'Recettes des glandes');
-  h('p', 'vx-cx-desc', 'Une glande de synthèse greffée sur un tentacule applique toutes ces recettes. Les ingrédients doivent circuler sur la même ligne, en amont de la glande.', rec);
+  h('p', 'vx-cx-desc', 'Une glande de synthèse posée sur le tapis vivant fabrique la recette choisie sur sa fiche, en puisant ses ingrédients dans le stock du cerveau.', rec);
   for (const r of RECIPES) {
     const row = h('div', 'vx-cx-recipe', undefined, rec);
     const ins = h('span', 'vx-cx-rin', undefined, row);
@@ -224,7 +226,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     const o = h('span', 'vx-cx-ing vx-cx-out', undefined, row);
     o.appendChild(dotIcon(ITEMS[r.out].color));
     h('span', undefined, '1 ' + low(ITEMS[r.out].name), o);
-    h('span', 'vx-cx-time', 'en ' + sec(r.ticks), row);
+    h('span', 'vx-cx-time', 'débit réglable sur la fiche de la glande', row);
   }
 
   // ------------------------------------------------------------ stades

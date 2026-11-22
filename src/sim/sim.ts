@@ -11,7 +11,7 @@ import type { Career, CmdResult, Command, Difficulty, GameState, Mods } from './
 import { TPS } from './types';
 import { ensureArea, tickWorld } from './world';
 import { rebuildDerived, removeAt, startGrowth, tickTentacles } from './tentacles';
-import { placeOrgan, tickOrgans } from './organs';
+import { placeOrgan, tickOrgans, tuneOrgan } from './organs';
 import { evolve, tickBrain } from './evolution';
 import { tickCombat } from './combat';
 import { tickWaves } from './waves';
@@ -47,7 +47,7 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
     animals: new Map(), creatures: new Map(), humans: new Map(), outposts: new Map(),
     waves: { number: 1, phase: 'calme', timer: Math.round(WAVES.firstDelay * DIFFICULTIES[difficulty].calm), dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
     evo: { stage: 1, done: [], levels: {}, mods, crossWater: false, crossRock: false },
-    stats: { absorbed: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
+    stats: { absorbed: emptyStock(), produced: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
     events: [], fx: [], gameOver: false,
   };
   gain(state, BRAIN.startStock);
@@ -84,6 +84,7 @@ export function applyCommand(state: GameState, cmd: Command): CmdResult {
     case 'retirer': return removeAt(state, cmd.x, cmd.y);
     case 'evoluer': return evolve(state, cmd.id);
     case 'essaimer': return swarm(state, cmd.gene);
+    case 'regler': return tuneOrgan(state, cmd.id, cmd.rate, cmd.recipe);
   }
 }
 

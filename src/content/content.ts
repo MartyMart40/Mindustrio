@@ -22,30 +22,27 @@ export const ITEMS: Record<ItemId, { name: string; color: string; desc: string }
 export const ITEM_ORDER: ItemId[] = ['biomasse', 'fer', 'or', 'methane', 'chitine', 'neurogel', 'ichor', 'minerai_fer', 'minerai_or'];
 
 /**
- * Recettes des glandes de synthèse. Une glande se greffe SUR un tentacule : elle
- * retient les ingrédients qui passent et relâche le produit vers le cerveau.
- * Il faut donc amener les deux matières sur la même ligne, en amont de la glande.
+ * Recettes des glandes de synthèse. Une glande se pose sur le tapis vivant et puise ses
+ * ingrédients dans le stock du cerveau, au débit réglé par le joueur ; `Organ.recipe` est
+ * l'index de la recette choisie.
  */
-/** `primary` : la matière qui doit PASSER sur la ligne ; le reste est puisé dans le stock du cerveau. */
-export interface Recipe { out: ItemId; in: Cost; ticks: number; primary: ItemId }
+export interface Recipe { out: ItemId; in: Cost }
 export const RECIPES: Recipe[] = [
-  { out: 'chitine',  in: { fer: 1, biomasse: 2 }, ticks: 20, primary: 'fer' },
-  { out: 'neurogel', in: { or: 1, methane: 2 },   ticks: 30, primary: 'or' },
+  { out: 'chitine',  in: { fer: 1, biomasse: 2 } },
+  { out: 'neurogel', in: { or: 1, methane: 2 } },
 ];
-/** nombre maximal d'unités d'un même ingrédient retenues par une glande ; au-delà, ça passe. */
-export const GLAND_BUFFER = 4;
-/** Biomasse que les glandes laissent toujours au stock quand elles y puisent leur complément. */
+/** Biomasse que les glandes laissent toujours au stock. */
 export const GLAND_RESERVE = 100;
-/**
- * Une glande n'avale qu'un paquet de matière principale sur GLAND_EVERY : le reste continue
- * vers le cerveau, pour que la chitine n'affame pas le joueur en fer (ni le neurogel en or).
- */
-export const GLAND_EVERY = 2;
 /** Points de vie perdus par seconde par un organe coupé du réseau (une épine tient environ 60 s). */
 export const ORGAN_WITHER_PER_SEC = 2;
 
 /** Ce que le cerveau (lentement) ou un digesteur (vite) tire d'un minerai brut. */
 export const DIGEST: Partial<Record<ItemId, ItemId>> = { minerai_fer: 'fer', minerai_or: 'or' };
+/** La même chose en liste : `Organ.recipe` d'un digesteur est un index ici (-1 ou absent = tout minerai disponible). */
+export const DIGESTS: { in: ItemId; out: ItemId }[] = [
+  { in: 'minerai_fer', out: 'fer' },
+  { in: 'minerai_or', out: 'or' },
+];
 
 // ------------------------------------------------------------ nœuds du monde
 export const NODES: Record<number, { name: string; item: ItemId; color: string; absorbTicks: number }> = {
@@ -138,8 +135,8 @@ export interface OrganDef {
   blocks?: boolean;
   /** couveuse */
   spawn?: CreatureId; spawnTicks?: number; spawnCost?: Cost; brood?: number;
-  /** digesteur : tics pour digérer un paquet. */
-  digestTicks?: number;
+  /** digesteur, glande : unités traitées par seconde au maximum (le joueur règle Organ.rate entre 0 et ce maximum). */
+  maxRate?: number;
   /** mycélium : biomasse produite par seconde. */
   yield?: number;
   /** nodule : rayon du secteur (tuiles) et intervalle entre deux décisions (tics). */
@@ -210,9 +207,9 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     range: 6, damage: 9, cooldown: 18, ammo: { biomasse: 0.15 }, hitsGround: true, hitsAir: false,
   },
   digesteur: {
-    name: 'Digesteur', desc: 'Se greffe sur un tentacule. Digère le minerai brut qui passe, bien plus vite que le cerveau.',
-    cost: { biomasse: 40, fer: 10 }, hp: 150, color: '#d98a3a', stage: 2, place: 'ligne', buildTicks: 3 * TPS,
-    digestTicks: 10,
+    name: 'Digesteur', desc: 'Se pose sur le tapis vivant. Puise le minerai brut dans ton stock et le digère bien plus vite que le cerveau. Débit réglable.',
+    cost: { biomasse: 40, fer: 10 }, hp: 150, color: '#d98a3a', stage: 2, place: 'tapis', buildTicks: 3 * TPS,
+    maxRate: 2,
   },
   paroi: {
     name: 'Paroi osseuse', desc: 'Mur de fer et de cartilage. Bloque les humains au sol.',
@@ -235,8 +232,9 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     range: 9, damage: 14, cooldown: 12, ammo: { biomasse: 0.2 }, hitsGround: false, hitsAir: true,
   },
   glande: {
-    name: 'Glande de synthèse', desc: 'Se greffe sur un tentacule où passe du fer ou de l’or. Elle retient ce métal et y ajoute une matière puisée dans ton stock : fer + biomasse = chitine, or + méthane = neurogel.',
-    cost: { biomasse: 60, fer: 30 }, hp: 180, color: '#e8a0c8', stage: 2, place: 'ligne', buildTicks: 4 * TPS,
+    name: 'Glande de synthèse', desc: 'Se pose sur le tapis vivant. Puise dans ton stock et fusionne, selon la recette choisie : fer + biomasse = chitine, ou or + méthane = neurogel. Débit réglable.',
+    cost: { biomasse: 60, fer: 30 }, hp: 180, color: '#e8a0c8', stage: 2, place: 'tapis', buildTicks: 4 * TPS,
+    maxRate: 1,
   },
   matrice: {
     name: 'Matrice', desc: 'Fait éclore des broyeurs, lourds et blindés, qui partent seuls au combat.',

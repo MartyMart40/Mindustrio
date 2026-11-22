@@ -3,7 +3,7 @@
  * Tout le DOM est construit une fois puis mis à jour sur place.
  */
 import {
-  BRAIN, CREATURES, DIGEST, EVOLUTIONS, GAME_NAME, HUMANS, ITEMS, ITEM_ORDER, ORGANS, ORGAN_ORDER, STAGE_NAMES, TENTACLE,
+  BRAIN, CREATURES, DIGEST, DIGESTS, EVOLUTIONS, GAME_NAME, HUMANS, RECIPES, ITEMS, ITEM_ORDER, ORGANS, ORGAN_ORDER, STAGE_NAMES, TENTACLE,
 } from '../content/content';
 import type { EvolutionDef } from '../content/content';
 import { NodeKind, TPS } from '../sim/types';
@@ -57,6 +57,8 @@ export interface HudActions {
   showGoal(): void;
   /** centre la vue sur l'attaque en cours */
   seeAttack(): void;
+  /** ouvre la fiche de réglage du premier organe de ce type */
+  tuneFirst(type: OrganId): void;
   /** reprend le jeu s'il est en pause */
   resume(): void;
 }
@@ -67,7 +69,7 @@ export interface TipLine { t: string; cls?: string }
 
 /** Noms courts pour la barre d'outils. */
 const SHORT: Record<string, string> = {
-  nodule: 'Nodule', nid: 'Nid', epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
+  nodule: 'Nodule', nid: 'Nid', mycelium: 'Mycélium', epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
   cracheur: 'Cracheur', aiguillon: 'Aiguillon', matrice: 'Matrice', vortex: 'Vortex',
 };
 /** Touches des outils, dans l'ordre de la barre : tentacule, organes, retirer. */
@@ -138,6 +140,7 @@ export class Hud {
   private objGo!: HTMLButtonElement;
   /** instant du dernier message de refus (l'infobulle lui laisse la place) */
   badAt = 0;
+  private prodTune!: HTMLElement; private prodTuneKey = '';
   private pausedEl!: HTMLElement; private fadeEl!: HTMLElement; private cornerOpen = false; private cornerKey = '';
   private lastSpeed = 1;
   private objKey = '';
@@ -586,6 +589,8 @@ export class Hud {
       this.prodRows.set(id, { row, stock, rate, total });
     }
     this.prodBio = h('p', 'vx-prod-bio', '', this.prodPanel);
+    h('h3', undefined, 'Organes de traitement', this.prodPanel);
+    this.prodTune = h('div', 'vx-prod-tune', undefined, this.prodPanel);
     h('p', 'vx-hint', 'Revenus mesurés sur la dernière minute de jeu. Une matière apparaît ici dès que tu en as trouvé.', this.prodPanel);
     h('h3', undefined, 'Infestation', this.prodPanel);
     this.prodCounts = h('dl', 'vx-stats vx-prod-counts', undefined, this.prodPanel);
@@ -1073,6 +1078,47 @@ export class Hud {
       setClass(r.rate, 'vx-pos', perMin >= 0.05);
       const raw = !!DIGEST[id], cooked = Object.values(DIGEST).includes(id);
       setText(r.total, fmt(state.stats.absorbed[id] || 0) + (raw ? ' brut' : cooked ? ' digéré' : ''));
+    }
+    // organes de traitement : ce qu'ils fabriquent et consomment en ce moment, par matière
+    const made = new Map<ItemId, number>(), used = new Map<ItemId, number>();
+    const tun = new Map<OrganId, { n: number; set: number; real: number }>();
+    for (const o of state.organs.values()) {
+      const def = ORGANS[o.type];
+      if (!def.maxRate) continue;
+      const a = o.actual || 0;
+      const t = tun.get(o.type) || { n: 0, set: 0, real: 0 };
+      t.n++; t.set += o.rate === undefined ? def.maxRate : o.rate; t.real += a;
+      tun.set(o.type, t);
+      if (a <= 0) continue;
+      if (o.type === 'glande') {
+        const r = RECIPES[o.recipe ?? 0] || RECIPES[0];
+        made.set(r.out, (made.get(r.out) || 0) + a);
+        for (const id of ITEM_ORDER) { const q = r.in[id]; if (q) used.set(id, (used.get(id) || 0) + a * q); }
+      } else {
+        // digesteur : une recette précise, ou tout minerai (réparti à parts égales faute de détail)
+        const list = o.recipe !== undefined && o.recipe >= 0 && DIGESTS[o.recipe] ? [DIGESTS[o.recipe]] : DIGESTS.filter((d) => state.stock[d.in] >= 1);
+        for (const d of list) { made.set(d.out, (made.get(d.out) || 0) + a / list.length); used.set(d.in, (used.get(d.in) || 0) + a / list.length); }
+      }
+    }
+    for (const id of ITEM_ORDER) {
+      const r = this.prodRows.get(id)!;
+      const m = made.get(id) || 0, u = used.get(id) || 0;
+      const txt = m > 0.04 || u > 0.04 ? 'organes : ' + (m > 0.04 ? '+' + num(m, 1) : '') + (m > 0.04 && u > 0.04 ? ' et ' : '') + (u > 0.04 ? '-' + num(u, 1) : '') + ' par seconde' : '';
+      if (r.row.dataset.org !== txt) r.row.dataset.org = txt;
+    }
+    const tkey = [...tun.entries()].map(([k, t]) => k + t.n + ':' + Math.round(t.set * 10) + ':' + Math.round(t.real * 10)).join('|');
+    if (tkey !== this.prodTuneKey) {
+      this.prodTuneKey = tkey;
+      this.prodTune.textContent = '';
+      if (!tun.size) h('p', 'vx-hint', 'Aucun digesteur ni glande pour l’instant. Ils se posent sur le tapis vivant, puisent dans le stock, et leur débit se règle.', this.prodTune);
+      for (const [type, t] of tun) {
+        const row = h('div', 'vx-prod-trow', undefined, this.prodTune);
+        const tx = h('div', undefined, undefined, row);
+        h('b', undefined, t.n + ' ' + ORGANS[type].name.toLowerCase() + (t.n > 1 ? 's' : ''), tx);
+        h('span', undefined, 'Réglé : ' + num(t.set, 1) + ' par seconde. Réel : ' + num(t.real, 1) + ' par seconde.', tx);
+        const b = h('button', 'vx-btn', 'Régler', row);
+        b.addEventListener('click', () => this.act.tuneFirst(type));
+      }
     }
     const up = state.brain.upkeep || 0;
     const inc = this.meter.rate('biomasse', 60) * 60;

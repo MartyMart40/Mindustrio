@@ -407,3 +407,21 @@ describe('conquête : bastions et forteresse', () => {
     expect(s.humans.size + s.stats.humansKilled).toBeGreaterThanOrEqual(CONQUEST.bastion.garrison);
   });
 });
+
+describe('commande regler', () => {
+  it('règle un digesteur par applyCommand, refuse le reste', () => {
+    const s = createGame(3);
+    s.evo.stage = 2; s.stock.biomasse = 500; s.stock.fer = 100;
+    expect(applyCommand(s, { type: 'organe', organ: 'digesteur', x: 3, y: 0 }).ok).toBe(true);
+    const o = [...s.organs.values()][0];
+    expect(applyCommand(s, { type: 'regler', id: o.id, rate: 1.5, recipe: 0 }).ok).toBe(true);
+    expect(o).toMatchObject({ rate: 1.5, recipe: 0 });
+    expect(applyCommand(s, { type: 'regler', id: o.id, rate: 50 }).ok).toBe(true);
+    expect(o.rate).toBe(2);
+    expect(applyCommand(s, { type: 'regler', id: 424242, rate: 1 }).ok).toBe(false);
+    o.building = 0;
+    s.stock.minerai_fer = 20;
+    for (let i = 0; i < 90; i++) tick(s);
+    expect(s.stats.produced.fer).toBeGreaterThanOrEqual(5);
+  });
+});

@@ -100,10 +100,16 @@ export interface Organ {
   cooldown: number;
   /** tics restants avant la fin de la pousse de l'organe (0 = actif). */
   building: number;
-  /** glande de synthèse : ingrédients en attente. */
-  buf?: Partial<Record<ItemId, number>>;
-  /** glande : nombre de paquets de matière principale vus (elle n'en avale qu'un sur GLAND_EVERY). */
-  pass?: number;
+  /** digesteur, glande : débit réglé par le joueur, entre 0 et OrganDef.maxRate unités par seconde (absent = maxRate). */
+  rate?: number;
+  /** glande : index dans RECIPES (absent = 0). Digesteur : index dans DIGESTS, ou -1 / absent = tout minerai disponible. */
+  recipe?: number;
+  /** unités réellement traitées pendant la dernière seconde écoulée (pour l'affichage). */
+  actual?: number;
+  /** pourquoi l'organe ne tourne pas à son débit : matière manquante, réserve de biomasse atteinte, coupé du réseau. */
+  idle?: 'stock' | 'reserve' | 'coupe' | null;
+  /** (interne) unités traitées depuis le début de la seconde en cours. */
+  done?: number;
   /** nodule : cibles à ignorer un moment (clé de tuile -> tic jusqu'auquel l'ignorer). */
   avoid?: Record<string, number>;
 }
@@ -311,6 +317,7 @@ export interface GameState {
 
   stats: {
     absorbed: Stock;          // total absorbé depuis le début
+    produced: Stock;          // total fabriqué par les digesteurs et les glandes (depuis le stock)
     humansKilled: number;
     outpostsDestroyed: number;
     animalsEaten: number;
@@ -334,7 +341,9 @@ export type Command =
   | { type: 'organe'; organ: OrganId; x: number; y: number }
   | { type: 'retirer'; x: number; y: number }
   | { type: 'evoluer'; id: string }
-  | { type: 'essaimer'; gene: string };
+  | { type: 'essaimer'; gene: string }
+  /** règle le débit (unités par seconde) et / ou la recette d'un digesteur ou d'une glande. */
+  | { type: 'regler'; id: number; rate?: number; recipe?: number };
 
 export interface CmdResult { ok: boolean; reason?: string }
 

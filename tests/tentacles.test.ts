@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { GLAND_BUFFER, GLAND_EVERY, GLAND_RESERVE, ORGANS, RECIPES, TENTACLE } from '../src/content/content';
+import { ORGANS, TENTACLE } from '../src/content/content';
 import { placeOrgan } from '../src/sim/organs';
 import { deserialize, serialize } from '../src/sim/save';
 import {
@@ -373,56 +373,8 @@ describe('coupe', () => {
   });
 });
 
-describe('digesteur en ligne', () => {
-  it('convertit minerai_fer en fer au passage', () => {
-    const s = makeState(500);
-    s.stock.fer = 50;
-    s.evo.stage = 2;
-    rebuildDerived(s);
-    setNode(6, 0, NodeKind.GisementFer, 5);
-    grow(s, { x: 0, y: 0 }, { x: 6, y: 0 });
-    expect(placeOrgan(s, 'digesteur', 3, 0).ok).toBe(true);
-    const o = [...s.organs.values()][0];
-    expect(seg(s, 3, 0)!.organ).toBe(o.id);
-    const fer = s.stock.fer;
-    // tant que le digesteur pousse, le minerai passe brut
-    run(s, 40);
-    const brut = s.stock.minerai_fer;
-    expect(brut).toBeGreaterThanOrEqual(0);
-    expect(brut).toBeLessThan(5);
-    o.building = 0; // (le décompte de la pousse de l'organe est fait par tickOrgans)
-    run(s, 5 * 20 + 200);
-    expect(s.stock.minerai_fer).toBe(brut);
-    expect(s.stock.fer - fer + brut).toBe(5);
-    expect(s.stock.fer - fer).toBeGreaterThanOrEqual(3);
-    // la biomasse traverse sans être retenue
-    seg(s, 4, 0)!.item = 'biomasse';
-    const bio = s.stock.biomasse;
-    run(s, TENTACLE.moveTicks[2] * 3 + TENTACLE.moveTicks[1] * 3);
-    expect(s.stock.biomasse).toBe(bio + 1);
-  });
-
-  it('retient le paquet digestTicks tics', () => {
-    const s = makeState(500);
-    s.stock.fer = 50;
-    s.evo.stage = 2;
-    rebuildDerived(s);
-    grow(s, { x: 0, y: 0 }, { x: 2, y: 0 });
-    placeOrgan(s, 'digesteur', 2, 0);
-    [...s.organs.values()][0].building = 0;
-    seg(s, 2, 0)!.item = 'minerai_fer';
-    const d = ORGANS.digesteur.digestTicks as number;
-    run(s, d - 1);
-    expect(s.stock.fer).toBe(40);
-    expect(seg(s, 2, 0)!.item).toBe('minerai_fer');
-    run(s, 1);
-    expect(s.stock.fer).toBe(41);
-    expect(s.stock.minerai_fer).toBe(0);
-  });
-});
-
 /** Ligne de (2,0) à (len,0) avec un organe en ligne actif en (x,0). */
-function lineWith(type: 'glande' | 'vortex', x: number, len = 8): GameState {
+function lineWith(type: 'vortex', x: number, len = 8): GameState {
   const s = makeState(500);
   s.stock.fer = 100; s.stock.chitine = 100; s.stock.neurogel = 100; s.stock.ichor = 10;
   s.evo.stage = 4;
@@ -434,163 +386,28 @@ function lineWith(type: 'glande' | 'vortex', x: number, len = 8): GameState {
   return s;
 }
 const organ0 = (s: GameState) => [...s.organs.values()][0];
-const chitine = RECIPES.find((r) => r.out === 'chitine')!;
 const MT = TENTACLE.moveTicks[1];
 
-describe('glande de synthèse', () => {
-  /** Fait passer un paquet par la glande posée en (3,0) et attend qu'il soit traité. */
-  function feed(s: GameState, item: 'fer' | 'or' | 'biomasse' | 'ichor' | 'minerai_fer' | 'chitine' | 'methane'): void {
-    seg(s, 4, 0)!.item = item;
-    run(s, MT * 4);
-  }
-
-  it('avale un paquet de fer sur deux, puise la biomasse au stock et relâche la chitine', () => {
-    const s = lineWith('glande', 3);
-    s.stock.biomasse = GLAND_RESERVE + 10;
-    feed(s, 'fer');
-    // le premier passe : le joueur garde la moitié de son fer
-    expect(s.stock.fer).toBe(1);
-    expect(organ0(s).buf).toBeUndefined();
-    seg(s, 4, 0)!.item = 'fer';
-    run(s, MT + 1);
-    expect(seg(s, 3, 0)!.item).toBe(null); // avalé : le segment est libre
-    expect(organ0(s).buf).toEqual({ fer: 1, biomasse: 2 });
-    expect(s.stock.biomasse).toBe(GLAND_RESERVE + 8);
-    run(s, chitine.ticks + MT * 2 + 4);
-    expect(s.stock.chitine).toBe(1);
-    expect(s.stats.absorbed.chitine).toBe(1);
-    expect(s.stock.fer).toBe(1);
-    expect(organ0(s).buf).toEqual({ fer: 0, biomasse: 0 });
-    expect(GLAND_EVERY).toBe(2);
-  });
-
-  it('attend `ticks` tics une fois la recette complète', () => {
-    const s = lineWith('glande', 2);
-    organ0(s).buf = { fer: 1, biomasse: 2 };
-    run(s, chitine.ticks);
-    expect(seg(s, 2, 0)!.item).toBe(null);
-    run(s, 1);
-    expect(seg(s, 2, 0)!.item).toBe('chitine');
-    run(s, MT);
-    expect(s.stock.chitine).toBe(1);
-  });
-
-  it('respecte la réserve de biomasse du stock', () => {
-    const s = lineWith('glande', 3);
-    s.stock.biomasse = GLAND_RESERVE + 1;
-    organ0(s).pass = 1;
-    feed(s, 'fer');
-    run(s, 200);
-    expect(organ0(s).buf).toEqual({ fer: 1 });
-    expect(s.stock.biomasse).toBe(GLAND_RESERVE + 1);
-    expect(s.stock.chitine).toBe(0);
-    s.stock.biomasse = GLAND_RESERVE + 2;
-    run(s, 200);
-    expect(s.stock.chitine).toBe(1);
-    expect(s.stock.biomasse).toBe(GLAND_RESERVE);
-  });
-
-  it("fabrique le neurogel sur une ligne d'or, mais pas sans méthane en stock", () => {
-    const s = lineWith('glande', 3);
-    organ0(s).pass = 1;
-    feed(s, 'or');
-    run(s, 200);
-    expect(organ0(s).buf).toEqual({ or: 1 });
-    expect(s.stock.neurogel).toBe(0);
-    s.stock.methane = 5;
-    run(s, 200);
-    expect(s.stock.neurogel).toBe(1);
-    expect(s.stock.methane).toBe(3);
-    expect(s.stock.or).toBe(0);
-  });
-
-  it('tampon plein : le surplus passe ; ce qui n\'est pas une matière principale passe toujours', () => {
-    const s = lineWith('glande', 3);
-    for (let i = 0; i < (GLAND_BUFFER + 2) * 2; i++) feed(s, 'fer');
-    // sans biomasse en stock, le fer avalé attend dans le tampon, jusqu'à GLAND_BUFFER
-    expect(organ0(s).buf).toEqual({ fer: GLAND_BUFFER });
-    expect(s.stock.fer).toBe(GLAND_BUFFER + 4);
-    // la biomasse et le méthane de la ligne ne sont jamais avalés, ni la chitine déjà faite
-    for (const item of ['ichor', 'minerai_fer', 'chitine', 'biomasse', 'methane'] as const) {
-      feed(s, item);
-      feed(s, item);
-      expect(s.stock[item]).toBe(2);
-    }
-    expect(organ0(s).buf).toEqual({ fer: GLAND_BUFFER });
-  });
-
-  it('ne bloque pas une ligne saturée et sort quand même son produit', () => {
-    const s = lineWith('glande', 3);
-    setNode(9, 0, NodeKind.Arbre, 500);
-    grow0(s, { x: 8, y: 0 }, { x: 9, y: 0 });
-    s.stock.biomasse = GLAND_RESERVE + 2 * GLAND_BUFFER;
-    organ0(s).buf = { fer: GLAND_BUFFER };
-    run(s, 600);
-    expect(s.stock.chitine).toBe(GLAND_BUFFER);
-    expect(organ0(s).buf!.fer).toBe(0);
-    // et la biomasse continue de couler au débit normal de la ligne
-    const bio = s.stock.biomasse;
-    run(s, MT * 20);
-    expect(s.stock.biomasse - bio).toBeGreaterThanOrEqual(18);
-  });
-
-  it('en construction ou coupée du cerveau, elle laisse tout passer', () => {
-    const s = lineWith('glande', 3);
-    s.stock.biomasse = 500;
-    organ0(s).building = 50;
-    feed(s, 'fer');
-    feed(s, 'fer');
-    expect(s.stock.fer).toBe(2);
-    expect(organ0(s).buf).toBeUndefined();
-    expect(s.stock.biomasse).toBe(500);
-  });
-
-  it('retirée ou détruite : le contenu du tampon est perdu', () => {
-    const s = lineWith('glande', 3);
-    organ0(s).buf = { fer: 1, biomasse: 2 };
-    expect(removeAt(s, 3, 0).ok).toBe(true);
-    expect(s.organs.size).toBe(0);
-    const before = { ...s.stock };
-    run(s, 200);
-    expect(s.stock.chitine).toBe(0);
-    expect(s.stock.fer).toBe(before.fer);
-    // le segment est redevenu une ligne ordinaire
-    feed(s, 'fer');
-    feed(s, 'fer');
-    expect(s.stock.fer).toBe(before.fer + 2);
-  });
-
-  it('le tampon et le compteur survivent à la sauvegarde', () => {
-    const s = lineWith('glande', 3);
-    s.stock.biomasse = GLAND_RESERVE + 10;
-    feed(s, 'fer');
-    organ0(s).buf = { or: 1 };
-    const t = deserialize(serialize(s));
-    expect(organ0(t).buf).toEqual({ or: 1 });
-    expect(organ0(t).pass).toBe(1);
-    feed(t, 'fer');
-    run(t, 100);
-    expect(t.stock.chitine).toBe(1);
-    expect(t.stock.fer).toBe(1);
-  });
-
-  it('le tourniquet reste équitable en amont d\'une glande', () => {
+describe('plus de traitement en ligne', () => {
+  it('le minerai, le fer et l\'or traversent le réseau sans être retenus ni transformés', () => {
     const s = makeState(2000);
-    s.stock.fer = 100; s.evo.stage = 2;
+    s.stock.fer = 200; s.evo.stage = 2;
     rebuildDerived(s);
-    setNode(8, 0, NodeKind.Arbre, 300);
-    setNode(5, 4, NodeKind.Arbre, 300);
     grow(s, { x: 0, y: 0 }, { x: 8, y: 0 });
-    grow(s, { x: 5, y: 0 }, { x: 5, y: 4 });
-    placeOrgan(s, 'glande', 5, 0);
-    organ0(s).building = 0;
-    run(s, 300);
-    const a0 = seg(s, 6, 0)!.flowed, b0 = seg(s, 5, 1)!.flowed;
-    run(s, 1500);
-    const a = seg(s, 6, 0)!.flowed - a0, b = seg(s, 5, 1)!.flowed - b0;
-    expect(a).toBeGreaterThan(50);
-    expect(Math.abs(a - b)).toBeLessThanOrEqual(2);
-    expect(organ0(s).buf).toBeUndefined(); // la biomasse de la ligne n'est pas avalée
+    // digesteur et glande se posent sur le tapis, plus sur un segment
+    expect(placeOrgan(s, 'digesteur', 4, 0).ok).toBe(false);
+    expect(placeOrgan(s, 'glande', 5, 0).ok).toBe(false);
+    expect(placeOrgan(s, 'digesteur', 4, 2).ok).toBe(true);
+    expect(placeOrgan(s, 'glande', 6, 2).ok).toBe(true);
+    for (const o of s.organs.values()) o.building = 0;
+    for (const k of ['fer', 'or', 'minerai_fer', 'minerai_or', 'biomasse'] as const) s.stock[k] = 0;
+    const items = ['minerai_fer', 'fer', 'minerai_or', 'or', 'biomasse'] as const;
+    for (const item of items) {
+      seg(s, 8, 0)!.item = item;
+      run(s, MT * 7);
+      expect(s.stock[item]).toBe(1); // arrivé tel quel, au rythme normal de la ligne
+    }
+    for (const g of s.segments.values()) expect(g.organ).toBe(0);
   });
 });
 
@@ -1192,7 +1009,7 @@ describe('sauvegarde', () => {
     s.evo.stage = 2;
     rebuildDerived(s);
     grow(s, { x: 0, y: 0 }, { x: 8, y: 0 });
-    placeOrgan(s, 'digesteur', 7, 0);
+    placeOrgan(s, 'nodule', 7, 0);
     placeOrgan(s, 'epine', 7, 2);
     // coupe « à la main » : le segment 5 disparaît
     s.segments.delete(tkey(5, 0));

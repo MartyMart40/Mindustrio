@@ -797,20 +797,16 @@ export class Renderer {
         drawOrgan(g, o.type, x, y, 1, 0, '#7d6c78');
         g.globalAlpha = 1;
       } else {
-        drawOrgan(g, o.type, x, y, 1, time + o.id, def.color);
+        // les organes de traitement s'animent au rythme de leur débit réel
+        const tk = def.maxRate ? time * (0.15 + ((o.actual || 0) / def.maxRate) * 1.6) : time;
+        drawOrgan(g, o.type, x, y, 1, tk + o.id, def.color);
       }
-      if (o.buf && this.zoomNow >= 15) {
-        // ingrédients retenus par la glande : une pastille par unité
-        let n = 0;
-        for (const id of ITEM_ORDER) {
-          const c = Math.min(4, Math.floor(o.buf[id] || 0));
-          if (c <= 0) continue;
-          g.fillStyle = ITEMS[id].color; g.strokeStyle = OUTLINE; g.lineWidth = 0.03;
-          for (let i = 0; i < c; i++) {
-            g.beginPath(); g.arc(x - 0.36 + i * 0.16, y + 0.56 + n * 0.17, 0.065, 0, TAU); g.fill(); g.stroke();
-          }
-          n++;
-        }
+      if (def.maxRate && o.building <= 0 && this.zoomNow >= 11) {
+        // voyant d'état des organes de traitement : vert actif, orange ralenti, gris à l'arrêt, rouge coupé
+        const rate = o.rate === undefined ? def.maxRate : o.rate, actual = o.actual || 0;
+        g.fillStyle = !o.connected || o.idle === 'coupe' ? '#ff6b4a' : rate <= 0 ? '#8a7a86' : actual < rate - 0.05 ? '#ffb45c' : '#8fd14f';
+        g.strokeStyle = OUTLINE; g.lineWidth = 0.045;
+        g.beginPath(); g.arc(x + 0.36, y - 0.36, 0.11, 0, TAU); g.fill(); g.stroke();
       }
       if (o.hp < o.maxHp) this.bar(x, y - 0.62, 0.9, o.hp / o.maxHp, false);
       if (ov.rangeOrgan === o.id && def.range) this.range(x, y, def.range, def.color);

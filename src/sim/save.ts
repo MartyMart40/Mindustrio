@@ -57,6 +57,7 @@ export function deserialize(text: string): GameState {
   const stats = raw.stats ?? {};
   state.stats = {
     absorbed: { ...emptyStock(), ...stats.absorbed },
+    produced: { ...emptyStock(), ...stats.produced },
     humansKilled: stats.humansKilled ?? 0,
     outpostsDestroyed: stats.outpostsDestroyed ?? 0,
     animalsEaten: stats.animalsEaten ?? 0,
@@ -74,6 +75,12 @@ export function deserialize(text: string): GameState {
     planets: 0, waves: 0, humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0, ticks: 0,
     ...raw.career,
   };
+  // sauvegarde d'avant les organes de traitement sur le tapis : digesteurs et glandes greffés sur un
+  // segment restent où ils sont et puisent désormais dans le stock (leur ancien tampon est oublié)
+  for (const o of state.organs.values()) {
+    const old = o as unknown as { buf?: unknown; pass?: unknown };
+    delete old.buf; delete old.pass;
+  }
   rebuildDerived(state);
   // sauvegarde d'avant la croissance du cerveau : il prend la taille de son stade
   if (raw.brain.r === undefined) {

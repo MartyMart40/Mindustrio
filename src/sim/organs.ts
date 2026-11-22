@@ -3,11 +3,11 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
+import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
 import { canAfford, deliver, pay } from './stock';
 import { addScar, isBrainTile, planGrowth, retractSegment, startGrowth } from './tentacles';
-import type { CmdResult, CreatureId, GameState, Organ, OrganId, Segment } from './types';
+import type { CmdResult, CreatureId, GameState, ItemId, Organ, OrganId, Segment } from './types';
 import { NodeKind, Terrain, TPS, tkey } from './types';
 import { nodeAt, terrainAt } from './world';
 
@@ -88,6 +88,82 @@ export function damageOrgan(state: GameState, id: number, dmg: number): void {
   if (o.hp <= 0) {
     addScar(state, o); // détruit par les humains : un nid pourra le refaire pousser
     removeOrgan(state, o);
+  }
+}
+
+// ---------------------------------------------------------------- digesteurs et glandes
+/** Vrai si le joueur peut régler le débit de ce type d'organe (digesteur, glande). */
+export function isTunable(type: OrganId): boolean {
+  return ORGANS[type] !== undefined && ORGANS[type].maxRate !== undefined;
+}
+
+/** Règle le débit (borné entre 0 et le maximum) et / ou la recette (bornée aux recettes existantes) d'un organe. */
+export function tuneOrgan(state: GameState, id: number, rate?: number, recipe?: number): CmdResult {
+  const o = state.organs.get(id);
+  if (!o) return { ok: false, reason: "Cet organe n'existe plus." };
+  if (!isTunable(o.type)) return { ok: false, reason: "Cet organe n'a pas de débit à régler." };
+  const max = ORGANS[o.type].maxRate as number;
+  if (rate !== undefined && Number.isFinite(rate)) o.rate = Math.max(0, Math.min(max, rate));
+  if (recipe !== undefined && Number.isFinite(recipe)) {
+    const r = Math.round(recipe);
+    o.recipe = o.type === 'glande' ? Math.max(0, Math.min(RECIPES.length - 1, r)) : Math.max(-1, Math.min(DIGESTS.length - 1, r));
+  }
+  return { ok: true };
+}
+
+/** Traite une unité : prend les entrées dans le stock, y dépose la sortie. Renvoie null si c'est fait, sinon la raison. */
+function processOne(state: GameState, o: Organ): 'stock' | 'reserve' | null {
+  const stock = state.stock;
+  if (o.type === 'glande') {
+    const r = RECIPES[o.recipe ?? 0] ?? RECIPES[0];
+    for (const k in r.in) if (stock[k as ItemId] < (r.in[k as ItemId] as number)) return 'stock';
+    if (r.in.biomasse !== undefined && stock.biomasse - r.in.biomasse < GLAND_RESERVE) return 'reserve';
+    for (const k in r.in) stock[k as ItemId] -= r.in[k as ItemId] as number;
+    stock[r.out] += 1;
+    state.stats.produced[r.out] += 1;
+    return null;
+  }
+  // digesteur : le minerai choisi, ou celui dont il reste le plus (les deux s'écoulent ainsi en alternance)
+  let d = o.recipe !== undefined && o.recipe >= 0 ? DIGESTS[o.recipe] : undefined;
+  if (d === undefined) {
+    let most = 0;
+    for (const c of DIGESTS) if (stock[c.in] > most) { most = stock[c.in]; d = c; }
+  }
+  if (d === undefined || stock[d.in] < 1) return 'stock';
+  stock[d.in] -= 1;
+  stock[d.out] += 1;
+  state.stats.produced[d.out] += 1;
+  return null;
+}
+
+/**
+ * Digesteurs et glandes : chacun accumule son débit (Organ.rate unités par seconde, borné par
+ * maxRate) et traite une unité entière à la fois en puisant dans le stock du cerveau. L'ordre de
+ * passage tourne d'un tic à l'autre : quand le stock manque, ils se le partagent équitablement.
+ */
+function tickPlants(state: GameState, plants: Organ[]): void {
+  const n = plants.length;
+  const second = state.tick % TPS === 0;
+  // le premier servi change à chaque unité fabriquée : personne n'a la priorité quand le stock manque
+  const made = state.stats.produced;
+  let turn = 0;
+  for (const k in made) turn += made[k as ItemId];
+  for (let i = 0; i < n; i++) {
+    const o = plants[(turn + i) % n];
+    const max = ORGANS[o.type].maxRate as number;
+    const rate = Math.max(0, Math.min(max, o.rate ?? max));
+    let idle: Organ['idle'] = null;
+    if (rate > 0) {
+      o.cooldown += rate / TPS;
+      while (o.cooldown >= 1 - 1e-9) {
+        idle = processOne(state, o);
+        if (idle !== null) { o.cooldown = 1; break; } // on ne met pas de retard en banque
+        o.cooldown = Math.max(0, o.cooldown - 1);
+        o.done = (o.done ?? 0) + 1;
+      }
+    } else o.cooldown = 0;
+    o.idle = idle;
+    if (second) { o.actual = o.done ?? 0; o.done = 0; }
   }
 }
 
@@ -338,9 +414,11 @@ export function tickOrgans(state: GameState): void {
   let nodules: Organ[] | null = null;
   let nids: Organ[] | null = null;
   let fungi = 0;
+  let plants: Organ[] | null = null;
   let due = false;
   for (const o of state.organs.values()) {
     if (!o.connected) {
+      if (o.rate !== undefined || ORGANS[o.type].maxRate !== undefined) { o.idle = 'coupe'; o.actual = 0; o.done = 0; }
       o.hp -= decay;
       if (o.hp <= 0) removeOrgan(state, o);
       continue;
@@ -349,6 +427,7 @@ export function tickOrgans(state: GameState): void {
     if (o.type === 'nodule') { (nodules ??= []).push(o); continue; }
     if (o.type === 'nid') { (nids ??= []).push(o); continue; }
     if (o.type === 'mycelium') { fungi++; continue; }
+    if (ORGANS[o.type].maxRate !== undefined) { (plants ??= []).push(o); continue; }
     if (ORGANS[o.type].spawn !== undefined) {
       (broods ??= []).push(o);
       if (o.cooldown > 0) o.cooldown--; else due = true;
@@ -356,6 +435,7 @@ export function tickOrgans(state: GameState): void {
   }
   // mycéliums : chacun rend sa biomasse, une fois par seconde
   if (fungi > 0 && state.tick % TPS === 0) deliver(state, 'biomasse', fungi * (ORGANS.mycelium.yield ?? 0));
+  if (plants !== null) tickPlants(state, plants);
   if (nodules !== null) tickNodules(state, nodules);
   if (nids !== null) tickNids(state, nids);
   if (broods === null || !due) return;
