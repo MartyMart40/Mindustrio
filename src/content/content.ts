@@ -453,8 +453,47 @@ export function biomeOf(planet: number): Biome {
  * dominationProgress) : stade atteint, avant-postes détruits, assauts survécus, et le coût.
  */
 export const SWARM = {
-  stage: 4,
-  outposts: 1,
-  waves: 12,
-  cost: { biomasse: 1500, neurogel: 150, ichor: 40 } as Cost,
+  /** anciennes conditions, gardées à 0 (= aucune) : la seule condition est la forteresse détruite. */
+  stage: 0,
+  outposts: 0,
+  waves: 0,
+  cost: { ichor: 20 } as Cost,
+};
+
+// ------------------------------------------------------------ conquête
+/**
+ * Conquérir une planète : détruire ses bastions (nombre fini, positions connues dès le
+ * début), ce qui ouvre la forteresse ; la forteresse détruite, la planète est conquise.
+ * Chaque bastion détruit déclenche des représailles : les autres se renforcent, les
+ * assauts grossissent, le répit raccourcit, et une colonne part aussitôt vers le cerveau.
+ */
+export const CONQUEST = {
+  /** nombre de bastions : base sur la planète 1, puis perPlanet de plus par planète, plafonné. */
+  bastionsBase: 3, bastionsPerPlanet: 1, bastionsMax: 8,
+  /** distance du premier bastion, écart entre deux bastions, distance de la forteresse (plus perPlanet par planète). */
+  firstDist: 78, distStep: 26, fortressDist: 190, fortressDistPerPlanet: 8, fortressDistMax: 240,
+  /** rayon de Sol dégagé (sans roche, eau ni nœud) garanti autour de chaque site. */
+  clear: 4,
+  bastion: {
+    hp: 3200, range: 10, damage: 14, cooldown: 18, shots: 2, splash: 0,
+    /** garnison : sort quand l'infestation (segment relié ou créature) est à moins de garrisonRange. */
+    garrison: 5, garrisonRange: 24, garrisonTicks: 50 * TPS,
+    /** patrouille vers le cerveau, à intervalle régulier dès patrolFromWave. */
+    patrol: 4, patrolTicks: 170 * TPS, patrolFromWave: 4,
+    loot: { fer: 200, or: 100, chitine: 60 } as Cost,
+  },
+  fortress: {
+    hp: 14000, range: 12, damage: 26, cooldown: 24, shots: 1, splash: 2.5,
+    garrison: 8, garrisonRange: 28, garrisonTicks: 45 * TPS,
+    patrol: 6, patrolTicks: 150 * TPS, patrolFromWave: 6,
+    /** une garnison sur titanEvery sort avec un titan. */
+    titanEvery: 3,
+    loot: { fer: 500, or: 300, chitine: 200, neurogel: 100, ichor: 20 } as Cost,
+  },
+  /** par bastion détruit : vie et dégâts des bastions restants et de la forteresse, budget des assauts, durée du répit. */
+  reprisal: { hp: 0.25, damage: 0.25, budget: 0.2, calm: 0.93 },
+  /** colonne de représailles : base + perStep par bastion déjà détruit. */
+  column: { base: 8, perStep: 4 },
+  /** les créatures n'assiègent une cible que si elle est à moins de cette distance d'un segment relié ou d'une couveuse. */
+  siegeRange: 40,
 };

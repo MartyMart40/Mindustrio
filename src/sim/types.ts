@@ -147,6 +147,14 @@ export interface Outpost {
   hp: number; maxHp: number; cooldown: number; spawnTimer: number;
   /** niveau 1..n selon la distance au point de chute. */
   level: number;
+  /** absent = petit avant-poste ; les bastions et la forteresse sont les cibles de la conquête. */
+  kind?: 'avant-poste' | 'bastion' | 'forteresse';
+  /** forteresse invulnérable tant qu'il reste un bastion debout. */
+  shielded?: boolean;
+  /** minuterie des patrouilles (bastions et forteresse). */
+  patrolTimer?: number;
+  /** nombre de garnisons déjà sorties (la forteresse sort un titan de temps en temps). */
+  sorties?: number;
 }
 
 // ---------------------------------------------------------------- assauts
@@ -217,6 +225,9 @@ export type SimEvent =
   | { type: 'ichor'; x: number; y: number }
   | { type: 'avantPosteDetruit'; x: number; y: number }
   | { type: 'essaimage'; planet: number }
+  | { type: 'bastionDetruit'; x: number; y: number; restants: number }
+  | { type: 'forteresseOuverte'; x: number; y: number }
+  | { type: 'planeteConquise'; planet: number }
   | { type: 'defaite' };
 
 /** Effet visuel éphémère. La simulation les crée, sim.ts décompte ttl. */
@@ -260,6 +271,10 @@ export interface GameState {
   career: Career;
   /** organes détruits par les humains, à refaire pousser par un nid. */
   scars: Scar[];
+  /** représailles : nombre de bastions détruits sur cette planète. */
+  reprisal: number;
+  /** vrai une fois la forteresse détruite : la planète est conquise, on peut essaimer. */
+  conquered: boolean;
   tick: number;
   rng: number; // état du générateur, voir rng.ts
   nextId: number;

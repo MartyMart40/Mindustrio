@@ -357,6 +357,8 @@ function applyJoin(state: GameState, fromKey: number, path: Pt[], targetKey: num
       cur.rr = 0;
       parent = tkey(cur.x, cur.y);
       cur = up === -1 ? undefined : state.segments.get(up);
+      // on ne remonte que la branche coupée : le pont peut occuper la tuile du segment disparu
+      if (cur !== undefined && cur.connected) cur = undefined;
     }
   } else {
     const how = shortcut(state, fromKey, len, targetKey);

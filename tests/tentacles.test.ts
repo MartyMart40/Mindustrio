@@ -983,6 +983,20 @@ describe('jonctions', () => {
     expect(s.stock.ichor).toBe(1);
   });
 
+  it('reconnecte en repoussant sur la tuile même du segment détruit', () => {
+    const s = makeState(5000);
+    rebuildDerived(s);
+    grow(s, { x: 0, y: 0 }, { x: 10, y: 0 });
+    damageSegment(s, key(5, 0), 1e9);
+    run(s, 5);
+    expect(startGrowth(s, { x: 4, y: 0 }, { x: 6, y: 0 }).ok).toBe(true);
+    while (s.growth.length > 0) run(s, 1);
+    expect(seg(s, 5, 0)!.parent).toBe(key(4, 0));
+    expect(seg(s, 6, 0)!.parent).toBe(key(5, 0));
+    expectTree(s);
+    expect(depth(s, 10, 0)).toBe(9);
+  });
+
   it('tracé vide entre deux segments voisins : jonction immédiate et gratuite', () => {
     const s = makeState(5000);
     rebuildDerived(s);

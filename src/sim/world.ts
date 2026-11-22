@@ -6,9 +6,9 @@
  * garanties de départ (bosquets, fer, or...) d'une courte liste calculée par graine.
  * Rien ne dépend de l'ordre dans lequel les morceaux sont générés.
  */
-import { ANIMALS, BIOMES, NODE_MIN_DIST, OUTPOST, biomeOf } from '../content/content';
+import { ANIMALS, BIOMES, CONQUEST, NODE_MIN_DIST, OUTPOST, biomeOf } from '../content/content';
 import type { Biome } from '../content/content';
-import { planetRichness } from './scale';
+import { planetRichness, planetTargets } from './scale';
 import { hash2, rand } from './rng';
 import { deliver } from './stock';
 import type { Animal, AnimalId, Chunk, GameState } from './types';
@@ -286,6 +286,20 @@ export function generateChunk(seed: number, cx: number, cy: number, planet = 1):
   const sG = mix(seed, 61);
   const gn = G.nodes;
   for (let i = 0; i < gn.length; i += 3) put(gn[i], gn[i + 1], gn[i + 2], sG);
+
+  // 4. sites de conquête (bastions, forteresse) : du Sol dégagé tout autour
+  const clear = CONQUEST.clear;
+  for (const site of planetTargets(seed, planet)) {
+    if (site.x + clear < x0 || site.x - clear >= x0 + CHUNK || site.y + clear < y0 || site.y - clear >= y0 + CHUNK) continue;
+    for (let dy = -clear; dy <= clear; dy++) {
+      for (let dx = -clear; dx <= clear; dx++) {
+        const lx = site.x + dx - x0, ly = site.y + dy - y0;
+        if (lx < 0 || ly < 0 || lx >= CHUNK || ly >= CHUNK || dx * dx + dy * dy > clear * clear + 1) continue;
+        const i = ly * CHUNK + lx;
+        terrain[i] = Terrain.Sol; nodeKind[i] = NodeKind.Aucun; nodeAmount[i] = 0;
+      }
+    }
+  }
 
   return { cx, cy, terrain, nodeKind, nodeAmount };
 }

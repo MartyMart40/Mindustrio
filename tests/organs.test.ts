@@ -537,14 +537,14 @@ describe('nodule', () => {
 describe('cicatrices et nid de larves', () => {
   const at = (s: GameState, x: number, y: number) => s.segments.get(tkey(x, y));
   const find = (s: GameState, type: string) => [...s.organs.values()].find((o) => o.type === type);
-  /** Stade 2, ligne (2,0)..(12,0), nid actif en (7,2). */
+  /** Stade 2, ligne (2,0)..(12,0), nid actif en (4,2) : près du cerveau, pour rester relié quand la ligne est coupée plus loin. */
   function withNid(biomasse = 3000): GameState {
     const s = makeState(biomasse + 22 + 80);
     s.stock.fer = 540; s.evo.stage = 2;
     rebuildDerived(s);
     expect(startGrowth(s, { x: 0, y: 0 }, { x: 12, y: 0 }).ok).toBe(true);
     while (s.growth.length > 0) run(s, 1);
-    expect(placeOrgan(s, 'nid', 7, 2).ok).toBe(true);
+    expect(placeOrgan(s, 'nid', 4, 2).ok).toBe(true);
     find(s, 'nid')!.building = 0;
     expect(s.stock.biomasse).toBe(biomasse);
     return s;

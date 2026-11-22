@@ -2,7 +2,8 @@
  * Échelle d'une planète : difficulté choisie × numéro de planète. Fichier léger (aucune
  * dépendance vers les autres systèmes) pour que combat.ts et waves.ts puissent le lire.
  */
-import { DIFFICULTIES, PLANET_STEP } from '../content/content';
+import { CONQUEST, DIFFICULTIES, PLANET_STEP } from '../content/content';
+import { hash2 } from './rng';
 import type { GameState } from './types';
 
 /** Multiplicateur de richesse du sol d'une planète (pur : sert aussi à generateChunk). */
@@ -19,4 +20,38 @@ export function planetScale(state: GameState): { enemy: number; budget: number; 
     budget: d.budget * (1 + PLANET_STEP.budget * n),
     richness: planetRichness(state.planet ?? 1),
   };
+}
+
+export interface PlanetTarget { kind: 'bastion' | 'forteresse'; x: number; y: number; index: number }
+
+let targetsMemo: { seed: number; planet: number; list: PlanetTarget[] } | null = null;
+
+/**
+ * Cibles de conquête d'une planète : ses bastions (index 0..n-1, du plus proche au plus
+ * lointain) puis sa forteresse. PUR (graine + planète), connu sans charger aucun morceau.
+ * Les sites sont répartis dans des directions différentes, à des distances croissantes.
+ */
+export function planetTargets(seed: number, planet: number): PlanetTarget[] {
+  if (targetsMemo !== null && targetsMemo.seed === seed && targetsMemo.planet === planet) return targetsMemo.list;
+  const p = Math.max(1, Math.floor(planet));
+  const n = Math.min(CONQUEST.bastionsMax, CONQUEST.bastionsBase + CONQUEST.bastionsPerPlanet * (p - 1));
+  const s = (seed ^ Math.imul(p, 0x51ed270b)) | 0;
+  const a0 = hash2(s, 1, 90) * Math.PI * 2;
+  const slice = (Math.PI * 2) / (n + 1);
+  const list: PlanetTarget[] = [];
+  // les parts du cercle sont distribuées dans un ordre mélangé, pour que deux bastions de suite ne soient pas voisins
+  const stride = n + 1 > 3 ? Math.floor((n + 1) / 2) + ((n + 1) % 2 === 0 ? 1 : 0) : 1;
+  const coprime = (a: number, b: number): boolean => { while (b) { const t = a % b; a = b; b = t; } return a === 1; };
+  let step = stride;
+  while (!coprime(step, n + 1)) step++;
+  for (let i = 0; i <= n; i++) {
+    const fortress = i === n;
+    const angle = a0 + ((i * step) % (n + 1)) * slice + (hash2(s, i, 91) - 0.5) * slice * 0.4;
+    const dist = fortress
+      ? Math.min(CONQUEST.fortressDistMax, CONQUEST.fortressDist + CONQUEST.fortressDistPerPlanet * (p - 1)) + hash2(s, i, 92) * 20
+      : CONQUEST.firstDist + CONQUEST.distStep * i + hash2(s, i, 92) * 12;
+    list.push({ kind: fortress ? 'forteresse' : 'bastion', x: Math.round(Math.cos(angle) * dist), y: Math.round(Math.sin(angle) * dist), index: i });
+  }
+  targetsMemo = { seed, planet, list };
+  return list;
 }
