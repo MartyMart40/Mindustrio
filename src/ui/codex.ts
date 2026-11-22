@@ -8,6 +8,7 @@ import {
 } from '../content/content';
 import { TPS } from '../sim/types';
 import type { AnimalId, CreatureId, HumanId, ItemId } from '../sim/types';
+import { brainSize } from '../render/brain';
 import { drawCreature, drawHuman, drawOrgan } from '../render/shapes';
 import { h } from './dom';
 import { costChips, costWords, icon, num } from './widgets';
@@ -107,6 +108,14 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
   rule('Le cerveau a un métabolisme.',
     'Chaque seconde il brûle de la biomasse : ' + num(up.perSegment * 100) + ' pour 100 segments, ' + num(up.perOrgan) + ' par organe, ' + num(up.perCreature) + ' par créature. '
     + 'À zéro c’est la famine : le cerveau perd ' + up.famineDamagePerSec + ' points de vie par seconde. Absorbe davantage, ou taille les branches mortes avec l’outil Retirer.');
+  {
+    const all = [1, 2, 3, 4].map((n) => brainSize(n)).filter((s): s is NonNullable<typeof s> => !!s);
+    rule('Le cerveau grandit à chaque stade.',
+      all.length
+        ? 'Il passe de ' + all.map((s) => (2 * s.r + 1) + ' x ' + (2 * s.r + 1)).join(', puis ') + ' tuiles. Plus gros, il porte plus de racines (' + all.map((s) => s.roots).join(', ')
+          + ' tentacules partant du cerveau), encaisse mieux et débloque organes, évolutions et matières. Avec l’outil Tentacule, touche le cerveau pour faire partir une nouvelle branche de lui.'
+        : 'Chaque stade le fait grossir : plus de racines, plus de vie, de nouveaux organes et de nouvelles évolutions. Avec l’outil Tentacule, touche le cerveau pour faire partir une nouvelle branche de lui.');
+  }
   rule('Les paquets remontent vers le cerveau.',
     'Un segment enraciné sur une ressource l’absorbe et envoie des paquets, un par segment à la fois. Aux embranchements, les branches passent à tour de rôle : une ligne saturée ralentit tout ce qui est derrière.');
   rule('Les tentacules grossissent avec le débit.',
@@ -202,6 +211,11 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
       costChips(cost, up2.cost);
     } else h('p', 'vx-cx-desc', 'Le stade de départ : le cerveau vient de tomber du ciel.', e);
     const rows: [string, string][] = [];
+    const sz = brainSize(n);
+    if (sz) {
+      rows.push(['Cerveau', (2 * sz.r + 1) + ' x ' + (2 * sz.r + 1) + ' tuiles, ' + sz.hp + ' points de vie, fouet à ' + num(sz.lash) + ' tuiles' + (sz.tapis ? ', tapis vivant à ' + sz.tapis + ' tuiles' : '')]);
+      if (sz.roots) rows.push(['Racines', sz.roots + ' tentacules peuvent partir du cerveau']);
+    }
     const organs = ORGAN_ORDER.filter((o) => ORGANS[o].stage === n).map((o) => low(ORGANS[o].name));
     if (n === 1) organs.unshift('tentacule');
     if (organs.length) rows.push(['Organes', organs.join(', ')]);
@@ -268,7 +282,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     ['Glisser', 'déplacer la vue'],
     ['Pincer', 'zoomer'],
     ['Toucher', 'agir avec l’outil choisi. Tentacule : touche une cible, il pousse depuis le point relié le plus proche'],
-    ['Toucher un segment', 'avec l’outil Tentacule, le choisit comme point de départ du prochain tracé'],
+    ['Toucher le cerveau ou un segment', 'avec l’outil Tentacule, le choisit comme point de départ des prochains tracés. « Départ auto » revient au choix automatique'],
     ['Appui prolongé', 'infobulle de ce qui se trouve sous le doigt'],
     ['Retoucher l’outil actif', 'le range : un simple toucher affiche alors l’infobulle'],
   ]);

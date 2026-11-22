@@ -79,6 +79,18 @@ export const BRAIN = {
   upkeep: { perSegment: 0.002, perOrgan: 0.02, perCreature: 0.04, famineDamagePerSec: 5 },
   /** le cerveau fouette ce qui approche au sol : laisse une chance au tout début. */
   lash: { range: 7, damage: 12, cooldown: 12 },
+  /**
+   * Le cerveau grandit avec les stades (index = stade, 0 inutilisé) : r = rayon en tuiles
+   * (1 = 3x3), roots = nombre maximal de tentacules qui partent directement du cerveau,
+   * hp = points de vie max, tapis = rayon du tapis autour du cerveau, lash = portée du fouet.
+   */
+  sizes: [
+    { r: 1, roots: 3,  hp: 2500,  tapis: 4,  lash: 7 },
+    { r: 1, roots: 3,  hp: 2500,  tapis: 4,  lash: 7 },
+    { r: 2, roots: 6,  hp: 4000,  tapis: 6,  lash: 8.5 },
+    { r: 3, roots: 10, hp: 6500,  tapis: 8,  lash: 9.5 },
+    { r: 4, roots: 16, hp: 10000, tapis: 10, lash: 10.5 },
+  ],
 };
 
 export const TENTACLE = {
@@ -221,7 +233,7 @@ export const WAVES = {
   /** distance d'apparition au-delà du segment le plus éloigné dans la direction. */
   spawnMargin: 26,
   /** budget = base + parAssaut * numero + alerte * parAlerte */
-  budgetBase: 4, budgetPerWave: 1.5, budgetPerAlerte: 0.05,
+  budgetBase: 4, budgetPerWave: 1.75, budgetPerAlerte: 0.05,
   rampStart: 0.45, rampPerWave: 0.11,
   /** poids de l'alerte. */
   alerte: { perRooted: 1.2, treeFactor: 0.04, perOrgan: 1, perCreature: 1, perStage: 20, perEvolution: 4, perMinute: 2, perOutpostKilled: 15 },
@@ -256,9 +268,9 @@ export const EVOLUTIONS: EvolutionDef[] = [
   // --- stades : il faut avoir TROUVÉ et consommé la bonne matière pour passer au suivant
   { id: 'stade2', branch: 'cerveau', name: 'Stade Racine', stage: 1, toStage: 2, cost: { biomasse: 150, fer: 25 },
     desc: "Le fer durcit tes tissus. Débloque le digesteur, la glande de synthèse, la paroi osseuse et l'aiguillon." },
-  { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 1800, fer: 500, or: 450, chitine: 350 },
+  { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 1800, fer: 500, or: 600, chitine: 450 },
     desc: "L'or relie tes nerfs, la chitine les protège. Débloque la couveuse, la matrice et le cracheur d'acide." },
-  { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { biomasse: 1200, chitine: 300, neurogel: 120, methane: 250, ichor: 25 },
+  { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { biomasse: 1200, chitine: 300, neurogel: 80, methane: 250, ichor: 25 },
     desc: "L'ichor éveille le cerveau-mère. Débloque le vortex et les mutations sans fin." },
 
   // --- cerveau

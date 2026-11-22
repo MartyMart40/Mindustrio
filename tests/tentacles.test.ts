@@ -7,8 +7,11 @@ import { GLAND_BUFFER, ORGANS, RECIPES, TENTACLE } from '../src/content/content'
 import { placeOrgan } from '../src/sim/organs';
 import { deserialize, serialize } from '../src/sim/save';
 import {
-  damageSegment, planGrowth, rebuildDerived, removeAt, startGrowth, tickTentacles,
+  brainRadius, damageSegment, isBrainTile, maxRoots, planGrowth, rebuildDerived, removeAt, rootCount, startGrowth, tickTentacles,
 } from '../src/sim/tentacles';
+import { evolve } from '../src/sim/evolution';
+import { canPlaceOrgan } from '../src/sim/organs';
+import { BRAIN } from '../src/content/content';
 import type { GameState } from '../src/sim/types';
 import { NodeKind, Terrain, TPS, tkey } from '../src/sim/types';
 import { makeState, resetWorld, setNode, setTerrain } from './_fauxMonde';
@@ -697,6 +700,163 @@ describe('tracés droits', () => {
   });
 });
 
+describe('cerveau qui grandit', () => {
+  /** État au stade 1 prêt à passer au stade 2, avec une ligne (2,0)..(8,0) et une branche (2,1)..(2,5). */
+  function ready(): GameState {
+    const s = makeState(5000);
+    s.stock.fer = 500;
+    rebuildDerived(s);
+    grow(s, { x: 0, y: 0 }, { x: 8, y: 0 });
+    grow(s, { x: 2, y: 0 }, { x: 2, y: 5 });
+    return s;
+  }
+
+  it('limite le nombre de tentacules qui partent du cerveau', () => {
+    const s = makeState(5000);
+    rebuildDerived(s);
+    expect(brainRadius(s)).toBe(1);
+    expect(maxRoots(s)).toBe(BRAIN.sizes[1].roots);
+    expect(rootCount(s)).toBe(0);
+    expect(startGrowth(s, { x: 0, y: 0 }, { x: 8, y: 0 }).ok).toBe(true);
+    expect(rootCount(s)).toBe(1); // la pousse compte avant même son premier segment
+    expect(startGrowth(s, { x: 0, y: 0 }, { x: -8, y: 0 }).ok).toBe(true);
+    expect(startGrowth(s, { x: 0, y: 0 }, { x: 0, y: 8 }).ok).toBe(true);
+    expect(rootCount(s)).toBe(3);
+    const plan = planGrowth(s, { x: 0, y: 0 }, { x: 0, y: -8 });
+    expect(plan.ok).toBe(false);
+    expect(plan.reason).toBe('Le cerveau ne peut porter que 3 tentacules à ce stade. Fais-le évoluer, ou branche-toi sur un tentacule existant.');
+    expect(plan.path.length).toBe(7); // le tracé reste fourni pour l'aperçu
+    const bio = s.stock.biomasse;
+    expect(startGrowth(s, { x: 0, y: 0 }, { x: 0, y: -8 }).ok).toBe(false);
+    expect(s.stock.biomasse).toBe(bio);
+    while (s.growth.length > 0) run(s, 1);
+    expect(rootCount(s)).toBe(3);
+    // se brancher sur un tentacule existant reste permis
+    expect(startGrowth(s, { x: 4, y: 0 }, { x: 4, y: -6 }).ok).toBe(true);
+    // un stade de plus : le cerveau porte plus de tentacules
+    s.evo.stage = 2;
+    expect(maxRoots(s)).toBe(BRAIN.sizes[2].roots);
+    expect(planGrowth(s, { x: 0, y: 0 }, { x: 0, y: -8 }).ok).toBe(true);
+  });
+
+  it('au passage de stade, absorbe les segments sous lui et fait de leurs enfants des racines', () => {
+    const s = ready();
+    seg(s, 2, 0)!.item = 'fer';
+    seg(s, 2, 2)!.item = 'biomasse';
+    seg(s, 5, 0)!.item = 'fer';
+    const fer = s.stock.fer, hp = s.brain.hp;
+    s.brain.hp = hp - 100;
+    expect(evolve(s, 'stade2').ok).toBe(true);
+    expect(brainRadius(s)).toBe(2);
+    expect(isBrainTile(s, 2, 2)).toBe(true);
+    expect(isBrainTile(s, 3, 0)).toBe(false);
+    for (const [x, y] of [[2, 0], [2, 1], [2, 2]]) expect(seg(s, x, y)).toBeUndefined();
+    expect(seg(s, 3, 0)).toMatchObject({ parent: -1, connected: true });
+    expect(seg(s, 2, 3)).toMatchObject({ parent: -1, connected: true });
+    expect(seg(s, 4, 0)!.parent).toBe(tkey(3, 0));
+    expect(rootCount(s)).toBe(2);
+    // paquets en transit sous le cerveau : livrés (le fer du stade est payé à part)
+    const cost = 25;
+    expect(s.stock.fer).toBe(fer - cost + 1);
+    expect(seg(s, 5, 0)!.item).toBe('fer');
+    // points de vie : le maximum monte, la vie gagne la différence
+    expect(s.brain.maxHp).toBe(BRAIN.sizes[2].hp);
+    expect(s.brain.hp).toBe(hp - 100 + BRAIN.sizes[2].hp - BRAIN.sizes[1].hp);
+    // le tapis du cerveau s'élargit
+    expect(s.tapis.has(tkey(0, -BRAIN.sizes[2].tapis))).toBe(true);
+    // et le réseau tourne toujours : le paquet arrive au cerveau
+    run(s, 60);
+    expect(s.stock.fer).toBe(fer - cost + 2);
+    // tout est cohérent après une reconstruction complète
+    const snap = JSON.stringify([...s.segments]);
+    s.dirty = true; rebuildDerived(s);
+    expect(JSON.stringify([...s.segments])).toBe(snap);
+  });
+
+  it('rembourse en entier les organes, avale les nœuds et annule les pousses sous le cerveau agrandi', () => {
+    const s = ready();
+    expect(placeOrgan(s, 'epine', -2, 2).ok).toBe(true);
+    expect(placeOrgan(s, 'epine', 4, 2).ok).toBe(true);
+    setNode(-2, -2, NodeKind.Arbre, 20);
+    setNode(1, -2, NodeKind.GisementFer, 7);
+    // une pousse qui longe le cerveau, à travers la future zone
+    expect(startGrowth(s, { x: 3, y: 0 }, { x: 3, y: -1 }).ok).toBe(true);
+    while (s.growth.length > 0) run(s, 1);
+    expect(startGrowth(s, { x: 3, y: -1 }, { x: -6, y: -2 }).ok).toBe(true);
+    const job = s.growth[0];
+    expect(job.path.some((p) => Math.abs(p.x) <= 2 && Math.abs(p.y) <= 2)).toBe(true);
+    const bio = s.stock.biomasse, left = job.path.length;
+    expect(evolve(s, 'stade2').ok).toBe(true);
+    expect(s.growth.length).toBe(0);
+    expect(s.organs.size).toBe(1);
+    expect([...s.organs.values()][0]).toMatchObject({ x: 4, y: 2 });
+    expect(s.organAt.has(tkey(-2, 2))).toBe(false);
+    // 150 du stade, + 25 de l'épine, + 20 de l'arbre, + la pousse annulée
+    expect(s.stock.biomasse).toBe(bio - 150 + 25 + 20 + left * 2);
+    expect(s.stock.minerai_fer).toBe(7);
+    expect(canPlaceOrgan(s, 'epine', -2, 2).ok).toBe(false);
+    expect(canPlaceOrgan(s, 'epine', -3, 2).ok).toBe(true);
+  });
+
+  it('le nombre de racines peut dépasser le maximum après la croissance : seul l\'ajout est bloqué', () => {
+    const s = makeState(50000);
+    s.stock.fer = 5000; s.stock.or = 5000; s.stock.chitine = 5000;
+    s.evo.stage = 2;
+    s.brain.r = 2;
+    rebuildDerived(s);
+    // un peigne de 7 branches part d'un tronc qui longe le cerveau
+    grow(s, { x: 0, y: 0 }, { x: 3, y: -3 });
+    for (let y = -3; y <= 3; y++) if (!seg(s, 3, y)) grow(s, { x: 3, y: y - 1 }, { x: 3, y });
+    for (let y = -3; y <= 3; y++) grow(s, { x: 3, y }, { x: 6, y });
+    for (let y = 4; y <= 8; y++) grow(s, { x: 3, y: y - 1 }, { x: 3, y });
+    for (let y = 4; y <= 8; y++) grow(s, { x: 3, y }, { x: 6, y });
+    expect(evolve(s, 'stade3').ok).toBe(true);
+    expect(brainRadius(s)).toBe(3);
+    // 7 branches coupées net par le bord du cerveau, plus le tronc qui continue en dessous
+    expect(rootCount(s)).toBe(8);
+    s.evo.stage = 2; // (pour le test : un maximum plus bas que le nombre de racines)
+    expect(rootCount(s)).toBeGreaterThan(maxRoots(s));
+    expect(planGrowth(s, { x: 0, y: 0 }, { x: -8, y: 0 }).ok).toBe(false);
+    expect(planGrowth(s, { x: 6, y: 0 }, { x: 9, y: 0 }).ok).toBe(true);
+    for (const g of s.segments.values()) expect(g.connected).toBe(true);
+  });
+
+  it('sauvegarde aller-retour avec un cerveau de rayon 2', () => {
+    const s = ready();
+    evolve(s, 'stade2');
+    run(s, 5);
+    const t = deserialize(serialize(s));
+    expect(t.brain).toEqual(s.brain);
+    expect(brainRadius(t)).toBe(2);
+    expect([...t.tapis].sort()).toEqual([...s.tapis].sort());
+    expect([...t.segments]).toEqual([...s.segments]);
+    expect(rootCount(t)).toBe(2);
+    expect(isBrainTile(t, -2, 2)).toBe(true);
+  });
+
+  it('ancienne sauvegarde sans rayon : le cerveau prend la taille de son stade au chargement', () => {
+    const s = ready();
+    s.evo.stage = 2; // ancien jeu : stade 2 mais cerveau de 3x3
+    seg(s, 2, 1)!.item = 'fer';
+    const raw = JSON.parse(serialize(s));
+    delete raw.brain.r;
+    const t = deserialize(JSON.stringify(raw));
+    expect(t.brain.r).toBe(2);
+    expect(t.brain.maxHp).toBe(BRAIN.sizes[2].hp);
+    expect(seg(t, 2, 0)).toBeUndefined();
+    expect(seg(t, 3, 0)).toMatchObject({ parent: -1, connected: true });
+    expect(seg(t, 2, 3)).toMatchObject({ parent: -1, connected: true });
+    expect(t.stock.fer).toBe(s.stock.fer + 1);
+    // une sauvegarde de stade 1 sans rayon reste en 3x3
+    const u = ready();
+    const raw1 = JSON.parse(serialize(u));
+    delete raw1.brain.r;
+    const v = deserialize(JSON.stringify(raw1));
+    expect(v.brain.r).toBe(1);
+    expect(v.segments.size).toBe(u.segments.size);
+  });
+});
+
 describe('sauvegarde', () => {
   it('aller-retour : le réseau est conservé et continue de tourner à l\'identique', () => {
     const s = makeState(300);
@@ -746,8 +906,8 @@ describe('sauvegarde', () => {
     rebuildDerived(s);
     expect(seg(s, 4, 0)!.connected).toBe(true);
     expect(seg(s, 6, 0)!.connected).toBe(false);
-    expect(s.tapis.has(tkey(0, -4))).toBe(true); // rayon du cerveau
-    expect(s.tapis.has(tkey(4, 4))).toBe(false);
+    expect(s.tapis.has(tkey(0, -6))).toBe(true); // rayon du tapis du cerveau au stade 2
+    expect(s.tapis.has(tkey(5, 5))).toBe(false);
     expect(s.tapis.has(tkey(5, 0))).toBe(true);
     expect(s.tapis.has(tkey(7, 2))).toBe(false);
     expect(s.organAt.size).toBe(2);

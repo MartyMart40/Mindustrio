@@ -5,6 +5,7 @@
 import { BRAIN, DIGEST, EVOLUTIONS, ORGANS, STAGE_NAMES, TENTACLE } from '../content/content';
 import type { EvolutionDef } from '../content/content';
 import { canAfford, pay } from './stock';
+import { growBrain } from './tentacles';
 import type { CmdResult, Cost, GameState, ItemId, Mods } from './types';
 import { TPS } from './types';
 
@@ -78,6 +79,7 @@ export function evolve(state: GameState, id: string): CmdResult {
   else evo.done.push(id);
   if (def.toStage !== undefined && def.toStage > evo.stage) {
     evo.stage = def.toStage;
+    growBrain(state);
     state.events.push({ type: 'stade', stage: evo.stage });
   }
   state.events.push({ type: 'evolution', id });

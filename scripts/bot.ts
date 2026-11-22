@@ -7,7 +7,7 @@ import { applyCommand, createGame, tick } from '../src/sim/sim';
 import { generateChunk, nodeAt } from '../src/sim/world';
 import { canPlaceOrgan } from '../src/sim/organs';
 import { canEvolve, evolutionCost } from '../src/sim/evolution';
-import { planGrowth } from '../src/sim/tentacles';
+import { maxRoots, planGrowth, rootCount } from '../src/sim/tentacles';
 import { CHUNK, NodeKind, TPS, tkey } from '../src/sim/types';
 import type { Cost, ItemId, OrganId, Pt, Segment } from '../src/sim/types';
 import { EVOLUTIONS, HUMANS, NODES, ORGANS, TENTACLE } from '../src/content/content';
@@ -128,7 +128,9 @@ function readNet(): Net {
 // ------------------------------------------------------------ pousse
 /** Segment relié le plus proche de la cible (parmi ceux qui portent `need`, si donné). */
 function nearestFrom(net: Net, to: Pt, need = 0, avoid = 0, maxDepth = Infinity): { from: Pt; d2: number } {
-  let best: Pt = { x: 0, y: 0 }, bd = need === 0 ? to.x * to.x + to.y * to.y : Infinity;
+  // le cerveau ne porte qu'un nombre limité de tentacules : ensuite on se branche sur l'existant
+  const fromBrain = need === 0 && (net.order.length === 0 || rootCount(s) < maxRoots(s));
+  let best: Pt = { x: 0, y: 0 }, bd = fromBrain ? to.x * to.x + to.y * to.y : Infinity;
   for (const g of net.order) {
     const m = net.mask.get(keyOf(g)) ?? 0;
     if ((need !== 0 && (m & need) === 0) || (m & avoid) !== 0 || (net.depth.get(keyOf(g)) as number) > maxDepth) continue;
@@ -207,7 +209,7 @@ function growTo(from: Pt, sp: Spot, keep: number, budget = Infinity): boolean {
 function growTrees(net: Net, n: number, maxR: number): number {
   // cases occupées par le réseau (et le cerveau), avec leurs segments
   const cells = new Map<number, Pt[]>();
-  cells.set(tkey(0, 0), [{ x: 0, y: 0 }]);
+  if (net.order.length === 0 || rootCount(s) < maxRoots(s)) cells.set(tkey(0, 0), [{ x: 0, y: 0 }]);
   const growing = new Set<number>();
   for (const job of s.growth) for (const p of job.path) growing.add(tkey(p.x, p.y));
   for (const g of net.order) {
@@ -505,13 +507,15 @@ function think(i: number): void {
   defend(reserve);
   const rich = bio > 700;
   if (!saving) {
-  if (count('epine') < Math.min(rich ? 70 : 36, 3 + wave * 2 + (rich ? 20 : 0)) && bio > 90) placeNear('epine');
+  // (à partir du stade 3, le confort passe après les lignes lointaines : méthane, ichor)
+  const spare = stage >= 3 ? 260 : 90;
+  if (count('epine') < Math.min(rich ? 70 : 36, 3 + wave * 2 + (rich ? 20 : 0)) && bio > spare) placeNear('epine');
   // les aiguillons collés au cerveau : c'est lui que les drones visent
-  if (count('aiguillon') < Math.min(16, wave - 3) && bio > 130 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
+  if (count('aiguillon') < Math.min(16, wave - 3) && bio > spare + 40 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
   if (stage >= 3) {
     if (count('couveuse') < 3 && bio > 400 && canAffordCost(ORGANS.couveuse.cost, reserve)) placeNear('couveuse', 1.2);
     if (count('matrice') < 2 && bio > 600 && canAffordCost(ORGANS.matrice.cost, reserve)) placeNear('matrice', 1.2);
-    if (count('cracheur') < Math.min(10, Math.floor(wave / 3)) && st.methane > 30 && bio > 150 && canAffordCost(ORGANS.cracheur.cost, reserve)) placeNear('cracheur', 0.8);
+    if (count('cracheur') < Math.min(10, Math.floor(wave / 3)) && st.methane > 30 && bio > spare && canAffordCost(ORGANS.cracheur.cost, reserve)) placeNear('cracheur', 0.8);
   }
   }
 
@@ -531,10 +535,10 @@ function think(i: number): void {
       if (!grow(net, T.GisementOr, scanned, 0, BIT.methane, 50)) grow(net, T.GisementOr, scanned, 0, 0, 50);
     } else if (orTotal < 400) grow(net, T.GisementOr, scanned, 0, 0, 50);
   }
-  if (free() && stage >= 3 && live(T.EventMethane) < 2 && (wantGel || st.methane < 400) && bio > 200) {
-    if (!grow(net, T.EventMethane, scanned, 0, BIT.or | BIT.minerai_or, 80)) grow(net, T.EventMethane, scanned, 0, 0, 80);
+  if (free() && stage >= 3 && live(T.EventMethane) < 2 && (wantGel || st.methane < 400) && bio > 150) {
+    if (!grow(net, T.EventMethane, scanned, 0, BIT.or | BIT.minerai_or, 30)) grow(net, T.EventMethane, scanned, 0, 0, 30);
   }
-  if (free() && stage >= 3 && live(T.VeineIchor) < 2 && st.ichor < 60 && bio > 240) grow(net, T.VeineIchor, scanned, 0, 0, 100);
+  if (free() && stage >= 3 && live(T.VeineIchor) < 2 && st.ichor < (reserve.ichor ?? 0) + 30 && bio > 150) grow(net, T.VeineIchor, scanned, 0, 0, 30);
 
   if (i % 90 === 0) prune(net);
 }

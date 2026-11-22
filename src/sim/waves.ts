@@ -134,7 +134,7 @@ export function previewWave(state: GameState): Record<HumanId, number> {
 function reachAlong(state: GameState, dir: number): number {
   const ux = Math.cos(dir), uy = Math.sin(dir);
   const bx = state.brain.x, by = state.brain.y;
-  let reach = 2; // le cerveau lui-même
+  let reach = (state.brain.r ?? 1) + 1; // le cerveau lui-même
   for (const s of state.segments.values()) {
     if (!s.connected) continue;
     const p = (s.x - bx) * ux + (s.y - by) * uy;

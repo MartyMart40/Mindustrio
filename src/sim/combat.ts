@@ -134,7 +134,8 @@ function tickDefense(state: GameState): void {
   const b = state.brain;
   if ((b.lash ?? 0) > 0) b.lash = (b.lash ?? 0) - 1;
   else {
-    const t = nearest(hGrid, b.x + 0.5, b.y + 0.5, BRAIN.lash.range, isGround);
+    const size = BRAIN.sizes[state.evo.stage] ?? BRAIN.sizes[1];
+    const t = nearest(hGrid, b.x + 0.5, b.y + 0.5, size.lash, isGround);
     if (t) {
       t.hp -= BRAIN.lash.damage * mult;
       fx(state, 'morsure', b.x + 0.5, b.y + 0.5, t.x, t.y, 6, false);
@@ -234,9 +235,9 @@ let tgX = 0, tgY = 0, tgD = 0;
 function locate(state: GameState, t: TargetRef, x: number, y: number): boolean {
   switch (t.kind) {
     case 'cerveau': {
-      const b = state.brain;
-      tgX = Math.max(b.x - 1, Math.min(x, b.x + 2));
-      tgY = Math.max(b.y - 1, Math.min(y, b.y + 2));
+      const b = state.brain, br = b.r ?? 1;
+      tgX = Math.max(b.x - br, Math.min(x, b.x + br + 1));
+      tgY = Math.max(b.y - br, Math.min(y, b.y + br + 1));
       break;
     }
     case 'segment': {
@@ -297,9 +298,9 @@ function findTarget(state: GameState, x: number, y: number, r: number): TargetRe
     else if (segKey >= 0) ref = { kind: 'segment', key: segKey };
   }
 
-  const b = state.brain;
-  const px = Math.max(b.x - 1, Math.min(x, b.x + 2)) - x;
-  const py = Math.max(b.y - 1, Math.min(y, b.y + 2)) - y;
+  const b = state.brain, br = b.r ?? 1;
+  const px = Math.max(b.x - br, Math.min(x, b.x + br + 1)) - x;
+  const py = Math.max(b.y - br, Math.min(y, b.y + br + 1)) - y;
   if (px * px + py * py < best) ref = { kind: 'cerveau' };
   return ref;
 }
@@ -365,7 +366,8 @@ function tickHumans(state: GameState): void {
 function infestationNear(state: GameState, x: number, y: number, range: number): boolean {
   const r2 = range * range;
   let dx = state.brain.x + 0.5 - x, dy = state.brain.y + 0.5 - y;
-  if (dx * dx + dy * dy < r2) return true;
+  const reach = range + (state.brain.r ?? 1);
+  if (dx * dx + dy * dy < reach * reach) return true;
   for (const s of state.segments.values()) {
     if (!s.connected) continue;
     dx = s.x + 0.5 - x; dy = s.y + 0.5 - y;

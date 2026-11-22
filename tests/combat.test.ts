@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/sim/tentacles', () => ({
-  isBrainTile: (s: any, x: number, y: number) => Math.abs(x - s.brain.x) <= 1 && Math.abs(y - s.brain.y) <= 1,
+  isBrainTile: (s: any, x: number, y: number) => Math.abs(x - s.brain.x) <= (s.brain.r ?? 1) && Math.abs(y - s.brain.y) <= (s.brain.r ?? 1),
   damageSegment: (s: any, key: number, dmg: number) => {
     const seg = s.segments.get(key);
     if (seg && (seg.hp -= dmg) <= 0) s.segments.delete(key);
@@ -18,7 +18,7 @@ vi.mock('../src/sim/evolution', () => ({
 }));
 vi.mock('../src/sim/world', () => ({}));
 
-import { BASE_MODS, CORPSE_BIOMASS, HUMANS, ORGANS, OUTPOST } from '../src/content/content';
+import { BASE_MODS, BRAIN, CORPSE_BIOMASS, HUMANS, ORGANS, OUTPOST } from '../src/content/content';
 import { spawnCreature, spawnHuman, tickCombat } from '../src/sim/combat';
 import { emptyStock } from '../src/sim/stock';
 import type { GameState, Organ, OrganId, Outpost, Segment } from '../src/sim/types';
@@ -156,6 +156,32 @@ describe('portée et titan', () => {
     run(s, 1200);
     expect(s.brain.hp).toBeLessThan(1500);
     expect(h.hp).toBeGreaterThan(0);
+  });
+});
+
+describe('cerveau agrandi', () => {
+  it('le fouet porte plus loin avec le stade', () => {
+    const hit = (stage: number): boolean => {
+      const s = makeState();
+      s.evo.stage = stage;
+      const h = spawnHuman(s, 'marcheur', 0.5 + BRAIN.sizes[1].lash + 1, 0.5);
+      h.cooldown = 1e9; h.retarget = 1e9;
+      const hp = h.hp;
+      run(s, 6);
+      return h.hp < hp;
+    };
+    expect(hit(1)).toBe(false);
+    expect(hit(2)).toBe(true);
+  });
+  it('les humains visent le bord du cerveau agrandi', () => {
+    const s = makeState();
+    s.brain.r = 3;
+    s.evo.stage = 3;
+    const h = spawnHuman(s, 'soldat', 3.5 + HUMANS.soldat.range + 0.4, 0.5);
+    run(s, 40);
+    // à portée du bord (x = 4), bien avant d'être à portée du centre
+    expect(s.brain.hp).toBeLessThan(1500);
+    expect(h.x).toBeGreaterThan(4);
   });
 });
 

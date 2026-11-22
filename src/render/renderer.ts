@@ -4,6 +4,7 @@
 import { ANIMALS, BRAIN, CREATURES, HUMANS, ITEMS, ITEM_ORDER, ORGANS, TENTACLE } from '../content/content';
 import { CHUNK, NodeKind, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Fx, GameState, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
+import { brainR, lashRange } from './brain';
 import { Camera } from './camera';
 import { ChunkCache, SOL_CSS, hash2 } from './terrain';
 import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawOrgan, drawOutpost } from './shapes';
@@ -32,6 +33,8 @@ export interface Overlay {
   waveLabel: string;
   /** origine choisie au doigt pour le prochain tracé, ou null */
   origin: Pt | null;
+  /** vrai si le départ choisi est le cerveau lui-même */
+  originBrain: boolean;
   /** montre la portée du fouet du cerveau */
   brainRange: boolean;
   /** hauteur prise par l'interface en haut et en bas (pixels) */
@@ -57,6 +60,11 @@ export class Renderer {
   private stains: Stain[] = [];
   private qx = 0;
   private qy = 0;
+  /** demi-côté où s'attachent les racines, et suivi de la croissance du cerveau */
+  private br = 1;
+  private lastR = 0;
+  private growFrom = 1;
+  private growAt = -100;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -70,7 +78,7 @@ export class Renderer {
     if (this.canvas.height !== H) this.canvas.height = H;
   }
 
-  reset(seed: number): void { this.chunks.reset(seed); this.facing.clear(); this.stains.length = 0; }
+  reset(seed: number): void { this.chunks.reset(seed); this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -90,6 +98,13 @@ export class Renderer {
     const cx1 = Math.floor(x1 / CHUNK), cy1 = Math.floor(y1 / CHUNK);
     const lod = z < 11, far = z < 8.5;
     this.zoomNow = z;
+    const R = brainR(state);
+    this.br = R <= 1 ? 1 : R - 0.35;
+    if (this.lastR !== R) {
+      // le cerveau vient de grandir : animation d'une seconde (pas au chargement)
+      if (this.lastR > 0 && R > this.lastR) { this.growFrom = this.lastR; this.growAt = time; }
+      this.lastR = R;
+    }
 
     // ---- terrain
     g.imageSmoothingEnabled = true;
@@ -211,7 +226,7 @@ export class Renderer {
       const tx = to.x + 0.5, ty = to.y + 0.5;
       let fx: number, fy: number;
       if (job.index > 0) { fx = job.path[job.index - 1].x + 0.5; fy = job.path[job.index - 1].y + 0.5; }
-      else if (job.fromKey === -1) { fx = Math.max(bx - 1, Math.min(bx + 1, tx)); fy = Math.max(by - 1, Math.min(by + 1, ty)); }
+      else if (job.fromKey === -1) { fx = Math.max(bx - this.br, Math.min(bx + this.br, tx)); fy = Math.max(by - this.br, Math.min(by + this.br, ty)); }
       else { fx = tkeyX(job.fromKey) + 0.5; fy = tkeyY(job.fromKey) + 0.5; }
       const f = Math.max(0, Math.min(1, job.progress / TENTACLE.growTicks));
       const X = fx + (tx - fx) * f, Y = fy + (ty - fy) * f;
@@ -259,7 +274,7 @@ export class Renderer {
         const cx = cur.x + 0.5, cy = cur.y + 0.5;
         let px: number, py: number;
         const par = cur.parent === -1 ? undefined : segs.get(cur.parent);
-        if (cur.parent === -1) { px = Math.max(bx - 1, Math.min(bx + 1, cx)); py = Math.max(by - 1, Math.min(by + 1, cy)); }
+        if (cur.parent === -1) { px = Math.max(bx - this.br, Math.min(bx + this.br, cx)); py = Math.max(by - this.br, Math.min(by + this.br, cy)); }
         else if (par) { px = par.x + 0.5; py = par.y + 0.5; }
         else { px = tkeyX(cur.parent) + 0.5; py = tkeyY(cur.parent) + 0.5; }
         if (vis(cx, cy) || vis(px, py)) {
@@ -328,7 +343,7 @@ export class Renderer {
     const cx = s.x + 0.5, cy = s.y + 0.5;
     const par = s.parent === -1 ? undefined : segs.get(s.parent);
     let px: number, py: number;
-    if (s.parent === -1) { px = Math.max(bx - 1, Math.min(bx + 1, cx)); py = Math.max(by - 1, Math.min(by + 1, cy)); }
+    if (s.parent === -1) { px = Math.max(bx - this.br, Math.min(bx + this.br, cx)); py = Math.max(by - this.br, Math.min(by + this.br, cy)); }
     else if (par) { px = par.x + 0.5; py = par.y + 0.5; }
     else { px = tkeyX(s.parent) + 0.5; py = tkeyY(s.parent) + 0.5; }
     const mx = (cx + px) / 2, my = (cy + py) / 2;
@@ -348,7 +363,7 @@ export class Renderer {
     if (!par) { this.qx = mx + (px - mx) * h; this.qy = my + (py - my) * h; return; }
     // dans la tuile du parent : première moitié de sa courbe
     let gx: number, gy: number;
-    if (par.parent === -1) { gx = Math.max(bx - 1, Math.min(bx + 1, px)); gy = Math.max(by - 1, Math.min(by + 1, py)); }
+    if (par.parent === -1) { gx = Math.max(bx - this.br, Math.min(bx + this.br, px)); gy = Math.max(by - this.br, Math.min(by + this.br, py)); }
     else { gx = tkeyX(par.parent) + 0.5; gy = tkeyY(par.parent) + 0.5; }
     const m2x = (px + gx) / 2, m2y = (py + gy) / 2;
     const pk = primary.get(s.parent);
@@ -371,38 +386,112 @@ export class Renderer {
   private drawBrain(state: GameState, time: number): void {
     const g = this.g, b = state.brain;
     const x = b.x + 0.5, y = b.y + 0.5;
-    const pulse = 1 + Math.sin(time * 2.4) * 0.035;
-    const glow = g.createRadialGradient(x, y, 0.6, x, y, 3.4);
-    glow.addColorStop(0, 'rgba(255,79,180,0.30)');
+    const R = brainR(state);
+    // échelle : 1 pour un cerveau 3x3, puis proportionnelle à sa demi-largeur
+    const scaleOf = (r: number): number => (r + 0.5) / 1.5;
+    let k = scaleOf(R);
+    const ga = time - this.growAt;
+    const growing = ga >= 0 && ga < 1.1;
+    if (growing) {
+      const t = Math.min(1, ga / 1.1);
+      const ease = 1 - Math.pow(1 - t, 3);
+      const bump = Math.sin(t * Math.PI) * 0.14; // gonfle au-delà puis retombe
+      k = scaleOf(this.growFrom) + (scaleOf(R) - scaleOf(this.growFrom)) * ease + bump;
+    }
+    // plus il est gros, plus il bat lentement
+    const beat = 2.4 / Math.sqrt(k);
+    const pulse = 1 + Math.sin(time * beat) * 0.035;
+    const glow = g.createRadialGradient(x, y, 0.6 * k, x, y, 3.4 * k);
+    glow.addColorStop(0, growing ? 'rgba(255,140,210,0.5)' : 'rgba(255,79,180,0.30)');
     glow.addColorStop(1, 'rgba(255,79,180,0)');
     g.fillStyle = glow;
-    g.beginPath(); g.arc(x, y, 3.4, 0, TAU); g.fill();
+    g.beginPath(); g.arc(x, y, 3.4 * k, 0, TAU); g.fill();
+    if (growing) {
+      // onde de choc de la croissance
+      const t = ga / 1.1;
+      g.globalAlpha = 1 - t;
+      g.strokeStyle = '#ffd0ee'; g.lineWidth = 0.22 * (1 - t) + 0.05;
+      g.beginPath(); g.arc(x, y, 1.7 * k + t * 5 * k, 0, TAU); g.stroke();
+      g.globalAlpha = 1;
+    }
+    // couronne d'excroissances des gros cerveaux
+    if (R >= 3) {
+      const n = R >= 4 ? 16 : 10;
+      g.fillStyle = '#5a1f52'; g.strokeStyle = OUTLINE; g.lineWidth = 0.07;
+      for (let i = 0; i < n; i++) {
+        const a = (i * TAU) / n + Math.sin(time * 0.5 + i) * 0.04;
+        const len = (1.95 + (i % 2) * 0.22 + Math.sin(time * beat - i) * 0.05) * k;
+        const ca = Math.cos(a), sa = Math.sin(a), w = 0.2 * k;
+        g.beginPath();
+        g.moveTo(x + ca * len, y + sa * len);
+        g.lineTo(x + ca * 1.4 * k - sa * w, y + sa * 1.4 * k + ca * w);
+        g.lineTo(x + ca * 1.4 * k + sa * w, y + sa * 1.4 * k - ca * w);
+        g.closePath(); g.fill(); g.stroke();
+      }
+    }
     g.fillStyle = OUTLINE;
-    g.beginPath(); g.arc(x, y, 1.66 * pulse, 0, TAU); g.fill();
-    // lobes
-    for (let i = 0; i < 8; i++) {
-      const a = (i * TAU) / 8 + 0.2;
-      const p = 1 + Math.sin(time * 2.4 - i * 0.7) * 0.05;
-      const lx = x + Math.cos(a) * 0.92 * pulse, ly = y + Math.sin(a) * 0.92 * pulse;
+    g.beginPath(); g.arc(x, y, 1.66 * k * pulse, 0, TAU); g.fill();
+    // lobes : de plus en plus nombreux
+    const lobes = 8 + (R - 1) * 3;
+    const lr = 0.6 * k * (8 / lobes) * 1.12;
+    for (let i = 0; i < lobes; i++) {
+      const a = (i * TAU) / lobes + 0.2;
+      const p = 1 + Math.sin(time * beat - i * 0.7) * 0.05;
+      const d = (1.6 * k - lr) * pulse;
+      const lx = x + Math.cos(a) * d, ly = y + Math.sin(a) * d;
       g.fillStyle = i % 2 ? '#8a2f78' : '#a03a80';
-      g.beginPath(); g.arc(lx, ly, 0.6 * p, 0, TAU); g.fill();
+      g.beginPath(); g.arc(lx, ly, lr * p, 0, TAU); g.fill();
       g.strokeStyle = 'rgba(23,10,24,0.55)'; g.lineWidth = 0.05; g.stroke();
     }
-    const core = g.createRadialGradient(x - 0.25, y - 0.3, 0.1, x, y, 1.15);
-    core.addColorStop(0, '#ff9fcf');
+    // seconde rangée de lobes à partir du stade Racine
+    if (R >= 2) {
+      const n2 = 5 + R;
+      for (let i = 0; i < n2; i++) {
+        const a = (i * TAU) / n2 + 0.6;
+        const p = 1 + Math.sin(time * beat * 1.3 + i * 1.1) * 0.05;
+        g.fillStyle = i % 2 ? '#b0448a' : '#9a3a82';
+        g.beginPath(); g.arc(x + Math.cos(a) * 0.98 * k * pulse, y + Math.sin(a) * 0.98 * k * pulse, 0.36 * k * p, 0, TAU); g.fill();
+        g.strokeStyle = 'rgba(23,10,24,0.5)'; g.lineWidth = 0.05; g.stroke();
+      }
+    }
+    const cr = (R >= 2 ? 0.86 : 1.02) * k * pulse;
+    const core = g.createRadialGradient(x - 0.25 * k, y - 0.3 * k, 0.1 * k, x, y, cr * 1.12);
+    core.addColorStop(0, growing ? '#ffe3f3' : '#ff9fcf');
     core.addColorStop(0.55, '#d0508f');
     core.addColorStop(1, '#8a2f78');
     g.fillStyle = core;
-    g.beginPath(); g.arc(x, y, 1.02 * pulse, 0, TAU); g.fill();
+    g.beginPath(); g.arc(x, y, cr, 0, TAU); g.fill();
     // sillons
-    g.strokeStyle = 'rgba(70,16,60,0.7)'; g.lineWidth = 0.07; g.lineCap = 'round';
+    g.strokeStyle = 'rgba(70,16,60,0.7)'; g.lineWidth = 0.07 * Math.sqrt(k); g.lineCap = 'round';
     g.beginPath();
-    g.moveTo(x, y - 0.95 * pulse);
-    g.bezierCurveTo(x + 0.22, y - 0.4, x - 0.22, y + 0.3, x, y + 0.95 * pulse);
-    g.moveTo(x - 0.75, y - 0.3); g.quadraticCurveTo(x - 0.4, y - 0.05, x - 0.72, y + 0.35);
-    g.moveTo(x + 0.75, y - 0.35); g.quadraticCurveTo(x + 0.4, y, x + 0.7, y + 0.4);
+    g.moveTo(x, y - cr * 0.93);
+    g.bezierCurveTo(x + cr * 0.22, y - cr * 0.4, x - cr * 0.22, y + cr * 0.3, x, y + cr * 0.93);
+    const folds = 1 + R;
+    for (let i = 0; i < folds; i++) {
+      const fy = ((i + 0.5) / folds - 0.5) * 1.3 * cr;
+      const w = Math.sqrt(Math.max(0.05, 1 - (fy / cr) * (fy / cr))) * cr * 0.78;
+      for (const sd of [-1, 1]) {
+        g.moveTo(x + sd * w, y + fy - cr * 0.12);
+        g.quadraticCurveTo(x + sd * w * 0.45, y + fy + cr * 0.1, x + sd * w * 0.92, y + fy + cr * 0.22);
+      }
+    }
     g.stroke();
-    if (b.hp < b.maxHp) this.bar(x, y - 2, 2.6, b.hp / b.maxHp, false);
+    // ganglions lumineux des stades avancés
+    if (R >= 3) {
+      const n = R >= 4 ? 6 : 3;
+      for (let i = 0; i < n; i++) {
+        const a = (i * TAU) / n + time * 0.25;
+        const gl = 0.55 + Math.sin(time * 3 + i * 2) * 0.35;
+        g.fillStyle = R >= 4 ? `rgba(255,120,235,${gl})` : `rgba(255,220,140,${gl})`;
+        g.beginPath(); g.arc(x + Math.cos(a) * cr * 0.55, y + Math.sin(a) * cr * 0.55, 0.11 * k, 0, TAU); g.fill();
+      }
+    }
+    if (R >= 4) {
+      const gl = 0.5 + Math.sin(time * 1.7) * 0.3;
+      g.fillStyle = `rgba(255,235,250,${gl})`;
+      g.beginPath(); g.arc(x, y, 0.2 * k, 0, TAU); g.fill();
+    }
+    if (b.hp < b.maxHp) this.bar(x, y - 1.66 * k - 0.4, 2.6 * k, b.hp / b.maxHp, false);
   }
 
   // ------------------------------------------------------------ organes
@@ -669,7 +758,7 @@ export class Renderer {
           const s = state.segments.get(k);
           if (!s) continue;
           g.moveTo(s.x + 0.5, s.y + 0.5);
-          if (s.parent === -1) g.lineTo(Math.max(bx - 1, Math.min(bx + 1, s.x + 0.5)), Math.max(by - 1, Math.min(by + 1, s.y + 0.5)));
+          if (s.parent === -1) g.lineTo(Math.max(bx - this.br, Math.min(bx + this.br, s.x + 0.5)), Math.max(by - this.br, Math.min(by + this.br, s.y + 0.5)));
           else g.lineTo(tkeyX(s.parent) + 0.5, tkeyY(s.parent) + 0.5);
         }
         g.stroke();
@@ -700,8 +789,18 @@ export class Renderer {
       g.strokeStyle = ok ? '#ffd0ee' : '#ff6b4a'; g.lineWidth = 0.06;
       g.beginPath(); g.arc(ov.planFrom.x + 0.5, ov.planFrom.y + 0.5, 0.42, 0, TAU); g.stroke();
     }
-    if (ov.brainRange) this.range(state.brain.x + 0.5, state.brain.y + 0.5, BRAIN.lash.range, '#ff8fc0');
-    if (ov.origin) {
+    if (ov.brainRange) this.range(state.brain.x + 0.5, state.brain.y + 0.5, lashRange(state), '#ff8fc0');
+    if (ov.originBrain) {
+      // départ choisi : le cerveau entier, anneau pulsant
+      const r = (brainR(state) + 0.5) * 1.2 + 0.25 + Math.sin(time * 6) * 0.09;
+      const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
+      g.setLineDash([0.5, 0.3]); g.lineDashOffset = -time * 1.5;
+      g.strokeStyle = '#1a0b10'; g.lineWidth = 0.2;
+      g.beginPath(); g.arc(bx, by, r, 0, TAU); g.stroke();
+      g.strokeStyle = '#ffd0ee'; g.lineWidth = 0.1;
+      g.beginPath(); g.arc(bx, by, r, 0, TAU); g.stroke();
+      g.setLineDash([]); g.lineDashOffset = 0;
+    } else if (ov.origin) {
       const r = 0.5 + Math.sin(time * 6) * 0.06;
       g.strokeStyle = '#1a0b10'; g.lineWidth = 0.16;
       g.beginPath(); g.arc(ov.origin.x + 0.5, ov.origin.y + 0.5, r, 0, TAU); g.stroke();

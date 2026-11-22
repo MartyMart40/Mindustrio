@@ -1,7 +1,7 @@
 import { BASE_MODS } from '../content/content';
 import { emptyStock } from './stock';
 import type { Chunk, GameState } from './types';
-import { rebuildDerived } from './tentacles';
+import { growBrain, rebuildDerived } from './tentacles';
 import { generateChunk } from './world';
 
 export const SAVE_VERSION = 1;
@@ -63,5 +63,10 @@ export function deserialize(text: string): GameState {
   };
   state.evo.mods = { ...BASE_MODS, ...raw.evo.mods };
   rebuildDerived(state);
+  // sauvegarde d'avant la croissance du cerveau : il prend la taille de son stade
+  if (raw.brain.r === undefined) {
+    state.brain.r = 1;
+    if (state.evo.stage > 1) growBrain(state);
+  }
   return state;
 }

@@ -218,8 +218,10 @@ export interface GameState {
   nextId: number;
 
   chunks: Map<string, Chunk>;
-  /** cerveau-mère : occupe les 3x3 tuiles centrées sur (x,y). */
+  /** cerveau-mère : occupe le carré de rayon r centré sur (x,y) (r = 1 : 3x3 tuiles). */
   brain: { x: number; y: number; hp: number; maxHp: number; digest: number; lash?: number;
+    /** rayon en tuiles (1 = 3x3, 2 = 5x5, 3 = 7x7, 4 = 9x9) ; grandit avec le stade. Absent = 1. */
+    r?: number;
     /** biomasse brûlée par seconde (métabolisme), et vrai si le stock est à sec. */
     upkeep?: number; famine?: boolean };
   stock: Stock;

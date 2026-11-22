@@ -12,6 +12,7 @@ import { canEvolve, evolutionCost } from '../sim/evolution';
 import { previewWave } from '../sim/waves';
 import { drawOrgan, drawRemoveIcon, drawTentacleIcon } from '../render/shapes';
 import { compass, fmt, fmtDuration, fmtTime, h, setClass, setText } from './dom';
+import { brainR, brainSize } from '../render/brain';
 import { buildCodex } from './codex';
 import { Meter } from './stats';
 import { costChips, icon, neg, num } from './widgets';
@@ -39,6 +40,8 @@ export interface HudActions {
   togglePause(): void;
   cycleSpeed(): void;
   zoom(factor: number): void;
+  /** revient au départ automatique des tentacules */
+  autoOrigin(): void;
   recenter(): void;
 }
 
@@ -118,6 +121,7 @@ const ICON_TARGET = svg('<circle cx="10" cy="10" r="5"/><circle cx="10" cy="10" 
 const ICON_MAP = svg('<path d="M3 5l4.5-2 5 2L17 3v12l-4.5 2-5-2L3 17zM7.5 3v12M12.5 5v12"/>');
 const INTRO_KEY = 'voracine.intro';
 const MAP_KEY = 'voracine.carte';
+const SEEN_TOOLS_KEY = 'voracine.outils';
 const USEFUL: ItemId[] = ITEM_ORDER.filter((id) => !DIGEST[id]);
 
 const SOUND_ON = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M12.5 7a4 4 0 0 1 0 6M14.6 4.8a7 7 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
@@ -163,6 +167,9 @@ export class Hud {
   private toolKey = '?';
   private modeEl!: HTMLElement; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
   private modeChips: Map<ItemId, HTMLElement> | null = null; private modeCostDef: Cost | null = null;
+  private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeDescTimer = 0;
+  private seenTools = new Set<string>(); private rootsKey = '';
+  private prodRoots = '';
   private pauseBtn!: HTMLButtonElement; private speedBtn!: HTMLButtonElement;
   private freeBtn!: HTMLButtonElement;
   private corner!: HTMLElement; private toolbar!: HTMLElement;
@@ -374,7 +381,7 @@ export class Hud {
       });
       this.tools.push({ tool, btn: b, note: b, chips: null, organ, name: full, desc, cost });
     };
-    add({ kind: 'tentacule' }, TOOL_KEYS[0], 'Tentacule', 'Tentacule', 'touche une cible, il pousse depuis le point relié le plus proche. Ou glisse depuis un segment pour choisir le départ. Coût par tuile.',
+    add({ kind: 'tentacule' }, TOOL_KEYS[0], 'Tentacule', 'Tentacule', 'touche une cible pour y pousser. Pour une nouvelle branche, touche d’abord le cerveau ou un tentacule : il devient le départ. Coût par tuile.',
       icon(drawTentacleIcon), TENTACLE.cost, null);
     ORGAN_ORDER.forEach((id, i) => {
       const def = ORGANS[id];
@@ -384,16 +391,25 @@ export class Hud {
     add({ kind: 'retirer' }, 'R', 'Retirer', 'Retirer', "touche l'organe ou le tentacule à supprimer, avec tout ce qui en dépend. Tailler les branches mortes réduit le métabolisme.",
       icon(drawRemoveIcon), null, null);
 
-    // bandeau du mode courant
+    // bandeau du mode courant : une seule ligne (outil, coût, départ, croix)
+    try { for (const k of JSON.parse(window.localStorage.getItem(SEEN_TOOLS_KEY) || '[]') as string[]) this.seenTools.add(k); } catch { /* rien */ }
     this.modeEl = h('div', 'vx-mode', undefined, this.root);
-    h('span', 'vx-label', 'Outil', this.modeEl);
+    h('span', 'vx-label vx-hide-phone', 'Outil', this.modeEl);
     this.modeName = h('span', 'vx-mode-name', '', this.modeEl);
     this.modeCost = h('span', 'vx-mode-cost', undefined, this.modeEl);
-    this.modeDesc = h('span', 'vx-mode-desc', '', this.modeEl);
+    this.modeStart = h('span', 'vx-mode-start', '', this.modeEl);
+    this.modeAuto = h('button', 'vx-btn vx-mode-auto', undefined, this.modeEl);
+    h('span', 'vx-hide-phone', 'Départ auto', this.modeAuto);
+    h('span', 'vx-only-phone', 'Auto', this.modeAuto);
+    this.modeAuto.title = 'Revenir au départ automatique : le point relié le plus avantageux';
+    this.modeAuto.hidden = true;
+    this.modeAuto.addEventListener('click', () => this.act.autoOrigin());
     const x = h('button', 'vx-mode-x', undefined, this.modeEl);
     x.title = "Quitter l'outil (Échap ou clic droit)";
     x.setAttribute('aria-label', "Quitter l'outil");
     x.addEventListener('click', () => this.act.selectTool({ kind: 'aucun' }));
+    this.modeDesc = h('span', 'vx-mode-desc', '', this.modeEl);
+    this.modeDesc.hidden = true;
   }
 
   /** Bandeau « Outil : ... » : dit dans quel mode on est et comment en sortir. */
@@ -401,11 +417,46 @@ export class Hud {
     const t = this.tools.find((x) => x.tool.kind === tool.kind && (x.tool.kind !== 'organe' || (tool.kind === 'organe' && x.tool.organ === tool.organ)));
     this.modeCost.textContent = '';
     this.modeChips = null; this.modeCostDef = null;
+    window.clearTimeout(this.modeDescTimer);
+    this.modeDesc.hidden = true;
+    this.rootsKey = '';
     if (!t) { this.modeEl.classList.remove('vx-show'); return; }
     this.modeName.textContent = t.name;
-    this.modeDesc.textContent = t.desc.charAt(0).toUpperCase() + t.desc.slice(1);
     if (t.cost) { this.modeChips = costChips(this.modeCost, t.cost); this.modeCostDef = t.cost; }
+    const isT = tool.kind === 'tentacule';
+    this.modeStart.hidden = !isT;
+    if (!isT) this.modeAuto.hidden = true;
+    // l'explication longue : seulement la première fois, le Codex garde le reste
+    const key = tool.kind + (tool.kind === 'organe' ? tool.organ : '');
+    if (!this.seenTools.has(key)) {
+      this.seenTools.add(key);
+      try { window.localStorage.setItem(SEEN_TOOLS_KEY, JSON.stringify([...this.seenTools])); } catch { /* rien */ }
+      this.modeDesc.textContent = t.desc.charAt(0).toUpperCase() + t.desc.slice(1);
+      this.modeDesc.hidden = false;
+      this.modeDescTimer = window.setTimeout(() => { this.modeDesc.hidden = true; }, 9000);
+    }
     this.modeEl.classList.add('vx-show');
+  }
+
+  /** Départ du prochain tentacule et racines du cerveau, pour le bandeau de l'outil. */
+  setRoots(depart: 'auto' | 'cerveau' | 'tentacule', roots: number, max: number): void {
+    const r = isFinite(max) ? roots + '/' + max : String(roots);
+    this.prodRoots = isFinite(max) ? roots + ' sur ' + max : String(roots);
+    const key = depart + r;
+    if (key === this.rootsKey) return;
+    this.rootsKey = key;
+    const full = isFinite(max) && roots >= max;
+    this.modeStart.textContent = '';
+    h('span', 'vx-hide-phone', 'Départ : ', this.modeStart);
+    if (depart === 'tentacule') h('b', 'vx-hide-phone', 'ce ', this.modeStart);
+    h('b', undefined, depart === 'auto' ? 'auto' : depart === 'cerveau' ? 'cerveau' : 'tentacule', this.modeStart);
+    if (depart !== 'auto') h('span', 'vx-hide-phone', ', touche une cible', this.modeStart);
+    const rc = h('span', 'vx-mode-roots' + (full ? ' vx-full' : ''), undefined, this.modeStart);
+    h('span', 'vx-hide-phone', 'Racines ', rc);
+    h('span', 'vx-only-phone', 'Rac. ', rc);
+    h('span', undefined, r, rc);
+    rc.title = 'Tentacules partant du cerveau. Le maximum augmente quand le cerveau grandit, à chaque stade.';
+    this.modeAuto.hidden = depart === 'auto';
   }
 
   private buildModals(): void {
@@ -419,24 +470,53 @@ export class Hud {
     this.evoStage = h('span', 'vx-evo-stage', '', eh);
     const ex = h('button', 'vx-btn vx-close', 'Fermer', eh);
     ex.addEventListener('click', () => this.close());
+    const mkCard = (parent: HTMLElement, def: EvolutionDef, big: boolean): void => {
+      const card = h('div', big ? 'vx-card vx-stage-card' : 'vx-card', undefined, parent);
+      const name = h('div', 'vx-card-name', def.name, card);
+      h('div', 'vx-card-desc', def.desc, card);
+      if (big && def.toStage) {
+        const n = def.toStage;
+        const sz = brainSize(n), prev = brainSize(n - 1);
+        const dl = h('dl', 'vx-stage-gains', undefined, card);
+        const row = (k: string, v: string): void => { h('dt', undefined, k, dl); h('dd', undefined, v, dl); };
+        if (sz) {
+          const side = (r: number): string => (2 * r + 1) + ' x ' + (2 * r + 1);
+          row('Cerveau', side(sz.r) + ' tuiles' + (prev ? ' (au lieu de ' + side(prev.r) + ')' : ''));
+          if (sz.roots) row('Racines', sz.roots + ' tentacules partant du cerveau' + (prev && prev.roots ? ' (au lieu de ' + prev.roots + ')' : ''));
+          row('Vie', fmt(sz.hp) + (prev ? ' (au lieu de ' + fmt(prev.hp) + ')' : ''));
+          if (sz.tapis) row('Tapis vivant', 'rayon ' + sz.tapis + ' autour du cerveau');
+          row('Fouet', 'portée ' + num(sz.lash) + ' tuiles');
+        }
+        const organs = ORGAN_ORDER.filter((o) => ORGANS[o].stage === n).map((o) => ORGANS[o].name.toLowerCase());
+        if (organs.length) row('Organes', organs.join(', '));
+        const evos = EVOLUTIONS.filter((e) => e.stage === n && !e.toStage).map((e) => e.name);
+        if (evos.length) row('Évolutions', evos.length + ' : ' + evos.join(', '));
+      }
+      const foot = h('div', 'vx-card-foot', undefined, card);
+      const costBox = h('span', 'vx-card-cost', undefined, foot);
+      const status = h('span', 'vx-card-status', '', foot);
+      const btn = h('button', 'vx-btn vx-btn-buy', def.toStage ? 'Évoluer' : 'Muter', foot);
+      btn.addEventListener('click', () => {
+        const r = this.act.buy(def.id);
+        if (!r.ok) this.toast(r.reason || 'Évolution impossible.', 'bad');
+      });
+      this.evoCards.push({ def, root: card, name, costBox, status, btn, costKey: '' });
+    };
+    // la progression principale : les stades, en grand
+    const stages = EVOLUTIONS.filter((e) => e.toStage).sort((a, b) => (a.toStage || 0) - (b.toStage || 0));
+    if (stages.length) {
+      h('h3', 'vx-stages-title', 'Stades : le cerveau grandit', this.evoPanel);
+      h('p', 'vx-hint', 'Chaque stade fait grossir le cerveau-mère : plus de racines, plus de vie, de nouveaux organes et de nouvelles évolutions.', this.evoPanel);
+      const sg = h('div', 'vx-stages', undefined, this.evoPanel);
+      for (const def of stages) mkCard(sg, def, true);
+    }
     const grid = h('div', 'vx-evo-grid', undefined, this.evoPanel);
     for (const br of BRANCHES) {
+      const defs = EVOLUTIONS.filter((e) => e.branch === br.id && !e.toStage);
+      if (!defs.length) continue;
       const col = h('section', 'vx-evo-col', undefined, grid);
       h('h3', undefined, br.name, col);
-      for (const def of EVOLUTIONS.filter((e) => e.branch === br.id)) {
-        const card = h('div', 'vx-card', undefined, col);
-        const name = h('div', 'vx-card-name', def.name, card);
-        h('div', 'vx-card-desc', def.desc, card);
-        const foot = h('div', 'vx-card-foot', undefined, card);
-        const costBox = h('span', 'vx-card-cost', undefined, foot);
-        const status = h('span', 'vx-card-status', '', foot);
-        const btn = h('button', 'vx-btn vx-btn-buy', def.toStage ? 'Évoluer' : 'Muter', foot);
-        btn.addEventListener('click', () => {
-          const r = this.act.buy(def.id);
-          if (!r.ok) this.toast(r.reason || 'Évolution impossible.', 'bad');
-        });
-        this.evoCards.push({ def, root: card, name, costBox, status, btn, costKey: '' });
-      }
+      for (const def of defs) mkCard(col, def, false);
     }
 
     // ---- production
@@ -812,6 +892,7 @@ export class Hud {
     for (const c of state.creatures.values()) crea.set(c.type, (crea.get(c.type) || 0) + 1);
     const rows: [string, string][] = [];
     rows.push(['Segments de tentacule', fmt(state.segments.size) + ' (grosseur 1 : ' + fmt(lv[1]) + ', 2 : ' + fmt(lv[2]) + ', 3 : ' + fmt(lv[3]) + ')']);
+    rows.push(['Racines du cerveau', this.prodRoots]);
     rows.push(['Segments enracinés', fmt(rooted) + (rooted === 1 ? ' qui absorbe' : ' qui absorbent')]);
     if (cut) rows.push(['Segments coupés du cerveau', fmt(cut) + ' qui dépérissent']);
     const ol = ORGAN_ORDER.filter((id) => organs.get(id)).map((id) => organs.get(id) + ' ' + ORGANS[id].name.toLowerCase());
@@ -906,7 +987,7 @@ export class Hud {
   }
 
   private updateEvolution(state: GameState): void {
-    setText(this.evoStage, 'Stade ' + state.evo.stage + ', ' + (STAGE_NAMES[state.evo.stage] || ''));
+    { const R = brainR(state); setText(this.evoStage, 'Stade ' + state.evo.stage + ', ' + (STAGE_NAMES[state.evo.stage] || '') + '. Cerveau ' + (2 * R + 1) + ' x ' + (2 * R + 1) + ', racines ' + this.prodRoots); }
     for (const c of this.evoCards) {
       const def = c.def;
       const done = !def.repeatable && state.evo.done.includes(def.id);
@@ -935,6 +1016,12 @@ export class Hud {
           if (!n) continue;
           const l = state.stock[id] < n;
           if (chips[i]) setClass(chips[i], 'vx-lack', l && !stageLow);
+          if (def.toStage && chips[i]) {
+            // pour un stade : combien il manque de chaque matière
+            let sm = chips[i].querySelector<HTMLElement>('small');
+            if (!sm) sm = h('small', 'vx-miss', undefined, chips[i]);
+            setText(sm, l ? 'manque ' + fmt(Math.ceil(n - state.stock[id])) : '');
+          }
           if (l) lack = true;
           i++;
         }

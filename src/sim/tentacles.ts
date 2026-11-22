@@ -6,7 +6,7 @@
  * l'ordre de parcours « parent avant enfant » des segments reliés ; il est
  * complété au fil de la pousse et reconstruit après une coupe ou un retrait.
  */
-import { DIGEST, GLAND_BUFFER, NODES, ORGANS, RECIPES, TENTACLE } from '../content/content';
+import { BRAIN, DIGEST, GLAND_BUFFER, NODES, ORGANS, RECIPES, TENTACLE } from '../content/content';
 import type { Recipe } from '../content/content';
 import { canAfford, deliver, gain, pay } from './stock';
 import type { CmdResult, GameState, GrowthPlan, ItemId, Organ, Pt, Segment } from './types';
@@ -44,13 +44,34 @@ function disc(radius: number): number[] {
   }
   return out;
 }
-/** Décalages de clé des tuiles de tapis autour d'un segment / du cerveau. */
+/** Décalages de clé des tuiles de tapis autour d'un segment / du cerveau (selon son stade). */
 const TAPIS_OFFSETS = disc(TENTACLE.tapisRadius);
-const BRAIN_OFFSETS = disc(TENTACLE.brainTapisRadius);
+const BRAIN_OFFSETS = BRAIN.sizes.map((z) => disc(z.tapis));
 
-/** Vrai si (x,y) fait partie des 3x3 tuiles du cerveau-mère. */
+/** Taille du cerveau à son stade courant (voir BRAIN.sizes). */
+function brainSize(state: GameState): (typeof BRAIN.sizes)[number] {
+  return BRAIN.sizes[state.evo.stage] ?? BRAIN.sizes[1];
+}
+/** Rayon du cerveau en tuiles (1 = 3x3). */
+export function brainRadius(state: GameState): number {
+  return state.brain.r ?? 1;
+}
+/** Nombre maximal de tentacules qui peuvent partir directement du cerveau à ce stade. */
+export function maxRoots(state: GameState): number {
+  return brainSize(state).roots;
+}
+/** Tentacules qui partent du cerveau : segments racines, plus les pousses qui n'ont pas encore leur premier segment. */
+export function rootCount(state: GameState): number {
+  let n = 0;
+  for (const s of state.segments.values()) if (s.parent === -1) n++;
+  for (const job of state.growth) if (job.fromKey === -1 && job.index === 0) n++;
+  return n;
+}
+
+/** Vrai si (x,y) fait partie des tuiles du cerveau-mère. */
 export function isBrainTile(state: GameState, x: number, y: number): boolean {
-  return Math.abs(x - state.brain.x) <= 1 && Math.abs(y - state.brain.y) <= 1;
+  const r = state.brain.r ?? 1;
+  return Math.abs(x - state.brain.x) <= r && Math.abs(y - state.brain.y) <= r;
 }
 
 // ---------------------------------------------------------------- tracé
@@ -94,9 +115,14 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
 
   // sources : toutes les tuiles du cerveau, ou le segment d'origine
   const sources: number[] = [];
-  if (isBrainTile(state, fx, fy)) {
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 1; dy++) sources.push(tkey(state.brain.x + dx, state.brain.y + dy));
+  const fromBrain = isBrainTile(state, fx, fy);
+  if (fromBrain) {
+    // le pourtour du cerveau suffit : l'intérieur n'a pas de voisin libre
+    const r = brainRadius(state);
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dy = -r; dy <= r; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) === r) sources.push(tkey(state.brain.x + dx, state.brain.y + dy));
+      }
     }
   } else {
     const seg = state.segments.get(tkey(fx, fy));
@@ -208,6 +234,12 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
 
   const cost = tileCost(state, path.length);
   if (path.length === 0) return { ok: false, reason: 'Aucun passage par ici.', path, cost };
+  if (fromBrain && rootCount(state) >= maxRoots(state)) {
+    return {
+      ok: false, path, cost,
+      reason: `Le cerveau ne peut porter que ${maxRoots(state)} tentacules à ce stade. Fais-le évoluer, ou branche-toi sur un tentacule existant.`,
+    };
+  }
   if (!canAfford(state, TENTACLE.cost, path.length * state.evo.mods.growthCost)) {
     return { ok: false, reason: 'Pas assez de biomasse.', path, cost };
   }
@@ -428,7 +460,8 @@ export function rebuildDerived(state: GameState): void {
   tapis.clear();
   const cover = new Map<number, number>();
   const bk = tkey(state.brain.x, state.brain.y);
-  for (let j = 0; j < BRAIN_OFFSETS.length; j++) cover.set(bk + BRAIN_OFFSETS[j], 1);
+  const brainOffsets = BRAIN_OFFSETS[state.evo.stage] ?? BRAIN_OFFSETS[1];
+  for (let j = 0; j < brainOffsets.length; j++) cover.set(bk + brainOffsets[j], 1);
   for (let i = 0; i < order.length; i++) {
     const k = tkey(order[i].x, order[i].y);
     for (let j = 0; j < TAPIS_OFFSETS.length; j++) {
@@ -464,6 +497,62 @@ function freshCache(state: GameState): Cache {
   }
   rebuildDerived(state);
   return caches.get(state) as Cache;
+}
+
+// ---------------------------------------------------------------- croissance du cerveau
+/**
+ * Le cerveau prend la taille de son stade : il absorbe ce qui se trouve sous lui.
+ * Segments retirés (leurs enfants hors cerveau deviennent des racines, les paquets
+ * en transit sont livrés), organes remboursés en entier, nœuds avalés d'un coup,
+ * pousses qui traversent la zone annulées et remboursées. Le nombre de racines peut
+ * alors dépasser le maximum : seul l'ajout de nouvelles racines est bloqué.
+ */
+export function growBrain(state: GameState): void {
+  const size = brainSize(state);
+  const brain = state.brain;
+  if (size.hp > brain.maxHp) { brain.hp += size.hp - brain.maxHp; brain.maxHp = size.hp; }
+  const r = Math.max(size.r, brain.r ?? 1);
+  brain.r = r;
+
+  const gone = new Set<number>();
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const x = brain.x + dx, y = brain.y + dy;
+      const k = tkey(x, y);
+      const node = nodeAt(state, x, y);
+      if (node !== null && node.amount > 0 && NODES[node.kind] !== undefined) {
+        const got = takeFromNode(state, x, y, node.amount);
+        if (got > 0) deliver(state, NODES[node.kind].item, got);
+      }
+      const seg = state.segments.get(k);
+      if (seg !== undefined) {
+        if (seg.item !== null) deliver(state, seg.item);
+        seg.item = null;
+        gone.add(k);
+      }
+    }
+  }
+  // organes sous le cerveau (en ligne ou sur le tapis) : remboursés à 100 %
+  for (const o of [...state.organs.values()]) {
+    if (!isBrainTile(state, o.x, o.y)) continue;
+    gain(state, ORGANS[o.type].cost, 1);
+    dropOrgan(state, o);
+  }
+  for (const k of gone) dropSegment(state, k, state.segments.get(k) as Segment);
+  if (gone.size > 0) {
+    for (const s of state.segments.values()) if (s.parent !== -1 && gone.has(s.parent)) s.parent = -1;
+  }
+  // pousses qui traversent la zone, ou qui partaient d'un segment absorbé
+  for (let j = state.growth.length - 1; j >= 0; j--) {
+    const job = state.growth[j];
+    let hit = gone.has(job.fromKey);
+    for (let i = job.index; i < job.path.length && !hit; i++) hit = isBrainTile(state, job.path[i].x, job.path[i].y);
+    if (!hit) continue;
+    gain(state, TENTACLE.cost, (job.path.length - job.index) * state.evo.mods.growthCost);
+    state.growth.splice(j, 1);
+  }
+  state.dirty = true;
+  rebuildDerived(state);
 }
 
 // ---------------------------------------------------------------- pousse

@@ -2,6 +2,7 @@
 import { NODES } from '../content/content';
 import { CHUNK, NodeKind, Terrain, tkeyX, tkeyY } from '../sim/types';
 import type { Chunk, GameState } from '../sim/types';
+import { brainR } from './brain';
 import { Camera } from './camera';
 
 interface Summary { cells: Uint8Array; nodes: number[] }
@@ -122,9 +123,10 @@ export class Minimap {
     }
     // cerveau
     g.fillStyle = '#170a18';
-    g.beginPath(); g.arc(S / 2, S / 2, 4.2, 0, Math.PI * 2); g.fill();
+    const br = Math.max(3, (brainR(state) + 0.5) * sc * 1.1, 2 + brainR(state));
+    g.beginPath(); g.arc(S / 2, S / 2, br + 1.2, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#ff7fb5';
-    g.beginPath(); g.arc(S / 2, S / 2, 3, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(S / 2, S / 2, br, 0, Math.PI * 2); g.fill();
     // direction de l'assaut
     const d = state.waves.dir;
     const ax = S / 2 + Math.cos(d) * (S / 2 - 7), ay = S / 2 + Math.sin(d) * (S / 2 - 7);

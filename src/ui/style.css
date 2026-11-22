@@ -169,16 +169,38 @@ body { overscroll-behavior: none; }
 .vx-tool.vx-locked .vx-tool-name { color: var(--ink-faint); }
 .vx-tool.vx-locked::after { content: attr(data-lock); position: absolute; top: 9px; left: 0; right: 0; font-size: 10px; font-weight: 700; color: var(--warn); }
 
-/* bandeau du mode courant, au-dessus de la barre */
-.vx-mode { position: absolute; left: 50%; bottom: calc(76px + var(--sab)); transform: translateX(-50%); display: none; align-items: center; gap: 4px 10px; flex-wrap: wrap; max-width: min(620px, calc(100% - 120px)); padding: 4px 4px 4px 12px; border-radius: 10px; background: rgba(40, 14, 38, 0.95); border: 1px solid var(--flesh-hi); z-index: 5; font-size: 12.5px; line-height: 1.3; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); }
+/* bandeau du mode courant, au-dessus de la barre : une ligne */
+.vx-mode { position: absolute; left: 50%; bottom: calc(76px + var(--sab)); transform: translateX(-50%); display: none; align-items: center; gap: 3px 10px; flex-wrap: wrap; max-width: min(640px, calc(100% - 120px)); padding: 3px 3px 3px 11px; border-radius: 10px; background: rgba(40, 14, 38, 0.95); border: 1px solid var(--flesh-hi); z-index: 5; font-size: 12.5px; line-height: 1.3; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); }
 .vx-mode.vx-show { display: flex; }
 .vx-mode-name { font-weight: 700; color: var(--flesh-hi); white-space: nowrap; }
-.vx-mode-desc { color: var(--ink-dim); flex: 1 1 200px; min-width: 0; }
 .vx-mode-cost { display: inline-flex; gap: 8px; flex: none; }
+.vx-mode-start { color: var(--ink-dim); white-space: nowrap; display: inline-flex; align-items: center; gap: 0; min-width: 0; }
+.vx-mode-start b { color: var(--ink); white-space: pre; }
+.vx-mode-roots { display: inline-flex; gap: 4px; margin-left: 9px; padding: 1px 7px; border-radius: 9px; background: rgba(0, 0, 0, 0.35); color: var(--ok); font-weight: 700; font-size: 11.5px; }
+.vx-mode-roots.vx-full { color: var(--warn); }
+.vx-mode-auto { flex: none; padding: 4px 8px; font-size: 12px; min-height: 36px; }
+.vx-mode-desc { color: var(--ink-dim); flex: 1 1 100%; order: 9; font-size: 11.5px; padding: 0 8px 4px 0; }
 .vx-mode-x { flex: none; width: 40px; height: 40px; margin-left: auto; border-radius: 8px; border: 1px solid var(--edge); background: var(--panel-2); cursor: pointer; position: relative; }
 .vx-mode-x::before, .vx-mode-x::after { content: ''; position: absolute; left: 11px; right: 11px; top: 18px; height: 2px; background: var(--ink); border-radius: 1px; transform: rotate(45deg); }
 .vx-mode-x::after { transform: rotate(-45deg); }
 .vx-mode-x:hover { background: #4a1c16; border-color: var(--danger); }
+
+/* stades : la progression principale du panneau Évolution */
+.vx-dialog h3.vx-stages-title { margin-top: 0; font: 700 17px/1.1 var(--display); letter-spacing: 0; text-transform: none; color: var(--flesh-hi); }
+.vx-stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; margin-bottom: 16px; align-items: start; }
+.vx-stage-card { margin-bottom: 0; padding: 12px 13px; border-left-width: 4px; background: linear-gradient(160deg, #2e1634, var(--panel-2)); }
+.vx-stage-card .vx-card-name { font: 700 19px/1.15 var(--display); color: var(--flesh-hi); }
+.vx-stage-card .vx-card-desc { font-size: 12.5px; }
+.vx-stage-gains { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 0 0 9px; font-size: 12.5px; line-height: 1.35; }
+.vx-stage-gains dt { color: var(--ink-faint); font-weight: 700; }
+.vx-stage-gains dd { margin: 0; color: var(--ink); }
+.vx-stage-card .vx-card-cost { gap: 4px 12px; }
+.vx-stage-card .vx-card-cost .vx-cost { font-size: 14px; }
+.vx-miss { font-size: 11px; font-weight: 700; color: var(--danger); margin-left: 3px; }
+.vx-miss:empty { display: none; }
+.vx-stage-card .vx-btn-buy { padding: 7px 16px; font-size: 13.5px; min-height: 40px; }
+.vx-stage-card.vx-card-done { opacity: 0.7; }
+.vx-stage-card.vx-card-done .vx-stage-gains { display: none; }
 
 /* ---------------------------------------------------------------- coin : zoom, recentrer, mini-carte */
 .vx-corner { position: absolute; right: calc(6px + var(--sar)); bottom: calc(76px + var(--sab)); display: flex; flex-direction: column; align-items: flex-end; gap: 5px; z-index: 4; pointer-events: none; }
@@ -340,12 +362,14 @@ body { overscroll-behavior: none; }
   .vx-btn { min-height: 40px; }
   .vx-controls .vx-btn { min-height: 40px; min-width: 40px; }
   .vx-pill-head { min-height: 40px; }
-  .vx-mode { max-width: calc(100% - 12px); left: 6px; right: 58px; transform: none; }
+  .vx-mode { max-width: none; left: calc(6px + var(--sal)); right: calc(58px + var(--sar)); transform: none; flex-wrap: nowrap; gap: 7px; padding-left: 9px; }
+  .vx-mode:has(.vx-mode-desc:not([hidden])) { flex-wrap: wrap; }
+  .vx-mode-start { flex: 0 1 auto; overflow: hidden; }
+  .vx-mode-roots { margin-left: 6px; }
 }
 @media (max-width: 560px) {
   .vx-hide-phone { display: none !important; }
   .vx-top { flex-wrap: wrap; }
-  .vx-mode-desc { flex-basis: 100%; order: 5; font-size: 11.5px; }
   .vx-only-phone { display: inline-flex !important; }
   .vx-status { gap: 8px; padding: 3px 8px; }
   .vx-stock { order: 3; flex: 1 1 100%; }

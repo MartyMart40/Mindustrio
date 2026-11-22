@@ -19,7 +19,7 @@ export function createGame(seed: number): GameState {
   const state: GameState = {
     version: SAVE_VERSION, seed, tick: 0, rng: seed | 0, nextId: 1,
     chunks: new Map(),
-    brain: { x: 0, y: 0, hp: BRAIN.hp, maxHp: BRAIN.hp, digest: 0 },
+    brain: { x: 0, y: 0, hp: BRAIN.sizes[1].hp, maxHp: BRAIN.sizes[1].hp, digest: 0, r: BRAIN.sizes[1].r },
     stock: emptyStock(),
     segments: new Map(), growth: [], tapis: new Set(), dirty: true,
     organs: new Map(), organAt: new Map(),

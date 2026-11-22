@@ -4,17 +4,17 @@
  */
 export type SfxName =
   | 'pousse' | 'organe' | 'retire' | 'absorbe' | 'tir' | 'tirHumain' | 'acide' | 'mort'
-  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine';
+  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance';
 
 const MUTE_KEY = 'voracine.muet';
 const MAX_VOICES = 10;
 /** intervalle minimal (ms) entre deux sons du même nom */
 const GAP: Record<SfxName, number> = {
   pousse: 70, organe: 120, retire: 120, absorbe: 260, tir: 75, tirHumain: 95, acide: 200, mort: 110,
-  assaut: 3000, repousse: 3000, cerveau: 700, evolution: 300, stade: 1000, defaite: 4000, refus: 250, famine: 6000,
+  assaut: 3000, repousse: 3000, cerveau: 700, evolution: 300, stade: 1000, defaite: 4000, refus: 250, famine: 6000, croissance: 1500,
 };
 /** sons qui passent même quand toutes les voix sont prises */
-const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine']);
+const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance']);
 
 type Ctor = typeof AudioContext;
 
@@ -172,6 +172,13 @@ export class Sfx {
           break;
         case 'refus':
           this.tone('square', 150, 118, 0.11, 0.06);
+          break;
+        case 'croissance':
+          // le cerveau enfle : grondement qui monte, puis chair qui s'étire
+          this.tone('sine', 48, 150, 1.0, 0.34);
+          this.tone('sawtooth', 70, 210, 0.9, 0.07, 0.05);
+          this.noise('bandpass', 180, 1400, 0.9, 0.12, 0.1, 1.2);
+          this.tone('triangle', 330, 660, 0.3, 0.1, 0.85);
           break;
         case 'famine':
           this.tone('sine', 196, 147, 0.5, 0.2);

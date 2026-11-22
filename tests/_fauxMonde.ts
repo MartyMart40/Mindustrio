@@ -54,7 +54,7 @@ export function makeState(biomasse = 1000): GameState {
   const state: GameState = {
     version: 1, seed: 1, tick: 0, rng: 1, nextId: 1,
     chunks: new Map(),
-    brain: { x: 0, y: 0, hp: BRAIN.hp, maxHp: BRAIN.hp, digest: 0 },
+    brain: { x: 0, y: 0, hp: BRAIN.hp, maxHp: BRAIN.hp, digest: 0, r: 1 },
     stock: emptyStock(),
     segments: new Map(), growth: [], tapis: new Set(), dirty: true,
     organs: new Map(), organAt: new Map(),

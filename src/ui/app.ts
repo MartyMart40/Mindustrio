@@ -2,13 +2,14 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
-import { ANIMALS, BRAIN, CREATURES, EVOLUTIONS, GLAND_BUFFER, HUMANS, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { ANIMALS, CREATURES, EVOLUTIONS, GLAND_BUFFER, HUMANS, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey } from '../sim/types';
 import type { CmdResult, Command, Fx, GameState, GrowthPlan, Pt } from '../sim/types';
 import { applyCommand, createGame, tick } from '../sim/sim';
 import { deserialize, serialize } from '../sim/save';
 import { isBrainTile, planGrowth } from '../sim/tentacles';
 import { canPlaceOrgan } from '../sim/organs';
+import { brainR, brainSize, lashRange, maxRoots, rootCount } from '../render/brain';
 import { Camera } from '../render/camera';
 import { Minimap } from '../render/minimap';
 import { Renderer } from '../render/renderer';
@@ -22,6 +23,8 @@ import type { TipLine, Tool } from './hud';
 const SAVE_KEY = 'voracine.sauvegarde.v1';
 const AUTOSAVE_MS = 60000;
 const MAX_TICKS_PER_FRAME = 12;
+/** en départ automatique, le cerveau est préféré s'il ne coûte pas plus que ce nombre de tuiles en plus */
+const BRAIN_BONUS = 4;
 
 interface TestHook { readonly state: GameState; readonly cam: Camera; readonly tool: Tool; setSpeed(n: number): void; newGame(seed?: number): void }
 /** données conservées par le rechargement à chaud de la page publiée */
@@ -46,7 +49,7 @@ export function mount(root: HTMLElement): void {
   let tool: Tool = { kind: 'aucun' };
   const sfx = new Sfx();
   const seenFx = new WeakSet<Fx>();
-  let lastGrown = 0, lastAbsorbed = 0, wasFamine = false;
+  let lastGrown = 0, lastAbsorbed = 0, wasFamine = false, lastR = 0;
   let memSave: string | null = null;
   let lastAutosave = performance.now();
   let defeatShown = false;
@@ -57,7 +60,7 @@ export function mount(root: HTMLElement): void {
     hover: null, plan: null, planFrom: null, organ: null, organCheck: null,
     removeKeys: null, removeOrgan: 0, rangeOrgan: 0,
     prevX: new Map(), prevY: new Map(), alpha: 1, waveLabel: '',
-    origin: null, brainRange: false, safeTop: 70, safeBottom: 80,
+    origin: null, originBrain: false, brainRange: false, safeTop: 70, safeBottom: 80,
   };
 
   // ------------------------------------------------------------ sauvegarde
@@ -81,9 +84,10 @@ export function mount(root: HTMLElement): void {
     version++;
     overlay.prevX.clear(); overlay.prevY.clear();
     overlay.plan = null; overlay.planFrom = null; overlay.removeKeys = null; overlay.removeOrgan = 0;
-    overlay.origin = null;
+    overlay.origin = null; overlay.originBrain = false;
     previewKey = '';
     down = null; tipPin = null;
+    lastR = brainR(state);
     // on repart toujours en vue libre : construire est un choix explicite
     tool = { kind: 'aucun' };
     canvas.dataset.tool = tool.kind;
@@ -134,7 +138,7 @@ export function mount(root: HTMLElement): void {
     }
     tool = t;
     down = null;
-    overlay.origin = null;
+    overlay.origin = null; overlay.originBrain = false;
     tipPin = null;
     previewKey = '';
     canvas.dataset.tool = t.kind;
@@ -156,6 +160,7 @@ export function mount(root: HTMLElement): void {
     togglePause: () => { if (game && !game.gameOver) setSpeed(speed === 0 ? lastSpeed || 1 : 0); },
     cycleSpeed: () => { const cur = speed || lastSpeed || 1; setSpeed(cur === 1 ? 2 : cur === 2 ? 4 : 1); },
     zoom: (f) => { cam.zoomAt(cam.w / 2, cam.h / 2, f); hud.dismissIntro(); },
+    autoOrigin: () => { overlay.origin = null; overlay.originBrain = false; previewKey = ''; },
     recenter,
   }, minimap.canvas);
   // le son ne peut démarrer qu'après un geste du joueur
@@ -215,7 +220,15 @@ export function mount(root: HTMLElement): void {
   let tipPin: { x: number; y: number; until: number } | null = null;
   /** dernier contact tactile : les faux mouvements de souris qui le suivent sont ignorés */
   let lastTouch = -1e9;
-  const realMouse = (e: PointerEvent): boolean => e.pointerType !== 'touch' && performance.now() - lastTouch > 900;
+  let seenMouse: { x: number; y: number } | null = null;
+  /** Après un contact tactile, une souris n'est crue que si elle bouge vraiment (deux positions distinctes). */
+  const realMouse = (e: PointerEvent): boolean => {
+    if (e.pointerType === 'touch') return false;
+    if (performance.now() - lastTouch < 900) return false;
+    const was = seenMouse;
+    seenMouse = { x: e.clientX, y: e.clientY };
+    return !!was && (was.x !== e.clientX || was.y !== e.clientY);
+  };
 
   const local = (e: PointerEvent | WheelEvent): { x: number; y: number } => {
     const r = canvas.getBoundingClientRect();
@@ -239,9 +252,12 @@ export function mount(root: HTMLElement): void {
       best.splice(i, 0, { x, y, d });
       if (best.length > count) best.pop();
     };
-    const b = game.brain;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) push(b.x + dx, b.y + dy);
+    const b = game.brain, R = brainR(game);
+    const free = rootCount(game) < maxRoots(game);
     for (const s of game.segments.values()) if (s.connected) push(s.x, s.y);
+    if (free || !best.length) {
+      for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === R) push(b.x + dx, b.y + dy);
+    }
     return best;
   }
 
@@ -255,6 +271,15 @@ export function mount(root: HTMLElement): void {
       if (plan.ok && (!best || plan.cost < best.plan.cost)) best = { plan, from };
       if (plan.ok && best && best.from === from && first.from === from) break; // le plus proche convient
     }
+    // tant qu'il reste des racines libres, on préfère une nouvelle branche partant du cerveau
+    // si elle ne coûte que quelques tuiles de plus
+    if (rootCount(game) < maxRoots(game)) {
+      const from = { x: game.brain.x, y: game.brain.y };
+      try {
+        const plan = planGrowth(game, from, to);
+        if (plan.ok && (!best || plan.path.length <= best.plan.path.length + BRAIN_BONUS)) return { plan, from };
+      } catch { /* on garde le reste */ }
+    }
     return best || first;
   }
 
@@ -267,14 +292,18 @@ export function mount(root: HTMLElement): void {
     if (tool.kind === 'aucun') { pinTip(p.x, p.y, touch ? 5000 : 2500); return; }
     if (tool.kind === 'tentacule') {
       const o = overlay.origin;
-      if (o) {
-        if (o.x === t.x && o.y === t.y) { overlay.origin = null; return; }
-        if (isOrigin(t.x, t.y)) { overlay.origin = t; return; }
-        command({ type: 'pousser', from: o, to: t });
-        overlay.origin = null;
+      if (isBrainTile(game, t.x, t.y)) {
+        // le cerveau devient le départ, et le reste jusqu'à nouvel ordre
+        overlay.origin = { x: game.brain.x, y: game.brain.y }; overlay.originBrain = true;
+        hud.toast('Départ : cerveau, touche une cible.', 'info', undefined, 'depart');
       } else if (isOrigin(t.x, t.y)) {
-        overlay.origin = t;
-        hud.toast('Départ choisi : touche maintenant la cible à atteindre.', 'info', undefined, 'depart');
+        if (o && !overlay.originBrain && o.x === t.x && o.y === t.y) { overlay.origin = null; }
+        else {
+          overlay.origin = t; overlay.originBrain = false;
+          hud.toast('Départ : ce tentacule, touche une cible.', 'info', undefined, 'depart');
+        }
+      } else if (o) {
+        command({ type: 'pousser', from: o, to: t });
       } else {
         const bp = bestPlan(t);
         if (bp) command({ type: 'pousser', from: bp.from, to: t });
@@ -304,7 +333,7 @@ export function mount(root: HTMLElement): void {
     const touch = e.pointerType === 'touch';
     pointers.set(e.pointerId, { x: p.x, y: p.y, type: e.pointerType });
     try { canvas.setPointerCapture(e.pointerId); } catch { /* rien */ }
-    if (touch) { lastTouch = performance.now(); mouse = null; } else mouse = p;
+    if (touch) { lastTouch = performance.now(); mouse = null; seenMouse = null; } else mouse = p;
     tipPin = null;
     if (touch && pointers.size >= 2) {
       // deuxième doigt : pincement, on abandonne le geste en cours
@@ -379,7 +408,6 @@ export function mount(root: HTMLElement): void {
         const t = tileAt(p.x, p.y);
         if (d.mode === 'trace' && d.from) {
           if (d.from.x !== t.x || d.from.y !== t.y) command({ type: 'pousser', from: d.from, to: t });
-          overlay.origin = null;
           previewKey = '';
         } else if (d.mode === 'attente' && !d.consumed) {
           act(t, p, d.type === 'touch');
@@ -508,6 +536,9 @@ export function mount(root: HTMLElement): void {
     const abs = absorbedTotal(game);
     if (abs > lastAbsorbed) sfx.play('absorbe');
     lastAbsorbed = abs;
+    const R = brainR(game);
+    if (R > lastR && lastR > 0) sfx.play('croissance');
+    lastR = R;
     const fam = !!game.brain.famine;
     if (fam && !wasFamine) sfx.play('famine');
     wasFamine = fam;
@@ -543,6 +574,13 @@ export function mount(root: HTMLElement): void {
     const planFrom = down && down.mode !== 'vue' && down.from ? down.from : overlay.origin;
     const key = !hover ? '' : tool.kind + (tool.kind === 'organe' ? tool.organ : '') + ':' + hover.x + ',' + hover.y + ':' +
       (planFrom ? planFrom.x + ',' + planFrom.y : '') + ':' + version + ':' + Math.floor(game.tick / 10) + ':' + game.segments.size;
+    if (!hover) {
+      // plus de survol : aucun aperçu ne doit traîner
+      previewKey = '';
+      overlay.plan = null; overlay.planFrom = null; overlay.organCheck = null;
+      overlay.removeKeys = null; overlay.removeOrgan = 0;
+      return;
+    }
     if (key === previewKey) return;
     previewKey = key;
     overlay.plan = null; overlay.planFrom = null; overlay.organCheck = null;
@@ -637,10 +675,12 @@ export function mount(root: HTMLElement): void {
       if (!seg.connected) lines.push({ t: 'Coupé du cerveau : il dépérit', cls: 'vx-tip-bad' });
       else if (seg.rooted) lines.push({ t: 'Enraciné : il absorbe', cls: 'vx-tip-ok' });
     } else if (isBrainTile(game, hover.x, hover.y) && !found) {
-      head('Cerveau-mère');
+      const R = brainR(game), mr = maxRoots(game);
+      head('Cerveau-mère, ' + (2 * R + 1) + ' x ' + (2 * R + 1) + ' tuiles');
       dim(hp(game.brain.hp, game.brain.maxHp));
+      dim('Racines : ' + rootCount(game) + (isFinite(mr) ? ' / ' + mr : '') + (brainSize(game.evo.stage + 1) ? ', il grandit au prochain stade' : ''));
       dim('Métabolisme : ' + neg(game.brain.upkeep || 0, 2) + ' de biomasse par seconde');
-      dim('Fouette ce qui approche à ' + BRAIN.lash.range + ' tuiles');
+      dim('Fouette ce qui approche à ' + String(lashRange(game)).replace('.', ',') + ' tuiles');
       if (game.brain.famine) lines.push({ t: 'Famine : il dépérit', cls: 'vx-tip-bad' });
       overlay.brainRange = true;
     }
@@ -738,6 +778,10 @@ export function mount(root: HTMLElement): void {
       const lines = buildTip(hover, cam.wx(at.x), cam.wy(at.y));
       hud.tip(lines, at.x, at.y, !!tipPin || (!!down && down.type === 'touch'));
     } else { overlay.rangeOrgan = 0; overlay.brainRange = false; hud.tip(null); }
+    // le départ choisi disparaît avec son segment
+    if (overlay.origin && !overlay.originBrain && !isOrigin(overlay.origin.x, overlay.origin.y)) overlay.origin = null;
+    if (tool.kind !== 'tentacule') { overlay.origin = null; overlay.originBrain = false; }
+    hud.setRoots(overlay.origin ? (overlay.originBrain ? 'cerveau' : 'tentacule') : 'auto', rootCount(game), maxRoots(game));
     if (frameNo % 30 === 2) { const ins = hud.insets(); overlay.safeTop = ins.top; overlay.safeBottom = ins.bottom; }
 
     const w = game.waves;
