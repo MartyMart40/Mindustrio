@@ -5,7 +5,7 @@ Jeu d'usine et de défense original, en 2D vue de dessus, jouable dans le naviga
 **Tu es une race d'aliens qui débarque sur une planète pour la conquérir.** Tu es le
 cerveau-mère. Tes tentacules se glissent dans le sol jusqu'aux gisements, absorbent
 les minéraux et les ramènent vers toi. Plus tu te répands, plus les habitants de la
-planète ripostent fort. Une planète conquise, tu envoies tes spores sur la suivante.
+planète ripostent fort.
 
 **Le principe reste celui d'un jeu d'usine et de défense** : extraire, transporter,
 transformer, se défendre contre des vagues, s'étendre vers de nouveaux gisements,
@@ -54,7 +54,7 @@ l'anglais plus tard.
 3. **Digérer** : des organes transforment les minéraux bruts en matières utiles.
 4. **Évoluer** : les matières nourrissent le cerveau-mère et paient les mutations.
 5. **Résister** : les habitants attaquent l'infestation. On la défend avec des
-   organes de défense et des créatures.
+   organes de défense.
 6. **S'étendre** : les gisements s'épuisent, les meilleurs minéraux sont plus loin.
    Chaque nouvelle zone absorbée fait monter l'alerte. La carte n'a pas de fin.
 
@@ -75,7 +75,7 @@ l'anglais plus tard.
 ### Infestation
 - Autour des tentacules et des organes, le sol se couvre de **tapis vivant**. Les
   organes ne se posent que sur le tapis. C'est ton territoire, visible d'un coup d'œil.
-- Le pourcentage de planète couvert sert de mesure de conquête et nourrit l'alerte.
+- Le pourcentage de planète couvert nourrit l'alerte.
 
 ### Organes (les bâtiments)
 - **Digesteur** : transforme les minéraux bruts (équivalent d'une fonderie).
