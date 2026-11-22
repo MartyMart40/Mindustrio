@@ -611,3 +611,9 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-prod-trow > div { flex: 1 1 auto; display: flex; flex-direction: column; font-size: 12.5px; color: var(--ink-dim); }
 .vx-prod-trow b { font-size: 14px; color: var(--ink); }
 .vx-prod-trow .vx-btn { min-height: 40px; }
+
+/* Assaut et Objectifs à la demande */
+.vx-side.vx-no-wave > .vx-wave, .vx-side.vx-no-obj > .vx-obj { display: none !important; }
+.vx-tog { font-size: 12.5px; font-weight: 600; color: var(--ink-dim); padding: 4px 10px; }
+.vx-tog.vx-on { color: var(--ink); border-color: var(--accent, #ff8fc7); }
+.vx-tog.vx-alert { color: #ff9a80; border-color: var(--danger); }

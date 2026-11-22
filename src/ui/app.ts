@@ -809,7 +809,7 @@ export function mount(root: HTMLElement): void {
     for (const ev of evs) {
       switch (ev.type) {
         case 'assautDebut':
-          hud.banner('Assaut ' + ev.number + ' : les humains arrivent par ' + compass(game.waves.dir), true);
+          if (hud.waveVisible()) hud.banner('Assaut ' + ev.number + ' : les humains arrivent par ' + compass(game.waves.dir), true);
           adviseOnce('conseil-epines', 'Conseil : pose des épines là où ils attaquent.');
           sfx.play('assaut');
           writeSave();

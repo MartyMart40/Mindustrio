@@ -133,6 +133,7 @@ export class Hud {
   private evoBtn!: HTMLButtonElement;
   private tools: ToolBtn[] = [];
   private waveTitle!: HTMLElement; private wavePhase!: HTMLElement; private waveDir!: HTMLElement;
+  private waveTog!: HTMLButtonElement;
   private waveComp!: HTMLElement; private wavePanel!: HTMLElement; private waveCompKey = '';
   private objPanel!: HTMLElement; private objList!: HTMLElement; private objCount!: HTMLElement;
   /** objectif courant (le premier non accompli), ou null quand tout est fait */
@@ -305,6 +306,22 @@ export class Hud {
     h('i', 'vx-dom-ico', undefined, this.domBtn);
     this.domLine = h('span', undefined, '', this.domBtn);
     this.domBtn.addEventListener('click', () => this.toggle('domination'));
+    // Assaut et Objectifs : masqués par défaut, affichés seulement si le joueur le demande
+    const pref = (key: string): boolean => { try { return window.localStorage.getItem(key) === '1'; } catch { return false; } };
+    const mkToggle = (label: string, title: string, key: string, hideCls: string): HTMLButtonElement => {
+      const b = h('button', 'vx-dompill vx-panel vx-tog', label, side) as HTMLButtonElement;
+      b.title = title;
+      const apply = (on: boolean): void => { side.classList.toggle(hideCls, !on); b.classList.toggle('vx-on', on); };
+      apply(pref(key));
+      b.addEventListener('click', () => {
+        const on = side.classList.contains(hideCls);
+        apply(on);
+        try { window.localStorage.setItem(key, on ? '1' : '0'); } catch { /* stockage indisponible */ }
+      });
+      return b;
+    };
+    this.waveTog = mkToggle('Assaut', 'Afficher ou masquer le prochain assaut', 'voracine.voirAssaut', 'vx-no-wave');
+    mkToggle('Objectifs', "Afficher ou masquer l'objectif en cours", 'voracine.voirObjectifs', 'vx-no-obj');
     // objectifs : une pastille avec l'objectif courant, sur sa propre ligne en portrait
     const o = this.pill(side, 'vx-obj');
     this.objPanel = o.root;
@@ -917,6 +934,9 @@ export class Hud {
     window.setTimeout(() => el.remove(), life + 400);
   }
 
+  /** vrai si le joueur a choisi d'afficher le suivi des assauts. */
+  waveVisible(): boolean { return this.waveTog.classList.contains('vx-on'); }
+
   banner(text: string, see = false): void {
     this.bannerEl.textContent = '';
     h('span', undefined, text, this.bannerEl);
@@ -1161,6 +1181,7 @@ export class Hud {
     const w = state.waves;
     const attack = w.phase === 'assaut';
     setClass(this.wavePanel, 'vx-attack', attack);
+    setClass(this.waveTog, 'vx-alert', attack);
     setText(this.waveTitle, 'Assaut ' + w.number);
     if (attack) {
       const left = w.queue.length + state.humans.size;
