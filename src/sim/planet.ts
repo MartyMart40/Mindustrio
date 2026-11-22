@@ -1,20 +1,36 @@
 /**
  * PLANÈTES : échelle de difficulté, conditions de domination, essaimage vers la planète suivante.
  */
-import { GENES, ITEMS, STAGE_NAMES, SWARM } from '../content/content';
+import { GENES, ITEMS, SWARM } from '../content/content';
+import { planetTargets } from './scale';
 import { canAfford, pay } from './stock';
 import { createGame } from './sim';
 import type { CmdResult, GameState, ItemId } from './types';
 
-export { planetScale } from './scale';
+export { planetScale, planetTargets } from './scale';
+
+/** État de la conquête de la planète, pour l'interface. */
+export function conquestStatus(state: GameState): { bastions: number; bastionsTotal: number; fortressOpen: boolean; conquered: boolean; reprisal: number } {
+  let total = 0;
+  for (const t of planetTargets(state.seed, state.planet)) if (t.kind === 'bastion') total++;
+  let standing = 0, shielded = false;
+  for (const p of state.outposts.values()) {
+    if (p.kind === 'bastion' && p.hp > 0) standing++;
+    else if (p.kind === 'forteresse' && p.shielded) shielded = true;
+  }
+  return {
+    bastions: Math.max(0, total - standing), bastionsTotal: total,
+    fortressOpen: !shielded, conquered: state.conquered === true, reprisal: state.reprisal ?? 0,
+  };
+}
 
 /** Conditions pour essaimer, dans l'ordre d'affichage (have >= want : remplie). */
 export function dominationProgress(state: GameState): { label: string; have: number; want: number }[] {
+  const c = conquestStatus(state);
   const out = [
-    { label: `Stade ${STAGE_NAMES[SWARM.stage]}`, have: state.evo.stage, want: SWARM.stage },
-    { label: 'Assauts survécus', have: state.waves.number - 1, want: SWARM.waves },
+    { label: 'Bastions détruits', have: c.bastions, want: c.bastionsTotal },
+    { label: c.conquered ? 'Forteresse détruite' : c.fortressOpen ? 'Forteresse ouverte : à détruire' : 'Forteresse sous bouclier', have: c.conquered ? 1 : 0, want: 1 },
   ];
-  if (SWARM.outposts > 0) out.push({ label: 'Avant-postes détruits', have: state.stats.outpostsDestroyed, want: SWARM.outposts });
   for (const k in SWARM.cost) {
     const id = k as ItemId;
     out.push({ label: `${ITEMS[id].name} en stock`, have: Math.floor(state.stock[id]), want: SWARM.cost[id] as number });
@@ -24,9 +40,7 @@ export function dominationProgress(state: GameState): { label: string; have: num
 
 export function canSwarm(state: GameState): CmdResult {
   if (state.gameOver) return { ok: false, reason: 'La partie est terminée.' };
-  for (const c of dominationProgress(state)) {
-    if (c.have < c.want) return { ok: false, reason: `Il manque : ${c.label} (${c.have} / ${c.want}).` };
-  }
+  if (!state.conquered) return { ok: false, reason: 'Il faut détruire la forteresse pour conquérir la planète.' };
   if (!canAfford(state, SWARM.cost)) return { ok: false, reason: 'Ressources insuffisantes.' };
   return { ok: true };
 }

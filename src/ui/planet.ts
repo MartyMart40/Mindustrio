@@ -1,0 +1,231 @@
+/**
+ * Planètes : écran de départ (choix de la difficulté) et panneau Domination
+ * (bastions, forteresse, représailles, essaimage, gènes, carrière).
+ */
+import { BIOMES, CONQUEST, DIFFICULTIES, GENES, STAGE_NAMES, biomeOf } from '../content/content';
+import { TPS } from '../sim/types';
+import type { CmdResult, Difficulty, GameState } from '../sim/types';
+import { canSwarm, conquestStatus, dominationProgress, planetTargets, swarmOptions } from '../sim/planet';
+import { compass, fmt, fmtDuration, h } from './dom';
+import { num } from './widgets';
+
+export interface PlanetActions {
+  goto(x: number, y: number): void;
+  close(): void;
+  swarm(gene: string): CmdResult;
+  start(difficulty: Difficulty): void;
+  toast(text: string): void;
+}
+
+export function planetName(state: GameState): string {
+  let biome = '';
+  try { biome = biomeOf(state.planet || 1).name; } catch { biome = ''; }
+  return 'Planète ' + (state.planet || 1) + (biome ? ', ' + biome : '');
+}
+
+/** Les cibles de conquête de la planète et leur état, vues depuis le cerveau. */
+export function targetList(state: GameState): { kind: 'bastion' | 'forteresse'; index: number; x: number; y: number; alive: boolean; shielded: boolean; hp: number; maxHp: number; dist: number; dir: string }[] {
+  const out = [];
+  for (const t of planetTargets(state.seed, state.planet || 1)) {
+    let alive = false, shielded = false, hp = 0, maxHp = 1;
+    for (const o of state.outposts.values()) {
+      if (o.kind !== t.kind || Math.abs(o.x - t.x) > 3 || Math.abs(o.y - t.y) > 3) continue;
+      alive = o.hp > 0; shielded = !!o.shielded; hp = o.hp; maxHp = o.maxHp;
+    }
+    const dx = t.x - state.brain.x, dy = t.y - state.brain.y;
+    out.push({ kind: t.kind, index: t.index, x: t.x, y: t.y, alive, shielded, hp, maxHp, dist: Math.round(Math.hypot(dx, dy)), dir: compass(Math.atan2(dy, dx)) });
+  }
+  return out;
+}
+
+export class DominationPanel {
+  readonly el: HTMLElement;
+  private body: HTMLElement;
+  private act: PlanetActions;
+  private key = '';
+  private choosing = false;
+  private picked = '';
+
+  constructor(parent: HTMLElement, act: PlanetActions) {
+    this.act = act;
+    this.el = h('div', 'vx-dialog vx-dom', undefined, parent);
+    const head = h('div', 'vx-dialog-head', undefined, this.el);
+    h('h2', undefined, 'Domination', head);
+    const x = h('button', 'vx-btn vx-close', 'Fermer', head);
+    x.addEventListener('click', () => this.act.close());
+    this.body = h('div', 'vx-dom-body', undefined, this.el);
+  }
+
+  /** À l'ouverture : on repart de la vue normale. */
+  opened(): void { this.choosing = false; this.picked = ''; this.key = ''; }
+
+  update(state: GameState): void {
+    const c = conquestStatus(state);
+    const targets = targetList(state);
+    const prog = dominationProgress(state);
+    const can = canSwarm(state);
+    const options = swarmOptions(state);
+    const key = [state.planet, state.seed, c.bastions, c.fortressOpen, c.conquered, c.reprisal, can.ok, this.choosing, this.picked,
+      targets.map((t) => (t.alive ? 1 : 0) + ':' + Math.ceil((t.hp / t.maxHp) * 20)).join(','), prog.map((p) => p.have + '/' + p.want).join(','),
+      state.genes.join(','), Math.floor(state.tick / (TPS * 10))].join('|');
+    if (key === this.key) return;
+    this.key = key;
+    const b = this.body;
+    b.textContent = '';
+    if (this.choosing) { this.buildChoice(state, options); return; }
+
+    // ---- la planète
+    let biome = BIOMES[0];
+    try { biome = biomeOf(state.planet || 1); } catch { /* garde le premier */ }
+    const pl = h('div', 'vx-dom-planet', undefined, b);
+    h('div', 'vx-dom-name', 'Planète ' + (state.planet || 1) + ' : ' + biome.name, pl);
+    h('p', 'vx-hint', biome.desc, pl);
+    const d = DIFFICULTIES[state.difficulty] || DIFFICULTIES.normal;
+    h('p', 'vx-dom-diff', 'Difficulté : ' + d.name + '. ' + d.desc, pl);
+
+    // ---- conquête
+    h('h3', undefined, 'Conquête', b);
+    h('p', 'vx-hint', c.conquered
+      ? 'La forteresse est tombée : cette planète est à toi. Il ne reste qu’à essaimer.'
+      : c.fortressOpen
+        ? 'Tous les bastions sont tombés : le bouclier de la forteresse a cédé. Détruis-la pour conquérir la planète.'
+        : 'Détruis les ' + c.bastionsTotal + ' bastions pour faire tomber le bouclier de la forteresse, puis détruis la forteresse. Étends ton réseau jusqu’à eux et installe des couveuses à proximité.', b);
+    const list = h('div', 'vx-dom-targets', undefined, b);
+    for (const t of targets) {
+      const fort = t.kind === 'forteresse';
+      const row = h('div', 'vx-dom-target' + (t.alive ? '' : ' vx-down') + (fort ? ' vx-fort' : ''), undefined, list);
+      const mark = h('i', 'vx-dom-mark', undefined, row);
+      mark.style.background = !t.alive ? '#4a3c47' : fort ? (t.shielded ? '#7fdcff' : '#ff9a3c') : '#5fb0ff';
+      const txt = h('div', 'vx-dom-ttxt', undefined, row);
+      h('b', undefined, fort ? 'Forteresse' : 'Bastion ' + (t.index + 1), txt);
+      const state1 = fort
+        ? (c.conquered || (!t.alive && c.fortressOpen) ? 'Détruite' : t.shielded ? 'Protégée par son bouclier' : 'Ouverte : à détruire')
+        : (t.alive ? 'Debout' : 'Détruit');
+      h('span', 'vx-dom-state', state1 + (t.alive && t.hp < t.maxHp ? ', vie ' + Math.ceil((t.hp / t.maxHp) * 100) + ' %' : ''), txt);
+      h('span', 'vx-dom-where', 'À ' + t.dist + ' tuiles du cerveau, vers ' + t.dir, txt);
+      const go = h('button', 'vx-btn', 'Voir', row);
+      go.addEventListener('click', () => { this.act.close(); this.act.goto(t.x, t.y); });
+    }
+    const rp = CONQUEST.reprisal;
+    const rep = h('p', 'vx-dom-rep' + (c.reprisal > 0 ? ' vx-hot' : ''), undefined, b);
+    h('b', undefined, 'Représailles : cran ' + c.reprisal + '. ', rep);
+    h('span', undefined, c.reprisal > 0
+      ? 'Les humains ripostent : bastions et forteresse restants ont +' + Math.round(rp.hp * c.reprisal * 100) + ' % de vie et +' + Math.round(rp.damage * c.reprisal * 100) + ' % de dégâts, et les assauts sont +' + Math.round(rp.budget * c.reprisal * 100) + ' % plus gros.'
+      : 'Chaque bastion détruit renforce les autres (+' + Math.round(rp.hp * 100) + ' % de vie, +' + Math.round(rp.damage * 100) + ' % de dégâts) et grossit les assauts (+' + Math.round(rp.budget * 100) + ' %).', rep);
+
+    // ---- conditions de l'essaimage
+    h('h3', undefined, 'Essaimage', b);
+    const bars = h('div', 'vx-dom-bars', undefined, b);
+    for (const p of prog) {
+      const row = h('div', 'vx-dom-bar' + (p.have >= p.want ? ' vx-ok' : ''), undefined, bars);
+      h('span', undefined, p.label, row);
+      const bar = h('span', 'vx-bar', undefined, row);
+      const fill = h('i', undefined, undefined, bar);
+      fill.style.width = Math.max(0, Math.min(100, (p.have / Math.max(1, p.want)) * 100)).toFixed(0) + '%';
+      h('b', undefined, fmt(Math.min(p.have, p.want)) + ' / ' + fmt(p.want), row);
+    }
+    const sw = h('div', 'vx-dom-swarm', undefined, b);
+    if (can.ok) {
+      h('p', undefined, 'Une portion du cerveau-mère peut s’élancer vers la planète suivante. Tu y repars de zéro, plus fort d’un gène, face à des humains plus coriaces.', sw);
+      const go = h('button', 'vx-btn vx-btn-swarm', 'Essaimer vers la planète ' + ((state.planet || 1) + 1), sw);
+      go.addEventListener('click', () => { this.choosing = true; this.picked = ''; this.key = ''; this.update(state); });
+    } else {
+      h('p', 'vx-hint', c.conquered ? (can.reason || 'Essaimage impossible pour l’instant.') : 'L’essaimage s’ouvre quand la forteresse est détruite.', sw);
+    }
+
+    // ---- gènes et carrière
+    h('h3', undefined, 'Gènes acquis', b);
+    if (state.genes.length) {
+      const gl = h('div', 'vx-dom-genes', undefined, b);
+      for (const id of state.genes) {
+        const g = GENES.find((x) => x.id === id);
+        const card = h('div', 'vx-dom-gene', undefined, gl);
+        h('b', undefined, g ? g.name : id, card);
+        h('span', undefined, g ? g.desc : '', card);
+      }
+    } else h('p', 'vx-hint', 'Aucun pour l’instant : chaque essaimage en apporte un, gardé pour toujours.', b);
+    h('h3', undefined, 'Carrière', b);
+    const dl = h('dl', 'vx-stats', undefined, b);
+    const cr = state.career;
+    const add = (k: string, v: string): void => { h('dt', undefined, k, dl); h('dd', undefined, v, dl); };
+    add('Planètes dominées', fmt(cr ? cr.planets : 0));
+    add('Stade actuel', STAGE_NAMES[state.evo.stage] || String(state.evo.stage));
+    add('Assauts survécus', fmt((cr ? cr.waves : 0) + Math.max(0, state.waves.number - 1)));
+    add('Humains tués', fmt((cr ? cr.humansKilled : 0) + state.stats.humansKilled));
+    add('Bastions et avant-postes détruits', fmt((cr ? cr.outpostsDestroyed : 0) + state.stats.outpostsDestroyed));
+    add('Animaux dévorés', fmt((cr ? cr.animalsEaten : 0) + state.stats.animalsEaten));
+    add('Segments poussés', fmt((cr ? cr.segmentsGrown : 0) + state.stats.segmentsGrown));
+    add('Temps de jeu', fmtDuration(((cr ? cr.ticks : 0) + state.tick) / TPS));
+  }
+
+  /** Choix d'un gène parmi les trois proposés, puis confirmation. */
+  private buildChoice(state: GameState, options: string[]): void {
+    const b = this.body;
+    h('h3', undefined, 'Choisis un gène pour la suite', b);
+    h('p', 'vx-hint', 'Il est acquis pour toujours et s’ajoute à ceux que tu portes déjà. L’essaimage abandonne cette planète : tu repars avec le stock de départ sur la planète ' + ((state.planet || 1) + 1) + '.', b);
+    const gl = h('div', 'vx-dom-genes vx-dom-pick', undefined, b);
+    if (!options.length) h('p', 'vx-hint', 'Tu portes déjà tous les gènes connus : l’essaimage se fera sans nouveau gène.', b);
+    for (const id of options) {
+      const g = GENES.find((x) => x.id === id);
+      const card = h('button', 'vx-dom-gene' + (this.picked === id ? ' vx-on' : ''), undefined, gl);
+      h('b', undefined, g ? g.name : id, card);
+      h('span', undefined, g ? g.desc : '', card);
+      card.addEventListener('click', () => { this.picked = id; this.key = ''; this.update(state); });
+    }
+    const row = h('div', 'vx-menu-row vx-dom-confirm', undefined, b);
+    const ok = h('button', 'vx-btn vx-btn-swarm', 'Confirmer l’essaimage', row);
+    ok.disabled = options.length > 0 && !this.picked;
+    ok.addEventListener('click', () => {
+      const r = this.act.swarm(this.picked || '');
+      if (!r.ok) this.act.toast(r.reason || 'Essaimage impossible.');
+      else { this.choosing = false; this.picked = ''; this.key = ''; }
+    });
+    const no = h('button', 'vx-btn', 'Annuler', row);
+    no.addEventListener('click', () => { this.choosing = false; this.picked = ''; this.key = ''; this.update(state); });
+  }
+}
+
+/** Écran de départ : titre, ambiance, choix de la difficulté. Sert aussi à « Nouvelle partie ». */
+export class StartScreen {
+  readonly el: HTMLElement;
+  private cancel: HTMLButtonElement;
+  private warn: HTMLElement;
+  private cards: { id: Difficulty; el: HTMLButtonElement }[] = [];
+  private picked: Difficulty = 'normal';
+
+  constructor(parent: HTMLElement, title: string, act: PlanetActions) {
+    this.el = h('div', 'vx-dialog vx-start', undefined, parent);
+    h('div', 'vx-start-title', title, this.el);
+    h('p', 'vx-start-lead', 'Un cerveau-mère tombe du ciel sur une colonie humaine. Étends tes tentacules, dévore ce monde, brise ses bastions, puis essaime vers le suivant.', this.el);
+    this.warn = h('p', 'vx-start-warn', 'Commencer une nouvelle partie remplace la partie en cours et sa sauvegarde.', this.el);
+    h('h3', undefined, 'Difficulté', this.el);
+    const list = h('div', 'vx-start-list', undefined, this.el);
+    for (const id of Object.keys(DIFFICULTIES) as Difficulty[]) {
+      const d = DIFFICULTIES[id];
+      const card = h('button', 'vx-start-card', undefined, list);
+      h('b', undefined, d.name, card);
+      h('span', undefined, d.desc, card);
+      h('small', undefined, 'Humains x' + num(d.enemy) + ', assauts x' + num(d.budget) + ', répit x' + num(d.calm), card);
+      card.addEventListener('click', () => this.pick(id));
+      this.cards.push({ id, el: card });
+    }
+    const row = h('div', 'vx-menu-row vx-start-go', undefined, this.el);
+    const go = h('button', 'vx-btn vx-btn-swarm', 'Lancer la partie', row);
+    go.addEventListener('click', () => act.start(this.picked));
+    this.cancel = h('button', 'vx-btn', 'Annuler', row);
+    this.cancel.addEventListener('click', () => act.close());
+    this.pick('normal');
+  }
+
+  private pick(id: Difficulty): void {
+    this.picked = id;
+    for (const c of this.cards) c.el.classList.toggle('vx-on', c.id === id);
+  }
+
+  /** first : tout premier lancement, sans partie à perdre ni retour possible. */
+  show(first: boolean, current?: Difficulty): void {
+    this.cancel.hidden = first;
+    this.warn.hidden = first;
+    this.pick(current && DIFFICULTIES[current] ? current : 'normal');
+  }
+}

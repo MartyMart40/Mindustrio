@@ -3,18 +3,20 @@
  * Tout le DOM est construit une fois puis mis à jour sur place.
  */
 import {
-  BRAIN, CREATURES, DIGEST, EVOLUTIONS, HUMANS, ITEMS, ITEM_ORDER, ORGANS, ORGAN_ORDER, STAGE_NAMES, TENTACLE,
+  BRAIN, CREATURES, DIGEST, EVOLUTIONS, GAME_NAME, HUMANS, ITEMS, ITEM_ORDER, ORGANS, ORGAN_ORDER, STAGE_NAMES, TENTACLE,
 } from '../content/content';
 import type { EvolutionDef } from '../content/content';
 import { NodeKind, TPS } from '../sim/types';
-import type { CmdResult, Cost, CreatureId, GameState, HumanId, ItemId, OrganId } from '../sim/types';
+import type { CmdResult, Cost, CreatureId, Difficulty, GameState, HumanId, ItemId, OrganId } from '../sim/types';
 import { canEvolve, evolutionCost } from '../sim/evolution';
 import { previewWave } from '../sim/waves';
 import { drawOrgan, drawRemoveIcon, drawTentacleIcon } from '../render/shapes';
 import { compass, fmt, fmtDuration, fmtTime, h, setClass, setText } from './dom';
 import { brainR, brainSize } from '../render/brain';
 import { buildCodex } from './codex';
-import { Meter } from './stats';
+import { DominationPanel, StartScreen, planetName, targetList } from './planet';
+import { conquestStatus } from '../sim/planet';
+import { History, Meter } from './stats';
 import { costChips, icon, neg, num } from './widgets';
 
 export type Tool =
@@ -28,10 +30,16 @@ export interface HudActions {
   selectTool(t: Tool): void;
   buy(id: string): CmdResult;
   goto(x: number, y: number): void;
-  newGame(): void;
+  newGame(difficulty?: Difficulty): void;
+  swarm(gene: string): CmdResult;
   saveNow(): boolean;
   loadLast(): boolean;
   hasSave(): boolean;
+  /** instantané du début de l'assaut précédent (ou à défaut de l'assaut en cours) */
+  hasWaveSave(): boolean;
+  loadWaveSave(): boolean;
+  getVolume(): number;
+  setVolume(v: number): void;
   exportText(): string;
   /** renvoie un message d'erreur, ou null si le chargement a réussi */
   importText(text: string): string | null;
@@ -45,7 +53,7 @@ export interface HudActions {
   recenter(): void;
 }
 
-export type PanelId = 'evolution' | 'menu' | 'production' | 'codex';
+export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil';
 
 export interface TipLine { t: string; cls?: string }
 
@@ -81,6 +89,10 @@ const START: Objective[] = hasNodule ? [
 /** vrai dès qu'une jonction de tentacules a abouti pendant cette partie */
 let joinDone = false;
 
+const conquest = (s: GameState): { bastions: number; bastionsTotal: number; conquered: boolean } => {
+  try { return conquestStatus(s); } catch { return { bastions: 0, bastionsTotal: 0, conquered: false }; }
+};
+
 const OBJECTIVES: Objective[] = [
   ...START,
   { text: 'Pose une épine sur le tapis vivant', test: (s) => hasOrgan(s, 'epine') },
@@ -103,12 +115,16 @@ const OBJECTIVES: Objective[] = [
   { text: 'Détruis un avant-poste humain', test: (s) => s.stats.outpostsDestroyed > 0 },
   { text: "Survis à l'assaut 10 et à son Titan", test: (s) => survived(s, 10) },
   { text: 'Acquiers une mutation sans fin', test: (s) => Object.keys(s.evo.levels).some((k) => (s.evo.levels[k] || 0) > 0) },
-  { text: "Survis à l'assaut 20", test: (s) => survived(s, 20) },
+  { text: 'Étends ton réseau vers un bastion : suis une flèche bleue au bord de l’écran', test: (s) => { try { const ts = targetList(s); for (const g of s.segments.values()) { if (!g.connected) continue; for (const t of ts) if (t.kind === 'bastion' && Math.abs(g.x - t.x) + Math.abs(g.y - t.y) < 26) return true; } } catch { /* rien */ } return conquest(s).bastions > 0; } },
+  { text: 'Pose des couveuses près du bastion, puis détruis-le', test: (s) => conquest(s).bastions >= 1 },
+  { text: 'Détruis tous les bastions : attention, les humains ripostent à chaque fois', test: (s) => { const c = conquest(s); return c.bastionsTotal > 0 && c.bastions >= c.bastionsTotal; } },
+  { text: 'Le bouclier est tombé : détruis la forteresse', test: (s) => conquest(s).conquered },
+  { text: 'Essaime vers la planète suivante (panneau Domination)', test: (s) => (s.planet || 1) > 1 },
 ];
 
 /** Noms courts pour la barre d'outils. */
 const SHORT: Record<string, string> = {
-  nodule: 'Nodule', epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
+  nodule: 'Nodule', nid: 'Nid', epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
   cracheur: 'Cracheur', aiguillon: 'Aiguillon', matrice: 'Matrice', vortex: 'Vortex',
 };
 /** Touches des outils, dans l'ordre de la barre : tentacule, organes, retirer. */
@@ -127,6 +143,9 @@ const KEYS: [string, string][] = [
   ['Molette', 'zoom sur le curseur'],
   ['1 à 9, 0', 'choisir un outil'],
   ['R', 'outil Retirer'],
+  ['Maj + glisser', 'poser un organe en série (parois, épines)'],
+  ['Clic droit', 'ranger l’outil (sans glisser), ou glisser la vue'],
+  ['G', 'panneau Domination (D déplace déjà la vue)'],
   ['Échap', 'aucun outil, fermer un panneau'],
   ['Espace', 'pause'],
   ['E', 'panneau Évolution'],
@@ -201,6 +220,10 @@ export class Hud {
   private prodBio!: HTMLElement; private prodCounts!: HTMLElement; private prodCountKey = '';
   private codexPanel!: HTMLElement; private codexBuilt = false; private codexNav!: HTMLElement; private codexBody!: HTMLElement;
   readonly meter = new Meter();
+  readonly history = new History();
+  private domPanel!: DominationPanel; private startScreen!: StartScreen; private domBtn!: HTMLButtonElement; private domLine!: HTMLElement;
+  private warpEl!: HTMLElement; private menuPlanet!: HTMLElement; private firstStart = false;
+  private defeatWave!: HTMLButtonElement; private defeatChart!: HTMLCanvasElement; private defeatRecord!: HTMLElement;
   /** dernier taux net de biomasse par seconde (revenu récent moins métabolisme) */
   net = 0;
   private lastToast = new Map<string, { el: HTMLElement; at: number; n: number; base: string }>();
@@ -312,6 +335,12 @@ export class Hud {
     h('i', 'vx-pill-caret', undefined, w.head);
     this.waveDir = h('div', 'vx-wave-dir', '', w.body);
     this.waveComp = h('div', 'vx-wave-comp', '', w.body);
+    // conquête : résumé d'une ligne, ouvre le panneau Domination
+    this.domBtn = h('button', 'vx-dompill vx-panel', undefined, side);
+    this.domBtn.title = 'Domination : bastions, forteresse, essaimage (G)';
+    h('i', 'vx-dom-ico', undefined, this.domBtn);
+    this.domLine = h('span', undefined, '', this.domBtn);
+    this.domBtn.addEventListener('click', () => this.toggle('domination'));
     // objectifs : une pastille avec l'objectif courant
     const o = this.pill(side, 'vx-obj');
     this.objPanel = o.root;
@@ -381,7 +410,10 @@ export class Hud {
 
   /** Hauteur occupée en haut et en bas par l'interface, en pixels. */
   insets(): { top: number; bottom: number } {
-    return { top: this.head.offsetHeight + 12, bottom: this.toolbar.offsetHeight + 14 + (this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0) };
+    // la colonne des messages ne compte pas : seuls le bandeau et les pastilles occupent le haut
+    const side = this.under.firstElementChild as HTMLElement | null;
+    const top = this.under.offsetTop + (side ? side.offsetTop - this.under.offsetTop + side.offsetHeight : 0) + this.head.offsetTop;
+    return { top: top + 10, bottom: this.toolbar.offsetHeight + 14 + (this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0) };
   }
 
   private buildToolbar(): void {
@@ -547,6 +579,18 @@ export class Hud {
       for (const def of defs) mkCard(col, def, false);
     }
 
+    // ---- domination, écran de départ
+    const pa = {
+      goto: (x: number, y: number): void => this.act.goto(x, y),
+      close: (): void => { if (!this.firstStart || this.open !== 'accueil') this.close(); },
+      swarm: (gene: string): CmdResult => this.act.swarm(gene),
+      start: (d: Difficulty): void => { this.firstStart = false; this.open = 'aucun'; this.applyOpen(); this.act.newGame(d); },
+      toast: (t: string): void => this.toast(t, 'bad'),
+    };
+    this.domPanel = new DominationPanel(this.modal, pa);
+    this.startScreen = new StartScreen(this.modal, GAME_NAME, pa);
+    this.warpEl = h('div', 'vx-warp', undefined, this.root);
+
     // ---- production
     this.prodPanel = h('div', 'vx-dialog vx-prod', undefined, this.modal);
     const ph = h('div', 'vx-dialog-head', undefined, this.prodPanel);
@@ -596,12 +640,20 @@ export class Hud {
     this.menuSound = h('button', 'vx-btn', '', nav);
     this.menuSound.addEventListener('click', () => { this.act.setMuted(!this.act.isMuted()); this.refreshSound(); });
     this.refreshSound();
+    const vol = h('label', 'vx-volume', undefined, this.menuPanel);
+    h('span', undefined, 'Volume', vol);
+    const range = h('input', 'vx-range', undefined, vol);
+    range.type = 'range'; range.min = '0'; range.max = '100'; range.step = '5';
+    range.value = String(Math.round(this.act.getVolume() * 100));
+    const volNum = h('b', undefined, range.value + ' %', vol);
+    range.addEventListener('input', () => { this.act.setVolume(Number(range.value) / 100); volNum.textContent = range.value + ' %'; });
     h('h3', undefined, 'Partie', this.menuPanel);
+    this.menuPlanet = h('p', 'vx-hint', '', this.menuPanel);
     const row = h('div', 'vx-menu-row', undefined, this.menuPanel);
     const save = h('button', 'vx-btn', 'Sauvegarder maintenant', row);
     save.addEventListener('click', () => this.status(this.act.saveNow() ? 'Partie sauvegardée.' : 'Sauvegarde impossible dans ce navigateur : utilise Exporter.'));
     const ng = h('button', 'vx-btn vx-btn-danger', 'Nouvelle partie', row);
-    ng.addEventListener('click', () => { this.confirmBox.hidden = false; });
+    ng.addEventListener('click', () => this.showStart(false));
     this.confirmBox = h('div', 'vx-confirm', undefined, this.menuPanel);
     this.confirmBox.hidden = true;
     h('p', undefined, 'Recommencer depuis le début ? La partie en cours et sa sauvegarde seront remplacées.', this.confirmBox);
@@ -655,15 +707,25 @@ export class Hud {
     h('div', 'vx-defeat-kicker', 'Défaite', this.defeatPanel);
     h('h2', undefined, 'Le cerveau-mère est détruit', this.defeatPanel);
     h('p', 'vx-hint', "Les humains ont repris la colonie. L'infestation se dessèche.", this.defeatPanel);
+    this.defeatRecord = h('p', 'vx-record', '', this.defeatPanel);
+    this.defeatChart = h('canvas', 'vx-chart', undefined, this.defeatPanel);
+    this.defeatChart.width = 1040; this.defeatChart.height = 320;
+    const lg = h('div', 'vx-chart-legend', undefined, this.defeatPanel);
+    for (const [c, t] of [['#8fd14f', 'Biomasse en stock'], ['#ffb45c', 'Alerte des humains']] as const) { const e = h('span', undefined, undefined, lg); const d = h('i', 'vx-dot', undefined, e); d.style.background = c; h('span', undefined, t, e); }
     this.defeatStats = h('dl', 'vx-stats', undefined, this.defeatPanel);
     const dr = h('div', 'vx-menu-row', undefined, this.defeatPanel);
     this.defeatReload = h('button', 'vx-btn vx-btn-evo', 'Recharger la dernière sauvegarde', dr);
+    this.defeatWave = h('button', 'vx-btn', 'Revenir au début de l’assaut précédent', dr);
+    this.defeatWave.addEventListener('click', () => {
+      if (this.act.loadWaveSave()) this.close(true);
+      else this.toast('Aucun instantané d’assaut à recharger.', 'bad');
+    });
     this.defeatReload.addEventListener('click', () => {
       if (this.act.loadLast()) this.close(true);
       else this.toast('Aucune sauvegarde à recharger.', 'bad');
     });
     const dn = h('button', 'vx-btn', 'Nouvelle partie', dr);
-    dn.addEventListener('click', () => { this.close(true); this.act.newGame(); });
+    dn.addEventListener('click', () => { this.close(true); this.showStart(false); });
   }
 
   private status(t: string): void { this.menuStatus.textContent = t; }
@@ -672,7 +734,9 @@ export class Hud {
   toggle(which: PanelId): void {
     if (this.open === 'defaite') return;
     if (this.open === which) { this.close(); return; }
+    if (this.open === 'accueil' && this.firstStart) return;
     this.open = which;
+    if (which === 'domination') this.domPanel.opened();
     if (which === 'codex' && !this.codexBuilt) {
       this.codexBuilt = true;
       try { buildCodex(this.codexNav, this.codexBody); } catch (e) { console.error(e); h('p', 'vx-hint', 'Le codex n’a pas pu être généré.', this.codexBody); }
@@ -683,9 +747,36 @@ export class Hud {
     this.applyOpen();
   }
 
+  /** Écran de départ : choix de la difficulté. first : aucun retour possible (tout premier lancement). */
+  showStart(first: boolean, current?: Difficulty): void {
+    this.firstStart = first;
+    this.startScreen.show(first, current);
+    this.open = 'accueil';
+    this.applyOpen();
+  }
+
+  /**
+   * Fondu d'essaimage : l'écran se couvre, `mid` fait le changement de planète et renvoie
+   * le titre d'arrivée, puis l'écran se découvre.
+   */
+  transition(text: string, mid: () => string): void {
+    const el = this.warpEl;
+    el.textContent = '';
+    const t1 = h('div', 'vx-warp-text', text, el);
+    el.classList.add('vx-show');
+    window.setTimeout(() => {
+      let title = '';
+      try { title = mid(); } catch (e) { console.error(e); }
+      t1.textContent = title;
+      t1.classList.add('vx-big');
+      window.setTimeout(() => el.classList.remove('vx-show'), 1900);
+    }, 1500);
+  }
+
   /** Ferme le panneau ouvert. Renvoie vrai si quelque chose était ouvert. */
   close(force = false): boolean {
     if (this.open === 'aucun') return false;
+    if (this.open === 'accueil' && this.firstStart && !force) return false;
     if (this.open === 'defaite' && !force) return false;
     this.open = 'aucun';
     this.applyOpen();
@@ -698,6 +789,9 @@ export class Hud {
     this.menuPanel.hidden = this.open !== 'menu';
     this.defeatPanel.hidden = this.open !== 'defaite';
     this.prodPanel.hidden = this.open !== 'production';
+    this.domPanel.el.hidden = this.open !== 'domination';
+    this.startScreen.el.hidden = this.open !== 'accueil';
+    setClass(this.domBtn, 'vx-on', this.open === 'domination');
     this.codexPanel.hidden = this.open !== 'codex';
     setClass(this.evoBtn, 'vx-on', this.open === 'evolution');
     setClass(this.prodBtn, 'vx-on', this.open === 'production');
@@ -720,7 +814,59 @@ export class Hud {
     add('Avant-postes détruits', fmt(state.stats.outpostsDestroyed));
     add('Segments poussés', fmt(state.stats.segmentsGrown));
     this.defeatReload.disabled = !this.act.hasSave();
+    this.defeatWave.disabled = !this.act.hasWaveSave();
+    this.drawChart();
+    this.updateRecord(state);
     this.applyOpen();
+  }
+
+  /** Graphique de la partie : biomasse et alerte au fil du temps, chacune à sa propre échelle. */
+  private drawChart(): void {
+    const c = this.defeatChart, g = c.getContext('2d');
+    const d = this.history.data;
+    if (!g) return;
+    const W = c.width, H = c.height, n = d.length / 3;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = '#0e080e'; g.fillRect(0, 0, W, H);
+    c.hidden = n < 3;
+    if (n < 3) return;
+    const t0 = d[0], t1 = d[d.length - 3];
+    const px = (t: number): number => 46 + ((t - t0) / Math.max(1, t1 - t0)) * (W - 62);
+    g.strokeStyle = 'rgba(255,255,255,0.08)'; g.lineWidth = 2;
+    for (let i = 0; i <= 4; i++) { const y = 20 + (i / 4) * (H - 62); g.beginPath(); g.moveTo(46, y); g.lineTo(W - 16, y); g.stroke(); }
+    g.fillStyle = '#806c7a'; g.font = '600 22px Figtree, system-ui, sans-serif'; g.textBaseline = 'top';
+    g.textAlign = 'left'; g.fillText(fmtTime(t0), 46, H - 34);
+    g.textAlign = 'right'; g.fillText(fmtTime(t1), W - 16, H - 34);
+    g.textAlign = 'center'; g.fillText('temps de jeu', W / 2, H - 34);
+    const line = (off: number, col: string): void => {
+      let max = 1;
+      for (let i = 0; i < n; i++) max = Math.max(max, d[i * 3 + off]);
+      g.strokeStyle = col; g.lineWidth = 5; g.lineJoin = 'round';
+      g.beginPath();
+      for (let i = 0; i < n; i++) { const X = px(d[i * 3]), Y = 20 + (1 - d[i * 3 + off] / max) * (H - 62); if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }
+      g.stroke();
+      g.fillStyle = col; g.textAlign = off === 1 ? 'left' : 'right'; g.textBaseline = 'top';
+      g.fillText('max ' + fmt(max), off === 1 ? 52 : W - 22, 24);
+    };
+    line(1, '#8fd14f');
+    line(2, '#ffb45c');
+  }
+
+  /** Record personnel : le plus grand nombre d'assauts survécus, gardé dans le navigateur. */
+  private updateRecord(state: GameState): void {
+    const waves = Math.max(0, state.waves.number - 1);
+    const planet = (state as { planet?: number }).planet || 1;
+    const score = (planet - 1) * 1000 + waves;
+    let best = { score: 0, waves: 0, planet: 1 };
+    try { const r = JSON.parse(window.localStorage.getItem('voracine.record') || 'null'); if (r && typeof r.score === 'number') best = r; } catch { /* rien */ }
+    if (score > best.score) {
+      this.defeatRecord.textContent = 'Nouveau record personnel : ' + waves + (waves > 1 ? ' assauts survécus' : ' assaut survécu') + (planet > 1 ? ' sur la planète ' + planet : '') + '.';
+      this.defeatRecord.classList.add('vx-new');
+      try { window.localStorage.setItem('voracine.record', JSON.stringify({ score, waves, planet })); } catch { /* rien */ }
+    } else {
+      this.defeatRecord.textContent = best.score > 0 ? 'Record personnel : ' + best.waves + (best.waves > 1 ? ' assauts survécus' : ' assaut survécu') + (best.planet > 1 ? ' sur la planète ' + best.planet : '') + '.' : '';
+      this.defeatRecord.classList.remove('vx-new');
+    }
   }
 
   resetGame(): void {
@@ -731,6 +877,7 @@ export class Hud {
     this.toasts.textContent = '';
     this.lastToast.clear();
     this.meter.reset();
+    this.history.reset();
     this.net = 0;
     this.famineKey = '';
     this.famineEl.hidden = true;
@@ -818,7 +965,6 @@ export class Hud {
     if (this.modeChips && this.modeCostDef) for (const [id, el] of this.modeChips) setClass(el, 'vx-lack', state.stock[id] < (this.modeCostDef[id] || 0));
     setClass(this.freeBtn, 'vx-on', tool.kind === 'aucun');
     setText(this.stage, STAGE_NAMES[state.evo.stage] || 'Stade ' + state.evo.stage);
-    if (this.stage.title !== 'Stade ' + state.evo.stage) this.stage.title = 'Stade ' + state.evo.stage;
     const b = state.brain, f = Math.max(0, Math.min(1, b.hp / b.maxHp));
     this.hpFill.style.width = (f * 100).toFixed(1) + '%';
     setText(this.hpNum, fmt(Math.ceil(b.hp)));
@@ -847,6 +993,18 @@ export class Hud {
     this.updateObjectives(state);
     if (this.open === 'evolution') this.updateEvolution(state);
     if (this.open === 'production') this.updateProduction(state);
+    if (this.open === 'domination') { try { this.domPanel.update(state); } catch (e) { console.error(e); } }
+    // résumé de la conquête
+    try {
+      const c = conquestStatus(state);
+      const txt = c.conquered ? 'Essaimer' : c.fortressOpen ? 'Forteresse' : c.bastions + '/' + c.bastionsTotal;
+      setText(this.domLine, txt);
+      this.domBtn.dataset.k = c.conquered ? 'ok' : c.fortressOpen ? 'fort' : 'bast';
+      setClass(this.domBtn, 'vx-notify', c.conquered);
+      const pn = planetName(state) + '. Difficulté ' + state.difficulty + '.';
+      if (this.menuPlanet.textContent !== pn) this.menuPlanet.textContent = pn;
+      if (this.stage.title !== pn) this.stage.title = 'Stade ' + state.evo.stage + '. ' + pn;
+    } catch { /* contrat absent */ }
     let avail = false;
     if (!state.gameOver) {
       for (const c of this.evoCards) {
@@ -861,6 +1019,7 @@ export class Hud {
   /** Taux net de biomasse (revenu des 10 dernières secondes moins métabolisme) et alerte de famine. */
   private updateBiomass(state: GameState): void {
     this.meter.sample(state);
+    this.history.sample(state);
     const b = state.brain;
     const upkeep = b.upkeep || 0;
     const income = this.meter.rate('biomasse', 10);

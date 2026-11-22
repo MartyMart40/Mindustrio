@@ -60,3 +60,27 @@ export class Meter {
     return ((now.cum[i] - old.cum[i]) / span) * TPS;
   }
 }
+
+/** Historique de la partie pour l'écran de défaite : biomasse et alerte au fil du temps. */
+export class History {
+  /** triplets : seconde de jeu, biomasse, alerte */
+  data: number[] = [];
+  private last = -1e9;
+  private step = 5 * TPS;
+  private seed = 0;
+
+  reset(): void { this.data = []; this.last = -1e9; this.step = 5 * TPS; }
+
+  sample(state: GameState): void {
+    if (state.seed !== this.seed || state.tick < this.last) { this.reset(); this.seed = state.seed; }
+    if (state.tick - this.last < this.step) return;
+    this.last = state.tick;
+    this.data.push(state.tick / TPS, state.stock.biomasse, state.waves.alerte);
+    if (this.data.length > 3 * 480) {
+      // trop de points : on n'en garde qu'un sur deux et on espace les suivants
+      const d: number[] = [];
+      for (let i = 0; i < this.data.length; i += 6) d.push(this.data[i], this.data[i + 1], this.data[i + 2]);
+      this.data = d; this.step *= 2;
+    }
+  }
+}

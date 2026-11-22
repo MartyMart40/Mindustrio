@@ -3,7 +3,7 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
+import { BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
 import { canAfford, pay } from './stock';
 import { addScar, isBrainTile, planGrowth, retractSegment, startGrowth } from './tentacles';
@@ -362,7 +362,10 @@ export function tickOrgans(state: GameState): void {
     const t = def.spawn as CreatureId;
     const n = alive[t] ?? 0;
     if (n >= Math.floor((cap[t] ?? 0) * mult + 1e-9)) continue;
-    if (def.spawnCost && !pay(state, def.spawnCost)) continue;
+    if (def.spawnCost) {
+      if (state.stock.biomasse - (def.spawnCost.biomasse ?? 0) < BROOD_RESERVE) continue;
+      if (!pay(state, def.spawnCost)) continue;
+    }
     spawnCreature(state, t, o.x + 0.5, o.y + 0.5);
     alive[t] = n + 1;
     o.cooldown = def.spawnTicks ?? 0;

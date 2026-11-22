@@ -39,6 +39,30 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
   g.lineWidth = 0.055 * u;
   g.strokeStyle = OUTLINE;
   switch (type as string) {
+    case 'nid': {
+      // grappe d'oeufs dans un creux sombre, et de petites larves qui s'affairent autour
+      g.fillStyle = '#2a1a12';
+      disc(g, x, y, 0.45 * u); g.fill(); g.stroke();
+      for (const [ex, ey, er] of [[-0.14, -0.1, 0.15], [0.13, -0.13, 0.14], [0, 0.1, 0.17], [-0.2, 0.14, 0.11], [0.21, 0.1, 0.12]] as const) {
+        const p = 1 + Math.sin(t * 2.2 + ex * 20) * 0.05;
+        g.fillStyle = col;
+        g.beginPath(); g.ellipse(x + ex * u, y + ey * u, er * u * p, er * u * 0.82 * p, ex * 3, 0, TAU); g.fill(); g.stroke();
+        g.fillStyle = shade(col, 0.6);
+        disc(g, x + (ex - 0.04) * u, y + (ey - 0.04) * u, er * 0.28 * u); g.fill();
+      }
+      g.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        const a = t * (0.9 + i * 0.25) + i * 2.1, r = (0.36 + Math.sin(t * 1.7 + i) * 0.06) * u;
+        const lx = x + Math.cos(a) * r, ly = y + Math.sin(a) * r;
+        const tx = -Math.sin(a), ty = Math.cos(a), w = Math.sin(t * 9 + i * 2) * 0.03 * u;
+        g.strokeStyle = OUTLINE; g.lineWidth = 0.1 * u;
+        g.beginPath(); g.moveTo(lx - tx * 0.07 * u, ly - ty * 0.07 * u); g.quadraticCurveTo(lx + Math.cos(a) * w, ly + Math.sin(a) * w, lx + tx * 0.07 * u, ly + ty * 0.07 * u); g.stroke();
+        g.strokeStyle = '#fff3c4'; g.lineWidth = 0.055 * u;
+        g.stroke();
+      }
+      g.lineCap = 'butt';
+      break;
+    }
     case 'nodule': {
       // un petit cerveau : rappel du cerveau-mère, avec son propre battement
       const p = 1 + Math.sin(t * 3.4) * 0.05;
@@ -549,4 +573,105 @@ export function drawRemoveIcon(g: Ctx, x: number, y: number, u: number): void {
   g.moveTo(x - 0.28 * u, y - 0.28 * u); g.lineTo(x + 0.28 * u, y + 0.28 * u);
   g.moveTo(x + 0.28 * u, y - 0.28 * u); g.lineTo(x - 0.28 * u, y + 0.28 * u);
   g.stroke();
+}
+
+/** Bastion : enceinte fortifiée d'environ 3x3 tuiles, quatre tours d'angle, donjon armé. */
+export function drawBastion(g: Ctx, x: number, y: number, u: number, t: number): void {
+  const a = 1.5 * u;
+  g.lineJoin = 'miter';
+  g.fillStyle = 'rgba(0,0,0,0.38)';
+  g.fillRect(x - a + 0.2 * u, y - a + 0.28 * u, a * 2, a * 2);
+  // enceinte
+  g.fillStyle = '#1c2a44'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.1 * u;
+  g.fillRect(x - a, y - a, a * 2, a * 2); g.strokeRect(x - a, y - a, a * 2, a * 2);
+  g.fillStyle = '#31466e';
+  g.fillRect(x - a + 0.3 * u, y - a + 0.3 * u, a * 2 - 0.6 * u, a * 2 - 0.6 * u);
+  // créneaux
+  g.fillStyle = '#5d79ad';
+  for (let i = 0; i < 5; i++) {
+    const o = -a + (0.5 + i * 0.55) * u;
+    g.fillRect(x + o, y - a + 0.06 * u, 0.24 * u, 0.2 * u); g.fillRect(x + o, y + a - 0.26 * u, 0.24 * u, 0.2 * u);
+    g.fillRect(x - a + 0.06 * u, y + o, 0.2 * u, 0.24 * u); g.fillRect(x + a - 0.26 * u, y + o, 0.2 * u, 0.24 * u);
+  }
+  // tours d'angle
+  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+    g.fillStyle = '#3d6fd9'; g.lineWidth = 0.08 * u;
+    disc(g, x + dx * a, y + dy * a, 0.52 * u); g.fill(); g.stroke();
+    g.fillStyle = '#9fc6ff';
+    disc(g, x + dx * a, y + dy * a, 0.22 * u); g.fill();
+  }
+  // donjon et ses deux canons qui balaient
+  g.fillStyle = '#5fb0ff'; g.lineWidth = 0.08 * u;
+  poly(g, x, y, [0, -0.85, 0.74, -0.42, 0.74, 0.42, 0, 0.85, -0.74, 0.42, -0.74, -0.42], u); g.fill(); g.stroke();
+  const ang = Math.sin(t * 0.7) * 1.2;
+  g.fillStyle = '#dbe8ff'; g.lineWidth = 0.05 * u;
+  poly(g, x, y, [1.25, 0.09, 0.2, 0.13, 0.2, -0.13, 1.25, -0.09], u, ang); g.fill(); g.stroke();
+  poly(g, x, y, [1.25, 0.09, 0.2, 0.13, 0.2, -0.13, 1.25, -0.09], u, ang + Math.PI); g.fill(); g.stroke();
+  g.fillStyle = `rgba(255,90,60,${0.6 + Math.sin(t * 4) * 0.35})`;
+  disc(g, x, y, 0.3 * u); g.fill(); g.stroke();
+}
+
+/**
+ * Forteresse : citadelle d'environ 5x5 tuiles. `shield` 1 = dôme intact, 0 = aucun ;
+ * `shatter` 0..1 pendant que le bouclier se brise (sinon -1).
+ */
+export function drawForteresse(g: Ctx, x: number, y: number, u: number, t: number, shield: boolean, shatter: number): void {
+  const R = 2.5 * u;
+  g.lineJoin = 'miter';
+  g.fillStyle = 'rgba(0,0,0,0.4)';
+  disc(g, x + 0.3 * u, y + 0.4 * u, R * 1.04); g.fill();
+  const oct = (r: number, rot: number): void => {
+    g.beginPath();
+    for (let i = 0; i < 8; i++) { const a = rot + (i * TAU) / 8; const X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); }
+    g.closePath();
+  };
+  g.strokeStyle = '#0a1420';
+  g.fillStyle = '#16233c'; g.lineWidth = 0.14 * u; oct(R, TAU / 16); g.fill(); g.stroke();
+  g.fillStyle = '#2a3d66'; g.lineWidth = 0.08 * u; oct(R * 0.82, TAU / 16); g.fill(); g.stroke();
+  g.fillStyle = '#1f2f52'; oct(R * 0.56, 0); g.fill(); g.stroke();
+  // huit tours
+  for (let i = 0; i < 8; i++) {
+    const a = TAU / 16 + (i * TAU) / 8;
+    const tx = x + Math.cos(a) * R, ty = y + Math.sin(a) * R;
+    g.fillStyle = i % 2 ? '#3d6fd9' : '#4f86ea'; g.lineWidth = 0.09 * u;
+    disc(g, tx, ty, 0.58 * u); g.fill(); g.stroke();
+    g.fillStyle = '#dbe8ff';
+    poly(g, tx, ty, [0.85, 0.08, 0.1, 0.12, 0.1, -0.12, 0.85, -0.08], u, a + Math.sin(t * 0.6 + i) * 0.5); g.fill(); g.stroke();
+    g.fillStyle = '#9fc6ff';
+    disc(g, tx, ty, 0.2 * u); g.fill();
+  }
+  // citadelle et réacteur
+  g.fillStyle = '#5fb0ff'; g.lineWidth = 0.1 * u;
+  poly(g, x, y, [0, -1.2, 1.04, -0.6, 1.04, 0.6, 0, 1.2, -1.04, 0.6, -1.04, -0.6], u, t * 0.05); g.fill(); g.stroke();
+  const p = 0.6 + Math.sin(t * 3) * 0.4;
+  g.fillStyle = '#0a1420'; disc(g, x, y, 0.62 * u); g.fill();
+  g.fillStyle = shield ? `rgba(120,${200 + (p * 55) | 0},255,1)` : `rgba(255,${100 + (p * 70) | 0},60,1)`;
+  disc(g, x, y, (0.4 + p * 0.06) * u); g.fill();
+  g.fillStyle = '#ffffff'; disc(g, x, y, 0.15 * u); g.fill();
+  // dôme de bouclier
+  const DR = 3.5 * u;
+  if (shield) {
+    const pulse = 0.5 + Math.sin(t * 2) * 0.5;
+    g.fillStyle = `rgba(110,210,255,${0.1 + pulse * 0.05})`;
+    disc(g, x, y, DR); g.fill();
+    g.strokeStyle = `rgba(170,235,255,${0.55 + pulse * 0.35})`; g.lineWidth = 0.1 * u;
+    disc(g, x, y, DR); g.stroke();
+    g.strokeStyle = 'rgba(170,235,255,0.3)'; g.lineWidth = 0.05 * u;
+    for (let i = 0; i < 6; i++) {
+      const a = t * 0.25 + (i * TAU) / 6;
+      g.beginPath(); g.arc(x, y, DR * 0.72, a, a + 0.6); g.stroke();
+      g.beginPath(); g.arc(x, y, DR * 0.44, -a, -a + 0.8); g.stroke();
+    }
+    // reflet qui tourne
+    g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 0.09 * u; g.lineCap = 'round';
+    g.beginPath(); g.arc(x, y, DR * 0.9, t * 0.6, t * 0.6 + 0.5); g.stroke();
+    g.lineCap = 'butt';
+  } else if (shatter >= 0 && shatter < 1) {
+    // le bouclier vole en éclats
+    g.strokeStyle = `rgba(190,240,255,${1 - shatter})`; g.lineWidth = (0.16 * (1 - shatter) + 0.03) * u;
+    for (let i = 0; i < 14; i++) {
+      const a = (i * TAU) / 14 + (i % 3) * 0.2, r = DR * (1 + shatter * (0.5 + (i % 4) * 0.2));
+      g.beginPath(); g.arc(x, y, r, a, a + 0.28 * (1 - shatter * 0.5)); g.stroke();
+    }
+  }
 }

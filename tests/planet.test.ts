@@ -1,8 +1,11 @@
 // Planètes, difficulté, gènes, biomes, essaimage : sur le vrai monde.
 import { describe, expect, it } from 'vitest';
-import { BASE_MODS, BIOMES, BRAIN, DIFFICULTIES, GENES, HUMANS, SWARM, WAVES, biomeOf } from '../src/content/content';
+import { BASE_MODS, BIOMES, BRAIN, CONQUEST, DIFFICULTIES, GENES, HUMANS, SWARM, WAVES, biomeOf } from '../src/content/content';
+import { spawnCreature } from '../src/sim/combat';
+import { nodeAt, terrainAt } from '../src/sim/world';
+import type { Outpost } from '../src/sim/types';
 import { spawnHuman } from '../src/sim/combat';
-import { canSwarm, dominationProgress, planetScale, swarm, swarmOptions } from '../src/sim/planet';
+import { canSwarm, conquestStatus, dominationProgress, planetScale, planetTargets, swarm, swarmOptions } from '../src/sim/planet';
 import { deserialize, serialize } from '../src/sim/save';
 import { applyCommand, createGame, tick } from '../src/sim/sim';
 import { maxRoots } from '../src/sim/tentacles';
@@ -13,9 +16,7 @@ import { generateChunk } from '../src/sim/world';
 
 /** Remplit les conditions d'essaimage à la main. */
 function dominate(s: GameState): void {
-  s.evo.stage = SWARM.stage;
-  s.waves.number = SWARM.waves + 1;
-  s.stats.outpostsDestroyed = SWARM.outposts;
+  s.conquered = true;
   for (const k in SWARM.cost) s.stock[k as ItemId] = (SWARM.cost[k as ItemId] as number) + 5;
 }
 const count = (c: { terrain: Uint8Array }, t: Terrain): number => c.terrain.reduce((n, v) => n + (v === t ? 1 : 0), 0);
@@ -143,15 +144,17 @@ describe('gènes', () => {
 });
 
 describe('essaimage', () => {
-  it('conditions : dominationProgress et canSwarm', () => {
+  it('conditions : la forteresse détruite, plus le coût', () => {
     const s = createGame(11);
     const p = dominationProgress(s);
-    expect(p.length).toBeGreaterThanOrEqual(4);
-    for (const c of p) expect(typeof c.label === 'string' && c.want > 0).toBe(true);
+    expect(p[0]).toMatchObject({ label: 'Bastions détruits', have: 0, want: 3 });
+    expect(p[1]).toMatchObject({ have: 0, want: 1 });
+    expect(p.length).toBe(2 + Object.keys(SWARM.cost).length);
     expect(canSwarm(s).ok).toBe(false);
     expect(swarm(s, swarmOptions(s)[0]).ok).toBe(false);
+    for (const k in SWARM.cost) s.stock[k as ItemId] = SWARM.cost[k as ItemId] as number;
+    expect(canSwarm(s).ok).toBe(false); // le coût ne suffit pas : il faut la forteresse
     dominate(s);
-    for (const c of dominationProgress(s)) expect(c.have).toBeGreaterThanOrEqual(c.want);
     expect(canSwarm(s).ok).toBe(true);
     s.stock.ichor = 0;
     expect(canSwarm(s).ok).toBe(false);
@@ -190,7 +193,10 @@ describe('essaimage', () => {
     expect(s.segments.size).toBe(0);
     expect(s.stock.ichor).toBe(0);
     expect(stockBefore).toBeGreaterThan(0);
-    expect(s.career).toMatchObject({ planets: 1, waves: SWARM.waves, humansKilled: 42, ticks: 50 });
+    expect(s.career).toMatchObject({ planets: 1, waves: 0, humansKilled: 42, ticks: 50 });
+    expect(s.conquered).toBe(false);
+    expect(s.reprisal).toBe(0);
+    expect(conquestStatus(s)).toMatchObject({ bastions: 0, bastionsTotal: 4, fortressOpen: false, conquered: false });
     expect(s.stats.humansKilled).toBe(0);
     expect(s.events).toContainEqual({ type: 'essaimage', planet: 2 });
     expect(s.difficulty).toBe('normal');
@@ -209,13 +215,195 @@ describe('essaimage', () => {
   });
   it('une ancienne sauvegarde reçoit planète 1, difficulté normale, aucun gène', () => {
     const raw = JSON.parse(serialize(createGame(5)));
-    for (const k of ['planet', 'difficulty', 'genes', 'career', 'scars']) delete raw[k];
+    for (const k of ['planet', 'difficulty', 'genes', 'career', 'scars', 'reprisal', 'conquered']) delete raw[k];
+    raw.outposts.v = raw.outposts.v.filter((e: [number, { kind?: string }]) => e[1].kind === undefined);
     for (const k of ['brainHp', 'lash', 'roots']) delete raw.evo.mods[k];
     const t = deserialize(JSON.stringify(raw));
-    expect(t).toMatchObject({ planet: 1, difficulty: 'normal', genes: [], scars: [] });
+    expect(t).toMatchObject({ planet: 1, difficulty: 'normal', genes: [], scars: [], reprisal: 0, conquered: false });
+    expect([...t.outposts.values()].filter((o) => o.kind === 'bastion').length).toBe(3);
+    expect([...t.outposts.values()].filter((o) => o.kind === 'forteresse' && o.shielded).length).toBe(1);
     expect(t.career.planets).toBe(0);
     expect(t.evo.mods).toEqual(BASE_MODS);
     for (let i = 0; i < 60; i++) tick(t);
     expect(planetScale(t).enemy).toBe(1);
+  });
+});
+
+describe('conquête : bastions et forteresse', () => {
+  const posts = (s: GameState, kind: string): Outpost[] => [...s.outposts.values()].filter((o) => o.kind === kind);
+  const run = (s: GameState, n: number): void => { for (let i = 0; i < n; i++) tick(s); };
+  /** Abat un bastion et laisse passer un tic. */
+  function raze(s: GameState, p: Outpost): void { p.hp = 0; run(s, 1); }
+
+  it('positions déterministes, connues sans charger le monde, bien réparties et de plus en plus loin', () => {
+    for (const [seed, planet] of [[1, 1], [42, 1], [7, 2], [7, 6], [99, 12]]) {
+      const t = planetTargets(seed, planet);
+      expect(planetTargets(seed, planet)).toEqual(t);
+      const n = Math.min(CONQUEST.bastionsMax, CONQUEST.bastionsBase + (planet - 1));
+      expect(t.length).toBe(n + 1);
+      expect(t.filter((x) => x.kind === 'bastion').length).toBe(n);
+      expect(t[n].kind).toBe('forteresse');
+      const dist = t.map((x) => Math.hypot(x.x, x.y));
+      expect(dist[0]).toBeGreaterThanOrEqual(70);
+      expect(dist[0]).toBeLessThanOrEqual(95);
+      for (let i = 1; i < n; i++) expect(dist[i]).toBeGreaterThan(dist[i - 1]);
+      expect(dist[n]).toBeGreaterThan(dist[n - 1]);
+      expect(dist[n]).toBeGreaterThanOrEqual(180);
+      // directions différentes : jamais deux sites dans le même secteur étroit
+      const angles = t.map((x) => Math.atan2(x.y, x.x));
+      for (let i = 0; i < angles.length; i++) for (let j = i + 1; j < angles.length; j++) {
+        let d = Math.abs(angles[i] - angles[j]);
+        if (d > Math.PI) d = 2 * Math.PI - d;
+        expect(d).toBeGreaterThan(((2 * Math.PI) / (n + 1)) * 0.5);
+      }
+      t.forEach((x, i) => expect(x.index).toBe(i));
+    }
+    expect(planetTargets(1, 1)).not.toEqual(planetTargets(2, 1));
+    expect(planetTargets(1, 1)).not.toEqual(planetTargets(1, 2).slice(0, 4));
+  });
+
+  it('ils existent dans l\'état dès le début, sur du Sol dégagé', () => {
+    const s = createGame(21);
+    const targets = planetTargets(21, 1);
+    expect(posts(s, 'bastion').map((p) => [p.x, p.y])).toEqual(targets.slice(0, 3).map((t) => [t.x, t.y]));
+    const f = posts(s, 'forteresse')[0];
+    expect(f).toMatchObject({ x: targets[3].x, y: targets[3].y, shielded: true });
+    expect(f.maxHp).toBe(CONQUEST.fortress.hp);
+    expect(posts(s, 'bastion')[0].maxHp).toBe(CONQUEST.bastion.hp);
+    expect(s.chunks.has(`${f.x >> 5},${f.y >> 5}`)).toBe(false); // son morceau n'est pas chargé
+    for (const t of targets) {
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        if (dx * dx + dy * dy > CONQUEST.clear * CONQUEST.clear) continue;
+        expect(terrainAt(s, t.x + dx, t.y + dy)).toBe(Terrain.Sol);
+        expect(nodeAt(s, t.x + dx, t.y + dy)).toBe(null);
+      }
+    }
+    expect(conquestStatus(s)).toEqual({ bastions: 0, bastionsTotal: 3, fortressOpen: false, conquered: false, reprisal: 0 });
+  });
+
+  it('la forteresse est invulnérable tant qu\'un bastion vit', () => {
+    const s = createGame(21);
+    const f = posts(s, 'forteresse')[0];
+    f.hp = 0;
+    run(s, 2);
+    expect(s.outposts.has(f.id)).toBe(true);
+    expect(f.hp).toBe(f.maxHp);
+    expect(s.conquered).toBe(false);
+    // les créatures ne s'y attaquent pas
+    const c = spawnCreature(s, 'broyeur', f.x + 1.5, f.y + 0.5);
+    c.hp = 1e9;
+    run(s, 60);
+    expect(f.hp).toBe(f.maxHp);
+    expect(canSwarm(s).ok).toBe(false);
+  });
+
+  it('représailles : chaque bastion détruit renforce les autres, les assauts, et envoie une colonne', () => {
+    const s = createGame(21);
+    s.waves.number = 9;
+    const [b1, b2, b3] = posts(s, 'bastion');
+    const f = posts(s, 'forteresse')[0];
+    const size = (): number => Object.values(previewWave(s)).reduce((a, b) => a + b, 0);
+    const before = size();
+    b2.hp = 1000;
+    const fHp = f.maxHp;
+    raze(s, b1);
+    expect(s.reprisal).toBe(1);
+    expect(s.events).toContainEqual({ type: 'bastionDetruit', x: b1.x, y: b1.y, restants: 2 });
+    expect(b3.maxHp).toBe(Math.round(CONQUEST.bastion.hp * 1.25));
+    expect(b3.hp).toBe(b3.maxHp);
+    expect(b2.hp).toBe(1250); // la vie courante monte aussi
+    expect(f.maxHp).toBe(Math.round(fHp * 1.25));
+    expect(f.shielded).toBe(true);
+    expect(size()).toBeGreaterThan(before);
+    // la colonne de représailles est sortie d'un bastion encore debout
+    expect(s.humans.size).toBe(CONQUEST.column.base);
+    const h = [...s.humans.values()][0];
+    expect(Math.min(Math.hypot(h.x - b2.x, h.y - b2.y), Math.hypot(h.x - b3.x, h.y - b3.y))).toBeLessThan(6);
+    expect(s.stock.fer).toBe(CONQUEST.bastion.loot.fer);
+    expect(conquestStatus(s)).toMatchObject({ bastions: 1, bastionsTotal: 3, fortressOpen: false, reprisal: 1 });
+    // le répit raccourcit
+    const calm = (): number => { s.waves.phase = 'assaut'; s.waves.queue = []; s.waves.spawnTimer = -1e9; s.humans.clear(); tick(s); return s.waves.timer; };
+    const c1 = calm();
+    raze(s, b2);
+    expect(s.humans.size).toBe(CONQUEST.column.base + CONQUEST.column.perStep);
+    expect(b3.maxHp).toBe(Math.round(Math.round(CONQUEST.bastion.hp * 1.25) * (1.5 / 1.25)));
+    expect(calm()).toBeLessThan(c1);
+    // sauvegarde aller-retour en cours de conquête
+    const t = deserialize(serialize(s));
+    expect(t.reprisal).toBe(2);
+    expect([...t.outposts]).toEqual([...s.outposts]);
+    expect(conquestStatus(t)).toEqual(conquestStatus(s));
+  });
+
+  it('le dernier bastion ouvre la forteresse ; sa destruction conquiert la planète et permet d\'essaimer', () => {
+    const s = createGame(21);
+    const f = posts(s, 'forteresse')[0];
+    for (const b of posts(s, 'bastion')) raze(s, b);
+    expect(s.reprisal).toBe(3);
+    expect(f.shielded).toBe(false);
+    expect(s.events).toContainEqual({ type: 'forteresseOuverte', x: f.x, y: f.y });
+    expect(conquestStatus(s)).toMatchObject({ bastions: 3, fortressOpen: true, conquered: false });
+    expect(dominationProgress(s)[1].label).toContain('ouverte');
+    // la dernière colonne part de la forteresse
+    expect(s.humans.size).toBeGreaterThan(CONQUEST.column.base);
+    const open = deserialize(serialize(s));
+    expect([...open.outposts.values()].find((o) => o.kind === 'forteresse')!.shielded).toBe(false);
+    expect(canSwarm(s).ok).toBe(false);
+    f.hp = 0;
+    run(s, 1);
+    expect(s.conquered).toBe(true);
+    expect(s.events).toContainEqual({ type: 'planeteConquise', planet: 1 });
+    expect(conquestStatus(s)).toMatchObject({ conquered: true, fortressOpen: true });
+    expect(s.stock.ichor).toBeGreaterThanOrEqual(SWARM.cost.ichor as number);
+    expect(canSwarm(s).ok).toBe(true);
+    // la partie continue librement tant qu'on n'essaime pas
+    run(s, 200);
+    expect(s.gameOver).toBe(false);
+    expect(s.planet).toBe(1);
+    const done = deserialize(serialize(s));
+    expect(done.conquered).toBe(true);
+    expect(canSwarm(done).ok).toBe(true);
+    expect([...done.outposts.values()].some((o) => o.kind === 'bastion' || o.kind === 'forteresse')).toBe(false);
+    expect(swarm(s, swarmOptions(s)[0]).ok).toBe(true);
+    expect(s.planet).toBe(2);
+    expect(posts(s, 'bastion').length).toBe(4);
+    expect(posts(s, 'forteresse')[0].shielded).toBe(true);
+  });
+
+  it('les créatures n\'assiègent un bastion que si le réseau en est proche ; un bastion riposte et sort sa garnison', () => {
+    const s = createGame(21);
+    const b = posts(s, 'bastion')[0];
+    // une créature près du cerveau, réseau loin du bastion : elle reste en défense
+    const idle = spawnCreature(s, 'broyeur', 3.5, 0.5);
+    run(s, 90);
+    expect(idle.target).toBe(0);
+    expect(Math.hypot(idle.x, idle.y)).toBeLessThan(25);
+    // un segment relié à moins de siegeRange du bastion : elle part l'assiéger
+    const dir = Math.atan2(b.y, b.x);
+    const sx = Math.round(b.x - Math.cos(dir) * 30), sy = Math.round(b.y - Math.sin(dir) * 30);
+    s.segments.set((sx + 32768) * 65536 + (sy + 32768), { x: sx, y: sy, parent: -1, hp: 1e6, maxHp: 1e6, flowed: 0, level: 1, item: null, progress: 0, rooted: false, absorbTimer: 0, connected: true, organ: 0, rr: 0 });
+    s.dirty = true;
+    run(s, 90);
+    // ... mais celle du cerveau est trop loin pour partir, et une créature seule près du camp attend la meute
+    expect(idle.target).toBe(0);
+    const scout = spawnCreature(s, 'broyeur', sx + 0.5, sy + 1.5);
+    run(s, 90);
+    expect(scout.target).toBe(0);
+    for (let i = 0; i < CONQUEST.pack - 1; i++) spawnCreature(s, 'rampant', sx + 1.5 + i, sy + 2.5);
+    run(s, 90);
+    expect(scout.target).toBe(b.id);
+    for (const c of [...s.creatures.values()]) if (c !== idle && c !== scout) s.creatures.delete(c.id);
+    // une fois lancée, elle va au bout même si la meute se disperse
+    run(s, 60);
+    expect(scout.target).toBe(b.id);
+    s.creatures.delete(scout.id);
+    // des créatures au pied du bastion : il perd de la vie, il tire, sa garnison sort
+    const pack = [];
+    for (let i = 0; i < 6; i++) { const c = spawnCreature(s, 'broyeur', b.x + 1.5 + (i % 3), b.y + (i < 3 ? 1.5 : -0.5)); c.hp = 5000; c.maxHp = 5000; pack.push(c); }
+    b.spawnTimer = 30;
+    run(s, 90);
+    expect(b.hp).toBeLessThan(b.maxHp);
+    expect(pack.some((c) => c.hp < 5000)).toBe(true);
+    expect(s.humans.size + s.stats.humansKilled).toBeGreaterThanOrEqual(CONQUEST.bastion.garrison);
   });
 });

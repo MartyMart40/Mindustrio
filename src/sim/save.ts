@@ -1,4 +1,5 @@
 import { BASE_MODS } from '../content/content';
+import { seedTargets } from './scale';
 import { emptyStock } from './stock';
 import type { Chunk, GameState } from './types';
 import { growBrain, rebuildDerived } from './tentacles';
@@ -66,6 +67,9 @@ export function deserialize(text: string): GameState {
   state.difficulty = raw.difficulty ?? 'normal';
   state.genes = raw.genes ?? [];
   state.scars = raw.scars ?? [];
+  state.conquered = raw.conquered ?? false;
+  // sauvegarde d'avant la conquête : la planète reçoit ses bastions et sa forteresse
+  if (raw.reprisal === undefined) { state.reprisal = 0; seedTargets(state); }
   state.career = {
     planets: 0, waves: 0, humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0, ticks: 0,
     ...raw.career,

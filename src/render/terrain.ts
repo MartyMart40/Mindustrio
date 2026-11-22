@@ -6,6 +6,7 @@
 import { CHUNK, ckey, tkey, Terrain } from '../sim/types';
 import type { Chunk, GameState } from '../sim/types';
 import { generateChunk } from '../sim/world';
+import { biomeOf } from '../content/content';
 
 /** pixels par tuile dans les caches */
 const TP = 16;
@@ -25,16 +26,22 @@ interface Tex { canvas: HTMLCanvasElement; small: HTMLCanvasElement | null; used
 interface TapisTex { canvas: HTMLCanvasElement | null; sig: number; drawn: number; cx: number; cy: number }
 
 type RGB = [number, number, number];
-const SOL_A: RGB = [57, 53, 38], SOL_B: RGB = [66, 71, 44], SOL_C: RGB = [80, 63, 43];
-const ROCHE_A: RGB = [92, 86, 80], ROCHE_B: RGB = [70, 66, 66];
-const EAU_A: RGB = [30, 62, 68], EAU_B: RGB = [22, 44, 56];
-export const SOL_CSS = 'rgb(60,57,40)';
+const hexRgb = (h: string): RGB => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const scale = (c: RGB, k: number): RGB => [Math.min(255, c[0] * k), Math.min(255, c[1] * k), Math.min(255, c[2] * k)];
 
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const css = (c: RGB, d = 0): string => `rgb(${(c[0] + d) | 0},${(c[1] + d) | 0},${(c[2] + d) | 0})`;
 
 export class ChunkCache {
   seed = 0;
+  /** planète courante : elle fixe le biome, donc la génération et les couleurs */
+  planet = 1;
+  private solA: RGB = [57, 53, 38]; private solB: RGB = [66, 71, 44]; private solC: RGB = [80, 63, 43];
+  private rocheA: RGB = [92, 86, 80]; private rocheB: RGB = [70, 66, 66];
+  private eauA: RGB = [30, 62, 68]; private eauB: RGB = [22, 44, 56];
+  /** couleur de fond (sol moyen) et teintes des arbres, lues dans la palette du biome */
+  solCss = 'rgb(60,57,40)';
+  treeDark = '#28572b'; treeMid = '#3a7636'; treeLight = '#5c9549';
   private data = new Map<string, Chunk>();
   private nodeLists = new Map<string, Uint16Array>();
   private tex = new Map<string, Tex>();
@@ -46,8 +53,19 @@ export class ChunkCache {
   private lastTapisSize = -1;
   private lastScan = -100;
 
-  reset(seed: number): void {
+  reset(seed: number, planet = 1): void {
     this.seed = seed;
+    this.planet = planet;
+    try {
+      const pal = biomeOf(planet).palette;
+      const sol = hexRgb(pal.sol), sol2 = hexRgb(pal.sol2), roche = hexRgb(pal.roche), eau = hexRgb(pal.eau), arbre = hexRgb(pal.arbre);
+      this.solA = scale(sol, 1.12); this.solB = scale(sol2, 1.12);
+      this.solC = mix(this.solA, [112, 84, 56], 0.4);
+      this.rocheA = scale(roche, 1.1); this.rocheB = scale(roche, 0.82);
+      this.eauA = eau; this.eauB = scale(eau, 0.72);
+      this.solCss = css(mix(this.solA, this.solB, 0.5));
+      this.treeDark = css(scale(arbre, 0.66)); this.treeMid = css(scale(arbre, 0.9)); this.treeLight = css(mix(arbre, [235, 245, 190], 0.28));
+    } catch { /* palette absente : couleurs par défaut */ }
     this.data.clear(); this.nodeLists.clear(); this.tex.clear(); this.tapis.clear();
     this.lastTapisRef = null; this.lastTapisSize = -1; this.lastScan = -100;
   }
@@ -61,7 +79,7 @@ export class ChunkCache {
     if (live) return live;
     let c = this.data.get(k);
     if (!c) {
-      c = generateChunk(this.seed, cx, cy);
+      c = generateChunk(this.seed, cx, cy, this.planet);
       this.data.set(k, c);
       if (this.data.size > 600) {
         // purge grossière des plus anciens
@@ -79,7 +97,7 @@ export class ChunkCache {
     if (!l) {
       const tmp: number[] = [];
       // d'après la génération d'origine : un arbre épuisé peut repousser plus tard
-      const base = generateChunk(this.seed, cx, cy);
+      const base = generateChunk(this.seed, cx, cy, this.planet);
       for (let i = 0; i < c.nodeKind.length; i++) if (c.nodeKind[i] !== 0 || base.nodeKind[i] !== 0) tmp.push(i);
       l = Uint16Array.from(tmp);
       this.nodeLists.set(k, l);
@@ -162,9 +180,9 @@ export class ChunkCache {
         const n2 = this.vnoise(wx / 2.6 + 40, wy / 2.6 - 17, s + 5);
         const j = (hash2(wx, wy, s + 9) - 0.5) * 7;
         let col: RGB;
-        if (t === Terrain.Eau) col = mix(EAU_A, EAU_B, n1);
-        else if (t === Terrain.Roche) col = mix(ROCHE_A, ROCHE_B, n2);
-        else col = mix(mix(SOL_A, SOL_B, n1), SOL_C, Math.max(0, n2 - 0.55) * 1.6);
+        if (t === Terrain.Eau) col = mix(this.eauA, this.eauB, n1);
+        else if (t === Terrain.Roche) col = mix(this.rocheA, this.rocheB, n2);
+        else col = mix(mix(this.solA, this.solB, n1), this.solC, Math.max(0, n2 - 0.55) * 1.6);
         g.fillStyle = css(col, t === Terrain.Eau ? j * 0.4 : j);
         g.fillRect(lx * TP, ly * TP, TP, TP);
       }

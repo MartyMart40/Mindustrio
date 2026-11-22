@@ -47,11 +47,38 @@ export function planetTargets(seed: number, planet: number): PlanetTarget[] {
   for (let i = 0; i <= n; i++) {
     const fortress = i === n;
     const angle = a0 + ((i * step) % (n + 1)) * slice + (hash2(s, i, 91) - 0.5) * slice * 0.4;
+    // la forteresse est toujours plus loin que le dernier bastion
     const dist = fortress
-      ? Math.min(CONQUEST.fortressDistMax, CONQUEST.fortressDist + CONQUEST.fortressDistPerPlanet * (p - 1)) + hash2(s, i, 92) * 20
+      ? Math.max(
+        Math.min(CONQUEST.fortressDistMax, CONQUEST.fortressDist + CONQUEST.fortressDistPerPlanet * (p - 1)),
+        CONQUEST.firstDist + CONQUEST.distStep * (n - 1) + 40,
+      ) + hash2(s, i, 92) * 20
       : CONQUEST.firstDist + CONQUEST.distStep * i + hash2(s, i, 92) * 12;
     list.push({ kind: fortress ? 'forteresse' : 'bastion', x: Math.round(Math.cos(angle) * dist), y: Math.round(Math.sin(angle) * dist), index: i });
   }
   targetsMemo = { seed, planet, list };
   return list;
+}
+
+/** Multiplicateur de vie et de dégâts des bastions restants et de la forteresse, selon les représailles. */
+export const reprisalBoost = (state: GameState): number => 1 + CONQUEST.reprisal.hp * (state.reprisal ?? 0);
+
+/**
+ * Pose dans l'état les bastions et la forteresse de la planète (au début d'une partie, ou
+ * au chargement d'une sauvegarde d'avant la conquête). Ils existent sans que leur morceau
+ * soit chargé : l'interface peut les montrer, les créatures s'y rendre.
+ */
+export function seedTargets(state: GameState): void {
+  const enemy = planetScale(state).enemy;
+  for (const t of planetTargets(state.seed, state.planet)) {
+    const fortress = t.kind === 'forteresse';
+    const def = fortress ? CONQUEST.fortress : CONQUEST.bastion;
+    const hp = Math.round(def.hp * enemy);
+    const id = state.nextId++;
+    state.outposts.set(id, {
+      id, x: t.x, y: t.y, hp, maxHp: hp, cooldown: 0, spawnTimer: def.garrisonTicks, level: 1 + t.index,
+      kind: t.kind, patrolTimer: def.patrolTicks, sorties: 0,
+      ...(fortress ? { shielded: true } : {}),
+    });
+  }
 }

@@ -170,6 +170,11 @@ export const NODULE_RETRY_TICKS = 60 * TPS;
 /** Tics entre deux rétractations de segment par nodule. */
 export const NODULE_RETRACT_TICKS = TPS;
 
+/**
+ * Couveuses et matrices ne font pas éclore si le stock de biomasse passerait sous cette réserve :
+ * les éclosions en plein combat ne vident plus le stock qui paie les tirs des épines.
+ */
+export const BROOD_RESERVE = 80;
 /** Un nid ne dépense pas (jonction, organe à refaire) si le stock de biomasse passerait sous cette réserve. */
 export const NID_RESERVE = 60;
 /** Points de vie rendus par seconde par un nid aux segments et organes blessés de son secteur. */
@@ -290,7 +295,7 @@ export const WAVES = {
   /** distance d'apparition au-delà du segment le plus éloigné dans la direction. */
   spawnMargin: 26,
   /** budget = base + parAssaut * numero + alerte * parAlerte */
-  budgetBase: 4, budgetPerWave: 1.75, budgetPerAlerte: 0.05,
+  budgetBase: 4, budgetPerWave: 1.6, budgetPerAlerte: 0.05,
   rampStart: 0.45, rampPerWave: 0.11,
   /** poids de l'alerte. */
   alerte: { perRooted: 1.2, treeFactor: 0.04, perOrgan: 1, perCreature: 1, perStage: 20, perEvolution: 4, perMinute: 2, perOutpostKilled: 15 },
@@ -328,7 +333,7 @@ export const EVOLUTIONS: EvolutionDef[] = [
     desc: "Le fer durcit tes tissus. Débloque le digesteur, la glande de synthèse, la paroi osseuse et l'aiguillon." },
   { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 1800, fer: 500, or: 600, chitine: 450 },
     desc: "L'or relie tes nerfs, la chitine les protège. Débloque la couveuse, la matrice et le cracheur d'acide." },
-  { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { biomasse: 2000, chitine: 500, neurogel: 300, methane: 400, ichor: 40 },
+  { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { biomasse: 2000, chitine: 400, neurogel: 300, methane: 400, ichor: 40 },
     desc: "L'ichor éveille le cerveau-mère. Débloque le vortex et les mutations sans fin." },
 
   // --- cerveau
@@ -475,25 +480,29 @@ export const CONQUEST = {
   /** rayon de Sol dégagé (sans roche, eau ni nœud) garanti autour de chaque site. */
   clear: 4,
   bastion: {
-    hp: 3200, range: 10, damage: 14, cooldown: 18, shots: 2, splash: 0,
+    hp: 2400, range: 9, damage: 12, cooldown: 20, shots: 2, splash: 0,
     /** garnison : sort quand l'infestation (segment relié ou créature) est à moins de garrisonRange. */
-    garrison: 5, garrisonRange: 24, garrisonTicks: 50 * TPS,
-    /** patrouille vers le cerveau, à intervalle régulier dès patrolFromWave. */
-    patrol: 4, patrolTicks: 170 * TPS, patrolFromWave: 4,
+    garrison: 5, garrisonRange: 24, garrisonTicks: 70 * TPS,
+    /** patrouille vers le cerveau, à intervalle régulier, une fois le premier bastion détruit (et dès patrolFromWave). */
+    patrol: 3, patrolTicks: 240 * TPS, patrolFromWave: 5,
     loot: { fer: 200, or: 100, chitine: 60 } as Cost,
   },
   fortress: {
-    hp: 14000, range: 12, damage: 26, cooldown: 24, shots: 1, splash: 2.5,
-    garrison: 8, garrisonRange: 28, garrisonTicks: 45 * TPS,
+    hp: 9000, range: 11, damage: 22, cooldown: 26, shots: 1, splash: 2,
+    garrison: 7, garrisonRange: 28, garrisonTicks: 60 * TPS,
     patrol: 6, patrolTicks: 150 * TPS, patrolFromWave: 6,
     /** une garnison sur titanEvery sort avec un titan. */
     titanEvery: 3,
     loot: { fer: 500, or: 300, chitine: 200, neurogel: 100, ichor: 20 } as Cost,
   },
   /** par bastion détruit : vie et dégâts des bastions restants et de la forteresse, budget des assauts, durée du répit. */
-  reprisal: { hp: 0.25, damage: 0.25, budget: 0.2, calm: 0.93 },
+  reprisal: { hp: 0.25, damage: 0.25, budget: 0.12, calm: 0.96 },
   /** colonne de représailles : base + perStep par bastion déjà détruit. */
   column: { base: 8, perStep: 4 },
   /** les créatures n'assiègent une cible que si elle est à moins de cette distance d'un segment relié ou d'une couveuse. */
   siegeRange: 40,
+  /** une créature ne part à l'assaut que si elle est elle-même à moins de assaultRange de la cible... */
+  assaultRange: 70,
+  /** ...et en meute : au moins pack créatures à moins de packRadius d'elle (sinon elle attend les autres). */
+  pack: 5, packRadius: 10,
 };

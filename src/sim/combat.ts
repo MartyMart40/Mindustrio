@@ -4,11 +4,11 @@
  * Les grilles spatiales ci-dessous sont des variables de module reconstruites à
  * chaque tic : elles ne font pas partie de l'état et n'ont aucune mémoire.
  */
-import { BRAIN, CORPSE_BIOMASS, CREATURES, HUMANS, ORGANS, OUTPOST } from '../content/content';
+import { BRAIN, CONQUEST, CORPSE_BIOMASS, CREATURES, HUMANS, ORGANS, OUTPOST } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan } from './organs';
 import { rand } from './rng';
-import { planetScale } from './scale';
+import { planetScale, reprisalBoost } from './scale';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
 import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, TargetRef } from './types';
@@ -152,7 +152,16 @@ function tickDefense(state: GameState): void {
     const ox = o.x + 0.5, oy = o.y + 0.5;
     const hitG = !!def.hitsGround, hitA = !!def.hitsAir;
     const t = nearest(hGrid, ox, oy, def.range * reach, hitG && hitA ? undefined : hitG ? isGround : isAir);
-    if (!t) { o.cooldown = 3; continue; } // rien en vue : on ne cherche pas à chaque tic
+    if (!t) {
+      // rien de vivant en vue : une structure ennemie à portée, peut-être
+      const post = hitG ? postInRange(state, ox, oy, def.range * reach) : null;
+      if (post === null) { o.cooldown = 3; continue; } // on ne cherche pas à chaque tic
+      if (def.ammo) pay(state, def.ammo);
+      post.hp -= def.damage * mult;
+      fx(state, def.splash ? 'acide' : 'tir', ox, oy, post.x + 0.5, post.y + 0.5, 6, false);
+      o.cooldown = def.cooldown ?? 30;
+      continue;
+    }
     if (def.ammo) pay(state, def.ammo);
     const dmg = def.damage * mult;
     if (def.splash) {
@@ -165,6 +174,52 @@ function tickDefense(state: GameState): void {
     }
     o.cooldown = def.cooldown ?? 30;
   }
+}
+
+/** Structure ennemie attaquable (pas sous bouclier) la plus proche dans le rayon, ou null. */
+function postInRange(state: GameState, x: number, y: number, r: number): Outpost | null {
+  let best = r * r, found: Outpost | null = null;
+  for (const p of state.outposts.values()) {
+    if (p.hp <= 0 || p.shielded) continue;
+    const dx = p.x + 0.5 - x, dy = p.y + 0.5 - y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < best) { best = d2; found = p; }
+  }
+  return found;
+}
+
+/** Cibles de conquête assiégeables, recalculées de temps en temps (hors état : simple cache). */
+const sieges = new WeakMap<GameState, { tick: number; ids: number[] }>();
+const SIEGE_EVERY = 60;
+
+/**
+ * Bastions (et forteresse ouverte) à portée raisonnable du réseau : à moins de
+ * CONQUEST.siegeRange d'un segment relié ou d'une couveuse. Les créatures n'iront pas plus loin.
+ */
+function siegeTargets(state: GameState): number[] {
+  const memo = sieges.get(state);
+  if (memo !== undefined && state.tick - memo.tick < SIEGE_EVERY && state.tick >= memo.tick) return memo.ids;
+  const ids: number[] = [];
+  const r2 = CONQUEST.siegeRange * CONQUEST.siegeRange;
+  for (const p of state.outposts.values()) {
+    if (p.hp <= 0 || p.shielded || p.kind === undefined || p.kind === 'avant-poste') continue;
+    let near = false;
+    for (const s of state.segments.values()) {
+      if (!s.connected) continue;
+      const dx = s.x - p.x, dy = s.y - p.y;
+      if (dx * dx + dy * dy < r2) { near = true; break; }
+    }
+    if (!near) {
+      for (const o of state.organs.values()) {
+        if (ORGANS[o.type].spawn === undefined) continue;
+        const dx = o.x - p.x, dy = o.y - p.y;
+        if (dx * dx + dy * dy < r2) { near = true; break; }
+      }
+    }
+    if (near) ids.push(p.id);
+  }
+  sieges.set(state, { tick: state.tick, ids });
+  return ids;
 }
 
 // ---------------------------------------------------------------- créatures
@@ -181,9 +236,10 @@ function tickCreatures(state: GameState): void {
     let h: Human | undefined = c.target ? state.humans.get(c.target) : undefined;
     if (h && (h.hp <= 0 || !isGround(h))) h = undefined;
     let op: Outpost | undefined = !h && c.target ? state.outposts.get(c.target) : undefined;
-    if (op && op.hp <= 0) op = undefined;
+    if (op && (op.hp <= 0 || op.shielded)) op = undefined;
 
     if ((!h && !op) || (state.tick + c.id) % CREATURE_RETARGET === 0) {
+      const was = c.target;
       h = undefined; op = undefined;
       let best = def.aggro * def.aggro;
       for (let i = 0; i < groundHumans.length; i++) {
@@ -194,12 +250,35 @@ function tickCreatures(state: GameState): void {
         if (d2 < best) { best = d2; h = g; }
       }
       if (!h) {
+        // un petit avant-poste pas trop loin, ou une cible de conquête que le réseau assiège
         best = OUTPOST_SEEK * OUTPOST_SEEK;
         for (const p of state.outposts.values()) {
-          if (p.hp <= 0) continue;
+          if (p.hp <= 0 || (p.kind !== undefined && p.kind !== 'avant-poste')) continue;
           const dx = p.x + 0.5 - c.x, dy = p.y + 0.5 - c.y;
           const d2 = dx * dx + dy * dy;
           if (d2 < best) { best = d2; op = p; }
+        }
+        // assaut d'une cible de conquête : seulement de près, et en meute (une créature seule attend les autres)
+        const siege = siegeTargets(state);
+        if (siege.length > 0) {
+          let sp: Outpost | undefined;
+          let sd = CONQUEST.assaultRange * CONQUEST.assaultRange;
+          for (let i = 0; i < siege.length; i++) {
+            const p = state.outposts.get(siege[i]);
+            if (p === undefined || p.hp <= 0 || p.shielded) continue;
+            const dx = p.x + 0.5 - c.x, dy = p.y + 0.5 - c.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < sd) { sd = d2; sp = p; }
+          }
+          if (sp !== undefined && (!op || sd < best)) {
+            let ready = was === sp.id; // déjà lancée : elle va au bout
+            if (!ready) {
+              let pack = 0;
+              within(cGrid, c.x, c.y, CONQUEST.packRadius, () => { pack++; });
+              ready = pack >= CONQUEST.pack;
+            }
+            if (ready) op = sp;
+          }
         }
       }
       c.target = h ? h.id : op ? op.id : 0;
@@ -378,25 +457,75 @@ function infestationNear(state: GameState, x: number, y: number, range: number):
   return false;
 }
 
+/** Fait sortir `n` humains autour d'une structure ; `elite` : des marcheurs au lieu des soldats. */
+function sortie(state: GameState, p: Outpost, n: number, burners: number, walkers: number, titan: boolean): void {
+  const px = p.x + 0.5, py = p.y + 0.5;
+  for (let i = 0; i < n; i++) {
+    const a = rand(state) * Math.PI * 2, r = 1.5 + rand(state) * 2.5;
+    const type: HumanId = titan && i === 0 ? 'titan' : i < walkers ? 'marcheur' : i < walkers + burners ? 'incinerateur' : 'soldat';
+    spawnHuman(state, type, px + Math.cos(a) * r, py + Math.sin(a) * r);
+  }
+}
+
 function tickOutposts(state: GameState): void {
+  const boost = reprisalBoost(state);
+  const enemy = planetScale(state).enemy;
   for (const p of state.outposts.values()) {
     if (p.hp <= 0) continue;
     const px = p.x + 0.5, py = p.y + 0.5;
+    const big = p.kind === 'bastion' ? CONQUEST.bastion : p.kind === 'forteresse' ? CONQUEST.fortress : null;
+    const range = big ? big.range : OUTPOST.range;
+    const damage = big ? big.damage * boost * enemy : OUTPOST.damage;
 
     if (p.cooldown > 0) p.cooldown--;
     else {
-      p.cooldown = OUTPOST.cooldown;
-      const c = nearest(cGrid, px, py, OUTPOST.range);
+      p.cooldown = big ? big.cooldown : OUTPOST.cooldown;
+      const c = nearest(cGrid, px, py, range);
       if (c) {
-        c.hp -= OUTPOST.damage;
+        if (big && big.splash > 0) within(cGrid, c.x, c.y, big.splash, (o) => { o.hp -= damage; });
+        else {
+          c.hp -= damage;
+          // un bastion a plusieurs canons : les suivants visent une autre créature encore debout
+          for (let k = 1; big && k < big.shots; k++) {
+            const d = nearest(cGrid, px, py, range, (o) => o !== c && o.hp > 0);
+            if (!d) break;
+            d.hp -= damage;
+            fx(state, 'tir', px, py, d.x, d.y, 6, true);
+          }
+        }
         fx(state, 'tir', px, py, c.x, c.y, 6, true);
       } else {
-        const t = findStructure(state, px, py, OUTPOST.range);
+        const t = findStructure(state, px, py, range);
         if (t && locate(state, t, px, py)) {
           fx(state, 'tir', px, py, tgX, tgY, 6, true);
-          strike(state, t, OUTPOST.damage, 1);
+          strike(state, t, damage, 1);
+        } else if (big) p.cooldown = 10; // rien en vue : on ne fouille pas la carte à chaque salve
+      }
+    }
+
+    if (big) {
+      // garnison : elle sort quand l'infestation approche
+      if (--p.spawnTimer <= 0) {
+        p.spawnTimer = big.garrisonTicks;
+        if (state.humans.size < PATROL_HUMAN_CAP
+          && (nearest(cGrid, px, py, big.garrisonRange) !== null || infestationNear(state, px, py, big.garrisonRange))) {
+          const fortress = p.kind === 'forteresse';
+          p.sorties = (p.sorties ?? 0) + 1;
+          const n = big.garrison + (state.reprisal ?? 0);
+          sortie(state, p, n, Math.floor(n / 4), fortress ? Math.floor(n / 2) : Math.floor(n / 5),
+            fortress && p.sorties % CONQUEST.fortress.titanEvery === 0);
+        } else p.spawnTimer = 5 * TPS; // personne : on regarde de nouveau bientôt
+      }
+      // patrouille régulière vers le cerveau
+      p.patrolTimer = (p.patrolTimer ?? big.patrolTicks) - 1;
+      if (p.patrolTimer <= 0) {
+        p.patrolTimer = big.patrolTicks;
+        // les patrouilles ne commencent qu'après le premier bastion détruit : c'est une représaille
+        if (!p.shielded && (state.reprisal ?? 0) >= 1 && state.waves.number >= big.patrolFromWave && state.humans.size < PATROL_HUMAN_CAP) {
+          sortie(state, p, big.patrol + (state.reprisal ?? 0), 1, p.kind === 'forteresse' ? 2 : 0, false);
         }
       }
+      continue;
     }
 
     if (--p.spawnTimer <= 0) {
@@ -433,6 +562,39 @@ function findStructure(state: GameState, x: number, y: number, r: number): Targe
   return ref;
 }
 
+// ---------------------------------------------------------------- représailles
+/**
+ * Un bastion tombe : les bastions restants et la forteresse se renforcent (vie courante
+ * comprise), la forteresse s'ouvre si c'était le dernier, et une colonne de représailles
+ * part aussitôt de la structure la plus proche encore debout.
+ */
+function bastionFell(state: GameState, fallen: Outpost): void {
+  gain(state, CONQUEST.bastion.loot);
+  const before = reprisalBoost(state);
+  state.reprisal = (state.reprisal ?? 0) + 1;
+  const grow = reprisalBoost(state) / before;
+  let left = 0;
+  let fortress: Outpost | null = null, nearestPost: Outpost | null = null, bd = Infinity;
+  for (const p of state.outposts.values()) {
+    if (p.hp <= 0 || (p.kind !== 'bastion' && p.kind !== 'forteresse')) continue;
+    p.maxHp = Math.round(p.maxHp * grow);
+    p.hp = Math.round(p.hp * grow);
+    if (p.kind === 'bastion') left++; else fortress = p;
+    const d = (p.x - fallen.x) * (p.x - fallen.x) + (p.y - fallen.y) * (p.y - fallen.y);
+    // la colonne part d'un bastion s'il en reste, sinon de la forteresse
+    if (p.kind === 'bastion' ? d < bd : nearestPost === null) { nearestPost = p; if (p.kind === 'bastion') bd = d; }
+  }
+  state.events.push({ type: 'bastionDetruit', x: fallen.x, y: fallen.y, restants: left });
+  if (left === 0 && fortress !== null && fortress.shielded) {
+    fortress.shielded = false;
+    state.events.push({ type: 'forteresseOuverte', x: fortress.x, y: fortress.y });
+  }
+  if (nearestPost !== null && state.humans.size < PATROL_HUMAN_CAP) {
+    const n = CONQUEST.column.base + CONQUEST.column.perStep * (state.reprisal - 1);
+    sortie(state, nearestPost, n, Math.floor(n / 4), state.reprisal >= 2 ? Math.floor(n / 5) : 0, false);
+  }
+}
+
 // ---------------------------------------------------------------- morts
 function cleanup(state: GameState): void {
   for (const h of state.humans.values()) {
@@ -451,12 +613,20 @@ function cleanup(state: GameState): void {
     fx(state, 'mort', c.x, c.y, c.x, c.y, 12, false);
   }
   for (const p of state.outposts.values()) {
+    if (p.shielded) { p.hp = p.maxHp; continue; } // sous bouclier : rien ne l'entame
     if (p.hp > 0) continue;
     state.outposts.delete(p.id);
-    gain(state, OUTPOST.loot, p.level);
     state.stats.outpostsDestroyed++;
-    state.events.push({ type: 'avantPosteDetruit', x: p.x, y: p.y });
     fx(state, 'mort', p.x + 0.5, p.y + 0.5, p.x + 0.5, p.y + 0.5, 20, true);
+    if (p.kind === 'bastion') bastionFell(state, p);
+    else if (p.kind === 'forteresse') {
+      gain(state, CONQUEST.fortress.loot);
+      state.conquered = true;
+      state.events.push({ type: 'planeteConquise', planet: state.planet });
+    } else {
+      gain(state, OUTPOST.loot, p.level);
+      state.events.push({ type: 'avantPosteDetruit', x: p.x, y: p.y });
+    }
   }
 }
 

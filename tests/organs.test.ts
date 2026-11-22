@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { NID_REPAIR_PER_SEC, NID_RESERVE, SCAR_MAX, BASE_MODS, EVOLUTIONS, NODULE_MAX_ORES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, TENTACLE, NODULE_MAX_TREES, NODULE_RESERVE, NODULE_SPEND_SHARE, ORGAN_ORDER, ORGANS } from '../src/content/content';
+import { BROOD_RESERVE, NID_REPAIR_PER_SEC, NID_RESERVE, SCAR_MAX, BASE_MODS, EVOLUTIONS, NODULE_MAX_ORES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, TENTACLE, NODULE_MAX_TREES, NODULE_RESERVE, NODULE_SPEND_SHARE, ORGAN_ORDER, ORGANS } from '../src/content/content';
 import { deserialize, serialize } from '../src/sim/save';
 import { evolve } from '../src/sim/evolution';
 import { canPlaceOrgan, damageOrgan, placeOrgan, sectorRadius, tickOrgans } from '../src/sim/organs';
@@ -199,16 +199,17 @@ describe('couveuse', () => {
     expect(s.creatures.size).toBe(8);
   });
 
-  it('ne fait rien sans biomasse', () => {
+  it('ne fait pas éclore sous la réserve de biomasse (BROOD_RESERVE)', () => {
     const s = base(3);
     placeOrgan(s, 'couveuse', 8, 2);
-    s.stock.biomasse = 10;
+    s.stock.biomasse = BROOD_RESERVE + 17;
     run(s, ORGANS.couveuse.buildTicks + 100);
     expect(s.creatures.size).toBe(0);
-    expect(s.stock.biomasse).toBe(10);
-    s.stock.biomasse = 20;
+    expect(s.stock.biomasse).toBe(BROOD_RESERVE + 17);
+    s.stock.biomasse = BROOD_RESERVE + 18;
     run(s, 1);
     expect(s.creatures.size).toBe(1);
+    expect(s.stock.biomasse).toBe(BROOD_RESERVE);
   });
 });
 

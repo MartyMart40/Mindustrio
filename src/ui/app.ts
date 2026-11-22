@@ -2,9 +2,11 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
-import { ANIMALS, CREATURES, EVOLUTIONS, GLAND_BUFFER, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { ANIMALS, CONQUEST, CREATURES, OUTPOST, EVOLUTIONS, GLAND_BUFFER, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
-import type { CmdResult, Command, Fx, GameState, GrowthPlan, Pt } from '../sim/types';
+import type { CmdResult, Command, Difficulty, Fx, GameState, GrowthPlan, Pt } from '../sim/types';
+import { canSwarm } from '../sim/planet';
+import { planetName } from './planet';
 import { applyCommand, createGame, tick } from '../sim/sim';
 import { deserialize, serialize } from '../sim/save';
 import { isBrainTile, planGrowth } from '../sim/tentacles';
@@ -21,6 +23,9 @@ import { costWords, neg } from './widgets';
 import type { TipLine, Tool } from './hud';
 
 const SAVE_KEY = 'voracine.sauvegarde.v1';
+/** début de l'assaut en cours, et début de l'assaut d'avant : pour revenir en arrière après une défaite */
+const WAVE_KEY = 'voracine.assaut.v1';
+const PREV_KEY = 'voracine.assautPrec.v1';
 const AUTOSAVE_MS = 60000;
 const MAX_TICKS_PER_FRAME = 12;
 /** en départ automatique, le cerveau est préféré s'il ne coûte pas plus que ce nombre de tuiles en plus */
@@ -60,17 +65,44 @@ export function mount(root: HTMLElement): void {
     hover: null, plan: null, planFrom: null, organ: null, organCheck: null,
     removeKeys: null, removeOrgan: 0, rangeOrgan: 0,
     prevX: new Map(), prevY: new Map(), alpha: 1, waveLabel: '',
-    origin: null, originBrain: false, brainRange: false, safeTop: 70, safeBottom: 80,
+    origin: null, originBrain: false, brainRange: false, rangeAt: null, safeTop: 70, safeBottom: 80,
   };
 
   // ------------------------------------------------------------ sauvegarde
+  let quotaWarned = false;
+  const mem: Record<string, string | null> = {};
+  /** Écrit dans le stockage local, avec repli en mémoire. Prévient une seule fois si le navigateur refuse. */
+  function store(key: string, text: string): boolean {
+    mem[key] = text;
+    try { window.localStorage.setItem(key, text); return true; } catch {
+      if (!quotaWarned) {
+        quotaWarned = true;
+        hud.toast('Sauvegarde locale refusée par le navigateur (stockage plein ou bloqué). Ta partie n’est gardée que tant que cette page reste ouverte : ouvre le Menu et choisis Exporter pour en garder une copie en texte.', 'bad', undefined, 'quota');
+      }
+      return false;
+    }
+  }
+  function fetchKey(key: string): string | null {
+    try { const t = window.localStorage.getItem(key); if (t) return t; } catch { /* stockage indisponible */ }
+    return mem[key] || null;
+  }
   function writeSave(): boolean {
     if (!game || game.gameOver || fatal) return false;
     let text: string;
     try { text = serialize(game); } catch { return false; }
     memSave = text;
     lastAutosave = performance.now();
-    try { window.localStorage.setItem(SAVE_KEY, text); return true; } catch { return false; }
+    return store(SAVE_KEY, text);
+  }
+  /** Au début d'un assaut : l'instantané précédent recule d'un cran, le nouveau prend sa place. */
+  function writeWaveSave(): void {
+    if (!game || game.gameOver || fatal) return;
+    let text: string;
+    try { text = serialize(game); } catch { return; }
+    const prev = fetchKey(WAVE_KEY);
+    if (prev) { mem[PREV_KEY] = prev; try { window.localStorage.setItem(PREV_KEY, prev); } catch { /* le repli en mémoire suffit */ } }
+    mem[WAVE_KEY] = text;
+    try { window.localStorage.setItem(WAVE_KEY, text); } catch { /* idem */ }
   }
   function readSave(): string | null {
     try { const t = window.localStorage.getItem(SAVE_KEY); if (t) return t; } catch { /* stockage indisponible */ }
@@ -87,13 +119,12 @@ export function mount(root: HTMLElement): void {
     overlay.origin = null; overlay.originBrain = false;
     previewKey = '';
     down = null; tipPin = null;
-    pendingJoins = [];
     lastR = brainR(state);
     // on repart toujours en vue libre : construire est un choix explicite
     tool = { kind: 'aucun' };
     canvas.dataset.tool = tool.kind;
     lastGrown = state.stats.segmentsGrown; lastAbsorbed = absorbedTotal(state); wasFamine = !!state.brain.famine;
-    renderer.reset(state.seed);
+    renderer.reset(state.seed, state.planet || 1);
     cam.x = state.brain.x + 0.5; cam.y = state.brain.y + 0.5;
     hud.resetGame();
     lastAutosave = performance.now();
@@ -104,10 +135,30 @@ export function mount(root: HTMLElement): void {
     for (const id of ITEM_ORDER) n += st.stats.absorbed[id] || 0;
     return n;
   }
-  function newGame(seed?: number): void {
+  function newGame(seed?: number, difficulty?: Difficulty): void {
     const s = seed === undefined ? ((Math.random() * 0x7fffffff) | 0) + 1 : seed | 0;
-    setGame(createGame(s));
+    setGame(createGame(s, { difficulty: difficulty || (game ? game.difficulty : undefined) || 'normal' }));
     writeSave();
+  }
+  /** Essaimage : fondu, changement de planète (l'état est réinitialisé en place), arrivée. */
+  function swarm(gene: string): CmdResult {
+    let chk: CmdResult;
+    try { chk = canSwarm(game); } catch (e) { chk = { ok: false, reason: e instanceof Error ? e.message : 'Essaimage impossible.' }; }
+    if (!chk.ok) return chk;
+    hud.close();
+    sfx.play('essaim');
+    setSpeed(0);
+    hud.transition('Le cerveau-mère s’arrache du sol et s’élance vers les étoiles...', () => {
+      const r = command({ type: 'essaimer', gene } as Command, true);
+      if (!r.ok) { hud.toast(r.reason || 'Essaimage impossible.', 'bad'); setSpeed(lastSpeed || 1); return 'Essaimage interrompu'; }
+      game.events.length = 0;
+      setGame(game); // même objet, nouveau monde : tous les caches repartent de zéro
+      setSpeed(lastSpeed || 1);
+      writeSave();
+      hud.toast('Nouvelle planète. Tu repars de zéro, avec un gène de plus.', 'good');
+      return planetName(game);
+    });
+    return { ok: true };
   }
   function loadText(text: string): string | null {
     let st: GameState;
@@ -150,9 +201,14 @@ export function mount(root: HTMLElement): void {
   const hud = new Hud(wrap, {
     setSpeed, selectTool, goto,
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
-    newGame: () => newGame(),
+    newGame: (d) => newGame(undefined, d),
+    swarm,
     saveNow: () => writeSave(),
     loadLast: () => { const t = readSave(); return !!t && loadText(t) === null; },
+    hasWaveSave: () => !!(fetchKey(PREV_KEY) || fetchKey(WAVE_KEY)),
+    loadWaveSave: () => { const t = fetchKey(PREV_KEY) || fetchKey(WAVE_KEY); return !!t && loadText(t) === null; },
+    getVolume: () => sfx.volume,
+    setVolume: (v) => { sfx.unlock(); sfx.setVolume(v); },
     hasSave: () => !!readSave(),
     exportText: () => serialize(game),
     importText: (t) => { const err = loadText(t); if (!err) writeSave(); return err; },
@@ -186,7 +242,7 @@ export function mount(root: HTMLElement): void {
       let ok = false;
       if (data && typeof data.save === 'string' && data.save) ok = tryLoad(data.save);
       if (!ok) { const saved = readSave(); if (saved) ok = tryLoad(saved); }
-      if (!ok) newGame();
+      if (!ok) { newGame(); hud.showStart(true); }
       if (data && typeof data.speed === 'number' && [0, 1, 2, 4].includes(data.speed)) setSpeed(data.speed);
     } catch (e) {
       fatal = true;
@@ -194,12 +250,14 @@ export function mount(root: HTMLElement): void {
     }
   }
   // ------------------------------------------------------------ taille
+  const QUALITY = [1, 1, 0.8, 0.65, 0.5];
+  let qIndex = 0;
   let quality = 1;
   function resize(): void {
     const w = wrap.clientWidth || 1, hh = wrap.clientHeight || 1;
     cam.w = w; cam.h = hh;
     renderer.resize(w, hh, Math.min(2, window.devicePixelRatio || 1) * quality);
-    renderer.lowDetail = quality < 0.99;
+    renderer.lowDetail = qIndex > 0;
   }
   resize();
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(wrap);
@@ -212,7 +270,7 @@ export function mount(root: HTMLElement): void {
   interface Ptr { x: number; y: number; type: string }
   interface Down {
     id: number; x0: number; y0: number; type: string; button: number;
-    mode: 'attente' | 'vue' | 'trace'; moved: boolean; from: Pt | null; timer: number; consumed: boolean;
+    mode: 'attente' | 'vue' | 'trace' | 'serie'; last: number; moved: boolean; from: Pt | null; timer: number; consumed: boolean;
   }
   const pointers = new Map<number, Ptr>();
   /** position de la souris sur le canvas (survol), ou du doigt pendant un tracé */
@@ -222,8 +280,6 @@ export function mount(root: HTMLElement): void {
   /** infobulle épinglée par un toucher */
   let tipPin: { x: number; y: number; until: number } | null = null;
   /** jonctions lancées, en attente d'aboutir : pour l'effet et le son au moment de la soudure */
-  interface PendingJoin { key: number; kind: string; parent: number; fromKey: number; fromParent: number; until: number }
-  let pendingJoins: PendingJoin[] = [];
   type JoinPlan = GrowthPlan & { join?: number; joinKind?: string };
   /** dernier contact tactile : les faux mouvements de souris qui le suivent sont ignorés */
   let lastTouch = -1e9;
@@ -334,30 +390,10 @@ export function mount(root: HTMLElement): void {
     if (game.segments.has(tkey(to.x, to.y))) { try { plan = planGrowth(game, from, to) as JoinPlan; } catch { plan = null; } }
     const r = command({ type: 'pousser', from, to });
     if (r.ok && plan && plan.ok && plan.join !== undefined) {
-      const s = game.segments.get(plan.join);
-      const fk = tkey(from.x, from.y), fs = game.segments.get(fk);
-      pendingJoins.push({ key: plan.join, kind: plan.joinKind || '', parent: s ? s.parent : -2, fromKey: fk, fromParent: fs ? fs.parent : -2, until: game.tick + 90 * TPS });
       hud.toast(plan.joinKind === 'reconnecte' ? 'Rebranchement lancé : la branche grise va revivre.' : 'Jonction lancée : les paquets prendront le chemin le plus court.', 'good', undefined, 'jonction');
       overlay.origin = null; overlay.originBrain = false;
     }
     return r;
-  }
-
-  /** Une jonction en attente vient-elle d'aboutir ? (branche redevenue vivante, ou parent changé) */
-  function checkJoins(now: number): void {
-    if (!pendingJoins.length) return;
-    pendingJoins = pendingJoins.filter((j) => {
-      const s = game.segments.get(j.key);
-      if (!s || game.tick > j.until) return false;
-      const fs = game.segments.get(j.fromKey);
-      const done = j.kind === 'reconnecte' ? s.connected : s.parent !== j.parent || (!!fs && j.fromParent !== -2 && fs.parent !== j.fromParent);
-      if (!done) return true;
-      renderer.joinFx(s.x, s.y, now / 1000);
-      sfx.play('jonction');
-      hud.markJoin();
-      hud.toast(j.kind === 'reconnecte' ? 'Branche rebranchée : elle revit.' : 'Tentacules joints : chemin raccourci.', 'good', { x: s.x, y: s.y }, 'jonction-ok');
-      return false;
-    });
   }
 
   /** Clic ou toucher court sur la tuile t. */
@@ -409,19 +445,20 @@ export function mount(root: HTMLElement): void {
       command({ type: 'organe', organ: tool.organ, x: t.x, y: t.y });
     } else if (tool.kind === 'retirer') {
       // au doigt, on vise large : la chose retirable la plus proche à moins de 1,5 tuile
-      let rk = game.organAt.has(k) || game.segments.has(k) ? k : -1;
+      const scarAt = (kk: number): boolean => { for (const sc of game.scars || []) if (tkey(sc.x, sc.y) === kk) return true; return false; };
+      let rk = game.organAt.has(k) || game.segments.has(k) || scarAt(k) ? k : -1;
       if (rk < 0) {
         const wx = cam.wx(p.x), wy = cam.wy(p.y);
         let bd = 1.5 * 1.5;
         for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
           const kk = tkey(t0.x + dx, t0.y + dy);
-          if (!game.organAt.has(kk) && !game.segments.has(kk)) continue;
+          if (!game.organAt.has(kk) && !game.segments.has(kk) && !scarAt(kk)) continue;
           const d = (t0.x + dx + 0.5 - wx) ** 2 + (t0.y + dy + 0.5 - wy) ** 2;
           if (d < bd) { bd = d; rk = kk; }
         }
       }
       if (rk < 0) { hud.toast('Rien à retirer ici. Touche un tentacule ou un organe.', 'info', undefined, 'cmd:retirer'); pendingRemove = -1; return; }
-      const n = game.organAt.has(rk) ? 1 : subtree(rk).length;
+      const n = game.organAt.has(rk) || !game.segments.has(rk) ? 1 : subtree(rk).length;
       if (n > 1 && pendingRemove !== rk) {
         // retirer un tentacule emporte tout ce qui est derrière : on demande une seconde touche
         pendingRemove = rk;
@@ -444,6 +481,7 @@ export function mount(root: HTMLElement): void {
   canvas.addEventListener('pointerdown', (e) => {
     if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
     if (!game) return;
+    hud.dismissIntro(); // l'encart d'accueil s'efface dès qu'on touche la carte
     const p = local(e);
     const touch = e.pointerType === 'touch';
     pointers.set(e.pointerId, { x: p.x, y: p.y, type: e.pointerType });
@@ -465,10 +503,15 @@ export function mount(root: HTMLElement): void {
     const t = tileAt(p.x, p.y);
     const d: Down = {
       id: e.pointerId, x0: p.x, y0: p.y, type: e.pointerType, button: e.button,
-      mode: e.button === 0 ? 'attente' : 'vue', moved: false, consumed: false, timer: 0,
+      mode: e.button === 0 ? 'attente' : 'vue', last: -1, moved: false, consumed: false, timer: 0,
       from: e.button === 0 && tool.kind === 'tentacule' && !game.gameOver && isOrigin(t.x, t.y) ? t : null,
     };
     if (e.button !== 0) e.preventDefault();
+    if (e.button === 0 && e.shiftKey && !touch && tool.kind === 'organe' && !game.gameOver) {
+      // Maj + glisser : pose en série (murs de parois, rangées d'épines)
+      d.mode = 'serie'; d.last = tkey(t.x, t.y);
+      command({ type: 'organe', organ: tool.organ, x: t.x, y: t.y });
+    }
     if (touch) {
       // appui prolongé : infobulle de ce qui est sous le doigt
       d.timer = window.setTimeout(() => {
@@ -497,11 +540,21 @@ export function mount(root: HTMLElement): void {
         d.moved = true;
         window.clearTimeout(d.timer);
         if (d.mode === 'attente') d.mode = d.from && !d.consumed ? 'trace' : 'vue';
+        if (d.mode === 'serie') d.moved = true;
         if (d.mode === 'vue') { tipPin = null; hud.dismissIntro(); canvas.dataset.pan = '1'; }
       }
       if (d.moved && d.mode === 'vue') {
         cam.x -= (p.x - prev.x) / cam.zoom; cam.y -= (p.y - prev.y) / cam.zoom;
       } else if (d.mode === 'trace') mouse = p;
+      else if (d.mode === 'serie' && tool.kind === 'organe') {
+        const t = tileAt(p.x, p.y), tk = tkey(t.x, t.y);
+        if (tk !== d.last) {
+          d.last = tk;
+          let ok = false;
+          try { ok = canPlaceOrgan(game, tool.organ, t.x, t.y).ok; } catch { ok = false; }
+          if (ok) command({ type: 'organe', organ: tool.organ, x: t.x, y: t.y }, true);
+        }
+      }
     }
     prev.x = p.x; prev.y = p.y;
   });
@@ -512,7 +565,7 @@ export function mount(root: HTMLElement): void {
       pinch = null;
       // le doigt restant continue en déplacement de vue
       const rest = [...pointers.entries()][0];
-      if (rest) down = { id: rest[0], x0: rest[1].x, y0: rest[1].y, type: 'touch', button: 0, mode: 'vue', moved: true, from: null, timer: 0, consumed: true };
+      if (rest) down = { id: rest[0], x0: rest[1].x, y0: rest[1].y, type: 'touch', button: 0, mode: 'vue', last: -1, moved: true, from: null, timer: 0, consumed: true };
     }
     const d = down;
     if (d && d.id === e.pointerId) {
@@ -525,7 +578,13 @@ export function mount(root: HTMLElement): void {
           if (d.from.x !== t.x || d.from.y !== t.y) grow(d.from, t);
           previewKey = '';
         } else if (d.mode === 'attente' && !d.consumed) {
-          act(t, p, d.type === 'touch');
+          // une flèche de bastion au bord de l'écran : on y va
+          let jumped = false;
+          // (seulement en vue libre : avec un outil en main, un toucher près du bord doit agir)
+          if (tool.kind === 'aucun') for (const a of renderer.arrowHits) {
+            if (Math.hypot(a.sx - p.x, a.sy - p.y) < 24) { cam.x = a.wx; cam.y = a.wy; jumped = true; break; }
+          }
+          if (!jumped) act(t, p, d.type === 'touch');
         } else if (d.mode === 'vue' && !d.moved && d.button === 2 && tool.kind !== 'aucun') {
           selectTool({ kind: 'aucun' }); // clic droit : on range l'outil
         }
@@ -575,6 +634,7 @@ export function mount(root: HTMLElement): void {
     if (k === 'e') { hud.toggle('evolution'); return; }
     if (k === 'm') { hud.toggle('menu'); return; }
     if (k === 'p') { hud.toggle('production'); return; }
+    if (k === 'g') { hud.toggle('domination'); return; }
     if (k === 'h' || k === '?') { hud.toggle('codex'); return; }
     if (k === 'r') { selectTool(tool.kind === 'retirer' ? { kind: 'aucun' } : { kind: 'retirer' }); return; }
     if (k === 'c' || k === 'Home') { recenter(); e.preventDefault(); return; }
@@ -596,7 +656,7 @@ export function mount(root: HTMLElement): void {
   });
 
   // ------------------------------------------------------------ événements de la simulation
-  function processEvents(): void {
+  function processEvents(now: number): void {
     if (!game.events.length) return;
     const evs = game.events.splice(0, game.events.length);
     for (const ev of evs) {
@@ -605,6 +665,7 @@ export function mount(root: HTMLElement): void {
           hud.banner('Assaut ' + ev.number + ' : les humains arrivent par ' + compass(game.waves.dir));
           sfx.play('assaut');
           writeSave();
+          writeWaveSave();
           break;
         case 'assautFin':
           hud.toast('Assaut ' + ev.number + ' repoussé. Profite du répit pour repousser et t’étendre.', 'good');
@@ -638,6 +699,37 @@ export function mount(root: HTMLElement): void {
           break;
         case 'defaite':
           sfx.play('defaite');
+          break;
+        case 'jonction':
+          // jonction aboutie, qu'elle vienne du joueur ou d'un organe
+          renderer.noteJoin(game);
+          renderer.joinFx(ev.x, ev.y, now / 1000);
+          sfx.play('jonction');
+          hud.markJoin();
+          hud.toast(ev.kind === 'reconnecte' ? 'Branche rebranchée : elle revit.' : 'Tentacules joints : chemin raccourci.', 'good', { x: ev.x, y: ev.y }, 'jonction-ok');
+          break;
+        case 'bastionDetruit':
+          hud.banner('Bastion détruit ! ' + (ev.restants > 0 ? 'Encore ' + ev.restants + ' avant la forteresse' : 'Tous les bastions sont tombés'));
+          sfx.play('bastion');
+          hud.toast('Les humains ripostent : les bastions restants se renforcent et les assauts grossissent.', 'bad', { x: ev.x, y: ev.y }, 'represailles');
+          writeSave();
+          break;
+        case 'forteresseOuverte':
+          window.setTimeout(() => {
+            hud.banner('Le bouclier de la forteresse est tombé');
+            sfx.play('forteresse');
+          }, 2600);
+          hud.toast('La forteresse est vulnérable : détruis-la pour conquérir la planète.', 'good', { x: ev.x, y: ev.y }, 'forteresse');
+          break;
+        case 'planeteConquise':
+          hud.banner('Planète conquise');
+          sfx.play('conquete');
+          hud.toast('La planète est à toi. Ouvre Domination pour essaimer vers la suivante.', 'good', undefined, 'conquise');
+          writeSave();
+          window.setTimeout(() => { if (hud.open === 'aucun' && game && !game.gameOver) hud.toggle('domination'); }, 4200);
+          break;
+        case 'jonctionRatee':
+          hud.toast('Jonction abandonnée : la pousse n’a pas pu atteindre la branche.', 'bad', { x: ev.x, y: ev.y }, 'jonction-ratee');
           break;
       }
     }
@@ -751,9 +843,23 @@ export function mount(root: HTMLElement): void {
     }
     if (!found) for (const o of game.outposts.values()) {
       const ox = Number.isInteger(o.x) ? o.x + 0.5 : o.x, oy = Number.isInteger(o.y) ? o.y + 0.5 : o.y;
-      if (Math.abs(ox - wx) < 1.4 && Math.abs(oy - wy) < 1.4) {
+      const half = o.kind === 'forteresse' ? 3.2 : o.kind === 'bastion' ? 2 : 1.4;
+      if (Math.abs(ox - wx) < half && Math.abs(oy - wy) < half) {
         found = true;
-        unit = [{ t: 'Avant-poste humain, niveau ' + o.level, cls: 'vx-tip-h' }, { t: hp(o.hp, o.maxHp), cls: 'vx-tip-dim' }];
+        if (o.kind === 'forteresse') {
+          unit = [{ t: 'Forteresse humaine', cls: 'vx-tip-h' }, { t: hp(o.hp, o.maxHp), cls: 'vx-tip-dim' },
+            { t: 'Tire à ' + CONQUEST.fortress.range + ' tuiles, en zone', cls: 'vx-tip-dim' },
+            o.shielded ? { t: 'Bouclier actif : détruis d’abord tous les bastions', cls: 'vx-tip-bad' } : { t: 'Bouclier tombé : la détruire conquiert la planète', cls: 'vx-tip-ok' }];
+          overlay.rangeAt = { x: ox, y: oy, r: CONQUEST.fortress.range };
+        } else if (o.kind === 'bastion') {
+          unit = [{ t: 'Bastion humain', cls: 'vx-tip-h' }, { t: hp(o.hp, o.maxHp), cls: 'vx-tip-dim' },
+            { t: 'Tire à ' + CONQUEST.bastion.range + ' tuiles. Sa garnison sort si tu approches à ' + CONQUEST.bastion.garrisonRange + ' tuiles', cls: 'vx-tip-dim' },
+            { t: 'Le détruire affaiblit la forteresse, mais les humains ripostent', cls: 'vx-tip-dim' }];
+          overlay.rangeAt = { x: ox, y: oy, r: CONQUEST.bastion.range };
+        } else {
+          unit = [{ t: 'Avant-poste humain, niveau ' + o.level, cls: 'vx-tip-h' }, { t: hp(o.hp, o.maxHp), cls: 'vx-tip-dim' }];
+          overlay.rangeAt = { x: ox, y: oy, r: OUTPOST.range };
+        }
       }
     }
     lines.push(...unit);
@@ -762,6 +868,7 @@ export function mount(root: HTMLElement): void {
     const organ = oid ? game.organs.get(oid) : undefined;
     overlay.rangeOrgan = organ ? organ.id : 0;
     overlay.brainRange = false;
+    overlay.rangeAt = null;
     const seg = game.segments.get(k);
     if (organ) {
       head(ORGANS[organ.type].name);
@@ -847,8 +954,8 @@ export function mount(root: HTMLElement): void {
 
   // Résolution adaptative : si les images traînent, on réduit la résolution interne du canvas
   // (le plus gros levier sur téléphone) ; on la remonte quand l'appareil suit largement.
-  const QUALITY = [1, 0.8, 0.65, 0.5];
-  let qIndex = 0, slow = 0, fast = 0, qHold = 0;
+  // premier cran : même résolution, mais le décor passe par un cache (voir Renderer.lowDetail)
+  let slow = 0, fast = 0, qHold = 0;
   function adaptQuality(dt: number): void {
     if (dt > 200 || document.hidden) return;
     if (qHold > 0) { qHold -= dt; return; }
@@ -891,7 +998,7 @@ export function mount(root: HTMLElement): void {
     }
 
     // simulation à pas fixe
-    const running = speed > 0 && !game.gameOver && hud.open !== 'menu' && hud.open !== 'codex';
+    const running = speed > 0 && !game.gameOver && hud.open !== 'menu' && hud.open !== 'codex' && hud.open !== 'accueil' && hud.open !== 'domination';
     if (running) {
       acc += (dt / 1000) * TPS * speed;
       let n = Math.floor(acc);
@@ -912,7 +1019,7 @@ export function mount(root: HTMLElement): void {
       perf.tick += performance.now() - t0;
       overlay.alpha = Math.max(0, Math.min(1, acc));
     } else overlay.alpha = 1;
-    try { processEvents(); playSimSounds(); checkJoins(now); } catch (e) { console.error(e); }
+    try { processEvents(now); playSimSounds(); } catch (e) { console.error(e); }
 
     if (game.gameOver && !defeatShown) {
       defeatShown = true;
@@ -930,11 +1037,12 @@ export function mount(root: HTMLElement): void {
     if (hover && at && !game.gameOver) {
       const lines = buildTip(hover, cam.wx(at.x), cam.wy(at.y));
       hud.tip(lines, at.x, at.y, !!tipPin || (!!down && down.type === 'touch'));
-    } else { overlay.rangeOrgan = 0; overlay.brainRange = false; hud.tip(null); }
+    } else { overlay.rangeOrgan = 0; overlay.brainRange = false; overlay.rangeAt = null; hud.tip(null); }
     // le départ choisi disparaît avec son segment
     if (overlay.origin && !overlay.originBrain && !isOrigin(overlay.origin.x, overlay.origin.y)) overlay.origin = null;
     if (tool.kind !== 'tentacule') { overlay.origin = null; overlay.originBrain = false; }
     hud.setRoots(overlay.origin ? (overlay.originBrain ? 'cerveau' : 'tentacule') : 'auto', rootCount(game), maxRoots(game));
+    if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);
     if (frameNo % 30 === 2) { const ins = hud.insets(); overlay.safeTop = ins.top; overlay.safeBottom = ins.bottom; }
 
     const w = game.waves;
@@ -979,5 +1087,16 @@ export function mount(root: HTMLElement): void {
   requestAnimationFrame(frame);
 
   // sauvegarde quand la page se cache
-  document.addEventListener('visibilitychange', () => { if (document.hidden) writeSave(); });
+  let autoPaused = false;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      writeSave();
+      // en arrière-plan : pause, et silence
+      if (game && speed > 0 && !game.gameOver) { autoPaused = true; setSpeed(0); }
+      sfx.setSuspended(true);
+    } else {
+      sfx.setSuspended(false);
+      if (autoPaused) { autoPaused = false; if (speed === 0) setSpeed(lastSpeed || 1); }
+    }
+  });
 }

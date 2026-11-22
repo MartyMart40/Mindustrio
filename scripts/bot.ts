@@ -1,5 +1,5 @@
 // Joueur automatique, pour mesurer l'équilibrage :
-//   npx vite-node scripts/bot.ts [graine] [minutes] [--quiet]
+//   npx vite-node scripts/bot.ts [graine] [minutes] [--quiet] [--check] [--difficulte=paisible|normal|brutal] [--planete=N] [--sans-siege]
 // Il joue « correctement » sans plus : il dévore les arbres proches, relie le fer puis l'or,
 // greffe digesteurs et glandes, passe les stades, pose ses défenses autour du cerveau et
 // taille les branches mortes. La dernière ligne (RESUME ...) sert aux tableaux de mesures.
@@ -9,13 +9,18 @@ import { canPlaceOrgan, sectorRadius } from '../src/sim/organs';
 import { canEvolve, evolutionCost } from '../src/sim/evolution';
 import { maxRoots, planGrowth, rootCount } from '../src/sim/tentacles';
 import { CHUNK, NodeKind, TPS, tkey } from '../src/sim/types';
-import type { Cost, ItemId, Organ, OrganId, Pt, Segment } from '../src/sim/types';
-import { EVOLUTIONS, HUMANS, NODES, ORGANS, TENTACLE } from '../src/content/content';
+import type { Cost, Difficulty, ItemId, Organ, OrganId, Outpost, Pt, Segment } from '../src/sim/types';
+import { canSwarm, swarmOptions } from '../src/sim/planet';
+import { CONQUEST, EVOLUTIONS, HUMANS, NODES, ORGANS, TENTACLE } from '../src/content/content';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const quiet = process.argv.includes('--quiet');
 const seed = Number(args[0] ?? 1), minutes = Number(args[1] ?? 30);
-const s = createGame(seed);
+/** --check : vérifie les invariants de l'état au fil de la partie (essai d'endurance). */
+const check = process.argv.includes('--check');
+const difficulty = (process.argv.find((a) => a.startsWith('--difficulte='))?.split('=')[1] ?? 'normal') as Difficulty;
+const planet0 = Number(process.argv.find((a) => a.startsWith('--planete='))?.split('=')[1] ?? 1);
+const s = createGame(seed, { difficulty, planet: planet0 });
 
 // ------------------------------------------------------------ connaissance de la carte
 /** `value` : quantité du nœud, ou de tout le bosquet autour pour un arbre. */
@@ -31,7 +36,7 @@ function scan(radius: number): void {
   spots.clear();
   const c0 = Math.floor(-radius / CHUNK), c1 = Math.floor(radius / CHUNK);
   for (let cy = c0; cy <= c1; cy++) for (let cx = c0; cx <= c1; cx++) {
-    const c = generateChunk(seed, cx, cy);
+    const c = generateChunk(s.seed, cx, cy, s.planet);
     for (let i = 0; i < c.nodeKind.length; i++) {
       const kind = c.nodeKind[i] as NodeKind;
       if (kind === NodeKind.Aucun) continue;
@@ -266,6 +271,7 @@ function growTrees(net: Net, n: number, maxR: number): number {
 }
 
 // ------------------------------------------------------------ organes
+const nearBrain = (t: OrganId): number => { let n = 0; for (const o of s.organs.values()) if (o.type === t && o.x * o.x + o.y * o.y < 400) n++; return n; };
 const count = (t: OrganId): number => { let n = 0; for (const o of s.organs.values()) if (o.type === t) n++; return n; };
 
 /** Pose un organe de tapis près du cerveau, du côté de l'assaut annoncé. */
@@ -401,6 +407,66 @@ function prune(net: Net): void {
   }
 }
 
+// ------------------------------------------------------------ siège
+let siegeJob = -1;
+let siegePause = 0;
+/** Prochaine cible de conquête attaquable : le bastion debout le plus proche, sinon la forteresse ouverte. */
+function siegeTarget(): Outpost | null {
+  let best: Outpost | null = null, bd = Infinity;
+  for (const p of s.outposts.values()) {
+    if (p.hp <= 0 || p.shielded || (p.kind !== 'bastion' && p.kind !== 'forteresse')) continue;
+    const d = p.x * p.x + p.y * p.y;
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+/** Pose un organe de tapis au plus près du camp, hors de portée de tir de la cible. */
+function placeAt(type: OrganId, cx: number, cy: number, target: Outpost, safe: number): boolean {
+  let bx = 0, by = 0, bs = Infinity;
+  for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) {
+    const x = cx + dx, y = cy + dy;
+    if (Math.hypot(x - target.x, y - target.y) < safe) continue;
+    const sc = dx * dx + dy * dy;
+    if (sc >= bs || !canPlaceOrgan(s, type, x, y).ok) continue;
+    bs = sc; bx = x; by = y;
+  }
+  return bs !== Infinity && applyCommand(s, { type: 'organe', organ: type, x: bx, y: by }).ok;
+}
+/**
+ * Siège : étendre le réseau jusqu'à un camp à distance de tir prudente de la cible, y
+ * poser couveuses et matrices (les créatures partent seules à l'assaut), un nid pour
+ * réparer, et tenir jusqu'à ce que la structure tombe.
+ */
+function siege(net: Net, reserve: Cost): void {
+  const target = siegeTarget();
+  // on n'ouvre un siège qu'en position de force, et jamais deux coup sur coup : chaque bastion abattu durcit tout
+  if (target === null || s.evo.stage < 3 || s.tick < siegePause || process.argv.includes('--sans-siege')) return;
+  const big = target.kind === 'forteresse' ? CONQUEST.fortress : CONQUEST.bastion;
+  const d = Math.hypot(target.x, target.y);
+  const back = big.range + 6;
+  const cx = Math.round(target.x - (target.x / d) * back), cy = Math.round(target.y - (target.y / d) * back);
+  const near = nearestFrom(net, { x: cx, y: cy }, 0, 0);
+  const bio = s.stock.biomasse;
+  if (near.d2 > 36) {
+    // pas encore au camp : une pousse à la fois dans sa direction
+    if (s.growth.some((j) => j.id === siegeJob) || bio < 220) return;
+    const before = s.growth.length;
+    if (applyCommand(s, { type: 'pousser', from: near.from, to: { x: cx, y: cy } }).ok && s.growth.length > before) siegeJob = s.growth[s.growth.length - 1].id;
+    return;
+  }
+  let hatch = 0, wombs = 0, nests = 0, guns = 0;
+  for (const o of s.organs.values()) {
+    if ((o.x - cx) ** 2 + (o.y - cy) ** 2 > 14 * 14) continue;
+    if (o.type === 'couveuse') hatch++; else if (o.type === 'matrice') wombs++; else if (o.type === 'nid') nests++; else if (o.type === 'epine') guns++;
+  }
+  const safe = big.range + 2;
+  // le camp passe avant le confort : sans couveuses sur place, aucune créature ne part à l'assaut
+  if (hatch < 4 && bio > 110 && canAffordCost(ORGANS.couveuse.cost)) placeAt('couveuse', cx, cy, target, safe);
+  else if (nests < 1 && bio > 140 && canAffordCost(ORGANS.nid.cost)) placeAt('nid', cx, cy, target, safe);
+  else if (wombs < 2 && bio > 400 && canAffordCost(ORGANS.matrice.cost, reserve)) placeAt('matrice', cx, cy, target, safe);
+  else if (guns < 6 && bio > 200) placeAt('epine', cx, cy, target, safe);
+}
+
 // ------------------------------------------------------------ dépenses
 function canAffordCost(cost: Cost, reserve: Cost = {}): boolean {
   for (const k in cost) {
@@ -433,6 +499,34 @@ function evolveStep(reserve: Cost, saving: boolean): void {
 // ------------------------------------------------------------ boucle
 const stats = { placed: 0, cuts: 0, organsLost: 0, organsPlaced: 0, famine: 0, pruned: 0, stageAt: [0, 0, 0, 0, 0], bioSum: 0, bioMax: 0, samples: 0, minBrain: s.brain.hp, upkeepSum: 0 };
 const total = minutes * 60 * TPS;
+const journal: string[] = [];
+const now = (i: number): string => (i / TPS / 60).toFixed(1);
+
+/** Invariants de l'état : stock fini et positif, réseau en arbre, dérivés cohérents. Lance une erreur sinon. */
+function verify(i: number): void {
+  const fail = (what: string): never => { throw new Error(`invariant rompu à ${now(i)} min (graine ${seed}, planète ${s.planet}) : ${what}`); };
+  for (const k in s.stock) {
+    const v = s.stock[k as ItemId];
+    if (!Number.isFinite(v) || v < -1e-6) fail(`stock ${k} = ${v}`);
+  }
+  if (!Number.isFinite(s.brain.hp) || !Number.isFinite(s.brain.maxHp)) fail('vie du cerveau');
+  for (const [k, g] of s.segments) {
+    if (tkey(g.x, g.y) !== k) fail(`segment mal rangé ${g.x},${g.y}`);
+    if (!Number.isFinite(g.hp)) fail(`vie du segment ${g.x},${g.y}`);
+    // la chaîne des parents mène au cerveau sans cycle ; un segment relié n'a jamais de parent manquant
+    let n = 0, cur: Segment | undefined = g;
+    while (cur !== undefined && cur.parent !== -1) {
+      if (++n > s.segments.size) fail(`cycle de parents depuis ${g.x},${g.y}`);
+      const p: Segment | undefined = s.segments.get(cur.parent);
+      if (p === undefined && g.connected && !s.dirty) fail(`segment relié orphelin ${g.x},${g.y}`);
+      cur = p;
+    }
+  }
+  for (const o of s.organs.values()) if (!Number.isFinite(o.hp)) fail(`vie de l'organe ${o.type}`);
+  for (const h of s.humans.values()) if (!Number.isFinite(h.x + h.y + h.hp)) fail('humain');
+  for (const c of s.creatures.values()) if (!Number.isFinite(c.x + c.y + c.hp)) fail('créature');
+  for (const job of s.growth) if (job.path.length === 0 || job.index > job.path.length) fail('pousse');
+}
 let lastAbs = 0, lastTrees = 0;
 const T = NodeKind;
 
@@ -510,8 +604,8 @@ function think(i: number): void {
   // les aiguillons collés au cerveau : c'est lui que les drones visent
   if (count('aiguillon') < Math.min(16, wave - 3) && bio > spare + 40 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
   if (stage >= 3) {
-    if (count('couveuse') < 3 && bio > 400 && canAffordCost(ORGANS.couveuse.cost, reserve)) placeNear('couveuse', 1.2);
-    if (count('matrice') < 2 && bio > 600 && canAffordCost(ORGANS.matrice.cost, reserve)) placeNear('matrice', 1.2);
+    if (nearBrain('couveuse') < 2 && bio > 400 && canAffordCost(ORGANS.couveuse.cost, reserve)) placeNear('couveuse', 1.2);
+    if (nearBrain('matrice') < 1 && bio > 600 && canAffordCost(ORGANS.matrice.cost, reserve)) placeNear('matrice', 1.2);
     if (count('cracheur') < Math.min(10, Math.floor(wave / 3)) && st.methane > 30 && bio > spare && canAffordCost(ORGANS.cracheur.cost, reserve)) placeNear('cracheur', 0.8);
   }
   }
@@ -525,7 +619,8 @@ function think(i: number): void {
   manageNodules(net);
   if (free() && bio >= 50 && live(T.Arbre) < 10 + 8 * stage && i % 60 === 0) growTrees(net, 1, r + 30);
   // fer : dès le début, tant que le stock n'est pas confortable
-  if (free() && live(T.GisementFer) < (stage >= 2 ? 3 : 2) && ferTotal < 450 && bio > 60) grow(net, T.GisementFer, r + 40, 0, 0, 30);
+  // (la chitine se fait avec du fer qui PASSE sur une ligne : il faut un gisement en service tant qu'on en veut)
+  if (free() && live(T.GisementFer) < (stage >= 2 ? 3 : 2) && (ferTotal < 450 || (stage >= 2 && st.chitine < wantChitine)) && bio > 60) grow(net, T.GisementFer, scanned, 0, 0, 30);
   // or : tôt, dès que la racine tient debout
   if (free() && (stage >= 2 || ferTotal >= 25) && live(T.GisementOr) < 3 && bio > 140) {
     if (orTotal < 400 || wantGel) grow(net, T.GisementOr, scanned, 0, 0, 50);
@@ -533,14 +628,29 @@ function think(i: number): void {
   if (free() && stage >= 3 && live(T.EventMethane) < 2 && st.methane < 600 && bio > 150) grow(net, T.EventMethane, scanned, 0, 0, 30);
   if (free() && stage >= 3 && live(T.VeineIchor) < 2 && st.ichor < (reserve.ichor ?? 0) + 30 && bio > 150) grow(net, T.VeineIchor, scanned, 0, 0, 30);
 
+  if (i % 60 === 0) siege(net, reserve);
   if (i % 90 === 0) prune(net);
+
+  // planète conquise : on essaime vers la suivante avec le premier gène proposé
+  if (canSwarm(s).ok) {
+    applyCommand(s, { type: 'essaimer', gene: swarmOptions(s)[0] ?? '' });
+    scanned = 0; spots.clear(); groves.clear(); aimed.clear(); failures.clear(); relay.clear(); deadSince.clear(); siegeJob = -1; siegePause = 0;
+  }
 }
 
 for (let i = 0; i < total && !s.gameOver; i++) {
   const stage = s.evo.stage;
   const organs = s.organs.size;
   tick(s);
-  for (const e of s.events) if (e.type === 'coupe') stats.cuts++;
+  for (const e of s.events) {
+    if (e.type === 'coupe') stats.cuts++;
+    else if (e.type === 'bastionDetruit') { journal.push(`P${s.planet} bastion ${now(i)}`); siegePause = s.tick + 4 * 60 * TPS; }
+    else if (e.type === 'forteresseOuverte') journal.push(`P${s.planet} ouverte ${now(i)}`);
+    else if (e.type === 'planeteConquise') journal.push(`P${s.planet} conquise ${now(i)}`);
+    else if (e.type === 'essaimage') journal.push(`essaimage vers P${e.planet} ${now(i)}`);
+    else if (e.type === 'stade') journal.push(`P${s.planet} stade${e.stage} ${now(i)}`);
+  }
+  if (check && i % 300 === 0) verify(i);
   if (s.organs.size > organs) stats.placed += s.organs.size - organs;
   s.events.length = 0;
   if (s.organs.size < organs) stats.organsLost += organs - s.organs.size;
@@ -568,4 +678,5 @@ if (!quiet) console.log(`bilan biomasse : absorbée ${s.stats.absorbed.biomasse 
 if (!quiet) console.log(`organes : ${tally(s.organs.values())} | créatures : ${tally(s.creatures.values())} | humains : ${tally(s.humans.values())}`);
 const f1 = (n: number): string => (n > 0 ? n.toFixed(1) : '-');
 if (!quiet) console.log(s.gameOver ? `DÉFAITE à ${(s.tick / TPS / 60).toFixed(1)} min, assaut ${s.waves.number}` : `survécu ${minutes} min, assaut ${s.waves.number}`);
-console.log(`RESUME graine ${seed} | survie ${(s.tick / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s`);
+console.log(`JOURNAL graine ${seed} | ${journal.join(' | ')}`);
+console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s`);

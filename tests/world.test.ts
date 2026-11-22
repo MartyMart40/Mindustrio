@@ -9,7 +9,7 @@ import { ensureArea, generateChunk, getChunk, nodeAt, takeFromNode, terrainAt, t
 function makeState(seed: number): GameState {
   return {
     version: 1, seed, tick: 0, rng: seed | 0, nextId: 1,
-    planet: 1, difficulty: 'normal', genes: [], scars: [],
+    planet: 1, difficulty: 'normal', genes: [], scars: [], reprisal: 0, conquered: false,
     career: { planets: 0, waves: 0, humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0, ticks: 0 },
     chunks: new Map(),
     brain: { x: 0, y: 0, hp: 1500, maxHp: 1500, digest: 0 },

@@ -4,10 +4,10 @@
 import { ANIMALS, BRAIN, CREATURES, HUMANS, ITEMS, ITEM_ORDER, ORGANS, TENTACLE } from '../content/content';
 import { CHUNK, NodeKind, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Fx, GameState, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
-import { brainR, lashRange, noduleSector } from './brain';
+import { brainR, lashRange, organSector } from './brain';
 import { Camera } from './camera';
-import { ChunkCache, SOL_CSS, hash2 } from './terrain';
-import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawOrgan, drawOutpost } from './shapes';
+import { ChunkCache, hash2 } from './terrain';
+import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
 
 const TAU = Math.PI * 2;
 
@@ -37,6 +37,8 @@ export interface Overlay {
   originBrain: boolean;
   /** montre la portée du fouet du cerveau */
   brainRange: boolean;
+  /** cercle de portée libre (bastion, forteresse, avant-poste inspecté), ou null */
+  rangeAt: { x: number; y: number; r: number } | null;
   /** hauteur prise par l'interface en haut et en bas (pixels) */
   safeTop: number;
   safeBottom: number;
@@ -74,6 +76,14 @@ export class Renderer {
   private segTex = new Map<number, { canvas: HTMLCanvasElement; sig: number; used: number }>();
   private segSig = new Map<number, number>();
   private segFrame = 0;
+  /** forteresses vues sous bouclier (id -> instant où il s'est brisé, ou -1 tant qu'il tient) */
+  private shieldSeen = new Map<number, number>();
+  /** flèches de bord d'écran vers les bastions et la forteresse : position à l'écran et cible dans le monde */
+  arrowHits: { sx: number; sy: number; wx: number; wy: number }[] = [];
+  private waveAt = { x: -999, y: -999 };
+  private hurt: number[] = [];
+  private staticCanvas: HTMLCanvasElement | null = null;
+  private staticAt = { ok: false, x: 0, y: 0, z: 0, w: 0, h: 0, t: -10, sig: -1 };
   private prevParent = new Map<number, number>();
   private prevParentTick = -1000;
   private links = new Map<number, number>();
@@ -102,24 +112,15 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number): void { this.chunks.reset(seed); this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev.clear(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.prevParent.clear(); this.links.clear(); this.joins.length = 0; }
+  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev.clear(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
-    if (this.chunks.seed !== state.seed) this.reset(state.seed);
+    if (this.chunks.seed !== state.seed || this.chunks.planet !== (state.planet || 1)) this.reset(state.seed, state.planet || 1);
     this.chunks.beginFrame();
     this.chunks.scanTapis(state);
 
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.globalAlpha = 1;
-    g.fillStyle = SOL_CSS;
-    g.fillRect(0, 0, cam.w, cam.h);
-
-    // repère monde : une unité = une tuile
-    g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (cam.w / 2 - cam.x * z), dpr * (cam.h / 2 - cam.y * z));
     const x0 = cam.wx(0), y0 = cam.wy(0), x1 = cam.wx(cam.w), y1 = cam.wy(cam.h);
-    const cx0 = Math.floor(x0 / CHUNK), cy0 = Math.floor(y0 / CHUNK);
-    const cx1 = Math.floor(x1 / CHUNK), cy1 = Math.floor(y1 / CHUNK);
     const lod = z < 11, far = z < 8.5;
     this.zoomNow = z;
     const R = brainR(state);
@@ -129,7 +130,67 @@ export class Renderer {
       if (this.lastR > 0 && R > this.lastR) { this.growFrom = this.lastR; this.growAt = time; }
       this.lastR = R;
     }
+    const sk = this.skip;
+    const growing = time - this.growAt < 1.2;
+    if (this.lowDetail && sk.size === 0 && !growing) {
+      // Qualité réduite : le décor (terrain, tapis, arbres, tentacules, cerveau, organes) est
+      // rendu sur un canvas hors écran, plus large que la vue, et seulement recopié à chaque image.
+      // Il n'est refait que si le monde change, si la vue s'éloigne trop, ou deux fois par seconde.
+      const M = 96;
+      const W = this.canvas.width + 2 * M, H = this.canvas.height + 2 * M;
+      let off = this.staticCanvas;
+      if (!off) { off = document.createElement('canvas'); this.staticCanvas = off; }
+      const st = this.staticAt;
+      const sig = state.segments.size * 31 + state.organs.size * 977 + state.tapis.size * 7 + R * 100003 + (ov.rangeOrgan | 0) * 13 + (ov.brainRange ? 1 : 0);
+      let dx = (st.x - cam.x) * z * dpr, dy = (st.y - cam.y) * z * dpr;
+      if (!st.ok || st.z !== z || st.w !== W || st.h !== H || Math.abs(dx) > M * 0.7 || Math.abs(dy) > M * 0.7
+        || time - st.t > 0.7 || (st.sig !== sig && time - st.t > 0.4)) {
+        if (off.width !== W) off.width = W;
+        if (off.height !== H) off.height = H;
+        const og = off.getContext('2d', { alpha: false })!;
+        this.g = og;
+        og.setTransform(1, 0, 0, 1, 0, 0);
+        og.globalAlpha = 1;
+        og.fillStyle = this.chunks.solCss;
+        og.fillRect(0, 0, W, H);
+        og.setTransform(dpr * z, 0, 0, dpr * z, M + dpr * (cam.w / 2 - cam.x * z), M + dpr * (cam.h / 2 - cam.y * z));
+        const mg = M / (z * dpr);
+        try { this.drawStatic(state, x0 - mg, y0 - mg, x1 + mg, y1 + mg, time, ov, lod, far); } finally { this.g = g; }
+        st.ok = true; st.x = cam.x; st.y = cam.y; st.z = z; st.w = W; st.h = H; st.t = time; st.sig = sig;
+        dx = 0; dy = 0;
+      }
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = 1;
+      g.drawImage(off, Math.round(dx) - M, Math.round(dy) - M);
+      g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (cam.w / 2 - cam.x * z), dpr * (cam.h / 2 - cam.y * z));
+    } else {
+      this.staticAt.ok = false;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.globalAlpha = 1;
+      g.fillStyle = this.chunks.solCss;
+      g.fillRect(0, 0, cam.w, cam.h);
+      // repère monde : une unité = une tuile
+      g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (cam.w / 2 - cam.x * z), dpr * (cam.h / 2 - cam.y * z));
+      this.drawStatic(state, x0, y0, x1, y1, time, ov, lod, far);
+    }
+    // ---- ce qui bouge à chaque image
+    this.drawGrowth(state, time);
+    if (!sk.has('seg')) this.drawFlow(state, x0, y0, x1, y1, time, lod);
+    if (!sk.has('unit')) this.drawUnits(state, x0, y0, x1, y1, time, ov);
+    this.drawFx(state, x0, y0, x1, y1, time);
+    this.drawOverlay(state, ov, time);
 
+    // ---- repère écran
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.drawWaveArrow(state, cam, ov, time);
+    this.drawTargetArrows(state, cam, ov);
+  }
+
+  /** Le décor : tout ce qui ne change pas d'une image à l'autre, ou lentement. */
+  private drawStatic(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, ov: Overlay, lod: boolean, far: boolean): void {
+    const g = this.g, sk = this.skip;
+    const cx0 = Math.floor(x0 / CHUNK), cy0 = Math.floor(y0 / CHUNK);
+    const cx1 = Math.floor(x1 / CHUNK), cy1 = Math.floor(y1 / CHUNK);
     // ---- terrain
     g.imageSmoothingEnabled = true;
     if (!this.skip.has('terrain')) for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
@@ -174,25 +235,16 @@ export class Renderer {
     }
     if (trees && !this.skip.has('trees')) {
       if (!lod) { g.fillStyle = 'rgba(10,14,8,0.45)'; g.fill(tShadow); }
-      g.fillStyle = '#28572b'; g.fill(tDark);
-      g.fillStyle = '#3a7636'; g.fill(tMid);
-      if (!lod) { g.fillStyle = '#5c9549'; g.fill(tLight); }
+      g.fillStyle = this.chunks.treeDark; g.fill(tDark);
+      g.fillStyle = this.chunks.treeMid; g.fill(tMid);
+      if (!lod) { g.fillStyle = this.chunks.treeLight; g.fill(tLight); }
     }
     for (let i = 0; i < others.length; i += 4) drawNode(g, others[i], others[i + 1] + 0.5, others[i + 2] + 0.5, 1, time, others[i + 3]);
 
-    const sk = this.skip;
     this.drawStains(time, x0, y0, x1, y1);
-    this.drawGrowth(state, time);
     if (!sk.has('seg')) this.drawSegments(state, x0, y0, x1, y1, time, lod);
     if (!sk.has('brain')) this.drawBrain(state, time);
     if (!sk.has('org')) this.drawOrgans(state, x0, y0, x1, y1, time, ov);
-    if (!sk.has('unit')) this.drawUnits(state, x0, y0, x1, y1, time, ov);
-    this.drawFx(state, x0, y0, x1, y1, time);
-    this.drawOverlay(state, ov, time);
-
-    // ---- repère écran
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.drawWaveArrow(state, cam, ov, time);
   }
 
   // ------------------------------------------------------------ tentacules
@@ -338,7 +390,6 @@ export class Renderer {
   private drawSegments(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, lod: boolean): void {
     const g = this.g;
     const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
-    const packets = new Map<ItemId, Path2D>();
     const far = this.zoomNow < 8.5;
     const rooted: number[] = [];
     const hurt: number[] = [];
@@ -409,7 +460,7 @@ export class Renderer {
       const sig = sigs.get(ck);
       let t = tex.get(ck);
       if (sig === undefined) { if (t) tex.delete(ck); continue; }
-      if (!t || (t.sig !== sig && built < 2)) {
+      if (!t || (t.sig !== sig && built < (this.lowDetail ? 1 : 2))) {
         built++;
         const canvas = this.buildSegTex(state, cx, cy, t ? t.canvas : null);
         if (t) t.sig = sig; else { t = { canvas, sig, used: 0 }; tex.set(ck, t); }
@@ -419,22 +470,6 @@ export class Renderer {
     }
     if (tex.size > 20) for (const [ck, t] of tex) if (this.segFrame - t.used > 90) tex.delete(ck);
     const paths = anyCut ? this.chainPaths(state, x0 - 2, y0 - 2, x1 + 2, y1 + 2, true) : null;
-    // paquets : ils suivent le même tracé arrondi que le trait
-    for (const [k, s] of segs) {
-      if (!s.item || !s.connected) continue;
-      const sx = s.x + 0.5, sy = s.y + 0.5;
-      if (!vis(sx, sy)) continue;
-      const lv = s.level < 1 ? 1 : s.level > 3 ? 3 : s.level;
-      const mt = TENTACLE.moveTicks[lv] || 1;
-      const f = Math.max(0, Math.min(1, s.progress / mt));
-      this.packetPos(state, k, s, f, bx, by);
-      let pp = packets.get(s.item);
-      if (!pp) { pp = new Path2D(); packets.set(s.item, pp); }
-      const X = this.qx, Y = this.qy;
-      const r = 0.115 + lv * 0.018;
-      if (far || this.lowDetail) pp.rect(X - r, Y - r, r * 2, r * 2);
-      else { pp.moveTo(X + r, Y); pp.arc(X, Y, r, 0, TAU); }
-    }
     g.lineCap = 'round'; g.lineJoin = 'round';
     // liens visuels des raccourcis : deux voisins soudés qui ne sont pas parent et enfant
     if (this.links.size) {
@@ -481,6 +516,45 @@ export class Renderer {
     }
     this.autoTick = state.tick;
     this.autoCur = this.autoPrev; this.autoPrev = autoCur;
+    // ventouses des segments enracinés
+    if (rooted.length) {
+      g.strokeStyle = '#ff9ac6'; g.lineWidth = 0.07;
+      g.fillStyle = 'rgba(194,69,127,0.35)';
+      g.beginPath();
+      const r = 0.36 + Math.sin(time * 5) * 0.035;
+      for (let i = 0; i < rooted.length; i += 2) { g.moveTo(rooted[i] + r, rooted[i + 1]); g.arc(rooted[i], rooted[i + 1], r, 0, TAU); }
+      g.fill(); g.stroke();
+    }
+    this.hurt = hurt;
+  }
+
+  /** Partie animée des tentacules, redessinée à chaque image : paquets, bouffées, barres de vie. */
+  private drawFlow(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, lod: boolean): void {
+    const g = this.g;
+    const segs = state.segments;
+    const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
+    const far = this.zoomNow < 8.5;
+    const packets = new Map<ItemId, Path2D>();
+    const hurt = this.hurt;
+    const vis = (x: number, y: number): boolean => x > x0 - 2 && x < x1 + 2 && y > y0 - 2 && y < y1 + 2;
+    const noPackets = this.lowDetail && this.zoomNow < 9;
+    // paquets : ils suivent le même tracé arrondi que le trait
+    for (const [k, s] of segs) {
+      if (noPackets) break;
+      if (!s.item || !s.connected) continue;
+      const sx = s.x + 0.5, sy = s.y + 0.5;
+      if (!vis(sx, sy)) continue;
+      const lv = s.level < 1 ? 1 : s.level > 3 ? 3 : s.level;
+      const mt = TENTACLE.moveTicks[lv] || 1;
+      const f = Math.max(0, Math.min(1, s.progress / mt));
+      this.packetPos(state, k, s, f, bx, by);
+      let pp = packets.get(s.item);
+      if (!pp) { pp = new Path2D(); packets.set(s.item, pp); }
+      const X = this.qx, Y = this.qy;
+      const r = 0.115 + lv * 0.018;
+      if (far || this.lowDetail) pp.rect(X - r, Y - r, r * 2, r * 2);
+      else { pp.moveTo(X + r, Y); pp.arc(X, Y, r, 0, TAU); }
+    }
     if (this.puffs.length) {
       while (this.puffs.length && time - this.puffs[0].t > 0.45) this.puffs.shift();
       if (this.puffs.length > 300) this.puffs.splice(0, this.puffs.length - 300);
@@ -493,15 +567,6 @@ export class Renderer {
       }
       g.globalAlpha = 1;
     }
-    // ventouses des segments enracinés
-    if (rooted.length) {
-      g.strokeStyle = '#ff9ac6'; g.lineWidth = 0.07;
-      g.fillStyle = 'rgba(194,69,127,0.35)';
-      g.beginPath();
-      const r = 0.36 + Math.sin(time * 5) * 0.035;
-      for (let i = 0; i < rooted.length; i += 2) { g.moveTo(rooted[i] + r, rooted[i + 1]); g.arc(rooted[i], rooted[i + 1], r, 0, TAU); }
-      g.fill(); g.stroke();
-    }
     // paquets
     g.lineWidth = 0.045; g.strokeStyle = 'rgba(10,5,10,0.85)';
     for (const item of ITEM_ORDER) {
@@ -511,7 +576,22 @@ export class Renderer {
       g.fill(pp);
       if (!lod && !this.lowDetail) g.stroke(pp);
     }
-    for (let i = 0; i < hurt.length; i += 3) this.bar(hurt[i], hurt[i + 1] - 0.42, 0.7, hurt[i + 2], false);
+    if (hurt.length) {
+      // barres de vie des segments abîmés : quatre tracés en tout, quel que soit leur nombre
+      const bg = new Path2D(), hi = new Path2D(), mid = new Path2D(), low = new Path2D();
+      const few = hurt.length < 3 * 400 && !this.lowDetail;
+      for (let i = 0; i < hurt.length; i += 3) {
+        const f = hurt[i + 2];
+        if (!few && f > 0.8) continue;
+        const X = hurt[i] - 0.35, Y = hurt[i + 1] - 0.42;
+        bg.rect(X - 0.03, Y - 0.03, 0.76, 0.16);
+        (f > 0.5 ? hi : f > 0.25 ? mid : low).rect(X, Y, 0.7 * Math.max(0, f), 0.1);
+      }
+      g.fillStyle = 'rgba(8,4,8,0.85)'; g.fill(bg);
+      g.fillStyle = '#8fd14f'; g.fill(hi);
+      g.fillStyle = '#f0b64a'; g.fill(mid);
+      g.fillStyle = '#ff6b4a'; g.fill(low);
+    }
   }
 
   /**
@@ -677,9 +757,23 @@ export class Renderer {
   // ------------------------------------------------------------ organes
   private drawOrgans(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, ov: Overlay): void {
     const g = this.g;
-    const sector = noduleSector(state);
     const sectors = new Path2D();
     let anySector = false;
+    // cicatrices : silhouettes fantômes des organes détruits, qu'un nid peut refaire pousser
+    const scars = state.scars;
+    if (scars && scars.length && this.zoomNow >= 9) {
+      for (const sc of scars) {
+        if (sc.x < x0 - 1 || sc.x > x1 + 1 || sc.y < y0 - 1 || sc.y > y1 + 1) continue;
+        g.globalAlpha = 0.3;
+        drawOrgan(g, sc.type, sc.x + 0.5, sc.y + 0.5, 0.92, 0, '#9a8a96');
+        g.globalAlpha = 0.7;
+        g.strokeStyle = '#d8c8d2'; g.lineWidth = 0.045;
+        g.setLineDash([0.14, 0.14]);
+        g.beginPath(); g.arc(sc.x + 0.5, sc.y + 0.5, 0.47, 0, TAU); g.stroke();
+        g.setLineDash([]);
+      }
+      g.globalAlpha = 1;
+    }
     for (const o of state.organs.values()) {
       if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
       const def = ORGANS[o.type];
@@ -714,7 +808,8 @@ export class Renderer {
       }
       if (o.hp < o.maxHp) this.bar(x, y - 0.62, 0.9, o.hp / o.maxHp, false);
       if (ov.rangeOrgan === o.id && def.range) this.range(x, y, def.range, def.color);
-      if ((o.type as string) === 'nodule' && sector > 0) {
+      const sector = def.sector ? organSector(state, o.type) : 0;
+      if (sector > 0) {
         if (ov.rangeOrgan === o.id) this.zone(x, y, sector, true);
         else if (o.connected) { sectors.moveTo(x + sector, y); sectors.arc(x, y, sector, 0, TAU); anySector = true; }
       }
@@ -777,10 +872,22 @@ export class Renderer {
       return [px + (x - px) * a, py + (y - py) * a, ang];
     };
     for (const o of state.outposts.values()) {
-      if (o.x < x0 - 3 || o.x > x1 + 3 || o.y < y0 - 3 || o.y > y1 + 3) continue;
+      if (o.x < x0 - 5 || o.x > x1 + 5 || o.y < y0 - 5 || o.y > y1 + 5) continue;
       const ox = Number.isInteger(o.x) ? o.x + 0.5 : o.x, oy = Number.isInteger(o.y) ? o.y + 0.5 : o.y;
-      drawOutpost(g, ox, oy, 1, o.level, time);
-      if (o.hp < o.maxHp) this.bar(ox, oy - 1.75, 2.2, o.hp / o.maxHp, true);
+      if (o.kind === 'forteresse') {
+        let broke = this.shieldSeen.get(o.id);
+        if (o.shielded) { if (broke !== -1) this.shieldSeen.set(o.id, -1); broke = -1; }
+        else if (broke === -1) { broke = time; this.shieldSeen.set(o.id, time); }
+        const sh = broke !== undefined && broke >= 0 ? (time - broke) / 1.4 : -1;
+        drawForteresse(g, ox, oy, 1, time, !!o.shielded, sh);
+        this.bar(ox, oy - 4, 5, o.hp / o.maxHp, true);
+      } else if (o.kind === 'bastion') {
+        drawBastion(g, ox, oy, 1, time);
+        this.bar(ox, oy - 2.5, 3.4, o.hp / o.maxHp, true);
+      } else {
+        drawOutpost(g, ox, oy, 1, o.level, time);
+        if (o.hp < o.maxHp) this.bar(ox, oy - 1.75, 2.2, o.hp / o.maxHp, true);
+      }
     }
     if (this.zoomNow < 15 || (this.lowDetail && state.humans.size + state.creatures.size > 120 && this.zoomNow < 26)) { this.drawUnitsFar(state, x0, y0, x1, y1, ov); return; }
     for (const an of state.animals.values()) {
@@ -857,6 +964,10 @@ export class Renderer {
   private drawFx(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number): void {
     const g = this.g;
     g.lineCap = 'round';
+    // beaucoup de tirs à la fois : deux tracés groupés au lieu d'un trait par tir
+    const batch = this.lowDetail || state.fx.length > 80;
+    const tirH = new Path2D(), tirO = new Path2D();
+    let anyTir = false;
     for (const f of state.fx) {
       let max = this.fxMax.get(f);
       if (max === undefined) {
@@ -870,6 +981,7 @@ export class Renderer {
       const a = Math.max(0, Math.min(1, f.ttl / max));
       switch (f.kind) {
         case 'tir': {
+          if (batch) { const bp = f.humain ? tirH : tirO; bp.moveTo(f.x1, f.y1); bp.lineTo(f.x2, f.y2); anyTir = true; break; }
           g.globalAlpha = a;
           g.strokeStyle = f.humain ? '#ffe2a8' : '#ff8fc0';
           g.lineWidth = f.humain ? 0.07 : 0.09;
@@ -949,6 +1061,10 @@ export class Renderer {
       }
     }
     g.globalAlpha = 1;
+    if (anyTir) {
+      g.lineWidth = 0.07; g.strokeStyle = '#ffe2a8'; g.stroke(tirH);
+      g.lineWidth = 0.09; g.strokeStyle = '#ff8fc0'; g.stroke(tirO);
+    }
   }
 
   // ------------------------------------------------------------ aperçus des outils
@@ -1039,6 +1155,7 @@ export class Renderer {
       g.globalAlpha = 1;
     }
     if (ov.brainRange) this.range(state.brain.x + 0.5, state.brain.y + 0.5, lashRange(state), '#ff8fc0');
+    if (ov.rangeAt) this.range(ov.rangeAt.x, ov.rangeAt.y, ov.rangeAt.r, '#5fb0ff');
     if (ov.originBrain) {
       // départ choisi : le cerveau entier, anneau pulsant
       const r = (brainR(state) + 0.5) * 1.2 + 0.25 + Math.sin(time * 6) * 0.09;
@@ -1068,11 +1185,68 @@ export class Renderer {
         drawOrgan(g, ov.organ, h.x + 0.5, h.y + 0.5, 1, time, def.color);
         g.globalAlpha = 1;
         if (def.range) this.range(h.x + 0.5, h.y + 0.5, def.range, ok ? def.color : '#ff6b4a');
-        if ((ov.organ as string) === 'nodule' && noduleSector(state) > 0) this.zone(h.x + 0.5, h.y + 0.5, noduleSector(state), ok);
+        if (def.sector && organSector(state, ov.organ) > 0) this.zone(h.x + 0.5, h.y + 0.5, organSector(state, ov.organ), ok);
       } else {
         g.strokeStyle = 'rgba(255,230,245,0.35)'; g.lineWidth = 0.05;
         g.strokeRect(h.x + 0.04, h.y + 0.04, 0.92, 0.92);
       }
+    }
+  }
+
+  /**
+   * Petites flèches bleues au bord de l'écran vers les bastions et la forteresse hors de la vue
+   * (les trois plus proches), avec la distance en tuiles. L'interface s'en sert pour y amener la caméra.
+   */
+  private drawTargetArrows(state: GameState, cam: Camera, ov: Overlay): void {
+    const hits = this.arrowHits;
+    hits.length = 0;
+    if (state.gameOver) return;
+    const g = this.g, w = cam.w, h = cam.h;
+    const top = ov.safeTop + 14, bottom = ov.safeBottom + 14, left = 22, right = 62;
+    const list: { d: number; x: number; y: number; fort: boolean; shield: boolean }[] = [];
+    for (const o of state.outposts.values()) {
+      if ((o.kind !== 'bastion' && o.kind !== 'forteresse') || o.hp <= 0) continue;
+      const ox = o.x + 0.5, oy = o.y + 0.5;
+      const sx = cam.sx(ox), sy = cam.sy(oy);
+      if (sx > left && sx < w - right && sy > top && sy < h - bottom) continue;
+      list.push({ d: Math.hypot(ox - cam.x, oy - cam.y), x: ox, y: oy, fort: o.kind === 'forteresse', shield: !!o.shielded });
+    }
+    if (!list.length) return;
+    list.sort((a, b) => a.d - b.d);
+    const cx = Math.max(left + 1, Math.min(w - right - 1, w / 2)), cy = Math.max(top + 1, Math.min(h - bottom - 1, h / 2));
+    g.font = '700 11px Figtree, system-ui, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let i = 0; i < list.length && i < 3; i++) {
+      const it = list[i];
+      const dx = it.x - cam.x, dy = it.y - cam.y, len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      let t = Infinity;
+      if (ux > 1e-6) t = Math.min(t, (w - right - cx) / ux); else if (ux < -1e-6) t = Math.min(t, (left - cx) / ux);
+      if (uy > 1e-6) t = Math.min(t, (h - bottom - cy) / uy); else if (uy < -1e-6) t = Math.min(t, (top - cy) / uy);
+      if (!isFinite(t)) continue;
+      let x = cx + ux * t, y = cy + uy * t;
+      // ne pas se poser sur la flèche d'assaut : on glisse le long du bord
+      if (Math.hypot(x - this.waveAt.x, y - this.waveAt.y) < 52) {
+        if (Math.abs(ux) > Math.abs(uy)) y += y + 60 < h - bottom ? 60 : -60; else x += x + 60 < w - right ? 60 : -60;
+      }
+      g.save();
+      g.translate(x, y);
+      g.globalAlpha = 0.9;
+      g.fillStyle = it.fort ? (it.shield ? '#7fdcff' : '#ff9a3c') : '#5fb0ff';
+      g.strokeStyle = '#0a1420'; g.lineWidth = 2; g.lineJoin = 'round';
+      g.beginPath(); g.arc(0, 0, it.fort ? 13 : 11, 0, TAU); g.fill(); g.stroke();
+      g.rotate(Math.atan2(uy, ux));
+      g.fillStyle = '#0a1420';
+      g.beginPath(); g.moveTo(8, 0); g.lineTo(-3, 6); g.lineTo(-1, 0); g.lineTo(-3, -6); g.closePath(); g.fill();
+      g.restore();
+      const label = Math.round(it.d) + '';
+      const lx = x - ux * 25, ly = y - uy * 22;
+      const tw = g.measureText(label).width + 8;
+      g.fillStyle = 'rgba(10,20,32,0.82)';
+      g.fillRect(lx - tw / 2, ly - 8, tw, 16);
+      g.fillStyle = '#cfe6ff';
+      g.fillText(label, lx, ly + 0.5);
+      hits.push({ sx: x, sy: y, wx: it.x, wy: it.y });
     }
   }
 
@@ -1096,6 +1270,7 @@ export class Renderer {
     if (w >= 700 && x > w - 160 && y > h - bottom - 150) x = Math.max(mx, w - 160);
     const attack = state.waves.phase === 'assaut';
     const beat = attack ? 0.5 + Math.abs(Math.sin(time * 5)) * 0.5 : 0.75 + Math.sin(time * 2) * 0.15;
+    this.waveAt.x = x; this.waveAt.y = y;
     g.save();
     g.translate(x, y);
     g.rotate(dir + Math.PI); // pointe vers l'intérieur, comme l'ennemi qui arrive

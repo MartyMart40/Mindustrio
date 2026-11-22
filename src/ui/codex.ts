@@ -3,7 +3,7 @@
  * Si un chiffre change dans les données, l'aide suit toute seule.
  */
 import {
-  ANIMALS, ANIMAL_GRAB_RANGE, BRAIN, CREATURES, DIGEST, EVOLUTIONS, GLAND_BUFFER, HUMANS, ITEMS, ITEM_ORDER,
+  ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BRAIN, CONQUEST, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_BUFFER, HUMANS, ITEMS, ITEM_ORDER,
   NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, RECIPES, STAGE_NAMES, TENTACLE, WAVES,
 } from '../content/content';
 import { TPS } from '../sim/types';
@@ -146,6 +146,19 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     'Chaque segment enraciné compte (les arbres très peu), ainsi que les organes, les créatures, les évolutions, les avant-postes détruits et le temps qui passe. Plus l’alerte est haute, plus l’assaut suivant est lourd.');
   rule('La direction de l’assaut est annoncée.',
     'Une flèche au bord de l’écran et sur la mini-carte montre d’où viendront les humains, et le panneau Assaut détaille ce qui arrive. Premier assaut après ' + num(WAVES.firstDelay / TPS / 60, 1) + ' min, puis ' + Math.round(WAVES.calm / TPS) + ' s de répit entre deux assauts. Tous les 10 assauts, un Titan mène la charge.');
+  try {
+    const cq = CONQUEST, rp = CONQUEST.reprisal;
+    rule('Conquérir la planète : bastions, puis forteresse.',
+      'Chaque planète compte un nombre connu de bastions (' + cq.bastionsBase + ' sur la première, ' + cq.bastionsPerPlanet + ' de plus à chaque planète) et une forteresse, protégée par un bouclier tant qu’un bastion tient. '
+      + 'Des flèches bleues au bord de l’écran et des losanges sur la mini-carte les indiquent ; le panneau Domination (touche G) donne leur distance. Détruis tous les bastions, puis la forteresse : la planète est conquise.');
+    rule('Les humains ripostent.',
+      'Chaque bastion détruit monte les représailles d’un cran : bastions et forteresse restants gagnent ' + Math.round(rp.hp * 100) + ' % de vie et ' + Math.round(rp.damage * 100) + ' % de dégâts, les assauts grossissent de ' + Math.round(rp.budget * 100) + ' %. '
+      + 'Un bastion tire à ' + cq.bastion.range + ' tuiles et sort sa garnison quand tu approches à ' + cq.bastion.garrisonRange + ' tuiles : installe couveuses et défenses avant de frapper.');
+    rule('Essaimer vers la planète suivante.',
+      'Une planète conquise permet d’essaimer (' + costWords(SWARM.cost) + ') : tu repars de zéro sur un monde nouveau (' + BIOMES.map((b) => low(b.name)).join(', ') + '), plus riche mais mieux défendu, avec un gène de plus choisi parmi trois et gardé pour toujours.');
+    rule('Cicatrices et nids de larves.',
+      'Un organe détruit par les humains laisse une cicatrice, une silhouette fantôme. Un nid de larves rebranche les branches coupées, soigne et refait pousser les organes de son secteur. L’outil Retirer efface une cicatrice dont tu ne veux plus.');
+  } catch { /* contenu plus ancien : pas de conquête */ }
   rule('Les avant-postes humains tiennent le terrain.',
     'On les trouve à plus de ' + OUTPOST.minDist + ' tuiles du cerveau. Ils tirent à ' + OUTPOST.range + ' tuiles et envoient des patrouilles à partir de l’assaut ' + OUTPOST.patrolFromWave + '. En détruire un rapporte ' + costWords(OUTPOST.loot) + '.');
 
@@ -282,9 +295,11 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     ['Clic droit, molette', 'glisser la vue, zoomer'],
     ['ZQSD, WASD, flèches', 'déplacer la vue'],
     ['1 à 9, 0, R', 'choisir un outil (R : retirer)'],
+    ['Maj + glisser', 'poser un organe en série (parois, épines)'],
+    ['Clic droit', 'ranger l’outil'],
     ['Échap', 'aucun outil, fermer un panneau'],
     ['Espace', 'pause'],
-    ['E, P, H, M', 'Évolution, Production, Codex, Menu'],
+    ['E, P, G, H, M', 'Évolution, Production, Domination, Codex, Menu'],
     ['C', 'recentrer sur le cerveau'],
   ]);
   const tc = h('div', undefined, undefined, two);

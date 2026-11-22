@@ -1,5 +1,5 @@
 /** Mini-carte : tapis, cerveau, nœuds connus, humains, avant-postes. */
-import { NODES } from '../content/content';
+import { NODES, biomeOf } from '../content/content';
 import { CHUNK, NodeKind, Terrain, tkeyX, tkeyY } from '../sim/types';
 import type { Chunk, GameState } from '../sim/types';
 import { brainR } from './brain';
@@ -60,7 +60,9 @@ export class Minimap {
     const Y = (wy: number): number => (wy - by - 0.5) * sc + S / 2;
 
     g.setTransform(2, 0, 0, 2, 0, 0);
-    g.fillStyle = '#2b2a1e';
+    let pal = { sol: '#2b2a1e', roche: '#555048', eau: '#1c3a44', arbre: '#35702f' };
+    try { const p = biomeOf(state.planet || 1).palette; pal = { sol: p.sol, roche: p.roche, eau: p.eau, arbre: p.arbre }; } catch { /* couleurs par défaut */ }
+    g.fillStyle = pal.sol;
     g.fillRect(0, 0, S, S);
 
     const cw = CELL * sc + 0.5;
@@ -71,7 +73,7 @@ export class Minimap {
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const t = sm.cells[j * N + i];
         if (t === Terrain.Sol) continue;
-        g.fillStyle = t === Terrain.Eau ? '#1c3a44' : '#555048';
+        g.fillStyle = t === Terrain.Eau ? pal.eau : pal.roche;
         g.fillRect(X(ox + i * CELL), Y(oy + j * CELL), cw, cw);
       }
     }
@@ -91,7 +93,7 @@ export class Minimap {
         const lx = i % CHUNK, ly = (i - lx) / CHUNK;
         if (kind === NodeKind.Arbre) {
           if (!showTrees) continue;
-          g.fillStyle = '#35702f';
+          g.fillStyle = pal.arbre;
           g.fillRect(X(ox + lx), Y(oy + ly), 1, 1);
         } else {
           g.fillStyle = NODES[kind].color;
@@ -108,8 +110,21 @@ export class Minimap {
     for (const c of state.creatures.values()) g.fillRect(X(c.x) - 0.5, Y(c.y) - 0.5, 1.6, 1.6);
     for (const o of state.outposts.values()) {
       const x = X(o.x), y = Y(o.y);
+      if (o.kind === 'bastion' || o.kind === 'forteresse') continue;
       g.fillStyle = '#0a1420'; g.fillRect(x - 3.5, y - 3.5, 7, 7);
       g.fillStyle = '#5fb0ff'; g.fillRect(x - 2.5, y - 2.5, 5, 5);
+    }
+    // bastions et forteresse : toujours repérables, ramenés au bord quand ils sont hors de la carte
+    for (const o of state.outposts.values()) {
+      if ((o.kind !== 'bastion' && o.kind !== 'forteresse') || o.hp <= 0) continue;
+      const fort = o.kind === 'forteresse';
+      const r = fort ? 6 : 4.5;
+      const x = Math.max(r + 1, Math.min(S - r - 1, X(o.x))), y = Math.max(r + 1, Math.min(S - r - 1, Y(o.y)));
+      g.fillStyle = '#0a1420';
+      g.beginPath(); g.moveTo(x, y - r - 1.5); g.lineTo(x + r + 1.5, y); g.lineTo(x, y + r + 1.5); g.lineTo(x - r - 1.5, y); g.closePath(); g.fill();
+      g.fillStyle = fort ? (o.shielded ? '#7fdcff' : '#ff9a3c') : '#5fb0ff';
+      g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); g.fill();
+      if (fort) { g.fillStyle = '#0a1420'; g.fillRect(x - 1.5, y - 1.5, 3, 3); }
     }
     g.fillStyle = '#bfe4ff';
     for (const h of state.humans.values()) {

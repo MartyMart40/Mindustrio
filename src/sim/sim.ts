@@ -4,6 +4,7 @@
  */
 import { BASE_MODS, BRAIN, DIFFICULTIES, GENES } from '../content/content';
 import { swarm } from './planet';
+import { seedTargets } from './scale';
 import { SAVE_VERSION } from './save';
 import { emptyStock, gain } from './stock';
 import type { Career, CmdResult, Command, Difficulty, GameState, Mods } from './types';
@@ -37,7 +38,7 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
   const difficulty = opts.difficulty ?? 'normal';
   const state: GameState = {
     version: SAVE_VERSION, seed, tick: 0, rng: seed | 0, nextId: 1,
-    planet: Math.max(1, Math.floor(opts.planet ?? 1)), difficulty, genes, career: emptyCareer(), scars: [],
+    planet: Math.max(1, Math.floor(opts.planet ?? 1)), difficulty, genes, career: emptyCareer(), scars: [], reprisal: 0, conquered: false,
     chunks: new Map(),
     brain: { x: 0, y: 0, hp, maxHp: hp, digest: 0, r: BRAIN.sizes[1].r },
     stock: emptyStock(),
@@ -51,6 +52,7 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
   };
   gain(state, BRAIN.startStock);
   for (const g of GENES) if (genes.includes(g.id) && g.startBiomass) state.stock.biomasse += g.startBiomass;
+  seedTargets(state);
   ensureArea(state, 0, 0, 48);
   rebuildDerived(state);
   return state;

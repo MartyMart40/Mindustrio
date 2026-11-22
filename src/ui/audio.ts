@@ -4,22 +4,27 @@
  */
 export type SfxName =
   | 'pousse' | 'organe' | 'retire' | 'absorbe' | 'tir' | 'tirHumain' | 'acide' | 'mort'
-  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction';
+  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete';
 
 const MUTE_KEY = 'voracine.muet';
+const VOLUME_KEY = 'voracine.volume';
 const MAX_VOICES = 10;
 /** intervalle minimal (ms) entre deux sons du même nom */
 const GAP: Record<SfxName, number> = {
   pousse: 70, organe: 120, retire: 120, absorbe: 260, tir: 75, tirHumain: 95, acide: 200, mort: 110,
-  assaut: 3000, repousse: 3000, cerveau: 700, evolution: 300, stade: 1000, defaite: 4000, refus: 250, famine: 6000, croissance: 1500, jonction: 400,
+  assaut: 3000, repousse: 3000, cerveau: 700, evolution: 300, stade: 1000, defaite: 4000, refus: 250, famine: 6000, croissance: 1500, jonction: 400, essaim: 3000, bastion: 1500, forteresse: 3000, conquete: 3000,
 };
 /** sons qui passent même quand toutes les voix sont prises */
-const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance']);
+const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete']);
 
 type Ctor = typeof AudioContext;
 
 export class Sfx {
   muted = false;
+  /** volume général 0..1 */
+  volume = 0.7;
+  private amb: { gain: GainNode; filter: BiquadFilterNode; lfo: OscillatorNode; high: GainNode } | null = null;
+  private tension = 0;
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
@@ -29,6 +34,7 @@ export class Sfx {
 
   constructor() {
     try { this.muted = window.localStorage.getItem(MUTE_KEY) === '1'; } catch { this.muted = false; }
+    try { const v = Number(window.localStorage.getItem(VOLUME_KEY)); if (v > 0 && v <= 1) this.volume = v; else if (window.localStorage.getItem(VOLUME_KEY) === '0') this.volume = 0; } catch { /* rien */ }
   }
 
   /** À appeler depuis un clic ou une touche : crée ou réveille le contexte audio. */
@@ -44,7 +50,7 @@ export class Sfx {
         comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 6;
         comp.attack.value = 0.004; comp.release.value = 0.18;
         const out = ctx.createGain();
-        out.gain.value = this.muted ? 0 : 0.42;
+        out.gain.value = this.level();
         out.connect(comp); comp.connect(ctx.destination);
         const len = Math.floor(ctx.sampleRate * 0.6);
         const buf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -52,6 +58,7 @@ export class Sfx {
         let seed = 12345;
         for (let i = 0; i < len; i++) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; d[i] = (seed / 0x3fffffff) - 1; }
         this.ctx = ctx; this.out = out; this.noiseBuf = buf;
+        this.startAmbience();
       }
       if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => { /* rien */ });
     } catch { this.dead = true; this.ctx = null; }
@@ -61,8 +68,60 @@ export class Sfx {
     this.muted = m;
     try { window.localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch { /* stockage indisponible */ }
     if (this.out && this.ctx) {
-      try { this.out.gain.setTargetAtTime(m ? 0 : 0.42, this.ctx.currentTime, 0.02); } catch { /* rien */ }
+      try { this.out.gain.setTargetAtTime(this.level(), this.ctx.currentTime, 0.02); } catch { /* rien */ }
     }
+  }
+
+  private level(): number { return this.muted ? 0 : 0.6 * this.volume; }
+
+  setVolume(v: number): void {
+    this.volume = Math.max(0, Math.min(1, v));
+    try { window.localStorage.setItem(VOLUME_KEY, String(this.volume)); } catch { /* stockage indisponible */ }
+    if (this.out && this.ctx) {
+      try { this.out.gain.setTargetAtTime(this.level(), this.ctx.currentTime, 0.03); } catch { /* rien */ }
+    }
+  }
+
+  /** Nappe grave et discrète, qui tourne en continu : deux graves désaccordés et une quinte filtrée. */
+  private startAmbience(): void {
+    const ctx = this.ctx, out = this.out;
+    if (!ctx || !out || this.amb) return;
+    try {
+      const gain = ctx.createGain(); gain.gain.value = 0.0001;
+      const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 170; filter.Q.value = 0.7;
+      const high = ctx.createGain(); high.gain.value = 0;
+      for (const [type, freq, dest] of [['sine', 55, filter], ['sine', 55.7, filter], ['triangle', 82.4, filter], ['sawtooth', 110.6, high]] as const) {
+        const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq;
+        o.connect(dest); o.start();
+      }
+      high.connect(filter);
+      const lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 0.13;
+      const depth = ctx.createGain(); depth.gain.value = 0.018;
+      lfo.connect(depth); depth.connect(gain.gain); lfo.start();
+      filter.connect(gain); gain.connect(out);
+      gain.gain.setTargetAtTime(0.055, ctx.currentTime, 2.5);
+      this.amb = { gain, filter, lfo, high };
+    } catch { this.amb = null; }
+  }
+
+  /** 0 : calme. 1 : assaut en cours, la nappe se tend (plus aiguë, plus rapide). */
+  setTension(t: number): void {
+    const v = Math.max(0, Math.min(1, t));
+    if (!this.amb || !this.ctx || Math.abs(v - this.tension) < 0.02) return;
+    this.tension = v;
+    const now = this.ctx.currentTime;
+    try {
+      this.amb.filter.frequency.setTargetAtTime(170 + v * 520, now, 1.2);
+      this.amb.lfo.frequency.setTargetAtTime(0.13 + v * 1.9, now, 1.2);
+      this.amb.high.gain.setTargetAtTime(v * 0.22, now, 1.2);
+      this.amb.gain.gain.setTargetAtTime(0.055 + v * 0.03, now, 1.2);
+    } catch { /* rien */ }
+  }
+
+  /** Suspend ou reprend tout le son (application en arrière-plan). */
+  setSuspended(s: boolean): void {
+    if (!this.ctx) return;
+    try { if (s) void this.ctx.suspend(); else void this.ctx.resume(); } catch { /* rien */ }
   }
 
   private tone(type: OscillatorType, f0: number, f1: number, dur: number, vol: number, delay = 0): void {
@@ -186,6 +245,30 @@ export class Sfx {
           this.tone('sine', 220, 330, 0.16, 0.2, 0.03);
           this.tone('triangle', 440, 440, 0.22, 0.12, 0.13);
           this.tone('triangle', 554, 554, 0.26, 0.1, 0.19);
+          break;
+        case 'essaim':
+          // le cerveau s'arrache et s'envole : montée longue, souffle, puis accord d'arrivée
+          this.tone('sine', 60, 480, 2.2, 0.3);
+          this.tone('sawtooth', 90, 720, 2.2, 0.06, 0.1);
+          this.noise('bandpass', 200, 3200, 2.4, 0.14, 0, 1.5);
+          [330, 415, 494, 660].forEach((fq, i) => this.tone('triangle', fq, fq, 1.2, 0.11, 2.3 + i * 0.07));
+          break;
+        case 'bastion':
+          // un bastion s'effondre : choc sourd, éboulis, sirène lointaine
+          this.tone('sine', 120, 34, 0.9, 0.5);
+          this.noise('lowpass', 1400, 90, 1.1, 0.3);
+          this.tone('sawtooth', 520, 390, 0.5, 0.07, 0.7);
+          this.tone('sawtooth', 390, 520, 0.5, 0.07, 1.2);
+          break;
+        case 'forteresse':
+          // le bouclier se brise : verre, puis grondement
+          this.noise('highpass', 5200, 1500, 0.5, 0.22);
+          [1320, 990, 1480, 880].forEach((fq, i) => this.tone('triangle', fq, fq * 0.6, 0.35, 0.09, i * 0.06));
+          this.tone('sine', 90, 45, 1.6, 0.36, 0.25);
+          break;
+        case 'conquete':
+          [196, 247, 294, 392, 494, 587, 784].forEach((fq, i) => this.tone('triangle', fq, fq * 1.004, 0.7, 0.13, i * 0.13));
+          this.tone('sine', 49, 98, 2.2, 0.3);
           break;
         case 'famine':
           this.tone('sine', 196, 147, 0.5, 0.2);
