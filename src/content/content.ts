@@ -26,10 +26,11 @@ export const ITEM_ORDER: ItemId[] = ['biomasse', 'fer', 'or', 'methane', 'chitin
  * retient les ingrédients qui passent et relâche le produit vers le cerveau.
  * Il faut donc amener les deux matières sur la même ligne, en amont de la glande.
  */
-export interface Recipe { out: ItemId; in: Cost; ticks: number }
+/** `primary` : la matière qui doit PASSER sur la ligne ; le reste est puisé dans le stock du cerveau. */
+export interface Recipe { out: ItemId; in: Cost; ticks: number; primary: ItemId }
 export const RECIPES: Recipe[] = [
-  { out: 'chitine',  in: { fer: 1, biomasse: 2 }, ticks: 20 },
-  { out: 'neurogel', in: { or: 1, methane: 2 },   ticks: 30 },
+  { out: 'chitine',  in: { fer: 1, biomasse: 2 }, ticks: 20, primary: 'fer' },
+  { out: 'neurogel', in: { or: 1, methane: 2 },   ticks: 30, primary: 'or' },
 ];
 /** nombre maximal d'unités d'un même ingrédient retenues par une glande ; au-delà, ça passe. */
 export const GLAND_BUFFER = 4;
@@ -106,7 +107,7 @@ export const TENTACLE = {
   /** rayon du tapis autour du cerveau. */
   brainTapisRadius: 4,
   /** points de vie perdus par seconde par un segment coupé du cerveau. */
-  witherPerSec: 8,
+  witherPerSec: 1.5,
   /** longueur maximale d'un tracé en un seul geste. */
   maxPath: 60,
 };
@@ -190,7 +191,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     range: 9, damage: 14, cooldown: 12, ammo: { biomasse: 0.2 }, hitsGround: false, hitsAir: true,
   },
   glande: {
-    name: 'Glande de synthèse', desc: 'Se greffe sur un tentacule. Fusionne deux matières qui passent : fer + biomasse = chitine, or + méthane = neurogel.',
+    name: 'Glande de synthèse', desc: 'Se greffe sur un tentacule où passe du fer ou de l’or. Elle retient ce métal et y ajoute une matière puisée dans ton stock : fer + biomasse = chitine, or + méthane = neurogel.',
     cost: { biomasse: 60, fer: 30 }, hp: 180, color: '#e8a0c8', stage: 2, place: 'ligne', buildTicks: 4 * TPS,
   },
   matrice: {

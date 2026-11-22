@@ -836,7 +836,9 @@ function completeRecipe(buf: Partial<Record<ItemId, number>>): Recipe | null {
 
 /** ingrédient -> vrai, pour ne pas fouiller RECIPES à chaque paquet. */
 const INGREDIENT: Partial<Record<ItemId, boolean>> = {};
-for (const r of RECIPES) for (const k in r.in) INGREDIENT[k as ItemId] = true;
+for (const r of RECIPES) INGREDIENT[r.primary] = true;
+/** biomasse que les glandes laissent toujours au stock. */
+const GLAND_RESERVE = 30;
 const VORTEX_AMMO = ORGANS.vortex.ammo ?? {};
 
 /**
@@ -879,6 +881,20 @@ function arrive(state: GameState, s: Segment): void {
 function synthesize(state: GameState, s: Segment): void {
   const o = state.organs.get(s.organ);
   if (o === undefined || o.type !== 'glande' || o.buf === undefined || !o.connected || o.building > 0) return;
+  // la matière principale vient de la ligne ; le complément est puisé dans le stock du cerveau
+  for (let i = 0; i < RECIPES.length; i++) {
+    const rc = RECIPES[i];
+    if ((o.buf[rc.primary] ?? 0) < (rc.in[rc.primary] as number)) continue;
+    for (const k in rc.in) {
+      const id = k as ItemId;
+      if (id === rc.primary) continue;
+      const miss = (rc.in[id] as number) - (o.buf[id] ?? 0);
+      if (miss <= 0) continue;
+      if (state.stock[id] - (id === 'biomasse' ? GLAND_RESERVE : 0) < miss) continue;
+      state.stock[id] -= miss;
+      o.buf[id] = (o.buf[id] ?? 0) + miss;
+    }
+  }
   const r = completeRecipe(o.buf);
   if (r === null) { o.cooldown = 0; return; }
   if (o.cooldown < r.ticks) { o.cooldown++; return; }
