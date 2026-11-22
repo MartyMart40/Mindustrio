@@ -487,7 +487,7 @@ export class Renderer {
       drawOutpost(g, ox, oy, 1, o.level, time);
       if (o.hp < o.maxHp) this.bar(ox, oy - 1.75, 2.2, o.hp / o.maxHp, true);
     }
-    if (this.zoomNow < 11) { this.drawUnitsFar(state, x0, y0, x1, y1, ov); return; }
+    if (this.zoomNow < 15) { this.drawUnitsFar(state, x0, y0, x1, y1, ov); return; }
     for (const an of state.animals.values()) {
       if (an.x < x0 - 1 || an.x > x1 + 1 || an.y < y0 - 1 || an.y > y1 + 1) continue;
       const [x, y, ang] = pos(an.id, an.x, an.y);
@@ -733,18 +733,18 @@ export class Renderer {
     const g = this.g, w = cam.w, h = cam.h;
     const dir = state.waves.dir;
     const dx = Math.cos(dir), dy = Math.sin(dir);
-    const mx = w < 700 ? 34 : 58, top = ov.safeTop + 24, bottom = ov.safeBottom + 24;
+    const mx = 34, mxR = 62, top = ov.safeTop + 24, bottom = ov.safeBottom + 24;
     // départ : position du cerveau à l'écran, ramenée dans le cadre
-    const ox = Math.max(mx + 1, Math.min(w - mx - 1, cam.sx(state.brain.x + 0.5)));
+    const ox = Math.max(mx + 1, Math.min(w - mxR - 1, cam.sx(state.brain.x + 0.5)));
     const oy = Math.max(top + 1, Math.min(h - bottom - 1, cam.sy(state.brain.y + 0.5)));
     let t = Infinity;
-    if (dx > 1e-6) t = Math.min(t, (w - mx - ox) / dx); else if (dx < -1e-6) t = Math.min(t, (mx - ox) / dx);
+    if (dx > 1e-6) t = Math.min(t, (w - mxR - ox) / dx); else if (dx < -1e-6) t = Math.min(t, (mx - ox) / dx);
     if (dy > 1e-6) t = Math.min(t, (h - bottom - oy) / dy); else if (dy < -1e-6) t = Math.min(t, (top - oy) / dy);
     if (!isFinite(t)) return;
     let x = ox + dx * t;
     const y = oy + dy * t;
     // évite la colonne de boutons et la mini-carte, en bas à droite
-    if (x > w - 150 && y > h - bottom - 300) x = Math.max(mx, w - 150);
+    if (w >= 700 && x > w - 160 && y > h - bottom - 150) x = Math.max(mx, w - 160);
     const attack = state.waves.phase === 'assaut';
     const beat = attack ? 0.5 + Math.abs(Math.sin(time * 5)) * 0.5 : 0.75 + Math.sin(time * 2) * 0.15;
     g.save();

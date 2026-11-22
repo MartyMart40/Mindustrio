@@ -4,11 +4,11 @@
  * Les grilles spatiales ci-dessous sont des variables de module reconstruites à
  * chaque tic : elles ne font pas partie de l'état et n'ont aucune mémoire.
  */
-import { BRAIN, CREATURES, HUMANS, ORGANS, OUTPOST } from '../content/content';
+import { BRAIN, CORPSE_BIOMASS, CREATURES, HUMANS, ORGANS, OUTPOST } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan } from './organs';
 import { rand } from './rng';
-import { canAfford, gain, pay } from './stock';
+import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
 import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, TargetRef } from './types';
 import { TPS, tkey } from './types';
@@ -436,6 +436,10 @@ function cleanup(state: GameState): void {
     state.humans.delete(h.id);
     state.stats.humansKilled++;
     fx(state, 'mort', h.x, h.y, h.x, h.y, 12, true);
+    // tombé sur le tapis vivant : la dépouille est digérée sur place
+    if (state.tapis.has(tkey(Math.floor(h.x), Math.floor(h.y)))) {
+      deliver(state, 'biomasse', HUMANS[h.type].cost * CORPSE_BIOMASS);
+    }
   }
   for (const c of state.creatures.values()) {
     if (c.hp > 0) continue;

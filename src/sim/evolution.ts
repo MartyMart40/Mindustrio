@@ -113,6 +113,7 @@ export function tickBrain(state: GameState): void {
     const cost = (state.segments.size * u.perSegment + state.organs.size * u.perOrgan + state.creatures.size * u.perCreature)
       * state.evo.mods.upkeep;
     brain.upkeep = cost;
+    if (state.stock.biomasse < BRAIN.forage.below) state.stock.biomasse += BRAIN.forage.perSec;
     state.stock.biomasse -= cost;
     brain.famine = state.stock.biomasse <= 0;
     if (brain.famine) { state.stock.biomasse = 0; brain.hp -= u.famineDamagePerSec; }

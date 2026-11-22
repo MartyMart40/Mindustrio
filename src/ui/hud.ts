@@ -14,7 +14,7 @@ import { drawOrgan, drawRemoveIcon, drawTentacleIcon } from '../render/shapes';
 import { compass, fmt, fmtDuration, fmtTime, h, setClass, setText } from './dom';
 import { buildCodex } from './codex';
 import { Meter } from './stats';
-import { costChips, icon, num } from './widgets';
+import { costChips, icon, neg, num } from './widgets';
 
 export type Tool =
   | { kind: 'aucun' }
@@ -245,7 +245,11 @@ export class Hud {
     this.codexBtn.addEventListener('click', () => this.toggle('codex'));
     this.soundBtn = h('button', 'vx-btn vx-btn-sq vx-hide-narrow', undefined, ctr);
     this.soundBtn.addEventListener('click', () => { this.act.setMuted(!this.act.isMuted()); this.refreshSound(); });
-    const menu = h('button', 'vx-btn', 'Menu', ctr);
+    const menu = h('button', 'vx-btn vx-menu-btn', undefined, ctr);
+    h('span', 'vx-hide-phone', 'Menu', menu);
+    const bars = h('span', 'vx-only-phone vx-bars', undefined, menu);
+    h('i', undefined, undefined, bars);
+    menu.setAttribute('aria-label', 'Menu');
     menu.title = 'Menu (M)';
     menu.addEventListener('click', () => this.toggle('menu'));
   }
@@ -328,7 +332,7 @@ export class Hud {
     li('Glisse', ' pour déplacer la vue.');
     li('Pince ou molette', ' pour zoomer.');
     li('Choisis un outil', ' en bas pour construire, puis touche le terrain.');
-    li('Touche', ' n’importe quoi pour l’examiner.');
+    li('Touche ou clique', ' n’importe quoi pour l’examiner.');
     this.introEl = el;
   }
 
@@ -754,12 +758,12 @@ export class Hud {
     const net = income - upkeep;
     this.net = net;
     const famine = !!b.famine && !state.gameOver;
-    const txt = (net >= 0 ? '+' : '-') + num(Math.abs(net), 1) + '/s';
+    const txt = (Math.abs(net) < 0.05 ? '' : net > 0 ? '+' : '-') + num(Math.abs(net), 1) + '/s';
     setText(this.rateEl, txt);
     setClass(this.rateEl, 'vx-neg', net < -0.05);
     setClass(this.rateEl, 'vx-pos', net > 0.05);
     setClass(this.bioChip, 'vx-famished', famine);
-    const title = 'Biomasse. Revenu récent : +' + num(income, 1) + '/s. Métabolisme : -' + num(upkeep, 2) + '/s (tentacules, organes et créatures brûlent de la biomasse). Net : ' + txt + '.';
+    const title = 'Biomasse. Revenu récent : +' + num(income, 1) + '/s. Métabolisme : ' + neg(upkeep, 2) + '/s (tentacules, organes et créatures brûlent de la biomasse). Net : ' + txt + '.';
     if (this.bioChip.title !== title) this.bioChip.title = title;
     // bandeau : famine déclarée, ou réserve qui fond
     let key = '', text = '';
@@ -767,7 +771,7 @@ export class Hud {
     if (famine) {
       key = 'famine';
       text = 'Famine : plus de biomasse. Le cerveau dépérit et perd ' + BRAIN.upkeep.famineDamagePerSec + ' points de vie par seconde. '
-        + 'Absorbe de la biomasse (arbres, animaux), ou taille les branches mortes avec l’outil Retirer pour alléger le métabolisme (-' + num(upkeep, 1) + '/s).';
+        + 'Absorbe de la biomasse (arbres, animaux), ou taille les branches mortes avec l’outil Retirer pour alléger le métabolisme (' + neg(upkeep, 1) + '/s).';
     } else if (left < 45 && !state.gameOver && state.tick > 20 * TPS) {
       key = 'warn' + Math.ceil(left / 5);
       text = 'La biomasse fond (' + txt + ') : à sec dans ' + Math.max(5, Math.ceil(left / 5) * 5) + ' s environ. Relie des arbres ou taille les branches qui ne rapportent plus.';
@@ -794,7 +798,7 @@ export class Hud {
     }
     const up = state.brain.upkeep || 0;
     const inc = this.meter.rate('biomasse', 60) * 60;
-    setText(this.prodBio, 'Biomasse : revenu +' + num(inc, 1) + ' par minute, métabolisme -' + num(up * 60, 1) + ' par minute, soit '
+    setText(this.prodBio, 'Biomasse : revenu +' + num(inc, 1) + ' par minute, métabolisme ' + neg(up * 60, 1) + ' par minute, soit '
       + (inc - up * 60 >= 0 ? '+' : '-') + num(Math.abs(inc - up * 60), 1) + ' net hors dépenses.');
     setClass(this.prodBio, 'vx-neg', inc - up * 60 < -0.5);
     // compteurs
@@ -814,7 +818,7 @@ export class Hud {
     rows.push(['Organes', state.organs.size ? fmt(state.organs.size) + ' : ' + ol.join(', ') + (off ? ' (' + off + ' hors réseau)' : '') : 'aucun']);
     const cl = (Object.keys(CREATURES) as CreatureId[]).filter((id) => crea.get(id)).map((id) => crea.get(id) + ' ' + CREATURES[id].name.toLowerCase() + ((crea.get(id) || 0) > 1 ? 's' : ''));
     rows.push(['Créatures', state.creatures.size ? cl.join(', ') : 'aucune']);
-    rows.push(['Métabolisme', '-' + num(up, 2) + ' de biomasse par seconde']);
+    rows.push(['Métabolisme', neg(up, 2) + ' de biomasse par seconde']);
     rows.push(['Humains en vue', fmt(state.humans.size)]);
     rows.push(['Humains tués', fmt(state.stats.humansKilled)]);
     rows.push(['Avant-postes détruits', fmt(state.stats.outpostsDestroyed)]);

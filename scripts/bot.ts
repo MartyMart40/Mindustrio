@@ -23,6 +23,8 @@ interface Spot { x: number; y: number; kind: NodeKind; amount: number; d: number
 /** nœuds connus par type, triés par distance au cerveau (lecture PURE de la carte : ne charge rien). */
 const spots = new Map<NodeKind, Spot[]>();
 let scanned = 0;
+/** arbres rangés par case de 8 x 8 tuiles, pour chercher ceux qui bordent le réseau. */
+const groves = new Map<number, Spot[]>();
 function scan(radius: number): void {
   if (radius <= scanned) return;
   scanned = radius;
@@ -49,6 +51,12 @@ function scan(radius: number): void {
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) v += at.get(tkey(sp.x + dx, sp.y + dy)) ?? 0;
     sp.value = v;
   }
+  groves.clear();
+  for (const sp of trees) {
+    const c = tkey(sp.x >> 3, sp.y >> 3);
+    const l = groves.get(c);
+    if (l) l.push(sp); else groves.set(c, [sp]);
+  }
 }
 
 /** cibles déjà visées : clé -> tic limite pour y arriver ; -1 = abandonnée. */
@@ -60,6 +68,7 @@ const BIT: Record<ItemId, number> = {
   biomasse: 1, minerai_fer: 2, minerai_or: 4, fer: 8, or: 16, methane: 32, ichor: 64, chitine: 128, neurogel: 256,
 };
 const ORE = BIT.minerai_fer | BIT.minerai_or;
+const MINERAL = ORE | BIT.fer | BIT.or | BIT.methane | BIT.ichor;
 interface Net {
   order: Segment[];
   kids: Map<number, Segment[]>;
@@ -116,10 +125,11 @@ function readNet(): Net {
 
 // ------------------------------------------------------------ pousse
 /** Segment relié le plus proche de la cible (parmi ceux qui portent `need`, si donné). */
-function nearestFrom(net: Net, to: Pt, need = 0): { from: Pt; d2: number } {
+function nearestFrom(net: Net, to: Pt, need = 0, avoid = 0, maxDepth = Infinity): { from: Pt; d2: number } {
   let best: Pt = { x: 0, y: 0 }, bd = need === 0 ? to.x * to.x + to.y * to.y : Infinity;
   for (const g of net.order) {
-    if (need !== 0 && ((net.mask.get(keyOf(g)) ?? 0) & need) === 0) continue;
+    const m = net.mask.get(keyOf(g)) ?? 0;
+    if ((need !== 0 && (m & need) === 0) || (m & avoid) !== 0 || (net.depth.get(keyOf(g)) as number) > maxDepth) continue;
     const d = (g.x - to.x) ** 2 + (g.y - to.y) ** 2;
     if (d < bd) { bd = d; best = g; }
   }
@@ -163,6 +173,90 @@ function grow(net: Net, kind: NodeKind, maxR: number, worth = 0, need = 0, keep 
     if (f > 6) aimed.set(k, -1);
   }
   return true;
+}
+
+/** Lance une pousse vers ce nœud ; note l'échec si le chemin n'existe pas. */
+function growTo(from: Pt, sp: Spot, keep: number, budget = Infinity): boolean {
+  const k = tkey(sp.x, sp.y);
+  const plan = planGrowth(s, from, sp);
+  const end = plan.path[plan.path.length - 1];
+  if (plan.path.length === 0 || end.x !== sp.x || end.y !== sp.y) {
+    const f = (failures.get(k) ?? 0) + 1;
+    failures.set(k, f);
+    if (plan.path.length === 0 || f > 2) { aimed.set(k, -1); return false; }
+  }
+  if (plan.cost > budget) { aimed.set(k, s.tick + 60 * TPS); return false; } // trop cher d'ici : on y repensera
+  if (!plan.ok || s.stock.biomasse - plan.cost < keep) return false;
+  if (!applyCommand(s, { type: 'pousser', from, to: sp }).ok) return false;
+  if (end.x === sp.x && end.y === sp.y) aimed.set(k, s.tick + plan.path.length * TENTACLE.growTicks + 10 * TPS);
+  return true;
+}
+
+/**
+ * Arbres : d'abord ceux qui bordent le réseau (quelques tuiles de trajet), sinon une
+ * expédition vers le bosquet le plus rentable. `n` pousses au plus.
+ */
+function growTrees(net: Net, n: number, maxR: number): number {
+  // cases occupées par le réseau (et le cerveau), avec leurs segments
+  const cells = new Map<number, Pt[]>();
+  cells.set(tkey(0, 0), [{ x: 0, y: 0 }]);
+  const growing = new Set<number>();
+  for (const job of s.growth) for (const p of job.path) growing.add(tkey(p.x, p.y));
+  for (const g of net.order) {
+    // jamais d'arbres en amont d'une ligne de minerai (ils s'y étoufferaient), ni au bout
+    // d'une ligne interminable, ni sur une pousse en cours dont on ignore encore le rôle
+    const k = keyOf(g);
+    if (((net.mask.get(k) ?? 0) & MINERAL) !== 0 || (net.depth.get(k) as number) > 110 || growing.has(k)) continue;
+    const c = tkey(g.x >> 3, g.y >> 3);
+    const l = cells.get(c);
+    if (l) l.push(g); else cells.set(c, [g]);
+  }
+  const found: { sp: Spot; from: Pt; d: number }[] = [];
+  const seen = new Set<number>();
+  for (const c of cells.keys()) {
+    const cx = Math.floor(c / 65536) - 32768, cy = (c % 65536) - 32768;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nc = tkey(cx + dx, cy + dy);
+      if (seen.has(nc)) continue;
+      seen.add(nc);
+      const trees = groves.get(nc);
+      if (!trees) continue;
+      for (const sp of trees) {
+        const k = tkey(sp.x, sp.y);
+        if (aimed.has(k) || s.segments.has(k)) continue;
+        let bd = Infinity, from: Pt = sp;
+        for (let ey = -1; ey <= 1; ey++) for (let ex = -1; ex <= 1; ex++) {
+          const segs = cells.get(tkey(cx + dx + ex, cy + dy + ey));
+          if (!segs) continue;
+          for (const g of segs) {
+            const d = Math.abs(g.x - sp.x) + Math.abs(g.y - sp.y);
+            if (d < bd) { bd = d; from = g; }
+          }
+        }
+        if (bd * 2 <= sp.amount * 0.5 + 1) found.push({ sp, from: { x: from.x, y: from.y }, d: bd });
+      }
+    }
+  }
+  let done = 0;
+  if (found.length > 0) {
+    found.sort((a, b) => a.d - b.d || a.sp.d - b.sp.d);
+    for (let i = 0; i < found.length && done < n && i < 12; i++) if (growTo(found[i].from, found[i].sp, 0, found[i].sp.amount * 0.5 + 1)) done++;
+    if (done > 0) return done;
+  }
+  // rien à portée de main : expédition vers un bosquet
+  let best: Spot | null = null, bestFrom: Pt = { x: 0, y: 0 }, bs = 0, tried = 0;
+  for (const sp of spots.get(NodeKind.Arbre) ?? []) {
+    if (sp.d > maxR) break;
+    if (sp.value < 120) continue;
+    const k = tkey(sp.x, sp.y);
+    if (aimed.has(k) || s.segments.has(k)) continue;
+    const near = nearestFrom(net, sp, 0, MINERAL, 80);
+    const score = sp.value * 0.5 - Math.sqrt(near.d2) * 2.6;
+    if (score > bs) { bs = score; best = sp; bestFrom = near.from; }
+    if (++tried >= 60) break;
+  }
+  if (best !== null && growTo(bestFrom, best, 0, best.value * 0.5)) done++;
+  return done;
 }
 
 // ------------------------------------------------------------ organes
@@ -235,11 +329,12 @@ function placeDigester(net: Net): boolean {
     if (((net.mask.get(keyOf(g)) ?? 0) & ORE) === 0) continue;
     const n = nodeAt(s, g.x, g.y);
     if (!n || (n.kind !== NodeKind.GisementFer && n.kind !== NodeKind.GisementOr)) continue;
-    // quelques tuiles en aval : un seul digesteur sert tout l'amas
+    // en aval tant que la ligne ne porte que du minerai : un seul digesteur sert tout l'amas,
+    // sans ralentir une ligne de biomasse (il retient chaque paquet de minerai)
     let cur = g;
-    for (let i = 0; i < 6 && cur.parent !== -1; i++) {
+    while (cur.parent !== -1) {
       const p = s.segments.get(cur.parent);
-      if (!p || p.organ !== 0) break;
+      if (!p || p.organ !== 0 || ((net.mask.get(cur.parent) ?? 0) & ~ORE) !== 0) break;
       cur = p;
     }
     if (cur.organ !== 0) continue;
@@ -248,15 +343,6 @@ function placeDigester(net: Net): boolean {
   return false;
 }
 
-/** Glande en service pour ces deux matières, s'il y en a une. */
-function glandFor(net: Net, need: number): Segment | null {
-  for (const o of s.organs.values()) {
-    if (o.type !== 'glande') continue;
-    const g = s.segments.get(tkey(o.x, o.y));
-    if (g && g.connected && ((net.mask.get(keyOf(g)) ?? 0) & need) === need) return g;
-  }
-  return null;
-}
 /** Greffe une glande là où les deux matières se rejoignent, le plus près possible du cerveau. */
 function placeGland(net: Net, need: number): boolean {
   if (s.evo.stage < 2 || !canAffordCost(ORGANS.glande.cost)) return false;
@@ -286,7 +372,7 @@ function prune(net: Net): void {
     if (net.kids.has(k) || !idle(g)) { deadSince.delete(k); continue; }
     const since = deadSince.get(k);
     if (since === undefined) { deadSince.set(k, s.tick); continue; }
-    if (s.tick - since < 25 * TPS || cuts >= 3) continue;
+    if (s.tick - since < 10 * TPS || cuts >= 4) continue;
     // remonte la branche tant qu'elle ne sert qu'à ce bout mort
     let cur = g;
     for (;;) {
@@ -315,7 +401,15 @@ const NEXT_STAGE = ['', 'stade2', 'stade3', 'stade4'];
 
 function evolveStep(reserve: Cost): void {
   const next = NEXT_STAGE[s.evo.stage];
-  if (next && canEvolve(s, next).ok) { applyCommand(s, { type: 'evoluer', id: next }); return; }
+  if (next && canEvolve(s, next).ok) {
+    // pas en plein assaut, et sans vider la réserve de biomasse qui paie la défense
+    const cost = evolutionCost(s, next);
+    if (s.evo.stage === 1 || (s.waves.phase === 'calme' && s.stock.biomasse >= (cost.biomasse ?? 0) + 150)) {
+      applyCommand(s, { type: 'evoluer', id: next });
+    }
+    return;
+  }
+  reserve = { ...reserve, biomasse: 150 };
   for (const e of EVOLUTIONS) {
     if (e.toStage !== undefined || !canEvolve(s, e.id).ok) continue;
     if (!canAffordCost(evolutionCost(s, e.id), reserve)) continue;
@@ -325,8 +419,9 @@ function evolveStep(reserve: Cost): void {
 }
 
 // ------------------------------------------------------------ boucle
-const stats = { cuts: 0, organsLost: 0, organsPlaced: 0, famine: 0, pruned: 0, stageAt: [0, 0, 0, 0, 0], bioSum: 0, bioMax: 0, samples: 0, minBrain: s.brain.hp, upkeepSum: 0 };
+const stats = { placed: 0, cuts: 0, organsLost: 0, organsPlaced: 0, famine: 0, pruned: 0, stageAt: [0, 0, 0, 0, 0], bioSum: 0, bioMax: 0, samples: 0, minBrain: s.brain.hp, upkeepSum: 0 };
 const total = minutes * 60 * TPS;
+let lastAbs = 0, lastTrees = 0;
 const T = NodeKind;
 
 function think(i: number): void {
@@ -343,6 +438,7 @@ function think(i: number): void {
   }
   const net = readNet();
   const live = (k: NodeKind): number => net.rooted.get(k) ?? 0;
+  lastTrees = live(NodeKind.Arbre);
 
   // ce qu'il faut garder de côté pour le prochain stade
   const next = NEXT_STAGE[stage];
@@ -355,45 +451,69 @@ function think(i: number): void {
   const bio = st.biomasse;
   if (i % 60 === 0 && bio > 80) placeDigester(net);
   const CHITINE = BIT.fer | BIT.biomasse, NEUROGEL = BIT.or | BIT.methane;
-  // la glande à chitine dévore la biomasse : on la retire dès qu'il y a assez de chitine
+  // glandes : une par recette voulue, là où ses deux matières se rejoignent. La glande à
+  // chitine dévore la biomasse : on la retire dès qu'il y a assez de chitine.
   const wantChitine = (reserve.chitine ?? 0) + (stage === 2 ? 10 : 120);
+  const wantGel = stage >= 3 && st.neurogel < (reserve.neurogel ?? 0) + 120;
   if (stage >= 2 && i % 90 === 0) {
-    const g = glandFor(net, CHITINE);
-    const gn = stage >= 3 ? glandFor(net, NEUROGEL) : null;
-    if (g === null && st.chitine < wantChitine && st.fer >= 40 && bio > 120) placeGland(net, CHITINE);
-    else if (g !== null && g !== gn && (st.chitine >= wantChitine * 1.25 || bio < 40)) applyCommand(s, { type: 'retirer', x: g.x, y: g.y });
-    if (stage >= 3 && gn === null && bio > 120) placeGland(net, NEUROGEL);
+    let chit = false, gel = false;
+    for (const o of [...s.organs.values()]) {
+      if (o.type !== 'glande') continue;
+      const m = net.mask.get(tkey(o.x, o.y)) ?? 0;
+      const forGel = wantGel && (m & NEUROGEL) === NEUROGEL;
+      const forChit = (m & CHITINE) === CHITINE && st.chitine < wantChitine * 1.25 && bio >= 40;
+      if (!forGel && !forChit) { applyCommand(s, { type: 'retirer', x: o.x, y: o.y }); continue; }
+      chit ||= (m & CHITINE) === CHITINE;
+      gel ||= (m & NEUROGEL) === NEUROGEL;
+    }
+    if (!chit && st.chitine < wantChitine && st.fer >= 40 && bio > 120) placeGland(net, CHITINE);
+    if (wantGel && !gel && bio > 120) placeGland(net, NEUROGEL);
+  }
+
+  // --- disette : on abat les épines perdues au loin, leur entretien n'est plus payé
+  if (bio < 25 && i % 150 === 0) {
+    let far: { x: number; y: number } | null = null, fd = 20 * 20;
+    for (const o of s.organs.values()) {
+      const d = o.x * o.x + o.y * o.y;
+      if (ORGANS[o.type].place === 'tapis' && d > fd) { fd = d; far = o; }
+    }
+    if (far) applyCommand(s, { type: 'retirer', x: far.x, y: far.y });
   }
 
   // --- défense : réactive d'abord, puis un socle autour du cerveau qui suit les assauts
   defend(reserve);
   const rich = bio > 700;
   if (count('epine') < Math.min(rich ? 70 : 36, 3 + wave * 2 + (rich ? 20 : 0)) && bio > 90) placeNear('epine');
-  if (count('aiguillon') < Math.min(16, wave - 3) && bio > 130 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 0.9);
+  // les aiguillons collés au cerveau : c'est lui que les drones visent
+  if (count('aiguillon') < Math.min(16, wave - 3) && bio > 130 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
   if (stage >= 3) {
-    if (count('couveuse') < (rich ? 5 : 3) && bio > 200 && canAffordCost(ORGANS.couveuse.cost, reserve)) placeNear('couveuse', 1.2);
-    if (count('matrice') < 2 && bio > 450 && canAffordCost(ORGANS.matrice.cost, reserve)) placeNear('matrice', 1.2);
+    if (count('couveuse') < 3 && bio > 400 && canAffordCost(ORGANS.couveuse.cost, reserve)) placeNear('couveuse', 1.2);
+    if (count('matrice') < 2 && bio > 600 && canAffordCost(ORGANS.matrice.cost, reserve)) placeNear('matrice', 1.2);
     if (count('cracheur') < Math.min(10, Math.floor(wave / 3)) && st.methane > 30 && bio > 150 && canAffordCost(ORGANS.cracheur.cost, reserve)) placeNear('cracheur', 0.8);
   }
 
   // --- pousse : chaque matière a sa propre pousse, les arbres passent quand la biomasse manque
   const r = 26 + Math.floor(min) * 4;
-  const free = (): boolean => s.growth.length < 4;
+  const free = (): boolean => s.growth.length < 5;
   const ferTotal = st.fer + st.minerai_fer;
   const orTotal = st.or + st.minerai_or;
-  if (free() && bio >= 12 && bio < 1000) grow(net, T.Arbre, r, 0.5);
-  if (free() && bio > 250 && bio < 1000) grow(net, T.Arbre, r, 0.5);
+  // inutile d'enraciner plus d'arbres que les lignes ne peuvent en écouler
+  if (free() && bio >= 8 && bio < 1200 && live(T.Arbre) < 24 + 12 * stage) growTrees(net, bio > 60 ? 3 : 1, r + 30);
   // fer : dès le début, tant que le stock n'est pas confortable
   if (free() && live(T.GisementFer) < (stage >= 2 ? 3 : 2) && ferTotal < 450 && bio > 60) grow(net, T.GisementFer, r + 40, 0, 0, 30);
-  // or : tôt, dès que la racine tient debout (l'aiguillon en demande)
-  if (free() && (stage >= 2 || ferTotal >= 25) && live(T.GisementOr) < 3 && orTotal < 300 && bio > 140) grow(net, T.GisementOr, scanned, 0, 0, 50);
-  // méthane, de préférence branché sur une ligne d'or pour que la glande voie les deux
-  if (free() && stage >= 3 && live(T.EventMethane) < 3 && st.methane < 600 && bio > 200) {
+  // or : tôt, dès que la racine tient debout
+  if (free() && (stage >= 2 || ferTotal >= 25) && live(T.GisementOr) < 3 && bio > 140) {
+    // pour le neurogel, l'or doit rejoindre une ligne de méthane (les évents durent, l'or s'épuise vite)
+    if (wantGel && live(T.EventMethane) > 0) {
+      if (!grow(net, T.GisementOr, scanned, 0, BIT.methane, 50)) grow(net, T.GisementOr, scanned, 0, 0, 50);
+    } else if (orTotal < 400) grow(net, T.GisementOr, scanned, 0, 0, 50);
+  }
+  if (free() && stage >= 3 && live(T.EventMethane) < 2 && (wantGel || st.methane < 400) && bio > 200) {
     if (!grow(net, T.EventMethane, scanned, 0, BIT.or | BIT.minerai_or, 80)) grow(net, T.EventMethane, scanned, 0, 0, 80);
   }
   if (free() && stage >= 3 && live(T.VeineIchor) < 2 && st.ichor < 60 && bio > 240) grow(net, T.VeineIchor, scanned, 0, 0, 100);
 
-  if (i % 150 === 0) prune(net);
+  if (i % 90 === 0) prune(net);
 }
 
 for (let i = 0; i < total && !s.gameOver; i++) {
@@ -401,6 +521,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   const organs = s.organs.size;
   tick(s);
   for (const e of s.events) if (e.type === 'coupe') stats.cuts++;
+  if (s.organs.size > organs) stats.placed += s.organs.size - organs;
   s.events.length = 0;
   if (s.organs.size < organs) stats.organsLost += organs - s.organs.size;
   if (s.brain.famine && i % TPS === 0) stats.famine++;
@@ -414,7 +535,8 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   }
   if (!quiet && i % (60 * TPS) === 0) {
     const st = s.stock;
-    console.log(`${String(i / TPS / 60).padStart(3)} min | stade ${s.evo.stage} | bio ${st.biomasse | 0} fer ${st.fer | 0} or ${st.or | 0} ch4 ${st.methane | 0} chit ${st.chitine | 0} gel ${st.neurogel | 0} ichor ${st.ichor | 0} | seg ${s.segments.size} org ${s.organs.size} cre ${s.creatures.size} | assaut ${s.waves.number} ${s.waves.phase} alerte ${s.waves.alerte | 0} hum ${s.humans.size} | cerveau ${s.brain.hp | 0} | entretien ${(s.brain.upkeep ?? 0).toFixed(1)}/s | tués ${s.stats.humansKilled} mangés ${s.stats.animalsEaten} taillés ${stats.pruned}`);
+    console.log(`${String(i / TPS / 60).padStart(3)} min | stade ${s.evo.stage} | bio ${st.biomasse | 0} fer ${st.fer | 0} or ${st.or | 0} ch4 ${st.methane | 0} chit ${st.chitine | 0} gel ${st.neurogel | 0} ichor ${st.ichor | 0} | seg ${s.segments.size} org ${s.organs.size} cre ${s.creatures.size} | assaut ${s.waves.number} ${s.waves.phase} alerte ${s.waves.alerte | 0} hum ${s.humans.size} | cerveau ${s.brain.hp | 0} | entretien ${(s.brain.upkeep ?? 0).toFixed(1)}/s | tués ${s.stats.humansKilled} mangés ${s.stats.animalsEaten} taillés ${stats.pruned} | jobs ${s.growth.length} arbres vifs ${lastTrees} bio absorbée ${(s.stats.absorbed.biomasse - lastAbs) | 0}/min`);
+    lastAbs = s.stats.absorbed.biomasse;
   }
 }
 const tally = (it: Iterable<{ type: string }>): string => {
@@ -422,6 +544,7 @@ const tally = (it: Iterable<{ type: string }>): string => {
   for (const x of it) n[x.type] = (n[x.type] ?? 0) + 1;
   return Object.entries(n).map(([k, v]) => `${k} ${v}`).join(', ') || 'aucun';
 };
+if (!quiet) console.log(`bilan biomasse : absorbée ${s.stats.absorbed.biomasse | 0} | pousse ${s.stats.segmentsGrown * 2} | entretien ${(stats.upkeepSum) | 0}`);
 if (!quiet) console.log(`organes : ${tally(s.organs.values())} | créatures : ${tally(s.creatures.values())} | humains : ${tally(s.humans.values())}`);
 const f1 = (n: number): string => (n > 0 ? n.toFixed(1) : '-');
 if (!quiet) console.log(s.gameOver ? `DÉFAITE à ${(s.tick / TPS / 60).toFixed(1)} min, assaut ${s.waves.number}` : `survécu ${minutes} min, assaut ${s.waves.number}`);

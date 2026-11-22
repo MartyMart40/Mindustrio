@@ -16,7 +16,7 @@ import type { Overlay } from '../render/renderer';
 import { compass, fmt, fmtTime, h } from './dom';
 import { Sfx } from './audio';
 import { Hud, TOOL_KEYS, nodeLabel } from './hud';
-import { costWords, num } from './widgets';
+import { costWords, neg } from './widgets';
 import type { TipLine, Tool } from './hud';
 
 const SAVE_KEY = 'voracine.sauvegarde.v1';
@@ -119,6 +119,7 @@ export function mount(root: HTMLElement): void {
     version++;
     if (!r.ok && !quiet) { hud.toast(r.reason || 'Action impossible.', 'bad', undefined, 'cmd:' + (r.reason || '')); sfx.play('refus'); }
     else if (r.ok && cmd.type === 'organe') sfx.play('organe');
+    if (r.ok && cmd.type !== 'evoluer') hud.dismissIntro();
     else if (r.ok && cmd.type === 'retirer') sfx.play('retire');
     return r;
   }
@@ -186,25 +187,6 @@ export function mount(root: HTMLElement): void {
       hud.setError("La simulation n'a pas pu démarrer : " + (e instanceof Error ? e.message : String(e)));
     }
   }
-  // rechargement à chaud de la page publiée : hors de ce cadre, window.claude n'existe pas
-  const hot = window.claude?.hot;
-  try {
-    hot?.snapshot?.(() => {
-      let save: string | undefined;
-      try { if (game && !fatal && !game.gameOver) save = serialize(game); } catch { save = undefined; }
-      return { save, speed };
-    });
-  } catch { /* rien */ }
-  if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
-
-  window.__voracine = {
-    get state() { return game; },
-    get cam() { return cam; },
-    get tool() { return tool; },
-    setSpeed,
-    newGame: (seed?: number) => newGame(seed),
-  };
-
   // ------------------------------------------------------------ taille
   function resize(): void {
     const w = wrap.clientWidth || 1, hh = wrap.clientHeight || 1;
@@ -231,6 +213,9 @@ export function mount(root: HTMLElement): void {
   let down: Down | null = null;
   /** infobulle épinglée par un toucher */
   let tipPin: { x: number; y: number; until: number } | null = null;
+  /** dernier contact tactile : les faux mouvements de souris qui le suivent sont ignorés */
+  let lastTouch = -1e9;
+  const realMouse = (e: PointerEvent): boolean => e.pointerType !== 'touch' && performance.now() - lastTouch > 900;
 
   const local = (e: PointerEvent | WheelEvent): { x: number; y: number } => {
     const r = canvas.getBoundingClientRect();
@@ -306,7 +291,12 @@ export function mount(root: HTMLElement): void {
 
   const clearDown = (): void => { if (down) window.clearTimeout(down.timer); down = null; };
 
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  // pas de menu d'appui long ni de zoom natif du navigateur sur le jeu
+  wrap.addEventListener('contextmenu', (e) => { const t = e.target as HTMLElement | null; if (!t || t.tagName !== 'TEXTAREA') e.preventDefault(); });
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) wrap.addEventListener(ev, (e) => e.preventDefault());
+  canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  canvas.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  wrap.addEventListener('dblclick', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
     if (!game) return;
@@ -314,7 +304,7 @@ export function mount(root: HTMLElement): void {
     const touch = e.pointerType === 'touch';
     pointers.set(e.pointerId, { x: p.x, y: p.y, type: e.pointerType });
     try { canvas.setPointerCapture(e.pointerId); } catch { /* rien */ }
-    if (!touch) mouse = p;
+    if (touch) { lastTouch = performance.now(); mouse = null; } else mouse = p;
     tipPin = null;
     if (touch && pointers.size >= 2) {
       // deuxième doigt : pincement, on abandonne le geste en cours
@@ -346,7 +336,8 @@ export function mount(root: HTMLElement): void {
   canvas.addEventListener('pointermove', (e) => {
     const p = local(e);
     const prev = pointers.get(e.pointerId);
-    if (e.pointerType !== 'touch') mouse = p;
+    if (e.pointerType === 'touch') lastTouch = performance.now();
+    else if (realMouse(e) || prev) mouse = p;
     if (!prev) return;
     if (pinch && pointers.size === 2) {
       const other = [...pointers.entries()].find(([id]) => id !== e.pointerId)![1];
@@ -397,7 +388,7 @@ export function mount(root: HTMLElement): void {
         }
       }
     }
-    if (e.pointerType === 'touch') mouse = null;
+    if (e.pointerType === 'touch') { mouse = null; lastTouch = performance.now(); }
   };
   canvas.addEventListener('pointerup', (e) => release(e, false));
   canvas.addEventListener('pointercancel', (e) => release(e, true));
@@ -648,7 +639,7 @@ export function mount(root: HTMLElement): void {
     } else if (isBrainTile(game, hover.x, hover.y) && !found) {
       head('Cerveau-mère');
       dim(hp(game.brain.hp, game.brain.maxHp));
-      dim('Métabolisme : -' + num(game.brain.upkeep || 0, 2) + ' de biomasse par seconde');
+      dim('Métabolisme : ' + neg(game.brain.upkeep || 0, 2) + ' de biomasse par seconde');
       dim('Fouette ce qui approche à ' + BRAIN.lash.range + ' tuiles');
       if (game.brain.famine) lines.push({ t: 'Famine : il dépérit', cls: 'vx-tip-bad' });
       overlay.brainRange = true;
@@ -663,7 +654,7 @@ export function mount(root: HTMLElement): void {
       else if (t === Terrain.Roche) dim(game.evo.crossRock ? 'Roche' : 'Roche : infranchissable pour l’instant');
     }
     // ligne de l'outil
-    if (tool.kind === 'aucun' && !lines.length) dim('Sol nu');
+    if (tool.kind === 'aucun' && !lines.length && tipPin) dim('Sol nu, rien à signaler');
     if (tool.kind === 'tentacule' && overlay.plan) {
       const p = overlay.plan;
       if (p.ok) lines.push({ t: 'Pousser ' + p.path.length + (p.path.length > 1 ? ' tuiles' : ' tuile') + ' : ' + fmt(Math.ceil(p.cost)) + ' de biomasse', cls: 'vx-tip-ok' });
@@ -761,6 +752,26 @@ export function mount(root: HTMLElement): void {
       hud.setError("Erreur d'affichage : " + (e instanceof Error ? e.message : String(e)));
     }
   }
+
+  // rechargement à chaud de la page publiée : hors de ce cadre, window.claude n'existe pas
+  const hot = window.claude?.hot;
+  try {
+    hot?.snapshot?.(() => {
+      let save: string | undefined;
+      try { if (game && !fatal && !game.gameOver) save = serialize(game); } catch { save = undefined; }
+      return { save, speed };
+    });
+  } catch { /* rien */ }
+  if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
+
+  window.__voracine = {
+    get state() { return game; },
+    get cam() { return cam; },
+    get tool() { return tool; },
+    setSpeed,
+    newGame: (seed?: number) => newGame(seed),
+  };
+
   requestAnimationFrame(frame);
 
   // sauvegarde quand la page se cache

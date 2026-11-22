@@ -18,7 +18,7 @@ vi.mock('../src/sim/evolution', () => ({
 }));
 vi.mock('../src/sim/world', () => ({}));
 
-import { BASE_MODS, HUMANS, ORGANS, OUTPOST } from '../src/content/content';
+import { BASE_MODS, CORPSE_BIOMASS, HUMANS, ORGANS, OUTPOST } from '../src/content/content';
 import { spawnCreature, spawnHuman, tickCombat } from '../src/sim/combat';
 import { emptyStock } from '../src/sim/stock';
 import type { GameState, Organ, OrganId, Outpost, Segment } from '../src/sim/types';
@@ -156,6 +156,22 @@ describe('portée et titan', () => {
     run(s, 1200);
     expect(s.brain.hp).toBeLessThan(1500);
     expect(h.hp).toBeGreaterThan(0);
+  });
+});
+
+describe('dépouilles', () => {
+  it('un humain tué sur le tapis vivant rend de la biomasse, pas ailleurs', () => {
+    const kill = (onTapis: boolean): number => {
+      const s = makeState();
+      if (onTapis) s.tapis.add(tkey(44, 0));
+      const h = spawnHuman(s, 'marcheur', 44.5, 0.5);
+      h.hp = 0;
+      run(s, 1);
+      expect(s.humans.size).toBe(0);
+      return s.stock.biomasse;
+    };
+    expect(kill(false)).toBe(0);
+    expect(kill(true)).toBe(HUMANS.marcheur.cost * CORPSE_BIOMASS);
   });
 });
 

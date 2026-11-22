@@ -9,6 +9,12 @@ export function num(n: number, digits = 2): string {
   return String(r).replace('.', ',');
 }
 
+/** Débit négatif : « -0,4 », ou « 0 » quand il est négligeable. */
+export function neg(n: number, digits = 2): string {
+  const t = num(n, digits);
+  return t === '0' ? '0' : '-' + t;
+}
+
 export function costChips(parent: HTMLElement, cost: Cost, exact = false): Map<ItemId, HTMLElement> {
   const map = new Map<ItemId, HTMLElement>();
   for (const id of ITEM_ORDER) {

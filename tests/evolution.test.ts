@@ -160,17 +160,22 @@ describe('cerveau', () => {
 
 describe('nouvelles matières et nouvelles évolutions', () => {
   it('les stades 3 et 4 exigent chitine et neurogel', () => {
+    const cost = (id: string) => EVOLUTIONS.find((e) => e.id === id)!.cost;
+    expect(cost('stade3').chitine).toBeGreaterThan(0);
+    expect(cost('stade3').fer).toBeGreaterThan(0);
+    expect(cost('stade3').or).toBeGreaterThan(0);
+    for (const k of ['chitine', 'neurogel', 'methane', 'ichor'] as const) expect(cost('stade4')[k]).toBeGreaterThan(0);
     const s = rich(2);
-    s.stock.chitine = 0;
+    s.stock.chitine = (cost('stade3').chitine as number) - 1;
     expect(canEvolve(s, 'stade3').ok).toBe(false);
-    s.stock.chitine = 30;
+    s.stock.chitine += 1;
     expect(evolve(s, 'stade3').ok).toBe(true);
     expect(s.stock.chitine).toBe(0);
-    s.stock.chitine = 1000; s.stock.neurogel = 0;
+    s.stock.chitine = 1000; s.stock.neurogel = (cost('stade4').neurogel as number) - 1;
     expect(canEvolve(s, 'stade4').ok).toBe(false);
-    s.stock.neurogel = 1000;
+    s.stock.neurogel += 1;
     expect(evolve(s, 'stade4').ok).toBe(true);
-    expect(s.stock.neurogel).toBeLessThan(1000);
+    expect(s.stock.neurogel).toBe(0);
   });
 
   it('toutes les mutations répétables consomment du neurogel et de l\'ichor', () => {
