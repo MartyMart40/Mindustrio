@@ -1,9 +1,9 @@
 /**
  * Rendu du monde sur le canvas principal. Lecture seule de l'état.
  */
-import { ANIMALS, CREATURES, HUMANS, ITEMS, ITEM_ORDER, ORGANS, TENTACLE } from '../content/content';
+import { ANIMALS, BRAIN, CREATURES, HUMANS, ITEMS, ITEM_ORDER, ORGANS, TENTACLE } from '../content/content';
 import { CHUNK, NodeKind, tkey, tkeyX, tkeyY } from '../sim/types';
-import type { CmdResult, Fx, GameState, GrowthPlan, ItemId, OrganId, Pt } from '../sim/types';
+import type { CmdResult, Fx, GameState, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
 import { Camera } from './camera';
 import { ChunkCache, SOL_CSS, hash2 } from './terrain';
 import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawOrgan, drawOutpost } from './shapes';
@@ -30,7 +30,14 @@ export interface Overlay {
   alpha: number;
   /** affiche la flèche de direction de l'assaut */
   waveLabel: string;
+  /** origine choisie au doigt pour le prochain tracé, ou null */
+  origin: Pt | null;
+  /** montre la portée du fouet du cerveau */
+  brainRange: boolean;
 }
+
+interface Stain { x: number; y: number; t: number; humain: boolean; big: boolean }
+const STAIN_LIFE = 9;
 
 const SEG_W = [0, 0.27, 0.39, 0.52];
 const SEG_COL = ['', '#8d3b7c', '#a8407f', '#c2457f'];
@@ -44,6 +51,9 @@ export class Renderer {
   private facing = new Map<number, number>();
   private zoomNow = 22;
   private primary = new Map<number, number>();
+  private stains: Stain[] = [];
+  private qx = 0;
+  private qy = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -57,7 +67,7 @@ export class Renderer {
     if (this.canvas.height !== H) this.canvas.height = H;
   }
 
-  reset(seed: number): void { this.chunks.reset(seed); this.facing.clear(); }
+  reset(seed: number): void { this.chunks.reset(seed); this.facing.clear(); this.stains.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -128,12 +138,13 @@ export class Renderer {
     }
     for (let i = 0; i < others.length; i += 4) drawNode(g, others[i], others[i + 1] + 0.5, others[i + 2] + 0.5, 1, time, others[i + 3]);
 
-    this.drawGrowth(state);
+    this.drawStains(time, x0, y0, x1, y1);
+    this.drawGrowth(state, time);
     this.drawSegments(state, x0, y0, x1, y1, time, lod);
     this.drawBrain(state, time);
     this.drawOrgans(state, x0, y0, x1, y1, time, ov);
     this.drawUnits(state, x0, y0, x1, y1, time, ov);
-    this.drawFx(state, x0, y0, x1, y1);
+    this.drawFx(state, x0, y0, x1, y1, time);
     this.drawOverlay(state, ov, time);
 
     // ---- repère écran
@@ -142,7 +153,37 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------ tentacules
-  private drawGrowth(state: GameState): void {
+  /** Traces laissées par les morts : s'effacent en quelques secondes. */
+  private drawStains(time: number, x0: number, y0: number, x1: number, y1: number): void {
+    const st = this.stains;
+    if (!st.length) return;
+    while (st.length && time - st[0].t > STAIN_LIFE) st.shift();
+    if (this.zoomNow < 11) return;
+    const g = this.g;
+    for (const d of st) {
+      if (d.x < x0 - 2 || d.x > x1 + 2 || d.y < y0 - 2 || d.y > y1 + 2) continue;
+      const a = Math.max(0, 1 - (time - d.t) / STAIN_LIFE);
+      const k = d.big ? 2.4 : 1;
+      g.globalAlpha = a * 0.55;
+      g.fillStyle = d.humain ? '#0c1016' : '#5a1848';
+      g.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const hh = hash2(Math.floor(d.x * 7) + i, Math.floor(d.y * 7), 5);
+        const an = i * 1.26 + hh * 2, r = (0.12 + hh * 0.2) * k;
+        const X = d.x + Math.cos(an) * 0.22 * k, Y = d.y + Math.sin(an) * 0.22 * k;
+        g.moveTo(X + r, Y); g.arc(X, Y, r, 0, TAU);
+      }
+      g.fill();
+      if (d.humain) {
+        g.fillStyle = '#6f87a8';
+        g.fillRect(d.x - 0.16 * k, d.y - 0.05 * k, 0.14 * k, 0.07 * k);
+        g.fillRect(d.x + 0.06 * k, d.y + 0.08 * k, 0.1 * k, 0.06 * k);
+      }
+    }
+    g.globalAlpha = 1;
+  }
+
+  private drawGrowth(state: GameState, time: number): void {
     const g = this.g;
     if (!state.growth.length) return;
     g.strokeStyle = 'rgba(232,106,160,0.55)';
@@ -157,6 +198,29 @@ export class Renderer {
     }
     g.stroke();
     g.setLineDash([]);
+    // bout qui pousse : un bourgeon avance vers la prochaine tuile
+    const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
+    const stem = new Path2D(), bud = new Path2D(), halo = new Path2D();
+    const br = 0.2 + Math.sin(time * 9) * 0.035;
+    for (const job of state.growth) {
+      if (job.index >= job.path.length) continue;
+      const to = job.path[job.index];
+      const tx = to.x + 0.5, ty = to.y + 0.5;
+      let fx: number, fy: number;
+      if (job.index > 0) { fx = job.path[job.index - 1].x + 0.5; fy = job.path[job.index - 1].y + 0.5; }
+      else if (job.fromKey === -1) { fx = Math.max(bx - 1, Math.min(bx + 1, tx)); fy = Math.max(by - 1, Math.min(by + 1, ty)); }
+      else { fx = tkeyX(job.fromKey) + 0.5; fy = tkeyY(job.fromKey) + 0.5; }
+      const f = Math.max(0, Math.min(1, job.progress / TENTACLE.growTicks));
+      const X = fx + (tx - fx) * f, Y = fy + (ty - fy) * f;
+      stem.moveTo(fx, fy); stem.lineTo(X, Y);
+      bud.moveTo(X + br, Y); bud.arc(X, Y, br, 0, TAU);
+      halo.moveTo(X + 0.46, Y); halo.arc(X, Y, 0.46, 0, TAU);
+    }
+    g.fillStyle = 'rgba(255,143,192,0.16)'; g.fill(halo);
+    g.strokeStyle = OUTLINE; g.lineWidth = SEG_W[1] + 0.13; g.stroke(stem);
+    g.strokeStyle = SEG_COL[1]; g.lineWidth = SEG_W[1]; g.stroke(stem);
+    g.fillStyle = '#ffb0d8'; g.strokeStyle = OUTLINE; g.lineWidth = 0.05;
+    g.fill(bud); g.stroke(bud);
   }
 
   private drawSegments(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, lod: boolean): void {
@@ -204,20 +268,18 @@ export class Renderer {
         ck = cur.parent; cur = par;
       }
     }
-    // paquets
-    for (const s of segs.values()) {
+    // paquets : ils suivent le même tracé arrondi que le trait
+    for (const [k, s] of segs) {
       if (!s.item || !s.connected) continue;
       const sx = s.x + 0.5, sy = s.y + 0.5;
       if (!vis(sx, sy)) continue;
-      let px: number, py: number;
-      if (s.parent === -1) { px = Math.max(bx - 1, Math.min(bx + 1, sx)); py = Math.max(by - 1, Math.min(by + 1, sy)); }
-      else { px = tkeyX(s.parent) + 0.5; py = tkeyY(s.parent) + 0.5; }
       const lv = s.level < 1 ? 1 : s.level > 3 ? 3 : s.level;
       const mt = TENTACLE.moveTicks[lv] || 1;
       const f = Math.max(0, Math.min(1, s.progress / mt));
+      this.packetPos(state, k, s, f, bx, by);
       let pp = packets.get(s.item);
       if (!pp) { pp = new Path2D(); packets.set(s.item, pp); }
-      const X = sx + (px - sx) * f, Y = sy + (py - sy) * f;
+      const X = this.qx, Y = this.qy;
       const r = 0.115 + lv * 0.018;
       if (far) pp.rect(X - r, Y - r, r * 2, r * 2);
       else { pp.moveTo(X + r, Y); pp.arc(X, Y, r, 0, TAU); }
@@ -252,6 +314,55 @@ export class Renderer {
       if (!lod) g.stroke(pp);
     }
     for (let i = 0; i < hurt.length; i += 3) this.bar(hurt[i], hurt[i + 1] - 0.42, 0.7, hurt[i + 2], false);
+  }
+
+  /**
+   * Position d'un paquet à la fraction f (0..1) du trajet du segment vers son parent,
+   * le long de la courbe dessinée par drawSegments. Résultat dans qx, qy.
+   */
+  private packetPos(state: GameState, k: number, s: Segment, f: number, bx: number, by: number): void {
+    const segs = state.segments, primary = this.primary;
+    const cx = s.x + 0.5, cy = s.y + 0.5;
+    const par = s.parent === -1 ? undefined : segs.get(s.parent);
+    let px: number, py: number;
+    if (s.parent === -1) { px = Math.max(bx - 1, Math.min(bx + 1, cx)); py = Math.max(by - 1, Math.min(by + 1, cy)); }
+    else if (par) { px = par.x + 0.5; py = par.y + 0.5; }
+    else { px = tkeyX(s.parent) + 0.5; py = tkeyY(s.parent) + 0.5; }
+    const mx = (cx + px) / 2, my = (cy + py) / 2;
+    if (f < 0.5) {
+      // dans sa propre tuile : seconde moitié de la courbe (enfant principal -> parent)
+      const pk = primary.get(k);
+      const kid = pk === undefined ? undefined : segs.get(pk);
+      if (kid) {
+        const ax = (kid.x + 0.5 + cx) / 2, ay = (kid.y + 0.5 + cy) / 2;
+        const t = 0.5 + f, u = 1 - t;
+        this.qx = u * u * ax + 2 * u * t * cx + t * t * mx;
+        this.qy = u * u * ay + 2 * u * t * cy + t * t * my;
+      } else { this.qx = cx + (mx - cx) * f * 2; this.qy = cy + (my - cy) * f * 2; }
+      return;
+    }
+    const h = (f - 0.5) * 2;
+    if (!par) { this.qx = mx + (px - mx) * h; this.qy = my + (py - my) * h; return; }
+    // dans la tuile du parent : première moitié de sa courbe
+    let gx: number, gy: number;
+    if (par.parent === -1) { gx = Math.max(bx - 1, Math.min(bx + 1, px)); gy = Math.max(by - 1, Math.min(by + 1, py)); }
+    else { gx = tkeyX(par.parent) + 0.5; gy = tkeyY(par.parent) + 0.5; }
+    const m2x = (px + gx) / 2, m2y = (py + gy) / 2;
+    const pk = primary.get(s.parent);
+    if (pk === k) {
+      const t = h * 0.5, u = 1 - t;
+      this.qx = u * u * mx + 2 * u * t * px + t * t * m2x;
+      this.qy = u * u * my + 2 * u * t * py + t * t * m2y;
+      return;
+    }
+    // branche secondaire : trait droit, qui rejoint le point où passera le paquet chez le parent
+    let hx = px, hy = py;
+    const other = pk === undefined ? undefined : segs.get(pk);
+    if (other) {
+      hx = 0.25 * ((other.x + 0.5 + px) / 2) + 0.5 * px + 0.25 * m2x;
+      hy = 0.25 * ((other.y + 0.5 + py) / 2) + 0.5 * py + 0.25 * m2y;
+    }
+    this.qx = mx + (hx - mx) * h; this.qy = my + (hy - my) * h;
   }
 
   private drawBrain(state: GameState, time: number): void {
@@ -313,6 +424,19 @@ export class Renderer {
       } else {
         drawOrgan(g, o.type, x, y, 1, time + o.id, def.color);
       }
+      if (o.buf && this.zoomNow >= 15) {
+        // ingrédients retenus par la glande : une pastille par unité
+        let n = 0;
+        for (const id of ITEM_ORDER) {
+          const c = Math.min(4, Math.floor(o.buf[id] || 0));
+          if (c <= 0) continue;
+          g.fillStyle = ITEMS[id].color; g.strokeStyle = OUTLINE; g.lineWidth = 0.03;
+          for (let i = 0; i < c; i++) {
+            g.beginPath(); g.arc(x - 0.36 + i * 0.16, y + 0.56 + n * 0.17, 0.065, 0, TAU); g.fill(); g.stroke();
+          }
+          n++;
+        }
+      }
       if (o.hp < o.maxHp) this.bar(x, y - 0.62, 0.9, o.hp / o.maxHp, false);
       if (ov.rangeOrgan === o.id && def.range) this.range(x, y, def.range, def.color);
     }
@@ -373,11 +497,26 @@ export class Renderer {
       drawCreature(g, c.type, x, y, 1, ang, time, CREATURES[c.type].color);
       if (c.hp < c.maxHp) this.bar(x, y - 0.6, 0.7, c.hp / c.maxHp, false);
     }
+    // humains : un socle clair sous chaque unité au sol les détache du terrain
+    const list: Human[] = [], hx: number[] = [], hy: number[] = [], ha: number[] = [];
+    const socle = new Path2D();
     for (const h of state.humans.values()) {
-      if (h.x < x0 - 2 || h.x > x1 + 2 || h.y < y0 - 2 || h.y > y1 + 2) continue;
+      if (h.x < x0 - 3 || h.x > x1 + 3 || h.y < y0 - 3 || h.y > y1 + 3) continue;
       const [x, y, ang] = pos(h.id, h.x, h.y);
-      drawHuman(g, h.type, x, y, 1, ang, time, HUMANS[h.type].color);
-      if (h.hp < h.maxHp) this.bar(x, y - (h.type === 'marcheur' ? 0.95 : 0.55), h.type === 'marcheur' ? 1.2 : 0.6, h.hp / h.maxHp, true);
+      list.push(h); hx.push(x); hy.push(y); ha.push(ang);
+      if (h.type === 'titan' || HUMANS[h.type].flying) continue;
+      const r = h.type === 'marcheur' ? 0.82 : 0.44;
+      socle.moveTo(x + r, y + 0.04); socle.ellipse(x, y + 0.04, r, r * 0.86, 0, 0, TAU);
+    }
+    if (list.length) {
+      g.fillStyle = 'rgba(120,190,255,0.16)'; g.fill(socle);
+      g.strokeStyle = 'rgba(170,220,255,0.6)'; g.lineWidth = 0.035; g.stroke(socle);
+    }
+    for (let i = 0; i < list.length; i++) {
+      const h = list[i], x = hx[i], y = hy[i];
+      drawHuman(g, h.type, x, y, 1, ha[i], time, HUMANS[h.type].color);
+      if (h.type === 'titan') this.bar(x, y - 1.85, 2.8, h.hp / h.maxHp, true);
+      else if (h.hp < h.maxHp) this.bar(x, y - (h.type === 'marcheur' ? 0.95 : 0.55), h.type === 'marcheur' ? 1.2 : 0.6, h.hp / h.maxHp, true);
     }
   }
 
@@ -406,22 +545,30 @@ export class Renderer {
     for (const h of state.humans.values()) {
       if (h.x < x0 - 2 || h.x > x1 + 2 || h.y < y0 - 2 || h.y > y1 + 2) continue;
       const [x, y] = lerp(h.id, h.x, h.y);
-      const r = h.type === 'marcheur' ? 0.6 : 0.34;
+      const titan = h.type === 'titan';
+      const r = titan ? 1.5 : h.type === 'marcheur' ? 0.6 : 0.34;
       const p = get(HUMANS[h.type].color);
       p.moveTo(x, y - r); p.lineTo(x + r, y); p.lineTo(x, y + r); p.lineTo(x - r, y); p.closePath();
+      if (titan) { const q = get('#ff7a3c'); q.moveTo(x + 0.5, y); q.arc(x, y, 0.5, 0, TAU); }
     }
     g.strokeStyle = '#0a0a10'; g.lineWidth = 0.09;
     for (const [col, p] of batch) { g.fillStyle = col; g.stroke(p); g.fill(p); }
   }
 
   // ------------------------------------------------------------ effets
-  private drawFx(state: GameState, x0: number, y0: number, x1: number, y1: number): void {
+  private drawFx(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number): void {
     const g = this.g;
     g.lineCap = 'round';
     for (const f of state.fx) {
-      if ((f.x1 < x0 - 4 && f.x2 < x0 - 4) || (f.x1 > x1 + 4 && f.x2 > x1 + 4) || (f.y1 < y0 - 4 && f.y2 < y0 - 4) || (f.y1 > y1 + 4 && f.y2 > y1 + 4)) continue;
       let max = this.fxMax.get(f);
-      if (max === undefined) { max = Math.max(1, f.ttl); this.fxMax.set(f, max); }
+      if (max === undefined) {
+        max = Math.max(1, f.ttl); this.fxMax.set(f, max);
+        if (f.kind === 'mort') {
+          if (this.stains.length >= 160) this.stains.shift();
+          this.stains.push({ x: f.x1, y: f.y1, t: time, humain: f.humain, big: max >= 18 });
+        }
+      }
+      if ((f.x1 < x0 - 4 && f.x2 < x0 - 4) || (f.x1 > x1 + 4 && f.x2 > x1 + 4) || (f.y1 < y0 - 4 && f.y2 < y0 - 4) || (f.y1 > y1 + 4 && f.y2 > y1 + 4)) continue;
       const a = Math.max(0, Math.min(1, f.ttl / max));
       switch (f.kind) {
         case 'tir': {
@@ -460,18 +607,27 @@ export class Renderer {
           break;
         }
         case 'mort': {
+          // éclair bref, anneau de choc, éclats qui s'écartent
+          const k = max >= 18 ? 2.2 : 1;
+          const d = (1 - a) * 0.95 + 0.1;
+          if (a > 0.6) {
+            g.globalAlpha = (a - 0.6) * 2.2;
+            g.fillStyle = f.humain ? '#fff3d6' : '#ffe0f4';
+            g.beginPath(); g.arc(f.x1, f.y1, 0.42 * k, 0, TAU); g.fill();
+          }
           g.globalAlpha = a;
           g.fillStyle = f.humain ? '#ffb45c' : '#ff4fa8';
-          const d = (1 - a) * 0.9 + 0.1;
           g.beginPath();
-          for (let i = 0; i < 8; i++) {
-            const an = (i * TAU) / 8 + f.x1 * 3;
-            const X = f.x1 + Math.cos(an) * d * (0.6 + (i % 3) * 0.25), Y = f.y1 + Math.sin(an) * d * (0.6 + (i % 3) * 0.25);
-            g.moveTo(X + 0.1, Y); g.arc(X, Y, 0.1 * a + 0.03, 0, TAU);
+          for (let i = 0; i < 9; i++) {
+            const an = (i * TAU) / 9 + f.x1 * 3;
+            const rr = d * k * (0.6 + (i % 3) * 0.3);
+            const X = f.x1 + Math.cos(an) * rr, Y = f.y1 + Math.sin(an) * rr;
+            const pr = (0.1 * a + 0.03) * (f.humain ? 1 : 1.3);
+            g.moveTo(X + pr, Y); g.arc(X, Y, pr, 0, TAU);
           }
           g.fill();
-          g.strokeStyle = f.humain ? '#9fd0ff' : '#ffd0ee'; g.lineWidth = 0.06;
-          g.beginPath(); g.arc(f.x1, f.y1, d * 0.8, 0, TAU); g.stroke();
+          g.strokeStyle = f.humain ? '#9fd0ff' : '#ffd0ee'; g.lineWidth = 0.05 + a * 0.06;
+          g.beginPath(); g.arc(f.x1, f.y1, d * 0.85 * k, 0, TAU); g.stroke();
           break;
         }
         case 'morsure': {
@@ -540,6 +696,14 @@ export class Renderer {
       g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, 0.2, 0, TAU); g.fill();
       g.strokeStyle = ok ? '#ffd0ee' : '#ff6b4a'; g.lineWidth = 0.06;
       g.beginPath(); g.arc(ov.planFrom.x + 0.5, ov.planFrom.y + 0.5, 0.42, 0, TAU); g.stroke();
+    }
+    if (ov.brainRange) this.range(state.brain.x + 0.5, state.brain.y + 0.5, BRAIN.lash.range, '#ff8fc0');
+    if (ov.origin) {
+      const r = 0.5 + Math.sin(time * 6) * 0.06;
+      g.strokeStyle = '#1a0b10'; g.lineWidth = 0.16;
+      g.beginPath(); g.arc(ov.origin.x + 0.5, ov.origin.y + 0.5, r, 0, TAU); g.stroke();
+      g.strokeStyle = '#ffd0ee'; g.lineWidth = 0.08;
+      g.beginPath(); g.arc(ov.origin.x + 0.5, ov.origin.y + 0.5, r, 0, TAU); g.stroke();
     }
     if (ov.hover) {
       const h = ov.hover;

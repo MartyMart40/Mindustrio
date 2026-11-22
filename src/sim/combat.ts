@@ -129,6 +129,7 @@ function blockerAt(state: GameState, nx: number, ny: number, x: number, y: numbe
 // ---------------------------------------------------------------- organes de défense
 function tickDefense(state: GameState): void {
   const mult = state.evo.mods.organDamage;
+  const reach = state.evo.mods.organRange;
   // le cerveau-mère fouette lui-même ce qui s'approche (hors état de vol)
   const b = state.brain;
   if ((b.lash ?? 0) > 0) b.lash = (b.lash ?? 0) - 1;
@@ -148,7 +149,7 @@ function tickDefense(state: GameState): void {
     if (def.ammo && !canAfford(state, def.ammo)) continue;
     const ox = o.x + 0.5, oy = o.y + 0.5;
     const hitG = !!def.hitsGround, hitA = !!def.hitsAir;
-    const t = nearest(hGrid, ox, oy, def.range, hitG && hitA ? undefined : hitG ? isGround : isAir);
+    const t = nearest(hGrid, ox, oy, def.range * reach, hitG && hitA ? undefined : hitG ? isGround : isAir);
     if (!t) { o.cooldown = 3; continue; } // rien en vue : on ne cherche pas à chaque tic
     if (def.ammo) pay(state, def.ammo);
     const dmg = def.damage * mult;

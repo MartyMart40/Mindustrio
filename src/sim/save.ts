@@ -1,3 +1,5 @@
+import { BASE_MODS } from '../content/content';
+import { emptyStock } from './stock';
 import type { Chunk, GameState } from './types';
 import { rebuildDerived } from './tentacles';
 import { generateChunk } from './world';
@@ -49,6 +51,17 @@ export function deserialize(text: string): GameState {
   state.organAt = new Map();
   state.events = [];
   state.fx = [];
+  // anciennes sauvegardes : les champs ajoutés depuis prennent leur valeur par défaut
+  state.stock = { ...emptyStock(), ...raw.stock };
+  const stats = raw.stats ?? {};
+  state.stats = {
+    absorbed: { ...emptyStock(), ...stats.absorbed },
+    humansKilled: stats.humansKilled ?? 0,
+    outpostsDestroyed: stats.outpostsDestroyed ?? 0,
+    animalsEaten: stats.animalsEaten ?? 0,
+    segmentsGrown: stats.segmentsGrown ?? 0,
+  };
+  state.evo.mods = { ...BASE_MODS, ...raw.evo.mods };
   rebuildDerived(state);
   return state;
 }

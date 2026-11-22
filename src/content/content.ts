@@ -138,14 +138,15 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   },
   cracheur: {
     name: "Cracheur d'acide", desc: 'Projette une flaque acide qui ronge tout un groupe. Brûle du méthane.',
-    cost: { biomasse: 60, fer: 40, or: 15 }, hp: 200, color: '#b4e83a', stage: 3, place: 'tapis', buildTicks: 4 * TPS,
+    cost: { biomasse: 60, chitine: 30, or: 15 }, hp: 200, color: '#b4e83a', stage: 3, place: 'tapis', buildTicks: 4 * TPS,
     range: 8, damage: 22, cooldown: 60, splash: 2, ammo: { methane: 0.5 }, hitsGround: true, hitsAir: false,
   },
   aiguillon: {
     name: 'Aiguillon', desc: 'Dard à longue portée contre tout ce qui vole.',
     cost: { biomasse: 50, fer: 25, or: 10 }, hp: 140, color: '#6ad8e8', stage: 3, place: 'tapis', buildTicks: 3 * TPS,
     range: 9, damage: 14, cooldown: 12, ammo: { biomasse: 0.2 }, hitsGround: false, hitsAir: true,
-  },  glande: {
+  },
+  glande: {
     name: 'Glande de synthèse', desc: 'Se greffe sur un tentacule. Fusionne deux matières qui passent : fer + biomasse = chitine, or + méthane = neurogel.',
     cost: { biomasse: 60, fer: 30 }, hp: 180, color: '#e8a0c8', stage: 2, place: 'ligne', buildTicks: 4 * TPS,
   },
@@ -219,6 +220,7 @@ export const WAVES = {
 export const BASE_MODS: Mods = {
   growthSpeed: 1, flowSpeed: 1, absorbRate: 1, organDamage: 1, organHp: 1,
   creatureHp: 1, creatureDamage: 1, growthCost: 1,
+  upkeep: 1, organRange: 1, brood: 1, brainRegen: 1, brainDigest: 1,
 };
 
 export interface EvolutionDef {
@@ -242,11 +244,19 @@ export const STAGE_NAMES = ['', 'Larve', 'Racine', 'Ganglion', 'Cortex'];
 export const EVOLUTIONS: EvolutionDef[] = [
   // --- stades : il faut avoir TROUVÉ et consommé la bonne matière pour passer au suivant
   { id: 'stade2', branch: 'cerveau', name: 'Stade Racine', stage: 1, toStage: 2, cost: { biomasse: 150, fer: 25 },
-    desc: 'Le fer durcit tes tissus. Débloque le digesteur et la paroi osseuse.' },
-  { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 400, fer: 150, or: 40 },
-    desc: "L'or relie tes nerfs. Débloque la couveuse, le cracheur d'acide et l'aiguillon." },
-  { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { fer: 500, or: 250, methane: 150, ichor: 6 },
-    desc: "L'ichor éveille le cerveau-mère. Débloque les mutations sans fin." },
+    desc: 'Le fer durcit tes tissus. Débloque le digesteur, la glande de synthèse et la paroi osseuse.' },
+  { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 400, fer: 150, or: 40, chitine: 30 },
+    desc: "L'or relie tes nerfs, la chitine les protège. Débloque la couveuse, la matrice, le cracheur d'acide et l'aiguillon." },
+  { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { chitine: 200, neurogel: 80, methane: 100, ichor: 6 },
+    desc: "L'ichor éveille le cerveau-mère. Débloque le vortex et les mutations sans fin." },
+
+  // --- cerveau
+  { id: 'sucs_gastriques', branch: 'cerveau', name: 'Sucs gastriques', stage: 1, cost: { biomasse: 120 }, mods: { brainDigest: 1 },
+    desc: 'Le cerveau digère le minerai brut deux fois plus vite.' },
+  { id: 'metabolisme', branch: 'cerveau', name: 'Métabolisme économe', stage: 2, cost: { biomasse: 250, fer: 60 }, mods: { upkeep: -0.3 },
+    desc: "L'infestation brûle 30 % de biomasse en moins pour rester en vie." },
+  { id: 'regeneration', branch: 'cerveau', name: 'Chair régénérante', stage: 3, cost: { biomasse: 300, chitine: 50 }, mods: { brainRegen: 2 },
+    desc: 'Le cerveau-mère se régénère trois fois plus vite.' },
 
   // --- tentacules
   { id: 'pousse_rapide', branch: 'tentacules', name: 'Pousse vive', stage: 1, cost: { biomasse: 100 }, mods: { growthSpeed: 0.5 },
@@ -255,28 +265,32 @@ export const EVOLUTIONS: EvolutionDef[] = [
     desc: "Les tentacules traversent l'eau." },
   { id: 'peristaltisme', branch: 'tentacules', name: 'Péristaltisme', stage: 2, cost: { biomasse: 150, fer: 80 }, mods: { flowSpeed: 0.35 },
     desc: 'Les paquets circulent 35 % plus vite.' },
-  { id: 'sous_roche', branch: 'tentacules', name: 'Acide lithophage', stage: 3, cost: { fer: 200, or: 60, methane: 40 }, flag: 'crossRock',
+  { id: 'sous_roche', branch: 'tentacules', name: 'Acide lithophage', stage: 3, cost: { chitine: 60, or: 60, methane: 40 }, flag: 'crossRock',
     desc: 'Les tentacules percent la roche.' },
-  { id: 'succion', branch: 'tentacules', name: 'Succion profonde', stage: 3, cost: { fer: 150, or: 80 }, mods: { absorbRate: 0.5 },
+  { id: 'succion', branch: 'tentacules', name: 'Succion profonde', stage: 3, cost: { chitine: 50, or: 80 }, mods: { absorbRate: 0.5 },
     desc: 'Absorbe les gisements 50 % plus vite.' },
 
   // --- défense
+  { id: 'dards_longs', branch: 'defense', name: 'Dards effilés', stage: 2, cost: { biomasse: 200, fer: 80 }, mods: { organRange: 0.2 },
+    desc: 'Épines, cracheurs et aiguillons portent 20 % plus loin.' },
   { id: 'carapace', branch: 'defense', name: 'Carapace', stage: 2, cost: { biomasse: 150, fer: 100 }, mods: { organHp: 0.4 },
     desc: 'Organes et tentacules 40 % plus solides.' },
-  { id: 'venin', branch: 'defense', name: 'Venin', stage: 3, cost: { fer: 120, or: 60, methane: 30 }, mods: { organDamage: 0.4 },
+  { id: 'venin', branch: 'defense', name: 'Venin', stage: 3, cost: { chitine: 50, or: 60, methane: 30 }, mods: { organDamage: 0.4 },
     desc: 'Les organes de défense frappent 40 % plus fort.' },
 
   // --- créatures
-  { id: 'meute', branch: 'creatures', name: 'Meute', stage: 3, cost: { biomasse: 300, or: 50 }, mods: { creatureHp: 0.3, creatureDamage: 0.3 },
+  { id: 'meute', branch: 'creatures', name: 'Meute', stage: 3, cost: { biomasse: 300, chitine: 40, or: 50 }, mods: { creatureHp: 0.3, creatureDamage: 0.3 },
     desc: 'Créatures 30 % plus résistantes et plus fortes.' },
+  { id: 'couvees', branch: 'creatures', name: 'Couvées nombreuses', stage: 3, cost: { biomasse: 300, chitine: 60, neurogel: 20 }, mods: { brood: 0.5 },
+    desc: 'Chaque couveuse et chaque matrice entretient 50 % de créatures en plus.' },
 
-  // --- mutations répétables (stade Cortex) : le côté sans fin
+  // --- mutations répétables (stade Cortex) : le côté sans fin, payé en neurogel et en ichor
   { id: 'm_degats', branch: 'defense', name: 'Mutation : venin', stage: 4, repeatable: true, costGrowth: 1.6,
-    cost: { or: 100, ichor: 2 }, mods: { organDamage: 0.1 }, desc: '+10 % de dégâts des organes par niveau.' },
+    cost: { neurogel: 40, ichor: 2 }, mods: { organDamage: 0.1 }, desc: '+10 % de dégâts des organes par niveau.' },
   { id: 'm_solidite', branch: 'defense', name: 'Mutation : chitine', stage: 4, repeatable: true, costGrowth: 1.6,
-    cost: { fer: 200, ichor: 2 }, mods: { organHp: 0.1 }, desc: '+10 % de solidité par niveau.' },
+    cost: { chitine: 100, neurogel: 20, ichor: 2 }, mods: { organHp: 0.1 }, desc: '+10 % de solidité par niveau.' },
   { id: 'm_flux', branch: 'tentacules', name: 'Mutation : flux', stage: 4, repeatable: true, costGrowth: 1.6,
-    cost: { or: 80, methane: 60, ichor: 1 }, mods: { flowSpeed: 0.1, absorbRate: 0.1 }, desc: '+10 % de débit et d’absorption par niveau.' },
+    cost: { neurogel: 40, methane: 60, ichor: 1 }, mods: { flowSpeed: 0.1, absorbRate: 0.1 }, desc: "+10 % de débit et d'absorption par niveau." },
   { id: 'm_meute', branch: 'creatures', name: 'Mutation : meute', stage: 4, repeatable: true, costGrowth: 1.6,
-    cost: { biomasse: 400, ichor: 2 }, mods: { creatureHp: 0.1, creatureDamage: 0.1 }, desc: '+10 % aux créatures par niveau.' },
+    cost: { biomasse: 400, neurogel: 30, ichor: 2 }, mods: { creatureHp: 0.1, creatureDamage: 0.1 }, desc: '+10 % aux créatures par niveau.' },
 ];

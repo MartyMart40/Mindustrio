@@ -113,7 +113,12 @@ export class Minimap {
     g.fillStyle = '#bfe4ff';
     for (const h of state.humans.values()) {
       const x = Math.max(1, Math.min(S - 3, X(h.x))), y = Math.max(1, Math.min(S - 3, Y(h.y)));
-      g.fillRect(x - 1.5, y - 1.5, 3, 3);
+      if (h.type === 'titan') {
+        // le colosse se repère de loin
+        g.fillStyle = '#0a1420'; g.fillRect(x - 4.5, y - 4.5, 9, 9);
+        g.fillStyle = '#ff7a3c'; g.fillRect(x - 3.5, y - 3.5, 7, 7);
+        g.fillStyle = '#bfe4ff';
+      } else g.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
     // cerveau
     g.fillStyle = '#170a18';

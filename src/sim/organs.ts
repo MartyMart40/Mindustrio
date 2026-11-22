@@ -7,7 +7,7 @@ import { ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
 import { canAfford, pay } from './stock';
 import { isBrainTile } from './tentacles';
-import type { CmdResult, GameState, Organ, OrganId } from './types';
+import type { CmdResult, CreatureId, GameState, Organ, OrganId } from './types';
 import { Terrain, TPS, tkey } from './types';
 import { nodeAt, terrainAt } from './world';
 
@@ -79,12 +79,12 @@ export function damageOrgan(state: GameState, id: number, dmg: number): void {
   if (o.hp <= 0) removeOrgan(state, o);
 }
 
-/** Pousse des organes en construction, couveuses. */
+/** Pousse des organes en construction, couveuses et matrices. */
 export function tickOrgans(state: GameState): void {
   if (state.organs.size === 0) return;
   const decay = ORPHAN_DECAY_PER_SEC / TPS;
-  let cap = 0;
   let broods: Organ[] | null = null;
+  let due = false;
   for (const o of state.organs.values()) {
     if (!o.connected) {
       o.hp -= decay;
@@ -92,19 +92,32 @@ export function tickOrgans(state: GameState): void {
       continue;
     }
     if (o.building > 0) { o.building--; continue; }
-    const def = ORGANS[o.type];
-    if (def.spawn !== undefined) {
-      cap += def.brood ?? 0;
+    if (ORGANS[o.type].spawn !== undefined) {
       (broods ??= []).push(o);
+      if (o.cooldown > 0) o.cooldown--; else due = true;
     }
   }
-  if (broods === null) return;
+  if (broods === null || !due) return;
+
+  // plafond et effectif PAR TYPE de créature : les rampants ne prennent pas la place des broyeurs
+  const cap: Partial<Record<CreatureId, number>> = {};
   for (const o of broods) {
-    if (o.cooldown > 0) { o.cooldown--; continue; }
     const def = ORGANS[o.type];
-    if (def.spawn === undefined || state.creatures.size >= cap) continue;
+    const t = def.spawn as CreatureId;
+    cap[t] = (cap[t] ?? 0) + (def.brood ?? 0);
+  }
+  const alive: Partial<Record<CreatureId, number>> = {};
+  for (const c of state.creatures.values()) alive[c.type] = (alive[c.type] ?? 0) + 1;
+  const mult = state.evo.mods.brood;
+  for (const o of broods) {
+    if (o.cooldown > 0) continue;
+    const def = ORGANS[o.type];
+    const t = def.spawn as CreatureId;
+    const n = alive[t] ?? 0;
+    if (n >= Math.floor((cap[t] ?? 0) * mult + 1e-9)) continue;
     if (def.spawnCost && !pay(state, def.spawnCost)) continue;
-    spawnCreature(state, def.spawn, o.x + 0.5, o.y + 0.5);
+    spawnCreature(state, t, o.x + 0.5, o.y + 0.5);
+    alive[t] = n + 1;
     o.cooldown = def.spawnTicks ?? 0;
   }
 }

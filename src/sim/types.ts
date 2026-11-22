@@ -63,7 +63,7 @@ export interface Segment {
   absorbTimer: number;
   /** faux si le chemin vers le cerveau est coupé : le segment dépérit. */
   connected: boolean;
-  /** id de l'organe en ligne posé sur ce segment (digesteur), ou 0. */
+  /** id de l'organe en ligne posé sur ce segment (digesteur, glande, vortex), ou 0. */
   organ: number;
   /** tourniquet pour alterner entre les enfants qui veulent entrer. */
   rr: number;
@@ -166,6 +166,11 @@ export interface Mods {
   creatureHp: number;
   creatureDamage: number;
   growthCost: number;    // multiplicateur du coût de pousse
+  upkeep: number;        // multiplicateur du métabolisme (plus petit = plus économe)
+  organRange: number;    // portée des organes de défense
+  brood: number;         // multiplicateur du plafond de créatures par couveuse / matrice
+  brainRegen: number;    // régénération du cerveau
+  brainDigest: number;   // vitesse de digestion du minerai brut par le cerveau
 }
 
 export interface EvolutionState {

@@ -6,9 +6,10 @@
  * l'ordre de parcours « parent avant enfant » des segments reliés ; il est
  * complété au fil de la pousse et reconstruit après une coupe ou un retrait.
  */
-import { DIGEST, NODES, ORGANS, TENTACLE } from '../content/content';
+import { DIGEST, GLAND_BUFFER, NODES, ORGANS, RECIPES, TENTACLE } from '../content/content';
+import type { Recipe } from '../content/content';
 import { canAfford, deliver, gain, pay } from './stock';
-import type { CmdResult, GameState, GrowthPlan, Organ, Pt, Segment } from './types';
+import type { CmdResult, GameState, GrowthPlan, ItemId, Organ, Pt, Segment } from './types';
 import { NodeKind, Terrain, TPS, tkey, tkeyX, tkeyY } from './types';
 import { ensureArea, nodeAt, takeFromNode, terrainAt } from './world';
 
@@ -107,9 +108,14 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
 
   const reserved = reservedTiles(state);
   const maxPath = TENTACLE.maxPath;
-  const eps = 0.4 / (maxPath * maxPath * 2 + 1);
+  // départages, trop petits pour changer la longueur : d'abord peu de virages
+  // (longs segments droits), puis le plus avancé (on file au but sans tout explorer)
+  const epsTurn = 0.5 / (maxPath + 2);
+  const epsDeep = epsTurn / (maxPath + 2);
   const g = new Map<number, number>();
   const came = new Map<number, number>();
+  /** par tuile : nombre de virages du meilleur chemin connu * 4 + direction d'arrivée (0..3). */
+  const turn = new Map<number, number>();
   const closed = new Set<number>();
   const walls = new Set<number>();
   // tas binaire (clé, priorité)
@@ -171,23 +177,26 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
       if (h === floorH) break;
     }
     if (gk >= maxPath) continue;
-    for (let d = 0; d < 8; d += 2) {
-      const nx = x + DIRS[d], ny = y + DIRS[d + 1];
+    const tk = turn.get(k);
+    const turns = tk === undefined ? 0 : tk >> 2;
+    const dir = tk === undefined ? -1 : tk & 3;
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DIRS[2 * d], ny = y + DIRS[2 * d + 1];
       const nk = tkey(nx, ny);
       if (closed.has(nk)) continue;
       const ng = gk + 1;
+      const nt = dir === -1 || dir === d ? turns : turns + 1;
       const old = g.get(nk);
-      if (old !== undefined && old <= ng) continue;
+      if (old !== undefined && (old < ng || (old === ng && (turn.get(nk) as number) >> 2 <= nt))) continue;
       if (old === undefined) {
         if (walls.has(nk)) continue;
         if (!passable(state, nx, ny, reserved)) { walls.add(nk); continue; }
       }
       g.set(nk, ng);
       came.set(nk, k);
+      turn.set(nk, nt * 4 + d);
       const nh = Math.abs(nx - tx) + Math.abs(ny - ty);
-      // départage : rester près de la droite origine -> cible
-      const cross = Math.abs((nx - tx) * (fy - ty) - (ny - ty) * (fx - tx));
-      push(nk, ng + nh + cross * eps);
+      push(nk, ng + nh + nt * epsTurn - ng * epsDeep);
     }
   }
 
@@ -545,6 +554,72 @@ function digesterOf(state: GameState, s: Segment): Organ | null {
   return o;
 }
 
+/** Recette dont tous les ingrédients sont dans le tampon, ou null. */
+function completeRecipe(buf: Partial<Record<ItemId, number>>): Recipe | null {
+  for (let i = 0; i < RECIPES.length; i++) {
+    const need = RECIPES[i].in;
+    let ok = true;
+    for (const k in need) if ((buf[k as ItemId] ?? 0) < (need[k as ItemId] as number)) { ok = false; break; }
+    if (ok) return RECIPES[i];
+  }
+  return null;
+}
+
+/** ingrédient -> vrai, pour ne pas fouiller RECIPES à chaque paquet. */
+const INGREDIENT: Partial<Record<ItemId, boolean>> = {};
+for (const r of RECIPES) for (const k in r.in) INGREDIENT[k as ItemId] = true;
+const VORTEX_AMMO = ORGANS.vortex.ammo ?? {};
+
+/**
+ * Un paquet vient d'arriver sur un segment qui porte un organe : une glande
+ * avale les ingrédients qui lui manquent, un vortex livre tout de suite au cerveau.
+ * Dans les deux cas le segment redevient libre ; sinon le paquet continue.
+ */
+function arrive(state: GameState, s: Segment): void {
+  const o = state.organs.get(s.organ);
+  if (o === undefined || !o.connected || o.building > 0) return;
+  const item = s.item as ItemId;
+  if (o.type === 'glande') {
+    if (INGREDIENT[item] !== true) return;
+    const buf = (o.buf ??= {});
+    const have = buf[item] ?? 0;
+    if (have >= GLAND_BUFFER) return; // tampon plein : ça passe
+    buf[item] = have + 1;
+    s.item = null;
+    s.progress = 0;
+  } else if (o.type === 'vortex') {
+    if (!pay(state, VORTEX_AMMO)) return;
+    deliver(state, item);
+    s.item = null;
+    s.progress = 0;
+    if ((state.tick + s.x * 7 + s.y * 13) % 8 === 0) {
+      state.fx.push({
+        kind: 'absorbe', x1: s.x + 0.5, y1: s.y + 0.5, x2: state.brain.x + 0.5, y2: state.brain.y + 0.5,
+        ttl: 10, humain: false,
+      });
+    }
+  }
+}
+
+/**
+ * Glande du segment : dès qu'une recette est complète, elle mûrit pendant `ticks`
+ * tics, puis le produit est déposé sur le segment quand il est libre. Appelé AVANT
+ * que le segment ne se serve chez ses enfants : le produit ne peut pas être bloqué
+ * par une ligne saturée. Un seul produit à la fois.
+ */
+function synthesize(state: GameState, s: Segment): void {
+  const o = state.organs.get(s.organ);
+  if (o === undefined || o.type !== 'glande' || o.buf === undefined || !o.connected || o.building > 0) return;
+  const r = completeRecipe(o.buf);
+  if (r === null) { o.cooldown = 0; return; }
+  if (o.cooldown < r.ticks) { o.cooldown++; return; }
+  if (s.item !== null) return;
+  for (const k in r.in) (o.buf[k as ItemId] as number) -= r.in[k as ItemId] as number;
+  o.cooldown = 0;
+  s.item = r.out;
+  s.progress = 0;
+}
+
 /** Fait avancer le paquet du segment (et sa digestion). */
 function advance(state: GameState, s: Segment, flow: number): void {
   const mt = TENTACLE.moveTicks[s.level];
@@ -616,7 +691,7 @@ export function tickTentacles(state: GameState): void {
     if (c.item === null) continue;
     advance(state, c, flow);
     if (ready(state, c)) {
-      deliver(state, c.item);
+      deliver(state, c.item as ItemId);
       leave(state, c);
     }
   }
@@ -630,6 +705,7 @@ export function tickTentacles(state: GameState): void {
       s.hp += regen;
       if (s.hp > s.maxHp) s.hp = s.maxHp;
     }
+    if (s.organ !== 0) synthesize(state, s);
     const ks = kids[i];
     if (ks !== null) {
       const n = ks.length;
@@ -640,6 +716,7 @@ export function tickTentacles(state: GameState): void {
           if (s.item === null && ready(state, c)) {
             s.item = c.item; s.progress = 0;
             leave(state, c);
+            if (s.organ !== 0) arrive(state, s);
           }
         }
       } else {
@@ -653,6 +730,7 @@ export function tickTentacles(state: GameState): void {
               s.item = c.item; s.progress = 0;
               leave(state, c);
               s.rr = (ci + 1) % n;
+              if (s.organ !== 0) arrive(state, s);
               break;
             }
           }
@@ -661,7 +739,10 @@ export function tickTentacles(state: GameState): void {
     }
     if (s.rooted) {
       if (s.absorbTimer > 0) s.absorbTimer--;
-      if (s.item === null && s.absorbTimer <= 0) absorb(state, s);
+      if (s.item === null && s.absorbTimer <= 0) {
+        absorb(state, s);
+        if (s.organ !== 0 && s.item !== null) arrive(state, s);
+      }
     }
   }
 

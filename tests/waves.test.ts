@@ -172,7 +172,7 @@ describe('assauts', () => {
     expect(JSON.stringify(s.waves) + '|' + s.rng).toBe(snap);
     expect(previewWave(s)).toEqual(p);
     const q = startWave(s, 9);
-    const real: Record<HumanId, number> = { soldat: 0, incinerateur: 0, marcheur: 0, drone: 0 };
+    const real: Record<HumanId, number> = { soldat: 0, incinerateur: 0, marcheur: 0, drone: 0, titan: 0 };
     for (const t of q) real[t]++;
     expect(p).toEqual(real);
   });

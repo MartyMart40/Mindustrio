@@ -103,14 +103,15 @@ const RAW = Object.keys(DIGEST) as ItemId[];
 export function tickBrain(state: GameState): void {
   const brain = state.brain;
   if (brain.hp > 0 && brain.hp < brain.maxHp) {
-    brain.hp += BRAIN.regenPerSec / TPS;
+    brain.hp += (BRAIN.regenPerSec * state.evo.mods.brainRegen) / TPS;
     if (brain.hp > brain.maxHp) brain.hp = brain.maxHp;
   }
 
   // métabolisme : une fois par seconde
   if (state.tick % TPS === 0) {
     const u = BRAIN.upkeep;
-    const cost = state.segments.size * u.perSegment + state.organs.size * u.perOrgan + state.creatures.size * u.perCreature;
+    const cost = (state.segments.size * u.perSegment + state.organs.size * u.perOrgan + state.creatures.size * u.perCreature)
+      * state.evo.mods.upkeep;
     brain.upkeep = cost;
     state.stock.biomasse -= cost;
     brain.famine = state.stock.biomasse <= 0;
@@ -121,7 +122,8 @@ export function tickBrain(state: GameState): void {
   let any = false;
   for (let i = 0; i < RAW.length; i++) if (state.stock[RAW[i]] >= 1) { any = true; break; }
   if (!any) { brain.digest = 0; return; }
-  if (++brain.digest < BRAIN.digestTicks) return;
+  brain.digest += state.evo.mods.brainDigest;
+  if (brain.digest < BRAIN.digestTicks) return;
   brain.digest = 0;
   // alterne entre les minerais présents, d'un cycle à l'autre
   const turn = Math.floor(state.tick / BRAIN.digestTicks);

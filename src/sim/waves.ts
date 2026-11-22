@@ -8,15 +8,18 @@ import type { GameState, HumanId } from './types';
 import { NodeKind, TPS } from './types';
 import { nodeAt } from './world';
 
+/** types du tirage ordinaire : le titan n'en fait jamais partie. */
 const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur'];
 /** poids de tirage de base de chaque type. */
-const BASE_WEIGHT: Record<HumanId, number> = { soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1 };
+const BASE_WEIGHT: Record<HumanId, number> = { soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0 };
 /** tics entre deux recalculs de l'alerte. */
 const ALERTE_EVERY = 30;
 /** un assaut dont il reste des humains se termine quand même après ce délai sans apparition. */
 const ASSAULT_TIMEOUT = 90 * TPS;
 /** écart latéral maximal des apparitions (tuiles). */
 const LATERAL = 8;
+/** un assaut sur BOSS_EVERY est un assaut de boss. */
+export const BOSS_EVERY = 10;
 /** plafond d'unités par assaut : au-delà, le budget part en unités plus lourdes. */
 const MAX_UNITS = 300;
 
@@ -70,7 +73,7 @@ function weights(state: GameState, budget: number): Record<HumanId, number> {
   return w;
 }
 
-/** Dépense le budget de l'assaut n en unités. rnd renvoie [0,1). */
+/** Dépense le budget de l'assaut n en unités (plus les titans d'un assaut de boss). rnd renvoie [0,1). */
 function compose(state: GameState, n: number, alerte: number, rnd: () => number): HumanId[] {
   let budget = budgetFor(n, alerte);
   const w = weights(state, budget);
@@ -104,6 +107,8 @@ function compose(state: GameState, n: number, alerte: number, rnd: () => number)
     queue.push(pick);
     budget -= HUMANS[pick].cost;
   }
+  // assaut de boss : les titans ferment la marche, hors budget
+  if (n % BOSS_EVERY === 0) for (let i = Math.floor(n / BOSS_EVERY); i > 0; i--) queue.push('titan');
   return queue;
 }
 
@@ -120,7 +125,7 @@ export function previewWave(state: GameState): Record<HumanId, number> {
   };
   // pendant un assaut, le « prochain » est le suivant
   const n = state.waves.phase === 'assaut' ? state.waves.number + 1 : state.waves.number;
-  const out: Record<HumanId, number> = { soldat: 0, incinerateur: 0, marcheur: 0, drone: 0 };
+  const out: Record<HumanId, number> = { soldat: 0, incinerateur: 0, marcheur: 0, drone: 0, titan: 0 };
   for (const t of compose(state, n, state.waves.alerte, rnd)) out[t]++;
   return out;
 }
