@@ -266,7 +266,7 @@ export const STAGE_NAMES = ['', 'Larve', 'Racine', 'Ganglion', 'Cortex'];
 
 export const EVOLUTIONS: EvolutionDef[] = [
   // --- stades : il faut avoir TROUVÉ et consommé la bonne matière pour passer au suivant
-  { id: 'stade2', branch: 'cerveau', name: 'Stade Racine', stage: 1, toStage: 2, cost: { biomasse: 150, fer: 25 },
+  { id: 'stade2', branch: 'cerveau', name: 'Stade Racine', stage: 1, toStage: 2, cost: { biomasse: 300, fer: 60 },
     desc: "Le fer durcit tes tissus. Débloque le digesteur, la glande de synthèse, la paroi osseuse et l'aiguillon." },
   { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 1800, fer: 500, or: 600, chitine: 450 },
     desc: "L'or relie tes nerfs, la chitine les protège. Débloque la couveuse, la matrice et le cracheur d'acide." },

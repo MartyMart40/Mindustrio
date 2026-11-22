@@ -78,7 +78,9 @@ export class ChunkCache {
     let l = this.nodeLists.get(k);
     if (!l) {
       const tmp: number[] = [];
-      for (let i = 0; i < c.nodeKind.length; i++) if (c.nodeKind[i] !== 0) tmp.push(i);
+      // d'après la génération d'origine : un arbre épuisé peut repousser plus tard
+      const base = generateChunk(this.seed, cx, cy);
+      for (let i = 0; i < c.nodeKind.length; i++) if (c.nodeKind[i] !== 0 || base.nodeKind[i] !== 0) tmp.push(i);
       l = Uint16Array.from(tmp);
       this.nodeLists.set(k, l);
     }

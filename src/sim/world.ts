@@ -23,6 +23,8 @@ const MAX_AMOUNT = 60000;
 const TWO_PI = Math.PI * 2;
 
 const REPOP_TICKS = 25 * TPS;
+/** intervalle de repousse de la forêt hors tapis. */
+const REGROW_TICKS = 4 * TPS;
 const REPOP_PER_CHUNK = 1.5;
 const REPOP_TAPIS_DIST = 14;
 
@@ -519,4 +521,27 @@ export function tickWorld(state: GameState): void {
     a.x = nx; a.y = ny;
   }
   if (state.tick % REPOP_TICKS === 0) repopulate(state);
+  if (state.tick % REGROW_TICKS === 0) regrow(state);
+}
+
+/**
+ * La forêt repousse lentement là où le tapis vivant ne l'étouffe pas : quelques
+ * tuiles tirées au hasard retrouvent l'arbre que la génération y avait mis.
+ */
+function regrow(state: GameState): void {
+  const chunks = [...state.chunks.values()];
+  if (chunks.length === 0) return;
+  for (let n = 0; n < 3; n++) {
+    const c = chunks[Math.floor(rand(state) * chunks.length)];
+    const base = generateChunk(state.seed, c.cx, c.cy);
+    for (let t = 0; t < 10; t++) {
+      const i = Math.floor(rand(state) * CHUNK * CHUNK);
+      if (base.nodeKind[i] !== NodeKind.Arbre || c.nodeKind[i] !== NodeKind.Aucun) continue;
+      const x = c.cx * CHUNK + (i % CHUNK), y = c.cy * CHUNK + Math.floor(i / CHUNK);
+      const k = tkey(x, y);
+      if (state.tapis.has(k) || state.segments.has(k) || state.organAt.has(k)) continue;
+      c.nodeKind[i] = NodeKind.Arbre;
+      c.nodeAmount[i] = base.nodeAmount[i];
+    }
+  }
 }

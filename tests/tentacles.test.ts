@@ -756,7 +756,7 @@ describe('cerveau qui grandit', () => {
     expect(seg(s, 4, 0)!.parent).toBe(tkey(3, 0));
     expect(rootCount(s)).toBe(2);
     // paquets en transit sous le cerveau : livrés (le fer du stade est payé à part)
-    const cost = 25;
+    const cost = 60;
     expect(s.stock.fer).toBe(fer - cost + 1);
     expect(seg(s, 5, 0)!.item).toBe('fer');
     // points de vie : le maximum monte, la vie gagne la différence
@@ -792,7 +792,7 @@ describe('cerveau qui grandit', () => {
     expect([...s.organs.values()][0]).toMatchObject({ x: 4, y: 2 });
     expect(s.organAt.has(tkey(-2, 2))).toBe(false);
     // 150 du stade, + 25 de l'épine, + 20 de l'arbre, + la pousse annulée
-    expect(s.stock.biomasse).toBe(bio - 150 + 25 + 20 + left * 2);
+    expect(s.stock.biomasse).toBe(bio - 300 + 25 + 20 + left * 2);
     expect(s.stock.minerai_fer).toBe(7);
     expect(canPlaceOrgan(s, 'epine', -2, 2).ok).toBe(false);
     expect(canPlaceOrgan(s, 'epine', -3, 2).ok).toBe(true);

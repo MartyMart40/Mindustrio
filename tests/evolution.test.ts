@@ -57,7 +57,7 @@ describe('évolutions', () => {
     expect(evolve(s, 'stade2').ok).toBe(true);
     expect(s.evo.stage).toBe(2);
     expect(s.events).toContainEqual({ type: 'stade', stage: 2 });
-    expect(s.stock.fer).toBe(100000 - 25);
+    expect(s.stock.fer).toBe(100000 - 60);
     expect(canEvolve(s, 'stade2').ok).toBe(false);
     expect(evolve(s, 'sous_eau').ok).toBe(true);
     expect(s.evo.crossWater).toBe(true);
