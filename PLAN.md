@@ -173,23 +173,26 @@ src/
 
 ## 5. Jalons
 
-**Jalon 1 : boucle complète minimale**
-Planète générée, cerveau-mère, tentacules qui poussent, s'enracinent et se ramifient,
-2 minéraux, digesteur, tapis vivant, épine et paroi, 3 types d'habitants, niveau
-d'alerte, assauts croissants, épuisement des gisements, sauvegarde, écran de défaite.
-Critère : on joue 30 minutes, on sent la pression monter, on perd, on recharge.
+**Jalon 1 : boucle complète minimale (fait)**
+Planète infinie, cerveau-mère, tentacules qui poussent, s'enracinent, grossissent et
+se coupent, tapis vivant, faune à dévorer, fer et or, digesteur, épine, paroi,
+couveuse et rampants autonomes, cracheur, aiguillon, humains (soldat, incinérateur,
+drone, marcheur), avant-postes, alerte, assauts croissants avec répit et direction
+annoncée, stades Larve à Cortex, mutations répétables, métabolisme, sauvegarde,
+écran de défaite, mini-carte, objectifs guidés.
 
-**Jalon 2 : profondeur**
-Arbre d'évolution, bioénergie, glande de synthèse, nœud trieur, tentacules épais,
-cracheur d'acide, lance-flammes et blindés ennemis, minimap, statistiques.
+**Jalon 2 : profondeur (en cours)**
+Matières composées (chitine, neurogel) fabriquées par des glandes de synthèse posées
+sur les lignes, matrice et broyeurs, vortex, titan des assauts de boss, nouvelles
+évolutions, tracés plus droits, sons, tactile, codex, panneau de production.
 
-**Jalon 3 : logistique avancée**
-Spores porteuses, larves bâtisseuses, cerveaux secondaires, aviation ennemie et
-aiguillon antiaérien, assauts de boss, copier/coller de constructions.
+**Jalon 3 : logistique avancée (à venir)**
+Spores porteuses, larves bâtisseuses, cerveaux secondaires, copier/coller de
+constructions, statistiques détaillées.
 
-**Jalon 4 : fin de jeu infinie**
-Vortex, minéral exotique, mutations répétables, assauts sans plafond,
-optimisation pour les très grosses infestations, niveaux de difficulté.
+**Jalon 4 : fin de jeu infinie (à venir)**
+Domination de la planète puis départ vers la suivante en gardant ses mutations,
+niveaux de difficulté, optimisation pour les très grosses infestations.
 
 ## 6. Organisation du travail (cerveau central + agents)
 
