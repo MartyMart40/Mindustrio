@@ -783,6 +783,7 @@ export function mount(root: HTMLElement): void {
     if (k === 'p') { hud.toggle('production'); return; }
     if (k === 'g') { hud.toggle('domination'); return; }
     if (k === 'h' || k === '?') { hud.toggle('codex'); return; }
+    if (k === 'f') { void hud.toggleFullscreen(); return; }
     if (k === 'r') { selectTool(tool.kind === 'retirer' ? { kind: 'aucun' } : { kind: 'retirer' }); return; }
     if (k === 'c' || k === 'Home') { recenter(); e.preventDefault(); return; }
     const m = /^(Digit|Numpad)([0-9])$/.exec(e.code);

@@ -364,6 +364,7 @@ export class Hud {
     btn('+', 'Zoomer', () => this.act.zoom(1.35));
     btn('<span style="margin-top:-3px">-</span>', 'Dézoomer', () => this.act.zoom(1 / 1.35));
     btn(ICON_TARGET, 'Recentrer sur le cerveau (C)', () => this.act.recenter());
+    btn('<span style="font-size:17px;line-height:1">⛶</span>', 'Plein écran', () => { void this.toggleFullscreen(); });
     const more = btn('<span style="letter-spacing:1px;margin-top:-6px">...</span>', 'Afficher les boutons de vue', () => { this.cornerOpen = true; this.corner.classList.remove('vx-compact'); });
     more.classList.add('vx-cam-more');
     let open = (this.root.clientWidth || window.innerWidth) >= 900;
@@ -422,6 +423,29 @@ export class Hud {
     const side = this.under.firstElementChild as HTMLElement | null;
     const top = this.under.offsetTop + (side ? side.offsetTop - this.under.offsetTop + side.offsetHeight : 0) + this.head.offsetTop;
     return { top: top + 10, bottom: this.toolbar.offsetHeight + 14 + (this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0) };
+  }
+
+  /** Plein écran (et paysage sur téléphone quand le navigateur le permet). */
+  async toggleFullscreen(): Promise<void> {
+    const d = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => Promise<void> };
+    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
+    const on = !!(d.fullscreenElement || d.webkitFullscreenElement);
+    try {
+      if (on) {
+        try { (screen.orientation as ScreenOrientation & { unlock?: () => void }).unlock?.(); } catch { /* rien */ }
+        await (d.exitFullscreen ? d.exitFullscreen() : d.webkitExitFullscreen?.());
+        return;
+      }
+      const req = el.requestFullscreen ?? el.webkitRequestFullscreen;
+      if (!req) throw new Error('indisponible');
+      await req.call(el);
+      // sur téléphone, on passe aussi en paysage si c'est permis
+      if (window.matchMedia('(pointer: coarse)').matches) {
+        try { await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'); } catch { /* non permis */ }
+      }
+    } catch {
+      this.toast('Plein écran refusé par ce navigateur. Sur iPhone, ajoute la page à l’écran d’accueil ; sinon tourne simplement le téléphone en paysage, le jeu s’adapte.', 'info', undefined, 'cmd:plein');
+    }
   }
 
   private tray!: HTMLElement; private trayHint!: HTMLElement;
@@ -696,6 +720,8 @@ export class Hud {
     mp.addEventListener('click', () => this.toggle('production'));
     const mc = h('button', 'vx-btn', 'Codex (aide)', nav);
     mc.addEventListener('click', () => this.toggle('codex'));
+    const mf = h('button', 'vx-btn', 'Plein écran', nav);
+    mf.addEventListener('click', () => { this.close(); void this.toggleFullscreen(); });
     this.menuSound = h('button', 'vx-btn', '', nav);
     this.menuSound.addEventListener('click', () => { this.act.setMuted(!this.act.isMuted()); this.refreshSound(); });
     this.refreshSound();
