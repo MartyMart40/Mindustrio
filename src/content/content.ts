@@ -184,6 +184,14 @@ export const NID_RESERVE = 60;
 export const NID_REPAIR_PER_SEC = 4;
 /** Longueur maximale (tuiles) du pont qu'un nid pousse pour rebrancher une branche coupée. */
 export const NID_BRIDGE = 4;
+/**
+ * Cicatrisation : une branche coupée se rebranche toute seule par un court pont (au prix
+ * normal d'une pousse) dès qu'aucun humain ne rôde autour de la plaie. Sur téléphone, le
+ * joueur ne peut pas recoudre à la main des dizaines de coupes par assaut.
+ * bridge : longueur maximale du pont ; guard : rayon (tuiles) sans humain exigé autour ;
+ * reserve : biomasse laissée au stock ; perSec : plaies refermées au plus par seconde.
+ */
+export const HEALING = { bridge: 3, guard: 6, reserve: 40, perSec: 4 };
 /** Nombre maximal de cicatrices gardées en mémoire (les plus anciennes sont oubliées). */
 export const SCAR_MAX = 200;
 

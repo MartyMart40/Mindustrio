@@ -6,7 +6,7 @@
  * l'ordre de parcours « parent avant enfant » des segments reliés ; il est
  * complété au fil de la pousse et reconstruit après une coupe ou un retrait.
  */
-import { SCAR_MAX, BRAIN, NODES, ORGANS, TENTACLE } from '../content/content';
+import { SCAR_MAX, BRAIN, HEALING, NODES, ORGANS, TENTACLE } from '../content/content';
 import { invalidatePath } from './path';
 import { canAfford, deliver, gain, pay } from './stock';
 import type { CmdResult, GameState, GrowthPlan, ItemId, Organ, Pt, Segment } from './types';
@@ -994,5 +994,48 @@ export function tickTentacles(state: GameState): void {
     }
     orphans.length = kept;
     cache.n = state.segments.size;
+    if (kept > 0 && state.tick % TPS === 11) healCuts(state, orphans);
+  }
+}
+
+/**
+ * Cicatrisation (voir HEALING) : chaque branche coupée dont la plaie est calme est rebranchée
+ * par le plus court pont vers un segment relié voisin. Peu de plaies par seconde, chacune une
+ * jonction ordinaire (événement 'jonction', 'reconnecte').
+ */
+function healCuts(state: GameState, orphans: Segment[]): void {
+  let done = 0;
+  const g2 = HEALING.guard * HEALING.guard, r = HEALING.bridge;
+  // (copie : une jonction refait le cache et la liste des orphelins)
+  const heads: Segment[] = [];
+  const pending = new Set<number>();
+  for (const job of state.growth) if (job.join !== undefined) pending.add(job.join);
+  for (const s of orphans) if (s.parent !== -1 && !state.segments.has(s.parent) && !pending.has(tkey(s.x, s.y))) heads.push(s);
+  for (const s of heads) {
+    if (done >= HEALING.perSec) return;
+    const k = tkey(s.x, s.y);
+    if (state.segments.get(k) !== s || s.connected) continue;
+    if (state.stock.biomasse < HEALING.reserve + 2 * r * state.evo.mods.growthCost) return;
+    let calm = true;
+    for (const h of state.humans.values()) {
+      const dx = h.x - s.x - 0.5, dy = h.y - s.y - 0.5;
+      if (dx * dx + dy * dy < g2) { calm = false; break; }
+    }
+    if (!calm) continue;
+    // segment relié le plus proche (ou le cerveau), à portée de pont
+    let from: Pt | null = null, bd = Infinity;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const d = Math.abs(dx) + Math.abs(dy);
+        if (d === 0 || d > r + 1 || d >= bd) continue;
+        const x = s.x + dx, y = s.y + dy;
+        const o = state.segments.get(tkey(x, y));
+        if ((o !== undefined && o.connected) || isBrainTile(state, x, y)) { bd = d; from = { x, y }; }
+      }
+    }
+    if (from === null) continue;
+    const plan = planGrowth(state, from, s);
+    if (!plan.ok || plan.joinKind !== 'reconnecte' || plan.path.length > r) continue;
+    if (startGrowth(state, from, s, undefined, false).ok) done++;
   }
 }
