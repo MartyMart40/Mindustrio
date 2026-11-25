@@ -4,7 +4,9 @@ import { BIOMES, CONQUEST, HUMANS, ORGANS } from '../src/content/content';
 import { spawnHuman, tickCombat } from '../src/sim/combat';
 import { assaultRoute, invalidatePath, rebuildPath, routeVersion, walkable, walkDistance, FAR } from '../src/sim/path';
 import { deserialize, serialize } from '../src/sim/save';
-import { createGame, tick } from '../src/sim/sim';
+import { applyCommand, createGame, tick } from '../src/sim/sim';
+import { swarmOptions } from '../src/sim/planet';
+import { previewWave } from '../src/sim/waves';
 import type { GameState, Human, Pt } from '../src/sim/types';
 import { Terrain, tkey } from '../src/sim/types';
 import { planetTargets, terrainAt, terrainGrid } from '../src/sim/world';
@@ -39,8 +41,8 @@ function behindLake(s: GameState): Pt {
 }
 
 describe('terrain et sites', () => {
-  it('30 graines x 6 biomes : bastions et forteresse atteignables à pied, départ jamais enfermé', () => {
-    for (let seed = 1; seed <= 30; seed++) {
+  it('40 graines x 6 biomes : bastions et forteresse atteignables à pied, départ jamais enfermé', () => {
+    for (let seed = 1; seed <= 40; seed++) {
       for (let planet = 1; planet <= BIOMES.length; planet++) {
         const g = terrainGrid(seed, planet);
         let open = 0;
@@ -174,6 +176,13 @@ describe('tracé annoncé', () => {
     for (let i = 0; i < 60; i++) tick(s);
     expect(routeVersion(s)).toBe(v);
     expect(assaultRoute(s)).toBe(route);
+    // une paroi loin du tracé : le champ est refait, le tracé et sa version ne bougent pas
+    const far = route[Math.floor(route.length / 2)];
+    wall(s, -Math.sign(far.x || 1) * 15, -Math.sign(far.y || 1) * 15);
+    invalidatePath(s);
+    for (let i = 0; i < 70; i++) tick(s);
+    expect(routeVersion(s)).toBe(v);
+    expect(assaultRoute(s)).toBe(route);
     // une paroi sur le tracé : il change, la version aussi
     const mid = route[Math.floor(route.length * 0.8)];
     for (let d = -3; d <= 3; d++) wall(s, Math.floor(mid.x) + d, Math.floor(mid.y));
@@ -194,6 +203,48 @@ describe('tracé annoncé', () => {
       expect(walkable(t, x, y)).toBe(walkable(s, x, y));
       expect(walkDistance(t, x, y)).toBe(walkDistance(s, x, y));
     }
+  });
+});
+
+describe('cache du champ', () => {
+  it("après un essaimage, le champ est celui de la nouvelle planète, pas un monde périmé", () => {
+    const s = createGame(12, { planet: 1 });
+    for (let i = 0; i < 40; i++) tick(s);
+    const before = assaultRoute(s);
+    expect(before.length).toBeGreaterThan(0);
+    s.conquered = true;
+    s.stock.ichor = 100;
+    expect(applyCommand(s, { type: 'essaimer', gene: swarmOptions(s)[0] }).ok).toBe(true);
+    expect(s.planet).toBe(2);
+    for (let i = 0; i < 40; i++) tick(s);
+    // une partie neuve sur la même planète donne exactement le même champ
+    const ref = createGame(s.seed, { planet: 2 });
+    for (let i = 0; i < 40; i++) tick(ref);
+    for (const t of planetTargets(s.seed, 2)) expect(walkDistance(s, t.x, t.y)).toBe(walkDistance(ref, t.x, t.y));
+    for (const [x, y] of [[20, 0], [-40, 33], [90, -60]]) expect(walkable(s, x, y)).toBe(walkable(ref, x, y));
+    expect(assaultRoute(s)).toEqual(assaultRoute(ref));
+  });
+
+  it('quand le cerveau grandit, le champ suit sa nouvelle taille', () => {
+    const s = quiet(4);
+    expect(walkDistance(s, 4, 0)).toBe(3); // anneau du cerveau (r = 1) en x = 2
+    s.brain.r = 2; // (la croissance appelle aussi invalidatePath ; le rayon suffit à refaire le champ)
+    expect(walkDistance(s, 4, 0)).toBe(2);
+    expect(walkDistance(s, 3, 0)).toBe(1);
+  });
+
+  it("previewWave annonce un temps de marche cohérent avec le chemin", () => {
+    const s = createGame(12, { planet: 2 });
+    for (let i = 0; i < 40; i++) tick(s);
+    const src = s.outposts.get(s.waves.src as number)!;
+    const p = previewWave(s);
+    const straight = Math.hypot(src.x - s.brain.x, src.y - s.brain.y);
+    expect(p.etaSeconds).toBeGreaterThan(0);
+    // pas plus rapide que l'unité la plus rapide en ligne droite, pas absurde non plus
+    let fastest = 0;
+    for (const t of Object.keys(HUMANS) as (keyof typeof HUMANS)[]) if (p[t] > 0) fastest = Math.max(fastest, HUMANS[t].speed);
+    expect(p.etaSeconds).toBeGreaterThanOrEqual(Math.floor(straight / fastest) - 1);
+    expect(p.etaSeconds).toBeLessThan(straight / 0.5 * 2);
   });
 });
 

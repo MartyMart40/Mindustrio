@@ -26,7 +26,8 @@ export const FAR = 65535;
 const REBUILD_TICKS = 2 * TPS;
 
 interface Field {
-  seed: number; planet: number;
+  /** ce qui identifie le monde du champ : graine, planète et rayon du cerveau. */
+  seed: number; planet: number; br: number;
   /** null : monde factice (tests) ou hors grille, tout est franchissable. */
   grid: TerrainGrid | null;
   /** distance de marche au cerveau par tuile de la grille (FAR si hors d'atteinte). */
@@ -55,6 +56,7 @@ function gridOf(state: GameState): TerrainGrid | null {
 
 /** Parcours depuis le cerveau, avec les parois à coût WALL_COST (file à seaux). */
 function build(state: GameState, grid: TerrainGrid, old: Field | undefined): Field {
+  const prevRoute = old !== undefined ? old.route : [], prevVersion = old !== undefined ? old.routeVersion : 0;
   const { r, size, terrain } = grid;
   const n = size * size;
   const dist = old !== undefined && old.dist.length === n ? old.dist : new Uint16Array(n);
@@ -120,21 +122,22 @@ function build(state: GameState, grid: TerrainGrid, old: Field | undefined): Fie
     later = rest;
   }
   return {
-    seed: state.seed, planet: state.planet, grid, dist, wall,
+    seed: state.seed, planet: state.planet, br: state.brain.r ?? 1, grid, dist, wall,
     version: versions++, builtAt: state.tick, dirty: false,
-    routeKey: '', route: [], routeVersion: 0,
+    routeKey: '', route: prevRoute, routeVersion: prevVersion,
   };
 }
 
 /** Champ à jour (reconstruit au besoin, pas plus d'une fois toutes les REBUILD_TICKS). */
 function fieldOf(state: GameState): Field {
   let f = fields.get(state);
-  const stale = f === undefined || f.seed !== state.seed || f.planet !== state.planet;
+  // un autre monde (essaimage, partie rechargée en place) ou un cerveau d'une autre taille : tout de suite
+  const stale = f === undefined || f.seed !== state.seed || f.planet !== state.planet || f.br !== (state.brain.r ?? 1);
   if (stale || ((f as Field).dirty && (state.tick - (f as Field).builtAt >= REBUILD_TICKS || state.tick < (f as Field).builtAt))) {
     const grid = gridOf(state);
     f = grid !== null
       ? build(state, grid, stale ? undefined : f)
-      : { seed: state.seed, planet: state.planet, grid: null, dist: new Uint16Array(0), wall: new Uint8Array(0), version: versions++, builtAt: state.tick, dirty: false, routeKey: '', route: [], routeVersion: 0 };
+      : { seed: state.seed, planet: state.planet, br: state.brain.r ?? 1, grid: null, dist: new Uint16Array(0), wall: new Uint8Array(0), version: versions++, builtAt: state.tick, dirty: false, routeKey: '', route: [], routeVersion: 0 };
     fields.set(state, f);
   }
   return f as Field;
@@ -242,7 +245,7 @@ export function nearestFooting(state: GameState, x: number, y: number): boolean 
   const r = g.r, size = g.size;
   if (Math.abs(tx) > r || Math.abs(ty) > r) return false;
   if (f.dist[(ty + r) * size + tx + r] !== FAR) return false;
-  for (let ring = 1; ring <= 24; ring++) {
+  for (let ring = 1; ring <= 40; ring++) {
     let bd = Infinity, found = false;
     for (let dy = -ring; dy <= ring; dy++) {
       for (let dx = -ring; dx <= ring; dx++) {
@@ -305,9 +308,17 @@ export function assaultRoute(state: GameState): Pt[] {
     }
   }
   f.routeKey = key;
+  // champ refait mais tracé identique (paroi posée ailleurs, par exemple) : même version, même tableau
+  if (sameRoute(route, f.route)) return f.route;
   f.route = route;
   f.routeVersion = versions++;
   return route;
+}
+
+function sameRoute(a: Pt[], b: Pt[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i].x !== b[i].x || a[i].y !== b[i].y) return false;
+  return true;
 }
 
 /** Change quand le tracé de assaultRoute change : l'interface ne le redessine que dans ce cas. */

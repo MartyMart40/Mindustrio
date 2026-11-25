@@ -422,7 +422,7 @@ export class Hud {
   }
 
   /** Hauteur occupée en haut et en bas par l'interface, en pixels. */
-  insets(): { top: number; bottom: number; sideW: number; sideBottom: number; cornerH: number } {
+  insets(): { top: number; bottom: number; sideW: number; sideBottom: number; cornerH: number; free: { l: number; t: number; r: number; b: number } } {
     // en haut : le bandeau seul ; le bloc des pastilles n'occupe que le coin gauche
     const side = this.under.firstElementChild as HTMLElement | null;
     const top = this.head.offsetTop + this.under.offsetTop;
@@ -434,7 +434,25 @@ export class Hud {
         sideBottom = Math.max(sideBottom, this.head.offsetTop + this.under.offsetTop + c.offsetTop - side.offsetTop + c.offsetHeight);
       }
     }
+    // zone libre : écran moins ce que l'interface couvre (bandeau et ligne des pastilles, colonne de boutons, bandeau d'outil et barre du bas)
+    const rr = this.root.getBoundingClientRect();
+    let ft = 0, fb = rr.height, fr = rr.width;
+    const seen = (el: Element | null): DOMRect | null => { if (!el) return null; const r = (el as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r : null; };
+    const topTop = seen(this.head.querySelector('.vx-top'));
+    if (topTop) ft = Math.max(ft, topTop.bottom - rr.top);
+    const fam = seen(this.famineEl.hidden ? null : this.famineEl);
+    if (fam) ft = Math.max(ft, fam.bottom - rr.top);
+    if (side) for (const c of Array.from(side.children)) {
+      // une pastille dépliée ne compte que par son en-tête : le détail est éphémère
+      const r = seen(c.classList.contains('vx-pill') ? c.querySelector('.vx-pill-head') : c);
+      if (r) ft = Math.max(ft, r.bottom - rr.top);
+    }
+    const tb = seen(this.toolbar); if (tb) fb = Math.min(fb, tb.top - rr.top);
+    const md = seen(this.modeEl.classList.contains('vx-show') ? this.modeEl : null); if (md) fb = Math.min(fb, md.top - rr.top);
+    const co = seen(this.corner); if (co) fr = Math.min(fr, co.left - rr.left);
+    const free = { l: 14, t: ft + 14, r: fr - 10, b: fb - 14 };
     return {
+      free,
       top, sideW, sideBottom, cornerH: this.corner.offsetHeight,
       bottom: this.toolbar.offsetHeight + 14 + (this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0),
     };
@@ -725,7 +743,6 @@ export class Hud {
     this.codexPanel = h('div', 'vx-dialog vx-codex', undefined, this.modal);
     const ch = h('div', 'vx-dialog-head', undefined, this.codexPanel);
     h('h2', undefined, 'Codex', ch);
-    h('span', 'vx-evo-stage', 'Le jeu est en pause pendant la lecture', ch);
     const cx = h('button', 'vx-btn vx-close', 'Fermer', ch);
     cx.addEventListener('click', () => this.close());
     this.codexNav = h('div', 'vx-cx-navbar', undefined, this.codexPanel);
@@ -1047,6 +1064,15 @@ export class Hud {
     window.setTimeout(() => el.remove(), life + 400);
   }
 
+  /** Retire tout de suite un message de ce groupe (confirmation devenue sans objet). */
+  dropToast(group: string): void {
+    for (const [k, v] of Array.from(this.lastToast)) {
+      if (k !== group && !k.startsWith(group + ':')) continue;
+      if (v.el.isConnected) v.el.remove();
+      this.lastToast.delete(k);
+    }
+  }
+
   /** vrai si le joueur a choisi d'afficher le suivi des assauts. */
   waveVisible(): boolean { return this.waveTog.classList.contains('vx-on'); }
 
@@ -1311,7 +1337,7 @@ export class Hud {
     }
     const dist = Math.round(Math.hypot(src.x - state.brain.x, src.y - state.brain.y));
     let march = 0;
-    try { march = marchSeconds(state, HUMANS.soldat.speed, false); } catch { march = 0; }
+    try { march = previewWave(state).etaSeconds || marchSeconds(state, HUMANS.soldat.speed, false); } catch { march = 0; }
     if (!march) march = dist / HUMANS.soldat.speed;
     const total = (w.phase === 'assaut' ? 0 : w.timer / TPS) + march;
     return 'Part ' + name + ', à ' + dist + ' cases, arrivée dans environ ' + Math.max(1, Math.round(total / 60)) + ' min. ';

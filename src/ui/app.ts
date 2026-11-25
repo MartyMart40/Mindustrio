@@ -69,7 +69,7 @@ export function mount(root: HTMLElement): void {
     hover: null, plan: null, planFrom: null, organ: null, organCheck: null,
     removeKeys: null, removeOrgan: 0, rangeOrgan: 0,
     prevX: new Map(), prevY: new Map(), alpha: 1, waveLabel: '',
-    origin: null, originBrain: false, brainRange: false, rangeAt: null, goal: null, alertAt: null, armed: null, safeTop: 70, safeBottom: 80, sideW: 0, sideBottom: 70, cornerH: 0, showRoute: false, routeHints: false,
+    origin: null, originBrain: false, brainRange: false, rangeAt: null, goal: null, alertAt: null, armed: null, safeTop: 70, safeBottom: 80, sideW: 0, sideBottom: 70, cornerH: 0, showRoute: false, routeHints: false, showWave: false, free: null,
   };
 
   // ------------------------------------------------------------ sauvegarde
@@ -163,7 +163,12 @@ export function mount(root: HTMLElement): void {
     } else frameStart();
   }
   /** Cadrage de départ : le cerveau et le bosquet le plus proche tiennent dans l'écran, même sur téléphone. */
+  function refreshInsets(): void {
+    const ins = hud.insets();
+    overlay.safeTop = ins.top; overlay.safeBottom = ins.bottom; overlay.sideW = ins.sideW; overlay.sideBottom = ins.sideBottom; overlay.cornerH = ins.cornerH; overlay.free = ins.free;
+  }
   function frameStart(): void {
+    try { refreshInsets(); } catch { /* interface pas encore prête */ }
     const b = game.brain;
     let best = 1e9, tx = 0, ty = 0, n = 0;
     try {
@@ -254,6 +259,7 @@ export function mount(root: HTMLElement): void {
     tool = t;
     down = null;
     pendingRemove = -1; pendingPlace = null;
+    hud.dropToast('cmd:retirer'); hud.dropToast('depart'); hud.dropToast('depart-refus');
     if (t.kind !== 'aucun') tune.close();
     hud.dismissIntro();
     overlay.origin = null; overlay.originBrain = false;
@@ -601,12 +607,14 @@ export function mount(root: HTMLElement): void {
       pendingRemove = -1;
       const oid = game.organAt.get(rk);
       const organ = oid ? game.organs.get(oid) : undefined;
-      const before = game.stock.biomasse;
+      const before = { ...game.stock };
       const r = command({ type: 'retirer', x: tkeyX(rk), y: tkeyY(rk) });
       if (r.ok) {
-        const back = Math.floor(game.stock.biomasse - before + 0.01);
-        const what = organ ? ORGANS[organ.type].name + ' retiré' : n > 1 ? n + ' segments retirés' : game.segments.has(rk) ? '' : 'Retiré';
-        if (what) hud.toast(what + (back > 0 ? ', ' + back + ' de biomasse rendue.' : '.'), 'info', undefined, 'retire');
+        if (organ) {
+          const back: string[] = [];
+          for (const id of ITEM_ORDER) { const d = Math.floor(game.stock[id] - before[id] + 0.01); if (d > 0) back.push(d + ' de ' + ITEMS[id].name.toLowerCase()); }
+          hud.toast('Organe retiré' + (back.length ? ', ' + back.join(' et ') + (back.length > 1 ? ' rendus' : ' rendue') : '') + '.', 'info', undefined, 'retire');
+        } else if (n > 1) hud.toast(n + ' segments retirés.', 'info', undefined, 'retire');
       }
     }
   }
@@ -1040,6 +1048,7 @@ export function mount(root: HTMLElement): void {
       const d = (u.x - wx) * (u.x - wx) + (u.y - wy) * (u.y - wy);
       if (d < bestD) { bestD = d; found = true; unit = [{ t: ANIMALS[u.type].name, cls: 'vx-tip-h' }, { t: 'Vaut ' + ANIMALS[u.type].biomasse + ' de biomasse', cls: 'vx-tip-dim' }]; }
     }
+    overlay.rangeAt = null;
     if (!found) for (const o of game.outposts.values()) {
       const ox = Number.isInteger(o.x) ? o.x + 0.5 : o.x, oy = Number.isInteger(o.y) ? o.y + 0.5 : o.y;
       const half = o.kind === 'forteresse' ? 3.2 : o.kind === 'bastion' ? 2 : 1.4;
@@ -1069,7 +1078,6 @@ export function mount(root: HTMLElement): void {
     const organ = oid ? game.organs.get(oid) : undefined;
     overlay.rangeOrgan = organ ? organ.id : 0;
     overlay.brainRange = false;
-    overlay.rangeAt = null;
     const seg = game.segments.get(k);
     if (organ) {
       head(ORGANS[organ.type].name);
@@ -1273,13 +1281,14 @@ export function mount(root: HTMLElement): void {
       // route de l'assaut : visible si le suivi d'assaut est affiché, ou pendant un assaut tant que le joueur ne l'a pas masqué
       const attack = game.waves.phase === 'assaut';
       overlay.showRoute = !game.gameOver && (hud.waveVisible() || (attack && !hud.waveHidden()));
+      overlay.showWave = overlay.showRoute;
       minimap.showRoute = overlay.showRoute;
       const od = tool.kind === 'organe' ? ORGANS[tool.organ] : null;
       overlay.routeHints = !!od && !!od.range && !!od.damage && !game.gameOver;
       if (frameNo % 20 === 6) hud.setRouteHint(overlay.routeHints && renderer.routeSpots.length > 0);
     }
     if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);
-    if (frameNo % 30 === 2) { const ins = hud.insets(); overlay.safeTop = ins.top; overlay.safeBottom = ins.bottom; overlay.sideW = ins.sideW; overlay.sideBottom = ins.sideBottom; overlay.cornerH = ins.cornerH; }
+    if (frameNo % 30 === 2) refreshInsets();
 
     const w = game.waves;
     overlay.waveLabel = w.phase === 'assaut' ? 'Assaut ' + w.number + ' en cours' : 'Assaut ' + w.number + ' dans ' + fmtTime(w.timer / TPS);
@@ -1324,6 +1333,7 @@ export function mount(root: HTMLElement): void {
 
   // sauvegarde quand la page se cache
   let autoPaused = false;
+  window.addEventListener('pagehide', () => { writeSave(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       writeSave();

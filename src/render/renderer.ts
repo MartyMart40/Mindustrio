@@ -52,6 +52,10 @@ export interface Overlay {
   /** affiche la route de l'assaut annoncé, et les zones conseillées pour poser une défense */
   showRoute: boolean;
   routeHints: boolean;
+  /** montre le repère de l'assaut annoncé au bord de l'écran */
+  showWave: boolean;
+  /** zone libre de l'écran (pixels) : ni bandeau, ni pastilles, ni colonne de boutons, ni barre du bas */
+  free: { l: number; t: number; r: number; b: number } | null;
   /** bloc des pastilles en haut à gauche (largeur, bas) et hauteur de la colonne de boutons en bas à droite */
   sideW: number;
   sideBottom: number;
@@ -94,7 +98,7 @@ export class Renderer {
   private shieldSeen = new Map<number, number>();
   /** flèches de bord d'écran vers les bastions et la forteresse : position à l'écran et cible dans le monde */
   arrowHits: { sx: number; sy: number; wx: number; wy: number }[] = [];
-  private waveAt = { x: -999, y: -999 };
+  private tNow = 0;
   /** route de l'assaut : tracé gardé tant que sa version ne change pas */
   private routePath: Path2D | null = null;
   private routeVer = -1;
@@ -204,7 +208,7 @@ export class Renderer {
 
     // ---- repère écran
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.drawWaveArrow(state, cam, ov, time);
+    this.tNow = time;
     this.drawTargetArrows(state, cam, ov);
   }
 
@@ -1236,10 +1240,6 @@ export class Renderer {
   }
 
   /**
-   * Petites flèches bleues au bord de l'écran vers les bastions et la forteresse hors de la vue
-   * (les trois plus proches), avec la distance en tuiles. L'interface s'en sert pour y amener la caméra.
-   */
-  /**
    * Route de l'assaut annoncé : pointillé bleu froid qui défile dans le sens de la marche,
    * anneau sur le bastion d'où il part, et zones conseillées pour poser une défense.
    * Le tracé n'est reconstruit que si routeVersion change.
@@ -1268,14 +1268,21 @@ export class Renderer {
       const spots: Pt[] = [];
       let pts: Pt[] = [];
       try { pts = assaultRoute(state); } catch { pts = []; }
-      const R = brainR(state) + 2;
-      for (const p of pts) {
+      const R = brainR(state) + 1;
+      // la route est échantillonnée toutes les 3 tuiles : on la parcourt tuile par tuile
+      const dense: Pt[] = [];
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)));
+        for (let k = 0; k < n; k++) dense.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+      }
+      for (const p of dense) {
         if (spots.length >= 3) break;
         const tx = Math.floor(p.x), ty = Math.floor(p.y);
         if (!state.tapis.has(tkey(tx, ty))) continue;
+        if (state.organAt.has(tkey(tx, ty)) || state.segments.has(tkey(tx, ty))) continue;
         if (Math.abs(tx - state.brain.x) <= R && Math.abs(ty - state.brain.y) <= R) continue;
         const last = spots[spots.length - 1];
-        if (last && Math.hypot(last.x - p.x, last.y - p.y) < 5) continue;
+        if (last && Math.hypot(last.x - p.x, last.y - p.y) < 4) continue;
         spots.push({ x: tx, y: ty });
       }
       this.routeSpots = spots;
@@ -1316,133 +1323,132 @@ export class Renderer {
     }
   }
 
-  /**
-   * Point du bord de la zone libre vers lequel pointe (ux, uy) depuis le centre de l'écran.
-   * La zone libre est l'écran moins le bandeau du haut et la barre du bas ; le bloc des pastilles
-   * (en haut à gauche) et la colonne de boutons (en bas à droite) sont contournés.
-   */
-  private edgePoint(cam: Camera, ov: Overlay, ux: number, uy: number, pad: number): { x: number; y: number; side: boolean } | null {
-    const w = cam.w, h = cam.h;
-    const l = pad, r = w - pad, t = ov.safeTop + pad, b = h - ov.safeBottom - pad;
-    const cx = Math.max(l + 1, Math.min(r - 1, w / 2)), cy = Math.max(t + 1, Math.min(b - 1, (t + b) / 2));
-    let k = Infinity;
-    if (ux > 1e-6) k = Math.min(k, (r - cx) / ux); else if (ux < -1e-6) k = Math.min(k, (l - cx) / ux);
-    if (uy > 1e-6) k = Math.min(k, (b - cy) / uy); else if (uy < -1e-6) k = Math.min(k, (t - cy) / uy);
-    if (!isFinite(k)) return null;
-    let x = cx + ux * k, y = cy + uy * k;
-    const side = Math.abs(x - l) < 1.5 || Math.abs(x - r) < 1.5;
-    // pastilles en haut à gauche : on passe juste dessous, ou juste à leur droite
-    if (ov.sideW > 0 && x < ov.sideW + pad && y < ov.sideBottom + pad) { if (side) y = ov.sideBottom + pad; else x = Math.min(r, ov.sideW + pad + 6); }
-    // colonne de boutons en bas à droite : on reste à sa gauche
-    if (ov.cornerH > 0 && x > w - 66 && y > b - ov.cornerH - 6) { if (side && b - ov.cornerH - 14 > t + 40) y = b - ov.cornerH - 14; else x = w - 66; }
-    return { x, y, side };
+  /** Zone libre de l'écran (pixels) : ce que l'interface laisse voir. Repli si elle n'est pas encore mesurée. */
+  private freeRect(cam: Camera, ov: Overlay): { l: number; t: number; r: number; b: number } {
+    const f = ov.free;
+    if (f && f.r - f.l > 60 && f.b - f.t > 60) return f;
+    return { l: 16, t: ov.safeTop + 16, r: cam.w - 16, b: cam.h - ov.safeBottom - 16 };
   }
 
+  /** Point du pourtour du rectangle d'abscisse curviligne s (0 en haut à gauche, sens horaire). */
+  private perimeter(f: { l: number; t: number; r: number; b: number }, s: number): { x: number; y: number; side: boolean } {
+    const W = f.r - f.l, H = f.b - f.t, P = 2 * (W + H);
+    s = ((s % P) + P) % P;
+    if (s < W) return { x: f.l + s, y: f.t, side: false };
+    s -= W;
+    if (s < H) return { x: f.r, y: f.t + s, side: true };
+    s -= H;
+    if (s < W) return { x: f.r - s, y: f.b, side: false };
+    s -= W;
+    return { x: f.l, y: f.b - s, side: true };
+  }
+
+  /**
+   * Repères au bord de l'écran, au plus trois : l'assaut annoncé (orange), l'attaque en cours,
+   * l'objectif courant et les bastions ou la forteresse hors de la vue (bleu), chacun avec sa
+   * distance en cases. Ils sont posés sur le rectangle de la zone libre (écran moins le HUD et la
+   * barre du bas), à l'endroit où le rayon du centre de la zone libre vers la cible le coupe.
+   * L'interface s'en sert pour amener la caméra (arrowHits).
+   */
   private drawTargetArrows(state: GameState, cam: Camera, ov: Overlay): void {
     const hits = this.arrowHits;
     hits.length = 0;
     if (state.gameOver) return;
-    const g = this.g, w = cam.w, h = cam.h;
-    const top = ov.safeTop + 14, bottom = ov.safeBottom + 14, left = 22, right = 22;
-    const inView = (ox: number, oy: number): boolean => { const sx = cam.sx(ox), sy = cam.sy(oy); return sx > left && sx < w - right && sy > top && sy < h - bottom; };
-    const marks: { d: number; x: number; y: number; col: string; r: number; label: string }[] = [];
-    // l'attaque en cours hors de la vue passe d'abord, puis l'objectif, puis les bastions
-    if (ov.alertAt && !inView(ov.alertAt.x, ov.alertAt.y)) marks.push({ d: 0, x: ov.alertAt.x, y: ov.alertAt.y, col: '#ff6b4a', r: 10, label: 'attaque' });
-    if (ov.goal && !inView(ov.goal.x + 0.5, ov.goal.y + 0.5)) {
-      const d = Math.hypot(ov.goal.x + 0.5 - cam.x, ov.goal.y + 0.5 - cam.y);
-      marks.push({ d: 0.5, x: ov.goal.x + 0.5, y: ov.goal.y + 0.5, col: '#d6ff6a', r: 9, label: Math.round(d) + ' cases' });
+    const g = this.g, w = cam.w;
+    const f = this.freeRect(cam, ov);
+    const inView = (ox: number, oy: number): boolean => { const sx = cam.sx(ox), sy = cam.sy(oy); return sx >= f.l - 8 && sx <= f.r + 8 && sy >= f.t - 8 && sy <= f.b + 8; };
+    interface Mark { d: number; x: number; y: number; col: string; r: number; label: string; wave: boolean; dirx: number; diry: number; hit: boolean }
+    const marks: Mark[] = [];
+    const cases = (x: number, y: number): number => Math.round(Math.hypot(x - cam.x, y - cam.y));
+    // 1. l'assaut annoncé : vers le bastion d'où il part, ou vers la direction annoncée
+    let srcId = 0;
+    if (ov.showWave) {
+      const wv = state.waves;
+      const src = wv.src ? state.outposts.get(wv.src) : undefined;
+      const col = wv.phase === 'assaut' ? '#ff6b4a' : '#ffb45c';
+      if (src) {
+        srcId = src.id;
+        const ox = src.x + 0.5, oy = src.y + 0.5;
+        if (!inView(ox, oy)) marks.push({ d: -1, x: ox, y: oy, col, r: 12, label: 'assaut ' + cases(ox, oy) + ' cases', wave: true, dirx: 0, diry: 0, hit: true });
+      } else marks.push({ d: -1, x: cam.x, y: cam.y, col, r: 12, label: 'assaut', wave: true, dirx: Math.cos(wv.dir), diry: Math.sin(wv.dir), hit: false });
     }
-    const list: { d: number; x: number; y: number; col: string; r: number; label: string }[] = [];
+    // 2. l'attaque en cours hors de la vue, puis l'objectif
+    if (ov.alertAt && !inView(ov.alertAt.x, ov.alertAt.y)) marks.push({ d: 0, x: ov.alertAt.x, y: ov.alertAt.y, col: '#ff6b4a', r: 10, label: 'attaque ' + cases(ov.alertAt.x, ov.alertAt.y) + ' cases', wave: false, dirx: 0, diry: 0, hit: true });
+    if (ov.goal && !inView(ov.goal.x + 0.5, ov.goal.y + 0.5)) marks.push({ d: 0.5, x: ov.goal.x + 0.5, y: ov.goal.y + 0.5, col: '#d6ff6a', r: 9, label: 'objectif ' + cases(ov.goal.x + 0.5, ov.goal.y + 0.5) + ' cases', wave: false, dirx: 0, diry: 0, hit: true });
+    // 3. les bastions et la forteresse
+    const list: Mark[] = [];
     for (const o of state.outposts.values()) {
-      if ((o.kind !== 'bastion' && o.kind !== 'forteresse') || o.hp <= 0) continue;
+      if ((o.kind !== 'bastion' && o.kind !== 'forteresse') || o.hp <= 0 || o.id === srcId) continue;
       const ox = o.x + 0.5, oy = o.y + 0.5;
       if (inView(ox, oy)) continue;
       const d = Math.hypot(ox - cam.x, oy - cam.y);
       const fort = o.kind === 'forteresse';
-      list.push({ d, x: ox, y: oy, col: fort ? (o.shielded ? '#7fdcff' : '#ff9a3c') : '#5fb0ff', r: fort ? 11 : 9, label: Math.round(d) + ' cases' });
+      list.push({ d, x: ox, y: oy, col: fort ? (o.shielded ? '#7fdcff' : '#ff9a3c') : '#5fb0ff', r: fort ? 11 : 9, label: Math.round(d) + ' cases', wave: false, dirx: 0, diry: 0, hit: true });
     }
     list.sort((a, b) => a.d - b.d);
-    for (let i = 0; i < list.length && i < 3; i++) {
+    for (const m of list) {
       // un bastion qui est déjà la cible de l'objectif n'a pas besoin d'un second repère
-      if (ov.goal && Math.abs(list[i].x - ov.goal.x - 0.5) < 2 && Math.abs(list[i].y - ov.goal.y - 0.5) < 2) continue;
-      marks.push(list[i]);
+      if (ov.goal && Math.abs(m.x - ov.goal.x - 0.5) < 2 && Math.abs(m.y - ov.goal.y - 0.5) < 2) continue;
+      marks.push(m);
     }
     if (!marks.length) return;
     g.font = '700 10px Figtree, system-ui, sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    // positions déjà prises (la flèche d'assaut d'abord) : aucun repère ne se pose sur un autre
-    const taken: number[] = [this.waveAt.x, this.waveAt.y];
-    const lo = ov.safeTop + 16, hi = h - ov.safeBottom - 16;
+    const cx = (f.l + f.r) / 2, cy = (f.t + f.b) / 2;
+    const perim = 2 * ((f.r - f.l) + (f.b - f.t));
+    const taken: number[] = [];
+    const time = this.tNow;
     let shown = 0;
     for (const it of marks) {
       if (shown >= 3) break;
-      const dx = it.x - cam.x, dy = it.y - cam.y, len = Math.hypot(dx, dy) || 1;
-      const ux = dx / len, uy = dy / len;
-      const ep = this.edgePoint(cam, ov, ux, uy, 16);
-      if (!ep) continue;
-      let x = ep.x, y = ep.y;
-      const onSide = ep.side;
-      for (let tries = 0; tries < 8; tries++) {
+      // rayon du centre de la zone libre vers la cible, coupé par le rectangle
+      let dx = it.wave && !it.hit ? it.dirx : cam.sx(it.x) - cx, dy = it.wave && !it.hit ? it.diry : cam.sy(it.y) - cy;
+      const len = Math.hypot(dx, dy) || 1;
+      dx /= len; dy /= len;
+      let k = Infinity;
+      if (dx > 1e-6) k = Math.min(k, (f.r - cx) / dx); else if (dx < -1e-6) k = Math.min(k, (f.l - cx) / dx);
+      if (dy > 1e-6) k = Math.min(k, (f.b - cy) / dy); else if (dy < -1e-6) k = Math.min(k, (f.t - cy) / dy);
+      if (!isFinite(k)) continue;
+      const ex = cx + dx * k, ey = cy + dy * k;
+      // abscisse curviligne de ce point, puis glissement le long du bord si la place est prise
+      let s = 0;
+      { const W = f.r - f.l, H = f.b - f.t;
+        if (Math.abs(ey - f.t) < 0.5) s = ex - f.l; else if (Math.abs(ex - f.r) < 0.5) s = W + (ey - f.t); else if (Math.abs(ey - f.b) < 0.5) s = W + H + (f.r - ex); else s = 2 * W + H + (f.b - ey); }
+      let p = this.perimeter(f, s);
+      for (let tries = 1; tries <= 10; tries++) {
         let clash = false;
-        for (let k = 0; k < taken.length; k += 2) if (Math.hypot(x - taken[k], y - taken[k + 1]) < 46) { clash = true; break; }
+        for (let q = 0; q < taken.length; q += 2) if (Math.hypot(p.x - taken[q], p.y - taken[q + 1]) < 52) { clash = true; break; }
         if (!clash) break;
-        // on glisse le long du bord, d'un côté puis de l'autre
-        const step = (tries % 2 ? -1 : 1) * 50 * (1 + (tries >> 1));
-        if (onSide) y = Math.max(lo, Math.min(hi, ep.y + step)); else x = Math.max(16, Math.min(w - 16, ep.x + step));
+        p = this.perimeter(f, s + (tries % 2 ? 1 : -1) * 56 * Math.ceil(tries / 2));
+        if (tries === 10) break;
       }
+      void perim;
       shown++;
-      taken.push(x, y);
+      taken.push(p.x, p.y);
+      const ang = Math.atan2(dy, dx);
       g.save();
-      g.translate(x, y);
-      g.globalAlpha = 0.92;
+      g.translate(p.x, p.y);
+      g.globalAlpha = it.wave ? 0.8 + Math.sin(time * 4) * 0.15 : 0.92;
       g.fillStyle = it.col;
       g.strokeStyle = '#0a1420'; g.lineWidth = 2; g.lineJoin = 'round';
       g.beginPath(); g.arc(0, 0, it.r, 0, TAU); g.fill(); g.stroke();
-      g.rotate(Math.atan2(uy, ux));
+      g.rotate(ang);
       g.fillStyle = '#0a1420';
-      g.beginPath(); g.moveTo(8, 0); g.lineTo(-3, 6); g.lineTo(-1, 0); g.lineTo(-3, -6); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(it.r - 2, 0); g.lineTo(-3, it.r * 0.62); g.lineTo(-1, 0); g.lineTo(-3, -it.r * 0.62); g.closePath(); g.fill();
       g.restore();
-      const tw = g.measureText(it.label).width + 8;
-      // l'étiquette se place vers l'intérieur de l'écran, sans sortir du cadre
-      let lx = x - ux * (it.r + 8 + tw / 2 * Math.abs(ux)), ly = y - uy * (it.r + 10);
-      if (Math.abs(ux) > 0.75) ly = y; else lx = x;
-      lx = Math.max(tw / 2 + 4, Math.min(w - tw / 2 - 4, lx));
-      if (!onSide) ly = y - Math.sign(uy || 1) * (it.r + 10);
-      else { ly = y; lx = x - Math.sign(ux || 1) * (it.r + 5 + tw / 2); }
+      // étiquette vers l'intérieur de la zone libre, sans sortir de l'écran
+      const tw = g.measureText(it.label).width + 10;
+      let lx = p.x, ly = p.y;
+      if (p.side) lx = p.x + (p.x > cx ? -1 : 1) * (it.r + 5 + tw / 2);
+      else ly = p.y + (p.y > cy ? -1 : 1) * (it.r + 11);
+      lx = Math.max(tw / 2 + 2, Math.min(w - tw / 2 - 2, lx));
+      g.globalAlpha = 1;
       g.fillStyle = 'rgba(10,20,32,0.85)';
       g.fillRect(lx - tw / 2, ly - 8, tw, 16);
       g.fillStyle = it.col;
       g.fillText(it.label, lx, ly + 0.5);
-      hits.push({ sx: x, sy: y, wx: it.x, wy: it.y });
+      if (it.hit) hits.push({ sx: p.x, sy: p.y, wx: it.x, wy: it.y });
     }
-  }
-
-  /** Flèche au bord de l'écran : direction annoncée du prochain assaut. */
-  private drawWaveArrow(state: GameState, cam: Camera, ov: Overlay, time: number): void {
-    if (state.gameOver) return;
-    const g = this.g, w = cam.w, h = cam.h;
-    const dir = state.waves.dir;
-    const dx = Math.cos(dir), dy = Math.sin(dir);
-    const ep = this.edgePoint(cam, ov, dx, dy, 26);
-    if (!ep) return;
-    const x = ep.x, y = ep.y;
-    const attack = state.waves.phase === 'assaut';
-    const beat = attack ? 0.5 + Math.abs(Math.sin(time * 5)) * 0.5 : 0.75 + Math.sin(time * 2) * 0.15;
-    this.waveAt.x = x; this.waveAt.y = y;
-    g.save();
-    g.translate(x, y);
-    g.rotate(dir + Math.PI); // pointe vers l'intérieur, comme l'ennemi qui arrive
-    g.globalAlpha = beat;
-    g.fillStyle = attack ? '#ff6b4a' : '#ffb45c';
-    g.strokeStyle = '#1a0b10'; g.lineWidth = 2.5; g.lineJoin = 'round';
-    g.beginPath();
-    g.moveTo(22, 0); g.lineTo(-4, 15); g.lineTo(2, 0); g.lineTo(-4, -15); g.closePath();
-    g.fill(); g.stroke();
-    g.beginPath();
-    g.moveTo(2, 0); g.lineTo(-18, 11); g.lineTo(-13, 0); g.lineTo(-18, -11); g.closePath();
-    g.globalAlpha = beat * 0.6;
-    g.fill(); g.stroke();
-    g.restore();
   }
 }
 

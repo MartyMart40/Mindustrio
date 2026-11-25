@@ -124,6 +124,14 @@ function readNet(): Net {
 }
 
 // ------------------------------------------------------------ pousse
+/** biomasse dépensée en pousses par le bot, par motif (pour le bilan). */
+const botSpend: Record<string, number> = {};
+function push(from: Pt, to: Pt, tag: string): boolean {
+  const before = s.growth.length, bio = s.stock.biomasse;
+  const ok = applyCommand(s, { type: 'pousser', from, to }).ok;
+  if (ok) botSpend[tag] = (botSpend[tag] ?? 0) + (bio - s.stock.biomasse);
+  return ok && s.growth.length >= before;
+}
 /** Segment relié le plus proche de la cible (parmi ceux qui portent `need`, si donné). */
 function nearestFrom(net: Net, to: Pt, need = 0, avoid = 0, maxDepth = Infinity): { from: Pt; d2: number } {
   // le cerveau ne porte qu'un nombre limité de tentacules : ensuite on se branche sur l'existant
@@ -171,7 +179,7 @@ function grow(net: Net, kind: NodeKind, maxR: number, worth = 0, need = 0, keep 
   if (!reaches && after > before - 10) { aimed.set(k, -1); return false; }
   if (worth > 0 && plan.cost > best.value * worth) { aimed.set(k, -1); return false; }
   if (!plan.ok || s.stock.biomasse - plan.cost < keep) return false; // pas assez de biomasse : on attend
-  if (!applyCommand(s, { type: 'pousser', from: bestFrom, to: best }).ok) return false;
+  if (!push(bestFrom, best, 'k' + kind)) return false;
   if (reaches) { aimed.set(k, s.tick + plan.path.length * TENTACLE.growTicks + 10 * TPS); relay.delete(k); }
   else {
     // étape intermédiaire : on repartira du bout
@@ -195,7 +203,7 @@ function growTo(from: Pt, sp: Spot, keep: number, budget = Infinity): boolean {
   }
   if (plan.cost > budget) { aimed.set(k, s.tick + 60 * TPS); return false; } // trop cher d'ici : on y repensera
   if (!plan.ok || s.stock.biomasse - plan.cost < keep) return false;
-  if (!applyCommand(s, { type: 'pousser', from, to: sp }).ok) return false;
+  if (!push(from, sp, 'arbres')) return false;
   if (end.x === sp.x && end.y === sp.y) aimed.set(k, s.tick + plan.path.length * TENTACLE.growTicks + 10 * TPS);
   return true;
 }
@@ -436,7 +444,7 @@ function siege(net: Net, reserve: Cost): void {
     }
     if (bio < 220) return;
     const before = s.growth.length;
-    if (applyCommand(s, { type: 'pousser', from: near.from, to: { x: cx, y: cy } }).ok && s.growth.length > before) siegeJob = s.growth[s.growth.length - 1].id;
+    if (push(near.from, { x: cx, y: cy }, 'siege') && s.growth.length > before) siegeJob = s.growth[s.growth.length - 1].id;
     return;
   }
   let hatch = 0, wombs = 0, nests = 0, guns = 0;
@@ -602,6 +610,16 @@ function think(i: number): void {
   if (free() && stage >= 3 && live(T.VeineIchor) < 2 && st.ichor < (reserve.ichor ?? 0) + 30 && bio > 150) grow(net, T.VeineIchor, scanned, 0, 0, 30);
 
   if (i % 60 === 0) siege(net, reserve);
+  if (siegeLog && i % (5 * 60 * TPS) === 0) {
+    const t = siegeTarget();
+    if (t) {
+      const near = nearestFrom(net, t, 0, 0);
+      let camp = '', cre = 0;
+      for (const o of s.organs.values()) if ((o.x - t.x) ** 2 + (o.y - t.y) ** 2 < 30 * 30) camp += o.type[0];
+      for (const c of s.creatures.values()) if ((c.x - t.x) ** 2 + (c.y - t.y) ** 2 < 30 * 30) cre++;
+      console.log(`SIEGE ${min.toFixed(0)} min ${t.kind} d${Math.hypot(t.x, t.y).toFixed(0)} hp ${t.hp | 0}/${t.maxHp} | réseau à ${Math.sqrt(near.d2).toFixed(0)} | camp ${camp} | créatures proches ${cre}/${s.creatures.size} | bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} | humains ${s.humans.size}`);
+    }
+  }
   if (i % 90 === 0) prune(net);
 
   // planète conquise : on essaime vers la suivante avec le premier gène proposé
@@ -617,10 +635,22 @@ function think(i: number): void {
  * observant l'état d'un tic à l'autre ; le poste « tirs et divers » est le reste de l'équation.
  */
 const bilan = process.argv.includes('--bilan');
-const zero = () => ({ mycelium: 0, arbres: 0, faune: 0, depouilles: 0, filet: 0, butin: 0, pousse: 0, entretien: 0, eclosions: 0, organes: 0, evolutions: 0, glandes: 0, tirs: 0, tues: 0, coupes: 0, organesPerdus: 0, creaturesPerdues: 0 });
+const siegeLog = bilan;
+const zero = () => ({ pNodule: 0, pNid: 0, pBot: 0, oNid: 0, mycelium: 0, arbres: 0, faune: 0, depouilles: 0, filet: 0, butin: 0, pousse: 0, entretien: 0, eclosions: 0, organes: 0, evolutions: 0, glandes: 0, tirs: 0, tues: 0, coupes: 0, organesPerdus: 0, creaturesPerdues: 0 });
 let led = zero();
 let ledStock = s.stock.biomasse;
-const seenOrgans = new Set<number>(), seenCreatures = new Set<number>();
+const seenOrgans = new Set<number>(), seenCreatures = new Set<number>(), seenJobs = new Set<number>();
+/** attribue le coût des pousses nouvelles à leur auteur : nodule, nid ou bot. */
+function noteJobs(): void {
+  for (const j of s.growth) {
+    if (seenJobs.has(j.id)) continue;
+    seenJobs.add(j.id);
+    const c = j.path.length * (TENTACLE.cost.biomasse ?? 0) * s.evo.mods.growthCost;
+    const o = j.owner !== undefined ? s.organs.get(j.owner) : undefined;
+    if (o?.type === 'nodule') led.pNodule += c; else if (o?.type === 'nid') led.pNid += c; else led.pBot += c;
+  }
+  if (seenJobs.size > 5000) { const live = new Set(s.growth.map((j) => j.id)); for (const id of seenJobs) if (!live.has(id)) seenJobs.delete(id); }
+}
 const EVO_BIO = new Map(EVOLUTIONS.map((e) => [e.id, e]));
 function nearTapisBot(x: number, y: number): boolean {
   if (s.tapis.has(tkey(x, y))) return true;
@@ -660,7 +690,9 @@ function ledgerLine(i: number): void {
   const known = led.pousse + led.entretien + led.eclosions + led.organes + led.evolutions + led.glandes;
   led.tirs = income - known - delta;
   const r = (n: number): string => String(Math.round(n)).padStart(5);
-  console.log(`BILAN ${String(Math.round(i / TPS / 60)).padStart(3)} min P${s.planet} st${s.evo.stage} | + arbres${r(led.arbres)} mycélium${r(led.mycelium)} faune${r(led.faune)} dépouilles${r(led.depouilles)} filet${r(led.filet)} butin${r(led.butin)} | - pousse${r(led.pousse)} entretien${r(led.entretien)} éclosions${r(led.eclosions)} organes${r(led.organes)} évol${r(led.evolutions)} glandes${r(led.glandes)} tirs/divers${r(led.tirs)} | stock${r(s.stock.biomasse)} | enracinés ${net.rooted.get(NodeKind.Arbre) ?? 0} arbres<40t ${treesNear(net)} seg ${s.segments.size} org ${s.organs.size} cré ${s.creatures.size} | tués ${led.tues} coupes ${led.coupes} org perdus ${led.organesPerdus} cré perdues ${led.creaturesPerdues} | assaut ${s.waves.number} repr ${s.reprisal} | nodules ${count('nodule')} myc ${count('mycelium')} épines ${count('epine')} couv ${count('couveuse')} cerveau ${Math.round(s.brain.hp)}`);
+  console.log(`BILAN ${String(Math.round(i / TPS / 60)).padStart(3)} min P${s.planet} st${s.evo.stage} | + arbres${r(led.arbres)} mycélium${r(led.mycelium)} faune${r(led.faune)} dépouilles${r(led.depouilles)} filet${r(led.filet)} butin${r(led.butin)} | - pousse${r(led.pousse)} (nod${r(led.pNodule)} nid${r(led.pNid)} bot${r(led.pBot)}) entretien${r(led.entretien)} éclosions${r(led.eclosions)} organes${r(led.organes)} (nids${r(led.oNid)}) évol${r(led.evolutions)} glandes${r(led.glandes)} tirs/divers${r(led.tirs)} | stock${r(s.stock.biomasse)} | enracinés ${net.rooted.get(NodeKind.Arbre) ?? 0} arbres<40t ${treesNear(net)} seg ${s.segments.size} org ${s.organs.size} cré ${s.creatures.size} | tués ${led.tues} coupes ${led.coupes} org perdus ${led.organesPerdus} cré perdues ${led.creaturesPerdues} | assaut ${s.waves.number} repr ${s.reprisal} | nodules ${count('nodule')} myc ${count('mycelium')} épines ${count('epine')} couv ${count('couveuse')} cerveau ${Math.round(s.brain.hp)}`);
+  console.log('  bot pousse : ' + Object.entries(botSpend).map(([k, v]) => `${k} ${Math.round(v)}`).join(', '));
+  for (const k in botSpend) delete botSpend[k];
   led = zero();
   ledStock = s.stock.biomasse;
 }
@@ -693,6 +725,8 @@ for (let i = 0; i < total && !s.gameOver; i++) {
       // (le filet est versé avant l'entretien, quand le stock est sous le seuil)
       if (s.stock.biomasse + (s.brain.upkeep ?? 0) - BRAIN.forage.perSec < BRAIN.forage.below) led.filet += BRAIN.forage.perSec;
     }
+    noteJobs();
+    for (const o of s.organs.values()) if (!seenOrgans.has(o.id)) { seenOrgans.add(o.id); led.oNid += ORGANS[o.type].cost.biomasse ?? 0; led.organes += ORGANS[o.type].cost.biomasse ?? 0; }
     for (const c of s.creatures.values()) if (!seenCreatures.has(c.id)) { seenCreatures.add(c.id); led.eclosions += c.type === 'broyeur' ? 60 : 18; }
     for (const id of seenCreatures) if (!s.creatures.has(id)) { seenCreatures.delete(id); led.creaturesPerdues++; }
     for (const e of s.events) {
@@ -716,7 +750,8 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   if (s.brain.famine && i % TPS === 0) stats.famine++;
   if (i % 30 === 0) think(i);
   if (bilan) {
-    // organes posés par le bot (pendant think) ou refaits par un nid
+    noteJobs();
+    // organes posés par le bot (pendant think)
     for (const o of s.organs.values()) if (!seenOrgans.has(o.id)) { seenOrgans.add(o.id); led.organes += ORGANS[o.type].cost.biomasse ?? 0; }
     if (seenOrgans.size > 4 * s.organs.size + 50) for (const id of seenOrgans) if (!s.organs.has(id)) seenOrgans.delete(id);
     if ((i + 1) % (600 * TPS) === 0) ledgerLine(i + 1);

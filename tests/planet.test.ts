@@ -101,7 +101,7 @@ describe('difficulté et échelle', () => {
     expect(normal.waves.timer).toBe(WAVES.firstDelay);
     expect(brutal.waves.timer).toBeLessThan(WAVES.firstDelay);
     expect(calme.waves.timer).toBeGreaterThan(WAVES.firstDelay);
-    const size = (s: GameState): number => { s.waves.number = 9; return Object.values(previewWave(s)).reduce((a, b) => a + b, 0); };
+    const size = (s: GameState): number => { s.waves.number = 9; return (({ etaSeconds: _e, ...units }) => Object.values(units).reduce((a, b) => a + b, 0))(previewWave(s)); };
     expect(size(brutal)).toBeGreaterThan(size(normal));
     expect(size(normal)).toBeGreaterThan(size(calme));
     expect(size(p3)).toBeGreaterThan(size(normal));
@@ -302,7 +302,7 @@ describe('conquête : bastions et forteresse', () => {
     s.waves.number = 9;
     const [b1, b2, b3] = posts(s, 'bastion');
     const f = posts(s, 'forteresse')[0];
-    const size = (): number => Object.values(previewWave(s)).reduce((a, b) => a + b, 0);
+    const size = (): number => (({ etaSeconds: _e, ...units }) => Object.values(units).reduce((a, b) => a + b, 0))(previewWave(s));
     const before = size();
     b2.hp = 1000;
     const fHp = f.maxHp;

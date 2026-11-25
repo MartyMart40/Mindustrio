@@ -4,6 +4,7 @@
 import { CONQUEST, DIFFICULTIES, HUMANS, ORGANS, WAVES } from '../content/content';
 import { planetScale } from './scale';
 import { spawnHuman } from './combat';
+import { marchSeconds } from './path';
 import { rand } from './rng';
 import type { GameState, HumanId, Outpost } from './types';
 import { NodeKind, TPS } from './types';
@@ -113,8 +114,12 @@ function compose(state: GameState, n: number, alerte: number, rnd: () => number)
   return queue;
 }
 
-/** Composition du prochain assaut pour l'alerte courante (aperçu pour l'interface). Pur. */
-export function previewWave(state: GameState): Record<HumanId, number> {
+/**
+ * Composition du prochain assaut pour l'alerte courante (aperçu pour l'interface), plus
+ * `etaSeconds` : temps de marche estimé (secondes) des premiers arrivés, de la source annoncée
+ * jusqu'au cerveau, le long du chemin (0 si inconnu). Pur.
+ */
+export function previewWave(state: GameState): WavePreview {
   // copie locale du générateur (même algorithme que rng.ts) : l'état n'est pas touché
   let s = state.rng;
   const rnd = (): number => {
@@ -128,8 +133,17 @@ export function previewWave(state: GameState): Record<HumanId, number> {
   const n = state.waves.phase === 'assaut' ? state.waves.number + 1 : state.waves.number;
   const out: Record<HumanId, number> = { soldat: 0, incinerateur: 0, marcheur: 0, drone: 0, titan: 0 };
   for (const t of compose(state, n, state.waves.alerte, rnd)) out[t]++;
-  return out;
+  let eta = 0;
+  for (const t of Object.keys(out) as HumanId[]) {
+    if (out[t] === 0) continue;
+    const m = marchSeconds(state, HUMANS[t].speed, HUMANS[t].flying);
+    if (m > 0 && (eta === 0 || m < eta)) eta = m;
+  }
+  return { ...out, etaSeconds: Math.round(eta) };
 }
+
+/** Aperçu du prochain assaut : nombre d'unités par type, et temps de marche estimé. */
+export type WavePreview = Record<HumanId, number> & { etaSeconds: number };
 
 /** Plus grande projection des segments reliés sur la direction, depuis le cerveau. */
 function reachAlong(state: GameState, dir: number): number {

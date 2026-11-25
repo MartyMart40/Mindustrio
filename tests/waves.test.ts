@@ -176,7 +176,9 @@ describe('assauts', () => {
     const q = startWave(s, 9);
     const real: Record<HumanId, number> = { soldat: 0, incinerateur: 0, marcheur: 0, drone: 0, titan: 0 };
     for (const t of q) real[t]++;
-    expect(p).toEqual(real);
+    const { etaSeconds, ...units } = p;
+    expect(units).toEqual(real);
+    expect(etaSeconds).toBeGreaterThanOrEqual(0);
   });
   it('assauts de boss : floor(n / 10) titans en fin de file, hors budget, jamais ailleurs', () => {
     const count = (q: HumanId[]): number => q.filter((t) => t === 'titan').length;
