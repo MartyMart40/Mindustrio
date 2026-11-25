@@ -5,6 +5,7 @@
  */
 import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
+import { invalidatePath } from './path';
 import { canAfford, deliver, pay } from './stock';
 import { addScar, isBrainTile, planGrowth, retractSegment, startGrowth } from './tentacles';
 import type { CmdResult, CreatureId, GameState, ItemId, Organ, OrganId, Segment } from './types';
@@ -63,6 +64,7 @@ export function placeOrgan(state: GameState, organ: OrganId, x: number, y: numbe
   const k = tkey(x, y);
   state.organAt.set(k, o.id);
   for (let i = state.scars.length - 1; i >= 0; i--) if (state.scars[i].x === x && state.scars[i].y === y) state.scars.splice(i, 1);
+  if (def.blocks) invalidatePath(state);
   if (def.place === 'ligne') {
     const seg = state.segments.get(k);
     if (seg) seg.organ = o.id;
@@ -72,6 +74,7 @@ export function placeOrgan(state: GameState, organ: OrganId, x: number, y: numbe
 
 function removeOrgan(state: GameState, o: Organ): void {
   state.organs.delete(o.id);
+  if (ORGANS[o.type].blocks) invalidatePath(state);
   const k = tkey(o.x, o.y);
   if (state.organAt.get(k) === o.id) state.organAt.delete(k);
   const seg = state.segments.get(k);

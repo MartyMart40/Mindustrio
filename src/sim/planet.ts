@@ -2,12 +2,13 @@
  * PLANÈTES : échelle de difficulté, conditions de domination, essaimage vers la planète suivante.
  */
 import { GENES, ITEMS, SWARM } from '../content/content';
-import { planetTargets } from './scale';
+import { planetTargets } from './world';
 import { canAfford, pay } from './stock';
 import { createGame } from './sim';
 import type { CmdResult, GameState, ItemId } from './types';
 
-export { planetScale, planetTargets } from './scale';
+export { planetScale } from './scale';
+export { planetTargets } from './world';
 
 /** État de la conquête de la planète, pour l'interface. */
 export function conquestStatus(state: GameState): { bastions: number; bastionsTotal: number; fortressOpen: boolean; conquered: boolean; reprisal: number } {

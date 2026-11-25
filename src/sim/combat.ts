@@ -8,6 +8,7 @@ import { WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURES, HUMANS
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
 import { rand } from './rng';
+import { FAR, nearestFooting, nextStep, pathOpen, solid, stepX, stepY, walkDistance } from './path';
 import { planetScale, reprisalBoost } from './scale';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
@@ -44,7 +45,10 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
   const id = state.nextId++;
   // la première recherche de cible est décalée selon l'id pour étaler le travail
   // le délai de séjour compte à partir de l'arrivée : on y ajoute le temps de marche depuis le point d'apparition
-  const walk = Math.hypot(x - state.brain.x, y - state.brain.y) / HUMANS[type].speed * TPS;
+  // un humain à pied apparaît toujours sur une tuile praticable reliée au cerveau
+  if (!HUMANS[type].flying && nearestFooting(state, x, y)) { x = stepX; y = stepY; }
+  const far = HUMANS[type].flying ? FAR : walkDistance(state, x, y);
+  const walk = (far === FAR ? Math.hypot(x - state.brain.x, y - state.brain.y) : far) / HUMANS[type].speed * TPS;
   const ttl = (type === 'titan' ? WAVES.titanStayTicks : WAVES.stayTicks) + Math.round(walk);
   const h: Human = { id, type, x, y, hp, maxHp: hp, cooldown: 0, retarget: 1 + (id % RETARGET), target: null, ttl };
   state.humans.set(id, h);
@@ -116,7 +120,7 @@ function separate(occ: Map<number, Mobile>, u: Mobile, id: number, state: GameSt
   let d = Math.sqrt(dx * dx + dy * dy);
   if (d < 1e-4) { const a = id * GOLDEN; dx = Math.cos(a); dy = Math.sin(a); d = 1; }
   const nx = u.x + (dx / d) * PUSH, ny = u.y + (dy / d) * PUSH;
-  if (ground && blockerAt(state, nx, ny, u.x, u.y) !== 0) return;
+  if (ground && (blockerAt(state, nx, ny, u.x, u.y) !== 0 || !solid(state, nx, ny))) return;
   u.x = nx; u.y = ny;
 }
 
@@ -359,6 +363,10 @@ function locate(state: GameState, t: TargetRef, x: number, y: number): boolean {
 }
 
 /** Chose attaquable la plus proche de (x,y) dans le rayon r, ou null. */
+function isWall(state: GameState, id: number): boolean {
+  const o = state.organs.get(id);
+  return o !== undefined && ORGANS[o.type].blocks === true;
+}
 function findTarget(state: GameState, x: number, y: number, r: number): TargetRef | null {
   let best = r * r;
   let ref: TargetRef | null = null;
@@ -384,7 +392,8 @@ function findTarget(state: GameState, x: number, y: number, r: number): TargetRe
         if (d2 >= best) continue;
         const k = tkey(tx, ty);
         const oid = state.organAt.get(k);
-        if (oid) { best = d2; organId = oid; segKey = -1; continue; }
+        // (une paroi n'est pas une cible : on la contourne, ou on l'abat si elle barre vraiment la route)
+        if (oid) { if (!isWall(state, oid)) { best = d2; organId = oid; segKey = -1; } continue; }
         if (state.segments.has(k)) { best = d2; segKey = k; organId = 0; }
       }
     }
@@ -447,11 +456,39 @@ function tickHumans(state: GameState): void {
         strike(state, h.target, def.damage * enemy, def.vsStructure);
       }
     } else {
-      const dx = gx - h.x, dy = gy - h.y;
-      const d = Math.sqrt(dx * dx + dy * dy);
-      if (d > 1e-6) {
-        const step = Math.min(def.speed / TPS, d);
-        const nx = h.x + (dx / d) * step, ny = h.y + (dy / d) * step;
+      // à pied, on suit le champ de distance vers le cerveau (il contourne l'eau, la roche et les parois) ;
+      // une cible en vue se rejoint tout droit, tant que le terrain et les parois le permettent
+      const ground = !def.flying;
+      let field = ground && (!h.target || h.target.kind === 'cerveau');
+      let nx = h.x, ny = h.y;
+      const speed = def.speed / TPS;
+      if (!field) {
+        const dx = gx - h.x, dy = gy - h.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > 1e-6) {
+          const step = Math.min(speed, d);
+          nx = h.x + (dx / d) * step; ny = h.y + (dy / d) * step;
+        }
+        // la cible est derrière de l'eau, de la roche, ou une paroi qu'on peut contourner : on reprend le chemin
+        if (ground && (!solid(state, nx, ny) || (blockerAt(state, nx, ny, h.x, h.y) !== 0 && pathOpen(state, h.x, h.y)))) {
+          h.target = null; h.retarget = RETARGET;
+          field = true;
+        }
+      }
+      if (field) {
+        nx = h.x; ny = h.y;
+        let tx = bx, ty = by;
+        if (nextStep(state, h.x, h.y)) { tx = stepX; ty = stepY; }
+        const dx = tx - h.x, dy = ty - h.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > 1e-6) {
+          const step = Math.min(speed, d);
+          nx = h.x + (dx / d) * step; ny = h.y + (dy / d) * step;
+          // hors du champ (très loin, monde sans grille) : tout droit, mais jamais dans l'eau
+          if (!solid(state, nx, ny) && solid(state, h.x, h.y)) { nx = h.x; ny = h.y; }
+        }
+      }
+      if (nx !== h.x || ny !== h.y) {
         const wall = def.flying ? 0 : blockerAt(state, nx, ny, h.x, h.y);
         if (wall) {
           // une paroi barre le passage : on s'en prend à elle

@@ -39,6 +39,7 @@ export function ensureArea(): void {}
 export function tickWorld(): void {}
 export function generateChunk(): never { throw new Error('faux monde'); }
 export function getChunk(): never { throw new Error('faux monde'); }
+export function planetTargets(): never[] { return []; }
 
 // --- même interface que src/sim/combat.ts
 export function spawnCreature(state: GameState, type: CreatureId, x: number, y: number): Creature {

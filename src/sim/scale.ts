@@ -27,11 +27,12 @@ export interface PlanetTarget { kind: 'bastion' | 'forteresse'; x: number; y: nu
 let targetsMemo: { seed: number; planet: number; list: PlanetTarget[] } | null = null;
 
 /**
- * Cibles de conquête d'une planète : ses bastions (index 0..n-1, du plus proche au plus
- * lointain) puis sa forteresse. PUR (graine + planète), connu sans charger aucun morceau.
- * Les sites sont répartis dans des directions différentes, à des distances croissantes.
+ * Emplacements VOULUS des cibles de conquête : les bastions (index 0..n-1, du plus proche au
+ * plus lointain) puis la forteresse, répartis dans des directions différentes à des distances
+ * croissantes. Pur (graine + planète). world.ts (planetTargets) les ajuste ensuite au terrain,
+ * pour que chacun soit atteignable à pied depuis la zone de départ.
  */
-export function planetTargets(seed: number, planet: number): PlanetTarget[] {
+export function rawTargets(seed: number, planet: number): PlanetTarget[] {
   if (targetsMemo !== null && targetsMemo.seed === seed && targetsMemo.planet === planet) return targetsMemo.list;
   const p = Math.max(1, Math.floor(planet));
   const n = Math.min(CONQUEST.bastionsMax, CONQUEST.bastionsBase + CONQUEST.bastionsPerPlanet * (p - 1));
@@ -44,16 +45,17 @@ export function planetTargets(seed: number, planet: number): PlanetTarget[] {
   const coprime = (a: number, b: number): boolean => { while (b) { const t = a % b; a = b; b = t; } return a === 1; };
   let step = stride;
   while (!coprime(step, n + 1)) step++;
+  const gap = Math.min(CONQUEST.distStep, CONQUEST.lastBastionDist / Math.max(1, n - 1));
   for (let i = 0; i <= n; i++) {
     const fortress = i === n;
     const angle = a0 + ((i * step) % (n + 1)) * slice + (hash2(s, i, 91) - 0.5) * slice * 0.4;
-    // la forteresse est toujours plus loin que le dernier bastion
+    // les bastions s'échelonnent sans sortir de la zone couverte par les chemins ; la forteresse est toujours plus loin
     const dist = fortress
       ? Math.max(
         Math.min(CONQUEST.fortressDistMax, CONQUEST.fortressDist + CONQUEST.fortressDistPerPlanet * (p - 1)),
-        CONQUEST.firstDist + CONQUEST.distStep * (n - 1) + 25,
-      ) + hash2(s, i, 92) * 20
-      : CONQUEST.firstDist + CONQUEST.distStep * i + hash2(s, i, 92) * 12;
+        CONQUEST.firstDist + gap * (n - 1) + 25,
+      ) + hash2(s, i, 92) * 15
+      : CONQUEST.firstDist + gap * i + hash2(s, i, 92) * 12;
     list.push({ kind: fortress ? 'forteresse' : 'bastion', x: Math.round(Math.cos(angle) * dist), y: Math.round(Math.sin(angle) * dist), index: i });
   }
   targetsMemo = { seed, planet, list };
@@ -68,9 +70,9 @@ export const reprisalBoost = (state: GameState): number => 1 + CONQUEST.reprisal
  * au chargement d'une sauvegarde d'avant la conquête). Ils existent sans que leur morceau
  * soit chargé : l'interface peut les montrer, les créatures s'y rendre.
  */
-export function seedTargets(state: GameState): void {
+export function seedTargets(state: GameState, targets: PlanetTarget[]): void {
   const enemy = planetScale(state).enemy;
-  for (const t of planetTargets(state.seed, state.planet)) {
+  for (const t of targets) {
     const fortress = t.kind === 'forteresse';
     const def = fortress ? CONQUEST.fortress : CONQUEST.bastion;
     const hp = Math.round(def.hp * enemy);

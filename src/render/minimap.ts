@@ -3,6 +3,7 @@ import { NODES, biomeOf } from '../content/content';
 import { CHUNK, NodeKind, Terrain, tkeyX, tkeyY } from '../sim/types';
 import type { Chunk, GameState } from '../sim/types';
 import { brainR } from './brain';
+import { assaultRoute } from '../sim/path';
 import { Camera } from './camera';
 
 interface Summary { cells: Uint8Array; nodes: number[] }
@@ -15,6 +16,8 @@ export class Minimap {
   /** demi-largeur couverte, en tuiles */
   radius = 70;
   readonly size: number;
+  /** dessine la route de l'assaut annoncé */
+  showRoute = false;
 
   constructor(size: number) {
     this.size = size;
@@ -142,6 +145,19 @@ export class Minimap {
     g.beginPath(); g.arc(S / 2, S / 2, br + 1.2, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#ff7fb5';
     g.beginPath(); g.arc(S / 2, S / 2, br, 0, Math.PI * 2); g.fill();
+    // route de l'assaut annoncé
+    if (this.showRoute) {
+      let pts: { x: number; y: number }[] = [];
+      try { pts = assaultRoute(state); } catch { pts = []; }
+      if (pts.length > 1) {
+        g.strokeStyle = 'rgba(150,205,255,0.9)'; g.lineWidth = 1;
+        g.setLineDash([2.5, 2]);
+        g.beginPath();
+        for (let i = 0; i < pts.length; i++) { const x = X(pts[i].x - 0.5), y = Y(pts[i].y - 0.5); if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+        g.stroke();
+        g.setLineDash([]);
+      }
+    }
     // direction de l'assaut
     const d = state.waves.dir;
     const ax = S / 2 + Math.cos(d) * (S / 2 - 7), ay = S / 2 + Math.sin(d) * (S / 2 - 7);

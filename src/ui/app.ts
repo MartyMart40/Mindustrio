@@ -69,7 +69,7 @@ export function mount(root: HTMLElement): void {
     hover: null, plan: null, planFrom: null, organ: null, organCheck: null,
     removeKeys: null, removeOrgan: 0, rangeOrgan: 0,
     prevX: new Map(), prevY: new Map(), alpha: 1, waveLabel: '',
-    origin: null, originBrain: false, brainRange: false, rangeAt: null, goal: null, alertAt: null, armed: null, safeTop: 70, safeBottom: 80,
+    origin: null, originBrain: false, brainRange: false, rangeAt: null, goal: null, alertAt: null, armed: null, safeTop: 70, safeBottom: 80, sideW: 0, sideBottom: 70, cornerH: 0, showRoute: false, routeHints: false,
   };
 
   // ------------------------------------------------------------ sauvegarde
@@ -182,12 +182,12 @@ export function mount(root: HTMLElement): void {
     cam.zoom = 22;
     if (best >= 1e9) return;
     const dist = Math.sqrt(best) + 3;
-    const halfW = Math.max(60, cam.w / 2 - 24), halfH = Math.max(60, (cam.h - overlay.safeTop - overlay.safeBottom) / 2 - 16);
+    const halfW = Math.max(60, cam.w / 2 - 24), halfH = Math.max(60, (cam.h - overlay.sideBottom - overlay.safeBottom) / 2 - 16);
     // on cadre le milieu entre le cerveau et le bosquet
     const need = Math.max(Math.abs(tx) / 2 + 4, 4) / halfW > Math.max(Math.abs(ty) / 2 + 4, 4) / halfH ? (Math.abs(tx) / 2 + 4) / halfW : (Math.abs(ty) / 2 + 4) / halfH;
     cam.zoom = Math.max(11, Math.min(22, 1 / need));
     void dist;
-    cam.x = b.x + 0.5 + tx / 2; cam.y = b.y + 0.5 + ty / 2 - ((overlay.safeTop - overlay.safeBottom) / 2) / cam.zoom;
+    cam.x = b.x + 0.5 + tx / 2; cam.y = b.y + 0.5 + ty / 2 - ((overlay.sideBottom - overlay.safeBottom) / 2) / cam.zoom;
   }
   function absorbedTotal(st: GameState): number {
     let n = 0;
@@ -276,6 +276,7 @@ export function mount(root: HTMLElement): void {
     tuneFirst: (type) => { for (const o of game.organs.values()) if (o.type === type) { hud.close(); goto(o.x, o.y); tune.open(o); tune.update(game); return; } },
     showGoal: () => { if (goal) { goto(goal.x, goal.y); } else hud.toast('Rien de précis à montrer pour cet objectif.', 'info', undefined, 'but'); },
     seeAttack,
+    seeRoute: () => { const s = renderer.routeSpots[0]; if (s) goto(s.x, s.y); else hud.toast('La route de l’assaut ne croise pas encore ton tapis.', 'info', undefined, 'route'); },
     resume: () => { if (speed === 0 && game && !game.gameOver) setSpeed(lastSpeed || 1); },
     getVolume: () => sfx.volume,
     setVolume: (v) => { sfx.unlock(); sfx.setVolume(v); },
@@ -1047,12 +1048,14 @@ export function mount(root: HTMLElement): void {
         if (o.kind === 'forteresse') {
           unit = [{ t: 'Forteresse humaine', cls: 'vx-tip-h' }, { t: hp(o.hp, o.maxHp), cls: 'vx-tip-dim' },
             { t: 'Tire à ' + CONQUEST.fortress.range + ' tuiles, en zone', cls: 'vx-tip-dim' },
+            { t: 'À ' + Math.round(Math.hypot(o.x - game.brain.x, o.y - game.brain.y)) + ' cases du cerveau. Garnisons sorties : ' + (o.sorties || 0) + '. Représailles : cran ' + (game.reprisal || 0), cls: 'vx-tip-dim' },
             o.shielded ? { t: 'Bouclier actif : détruis d’abord tous les bastions', cls: 'vx-tip-bad' } : { t: 'Bouclier tombé : la détruire conquiert la planète', cls: 'vx-tip-ok' }];
           overlay.rangeAt = { x: ox, y: oy, r: CONQUEST.fortress.range };
         } else if (o.kind === 'bastion') {
           unit = [{ t: 'Bastion humain', cls: 'vx-tip-h' }, { t: hp(o.hp, o.maxHp), cls: 'vx-tip-dim' },
             { t: 'Tire à ' + CONQUEST.bastion.range + ' tuiles. Sa garnison sort si tu approches à ' + CONQUEST.bastion.garrisonRange + ' tuiles', cls: 'vx-tip-dim' },
-            { t: 'Le détruire affaiblit la forteresse, mais les humains ripostent', cls: 'vx-tip-dim' }];
+            { t: 'À ' + Math.round(Math.hypot(o.x - game.brain.x, o.y - game.brain.y)) + ' cases du cerveau. Garnisons sorties : ' + (o.sorties || 0), cls: 'vx-tip-dim' },
+            { t: 'Représailles : cran ' + (game.reprisal || 0) + '. Le détruire renforce les autres', cls: (game.reprisal || 0) > 0 ? 'vx-tip-bad' : 'vx-tip-dim' }];
           overlay.rangeAt = { x: ox, y: oy, r: CONQUEST.bastion.range };
         } else {
           unit = [{ t: 'Avant-poste humain, niveau ' + o.level, cls: 'vx-tip-h' }, { t: hp(o.hp, o.maxHp), cls: 'vx-tip-dim' }];
@@ -1105,8 +1108,21 @@ export function mount(root: HTMLElement): void {
         dim('Pas deux mycéliums à moins de ' + MYCELIUM_SPACING + ' tuiles');
       } else if (organ.type === 'vortex') {
         dim('Envoie chaque paquet droit au cerveau' + (od.ammo ? ' pour ' + costWords(od.ammo) : ''));
-      } else if (od.range && od.ammo) {
-        dim('Portée ' + od.range + ', ' + costWords(od.ammo) + ' par tir');
+      } else if (od.range && od.damage && od.cooldown) {
+        // fiche d'un organe de défense
+        const dmg = Math.round(od.damage * game.evo.mods.organDamage * 10) / 10;
+        dim('Portée ' + od.range + ' tuiles (cercle), ' + String(dmg).replace('.', ',') + ' dégâts toutes les ' + String(Math.round((od.cooldown / TPS) * 10) / 10).replace('.', ',') + ' s' + (od.splash ? ', en zone de ' + od.splash + ' tuiles' : ''));
+        dim('Vise ' + (od.hitsGround && od.hitsAir ? 'sol et air' : od.hitsAir ? 'ce qui vole seulement' : 'ce qui marche seulement'));
+        if (od.ammo) {
+          dim('Consomme ' + costWords(od.ammo) + ' par tir');
+          let dry = false;
+          for (const id of ITEM_ORDER) { const q = od.ammo[id]; if (q && game.stock[id] < q) dry = true; }
+          if (dry) lines.push({ t: 'À sec : il ne tire plus, le stock manque', cls: 'vx-tip-bad' });
+        }
+      }
+      if ((organ.type as string) === 'nodule') {
+        const ls = (od as { lash?: { damage: number; cooldown: number } }).lash;
+        if (ls) dim('Fouet : ' + String(Math.round(ls.damage * 10) / 10).replace('.', ',') + ' dégâts toutes les ' + String(Math.round((ls.cooldown / TPS) * 10) / 10).replace('.', ',') + ' s sur ce qui approche');
       }
     }
     if (seg) {
@@ -1253,8 +1269,17 @@ export function mount(root: HTMLElement): void {
     if (tool.kind !== 'tentacule') { overlay.origin = null; overlay.originBrain = false; }
     hud.setRoots(overlay.origin ? (overlay.originBrain ? 'cerveau' : 'tentacule') : 'auto', rootCount(game), maxRoots(game));
     if (frameNo % 10 === 4) tune.update(game);
+    {
+      // route de l'assaut : visible si le suivi d'assaut est affiché, ou pendant un assaut tant que le joueur ne l'a pas masqué
+      const attack = game.waves.phase === 'assaut';
+      overlay.showRoute = !game.gameOver && (hud.waveVisible() || (attack && !hud.waveHidden()));
+      minimap.showRoute = overlay.showRoute;
+      const od = tool.kind === 'organe' ? ORGANS[tool.organ] : null;
+      overlay.routeHints = !!od && !!od.range && !!od.damage && !game.gameOver;
+      if (frameNo % 20 === 6) hud.setRouteHint(overlay.routeHints && renderer.routeSpots.length > 0);
+    }
     if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);
-    if (frameNo % 30 === 2) { const ins = hud.insets(); overlay.safeTop = ins.top; overlay.safeBottom = ins.bottom; }
+    if (frameNo % 30 === 2) { const ins = hud.insets(); overlay.safeTop = ins.top; overlay.safeBottom = ins.bottom; overlay.sideW = ins.sideW; overlay.sideBottom = ins.sideBottom; overlay.cornerH = ins.cornerH; }
 
     const w = game.waves;
     overlay.waveLabel = w.phase === 'assaut' ? 'Assaut ' + w.number + ' en cours' : 'Assaut ' + w.number + ' dans ' + fmtTime(w.timer / TPS);

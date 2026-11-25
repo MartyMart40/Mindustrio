@@ -7,6 +7,7 @@
  * complété au fil de la pousse et reconstruit après une coupe ou un retrait.
  */
 import { SCAR_MAX, BRAIN, NODES, ORGANS, TENTACLE } from '../content/content';
+import { invalidatePath } from './path';
 import { canAfford, deliver, gain, pay } from './stock';
 import type { CmdResult, GameState, GrowthPlan, ItemId, Organ, Pt, Segment } from './types';
 import { NodeKind, Terrain, TPS, tkey, tkeyX, tkeyY } from './types';
@@ -436,6 +437,7 @@ export function addScar(state: GameState, o: Organ): void {
 /** Retire l'organe (sans remboursement) et nettoie les index. */
 function dropOrgan(state: GameState, o: Organ): void {
   state.organs.delete(o.id);
+  if (ORGANS[o.type].blocks) invalidatePath(state);
   const k = tkey(o.x, o.y);
   if (state.organAt.get(k) === o.id) state.organAt.delete(k);
   const seg = state.segments.get(k);
@@ -738,6 +740,7 @@ export function growBrain(state: GameState): void {
     gain(state, TENTACLE.cost, (job.path.length - job.index) * state.evo.mods.growthCost);
     state.growth.splice(j, 1);
   }
+  invalidatePath(state);
   state.dirty = true;
   rebuildDerived(state);
 }

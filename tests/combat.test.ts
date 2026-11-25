@@ -163,7 +163,7 @@ describe('portée et titan', () => {
   });
   it('un titan abat un organe en quelques coups et entame le cerveau', () => {
     const s = makeState();
-    const o = addOrgan(s, 'paroi', 5, 0);
+    const o = addOrgan(s, 'epine', 5, 0);
     const h = spawnHuman(s, 'titan', 9.5, 0.5);
     run(s, 400);
     expect(s.organs.has(o.id)).toBe(false);

@@ -9,7 +9,7 @@ import { SAVE_VERSION } from './save';
 import { emptyStock, gain } from './stock';
 import type { Career, CmdResult, Command, Difficulty, GameState, Mods } from './types';
 import { TPS } from './types';
-import { ensureArea, tickWorld } from './world';
+import { ensureArea, planetTargets, tickWorld } from './world';
 import { rebuildDerived, removeAt, startGrowth, tickTentacles } from './tentacles';
 import { placeOrgan, tickOrgans, tuneOrgan } from './organs';
 import { evolve, tickBrain } from './evolution';
@@ -52,7 +52,7 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
   };
   gain(state, BRAIN.startStock);
   for (const g of GENES) if (genes.includes(g.id) && g.startBiomass) state.stock.biomasse += g.startBiomass;
-  seedTargets(state);
+  seedTargets(state, planetTargets(state.seed, state.planet));
   ensureArea(state, 0, 0, 48);
   rebuildDerived(state);
   return state;

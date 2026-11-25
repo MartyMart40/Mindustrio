@@ -8,7 +8,8 @@
  */
 import { ANIMALS, BIOMES, CONQUEST, NODE_MIN_DIST, OUTPOST, biomeOf } from '../content/content';
 import type { Biome } from '../content/content';
-import { planetRichness, planetTargets } from './scale';
+import { planetRichness, rawTargets } from './scale';
+import type { PlanetTarget } from './scale';
 import { hash2, rand } from './rng';
 import { deliver } from './stock';
 import type { Animal, AnimalId, Chunk, GameState } from './types';
@@ -82,6 +83,103 @@ function baseTerrain(seed: number, x: number, y: number): Terrain {
   const water = 0.8 * vnoise(mix(seed, 3), x, y, 18) + 0.2 * vnoise(mix(seed, 4), x, y, 7);
   if (water > 0.73 + guard + BIO.water) return Terrain.Eau;
   return Terrain.Sol;
+}
+
+// ------------------------------------------------------------ grille de terrain et sites de conquête
+/** Rayon (tuiles) de la grille de terrain autour de l'origine : elle couvre tous les sites de conquête. */
+export const GRID_RADIUS = 256;
+const GRID_SIZE = GRID_RADIUS * 2 + 1;
+
+export interface TerrainGrid {
+  /** rayon et côté de la grille ; index = (y + r) * size + (x + r). */
+  r: number; size: number;
+  /** terrain de base de chaque tuile (valeurs Terrain), sites de conquête dégagés. */
+  terrain: Uint8Array;
+  /** 1 si la tuile est du Sol relié à pied à la zone de départ. */
+  reach: Uint8Array;
+}
+let gridMemo: { seed: number; planet: number; grid: TerrainGrid; targets: PlanetTarget[] } | null = null;
+
+function buildGrid(seed: number, planet: number): { grid: TerrainGrid; targets: PlanetTarget[] } {
+  if (gridMemo !== null && gridMemo.seed === seed && gridMemo.planet === planet) return gridMemo;
+  const savedBio = BIO, savedRich = RICH;
+  BIO = biomeOf(planet);
+  const r = GRID_RADIUS, size = GRID_SIZE;
+  const terrain = new Uint8Array(size * size);
+  for (let y = -r; y <= r; y++) {
+    const row = (y + r) * size + r;
+    for (let x = -r; x <= r; x++) terrain[row + x] = baseTerrain(seed, x, y);
+  }
+  BIO = savedBio; RICH = savedRich;
+  const reach = new Uint8Array(size * size);
+  const queue = new Int32Array(size * size);
+  const flood = (): void => {
+    reach.fill(0);
+    let head = 0, tail = 0;
+    const start = r * size + r;
+    reach[start] = 1; queue[tail++] = start;
+    while (head < tail) {
+      const i = queue[head++];
+      const x = i % size;
+      if (x > 0 && reach[i - 1] === 0 && terrain[i - 1] === Terrain.Sol) { reach[i - 1] = 1; queue[tail++] = i - 1; }
+      if (x < size - 1 && reach[i + 1] === 0 && terrain[i + 1] === Terrain.Sol) { reach[i + 1] = 1; queue[tail++] = i + 1; }
+      if (i >= size && reach[i - size] === 0 && terrain[i - size] === Terrain.Sol) { reach[i - size] = 1; queue[tail++] = i - size; }
+      if (i < size * (size - 1) && reach[i + size] === 0 && terrain[i + size] === Terrain.Sol) { reach[i + size] = 1; queue[tail++] = i + size; }
+    }
+  };
+  flood();
+  // chaque site doit être atteignable à pied : sinon on le déplace sur la tuile reliée la plus proche
+  const clear = CONQUEST.clear;
+  const targets = rawTargets(seed, planet).map((t) => {
+    let { x, y } = t;
+    const lim = r - clear - 1;
+    x = Math.max(-lim, Math.min(lim, x)); y = Math.max(-lim, Math.min(lim, y));
+    if (reach[(y + r) * size + x + r] === 0) {
+      search:
+      for (let ring = 1; ring < 80; ring++) {
+        for (let dy = -ring; dy <= ring; dy++) {
+          for (let dx = -ring; dx <= ring; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+            const nx = x + dx, ny = y + dy;
+            if (Math.abs(nx) > lim || Math.abs(ny) > lim) continue;
+            if (reach[(ny + r) * size + nx + r] === 1) { x = nx; y = ny; break search; }
+          }
+        }
+      }
+    }
+    return { ...t, x, y };
+  });
+  // les sites sont dégagés (voir generateChunk) : la grille suit, puis on refait le tour
+  for (const site of targets) {
+    for (let dy = -clear; dy <= clear; dy++) {
+      for (let dx = -clear; dx <= clear; dx++) {
+        if (dx * dx + dy * dy > clear * clear + 1) continue;
+        terrain[(site.y + dy + r) * size + site.x + dx + r] = Terrain.Sol;
+      }
+    }
+  }
+  flood();
+  gridMemo = { seed, planet, grid: { r, size, terrain, reach }, targets };
+  return gridMemo;
+}
+
+/**
+ * Terrain de base de la planète autour de l'origine, et ce qui y est relié à pied à la zone
+ * de départ. PUR (graine + planète), mémorisé pour la dernière planète demandée ; ne charge
+ * aucun morceau. Sert aux chemins des humains (path.ts).
+ */
+export function terrainGrid(seed: number, planet = 1): TerrainGrid {
+  return buildGrid(seed, planet).grid;
+}
+
+/**
+ * Cibles de conquête d'une planète : ses bastions (index 0..n-1) puis sa forteresse. PUR,
+ * connu sans charger aucun morceau. Chaque site est atteignable à pied depuis la zone de
+ * départ : un emplacement voulu qui tombe dans l'eau, la roche ou une poche fermée est
+ * déplacé sur la tuile reliée la plus proche.
+ */
+export function planetTargets(seed: number, planet: number): PlanetTarget[] {
+  return buildGrid(seed, Math.max(1, Math.floor(planet))).targets;
 }
 
 // ------------------------------------------------------------ quantités
@@ -289,7 +387,9 @@ export function generateChunk(seed: number, cx: number, cy: number, planet = 1):
 
   // 4. sites de conquête (bastions, forteresse) : du Sol dégagé tout autour
   const clear = CONQUEST.clear;
-  for (const site of planetTargets(seed, planet)) {
+  const sites = planetTargets(seed, planet);
+  BIO = biomeOf(planet); RICH = planetRichness(planet);
+  for (const site of sites) {
     if (site.x + clear < x0 || site.x - clear >= x0 + CHUNK || site.y + clear < y0 || site.y - clear >= y0 + CHUNK) continue;
     for (let dy = -clear; dy <= clear; dy++) {
       for (let dx = -clear; dx <= clear; dx++) {

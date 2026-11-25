@@ -18,6 +18,7 @@ import { evaluate, markDone, objectiveList } from './objectives';
 import type { Objective } from './objectives';
 import { DominationPanel, StartScreen, planetName, targetList } from './planet';
 import { conquestStatus } from '../sim/planet';
+import { marchSeconds } from '../sim/path';
 import { History, Meter } from './stats';
 import { costChips, fmtK, icon, neg, num } from './widgets';
 
@@ -57,6 +58,8 @@ export interface HudActions {
   showGoal(): void;
   /** centre la vue sur l'attaque en cours */
   seeAttack(): void;
+  /** centre la vue sur le meilleur point de la route de l'assaut pour poser une défense */
+  seeRoute(): void;
   /** ouvre la fiche de réglage du premier organe de ce type */
   tuneFirst(type: OrganId): void;
   /** reprend le jeu s'il est en pause */
@@ -148,6 +151,7 @@ export class Hud {
   private tools: ToolBtn[] = [];
   private waveTitle!: HTMLElement; private wavePhase!: HTMLElement; private waveDir!: HTMLElement;
   private waveTog!: HTMLButtonElement;
+  private modeRoute!: HTMLButtonElement;
   private waveComp!: HTMLElement; private wavePanel!: HTMLElement; private waveCompKey = '';
   private objPanel!: HTMLElement; private objList!: HTMLElement; private objCount!: HTMLElement;
   /** objectif courant (le premier non accompli), ou null quand tout est fait */
@@ -418,11 +422,22 @@ export class Hud {
   }
 
   /** Hauteur occupée en haut et en bas par l'interface, en pixels. */
-  insets(): { top: number; bottom: number } {
-    // la colonne des messages ne compte pas : seuls le bandeau et les pastilles occupent le haut
+  insets(): { top: number; bottom: number; sideW: number; sideBottom: number; cornerH: number } {
+    // en haut : le bandeau seul ; le bloc des pastilles n'occupe que le coin gauche
     const side = this.under.firstElementChild as HTMLElement | null;
-    const top = this.under.offsetTop + (side ? side.offsetTop - this.under.offsetTop + side.offsetHeight : 0) + this.head.offsetTop;
-    return { top: top + 10, bottom: this.toolbar.offsetHeight + 14 + (this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0) };
+    const top = this.head.offsetTop + this.under.offsetTop;
+    let sideW = 0, sideBottom = top;
+    if (side) {
+      for (const c of Array.from(side.children) as HTMLElement[]) {
+        if (!c.offsetWidth) continue;
+        sideW = Math.max(sideW, side.offsetLeft + c.offsetLeft + c.offsetWidth + this.head.offsetLeft);
+        sideBottom = Math.max(sideBottom, this.head.offsetTop + this.under.offsetTop + c.offsetTop - side.offsetTop + c.offsetHeight);
+      }
+    }
+    return {
+      top, sideW, sideBottom, cornerH: this.corner.offsetHeight,
+      bottom: this.toolbar.offsetHeight + 14 + (this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0),
+    };
   }
 
   /** Plein écran (et paysage sur téléphone quand le navigateur le permet). */
@@ -545,6 +560,10 @@ export class Hud {
     this.modeAuto.title = 'Revenir au départ automatique : le point relié le plus avantageux';
     this.modeAuto.hidden = true;
     this.modeAuto.addEventListener('click', () => this.act.autoOrigin());
+    this.modeRoute = h('button', 'vx-btn vx-mode-auto vx-mode-route', 'Sur la route', this.modeEl);
+    this.modeRoute.title = 'Centre la vue là où l’assaut annoncé croisera ton tapis';
+    this.modeRoute.hidden = true;
+    this.modeRoute.addEventListener('click', () => this.act.seeRoute());
     const x = h('button', 'vx-mode-x', undefined, this.modeEl);
     x.title = "Quitter l'outil (Échap ou clic droit)";
     x.setAttribute('aria-label', "Quitter l'outil");
@@ -578,6 +597,9 @@ export class Hud {
     }
     this.modeEl.classList.add('vx-show');
   }
+
+  /** Montre le bouton « Sur la route » dans le bandeau d'outil (organe de défense et route connue). */
+  setRouteHint(on: boolean): void { if (this.modeRoute.hidden === on) this.modeRoute.hidden = !on; }
 
   /** Départ du prochain tentacule et racines du cerveau, pour le bandeau de l'outil. */
   setRoots(depart: 'auto' | 'cerveau' | 'tentacule', roots: number, max: number): void {
@@ -910,7 +932,9 @@ export class Hud {
     add('Avant-postes détruits', fmt(state.stats.outpostsDestroyed));
     add('Segments poussés', fmt(state.stats.segmentsGrown));
     this.defeatReload.disabled = !this.act.hasSave();
+    // sans instantané valide pour la partie courante, le bouton disparaît
     this.defeatWave.disabled = !this.act.hasWaveSave();
+    this.defeatWave.hidden = this.defeatWave.disabled;
     this.drawChart(state);
     this.updateRecord(state);
     this.applyOpen();
@@ -1025,6 +1049,12 @@ export class Hud {
 
   /** vrai si le joueur a choisi d'afficher le suivi des assauts. */
   waveVisible(): boolean { return this.waveTog.classList.contains('vx-on'); }
+
+  /** Le joueur a-t-il explicitement masqué le suivi d'assaut ? (jamais touché : non) */
+  waveHidden(): boolean {
+    if (this.waveVisible()) return false;
+    try { return window.localStorage.getItem('voracine.voirAssaut') === '0'; } catch { return false; }
+  }
 
   banner(text: string, see = false): void {
     this.bannerEl.textContent = '';
@@ -1269,6 +1299,24 @@ export class Hud {
     for (const [k, v] of rows) { h('dt', undefined, k, this.prodCounts); h('dd', undefined, v, this.prodCounts); }
   }
 
+  /** « Part du bastion N, à X cases, arrivée dans environ M min. » quand l'assaut a une source connue. */
+  private waveSource(state: GameState): string {
+    const w = state.waves;
+    const src = w.src ? state.outposts.get(w.src) : undefined;
+    if (!src) return '';
+    let name = src.kind === 'forteresse' ? 'de la forteresse' : 'd’un avant-poste';
+    if (src.kind === 'bastion') {
+      name = 'd’un bastion';
+      try { for (const t of targetList(state)) if (t.kind === 'bastion' && Math.abs(t.x - src.x) <= 3 && Math.abs(t.y - src.y) <= 3) name = 'du bastion ' + (t.index + 1); } catch { /* rien */ }
+    }
+    const dist = Math.round(Math.hypot(src.x - state.brain.x, src.y - state.brain.y));
+    let march = 0;
+    try { march = marchSeconds(state, HUMANS.soldat.speed, false); } catch { march = 0; }
+    if (!march) march = dist / HUMANS.soldat.speed;
+    const total = (w.phase === 'assaut' ? 0 : w.timer / TPS) + march;
+    return 'Part ' + name + ', à ' + dist + ' cases, arrivée dans environ ' + Math.max(1, Math.round(total / 60)) + ' min. ';
+  }
+
   private updateWave(state: GameState): void {
     const w = state.waves;
     const attack = w.phase === 'assaut';
@@ -1283,7 +1331,7 @@ export class Hud {
     } else {
       setText(this.wavePhase, fmtTime(w.timer / TPS));
       setText(this.waveShort, compass(w.dir, true));
-      setText(this.waveDir, 'Arrivera par ' + compass(w.dir) + ' dans ' + fmtTime(w.timer / TPS) + '. Alerte ' + fmt(w.alerte) + (w.number % 10 === 0 ? '. Assaut de colosse : un Titan mène la charge.' : '.'));
+      setText(this.waveDir, this.waveSource(state) + 'Arrivera par ' + compass(w.dir) + ' dans ' + fmtTime(w.timer / TPS) + '. Alerte ' + fmt(w.alerte) + (w.number % 10 === 0 ? '. Assaut de colosse : un Titan mène la charge.' : '.'));
     }
     let comp: Record<HumanId, number> | null = null;
     try { comp = previewWave(state); } catch { comp = null; }

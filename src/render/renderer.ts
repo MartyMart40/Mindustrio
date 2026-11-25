@@ -5,6 +5,7 @@ import { ANIMALS, BRAIN, CREATURES, HUMANS, ITEMS, ITEM_ORDER, ORGANS, TENTACLE 
 import { CHUNK, NodeKind, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Fx, GameState, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
 import { brainR, lashRange, organSector } from './brain';
+import { assaultRoute, routeVersion } from '../sim/path';
 import { Camera } from './camera';
 import { ChunkCache, hash2 } from './terrain';
 import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
@@ -48,6 +49,13 @@ export interface Overlay {
   /** hauteur prise par l'interface en haut et en bas (pixels) */
   safeTop: number;
   safeBottom: number;
+  /** affiche la route de l'assaut annoncé, et les zones conseillées pour poser une défense */
+  showRoute: boolean;
+  routeHints: boolean;
+  /** bloc des pastilles en haut à gauche (largeur, bas) et hauteur de la colonne de boutons en bas à droite */
+  sideW: number;
+  sideBottom: number;
+  cornerH: number;
 }
 
 interface Stain { x: number; y: number; t: number; humain: boolean; big: boolean }
@@ -87,6 +95,13 @@ export class Renderer {
   /** flèches de bord d'écran vers les bastions et la forteresse : position à l'écran et cible dans le monde */
   arrowHits: { sx: number; sy: number; wx: number; wy: number }[] = [];
   private waveAt = { x: -999, y: -999 };
+  /** route de l'assaut : tracé gardé tant que sa version ne change pas */
+  private routePath: Path2D | null = null;
+  private routeVer = -1;
+  private routeLen = 0;
+  /** points de la route posés sur le tapis vivant, du plus avancé vers le cerveau : zones conseillées */
+  routeSpots: Pt[] = [];
+  private spotsKey = '';
   private hurt: number[] = [];
   private staticCanvas: HTMLCanvasElement | null = null;
   private staticAt = { ok: false, x: 0, y: 0, z: 0, w: 0, h: 0, t: -10, sig: -1 };
@@ -118,7 +133,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev.clear(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; }
+  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev.clear(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -180,6 +195,7 @@ export class Renderer {
       this.drawStatic(state, x0, y0, x1, y1, time, ov, lod, far);
     }
     // ---- ce qui bouge à chaque image
+    if (ov.showRoute || ov.routeHints) this.drawRoute(state, ov, time);
     this.drawGrowth(state, time);
     if (!sk.has('seg')) this.drawFlow(state, x0, y0, x1, y1, time, lod);
     if (!sk.has('unit')) this.drawUnits(state, x0, y0, x1, y1, time, ov);
@@ -1223,19 +1239,118 @@ export class Renderer {
    * Petites flèches bleues au bord de l'écran vers les bastions et la forteresse hors de la vue
    * (les trois plus proches), avec la distance en tuiles. L'interface s'en sert pour y amener la caméra.
    */
+  /**
+   * Route de l'assaut annoncé : pointillé bleu froid qui défile dans le sens de la marche,
+   * anneau sur le bastion d'où il part, et zones conseillées pour poser une défense.
+   * Le tracé n'est reconstruit que si routeVersion change.
+   */
+  private drawRoute(state: GameState, ov: Overlay, time: number): void {
+    const g = this.g;
+    let ver = -1;
+    try { ver = routeVersion(state); } catch { return; }
+    if (ver !== this.routeVer) {
+      this.routeVer = ver;
+      let pts: Pt[] = [];
+      try { pts = assaultRoute(state); } catch { pts = []; }
+      this.routeLen = pts.length;
+      if (pts.length > 1) {
+        const p = new Path2D();
+        p.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) p.lineTo(pts[i].x, pts[i].y);
+        this.routePath = p;
+      } else this.routePath = null;
+      this.spotsKey = '';
+    }
+    // zones conseillées : là où la route entre sur le tapis, puis deux points plus près du cerveau
+    const sk = ver + ':' + state.tapis.size;
+    if (sk !== this.spotsKey) {
+      this.spotsKey = sk;
+      const spots: Pt[] = [];
+      let pts: Pt[] = [];
+      try { pts = assaultRoute(state); } catch { pts = []; }
+      const R = brainR(state) + 2;
+      for (const p of pts) {
+        if (spots.length >= 3) break;
+        const tx = Math.floor(p.x), ty = Math.floor(p.y);
+        if (!state.tapis.has(tkey(tx, ty))) continue;
+        if (Math.abs(tx - state.brain.x) <= R && Math.abs(ty - state.brain.y) <= R) continue;
+        const last = spots[spots.length - 1];
+        if (last && Math.hypot(last.x - p.x, last.y - p.y) < 5) continue;
+        spots.push({ x: tx, y: ty });
+      }
+      this.routeSpots = spots;
+    }
+    if (ov.showRoute && this.routePath) {
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      g.strokeStyle = 'rgba(8,16,30,0.45)'; g.lineWidth = Math.max(0.2, 3.2 / this.zoomNow);
+      g.stroke(this.routePath);
+      g.strokeStyle = 'rgba(150,205,255,0.85)'; g.lineWidth = Math.max(0.11, 1.7 / this.zoomNow);
+      const d = Math.max(0.45, 7 / this.zoomNow);
+      g.setLineDash([d, d * 1.25]); g.lineDashOffset = -time * 0.9;
+      g.stroke(this.routePath);
+      g.setLineDash([]); g.lineDashOffset = 0;
+      // le bastion d'où part l'assaut
+      const src = state.waves.src ? state.outposts.get(state.waves.src) : undefined;
+      if (src) {
+        const p = (time * 0.8) % 1;
+        const r = src.kind === 'forteresse' ? 3.9 : src.kind === 'bastion' ? 2.6 : 1.9;
+        g.strokeStyle = 'rgba(150,205,255,0.95)'; g.lineWidth = 0.12;
+        g.beginPath(); g.arc(src.x + 0.5, src.y + 0.5, r, 0, TAU); g.stroke();
+        g.globalAlpha = 1 - p; g.lineWidth = 0.08;
+        g.beginPath(); g.arc(src.x + 0.5, src.y + 0.5, r + p * 1.6, 0, TAU); g.stroke();
+        g.globalAlpha = 1;
+      }
+    }
+    if (ov.routeHints && this.routeSpots.length) {
+      // filigrane : où la défense croisera la colonne
+      for (let i = 0; i < this.routeSpots.length; i++) {
+        const s = this.routeSpots[i];
+        g.fillStyle = 'rgba(150,205,255,0.10)';
+        g.strokeStyle = 'rgba(190,225,255,0.7)'; g.lineWidth = 0.06;
+        g.setLineDash([0.3, 0.25]);
+        g.beginPath(); g.arc(s.x + 0.5, s.y + 0.5, 1.5, 0, TAU); g.fill(); g.stroke();
+        g.setLineDash([]);
+        g.fillStyle = 'rgba(210,235,255,0.85)';
+        g.beginPath(); g.arc(s.x + 0.5, s.y + 0.5, 0.14, 0, TAU); g.fill();
+      }
+    }
+  }
+
+  /**
+   * Point du bord de la zone libre vers lequel pointe (ux, uy) depuis le centre de l'écran.
+   * La zone libre est l'écran moins le bandeau du haut et la barre du bas ; le bloc des pastilles
+   * (en haut à gauche) et la colonne de boutons (en bas à droite) sont contournés.
+   */
+  private edgePoint(cam: Camera, ov: Overlay, ux: number, uy: number, pad: number): { x: number; y: number; side: boolean } | null {
+    const w = cam.w, h = cam.h;
+    const l = pad, r = w - pad, t = ov.safeTop + pad, b = h - ov.safeBottom - pad;
+    const cx = Math.max(l + 1, Math.min(r - 1, w / 2)), cy = Math.max(t + 1, Math.min(b - 1, (t + b) / 2));
+    let k = Infinity;
+    if (ux > 1e-6) k = Math.min(k, (r - cx) / ux); else if (ux < -1e-6) k = Math.min(k, (l - cx) / ux);
+    if (uy > 1e-6) k = Math.min(k, (b - cy) / uy); else if (uy < -1e-6) k = Math.min(k, (t - cy) / uy);
+    if (!isFinite(k)) return null;
+    let x = cx + ux * k, y = cy + uy * k;
+    const side = Math.abs(x - l) < 1.5 || Math.abs(x - r) < 1.5;
+    // pastilles en haut à gauche : on passe juste dessous, ou juste à leur droite
+    if (ov.sideW > 0 && x < ov.sideW + pad && y < ov.sideBottom + pad) { if (side) y = ov.sideBottom + pad; else x = Math.min(r, ov.sideW + pad + 6); }
+    // colonne de boutons en bas à droite : on reste à sa gauche
+    if (ov.cornerH > 0 && x > w - 66 && y > b - ov.cornerH - 6) { if (side && b - ov.cornerH - 14 > t + 40) y = b - ov.cornerH - 14; else x = w - 66; }
+    return { x, y, side };
+  }
+
   private drawTargetArrows(state: GameState, cam: Camera, ov: Overlay): void {
     const hits = this.arrowHits;
     hits.length = 0;
     if (state.gameOver) return;
     const g = this.g, w = cam.w, h = cam.h;
-    const top = ov.safeTop + 14, bottom = ov.safeBottom + 14, left = 22, right = 62;
+    const top = ov.safeTop + 14, bottom = ov.safeBottom + 14, left = 22, right = 22;
     const inView = (ox: number, oy: number): boolean => { const sx = cam.sx(ox), sy = cam.sy(oy); return sx > left && sx < w - right && sy > top && sy < h - bottom; };
     const marks: { d: number; x: number; y: number; col: string; r: number; label: string }[] = [];
     // l'attaque en cours hors de la vue passe d'abord, puis l'objectif, puis les bastions
-    if (ov.alertAt && !inView(ov.alertAt.x, ov.alertAt.y)) marks.push({ d: 0, x: ov.alertAt.x, y: ov.alertAt.y, col: '#ff6b4a', r: 12, label: 'attaque' });
+    if (ov.alertAt && !inView(ov.alertAt.x, ov.alertAt.y)) marks.push({ d: 0, x: ov.alertAt.x, y: ov.alertAt.y, col: '#ff6b4a', r: 10, label: 'attaque' });
     if (ov.goal && !inView(ov.goal.x + 0.5, ov.goal.y + 0.5)) {
       const d = Math.hypot(ov.goal.x + 0.5 - cam.x, ov.goal.y + 0.5 - cam.y);
-      marks.push({ d: 0.5, x: ov.goal.x + 0.5, y: ov.goal.y + 0.5, col: '#d6ff6a', r: 11, label: Math.round(d) + ' cases' });
+      marks.push({ d: 0.5, x: ov.goal.x + 0.5, y: ov.goal.y + 0.5, col: '#d6ff6a', r: 9, label: Math.round(d) + ' cases' });
     }
     const list: { d: number; x: number; y: number; col: string; r: number; label: string }[] = [];
     for (const o of state.outposts.values()) {
@@ -1244,7 +1359,7 @@ export class Renderer {
       if (inView(ox, oy)) continue;
       const d = Math.hypot(ox - cam.x, oy - cam.y);
       const fort = o.kind === 'forteresse';
-      list.push({ d, x: ox, y: oy, col: fort ? (o.shielded ? '#7fdcff' : '#ff9a3c') : '#5fb0ff', r: fort ? 13 : 11, label: Math.round(d) + ' cases' });
+      list.push({ d, x: ox, y: oy, col: fort ? (o.shielded ? '#7fdcff' : '#ff9a3c') : '#5fb0ff', r: fort ? 11 : 9, label: Math.round(d) + ' cases' });
     }
     list.sort((a, b) => a.d - b.d);
     for (let i = 0; i < list.length && i < 3; i++) {
@@ -1253,28 +1368,29 @@ export class Renderer {
       marks.push(list[i]);
     }
     if (!marks.length) return;
-    const cx = Math.max(left + 1, Math.min(w - right - 1, w / 2)), cy = Math.max(top + 1, Math.min(h - bottom - 1, h / 2));
-    g.font = '700 11px Figtree, system-ui, sans-serif';
+    g.font = '700 10px Figtree, system-ui, sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     // positions déjà prises (la flèche d'assaut d'abord) : aucun repère ne se pose sur un autre
     const taken: number[] = [this.waveAt.x, this.waveAt.y];
+    const lo = ov.safeTop + 16, hi = h - ov.safeBottom - 16;
+    let shown = 0;
     for (const it of marks) {
+      if (shown >= 3) break;
       const dx = it.x - cam.x, dy = it.y - cam.y, len = Math.hypot(dx, dy) || 1;
       const ux = dx / len, uy = dy / len;
-      let t = Infinity;
-      if (ux > 1e-6) t = Math.min(t, (w - right - cx) / ux); else if (ux < -1e-6) t = Math.min(t, (left - cx) / ux);
-      if (uy > 1e-6) t = Math.min(t, (h - bottom - cy) / uy); else if (uy < -1e-6) t = Math.min(t, (top - cy) / uy);
-      if (!isFinite(t)) continue;
-      let x = cx + ux * t, y = cy + uy * t;
-      const onSide = Math.abs(x - left) < 2 || Math.abs(x - (w - right)) < 2;
+      const ep = this.edgePoint(cam, ov, ux, uy, 16);
+      if (!ep) continue;
+      let x = ep.x, y = ep.y;
+      const onSide = ep.side;
       for (let tries = 0; tries < 8; tries++) {
         let clash = false;
-        for (let k = 0; k < taken.length; k += 2) if (Math.hypot(x - taken[k], y - taken[k + 1]) < 58) { clash = true; break; }
+        for (let k = 0; k < taken.length; k += 2) if (Math.hypot(x - taken[k], y - taken[k + 1]) < 46) { clash = true; break; }
         if (!clash) break;
         // on glisse le long du bord, d'un côté puis de l'autre
-        const step = (tries % 2 ? -1 : 1) * 62 * (1 + (tries >> 1));
-        if (onSide) y = Math.max(top, Math.min(h - bottom, cy + uy * t + step)); else x = Math.max(left, Math.min(w - right, cx + ux * t + step));
+        const step = (tries % 2 ? -1 : 1) * 50 * (1 + (tries >> 1));
+        if (onSide) y = Math.max(lo, Math.min(hi, ep.y + step)); else x = Math.max(16, Math.min(w - 16, ep.x + step));
       }
+      shown++;
       taken.push(x, y);
       g.save();
       g.translate(x, y);
@@ -1291,8 +1407,8 @@ export class Renderer {
       let lx = x - ux * (it.r + 8 + tw / 2 * Math.abs(ux)), ly = y - uy * (it.r + 10);
       if (Math.abs(ux) > 0.75) ly = y; else lx = x;
       lx = Math.max(tw / 2 + 4, Math.min(w - tw / 2 - 4, lx));
-      if (Math.abs(ux) <= 0.75) ly = y - Math.sign(uy || 1) * (it.r + 11);
-      else lx = x - Math.sign(ux) * (it.r + 6 + tw / 2);
+      if (!onSide) ly = y - Math.sign(uy || 1) * (it.r + 10);
+      else { ly = y; lx = x - Math.sign(ux || 1) * (it.r + 5 + tw / 2); }
       g.fillStyle = 'rgba(10,20,32,0.85)';
       g.fillRect(lx - tw / 2, ly - 8, tw, 16);
       g.fillStyle = it.col;
@@ -1307,18 +1423,9 @@ export class Renderer {
     const g = this.g, w = cam.w, h = cam.h;
     const dir = state.waves.dir;
     const dx = Math.cos(dir), dy = Math.sin(dir);
-    const mx = 34, mxR = 62, top = ov.safeTop + 24, bottom = ov.safeBottom + 24;
-    // départ : position du cerveau à l'écran, ramenée dans le cadre
-    const ox = Math.max(mx + 1, Math.min(w - mxR - 1, cam.sx(state.brain.x + 0.5)));
-    const oy = Math.max(top + 1, Math.min(h - bottom - 1, cam.sy(state.brain.y + 0.5)));
-    let t = Infinity;
-    if (dx > 1e-6) t = Math.min(t, (w - mxR - ox) / dx); else if (dx < -1e-6) t = Math.min(t, (mx - ox) / dx);
-    if (dy > 1e-6) t = Math.min(t, (h - bottom - oy) / dy); else if (dy < -1e-6) t = Math.min(t, (top - oy) / dy);
-    if (!isFinite(t)) return;
-    let x = ox + dx * t;
-    const y = oy + dy * t;
-    // évite la colonne de boutons et la mini-carte, en bas à droite
-    if (w >= 700 && x > w - 160 && y > h - bottom - 150) x = Math.max(mx, w - 160);
+    const ep = this.edgePoint(cam, ov, dx, dy, 26);
+    if (!ep) return;
+    const x = ep.x, y = ep.y;
     const attack = state.waves.phase === 'assaut';
     const beat = attack ? 0.5 + Math.abs(Math.sin(time * 5)) * 0.5 : 0.75 + Math.sin(time * 2) * 0.15;
     this.waveAt.x = x; this.waveAt.y = y;
