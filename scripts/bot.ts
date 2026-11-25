@@ -12,7 +12,7 @@ import { CHUNK, NodeKind, TPS, Terrain, tkey } from '../src/sim/types';
 import type { Cost, Difficulty, ItemId, Organ, OrganId, Outpost, Pt, Segment } from '../src/sim/types';
 import { canSwarm, swarmOptions } from '../src/sim/planet';
 import { assaultRoute } from '../src/sim/path';
-import { BRAIN, CONQUEST, CORPSE_BIOMASS, EVOLUTIONS, HUMANS, NODES, ORGANS, TENTACLE } from '../src/content/content';
+import { BRAIN, CONQUEST, CORPSE_BIOMASS, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const quiet = process.argv.includes('--quiet');
@@ -129,10 +129,18 @@ function readNet(): Net {
 // ------------------------------------------------------------ pousse
 /** biomasse dépensée en pousses par le bot, par motif (pour le bilan). */
 const botSpend: Record<string, number> = {};
+/** dépenses récentes par motif : [tic, biomasse]. */
+const spendLog: [number, string, number][] = [];
+function recentSpend(tag: string): number {
+  while (spendLog.length > 0 && spendLog[0][0] < s.tick - 10 * 60 * TPS) spendLog.shift();
+  let n = 0;
+  for (const [, t, v] of spendLog) if (t === tag) n += v;
+  return n;
+}
 function push(from: Pt, to: Pt, tag: string): boolean {
   const before = s.growth.length, bio = s.stock.biomasse;
   const ok = applyCommand(s, { type: 'pousser', from, to }).ok;
-  if (ok) botSpend[tag] = (botSpend[tag] ?? 0) + (bio - s.stock.biomasse);
+  if (ok) { botSpend[tag] = (botSpend[tag] ?? 0) + (bio - s.stock.biomasse); spendLog.push([s.tick, tag, bio - s.stock.biomasse]); }
   return ok && s.growth.length >= before;
 }
 /** Segment relié le plus proche de la cible (parmi ceux qui portent `need`, si donné). */
@@ -368,7 +376,7 @@ function managePlants(wantChitine: number, wantGel: boolean): void {
   for (const o of s.organs.values()) if (o.type === 'glande') glands.push(o);
   if (glands.length < (s.evo.stage >= 3 ? 2 : 1) && bio > 160 && canAffordCost(ORGANS.glande.cost)) placeNear('glande', 2.2);
   // la première fait la chitine, la seconde le neurogel ; débit coupé quand le produit suffit ou que la biomasse manque
-  const needChit = st.chitine < wantChitine && bio >= 220;
+  const needChit = st.chitine < wantChitine && bio >= 120;
   glands.forEach((o, n) => {
     const recipe = n === 0 ? 0 : 1;
     const rate = recipe === 0 ? (needChit ? 1 : 0) : (wantGel ? 1 : 0);
@@ -441,6 +449,9 @@ function placeAt(type: OrganId, cx: number, cy: number, target: Outpost, safe: n
  * réparer, et tenir jusqu'à ce que la structure tombe.
  */
 let campMemo: { id: number; x: number; y: number } | null = null;
+/** camps qu'on n'a pas su atteindre ; progrès de la ligne vers le camp courant. */
+const bannedCamps = new Set<number>();
+let campBest = Infinity, campSince = 0;
 /**
  * Camp de siège : à portée des créatures, mais hors du rayon où la garnison sort. Pour la
  * forteresse, du côté opposé au tracé des assauts (qui partent d'elle et suivent le chemin) :
@@ -453,12 +464,12 @@ function campFor(target: Outpost): Pt {
   let best: Pt = { x: Math.round(target.x - (target.x / d) * (big.range + 6)), y: Math.round(target.y - (target.y / d) * (big.range + 6)) };
   if (target.kind === 'forteresse') {
     const route = assaultRoute(s);
-    const back = big.garrisonRange - 2;
+    const back = big.garrisonRange + 4; // hors du rayon de sortie de la garnison, à portée de siège
     let bs = -Infinity;
     for (let k = 0; k < 24; k++) {
       const a = (k / 24) * Math.PI * 2;
       const x = Math.round(target.x + Math.cos(a) * back), y = Math.round(target.y + Math.sin(a) * back);
-      if (terrainAt(s, x, y) !== Terrain.Sol) continue;
+      if (terrainAt(s, x, y) !== Terrain.Sol || bannedCamps.has(tkey(x, y))) continue;
       let away = Infinity;
       for (const p of route) away = Math.min(away, Math.hypot(p.x - x, p.y - y));
       // loin de la route, mais pas au bout du monde
@@ -467,15 +478,28 @@ function campFor(target: Outpost): Pt {
     }
   }
   campMemo = { id: target.id, x: best.x, y: best.y };
+  campBest = Infinity; campSince = s.tick;
   return best;
 }
 let fortressPush = false;
+let siegeHp = Infinity, siegeHpAt = 0;
 /**
  * Siège : étendre le réseau jusqu'à un camp proche de la cible, y poser couveuses et
  * matrices (les créatures partent seules à l'assaut), des nids pour réparer, et tenir
  * jusqu'à ce que la structure tombe. La ligne est jalonnée de nids et de nodules.
  */
+/** camps des sièges terminés : leurs couveuses et matrices sont retirées (elles écloraient pour rien). */
+const dismantle: Pt[] = [];
+function dismantleCamps(): void {
+  const site = dismantle.shift();
+  if (site === undefined) return;
+  for (const o of [...s.organs.values()]) {
+    if (ORGANS[o.type].spawn === undefined || (o.x - site.x) ** 2 + (o.y - site.y) ** 2 > 40 * 40) continue;
+    applyCommand(s, { type: 'retirer', x: o.x, y: o.y });
+  }
+}
 function siege(net: Net, reserve: Cost): void {
+  dismantleCamps();
   const target = siegeTarget();
   // on n'ouvre un siège qu'en position de force, et jamais deux coup sur coup : chaque bastion abattu durcit tout
   if (target === null || s.evo.stage < 3 || s.tick < siegePause || process.argv.includes('--sans-siege')) return;
@@ -483,11 +507,28 @@ function siege(net: Net, reserve: Cost): void {
   const big = fortress ? CONQUEST.fortress : CONQUEST.bastion;
   // la forteresse se prépare : grosse réserve, pas en plein assaut
   if (fortress && !fortressPush) {
-    if (s.stock.biomasse < 1200 || s.waves.phase !== 'calme' || s.stock.chitine < 150) return;
-    fortressPush = true;
+    if (s.stock.biomasse < 1200 || s.waves.phase !== 'calme') return;
+    fortressPush = true; siegeHp = target.hp; siegeHpAt = s.tick;
+  }
+  // un siège de forteresse qui n'entame plus rien depuis longtemps : on lève le camp et on refait ses forces
+  if (fortress) {
+    if (target.hp < siegeHp - 1) { siegeHp = target.hp; siegeHpAt = s.tick; }
+    else if (s.tick - siegeHpAt > 15 * 60 * TPS && target.hp > 0.3 * target.maxHp) {
+      const c = campFor(target);
+      dismantle.push({ x: c.x, y: c.y });
+      fortressPush = false; siegeHp = Infinity; siegeHpAt = s.tick;
+      siegePause = s.tick + 5 * 60 * TPS;
+      return;
+    }
   }
   const { x: cx, y: cy } = campFor(target);
   const near = nearestFrom(net, { x: cx, y: cy }, 0, 0);
+  // la ligne n'avance plus depuis longtemps : ce camp est hors d'atteinte, on en prend un autre
+  if (near.d2 < campBest - 8) { campBest = near.d2; campSince = s.tick; }
+  else if (near.d2 > 36 && s.tick - campSince > 8 * 60 * TPS) {
+    bannedCamps.add(tkey(cx, cy)); campMemo = null; campBest = Infinity; campSince = s.tick;
+    return;
+  }
   const bio = s.stock.biomasse;
   const safe0 = big.range + 2;
   // la ligne : nids et nodules tous les quelques pas
@@ -515,9 +556,13 @@ function siege(net: Net, reserve: Cost): void {
     if (o.type === 'couveuse') hatch++; else if (o.type === 'matrice') wombs++; else if (o.type === 'nid') nests++; else if (o.type === 'epine') guns++; else if (o.type === 'aiguillon') air++;
   }
   const safe = big.range + 2;
-  const want = fortress ? { hatch: 5, nests: 2, wombs: 3, guns: 10, air: 2 } : { hatch: 4, nests: 1, wombs: 2, guns: 6, air: 0 };
+  // les réserves dorment : on grossit le camp
+  const extra = Math.min(6, Math.floor(bio / 2500));
+  // contre la forteresse (tir de zone), des broyeurs plutôt qu'une nuée de rampants
+  const want = fortress ? { hatch: 1 + (extra >> 1), nests: 2, wombs: 4 + extra, guns: 10, air: 2 } : { hatch: 4, nests: 1, wombs: 2, guns: 6, air: 0 };
   // le camp passe avant le confort : sans couveuses sur place, aucune créature ne part à l'assaut
-  if (hatch < want.hatch && bio > 110 && canAffordCost(ORGANS.couveuse.cost)) placeAt('couveuse', cx, cy, target, safe);
+  if (fortress && wombs < want.wombs && hatch >= 1 && bio > 300 && canAffordCost(ORGANS.matrice.cost)) placeAt('matrice', cx, cy, target, safe);
+  else if (hatch < want.hatch && bio > 110 && canAffordCost(ORGANS.couveuse.cost)) placeAt('couveuse', cx, cy, target, safe);
   else if (nests < want.nests && bio > 140 && canAffordCost(ORGANS.nid.cost)) placeAt('nid', cx, cy, target, safe);
   else if (wombs < want.wombs && bio > 300 && canAffordCost(ORGANS.matrice.cost, reserve)) placeAt('matrice', cx, cy, target, safe);
   else if (guns < want.guns && bio > 150) placeAt('epine', cx, cy, target, safe);
@@ -607,6 +652,8 @@ function think(i: number): void {
   const next = NEXT_STAGE[stage];
   const reserve: Cost = next ? { ...evolutionCost(s, next) } : {};
   delete reserve.biomasse;
+  // l'ichor de l'essaimage ne part pas en mutations
+  reserve.ichor = Math.max(reserve.ichor ?? 0, SWARM.cost.ichor ?? 0);
   // tout est réuni sauf la biomasse : on met de côté au lieu de la dépenser en confort
   const stageBio = next ? (evolutionCost(s, next).biomasse ?? 0) + 150 : 0;
   // un joueur correct économise pour le stade suivant au lieu de tout convertir en épines
@@ -616,7 +663,7 @@ function think(i: number): void {
   // --- transformation
   const wave = s.waves.number;
   const bio = st.biomasse;
-  const wantChitine = (reserve.chitine ?? 0) + (stage === 2 ? 10 : 120);
+  const wantChitine = (reserve.chitine ?? 0) + (stage === 2 ? 10 : 300);
   const wantGel = stage >= 3 && st.neurogel < (reserve.neurogel ?? 0) + 120;
   if (i % 60 === 0) managePlants(wantChitine, wantGel);
 
@@ -638,7 +685,7 @@ function think(i: number): void {
   if (epines < Math.min(26, 6 + wave) && bio > 110) placeNear('epine');
   if (nearBrain('aiguillon') < Math.min(8, wave - 4) && bio > 150 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
   // mycéliums : un revenu durable, à l'abri près du cerveau, que les assauts ne rasent pas
-  if (stage >= 2 && count('mycelium') < 6 + 5 * stage && bio > 150) placeNear('mycelium', 2.5);
+  if (stage >= 2 && count('mycelium') < 6 + 5 * stage && bio > 150 && bio < 4000) placeNear('mycelium', 2.5);
   // des nids autour du cerveau (ils rebranchent et soignent), et deux couveuses dont les rampants chassent les rôdeurs
   if (stage >= 2 && nearBrain('nid') < (stage >= 3 ? 3 : 2) && bio > 170 && canAffordCost(ORGANS.nid.cost)) placeNear('nid', 0.35 + 0.5 * nearBrain('nid'));
   if (stage >= 3 && nearBrain('couveuse') < 2 && bio > 200 && canAffordCost(ORGANS.couveuse.cost)) placeNear('couveuse', 1.2);
@@ -662,17 +709,19 @@ function think(i: number): void {
   const orTotal = st.or + st.minerai_or;
   // les arbres sont l'affaire des nodules ; le bot ne fait que les amener près des bosquets
   manageNodules(net);
-  if (free() && bio >= 50 && live(T.Arbre) < 10 + 8 * stage && i % 60 === 0) growTrees(net, 1, r + 30);
+  // (expéditions bornées : au-delà, une ligne vers des arbres lointains coûte plus qu'elle ne rend)
+  if (free() && bio >= 50 && live(T.Arbre) < 10 + 8 * stage && i % 60 === 0 && recentSpend('arbres') < 1500) growTrees(net, 1, Math.min(r + 30, 80));
   // fer : dès le début, tant que le stock n'est pas confortable
   // (la chitine se fait avec du fer qui PASSE sur une ligne : il faut un gisement en service tant qu'on en veut)
   if (free() && live(T.GisementFer) < (stage >= 2 ? 3 : 2) && ferTotal < Math.max(450, (reserve.fer ?? 0) + wantChitine - st.chitine + 150) && bio > 60) grow(net, T.GisementFer, r + 60, 0, 0, 30);
   // or : tôt, dès que la racine tient debout
   if (free() && (stage >= 2 || ferTotal >= 25) && live(T.GisementOr) < 3 && bio > 140) {
-    if (orTotal < 400 || wantGel) grow(net, T.GisementOr, scanned, 0, 0, 50);
+    if (orTotal < Math.max(400, (reserve.or ?? 0) + 150) || wantGel) grow(net, T.GisementOr, scanned, 0, 0, 50);
   }
   if (free() && stage >= 3 && live(T.EventMethane) < 2 && st.methane < 600 && bio > 150) grow(net, T.EventMethane, scanned, 0, 0, 30);
   // ichor : juste ce que demande le stade Cortex (la forteresse en rend assez pour essaimer)
-  if (free() && stage === 3 && live(T.VeineIchor) < 1 && st.ichor < (reserve.ichor ?? 0) && bio > 150) grow(net, T.VeineIchor, scanned, 0, 0, 30);
+  // (une expédition à la fois, et pas plus de 600 de biomasse par tranche de 10 minutes : les bastions en rendent aussi)
+  if (free() && stage === 3 && live(T.VeineIchor) < 1 && st.ichor < (reserve.ichor ?? 0) && bio > 300 && recentSpend('k5') < 600) grow(net, T.VeineIchor, scanned, 0, 0, 30);
 
   if (i % 60 === 0) siege(net, reserve);
   if (siegeLog && i % (5 * 60 * TPS) === 0) {
@@ -680,7 +729,8 @@ function think(i: number): void {
     if (t) {
       const near = nearestFrom(net, t, 0, 0);
       let camp = '', cre = 0;
-      for (const o of s.organs.values()) if ((o.x - t.x) ** 2 + (o.y - t.y) ** 2 < 30 * 30) camp += o.type[0];
+      const cc = campMemo !== null && campMemo.id === t.id ? campMemo : t;
+      for (const o of s.organs.values()) if ((o.x - cc.x) ** 2 + (o.y - cc.y) ** 2 < 14 * 14) camp += o.type[0];
       for (const c of s.creatures.values()) if ((c.x - t.x) ** 2 + (c.y - t.y) ** 2 < 30 * 30) cre++;
       console.log(`SIEGE ${min.toFixed(0)} min ${t.kind} d${Math.hypot(t.x, t.y).toFixed(0)} hp ${t.hp | 0}/${t.maxHp} | réseau à ${Math.sqrt(near.d2).toFixed(0)} | camp ${camp} | créatures proches ${cre}/${s.creatures.size} | bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} | humains ${s.humans.size}`);
     }
@@ -690,7 +740,7 @@ function think(i: number): void {
   // planète conquise : on essaime vers la suivante avec le premier gène proposé
   if (canSwarm(s).ok) {
     applyCommand(s, { type: 'essaimer', gene: swarmOptions(s)[0] ?? '' });
-    scanned = 0; spots.clear(); groves.clear(); aimed.clear(); failures.clear(); relay.clear(); deadSince.clear(); siegeJob = -1; siegePause = 0; spentOn.clear(); campMemo = null; fortressPush = false;
+    scanned = 0; spots.clear(); groves.clear(); aimed.clear(); failures.clear(); relay.clear(); deadSince.clear(); siegeJob = -1; siegePause = 0; spentOn.clear(); campMemo = null; fortressPush = false; bannedCamps.clear(); campBest = Infinity; spendLog.length = 0; dismantle.length = 0;
   }
 }
 
@@ -803,7 +853,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   }
   for (const e of s.events) {
     if (e.type === 'coupe') stats.cuts++;
-    else if (e.type === 'bastionDetruit') { journal.push(`P${s.planet} bastion ${now(i)}`); siegePause = s.tick + 4 * 60 * TPS; }
+    else if (e.type === 'bastionDetruit') { journal.push(`P${s.planet} bastion ${now(i)}`); siegePause = s.tick + 4 * 60 * TPS; dismantle.push({ x: e.x, y: e.y }); }
     else if (e.type === 'forteresseOuverte') journal.push(`P${s.planet} ouverte ${now(i)}`);
     else if (e.type === 'planeteConquise') journal.push(`P${s.planet} conquise ${now(i)}`);
     else if (e.type === 'essaimage') journal.push(`essaimage vers P${e.planet} ${now(i)}`);

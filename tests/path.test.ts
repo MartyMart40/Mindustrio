@@ -1,6 +1,6 @@
 // Chemins des humains à pied : sur le vrai monde.
 import { describe, expect, it } from 'vitest';
-import { BIOMES, CONQUEST, HUMANS, ORGANS } from '../src/content/content';
+import { BIOMES, CONQUEST, HUMANS, ORGANS, WAVES } from '../src/content/content';
 import { spawnHuman, tickCombat } from '../src/sim/combat';
 import { assaultRoute, invalidatePath, rebuildPath, routeVersion, walkable, walkDistance, FAR } from '../src/sim/path';
 import { deserialize, serialize } from '../src/sim/save';
@@ -8,7 +8,7 @@ import { applyCommand, createGame, tick } from '../src/sim/sim';
 import { swarmOptions } from '../src/sim/planet';
 import { previewWave } from '../src/sim/waves';
 import type { GameState, Human, Pt } from '../src/sim/types';
-import { Terrain, tkey } from '../src/sim/types';
+import { Terrain, TPS, tkey } from '../src/sim/types';
 import { planetTargets, terrainAt, terrainGrid } from '../src/sim/world';
 
 /** Partie sans assaut ni avant-poste gênant : seuls les humains qu'on pose bougent. */
@@ -96,6 +96,15 @@ describe('humains à pied', () => {
     // il est arrivé au contact du cerveau, par un chemin plus long que la ligne droite
     expect(Math.hypot(soldier.x, soldier.y)).toBeLessThan(12);
     expect(walked).toBeGreaterThan((straight - 7) * 1.1);
+  });
+
+  it("(revue B5) le temps de séjour compte la marche réelle, détour compris", () => {
+    const s = quiet(5, 2);
+    const start = behindLake(s);
+    const h = spawnHuman(s, 'soldat', start.x + 0.5, start.y + 0.5);
+    const walk = walkDistance(s, h.x, h.y);
+    expect(walk).toBeGreaterThan(Math.hypot(h.x, h.y) * 1.1);
+    expect(h.ttl).toBe(WAVES.stayTicks + Math.round(walk / HUMANS.soldat.speed * TPS));
   });
 
   it('un humain posé dans l\'eau apparaît sur la tuile praticable la plus proche', () => {
@@ -245,6 +254,24 @@ describe('cache du champ', () => {
     for (const t of Object.keys(HUMANS) as (keyof typeof HUMANS)[]) if (p[t] > 0) fastest = Math.max(fastest, HUMANS[t].speed);
     expect(p.etaSeconds).toBeGreaterThanOrEqual(Math.floor(straight / fastest) - 1);
     expect(p.etaSeconds).toBeLessThan(straight / 0.5 * 2);
+  });
+});
+
+describe('rechargement (revue A3)', () => {
+  it('une paroi posée juste avant une sauvegarde : partie continue et partie rechargée marchent pareil', () => {
+    const s = quiet(3);
+    const hs: Human[] = [];
+    for (let i = 0; i < 6; i++) { const h = spawnHuman(s, 'soldat', 14.5 + i, 3.5); h.ttl = 1e9; h.hp = 1e9; hs.push(h); }
+    run(s, 30);
+    walkDistance(s, 20, 0); // l'interface interroge le champ
+    wall(s, 6, 2); wall(s, 6, 3); wall(s, 6, 4);
+    invalidatePath(s);
+    run(s, 5);
+    const t = deserialize(serialize(s));
+    run(s, 300); run(t, 300);
+    const pos = (g: GameState): string => JSON.stringify([...g.humans.values()].map((h) => [h.x, h.y]));
+    expect(pos(t)).toBe(pos(s));
+    for (let dx = -6; dx <= 6; dx++) expect(walkDistance(t, 3 + dx, 2)).toBe(walkDistance(s, 3 + dx, 2));
   });
 });
 

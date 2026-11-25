@@ -210,6 +210,11 @@ function postInRange(state: GameState, x: number, y: number, r: number): Outpost
 const sieges = new WeakMap<GameState, { tick: number; ids: number[] }>();
 const SIEGE_EVERY = 60;
 
+/** Oublie les caches de combat de cette partie (essaimage : l'état est réinitialisé en place). */
+export function forgetCombat(state: GameState): void {
+  sieges.delete(state);
+}
+
 /**
  * Bastions (et forteresse ouverte) à portée raisonnable du réseau : à moins de
  * CONQUEST.siegeRange d'un segment relié ou d'une couveuse. Les créatures n'iront pas plus loin.
@@ -244,7 +249,7 @@ function siegeTargets(state: GameState): number[] {
 let musterX = 0, musterY = 0;
 /**
  * Point de rassemblement d'une créature désœuvrée près d'une cible de siège (à moins de
- * CONQUEST.assaultRange) : à CONQUEST.musterDist de la cible, de son côté. Les créatures
+ * CONQUEST.assaultRange) : juste hors du rayon de sortie de sa garnison, de son côté. Les créatures
  * écloses au camp de siège y restent et forment la meute, au lieu de repartir au cerveau.
  * Renvoie null s'il n'y a pas de siège à portée (musterX, musterY sinon).
  */
@@ -266,7 +271,7 @@ function musterPoint(state: GameState, c: Creature): Outpost | null {
   // ...ou celle de la créature, si elle est déjà de l'autre côté
   if (dc > 1e-3) { ux = c.x - px; uy = c.y - py; }
   const n = Math.hypot(ux, uy) || 1;
-  const d = CONQUEST.musterDist;
+  const d = (best.kind === 'forteresse' ? CONQUEST.fortress.garrisonRange : CONQUEST.bastion.garrisonRange) + CONQUEST.musterMargin;
   musterX = px + (ux / n) * d; musterY = py + (uy / n) * d;
   return best;
 }
@@ -323,7 +328,7 @@ function tickCreatures(state: GameState): void {
             if (!ready) {
               let pack = 0;
               within(cGrid, c.x, c.y, CONQUEST.packRadius, () => { pack++; });
-              ready = pack >= CONQUEST.pack;
+              ready = pack >= (sp.kind === 'forteresse' ? CONQUEST.fortressPack : CONQUEST.pack);
             }
             if (ready) op = sp;
           }
@@ -605,6 +610,8 @@ function tickOutposts(state: GameState): void {
           && (nearest(cGrid, px, py, big.garrisonRange) !== null || infestationNear(state, px, py, big.garrisonRange))) {
           const fortress = p.kind === 'forteresse';
           p.sorties = (p.sorties ?? 0) + 1;
+          // la garnison s'épuise : chaque sortie espace un peu plus la suivante
+          p.spawnTimer = Math.round(big.garrisonTicks * (1 + CONQUEST.garrisonFatigue * Math.min(p.sorties, CONQUEST.garrisonFatigueMax)));
           const n = big.garrison + (state.reprisal ?? 0);
           sortie(state, p, n, Math.floor(n / 4), fortress ? Math.floor(n / 2) : Math.floor(n / 5),
             fortress && p.sorties % CONQUEST.fortress.titanEvery === 0);

@@ -27,6 +27,8 @@ interface Cache {
   roots: Segment[];
   /** segments coupés du cerveau, qui dépérissent. */
   orphans: Segment[];
+  /** vrai si une pousse vient de se poser sous des orphelins : reconstruction complète en fin de pousse. */
+  reattach?: boolean;
   /** nombre de segments reliés (ou le cerveau) qui couvrent chaque tuile de tapis. */
   cover: Map<number, number>;
   /** segments qui viennent de perdre le lien au cerveau, pas encore retirés du cache. */
@@ -547,6 +549,9 @@ function cutSegment(state: GameState, key: number, seg: Segment): void {
       }
     }
     state.dirty = true;
+    // tapis, organes et ordre de parcours suivent tout de suite : le reste du tic (dépouilles,
+    // pose d'organes, interface) ne voit jamais un réseau à moitié coupé
+    applyCuts(state, cache);
     return;
   }
 
@@ -762,6 +767,13 @@ function addSegment(state: GameState, cache: Cache, x: number, y: number, parent
   };
   if (auto) seg.auto = true;
   state.segments.set(k, seg);
+  // repousser sur la tuile d'un segment détruit répare la coupure : ses enfants orphelins (qui
+  // désignent toujours cette tuile comme parent) sont rebranchés tout de suite, comme le ferait
+  // un rechargement de la partie (rebuildDerived)
+  for (let d = 0; d < 8; d += 2) {
+    const c = state.segments.get(tkey(x + DIRS[d], y + DIRS[d + 1]));
+    if (c !== undefined && c.parent === k && !c.connected) { cache.reattach = true; break; }
+  }
   state.stats.segmentsGrown++;
   if (seg.rooted && node !== null && node.kind === NodeKind.VeineIchor) {
     state.events.push({ type: 'ichor', x, y });
@@ -824,9 +836,22 @@ function tickGrowth(state: GameState, cache: Cache): boolean {
       addSegment(state, cache, p.x, p.y, prevKey, last || job.index % 8 === 0, job.auto === true, last);
       job.index++;
     }
+    let healed = false;
+    if (cache.reattach === true) {
+      cache.reattach = false;
+      state.dirty = true;
+      rebuildDerived(state);
+      cache = caches.get(state) as Cache;
+      joined = true;
+      healed = true;
+    }
     if (done) {
       jobs.splice(j, 1); j--;
-      if (job.join !== undefined && job.index >= job.path.length) {
+      const target = job.join !== undefined ? state.segments.get(job.join) : undefined;
+      if (healed && target !== undefined && target.connected && job.index >= job.path.length) {
+        // le tracé a repris la tuile perdue : la branche visée est déjà rebranchée
+        state.events.push({ type: 'jonction', x: target.x, y: target.y, kind: 'reconnecte' });
+      } else if (job.join !== undefined && job.index >= job.path.length) {
         if (applyJoin(state, job.fromKey, job.path, job.join)) {
           joined = true;
           cache = freshCache(state);

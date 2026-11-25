@@ -444,15 +444,39 @@ export function ensureArea(state: GameState, x: number, y: number, radius: numbe
   for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) getChunk(state, cx, cy);
 }
 
-export function terrainAt(state: GameState, x: number, y: number): Terrain {
-  x = Math.floor(x); y = Math.floor(y);
-  return getChunk(state, x >> 5, y >> 5).terrain[((y & 31) << 5) | (x & 31)] as Terrain;
+// Morceaux vierges lus sans être chargés : un petit cache de module (hors état), pour que
+// consulter le terrain (aperçu d'un tracé, A*, interface) ne change jamais la partie.
+const PRISTINE_MAX = 96;
+const pristine = new Map<string, Chunk>();
+let pristineOf = '';
+
+/** Morceau tel que la simulation le voit, SANS le charger : chargé, sinon vierge (pur). */
+function readChunk(state: GameState, cx: number, cy: number): Chunk {
+  if (cacheMap === state.chunks && cacheCx === cx && cacheCy === cy) return cacheChunk as Chunk;
+  const c = peekChunk(state, cx, cy);
+  if (c !== undefined) return c;
+  const world = state.seed + ':' + state.planet;
+  if (world !== pristineOf) { pristine.clear(); pristineOf = world; }
+  const key = ckey(cx, cy);
+  let p = pristine.get(key);
+  if (p === undefined) {
+    p = generateChunk(state.seed, cx, cy, state.planet);
+    if (pristine.size >= PRISTINE_MAX) pristine.delete(pristine.keys().next().value as string);
+    pristine.set(key, p);
+  }
+  return p;
 }
 
-/** Nœud de ressource sur la tuile, ou null. */
+/** Terrain de la tuile. Lecture pure : ne charge aucun morceau. */
+export function terrainAt(state: GameState, x: number, y: number): Terrain {
+  x = Math.floor(x); y = Math.floor(y);
+  return readChunk(state, x >> 5, y >> 5).terrain[((y & 31) << 5) | (x & 31)] as Terrain;
+}
+
+/** Nœud de ressource sur la tuile, ou null. Lecture pure : ne charge aucun morceau. */
 export function nodeAt(state: GameState, x: number, y: number): { kind: NodeKind; amount: number } | null {
   x = Math.floor(x); y = Math.floor(y);
-  const c = getChunk(state, x >> 5, y >> 5);
+  const c = readChunk(state, x >> 5, y >> 5);
   const i = ((y & 31) << 5) | (x & 31);
   const kind = c.nodeKind[i] as NodeKind;
   if (kind === NodeKind.Aucun) return null;
@@ -580,12 +604,16 @@ function walkable(state: GameState, tx: number, ty: number): boolean {
   return c !== undefined && c.terrain[((ty & 31) << 5) | (tx & 31)] === Terrain.Sol;
 }
 
+/** Morceaux chargés, rangés par (cx, cy). */
+function sortedChunks(state: GameState): Chunk[] {
+  return [...state.chunks.values()].sort((a, b) => a.cx - b.cx || a.cy - b.cy);
+}
+
 function repopulate(state: GameState): void {
   const n = state.chunks.size;
   if (n === 0 || state.animals.size >= Math.floor(n * REPOP_PER_CHUNK)) return;
-  let skip = Math.floor(rand(state) * n);
-  let chunk: Chunk | null = null;
-  for (const c of state.chunks.values()) if (skip-- === 0) { chunk = c; break; }
+  // (morceaux rangés par coordonnées : le tirage ne dépend pas de l'ordre de chargement)
+  const chunk: Chunk | undefined = sortedChunks(state)[Math.floor(rand(state) * n)];
   if (!chunk) return;
   const type: AnimalId = rand(state) < 0.65 ? 'chevreuil' : 'vache';
   const lim2 = REPOP_TAPIS_DIST * REPOP_TAPIS_DIST;
@@ -654,7 +682,7 @@ export function tickWorld(state: GameState): void {
  * tuiles tirées au hasard retrouvent l'arbre que la génération y avait mis.
  */
 function regrow(state: GameState): void {
-  const chunks = [...state.chunks.values()];
+  const chunks = sortedChunks(state);
   if (chunks.length === 0) return;
   for (let n = 0; n < 3; n++) {
     const c = chunks[Math.floor(rand(state) * chunks.length)];

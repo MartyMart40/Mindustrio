@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMALS, BASE_MODS, NODE_MIN_DIST, OUTPOST } from '../src/content/content';
 import { emptyStock } from '../src/sim/stock';
+import { serialize } from '../src/sim/save';
 import type { Chunk, GameState } from '../src/sim/types';
 import { CHUNK, NodeKind, TPS, Terrain, tkey } from '../src/sim/types';
 import { ensureArea, generateChunk, getChunk, nodeAt, takeFromNode, terrainAt, tickWorld } from '../src/sim/world';
@@ -182,7 +183,14 @@ describe('accès au monde', () => {
     expect(s.chunks.size).toBe(16);
     expect(terrainAt(s, 0, 0)).toBe(Terrain.Sol);
     expect(nodeAt(s, 0, 0)).toBeNull();
-    terrainAt(s, 500, -500);
+    // (revue A2) lire le terrain ou un nœud ne charge rien et ne change pas la partie
+    const before = serialize(s);
+    const far = generateChunk(3, 15, -16);
+    expect(terrainAt(s, 500, -500)).toBe(far.terrain[(-500 + 16 * 32) * CHUNK + (500 - 15 * 32)]);
+    nodeAt(s, -700, 300);
+    expect(s.chunks.has('15,-16')).toBe(false);
+    expect(serialize(s)).toBe(before);
+    getChunk(s, 15, -16);
     expect(s.chunks.has('15,-16')).toBe(true);
     // coordonnées négatives : même tuile que la génération pure
     const pure = generateChunk(3, -1, -1);

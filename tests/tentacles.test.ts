@@ -328,7 +328,9 @@ describe('coupe', () => {
     damageSegment(s, tkey(5, 0), 9999);
     expect(seg(s, 5, 0)).toBeUndefined();
     expect(s.events.some((e) => e.type === 'coupe' && e.x === 5 && e.y === 0)).toBe(true);
-    expect(s.dirty).toBe(true);
+    // (revue A4) les dérivés suivent dans le même tic : tapis retiré, rien en attente
+    expect(s.dirty).toBe(false);
+    expect(s.tapis.has(tkey(9, 2))).toBe(false);
     // déconnexion immédiate du sous-arbre
     expect(seg(s, 6, 0)!.connected).toBe(false);
     expect(seg(s, 7, 3)!.connected).toBe(false);
@@ -1127,5 +1129,25 @@ describe('cicatrisation', () => {
     damageSegment(t, tkey(4, 0), 9999);
     run(t, 4 * TPS);
     expect(seg(t, 5, 0)!.connected).toBe(false);
+  });
+});
+
+describe('repousse sur une coupure (revue A1)', () => {
+  it('repousser sur la tuile détruite rebranche les orphelins tout de suite, comme après un rechargement', () => {
+    const s = makeState(500);
+    rebuildDerived(s);
+    grow(s, { x: 0, y: 0 }, { x: 9, y: 0 });
+    damageSegment(s, tkey(4, 0), 9999);
+    run(s, 1);
+    expect(seg(s, 7, 0)!.connected).toBe(false);
+    expect(startGrowth(s, { x: 3, y: 0 }, { x: 4, y: 0 }).ok).toBe(true);
+    run(s, TENTACLE.growTicks + 1);
+    expect(seg(s, 4, 0)!.connected).toBe(true);
+    for (let x = 5; x <= 9; x++) expect(seg(s, x, 0)!.connected).toBe(true);
+    // partie continue et partie rechargée au même tic : même déroulé
+    const t = deserialize(serialize(s));
+    run(s, 60 * TPS); run(t, 60 * TPS);
+    expect(serialize(t)).toBe(serialize(s));
+    expect(seg(s, 9, 0)).toBeDefined();
   });
 });

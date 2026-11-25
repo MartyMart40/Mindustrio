@@ -9,8 +9,8 @@
  * humains vont alors droit sur la paroi qui ferme le passage, et l'attaquent.
  *
  * Le champ est un cache de module (hors sauvegarde), reconstruit à la demande : au premier
- * besoin, puis au plus une fois toutes les REBUILD_TICKS quand une paroi change, quand le
- * cerveau grandit ou quand la planète change.
+ * besoin, puis à la première requête qui suit un changement de paroi, de taille du cerveau
+ * ou de planète. Il ne dépend ainsi que de l'état : une partie rechargée voit le même champ.
  */
 import { ORGANS, WAVES } from '../content/content';
 import type { GameState, Pt } from './types';
@@ -22,8 +22,6 @@ import type { TerrainGrid } from './world';
 const WALL_COST = 6000;
 /** distance « infinie » : tuile hors d'atteinte. */
 export const FAR = 65535;
-/** délai minimal entre deux reconstructions du champ. */
-const REBUILD_TICKS = 2 * TPS;
 
 interface Field {
   /** ce qui identifie le monde du champ : graine, planète et rayon du cerveau. */
@@ -133,7 +131,8 @@ function fieldOf(state: GameState): Field {
   let f = fields.get(state);
   // un autre monde (essaimage, partie rechargée en place) ou un cerveau d'une autre taille : tout de suite
   const stale = f === undefined || f.seed !== state.seed || f.planet !== state.planet || f.br !== (state.brain.r ?? 1);
-  if (stale || ((f as Field).dirty && (state.tick - (f as Field).builtAt >= REBUILD_TICKS || state.tick < (f as Field).builtAt))) {
+  // (dès qu'une paroi a changé : le champ ne dépend que de l'état, jamais du moment où l'interface l'interroge)
+  if (stale || (f as Field).dirty) {
     const grid = gridOf(state);
     f = grid !== null
       ? build(state, grid, stale ? undefined : f)
@@ -147,6 +146,11 @@ function fieldOf(state: GameState): Field {
 export function invalidatePath(state: GameState): void {
   const f = fields.get(state);
   if (f !== undefined) f.dirty = true;
+}
+
+/** Oublie le champ de cette partie (essaimage : l'état est réinitialisé en place). */
+export function forgetPath(state: GameState): void {
+  fields.delete(state);
 }
 
 /** Reconstruit le champ tout de suite (tests, mesures). */

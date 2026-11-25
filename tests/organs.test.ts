@@ -322,6 +322,27 @@ describe('nodule', () => {
     expect(sectorRadius(s)).toBeCloseTo(9.8);
   });
 
+  it("(revue B2) un nodule ne rétracte pas, dans le même tic, la branche d'où un autre vient de lancer une pousse", () => {
+    const s = withNodule(8);
+    const a = organ(s);
+    s.nextId = a.id + 15; // (décisions et rétractations des deux nodules tombent ainsi sur un même tic)
+    expect(placeOrgan(s, 'nodule', 6, 0).ok).toBe(true);
+    const b = [...s.organs.values()].find((o) => o.id !== a.id)!;
+    b.building = 0;
+    at(s, 10, 0)!.auto = true; // bout de ligne automatique, vide : B voudrait le rétracter
+    setNode(14, 0, NodeKind.Arbre, 30);
+    // un tic où A décide (sans rétracter) et où B rétracte
+    let t = s.tick + 1;
+    while (t < s.tick + 1000 && !((t + a.id * 7) % 45 === 0 && (t + a.id * 7) % 30 !== 0 && (t + b.id * 7) % 30 === 0)) t++;
+    s.tick = t - 1;
+    run(s, 1);
+    expect(s.growth.length).toBe(1);
+    expect(s.growth[0].fromKey).toBe(tkey(10, 0));
+    expect(at(s, 10, 0)).toBeDefined();
+    run(s, 30 * TPS);
+    expect(s.events.some((e) => e.type === 'epuise' && e.x === 14 && e.y === 0)).toBe(true);
+  });
+
   it('vide les arbres de son secteur sans intervention, puis rétracte ses branches', () => {
     const s = withNodule();
     const trees = [[8, 4], [6, -5], [12, 3], [9, -2], [8, 6]];

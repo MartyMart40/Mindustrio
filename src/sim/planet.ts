@@ -5,6 +5,9 @@ import { GENES, ITEMS, SWARM } from '../content/content';
 import { planetTargets } from './world';
 import { canAfford, pay } from './stock';
 import { createGame } from './sim';
+import { forgetCombat } from './combat';
+import { forgetPath } from './path';
+import { rebuildDerived } from './tentacles';
 import type { CmdResult, GameState, ItemId } from './types';
 
 export { planetScale } from './scale';
@@ -90,5 +93,10 @@ export function swarm(state: GameState, gene: string): CmdResult {
   fresh.career = career;
   fresh.events.push({ type: 'essaimage', planet: fresh.planet });
   Object.assign(state, fresh);
+  // les caches de module sont rangés par objet d'état : celui-ci est le même, son monde a changé
+  forgetPath(state);
+  forgetCombat(state);
+  state.dirty = true;
+  rebuildDerived(state);
   return { ok: true };
 }

@@ -73,6 +73,18 @@ describe('organes de défense', () => {
     expect(dans.hp).toBeLessThan(1000);
     expect(dehors.hp).toBe(1000);
   });
+  it('les organes à portée protègent un tentacule attaqué loin du cerveau', () => {
+    const s = makeState();
+    s.stock.biomasse = 100;
+    for (let x = 30; x <= 40; x++) addSegment(s, x, 0);
+    addOrgan(s, 'epine', 36, 3);
+    const h = spawnHuman(s, 'incinerateur', 40.5, 1.5); // il ronge le bout de ligne
+    run(s, 10);
+    expect(h.target?.kind).toBe('segment');
+    run(s, 200);
+    expect(s.humans.size).toBe(0);
+    expect(s.segments.size).toBeGreaterThanOrEqual(6); // quelques segments perdus, pas toute la ligne
+  });
   it('une épine tue un soldat à portée et consomme de la biomasse', () => {
     const s = makeState();
     s.stock.biomasse = 10;
@@ -343,8 +355,9 @@ describe('créatures', () => {
     const c = spawnCreature(s, 'rampant', 38.5, 3.5);
     run(s, 900);
     const d = Math.hypot(c.x - 60.5, c.y - 0.5);
-    expect(d).toBeGreaterThan(CONQUEST.musterDist - 7);
-    expect(d).toBeLessThan(CONQUEST.musterDist + 7);
+    const muster = CONQUEST.bastion.garrisonRange + CONQUEST.musterMargin;
+    expect(d).toBeGreaterThan(muster - 6);
+    expect(d).toBeLessThan(muster + 6);
     expect(b.hp).toBe(2400); // seule, elle n'attaque pas
     // loin de toute cible de siège : retour au poste du côté annoncé
     const far = spawnCreature(s, 'rampant', -100.5, 0.5);

@@ -1,11 +1,57 @@
-import { BASE_MODS } from '../content/content';
+import { BASE_MODS, DIFFICULTIES, WAVES } from '../content/content';
 import { seedTargets } from './scale';
 import { emptyStock } from './stock';
-import type { Chunk, GameState } from './types';
+import type { Chunk, GameState, ItemId, Segment } from './types';
+import { tkey } from './types';
 import { growBrain, rebuildDerived } from './tentacles';
 import { generateChunk, planetTargets } from './world';
 
-export const SAVE_VERSION = 1;
+/**
+ * Version du format. 2 : segments compactés (voir packSegments). Les sauvegardes de version 1
+ * (segments en objets) se lisent toujours.
+ */
+export const SAVE_VERSION = 2;
+
+// ---------------------------------------------------------------- segments compacts
+/** Champs d'un segment, dans l'ordre du format compact (connected et organ sont dérivés). */
+const SEG_FIELDS = 13;
+const ITEM_CODES: ItemId[] = ['biomasse', 'minerai_fer', 'minerai_or', 'fer', 'or', 'methane', 'ichor', 'chitine', 'neurogel'];
+/** parent voisin codé par sa direction (-2..-5), -1 = le cerveau, sinon la clé brute. */
+const PARENT_DIRS = [1, 0, -1, 0, 0, 1, 0, -1];
+
+/** Tous les segments à plat : x, y, parent, hp, maxHp, flowed, level, paquet, progress, rooted, absorbTimer, rr, auto. */
+function packSegments(segs: Map<number, Segment>): number[] {
+  const out: number[] = [];
+  for (const g of segs.values()) {
+    let par = g.parent;
+    if (par !== -1) {
+      for (let d = 0; d < 8; d += 2) if (par === tkey(g.x + PARENT_DIRS[d], g.y + PARENT_DIRS[d + 1])) { par = -2 - d / 2; break; }
+    }
+    out.push(g.x, g.y, par, g.hp, g.maxHp, g.flowed, g.level, g.item === null ? -1 : ITEM_CODES.indexOf(g.item),
+      g.progress, g.rooted ? 1 : 0, g.absorbTimer, g.rr, g.auto === true ? 1 : 0);
+  }
+  return out;
+}
+
+function unpackSegments(v: number[]): Map<number, Segment> {
+  const segs = new Map<number, Segment>();
+  for (let i = 0; i + SEG_FIELDS <= v.length; i += SEG_FIELDS) {
+    const x = v[i], y = v[i + 1];
+    let parent = v[i + 2];
+    if (parent <= -2 && parent >= -5) {
+      const d = (-2 - parent) * 2;
+      parent = tkey(x + PARENT_DIRS[d], y + PARENT_DIRS[d + 1]);
+    }
+    const g: Segment = {
+      x, y, parent, hp: v[i + 3], maxHp: v[i + 4], flowed: v[i + 5], level: v[i + 6],
+      item: v[i + 7] < 0 ? null : ITEM_CODES[v[i + 7]] ?? null, progress: v[i + 8], rooted: v[i + 9] === 1,
+      absorbTimer: v[i + 10], connected: false, organ: 0, rr: v[i + 11],
+    };
+    if (v[i + 12] === 1) g.auto = true;
+    segs.set(tkey(x, y), g);
+  }
+  return segs;
+}
 
 /**
  * Sérialise l'état complet en texte JSON. Les morceaux ne sont pas stockés en
@@ -20,7 +66,8 @@ export function serialize(state: GameState): string {
       if (c.nodeAmount[i] !== base.nodeAmount[i] || c.nodeKind[i] !== base.nodeKind[i]) diff.push(i, c.nodeAmount[i]);
     chunks.push([c.cx, c.cy, diff]);
   }
-  return JSON.stringify({ ...state, chunks, tapis: 0, organAt: 0, events: [], fx: [] }, (_k, v) => {
+  const segments = { __t: 'Segs', v: packSegments(state.segments) };
+  return JSON.stringify({ ...state, version: SAVE_VERSION, chunks, segments, tapis: 0, organAt: 0, events: [], fx: [] }, (_k, v) => {
     if (v instanceof Map) return { __t: 'Map', v: [...v.entries()] };
     if (v instanceof Set) return { __t: 'Set', v: [...v.values()] };
     return v;
@@ -33,10 +80,15 @@ export function deserialize(text: string): GameState {
     if (v && typeof v === 'object' && '__t' in v) {
       if (v.__t === 'Map') return new Map(v.v);
       if (v.__t === 'Set') return new Set(v.v);
+      if (v.__t === 'Segs') return unpackSegments(v.v);
     }
     return v;
   });
-  if (!raw || raw.version !== SAVE_VERSION) throw new Error('Sauvegarde incompatible');
+  if (!raw || typeof raw !== 'object' || (raw.version !== 1 && raw.version !== SAVE_VERSION) || !Number.isFinite(raw.seed)) {
+    throw new Error('Sauvegarde incompatible');
+  }
+  raw.version = SAVE_VERSION;
+  if (!Array.isArray(raw.chunks)) raw.chunks = [];
   const chunks = new Map<string, Chunk>();
   for (const [cx, cy, diff] of raw.chunks as [number, number, number[]][]) {
     const c = generateChunk(raw.seed, cx, cy, raw.planet ?? 1);
@@ -48,6 +100,34 @@ export function deserialize(text: string): GameState {
   }
   const state = raw as GameState;
   state.chunks = chunks;
+  // champs manquants (sauvegarde abîmée ou ancienne) : valeurs par défaut sûres
+  const map = <K, V>(m: unknown): Map<K, V> => (m instanceof Map ? m as Map<K, V> : new Map<K, V>());
+  state.segments = map(raw.segments);
+  state.organs = map(raw.organs);
+  state.animals = map(raw.animals);
+  state.creatures = map(raw.creatures);
+  state.humans = map(raw.humans);
+  state.outposts = map(raw.outposts);
+  state.growth = Array.isArray(raw.growth) ? raw.growth : [];
+  state.tick = Number.isFinite(raw.tick) ? raw.tick : 0;
+  state.rng = Number.isFinite(raw.rng) ? raw.rng : raw.seed | 0;
+  let maxId = 0;
+  for (const m of [state.organs, state.animals, state.creatures, state.humans, state.outposts] as Map<number, unknown>[]) for (const id of m.keys()) if (id > maxId) maxId = id;
+  for (const job of state.growth) if (job.id > maxId) maxId = job.id;
+  state.nextId = Number.isFinite(raw.nextId) && raw.nextId > maxId ? raw.nextId : maxId + 1;
+  state.gameOver = raw.gameOver === true;
+  const evo = raw.evo ?? {};
+  state.evo = {
+    stage: Number.isFinite(evo.stage) ? evo.stage : 1, done: Array.isArray(evo.done) ? evo.done : [], levels: evo.levels ?? {},
+    mods: { ...BASE_MODS, ...evo.mods }, crossWater: evo.crossWater === true, crossRock: evo.crossRock === true,
+  };
+  const diff = DIFFICULTIES[raw.difficulty as keyof typeof DIFFICULTIES] ?? DIFFICULTIES.normal;
+  state.waves = {
+    number: 1, phase: 'calme', timer: Math.round(WAVES.firstDelay * diff.calm), dir: 0, alerte: 0, queue: [], spawnTimer: 0,
+    ...raw.waves,
+  };
+  if (!Array.isArray(state.waves.queue)) state.waves.queue = [];
+  if (!raw.brain || !Number.isFinite(raw.brain.hp)) throw new Error('Sauvegarde incompatible');
   state.tapis = new Set();
   state.organAt = new Map();
   state.events = [];
@@ -63,7 +143,6 @@ export function deserialize(text: string): GameState {
     animalsEaten: stats.animalsEaten ?? 0,
     segmentsGrown: stats.segmentsGrown ?? 0,
   };
-  state.evo.mods = { ...BASE_MODS, ...raw.evo.mods };
   state.planet = raw.planet ?? 1;
   state.difficulty = raw.difficulty ?? 'normal';
   state.genes = raw.genes ?? [];

@@ -200,6 +200,8 @@ function tickNodules(state: GameState, nodules: Organ[]): void {
       const end = job.path[job.path.length - 1];
       aimed.add(tkey(end.x, end.y));
       held.add(job.index === 0 ? job.fromKey : tkey(job.path[job.index - 1].x, job.path[job.index - 1].y));
+      // la branche qu'une jonction va rejoindre est tenue, elle aussi
+      if (job.join !== undefined) held.add(job.join);
     }
   };
   const radius = sectorRadius(state);
@@ -212,7 +214,16 @@ function tickNodules(state: GameState, nodules: Organ[]): void {
     if (retract) retractOne(state, o, radius, held as unknown as Set<number>);
     if (decide && !(busy as unknown as Set<number>).has(o.id)) {
       const target = sprout(state, o, radius, aimed as unknown as Set<number>);
-      if (target >= 0) { (busy as unknown as Set<number>).add(o.id); (aimed as unknown as Set<number>).add(target); }
+      if (target >= 0) {
+        (busy as unknown as Set<number>).add(o.id);
+        (aimed as unknown as Set<number>).add(target);
+        // le point de départ de la pousse qu'on vient de lancer : aucun nodule ne doit le rétracter ce tic-ci
+        const job = state.growth[state.growth.length - 1];
+        if (job !== undefined) {
+          (held as unknown as Set<number>).add(job.fromKey);
+          if (job.join !== undefined) (held as unknown as Set<number>).add(job.join);
+        }
+      }
     }
   }
 }
