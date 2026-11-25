@@ -100,10 +100,11 @@ export function mount(root: HTMLElement): void {
   }
   const gameTag = (st: GameState): string => st.seed + '|' + (st.planet || 1);
   /** Au début d'un assaut : l'instantané précédent recule d'un cran, le nouveau prend sa place. */
-  function writeWaveSave(): void {
+  /** `base` : texte déjà sérialisé de la partie, pour éviter une seconde sérialisation. */
+  function writeWaveSave(base?: string): void {
     if (!game || game.gameOver || fatal) return;
     let text: string;
-    try { saveView(); text = gameTag(game) + '\n' + serialize(game); } catch { return; }
+    try { if (base === undefined) saveView(); text = gameTag(game) + '\n' + (base ?? serialize(game)); } catch { return; }
     const prev = fetchKey(WAVE_KEY);
     if (prev) { mem[PREV_KEY] = prev; try { window.localStorage.setItem(PREV_KEY, prev); } catch { /* le repli en mémoire suffit */ } }
     mem[WAVE_KEY] = text;
@@ -823,7 +824,7 @@ export function mount(root: HTMLElement): void {
           adviseOnce('conseil-epines', 'Conseil : pose des épines là où ils attaquent.');
           sfx.play('assaut');
           writeSave();
-          writeWaveSave();
+          writeWaveSave(memSave || undefined);
           break;
         case 'assautFin':
           hud.toast('Assaut ' + ev.number + ' repoussé. Profite du répit pour repousser et t’étendre.', 'good');

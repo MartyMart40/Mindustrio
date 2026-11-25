@@ -4,13 +4,14 @@
 // pose digesteurs et glandes sur le tapis, passe les stades, pose ses défenses autour du cerveau et
 // taille les branches mortes. La dernière ligne (RESUME ...) sert aux tableaux de mesures.
 import { applyCommand, createGame, tick } from '../src/sim/sim';
-import { generateChunk, nodeAt } from '../src/sim/world';
+import { generateChunk, nodeAt, terrainAt } from '../src/sim/world';
 import { canPlaceOrgan, sectorRadius } from '../src/sim/organs';
 import { canEvolve, evolutionCost } from '../src/sim/evolution';
 import { maxRoots, planGrowth, rootCount } from '../src/sim/tentacles';
-import { CHUNK, NodeKind, TPS, tkey } from '../src/sim/types';
+import { CHUNK, NodeKind, TPS, Terrain, tkey } from '../src/sim/types';
 import type { Cost, Difficulty, ItemId, Organ, OrganId, Outpost, Pt, Segment } from '../src/sim/types';
 import { canSwarm, swarmOptions } from '../src/sim/planet';
+import { assaultRoute } from '../src/sim/path';
 import { BRAIN, CONQUEST, CORPSE_BIOMASS, EVOLUTIONS, HUMANS, NODES, ORGANS, TENTACLE } from '../src/content/content';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -69,6 +70,8 @@ const aimed = new Map<number, number>();
 const failures = new Map<number, number>();
 /** tracé resté en chemin (plus de maxPath tuiles) : cible -> bout d'où repartir. */
 const relay = new Map<number, Pt>();
+/** biomasse déjà dépensée en pousses vers chaque cible. */
+const spentOn = new Map<number, number>();
 
 // ------------------------------------------------------------ lecture du réseau
 const BIT: Record<ItemId, number> = {
@@ -179,7 +182,12 @@ function grow(net: Net, kind: NodeKind, maxR: number, worth = 0, need = 0, keep 
   if (!reaches && after > before - 10) { aimed.set(k, -1); return false; }
   if (worth > 0 && plan.cost > best.value * worth) { aimed.set(k, -1); return false; }
   if (!plan.ok || s.stock.biomasse - plan.cost < keep) return false; // pas assez de biomasse : on attend
+  const bio0 = s.stock.biomasse;
   if (!push(bestFrom, best, 'k' + kind)) return false;
+  // une ligne qu'on doit refaire sans cesse (coupée plus vite qu'elle ne rend) : on l'abandonne un moment
+  const spent = (spentOn.get(k) ?? 0) + bio0 - s.stock.biomasse;
+  spentOn.set(k, spent);
+  if (spent > Math.max(240, 3.5 * best.d)) { aimed.set(k, s.tick + 15 * 60 * TPS); spentOn.delete(k); }
   if (reaches) { aimed.set(k, s.tick + plan.path.length * TENTACLE.growTicks + 10 * TPS); relay.delete(k); }
   else {
     // étape intermédiaire : on repartira du bout
@@ -276,9 +284,19 @@ const nearBrain = (t: OrganId): number => { let n = 0; for (const o of s.organs.
 const count = (t: OrganId): number => { let n = 0; for (const o of s.organs.values()) if (o.type === t) n++; return n; };
 
 /** Pose un organe de tapis près du cerveau, du côté de l'assaut annoncé. */
+/** Direction (radians) d'où l'assaut annoncé arrivera au cerveau : le long du tracé, pas en ligne droite. */
+function frontDir(): number {
+  const route = assaultRoute(s);
+  for (let i = route.length - 1; i >= 0; i--) {
+    const p = route[i];
+    const dx = p.x - s.brain.x - 0.5, dy = p.y - s.brain.y - 0.5;
+    if (dx * dx + dy * dy >= 14 * 14) return Math.atan2(dy, dx);
+  }
+  return s.waves.dir;
+}
 function placeNear(type: OrganId, spread = 0.6): boolean {
   if (s.evo.stage < ORGANS[type].stage) return false;
-  const a = s.waves.dir;
+  const a = frontDir();
   let bx = 0, by = 0, bs = -Infinity;
   for (let y = -15; y <= 15; y++) for (let x = -15; x <= 15; x++) {
     const sc = (x * Math.cos(a) + y * Math.sin(a)) - Math.hypot(x, y) * spread;
@@ -422,42 +440,88 @@ function placeAt(type: OrganId, cx: number, cy: number, target: Outpost, safe: n
  * poser couveuses et matrices (les créatures partent seules à l'assaut), un nid pour
  * réparer, et tenir jusqu'à ce que la structure tombe.
  */
+let campMemo: { id: number; x: number; y: number } | null = null;
+/**
+ * Camp de siège : à portée des créatures, mais hors du rayon où la garnison sort. Pour la
+ * forteresse, du côté opposé au tracé des assauts (qui partent d'elle et suivent le chemin) :
+ * la ligne de siège ne doit pas longer la route des humains.
+ */
+function campFor(target: Outpost): Pt {
+  if (campMemo !== null && campMemo.id === target.id) return campMemo;
+  const big = target.kind === 'forteresse' ? CONQUEST.fortress : CONQUEST.bastion;
+  const d = Math.hypot(target.x, target.y);
+  let best: Pt = { x: Math.round(target.x - (target.x / d) * (big.range + 6)), y: Math.round(target.y - (target.y / d) * (big.range + 6)) };
+  if (target.kind === 'forteresse') {
+    const route = assaultRoute(s);
+    const back = big.garrisonRange - 2;
+    let bs = -Infinity;
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      const x = Math.round(target.x + Math.cos(a) * back), y = Math.round(target.y + Math.sin(a) * back);
+      if (terrainAt(s, x, y) !== Terrain.Sol) continue;
+      let away = Infinity;
+      for (const p of route) away = Math.min(away, Math.hypot(p.x - x, p.y - y));
+      // loin de la route, mais pas au bout du monde
+      const sc = Math.min(away, 40) - 0.35 * Math.hypot(x, y);
+      if (sc > bs) { bs = sc; best = { x, y }; }
+    }
+  }
+  campMemo = { id: target.id, x: best.x, y: best.y };
+  return best;
+}
+let fortressPush = false;
+/**
+ * Siège : étendre le réseau jusqu'à un camp proche de la cible, y poser couveuses et
+ * matrices (les créatures partent seules à l'assaut), des nids pour réparer, et tenir
+ * jusqu'à ce que la structure tombe. La ligne est jalonnée de nids et de nodules.
+ */
 function siege(net: Net, reserve: Cost): void {
   const target = siegeTarget();
   // on n'ouvre un siège qu'en position de force, et jamais deux coup sur coup : chaque bastion abattu durcit tout
   if (target === null || s.evo.stage < 3 || s.tick < siegePause || process.argv.includes('--sans-siege')) return;
-  const big = target.kind === 'forteresse' ? CONQUEST.fortress : CONQUEST.bastion;
-  const d = Math.hypot(target.x, target.y);
-  const back = big.range + 6;
-  const cx = Math.round(target.x - (target.x / d) * back), cy = Math.round(target.y - (target.y / d) * back);
+  const fortress = target.kind === 'forteresse';
+  const big = fortress ? CONQUEST.fortress : CONQUEST.bastion;
+  // la forteresse se prépare : grosse réserve, pas en plein assaut
+  if (fortress && !fortressPush) {
+    if (s.stock.biomasse < 1200 || s.waves.phase !== 'calme' || s.stock.chitine < 150) return;
+    fortressPush = true;
+  }
+  const { x: cx, y: cy } = campFor(target);
   const near = nearestFrom(net, { x: cx, y: cy }, 0, 0);
   const bio = s.stock.biomasse;
   const safe0 = big.range + 2;
-  if (near.d2 > 36) {
-    // pas encore au camp : la ligne de siège est jalonnée de nids (ils la rebranchent quand on la coupe)
-    if (s.growth.some((j) => j.id === siegeJob)) return;
-    const tip = near.from;
-    if (tip.x * tip.x + tip.y * tip.y > 30 * 30 && bio > 150 && canAffordCost(ORGANS.nid.cost)) {
-      let covered = false;
-      for (const o of s.organs.values()) if (o.type === 'nid' && (o.x - tip.x) ** 2 + (o.y - tip.y) ** 2 < 11 * 11) { covered = true; break; }
-      if (!covered && placeAt('nid', tip.x, tip.y, target, safe0)) return;
+  // la ligne : nids et nodules tous les quelques pas
+  const tip = near.from;
+  if (tip.x * tip.x + tip.y * tip.y > 30 * 30) {
+    let nid = false, nod = false;
+    for (const o of s.organs.values()) {
+      const d2 = (o.x - tip.x) ** 2 + (o.y - tip.y) ** 2;
+      if (o.type === 'nid' && d2 < 12 * 12) nid = true;
+      if (o.type === 'nodule' && d2 < 10 * 10) nod = true;
     }
+    if (!nid && bio > 150 && canAffordCost(ORGANS.nid.cost) && placeAt('nid', tip.x, tip.y, target, safe0)) return;
+    if (!nod && bio > 120 && canPlaceOrgan(s, 'nodule', tip.x, tip.y).ok) { applyCommand(s, { type: 'organe', organ: 'nodule', x: tip.x, y: tip.y }); return; }
+  }
+  if (near.d2 > 36) {
+    if (s.growth.some((j) => j.id === siegeJob)) return;
     if (bio < 220) return;
     const before = s.growth.length;
     if (push(near.from, { x: cx, y: cy }, 'siege') && s.growth.length > before) siegeJob = s.growth[s.growth.length - 1].id;
     return;
   }
-  let hatch = 0, wombs = 0, nests = 0, guns = 0;
+  let hatch = 0, wombs = 0, nests = 0, guns = 0, air = 0;
   for (const o of s.organs.values()) {
     if ((o.x - cx) ** 2 + (o.y - cy) ** 2 > 14 * 14) continue;
-    if (o.type === 'couveuse') hatch++; else if (o.type === 'matrice') wombs++; else if (o.type === 'nid') nests++; else if (o.type === 'epine') guns++;
+    if (o.type === 'couveuse') hatch++; else if (o.type === 'matrice') wombs++; else if (o.type === 'nid') nests++; else if (o.type === 'epine') guns++; else if (o.type === 'aiguillon') air++;
   }
   const safe = big.range + 2;
+  const want = fortress ? { hatch: 5, nests: 2, wombs: 3, guns: 10, air: 2 } : { hatch: 4, nests: 1, wombs: 2, guns: 6, air: 0 };
   // le camp passe avant le confort : sans couveuses sur place, aucune créature ne part à l'assaut
-  if (hatch < 4 && bio > 110 && canAffordCost(ORGANS.couveuse.cost)) placeAt('couveuse', cx, cy, target, safe);
-  else if (nests < 1 && bio > 140 && canAffordCost(ORGANS.nid.cost)) placeAt('nid', cx, cy, target, safe);
-  else if (wombs < 2 && bio > 400 && canAffordCost(ORGANS.matrice.cost, reserve)) placeAt('matrice', cx, cy, target, safe);
-  else if (guns < 6 && bio > 200) placeAt('epine', cx, cy, target, safe);
+  if (hatch < want.hatch && bio > 110 && canAffordCost(ORGANS.couveuse.cost)) placeAt('couveuse', cx, cy, target, safe);
+  else if (nests < want.nests && bio > 140 && canAffordCost(ORGANS.nid.cost)) placeAt('nid', cx, cy, target, safe);
+  else if (wombs < want.wombs && bio > 300 && canAffordCost(ORGANS.matrice.cost, reserve)) placeAt('matrice', cx, cy, target, safe);
+  else if (guns < want.guns && bio > 150) placeAt('epine', cx, cy, target, safe);
+  else if (air < want.air && bio > 150 && canAffordCost(ORGANS.aiguillon.cost)) placeAt('aiguillon', cx, cy, target, safe);
 }
 
 // ------------------------------------------------------------ dépenses
@@ -574,7 +638,7 @@ function think(i: number): void {
   if (epines < Math.min(26, 6 + wave) && bio > 110) placeNear('epine');
   if (nearBrain('aiguillon') < Math.min(8, wave - 4) && bio > 150 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
   // mycéliums : un revenu durable, à l'abri près du cerveau, que les assauts ne rasent pas
-  if (stage >= 2 && count('mycelium') < 4 + 4 * stage && bio > 150) placeNear('mycelium', 2.5);
+  if (stage >= 2 && count('mycelium') < 6 + 5 * stage && bio > 150) placeNear('mycelium', 2.5);
   // des nids autour du cerveau (ils rebranchent et soignent), et deux couveuses dont les rampants chassent les rôdeurs
   if (stage >= 2 && nearBrain('nid') < (stage >= 3 ? 3 : 2) && bio > 170 && canAffordCost(ORGANS.nid.cost)) placeNear('nid', 0.35 + 0.5 * nearBrain('nid'));
   if (stage >= 3 && nearBrain('couveuse') < 2 && bio > 200 && canAffordCost(ORGANS.couveuse.cost)) placeNear('couveuse', 1.2);
@@ -607,7 +671,8 @@ function think(i: number): void {
     if (orTotal < 400 || wantGel) grow(net, T.GisementOr, scanned, 0, 0, 50);
   }
   if (free() && stage >= 3 && live(T.EventMethane) < 2 && st.methane < 600 && bio > 150) grow(net, T.EventMethane, scanned, 0, 0, 30);
-  if (free() && stage >= 3 && live(T.VeineIchor) < 2 && st.ichor < (reserve.ichor ?? 0) + 30 && bio > 150) grow(net, T.VeineIchor, scanned, 0, 0, 30);
+  // ichor : juste ce que demande le stade Cortex (la forteresse en rend assez pour essaimer)
+  if (free() && stage === 3 && live(T.VeineIchor) < 1 && st.ichor < (reserve.ichor ?? 0) && bio > 150) grow(net, T.VeineIchor, scanned, 0, 0, 30);
 
   if (i % 60 === 0) siege(net, reserve);
   if (siegeLog && i % (5 * 60 * TPS) === 0) {
@@ -625,7 +690,7 @@ function think(i: number): void {
   // planète conquise : on essaime vers la suivante avec le premier gène proposé
   if (canSwarm(s).ok) {
     applyCommand(s, { type: 'essaimer', gene: swarmOptions(s)[0] ?? '' });
-    scanned = 0; spots.clear(); groves.clear(); aimed.clear(); failures.clear(); relay.clear(); deadSince.clear(); siegeJob = -1; siegePause = 0;
+    scanned = 0; spots.clear(); groves.clear(); aimed.clear(); failures.clear(); relay.clear(); deadSince.clear(); siegeJob = -1; siegePause = 0; spentOn.clear(); campMemo = null; fortressPush = false;
   }
 }
 
@@ -636,6 +701,7 @@ function think(i: number): void {
  */
 const bilan = process.argv.includes('--bilan');
 const siegeLog = bilan;
+const traceFrom = Number(process.argv.find((a) => a.startsWith('--trace='))?.split('=')[1] ?? -1);
 const zero = () => ({ pNodule: 0, pNid: 0, pBot: 0, oNid: 0, mycelium: 0, arbres: 0, faune: 0, depouilles: 0, filet: 0, butin: 0, pousse: 0, entretien: 0, eclosions: 0, organes: 0, evolutions: 0, glandes: 0, tirs: 0, tues: 0, coupes: 0, organesPerdus: 0, creaturesPerdues: 0 });
 let led = zero();
 let ledStock = s.stock.biomasse;
@@ -749,6 +815,22 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   if (s.organs.size < organs) stats.organsLost += organs - s.organs.size;
   if (s.brain.famine && i % TPS === 0) stats.famine++;
   if (i % 30 === 0) think(i);
+  if (traceFrom >= 0 && i >= traceFrom * 60 * TPS && i % (10 * TPS) === 0) {
+    const t = siegeTarget();
+    if (t) {
+      const bands = [0, 0, 0, 0, 0];
+      const tg: Record<string, number> = {};
+      for (const c of s.creatures.values()) {
+        const d = Math.hypot(c.x - t.x, c.y - t.y);
+        bands[d < 12 ? 0 : d < 25 ? 1 : d < 40 ? 2 : d < 70 ? 3 : 4]++;
+        const k = c.target === 0 ? 'rien' : s.humans.has(c.target) ? 'humain' : c.target === t.id ? 'cible' : s.outposts.has(c.target) ? 'poste' : '?';
+        tg[k] = (tg[k] ?? 0) + 1;
+      }
+      let hn = 0;
+      for (const h of s.humans.values()) if (Math.hypot(h.x - t.x, h.y - t.y) < 40) hn++;
+      console.log(`TRACE ${(i / TPS / 60).toFixed(1)} ${t.kind} hp ${t.hp | 0} | cré <12:${bands[0]} <25:${bands[1]} <40:${bands[2]} <70:${bands[3]} loin:${bands[4]} | ${JSON.stringify(tg)} | humains<40 ${hn}`);
+    }
+  }
   if (bilan) {
     noteJobs();
     // organes posés par le bot (pendant think)

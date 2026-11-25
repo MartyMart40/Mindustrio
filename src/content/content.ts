@@ -532,4 +532,6 @@ export const CONQUEST = {
   assaultRange: 70,
   /** ...et en meute : au moins pack créatures à moins de packRadius d'elle (sinon elle attend les autres). */
   pack: 5, packRadius: 10,
+  /** une créature désœuvrée à moins de assaultRange d'une cible de siège attend la meute à cette distance d'elle. */
+  musterDist: 20,
 };

@@ -443,28 +443,23 @@ export function tickOrgans(state: GameState): void {
   if (nids !== null) tickNids(state, nids);
   if (broods === null || !due) return;
 
-  // plafond et effectif PAR TYPE de créature : les rampants ne prennent pas la place des broyeurs
-  const cap: Partial<Record<CreatureId, number>> = {};
-  for (const o of broods) {
-    const def = ORGANS[o.type];
-    const t = def.spawn as CreatureId;
-    cap[t] = (cap[t] ?? 0) + (def.brood ?? 0);
-  }
-  const alive: Partial<Record<CreatureId, number>> = {};
-  for (const c of state.creatures.values()) alive[c.type] = (alive[c.type] ?? 0) + 1;
+  // chaque couveuse (ou matrice) entretient SES créatures : celles d'un camp de siège ne
+  // comptent pas contre celles du cerveau (les créatures sans foyer, d'anciennes sauvegardes, ne comptent pas)
+  const alive = new Map<number, number>();
+  for (const c of state.creatures.values()) if (c.home !== undefined) alive.set(c.home, (alive.get(c.home) ?? 0) + 1);
   const mult = state.evo.mods.brood;
   for (const o of broods) {
     if (o.cooldown > 0) continue;
     const def = ORGANS[o.type];
     const t = def.spawn as CreatureId;
-    const n = alive[t] ?? 0;
-    if (n >= Math.floor((cap[t] ?? 0) * mult + 1e-9)) continue;
+    const n = alive.get(o.id) ?? 0;
+    if (n >= Math.floor((def.brood ?? 0) * mult + 1e-9)) continue;
     if (def.spawnCost) {
       if (state.stock.biomasse - (def.spawnCost.biomasse ?? 0) < BROOD_RESERVE) continue;
       if (!pay(state, def.spawnCost)) continue;
     }
-    spawnCreature(state, t, o.x + 0.5, o.y + 0.5);
-    alive[t] = n + 1;
+    spawnCreature(state, t, o.x + 0.5, o.y + 0.5).home = o.id;
+    alive.set(o.id, n + 1);
     o.cooldown = def.spawnTicks ?? 0;
   }
 }

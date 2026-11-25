@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
@@ -15,6 +15,12 @@ import { BRAIN } from '../src/content/content';
 import type { GameState } from '../src/sim/types';
 import { NodeKind, Terrain, TPS, tkey } from '../src/sim/types';
 import { makeState, resetWorld, setNode, setTerrain } from './_fauxMonde';
+import { HEALING } from '../src/content/content';
+
+// la cicatrisation automatique a ses propres tests (tentacles.test.ts, « cicatrisation ») : coupée ici
+const HEAL_PER_SEC = HEALING.perSec;
+beforeEach(() => { HEALING.perSec = 0; });
+afterEach(() => { HEALING.perSec = HEAL_PER_SEC; });
 
 function run(state: GameState, n: number): void {
   for (let i = 0; i < n; i++) { state.tick++; tickTentacles(state); }
@@ -1079,5 +1085,47 @@ describe('performance', () => {
     run(s, 50);
     console.log(`coupe + tic: ${cut.toFixed(3)} ms (${cuts} coupes)`);
     console.log(`tic: ${ms.toFixed(3)} ms, reconstruction: ${rebuild.toFixed(2)} ms, segments: ${s.segments.size}`);
+  });
+});
+
+describe('cicatrisation', () => {
+  beforeEach(() => { HEALING.perSec = HEAL_PER_SEC; });
+  const human = (s: GameState, x: number, y: number): void => {
+    s.humans.set(999, { id: 999, type: 'soldat', x, y, hp: 35, maxHp: 35, cooldown: 0, retarget: 1, target: null });
+  };
+
+  it('une coupe se referme seule quand aucun humain ne rôde, au prix normal d\'une pousse', () => {
+    const s = makeState(200);
+    rebuildDerived(s);
+    grow(s, { x: 0, y: 0 }, { x: 12, y: 0 });
+    human(s, 6.5, 1.5);
+    damageSegment(s, tkey(6, 0), 9999);
+    run(s, 3 * TPS);
+    // un humain monte la garde : la plaie reste ouverte
+    expect(seg(s, 7, 0)!.connected).toBe(false);
+    expect(seg(s, 6, 0)).toBeUndefined();
+    s.humans.clear();
+    const bio = s.stock.biomasse;
+    run(s, 3 * TPS);
+    expect(seg(s, 6, 0)!.connected).toBe(true);
+    expect(seg(s, 12, 0)!.connected).toBe(true);
+    expect(s.events.some((e) => e.type === 'jonction' && e.kind === 'reconnecte')).toBe(true);
+    expect(bio - s.stock.biomasse).toBeLessThanOrEqual(2 * 3 + 1e-9);
+  });
+
+  it('ni sous la réserve, ni pour un trou plus long que le pont', () => {
+    const s = makeState(200);
+    rebuildDerived(s);
+    grow(s, { x: 0, y: 0 }, { x: 14, y: 0 });
+    for (let x = 5; x <= 9; x++) damageSegment(s, tkey(x, 0), 9999);
+    run(s, 4 * TPS);
+    expect(seg(s, 10, 0)!.connected).toBe(false);
+    const t = makeState(HEALING.reserve);
+    rebuildDerived(t);
+    grow(t, { x: 0, y: 0 }, { x: 8, y: 0 });
+    t.stock.biomasse = HEALING.reserve;
+    damageSegment(t, tkey(4, 0), 9999);
+    run(t, 4 * TPS);
+    expect(seg(t, 5, 0)!.connected).toBe(false);
   });
 });

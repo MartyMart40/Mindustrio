@@ -19,7 +19,7 @@ vi.mock('../src/sim/evolution', () => ({
 }));
 vi.mock('../src/sim/world', () => ({}));
 
-import { BASE_MODS, BRAIN, CORPSE_BIOMASS, CORPSE_REACH, HUMANS, ORGANS, OUTPOST, WAVES } from '../src/content/content';
+import { BASE_MODS, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, HUMANS, ORGANS, OUTPOST, WAVES } from '../src/content/content';
 import { spawnCreature, spawnHuman, tickCombat } from '../src/sim/combat';
 import { emptyStock } from '../src/sim/stock';
 import type { GameState, Organ, OrganId, Outpost, Segment } from '../src/sim/types';
@@ -333,6 +333,23 @@ describe('créatures', () => {
     run(s, 600);
     expect(c.y).toBeGreaterThan(6);
     expect(Math.abs(c.x)).toBeLessThan(7);
+  });
+  it('près d\'une cible de siège, une créature seule attend la meute au rassemblement au lieu de rentrer', () => {
+    const s = makeState();
+    s.waves.dir = Math.PI; // le côté annoncé est à l'opposé
+    const b: Outpost = { id: s.nextId++, x: 60, y: 0, hp: 2400, maxHp: 2400, cooldown: 1e9, spawnTimer: 1e9, level: 1, kind: 'bastion', patrolTimer: 1e9 };
+    s.outposts.set(b.id, b);
+    addSegment(s, 30, 0); // le réseau assiège
+    const c = spawnCreature(s, 'rampant', 38.5, 3.5);
+    run(s, 900);
+    const d = Math.hypot(c.x - 60.5, c.y - 0.5);
+    expect(d).toBeGreaterThan(CONQUEST.musterDist - 7);
+    expect(d).toBeLessThan(CONQUEST.musterDist + 7);
+    expect(b.hp).toBe(2400); // seule, elle n'attaque pas
+    // loin de toute cible de siège : retour au poste du côté annoncé
+    const far = spawnCreature(s, 'rampant', -100.5, 0.5);
+    run(s, 1500);
+    expect(far.x).toBeGreaterThan(-20);
   });
   it('avant-poste détruit : butin, statistique et événement', () => {
     const s = makeState();

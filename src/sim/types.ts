@@ -128,6 +128,8 @@ export interface Creature {
   hp: number; maxHp: number; cooldown: number;
   /** cible courante : id d'un humain ou d'un avant-poste, 0 si aucune. */
   target: number;
+  /** id de la couveuse ou de la matrice qui l'a fait éclore (chacune entretient les siennes). */
+  home?: number;
 }
 
 export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan';

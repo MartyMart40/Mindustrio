@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
@@ -11,6 +11,12 @@ import { damageSegment, rebuildDerived, removeAt, startGrowth, tickTentacles } f
 import type { GameState } from '../src/sim/types';
 import { NodeKind, Terrain, TPS, tkey } from '../src/sim/types';
 import { makeState, resetWorld, setNode, setTerrain } from './_fauxMonde';
+import { HEALING } from '../src/content/content';
+
+// la cicatrisation automatique a ses propres tests (tentacles.test.ts, « cicatrisation ») : coupée ici
+const HEAL_PER_SEC = HEALING.perSec;
+beforeEach(() => { HEALING.perSec = 0; });
+afterEach(() => { HEALING.perSec = HEAL_PER_SEC; });
 
 function run(state: GameState, n: number): void {
   for (let i = 0; i < n; i++) { state.tick++; tickTentacles(state); tickOrgans(state); }
@@ -253,6 +259,21 @@ describe('matrice et plafond par type', () => {
     run(s, (ORGANS.couveuse.spawnTicks as number) * 6);
     expect(countOf(s, 'rampant')).toBe(ORGANS.couveuse.brood);
     expect(countOf(s, 'broyeur')).toBe((ORGANS.matrice.brood as number) + 5);
+  });
+
+  it('chaque couveuse entretient ses propres créatures : celles parties ailleurs ne bloquent pas un autre nid', () => {
+    const s = base(3);
+    placeOrgan(s, 'couveuse', 8, 2);
+    run(s, (ORGANS.couveuse.spawnTicks as number) * 6);
+    const first = [...s.creatures.values()];
+    expect(first.length).toBe(ORGANS.couveuse.brood);
+    const home = first[0].home;
+    expect(first.every((c) => c.home === home && home !== undefined)).toBe(true);
+    // créatures sans foyer (ancienne sauvegarde) : elles ne comptent pour aucune couveuse
+    for (let i = 0; i < 6; i++) { const id = s.nextId++; s.creatures.set(id, { id, type: 'rampant', x: 0, y: 0, hp: 1, maxHp: 1, cooldown: 0, target: 0 }); }
+    placeOrgan(s, 'couveuse', 6, 2);
+    run(s, (ORGANS.couveuse.spawnTicks as number) * 6);
+    expect(countOf(s, 'rampant')).toBe(2 * (ORGANS.couveuse.brood as number) + 6);
   });
 
   it('couvées nombreuses : le plafond suit mods.brood', () => {

@@ -241,6 +241,36 @@ function siegeTargets(state: GameState): number[] {
 }
 
 // ---------------------------------------------------------------- créatures
+let musterX = 0, musterY = 0;
+/**
+ * Point de rassemblement d'une créature désœuvrée près d'une cible de siège (à moins de
+ * CONQUEST.assaultRange) : à CONQUEST.musterDist de la cible, de son côté. Les créatures
+ * écloses au camp de siège y restent et forment la meute, au lieu de repartir au cerveau.
+ * Renvoie null s'il n'y a pas de siège à portée (musterX, musterY sinon).
+ */
+function musterPoint(state: GameState, c: Creature): Outpost | null {
+  const siege = siegeTargets(state);
+  let best: Outpost | null = null, bd = CONQUEST.assaultRange * CONQUEST.assaultRange;
+  for (let i = 0; i < siege.length; i++) {
+    const p = state.outposts.get(siege[i]);
+    if (p === undefined || p.hp <= 0 || p.shielded) continue;
+    const dx = p.x + 0.5 - c.x, dy = p.y + 0.5 - c.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bd) { bd = d2; best = p; }
+  }
+  if (best === null) return null;
+  // le côté du réseau : la direction du cerveau depuis la cible
+  const px = best.x + 0.5, py = best.y + 0.5;
+  let ux = state.brain.x + 0.5 - px, uy = state.brain.y + 0.5 - py;
+  const dc = Math.hypot(c.x - px, c.y - py);
+  // ...ou celle de la créature, si elle est déjà de l'autre côté
+  if (dc > 1e-3) { ux = c.x - px; uy = c.y - py; }
+  const n = Math.hypot(ux, uy) || 1;
+  const d = CONQUEST.musterDist;
+  musterX = px + (ux / n) * d; musterY = py + (uy / n) * d;
+  return best;
+}
+
 function tickCreatures(state: GameState): void {
   const mult = state.evo.mods.creatureDamage;
   const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
@@ -306,9 +336,15 @@ function tickCreatures(state: GameState): void {
     if (h) { gx = h.x; gy = h.y; reach = def.range; }
     else if (op) { gx = op.x + 0.5; gy = op.y + 0.5; reach = def.range + OUTPOST_RADIUS; }
     else {
-      // se poste du côté annoncé du prochain assaut, avec une dispersion propre à chacune
       const a = c.id * GOLDEN, r = 1 + (c.id % 5);
-      gx = rx + Math.cos(a) * r; gy = ry + Math.sin(a) * r; reach = 0.3;
+      const muster = musterPoint(state, c);
+      if (muster !== null) {
+        // une cible de siège à portée : elle attend la meute au point de rassemblement, sans rentrer au cerveau
+        gx = musterX + Math.cos(a) * r; gy = musterY + Math.sin(a) * r; reach = 0.3;
+      } else {
+        // se poste du côté annoncé du prochain assaut, avec une dispersion propre à chacune
+        gx = rx + Math.cos(a) * r; gy = ry + Math.sin(a) * r; reach = 0.3;
+      }
     }
     const dx = gx - c.x, dy = gy - c.y;
     const d = Math.sqrt(dx * dx + dy * dy);
