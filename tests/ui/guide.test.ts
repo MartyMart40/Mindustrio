@@ -16,6 +16,7 @@ describe('guidage des premières minutes', () => {
     expect(nextStep(first, s, { kind: 'aucun' }, true)).toMatch(/outil Tentacule/);
     expect(nextStep(first, s, { kind: 'tentacule' }, true)).toMatch(/^Touche un bosquet/);
     expect(nextStep(first, s, { kind: 'tentacule' }, false)).toMatch(/^Clique un bosquet/);
+    expect(nextStep(first, s, { kind: 'aucun' }, false)).toBe('Clique l’outil Tentacule (touche 1).');
   });
 
   it('chaque objectif de base jusqu’au premier assaut a un geste suivant, sans tiret long', () => {
@@ -28,6 +29,7 @@ describe('guidage des premières minutes', () => {
         const t = nextStep(o, s, tool, true);
         expect(t, o.id).toBeTruthy();
         expect(t!.length, o.id).toBeLessThan(100);
+        expect(nextStep(o, s, tool, false)!.length, o.id).toBeLessThan(110);
         expect(NO_DASH.test(t!), o.id).toBe(false);
       }
       expect(NO_DASH.test(o.text), o.id).toBe(false);

@@ -2,7 +2,7 @@
  * Objectifs guidés. Un objectif accompli le reste : son id est rangé dans `state.ui.done`,
  * la mémoire de l'interface sauvegardée avec la partie.
  */
-import { HUMANS, ITEMS, ITEM_ORDER, ORGANS, TENTACLE } from '../content/content';
+import { EVOLUTIONS, HUMANS, ITEMS, ITEM_ORDER, ORGANS, ORGAN_ORDER, TENTACLE } from '../content/content';
 import { conquestStatus } from '../sim/planet';
 import type { Cost, GameState, ItemId, OrganId } from '../sim/types';
 import { targetList } from './planet';
@@ -151,13 +151,16 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
   const growing = s.growth.some((j) => !(j as { owner?: number }).owner);
   const price = (organ: OrganId): string => (ORGANS[organ] ? ' (' + words(ORGANS[organ].cost) + ')' : '');
   const holds = (organ: string): boolean => tool.kind === 'organe' && tool.organ === organ;
+  // au clavier : le tentacule est sur 1, les organes suivent dans l'ordre du contenu (2 à 9, puis 0)
+  const key = (organ: OrganId): string => { const i = ORGAN_ORDER.indexOf(organ); return touch || i < 0 || i > 8 ? '' : ', ou touche ' + ((i + 2) % 10); };
+  const k1 = touch ? '' : ' (touche 1)';
   switch (o.id) {
     case 'arbre':
       if (growing) return 'Le tentacule pousse. Une fois dans les arbres, il les absorbe tout seul.';
-      if (tool.kind !== 'tentacule') return tap + ' l’outil Tentacule.';
+      if (tool.kind !== 'tentacule') return tap + ' l’outil Tentacule' + k1 + '.';
       return tap + ' un bosquet d’arbres : le cercle vert en montre un.';
     case 'nodule':
-      if (!holds('nodule')) return 'Ouvre Récolte et choisis Nodule' + price('nodule' as OrganId) + '.';
+      if (!holds('nodule')) return 'Ouvre Récolte et choisis Nodule' + price('nodule' as OrganId) + key('nodule' as OrganId) + '.';
       return tap + ' le tentacule, près des arbres' + (touch ? ' : une fois pour viser, une fois pour poser.' : '.');
     case 'nodule-travaille':
       return 'Rien à faire : il pousse seul vers les arbres de son secteur.';
@@ -165,19 +168,24 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
       return 'Ça viendra tout seul. En attendant, étends tes tentacules vers d’autres bosquets.';
     case 'fer':
       if (growing) return 'Le tentacule pousse vers sa cible.';
-      if (tool.kind !== 'tentacule') return 'Le fer est plus loin : bouton Voir, puis outil Tentacule.';
+      if (tool.kind !== 'tentacule') return 'Le fer est plus loin : bouton Voir, puis outil Tentacule' + k1 + '.';
       return tap + ' un gisement de fer. Chaque tuile poussée coûte ' + words(TENTACLE.cost) + '.';
     case 'nodule-fer':
-      if (!holds('nodule')) return 'Ouvre Récolte et choisis Nodule.';
+      if (!holds('nodule')) return 'Ouvre Récolte et choisis Nodule' + key('nodule' as OrganId) + '.';
       return tap + ' le tentacule tout près du fer.';
     case 'epine':
-      if (!holds('epine')) return 'Ouvre Défense et choisis Épine' + price('epine') + '.';
+      if (!holds('epine')) return 'Ouvre Défense et choisis Épine' + price('epine') + key('epine') + '.';
       return tap + ' le sol rose (le tapis vivant), du côté d’où viendra l’assaut.';
-    case 'racine':
-      return 'Ouvre Évolution : le stade Racine demande du fer digéré.';
+    case 'racine': {
+      const def = EVOLUTIONS.find((e) => e.toStage === 2);
+      const miss = def ? ITEM_ORDER.filter((id) => (def.cost[id] || 0) > s.stock[id]) : [];
+      if (!def || !miss.length) return 'Ouvre Évolution et choisis Évoluer : le cerveau grandit.';
+      return 'Il manque ' + miss.map((id) => Math.ceil((def.cost[id] || 0) - s.stock[id]) + ' de ' + ITEMS[id].name.toLowerCase()).join(' et ')
+        + (miss.includes('fer') ? '. Le cerveau digère le minerai peu à peu.' : '.');
+    }
     case 'assaut1':
       if (s.waves.phase === 'assaut') return 'Les épines tirent seules. Rebranche ensuite ce qui a été coupé.';
-      return 'Pose deux ou trois épines du côté annoncé. Le bouton Assaut donne le délai.';
+      return 'Pose deux ou trois épines du côté annoncé par le bouton Assaut.';
     default:
       return null;
   }

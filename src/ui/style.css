@@ -713,11 +713,40 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-mode-facts { display: block; margin-top: 3px; color: var(--ink); }
 @media (max-height: 520px) and (min-width: 600px) {
   /* bannière d'assaut : une ligne sous les pastilles, sans couvrir le centre de la carte ni les messages */
-  .vx-banner { top: calc(100px + var(--sat)); left: 41%; flex-direction: row; gap: 12px; padding: 7px 8px 7px 14px; font-size: 14.5px; max-width: 340px; text-align: left; }
+  .vx-banner { left: 41%; flex-direction: row; gap: 12px; padding: 7px 8px 7px 14px; font-size: 14.5px; max-width: 340px; text-align: left; }
   .vx-banner-see { min-height: 36px; min-width: 64px; }
 }
 @media (max-height: 520px) and (min-width: 600px) {
   .vx-famine { padding: 3px 4px 3px 10px; font-size: 12px; line-height: 1.25; max-width: none; align-self: stretch; }
   .vx-famine .vx-btn { min-height: 32px; padding: 3px 9px; font-size: 12px; }
   .vx-famine-text { flex: 1 1 auto; }
+}
+/* la bannière passe devant les messages ; sur téléphone elle tient en une ligne */
+.vx-banner { z-index: 8; }
+@media (max-width: 560px) {
+  .vx-banner { flex-direction: row; gap: 10px; padding: 8px 8px 8px 14px; font-size: 14.5px; text-align: left; width: max-content; }
+  .vx-banner-see { min-height: 38px; min-width: 64px; }
+}
+/* grand écran : la pastille Objectifs a la place de dire sa phrase */
+@media (min-width: 900px) {
+  .vx-side { max-width: 400px; }
+  .vx-obj .vx-pill-head { white-space: normal; padding: 5px 11px; }
+  .vx-obj .vx-obj-title { flex-direction: column; gap: 0; align-items: flex-start; }
+  .vx-obj.vx-has-step .vx-obj-line { -webkit-line-clamp: 2; }
+  .vx-pill-body { width: 100%; }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  /* le bouton Objectifs porte déjà le nom : la pastille garde toute sa largeur pour la phrase */
+  .vx-obj .vx-obj-title { display: none; }
+  /* fiche de réglage : compacte, elle laisse voir la ligne des pastilles */
+  .vx-tune { padding: 5px 10px 8px; gap: 5px; }
+  .vx-tune-what { display: none; }
+  .vx-tune-title { font-size: 15px; }
+  .vx-tune .vx-mode-x { width: 34px; height: 34px; }
+  .vx-tune .vx-mode-x::before, .vx-tune .vx-mode-x::after { left: 8px; right: 8px; top: 15px; }
+  .vx-tune-chip { min-height: 38px; padding: 3px 9px; }
+  .vx-tune-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .vx-tune-rate .vx-btn { min-height: 38px; }
+  .vx-tune-range { height: 38px; }
+  .vx-tune-all { min-height: 36px; }
 }

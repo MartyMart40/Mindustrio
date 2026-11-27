@@ -846,7 +846,6 @@ export function mount(root: HTMLElement): void {
         case 'assautDebut':
           if (!hud.waveHidden()) hud.banner('Assaut ' + ev.number + ' : les humains arrivent par ' + compass(game.waves.dir), true);
           losses.startWave(game);
-          adviseOnce('conseil-epines', 'Conseil : pose des épines là où ils attaquent.');
           sfx.play('assaut');
           writeSave();
           writeWaveSave(memSave || undefined);
@@ -1349,7 +1348,8 @@ export function mount(root: HTMLElement): void {
       overlay.showWave = overlay.showRoute;
       minimap.showRoute = overlay.showRoute;
       const od = tool.kind === 'organe' ? ORGANS[tool.organ] : null;
-      overlay.routeHints = !!od && !!od.range && !!od.damage && !game.gameOver;
+      // (les organes greffés sur un tentacule, comme le nodule, ne se posent pas « sur la route »)
+      overlay.routeHints = !!od && !!od.range && !!od.damage && od.place !== 'ligne' && !game.gameOver;
       if (frameNo % 20 === 6) hud.setRouteHint(overlay.routeHints && renderer.routeSpots.length > 0);
     }
     if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);

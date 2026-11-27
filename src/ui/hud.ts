@@ -1161,6 +1161,10 @@ export class Hud {
       b.addEventListener('click', () => { this.act.seeAttack(); this.bannerEl.classList.remove('vx-show'); });
     }
     setClass(this.bannerEl, 'vx-clickable', see);
+    // petit écran : juste sous les pastilles, pour ne couvrir ni l'objectif ni le centre de la carte
+    const place = (): void => { try { this.bannerEl.style.top = this.small() ? Math.round(this.insets().free.t - 6) + 'px' : ''; } catch { this.bannerEl.style.top = ''; } };
+    place();
+    window.setTimeout(place, 350); // la pastille Objectifs change souvent de phrase au même instant
     this.bannerEl.classList.remove('vx-show');
     void this.bannerEl.offsetWidth;
     this.bannerEl.classList.add('vx-show');
