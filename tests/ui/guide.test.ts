@@ -4,7 +4,7 @@ import { createGame } from '../../src/sim/sim';
 import { evaluate, markDone, nextStep, objectiveList, tutorialActive } from '../../src/ui/objectives';
 import { Losses, waveSummary } from '../../src/ui/pertes';
 
-const NO_DASH = /—/;
+const NO_DASH = new RegExp(String.fromCharCode(8212));
 
 describe('guidage des premières minutes', () => {
   it('le premier objectif demande l’outil Tentacule, puis de toucher un bosquet', () => {
