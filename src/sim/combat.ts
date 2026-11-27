@@ -5,7 +5,8 @@
  * chaque tic : elles ne font pas partie de l'état et n'ont aucune mémoire.
  */
 import { outpostFell } from './sites';
-import { WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURES, HUMANS, ORGANS, OUTPOST } from '../content/content';
+import { WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURES, HUMANS, ORGANS, OUTPOST, TACTICS } from '../content/content';
+import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
 import { rand } from './rng';
@@ -14,7 +15,7 @@ import { planetScale, reprisalBoost } from './scale';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
 import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, TargetRef } from './types';
-import { TPS, tkey } from './types';
+import { TPS, tkey, tkeyX, tkeyY } from './types';
 
 /** rayon de vision des humains (tuiles). */
 const VISION = 7;
@@ -404,12 +405,89 @@ function locate(state: GameState, t: TargetRef, x: number, y: number): boolean {
   return true;
 }
 
-/** Chose attaquable la plus proche de (x,y) dans le rayon r, ou null. */
 function isWall(state: GameState, id: number): boolean {
   const o = state.organs.get(id);
   return o !== undefined && ORGANS[o.type].blocks === true;
 }
-function findTarget(state: GameState, x: number, y: number, r: number): TargetRef | null {
+
+// sim-01 : filtres de cible par tactique (paramètre `mode` de findTarget)
+/** tout : créatures, organes (hors parois), segments, cerveau. */
+const T_ALL = 0;
+/** éclaireur : segments reliés seulement. */
+const T_SEGMENTS = 1;
+/** artilleur : organes seulement, défenses d'abord ; le cerveau s'il n'y a plus aucun organe. */
+const T_ORGANS = 2;
+/** sapeur : organes seulement, parois d'abord, puis défenses. */
+const T_WALLS = 3;
+
+/** Classe de priorité d'un organe pour l'artilleur (T_ORGANS) ou le sapeur (T_WALLS) : plus petit = préféré. */
+function organClass(state: GameState, id: number, mode: number): number {
+  const o = state.organs.get(id);
+  if (o === undefined) return 9;
+  const def = ORGANS[o.type];
+  const defense = def.range !== undefined || def.lash !== undefined;
+  if (mode === T_WALLS) return def.blocks ? 0 : defense ? 1 : 2;
+  return defense ? 0 : 1;
+}
+
+/** Organe préféré (classe puis distance) dans le rayon r, pour T_ORGANS / T_WALLS ; 0 si aucun. */
+function findOrgan(state: GameState, x: number, y: number, r: number, mode: number): number {
+  let bc = 9, bd = r * r, id = 0;
+  const n = Math.ceil(r);
+  if (state.organs.size < (2 * n + 1) * (2 * n + 1)) {
+    // peu d'organes : on les passe en revue plutôt que de sonder chaque tuile
+    for (const o of state.organs.values()) {
+      const dx = o.x + 0.5 - x, dy = o.y + 0.5 - y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > r * r) continue;
+      const c = organClass(state, o.id, mode);
+      if (c < bc || (c === bc && d2 < bd)) { bc = c; bd = d2; id = o.id; }
+    }
+    return id;
+  }
+  const fx0 = Math.floor(x), fy0 = Math.floor(y);
+  for (let ty = fy0 - n; ty <= fy0 + n; ty++) {
+    for (let tx = fx0 - n; tx <= fx0 + n; tx++) {
+      const oid = state.organAt.get(tkey(tx, ty));
+      if (!oid) continue;
+      const dx = tx + 0.5 - x, dy = ty + 0.5 - y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > r * r) continue;
+      const c = organClass(state, oid, mode);
+      if (c < bc || (c === bc && d2 < bd)) { bc = c; bd = d2; id = oid; }
+    }
+  }
+  return id;
+}
+
+/** Chose attaquable la plus proche de (x,y) dans le rayon r, ou null ; `mode` filtre selon la tactique (T_*). */
+function findTarget(state: GameState, x: number, y: number, r: number, mode = T_ALL): TargetRef | null {
+  if (mode === T_ORGANS || mode === T_WALLS) {
+    const id = findOrgan(state, x, y, r, mode);
+    if (id) return { kind: 'organe', id };
+    if (mode === T_WALLS || state.organs.size > 0) return null;
+    // plus aucun organe sur la carte : l'artilleur pilonne le cerveau
+    const b = state.brain, br = b.r ?? 1;
+    const px = Math.max(b.x - br, Math.min(x, b.x + br + 1)) - x;
+    const py = Math.max(b.y - br, Math.min(y, b.y + br + 1)) - y;
+    return px * px + py * py < r * r ? { kind: 'cerveau' } : null;
+  }
+  if (mode === T_SEGMENTS) {
+    if (state.segments.size === 0) return null;
+    let bd = r * r, key = -1;
+    const fx0 = Math.floor(x), fy0 = Math.floor(y), n = Math.ceil(r);
+    for (let ty = fy0 - n; ty <= fy0 + n; ty++) {
+      for (let tx = fx0 - n; tx <= fx0 + n; tx++) {
+        const dx = tx + 0.5 - x, dy = ty + 0.5 - y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= bd) continue;
+        const k = tkey(tx, ty);
+        const seg = state.segments.get(k);
+        if (seg !== undefined && seg.connected) { bd = d2; key = k; }
+      }
+    }
+    return key >= 0 ? { kind: 'segment', key } : null;
+  }
   let best = r * r;
   let ref: TargetRef | null = null;
 
