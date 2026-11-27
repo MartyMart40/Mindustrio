@@ -8,6 +8,7 @@ import { brainR, lashRange, organSector } from './brain';
 import { assaultRoute, routeVersion } from '../sim/path';
 import { Camera } from './camera';
 import { ChunkCache, hash2 } from './terrain';
+import { SegIndex, segChunkKey } from './segindex';
 import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
 
 const TAU = Math.PI * 2;
@@ -82,20 +83,21 @@ export class Renderer {
   private fxMax = new WeakMap<Fx, number>();
   private facing = new Map<number, number>();
   private zoomNow = 22;
-  private primary = new Map<number, number>();
+  /** index des segments par morceau, enfant principal, signatures (voir SegIndex) */
+  private segIdx = new SegIndex();
+  /** numéro de l'image en cours (cadence des balayages de l'index) */
+  private frameNo = 0;
   private stains: Stain[] = [];
   private qx = 0;
   private qy = 0;
   /** demi-côté où s'attachent les racines, et suivi de la croissance du cerveau */
   /** segments poussés par un nodule vus à l'image précédente, et bouffées de rétractation */
-  private autoPrev = new Map<number, number>();
-  private autoCur = new Map<number, number>();
+  private autoPrev = new Set<number>();
   private puffs: { x: number; y: number; t: number }[] = [];
   private autoTick = -1;
   private joins: { x: number; y: number; t: number }[] = [];
   private hits: { x: number; y: number; t: number; lost: boolean }[] = [];
   private segTex = new Map<number, { canvas: HTMLCanvasElement; sig: number; used: number }>();
-  private segSig = new Map<number, number>();
   private segFrame = 0;
   /** forteresses vues sous bouclier (id -> instant où il s'est brisé, ou -1 tant qu'il tient) */
   private shieldSeen = new Map<number, number>();
@@ -146,10 +148,11 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev.clear(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; }
+  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
+    this.frameNo++;
     if (this.chunks.seed !== state.seed || this.chunks.planet !== (state.planet || 1)) this.reset(state.seed, state.planet || 1);
     this.chunks.beginFrame();
     this.chunks.scanTapis(state);
@@ -356,14 +359,25 @@ export class Renderer {
   /**
    * Tracés des chaînes de segments dans la zone donnée : [coupés, grosseur 1, 2, 3].
    * `live` : seulement les segments coupés (dessinés à chaque image) ; sinon seulement les reliés (mis en cache).
+   * Seuls les segments de la zone sont visités (index par morceau) : une chaîne part de son bout,
+   * ou du premier segment de la zone quand son enfant principal est hors de la zone. Ce qui change
+   * par rapport à un parcours de toutes les chaînes est à plus de deux tuiles du bord de la zone,
+   * donc jamais visible (la zone déborde de deux tuiles de ce qui est montré).
    */
   private chainPaths(state: GameState, x0: number, y0: number, x1: number, y1: number, live: boolean): Path2D[] {
     const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
-    const segs = state.segments, primary = this.primary;
+    const segs = state.segments, idx = this.segIdx, primary = idx.primary;
     const bx = state.brain.x + 0.5, by = state.brain.y + 0.5, br = this.br;
     const vis = (x: number, y: number): boolean => x > x0 && x < x1 && y > y0 && y < y1;
-    for (const [k, s0] of segs) {
-      if (s0.connected === live || primary.has(k)) continue; // pas le bon lot, ou pas un bout de chaîne
+    const walk = (k: number, s0: Segment): void => {
+      if (s0.connected === live) return; // pas le bon lot
+      if (!vis(s0.x + 0.5, s0.y + 0.5)) return;
+      const pk = primary.get(k);
+      if (pk !== undefined) {
+        // pas un bout de chaîne : on n'en part que si l'enfant principal est hors de la zone
+        const kid = segs.get(pk);
+        if (kid && vis(kid.x + 0.5, kid.y + 0.5)) return;
+      }
       const lv = s0.level < 1 ? 1 : s0.level > 3 ? 3 : s0.level;
       const p = paths[s0.connected ? lv : 0];
       let cur = s0, ck = k, pen = false;
@@ -378,9 +392,20 @@ export class Renderer {
           if (!pen) { p.moveTo(cx, cy); pen = true; }
           // coins arrondis : on vise le milieu de chaque arête, le centre de la tuile sert de point de contrôle
           p.quadraticCurveTo(cx, cy, (cx + px) / 2, (cy + py) / 2);
-        } else pen = false;
-        if (!par || primary.get(cur.parent) !== ck) { if (pen) p.lineTo(px, py); break; }
+        } else break; // sortie de la zone : si la chaîne y revient, elle repart de là
+        if (!par || primary.get(cur.parent) !== ck) { p.lineTo(px, py); break; }
         ck = cur.parent; cur = par;
+      }
+    };
+    if (live) {
+      const ks = idx.cutKeys, ss = idx.cutSegs;
+      for (let i = 0; i < ks.length; i++) walk(ks[i], ss[i]);
+    } else {
+      const cx0 = Math.floor(x0 / CHUNK), cy0 = Math.floor(y0 / CHUNK), cx1 = Math.floor(x1 / CHUNK), cy1 = Math.floor(y1 / CHUNK);
+      for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+        const b = idx.buckets.get(segChunkKey(cx, cy));
+        if (!b) continue;
+        for (let i = 0; i < b.keys.length; i++) walk(b.keys[i], b.segs[i]);
       }
     }
     return paths;
@@ -428,61 +453,43 @@ export class Renderer {
     const far = this.zoomNow < 8.5;
     const rooted: number[] = [];
     const hurt: number[] = [];
-    const autoPath = new Path2D();
-    let anyAuto = false;
-    const autoCur = this.autoCur;
-    autoCur.clear();
-    // Chaque segment a au plus un enfant « principal » (même grosseur, même état) :
-    // les segments se dessinent en longues polylignes plutôt qu'en milliers de traits.
+    let autoPath: Path2D | null = null;
     const segs = state.segments;
-    const primary = this.primary;
-    primary.clear();
-    for (const [k, s] of segs) {
-      if (s.parent === -1) continue;
-      const par = segs.get(s.parent);
-      if (par && par.level === s.level && par.connected === s.connected && !primary.has(s.parent)) primary.set(s.parent, k);
-    }
+    // index par morceau et enfant principal : refaits seulement quand le réseau change (voir SegIndex)
+    const idx = this.segIdx;
+    idx.sync(state, this.br, this.frameNo);
     // tant qu'une jonction est en route, on retient qui est le parent de qui (voir noteJoin)
     let joining = false;
     for (const j of state.growth) if ((j as { join?: number }).join !== undefined) { joining = true; break; }
     const prevParent = this.prevParent;
-    if (joining) prevParent.clear();
+    if (joining) { prevParent.clear(); for (const [k, s0] of segs) prevParent.set(k, s0.parent); }
     else if (prevParent.size && state.tick - this.prevParentTick > 60) prevParent.clear();
     if (joining) this.prevParentTick = state.tick;
-    const sigs = this.segSig;
-    sigs.clear();
-    const sig0 = Math.round(this.br * 1000) + 1;
+    const sigs = idx.sigs;
     const vis = (x: number, y: number): boolean => x > x0 - 2 && x < x1 + 2 && y > y0 - 2 && y < y1 + 2;
-    let anyCut = false;
-    for (const [k, s0] of segs) {
-      const sx = s0.x + 0.5, sy = s0.y + 0.5;
-      if (joining) prevParent.set(k, s0.parent);
-      if (s0.connected) {
-        // signature du morceau (et de ses voisins si le segment est au bord) : le cache suit le réseau
-        const ccx = Math.floor(s0.x / CHUNK), ccy = Math.floor(s0.y / CHUNK);
-        const lx = s0.x - ccx * CHUNK, ly = s0.y - ccy * CHUNK;
-        const h = ((Math.imul((k | 0) ^ (k >>> 16), 2654435761) >>> 0) + s0.level * 977 + (s0.parent & 0xffff) * 7 + sig0) >>> 0;
-        const ck = (ccx + 4096) * 8192 + (ccy + 4096);
-        sigs.set(ck, ((sigs.get(ck) ?? 0) + h) >>> 0);
-        const ex = lx <= 1 ? -1 : lx >= CHUNK - 2 ? 1 : 0, ey = ly <= 1 ? -1 : ly >= CHUNK - 2 ? 1 : 0;
-        if (ex) { const c2 = ck + ex * 8192; sigs.set(c2, ((sigs.get(c2) ?? 0) + h) >>> 0); }
-        if (ey) { const c2 = ck + ey; sigs.set(c2, ((sigs.get(c2) ?? 0) + h) >>> 0); }
-        if (ex && ey) { const c2 = ck + ex * 8192 + ey; sigs.set(c2, ((sigs.get(c2) ?? 0) + h) >>> 0); }
-      } else anyCut = true;
-      if ((s0 as { auto?: boolean }).auto) {
-        autoCur.set(k, 0);
-        if (!lod && vis(sx, sy)) {
-          // nervure claire : ce segment a été poussé par un nodule
-          anyAuto = true;
-          let ax: number, ay: number;
-          if (s0.parent === -1) { ax = Math.max(bx - this.br, Math.min(bx + this.br, sx)); ay = Math.max(by - this.br, Math.min(by + this.br, sy)); }
-          else { ax = tkeyX(s0.parent) + 0.5; ay = tkeyY(s0.parent) + 0.5; }
-          autoPath.moveTo(sx, sy); autoPath.lineTo((sx + ax) / 2, (sy + ay) / 2);
+    const anyCut = idx.cutKeys.length > 0;
+    // ventouses, barres de vie et nervures : seulement les morceaux visibles, lus en direct
+    {
+      const cx0 = Math.floor((x0 - 2) / CHUNK), cy0 = Math.floor((y0 - 2) / CHUNK), cx1 = Math.floor((x1 + 2) / CHUNK), cy1 = Math.floor((y1 + 2) / CHUNK);
+      for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+        const b = idx.buckets.get(segChunkKey(cx, cy));
+        if (!b) continue;
+        const bs = b.segs;
+        for (let i = 0; i < bs.length; i++) {
+          const s0 = bs[i];
+          const sx = s0.x + 0.5, sy = s0.y + 0.5;
+          if (!vis(sx, sy)) continue;
+          if (s0.rooted) rooted.push(sx, sy);
+          if (s0.hp < s0.maxHp) hurt.push(sx, sy, s0.hp / s0.maxHp);
+          if (!lod && (s0 as { auto?: boolean }).auto) {
+            // nervure claire : ce segment a été poussé par un nodule
+            let ax: number, ay: number;
+            if (s0.parent === -1) { ax = Math.max(bx - this.br, Math.min(bx + this.br, sx)); ay = Math.max(by - this.br, Math.min(by + this.br, sy)); }
+            else { ax = tkeyX(s0.parent) + 0.5; ay = tkeyY(s0.parent) + 0.5; }
+            if (!autoPath) autoPath = new Path2D();
+            autoPath.moveTo(sx, sy); autoPath.lineTo((sx + ax) / 2, (sy + ay) / 2);
+          }
         }
-      }
-      if (vis(sx, sy)) {
-        if (s0.rooted) rooted.push(sx, sy);
-        if (s0.hp < s0.maxHp) hurt.push(sx, sy, s0.hp / s0.maxHp);
       }
     }
     // tentacules reliés : un canvas par morceau, redessiné seulement quand son réseau change
@@ -534,23 +541,26 @@ export class Renderer {
       g.stroke(paths[0]);
       g.setLineDash([]);
     }
-    if (anyAuto) {
+    if (autoPath) {
       g.strokeStyle = 'rgba(255,214,238,0.5)'; g.lineWidth = 0.07;
       g.setLineDash([0.16, 0.34]);
       g.stroke(autoPath);
       g.setLineDash([]);
     }
     // rétractation : un segment de nodule qui disparaît laisse une bouffée qui se referme
-    if (this.autoTick >= 0 && state.tick >= this.autoTick && state.tick - this.autoTick < 90) {
-      let n = 0;
-      for (const k of this.autoPrev.keys()) {
-        if (autoCur.has(k) || n >= 60) continue;
-        n++;
-        this.puffs.push({ x: tkeyX(k) + 0.5, y: tkeyY(k) + 0.5, t: time });
+    // (comparé d'un balayage de l'index au suivant : un segment retiré force un balayage)
+    if (idx.auto !== this.autoPrev) {
+      if (this.autoTick >= 0 && state.tick >= this.autoTick && state.tick - this.autoTick < 90) {
+        let n = 0;
+        for (const k of this.autoPrev) {
+          if (idx.auto.has(k) || n >= 60) continue;
+          n++;
+          this.puffs.push({ x: tkeyX(k) + 0.5, y: tkeyY(k) + 0.5, t: time });
+        }
       }
+      this.autoPrev = idx.auto;
     }
     this.autoTick = state.tick;
-    this.autoCur = this.autoPrev; this.autoPrev = autoCur;
     // ventouses des segments enracinés
     if (rooted.length) {
       g.strokeStyle = '#ff9ac6'; g.lineWidth = 0.07;
@@ -573,9 +583,15 @@ export class Renderer {
     const hurt = this.hurt;
     const vis = (x: number, y: number): boolean => x > x0 - 2 && x < x1 + 2 && y > y0 - 2 && y < y1 + 2;
     const noPackets = this.lowDetail && this.zoomNow < 9;
-    // paquets : ils suivent le même tracé arrondi que le trait
-    for (const [k, s] of segs) {
-      if (noPackets) break;
+    // paquets : ils suivent le même tracé arrondi que le trait (seulement les morceaux visibles)
+    const idx = this.segIdx;
+    idx.sync(state, this.br, this.frameNo);
+    const pcx0 = Math.floor((x0 - 2) / CHUNK), pcy0 = Math.floor((y0 - 2) / CHUNK), pcx1 = Math.floor((x1 + 2) / CHUNK), pcy1 = Math.floor((y1 + 2) / CHUNK);
+    if (!noPackets) for (let cy = pcy0; cy <= pcy1; cy++) for (let cx = pcx0; cx <= pcx1; cx++) {
+      const b = idx.buckets.get(segChunkKey(cx, cy));
+      if (!b) continue;
+      for (let i = 0; i < b.segs.length; i++) {
+      const s = b.segs[i], k = b.keys[i];
       if (!s.item || !s.connected) continue;
       const sx = s.x + 0.5, sy = s.y + 0.5;
       if (!vis(sx, sy)) continue;
@@ -589,6 +605,7 @@ export class Renderer {
       const r = 0.115 + lv * 0.018;
       if (far || this.lowDetail) pp.rect(X - r, Y - r, r * 2, r * 2);
       else { pp.moveTo(X + r, Y); pp.arc(X, Y, r, 0, TAU); }
+      }
     }
     if (this.puffs.length) {
       while (this.puffs.length && time - this.puffs[0].t > 0.45) this.puffs.shift();
@@ -634,7 +651,7 @@ export class Renderer {
    * le long de la courbe dessinée par drawSegments. Résultat dans qx, qy.
    */
   private packetPos(state: GameState, k: number, s: Segment, f: number, bx: number, by: number): void {
-    const segs = state.segments, primary = this.primary;
+    const segs = state.segments, primary = this.segIdx.primary;
     const cx = s.x + 0.5, cy = s.y + 0.5;
     const par = s.parent === -1 ? undefined : segs.get(s.parent);
     let px: number, py: number;
