@@ -526,7 +526,7 @@ export class Hud {
     fi.innerHTML = ICON_HAND;
     fi.style.display = 'flex'; fi.style.alignItems = 'center'; fi.style.justifyContent = 'center';
     h('span', 'vx-tool-name', 'Vue libre', this.freeBtn);
-    this.freeBtn.addEventListener('click', () => this.act.selectTool({ kind: 'aucun' }));
+    this.freeBtn.addEventListener('click', () => { this.openCat(''); this.act.selectTool({ kind: 'aucun' }); });
     // les organes vivent dans un tiroir ouvert par catégorie, pour ne pas noyer la barre
     const tray = h('div', 'vx-tray vx-panel', undefined, this.root);
     this.tray = tray;
@@ -539,6 +539,8 @@ export class Hud {
       b.appendChild(ic);
       h('span', 'vx-tool-name', name, b);
       b.addEventListener('click', () => {
+        // un outil de la barre (Tentacule, Retirer) referme le tiroir ouvert, qui cacherait la carte
+        if (!organ) this.openCat('');
         // retoucher l'outil actif le range
         this.act.selectTool(b.classList.contains('vx-on') ? { kind: 'aucun' } : tool);
       });
