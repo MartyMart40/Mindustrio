@@ -179,7 +179,8 @@ describe('nouvelles matières et nouvelles évolutions', () => {
   });
 
   it('toutes les mutations répétables consomment du neurogel et de l\'ichor', () => {
-    for (const e of EVOLUTIONS) if (e.repeatable) {
+    // (l'offrande, sim-04, est un puits de biomasse et d'or ouvert dès le stade 2)
+    for (const e of EVOLUTIONS) if (e.repeatable && e.id !== 'm_offrande') {
       expect(e.cost.neurogel, e.id).toBeGreaterThan(0);
       expect(e.cost.ichor, e.id).toBeGreaterThan(0);
     }
@@ -207,7 +208,8 @@ describe('nouvelles matières et nouvelles évolutions', () => {
       if (evolved) expect(evolve(s, 'metabolisme').ok).toBe(true);
       const bio = s.stock.biomasse;
       s.tick = TPS * 10; tickBrain(s);
-      expect(s.brain.upkeep).toBeCloseTo(bio - s.stock.biomasse, 8);
+      // (le stock de test est énorme : on retire ce qui a pourri, voir BRAIN.rot)
+      expect(s.brain.upkeep).toBeCloseTo(bio - s.stock.biomasse - (s.brain.rot ?? 0), 8);
       return s.brain.upkeep as number;
     };
     const base = upkeep(false);
