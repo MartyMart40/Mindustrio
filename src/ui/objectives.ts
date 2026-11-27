@@ -2,10 +2,13 @@
  * Objectifs guidés. Un objectif accompli le reste : son id est rangé dans `state.ui.done`,
  * la mémoire de l'interface sauvegardée avec la partie.
  */
-import { HUMANS, ORGANS } from '../content/content';
+import { HUMANS, ITEMS, ITEM_ORDER, ORGANS, TENTACLE } from '../content/content';
 import { conquestStatus } from '../sim/planet';
-import type { GameState, ItemId, OrganId } from '../sim/types';
+import type { Cost, GameState, ItemId, OrganId } from '../sim/types';
 import { targetList } from './planet';
+
+/** « 40 de biomasse et 10 de fer ». */
+const words = (cost: Cost): string => ITEM_ORDER.filter((id) => cost[id]).map((id) => cost[id] + ' de ' + ITEMS[id].name.toLowerCase()).join(' et ');
 
 export interface Objective {
   id: string;
@@ -17,6 +20,8 @@ export interface Objective {
   jalon?: boolean;
   /** ce que l'objectif demande d'atteindre, pour la flèche et le bouton « Montre-moi » */
   cible?: 'arbre' | 'fer' | 'or' | 'methane' | 'ichor' | 'bastion' | 'forteresse';
+  /** le bouton à mettre en valeur tant que l'objectif est en cours : un outil, un organe ou le panneau Évolution */
+  outil?: 'tentacule' | 'evolution' | OrganId;
 }
 
 /** Mémoire de l'interface dans l'état de la partie. */
@@ -55,32 +60,32 @@ const nearBastion = (s: GameState): boolean => {
 const hasNodule = 'nodule' in (ORGANS as Record<string, unknown>);
 
 const ALL: Objective[] = [
-  { id: 'arbre', base: true, cible: 'arbre', text: "Outil Tentacule : trace un tentacule du cerveau jusqu'à un bosquet d'arbres", test: (s) => { for (const g of s.segments.values()) if (g.rooted) return true; return s.stats.absorbed.biomasse > 0; } },
+  { id: 'arbre', base: true, cible: 'arbre', outil: 'tentacule', text: "Outil Tentacule : trace un tentacule du cerveau jusqu'à un bosquet d'arbres", test: (s) => { for (const g of s.segments.values()) if (g.rooted) return true; return s.stats.absorbed.biomasse > 0; } },
   ...(hasNodule ? [
-    { id: 'nodule', base: true, text: 'Pose un nodule sur ce tentacule, au milieu des arbres', test: (s: GameState) => countOrgan(s, 'nodule') > 0 },
+    { id: 'nodule', base: true, cible: 'arbre', outil: 'nodule' as OrganId, text: 'Pose un nodule sur ce tentacule, au milieu des arbres', test: (s: GameState) => countOrgan(s, 'nodule') > 0 },
     { id: 'nodule-travaille', base: true, text: 'Regarde le nodule étendre ses branches et absorber son secteur', test: (s: GameState) => { for (const g of s.segments.values()) if ((g as { auto?: boolean }).auto && g.rooted) return true; return false; } },
   ] as Objective[] : []),
   { id: 'animal', base: true, text: 'Dévore un animal : il suffit qu’il passe près d’un tentacule', test: (s) => s.stats.animalsEaten > 0 },
-  { id: 'fer', cible: 'fer', text: 'Amène un tentacule jusqu’à un gisement de fer', test: iron },
+  { id: 'fer', cible: 'fer', outil: 'tentacule', text: 'Amène un tentacule jusqu’à un gisement de fer', test: iron },
   ...(hasNodule ? [
-    { id: 'nodule-fer', base: true, cible: 'fer', text: 'Pose un second nodule près du fer : il reliera tout le gisement', test: (s: GameState) => countOrgan(s, 'nodule') >= 2 && iron(s) },
+    { id: 'nodule-fer', base: true, cible: 'fer', outil: 'nodule' as OrganId, text: 'Pose un second nodule près du fer : il reliera tout le gisement', test: (s: GameState) => countOrgan(s, 'nodule') >= 2 && iron(s) },
   ] as Objective[] : []),
-  { id: 'epine', base: true, text: 'Pose une épine sur le tapis vivant', test: (s) => hasOrgan(s, 'epine') },
-  { id: 'racine', jalon: true, text: 'Atteins le stade Racine (panneau Évolution)', test: (s) => s.evo.stage >= 2 },
+  { id: 'epine', base: true, outil: 'epine', text: 'Pose une épine sur le tapis vivant', test: (s) => hasOrgan(s, 'epine') },
+  { id: 'racine', jalon: true, outil: 'evolution', text: 'Atteins le stade Racine (panneau Évolution)', test: (s) => s.evo.stage >= 2 },
   { id: 'assaut1', text: 'Survis au premier assaut', test: (s) => survived(s, 1) },
   { id: 'jonction', base: true, text: 'Joins deux tentacules : choisis un départ, puis touche un autre tentacule (ou une branche grise coupée)', test: () => false },
-  { id: 'digesteur', base: true, text: 'Pose un digesteur sur le tapis : il digère le minerai du stock', test: (s) => hasOrgan(s, 'digesteur') },
-  { id: 'glande', base: true, text: 'Pose une glande de synthèse sur le tapis : elle fabrique la chitine', test: (s) => hasOrgan(s, 'glande') || made(s, 'chitine') },
+  { id: 'digesteur', base: true, outil: 'digesteur', text: 'Pose un digesteur sur le tapis : il digère le minerai du stock', test: (s) => hasOrgan(s, 'digesteur') },
+  { id: 'glande', base: true, outil: 'glande', text: 'Pose une glande de synthèse sur le tapis : elle fabrique la chitine', test: (s) => hasOrgan(s, 'glande') || made(s, 'chitine') },
   { id: 'chitine', text: 'Produis de la chitine', test: (s) => made(s, 'chitine') },
   { id: 'or', cible: 'or', text: "Trouve un gisement d'or, plus loin du cerveau, et relie-le", test: (s) => s.stats.absorbed.minerai_or > 0 || s.stats.absorbed.or > 0 },
-  { id: 'ganglion', jalon: true, text: 'Atteins le stade Ganglion', test: (s) => s.evo.stage >= 3 },
-  { id: 'couveuse', base: true, text: 'Pose une couveuse : ses rampants défendent seuls', test: (s) => hasOrgan(s, 'couveuse') },
-  { id: 'aiguillon', base: true, text: 'Pose un aiguillon avant les drones (assaut ' + HUMANS.drone.fromWave + ')', test: (s) => hasOrgan(s, 'aiguillon') },
+  { id: 'ganglion', jalon: true, outil: 'evolution', text: 'Atteins le stade Ganglion', test: (s) => s.evo.stage >= 3 },
+  { id: 'couveuse', base: true, outil: 'couveuse', text: 'Pose une couveuse : ses rampants défendent seuls', test: (s) => hasOrgan(s, 'couveuse') },
+  { id: 'aiguillon', base: true, outil: 'aiguillon', text: 'Pose un aiguillon avant les drones (assaut ' + HUMANS.drone.fromWave + ')', test: (s) => hasOrgan(s, 'aiguillon') },
   { id: 'methane', cible: 'methane', text: 'Capte un évent de méthane', test: (s) => s.stats.absorbed.methane > 0 },
   { id: 'neurogel', text: 'Produis du neurogel : règle une glande sur cette recette', test: (s) => made(s, 'neurogel') },
   { id: 'matrice', base: true, text: 'Fais pousser une matrice et ses broyeurs', test: (s) => hasOrgan(s, 'matrice') },
   { id: 'ichor', cible: 'ichor', text: "Trouve une veine d'ichor et relie-la", test: (s) => s.stats.absorbed.ichor > 0 },
-  { id: 'cortex', jalon: true, text: 'Atteins le stade Cortex', test: (s) => s.evo.stage >= 4 },
+  { id: 'cortex', jalon: true, outil: 'evolution', text: 'Atteins le stade Cortex', test: (s) => s.evo.stage >= 4 },
   { id: 'vortex', base: true, text: 'Greffe un vortex au bout d’une longue ligne', test: (s) => hasOrgan(s, 'vortex') },
   { id: 'avant-poste', base: true, text: 'Détruis un avant-poste humain', test: (s) => s.stats.outpostsDestroyed > 0 },
   { id: 'mutation', base: true, text: 'Acquiers une mutation sans fin', test: (s) => Object.keys(s.evo.levels).some((k) => (s.evo.levels[k] || 0) > 0) },
@@ -122,4 +127,55 @@ export function evaluate(s: GameState): { list: Objective[]; done: boolean[]; fr
   for (let i = 0; i < list.length; i++) if (done[i] && list[i].jalon) last = i;
   for (let i = 0; i < last; i++) if (!done[i]) { done[i] = true; ui.done.push(list[i].id); }
   return { list, done, fresh };
+}
+
+/** Le guidage des premières minutes court jusqu'au premier assaut repoussé, sur la première planète. */
+export function tutorialActive(s: GameState): boolean {
+  if ((s.planet || 1) > 1) return false;
+  const ui = uiState(s);
+  return !ui.done.includes('assaut1');
+}
+
+/** L'outil que le joueur a en main, vu par le guidage. */
+export interface HeldTool { kind: string; organ?: string }
+
+/**
+ * Le geste suivant pour l'objectif courant : une phrase courte, qui dépend de l'outil en main.
+ * Seuls les objectifs des premières minutes en ont une ; ailleurs le texte de l'objectif suffit.
+ */
+export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: boolean): string | null {
+  const tap = touch ? 'Touche' : 'Clique';
+  const growing = s.growth.some((j) => !(j as { owner?: number }).owner);
+  const price = (organ: OrganId): string => (ORGANS[organ] ? ' (' + words(ORGANS[organ].cost) + ')' : '');
+  const holds = (organ: string): boolean => tool.kind === 'organe' && tool.organ === organ;
+  switch (o.id) {
+    case 'arbre':
+      if (growing) return 'Le tentacule pousse. Une fois dans les arbres, il les absorbe tout seul.';
+      if (tool.kind !== 'tentacule') return tap + ' l’outil Tentacule.';
+      return tap + ' un bosquet d’arbres : le cercle vert en montre un.';
+    case 'nodule':
+      if (!holds('nodule')) return 'Ouvre Récolte et choisis Nodule' + price('nodule' as OrganId) + '.';
+      return tap + ' le tentacule, près des arbres' + (touch ? ' : une fois pour viser, une fois pour poser.' : '.');
+    case 'nodule-travaille':
+      return 'Rien à faire : il pousse seul vers les arbres de son secteur.';
+    case 'animal':
+      return 'Ça viendra tout seul. En attendant, étends tes tentacules vers d’autres bosquets.';
+    case 'fer':
+      if (growing) return 'Le tentacule pousse vers sa cible.';
+      if (tool.kind !== 'tentacule') return 'Le fer est plus loin : bouton Voir, puis outil Tentacule.';
+      return tap + ' un gisement de fer. Chaque tuile poussée coûte ' + words(TENTACLE.cost) + '.';
+    case 'nodule-fer':
+      if (!holds('nodule')) return 'Ouvre Récolte et choisis Nodule.';
+      return tap + ' le tentacule tout près du fer.';
+    case 'epine':
+      if (!holds('epine')) return 'Ouvre Défense et choisis Épine' + price('epine') + '.';
+      return tap + ' le sol rose (le tapis vivant), du côté d’où viendra l’assaut.';
+    case 'racine':
+      return 'Ouvre Évolution : le stade Racine demande du fer digéré.';
+    case 'assaut1':
+      if (s.waves.phase === 'assaut') return 'Les épines tirent seules. Rebranche ensuite ce qui a été coupé.';
+      return 'Pose deux ou trois épines du côté annoncé. Le bouton Assaut donne le délai.';
+    default:
+      return null;
+  }
 }

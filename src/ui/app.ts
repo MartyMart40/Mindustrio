@@ -8,7 +8,8 @@ import type { CmdResult, Command, Difficulty, Fx, GameState, GrowthPlan, Pt } fr
 import { canSwarm } from '../sim/planet';
 import { planetName, targetList } from './planet';
 import { TuneSheet, idleReason, organRate, tunable, tuneSummary } from './reglage';
-import { markDone, uiState } from './objectives';
+import { markDone, tutorialActive, uiState } from './objectives';
+import { Losses, waveSummary } from './pertes';
 import { CHUNK, NodeKind } from '../sim/types';
 import { applyCommand, createGame, tick } from '../sim/sim';
 import { deserialize, serialize } from '../sim/save';
@@ -64,6 +65,9 @@ export function mount(root: HTMLElement): void {
   let defeatShown = false;
   let fatal = false;
   let version = 0; // augmente à chaque commande : invalide les aperçus
+  const losses = new Losses();
+  /** numéro du dernier assaut annoncé une minute à l'avance */
+  let warnedWave = 0;
 
   const overlay: Overlay = {
     hover: null, plan: null, planFrom: null, organ: null, organCheck: null,
@@ -144,6 +148,7 @@ export function mount(root: HTMLElement): void {
     previewKey = '';
     down = null; tipPin = null;
     lastR = brainR(state);
+    losses.reset(state); warnedWave = 0;
     // on repart toujours en vue libre : construire est un choix explicite
     tool = { kind: 'aucun' };
     canvas.dataset.tool = tool.kind;
@@ -168,32 +173,49 @@ export function mount(root: HTMLElement): void {
     const ins = hud.insets();
     overlay.safeTop = ins.top; overlay.safeBottom = ins.bottom; overlay.sideW = ins.sideW; overlay.sideBottom = ins.sideBottom; overlay.cornerH = ins.cornerH; overlay.free = ins.free;
   }
-  function frameStart(): void {
-    try { refreshInsets(); } catch { /* interface pas encore prête */ }
+  /**
+   * Le bosquet (au moins trois arbres voisins) le plus proche du cerveau, en décalage de tuiles.
+   * wx, wy : poids des deux axes, pour préférer ce qui tient dans un écran large ou haut.
+   */
+  function nearGrove(wx = 1, wy = 1): Pt | null {
     const b = game.brain;
-    let best = 1e9, tx = 0, ty = 0, n = 0;
+    let best = 1e9, tx = 0, ty = 0;
     try {
       for (let dy = -22; dy <= 22; dy++) for (let dx = -22; dx <= 22; dx++) {
-        const d = dx * dx + dy * dy;
-        if (d < 9 || d >= best) continue;
+        if (dx * dx + dy * dy < 9) continue;
+        const d = dx * dx * wx * wx + dy * dy * wy * wy;
+        if (d >= best) continue;
         const nd = renderer.chunks.nodeAt(game, b.x + dx, b.y + dy);
         if (!nd || nd.kind !== NodeKind.Arbre || nd.amount <= 0) continue;
-        // un bosquet, pas un arbre isolé : au moins deux voisins
-        n = 0;
+        let n = 0;
         for (let ey = -1; ey <= 1; ey++) for (let ex = -1; ex <= 1; ex++) { const m = renderer.chunks.nodeAt(game, b.x + dx + ex, b.y + dy + ey); if (m && m.kind === NodeKind.Arbre) n++; }
         if (n < 3) continue;
         best = d; tx = dx; ty = dy;
       }
     } catch { best = 1e9; }
+    return best >= 1e9 ? null : { x: tx, y: ty };
+  }
+  function frameStart(): void {
+    try { refreshInsets(); } catch { /* interface pas encore prête */ }
+    const b = game.brain;
     cam.zoom = 22;
-    if (best >= 1e9) return;
-    const dist = Math.sqrt(best) + 3;
-    const halfW = Math.max(60, cam.w / 2 - 24), halfH = Math.max(60, (cam.h - overlay.sideBottom - overlay.safeBottom) / 2 - 16);
+    // la zone que l'interface laisse libre (elle n'est pas centrée : barre d'outils en bas ou sur le côté)
+    const fr = overlay.free && overlay.free.r - overlay.free.l > 120 && overlay.free.b - overlay.free.t > 100 ? overlay.free : { l: 0, t: overlay.sideBottom, r: cam.w, b: cam.h - overlay.safeBottom };
+    const halfW = Math.max(60, (fr.r - fr.l) / 2 - 10), halfH = Math.max(60, (fr.b - fr.t) / 2 - 4);
+    // en paysage on préfère un bosquet à l'est ou à l'ouest, en portrait au nord ou au sud
+    const gr = nearGrove(1 / halfW, 1 / halfH);
+    if (!gr) return;
+    const tx = gr.x, ty = gr.y;
     // on cadre le milieu entre le cerveau et le bosquet
-    const need = Math.max(Math.abs(tx) / 2 + 4, 4) / halfW > Math.max(Math.abs(ty) / 2 + 4, 4) / halfH ? (Math.abs(tx) / 2 + 4) / halfW : (Math.abs(ty) / 2 + 4) / halfH;
+    const need = Math.max((Math.abs(tx) / 2 + 4) / halfW, (Math.abs(ty) / 2 + 4) / halfH);
     cam.zoom = Math.max(11, Math.min(22, 1 / need));
-    void dist;
-    cam.x = b.x + 0.5 + tx / 2; cam.y = b.y + 0.5 + ty / 2 - ((overlay.sideBottom - overlay.safeBottom) / 2) / cam.zoom;
+    cam.x = b.x + 0.5 + tx / 2 - ((fr.l + fr.r) / 2 - cam.w / 2) / cam.zoom;
+    cam.y = b.y + 0.5 + ty / 2 - ((fr.t + fr.b) / 2 - cam.h / 2) / cam.zoom;
+    // quoi qu'il arrive, le cerveau reste dans la zone libre
+    const m = 2.5 * cam.zoom;
+    const bx = cam.sx(b.x + 0.5), by = cam.sy(b.y + 0.5);
+    if (bx < fr.l + m) cam.x -= (fr.l + m - bx) / cam.zoom; else if (bx > fr.r - m) cam.x += (bx - fr.r + m) / cam.zoom;
+    if (by < fr.t + m) cam.y -= (fr.t + m - by) / cam.zoom; else if (by > fr.b - m) cam.y += (by - fr.b + m) / cam.zoom;
   }
   function absorbedTotal(st: GameState): number {
     let n = 0;
@@ -244,6 +266,8 @@ export function mount(root: HTMLElement): void {
     version++;
     if (!r.ok && !quiet) { hud.toast(r.reason || 'Action impossible.', 'bad', undefined, 'cmd:' + (r.reason || '')); sfx.play('refus'); }
     else if (r.ok && cmd.type === 'organe') sfx.play('organe');
+    // un retrait voulu n'est pas une perte
+    if (r.ok && cmd.type === 'retirer') losses.sync(game);
     if (r.ok && cmd.type !== 'evoluer') hud.dismissIntro();
     else if (r.ok && cmd.type === 'retirer') sfx.play('retire');
     return r;
@@ -820,14 +844,19 @@ export function mount(root: HTMLElement): void {
     for (const ev of evs) {
       switch (ev.type) {
         case 'assautDebut':
-          if (hud.waveVisible()) hud.banner('Assaut ' + ev.number + ' : les humains arrivent par ' + compass(game.waves.dir), true);
+          if (!hud.waveHidden()) hud.banner('Assaut ' + ev.number + ' : les humains arrivent par ' + compass(game.waves.dir), true);
+          losses.startWave(game);
           adviseOnce('conseil-epines', 'Conseil : pose des épines là où ils attaquent.');
           sfx.play('assaut');
           writeSave();
           writeWaveSave(memSave || undefined);
           break;
         case 'assautFin':
-          hud.toast('Assaut ' + ev.number + ' repoussé. Profite du répit pour repousser et t’étendre.', 'good');
+          {
+            const t = losses.waveTally(game);
+            const hurt = t.organs + t.cuts > 0;
+            hud.toast(waveSummary(ev.number, t) + (hurt ? ' Répare pendant le répit.' : ' Profite du répit pour t’étendre.'), hurt ? 'info' : 'good', hurt && t.last ? t.last : undefined);
+          }
           sfx.play('repousse');
           break;
         case 'stade':
@@ -847,6 +876,8 @@ export function mount(root: HTMLElement): void {
         case 'coupe':
           hud.toast('Tentacule coupé : trace un tentacule jusqu’à la branche grise pour la rebrancher.', 'bad', { x: ev.x, y: ev.y }, 'coupe');
           overlay.alertAt = { x: ev.x + 0.5, y: ev.y + 0.5, until: now + 9000 };
+          losses.noteCut(ev.x, ev.y);
+          renderer.hitFx(ev.x, ev.y, now / 1000, true);
           adviseOnce('conseil-epines', 'Conseil : pose des épines là où ils attaquent.');
           break;
         case 'epuise':
@@ -922,9 +953,21 @@ export function mount(root: HTMLElement): void {
     goalKey = key; goalAt = now; goal = null;
     if (!ob || !ob.cible) { overlay.goal = null; return; }
     const b = game.brain;
-    if (ob.cible === 'bastion' || ob.cible === 'forteresse') {
+    if (ob.id === 'nodule') {
+      // le nodule se greffe là où le tentacule s'est enraciné
+      let bd = Infinity;
+      for (const g of game.segments.values()) {
+        if (!g.rooted || !g.connected || g.organ !== 0) continue;
+        const d = (g.x - b.x) ** 2 + (g.y - b.y) ** 2;
+        if (d < bd) { bd = d; goal = { x: g.x, y: g.y }; }
+      }
+    } else if (ob.cible === 'bastion' || ob.cible === 'forteresse') {
       let bd = Infinity;
       try { for (const t of targetList(game)) if (t.kind === ob.cible && t.alive && t.dist < bd) { bd = t.dist; goal = { x: t.x, y: t.y }; } } catch { goal = null; }
+    } else if (ob.cible === 'arbre' && nearGrove()) {
+      // un bosquet plutôt qu'un arbre isolé : c'est là que le nodule servira
+      const gr = nearGrove()!;
+      goal = { x: b.x + gr.x, y: b.y + gr.y };
     } else {
       const kind = ob.cible === 'arbre' ? NodeKind.Arbre : ob.cible === 'fer' ? NodeKind.GisementFer : ob.cible === 'or' ? NodeKind.GisementOr : ob.cible === 'methane' ? NodeKind.EventMethane : NodeKind.VeineIchor;
       const R = ob.cible === 'arbre' ? 1 : ob.cible === 'fer' ? 2 : ob.cible === 'or' ? 3 : 5;
@@ -1265,6 +1308,27 @@ export function mount(root: HTMLElement): void {
     if (pendingPlace && now > pendingPlace.until) pendingPlace = null;
     if (overlay.alertAt && now > overlay.alertAt.until) overlay.alertAt = null;
     if (frameNo % 40 === 5) { try { updateGoal(now); } catch { overlay.goal = null; } }
+    if (frameNo % 6 === 2 && !game.gameOver) {
+      // dégâts et pertes depuis le dernier passage : éclats sur la carte, messages, voile rouge
+      const sc = losses.scan(game);
+      for (const q of sc.hits) renderer.hitFx(q.x, q.y, now / 1000);
+      for (const q of sc.lost) {
+        renderer.hitFx(q.x, q.y, now / 1000, true);
+        hud.toast('Organe perdu : ' + ORGANS[q.type].name.toLowerCase() + '.', 'bad', { x: q.x, y: q.y }, 'perte:' + q.type);
+      }
+      // la famine ronge le cerveau en continu : son bandeau suffit, le voile est pour les coups
+      if (sc.brain > 0 && !game.brain.famine) hud.hurt();
+      overlay.hideTargets = tutorialActive(game) && game.evo.stage < 2;
+      // préavis : une minute avant l'assaut, d'où il vient et où regarder
+      const wv = game.waves;
+      if (wv.phase !== 'assaut' && wv.timer > 0 && wv.timer <= 60 * TPS && warnedWave !== wv.number) {
+        warnedWave = wv.number;
+        const spot = renderer.routeSpots[0];
+        const far = { x: Math.round(game.brain.x + Math.cos(wv.dir) * 12), y: Math.round(game.brain.y + Math.sin(wv.dir) * 12) };
+        hud.toast('Assaut ' + wv.number + ' dans ' + fmtTime(wv.timer / TPS) + ', par ' + compass(wv.dir) + '. Renforce ce côté.', 'bad', spot || far, 'preavis');
+        sfx.play('cerveau', 0.5);
+      }
+    }
     const panning = !!down && down.mode === 'vue' && down.moved;
     const at = hud.open !== 'aucun' || panning || pinch ? null : tipPin || mouse;
     const hover = at ? snapLine(tileAt(at.x, at.y), cam.wx(at.x), cam.wy(at.y)) : null;

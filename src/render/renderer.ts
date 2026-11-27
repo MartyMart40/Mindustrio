@@ -60,6 +60,8 @@ export interface Overlay {
   sideW: number;
   sideBottom: number;
   cornerH: number;
+  /** masque les repères des bastions et de la forteresse au bord de l'écran (premières minutes : ils distraient) */
+  hideTargets?: boolean;
 }
 
 interface Stain { x: number; y: number; t: number; humain: boolean; big: boolean }
@@ -91,6 +93,7 @@ export class Renderer {
   private puffs: { x: number; y: number; t: number }[] = [];
   private autoTick = -1;
   private joins: { x: number; y: number; t: number }[] = [];
+  private hits: { x: number; y: number; t: number; lost: boolean }[] = [];
   private segTex = new Map<number, { canvas: HTMLCanvasElement; sig: number; used: number }>();
   private segSig = new Map<number, number>();
   private segFrame = 0;
@@ -131,13 +134,19 @@ export class Renderer {
     if (this.canvas.height !== H) this.canvas.height = H;
   }
 
+  /** Coup reçu par un organe (éclat rouge bref), ou organe perdu (croix qui s'attarde quelques secondes). */
+  hitFx(x: number, y: number, time: number, lost = false): void {
+    if (this.hits.length > 80) this.hits.shift();
+    this.hits.push({ x: x + 0.5, y: y + 0.5, t: time, lost });
+  }
+
   /** Effet de soudure à l'endroit où deux tentacules viennent de se joindre. */
   joinFx(x: number, y: number, time: number): void {
     if (this.joins.length > 20) this.joins.shift();
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev.clear(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; }
+  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev.clear(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -1176,6 +1185,39 @@ export class Renderer {
       }
       g.globalAlpha = 1;
     }
+    if (this.hits.length) {
+      // coups reçus et pertes : rouge, pour qu'on voie d'un coup d'œil où ça fait mal
+      const LOST = 6, HIT = 0.45;
+      if (time - this.hits[0].t > LOST) this.hits = this.hits.filter((q) => time - q.t <= (q.lost ? LOST : HIT));
+      g.lineCap = 'round';
+      for (const q of this.hits) {
+        const age = time - q.t;
+        if (age < 0) continue;
+        if (q.lost) {
+          if (age > LOST) continue;
+          const a = age / LOST;
+          g.globalAlpha = a < 0.75 ? 1 : (1 - a) / 0.25;
+          if (age < 0.7) {
+            const e = age / 0.7;
+            g.strokeStyle = '#ff6b4a'; g.lineWidth = 0.14 * (1 - e) + 0.03;
+            g.beginPath(); g.arc(q.x, q.y, 0.4 + e * 1.5, 0, TAU); g.stroke();
+          }
+          const r = 0.3;
+          g.strokeStyle = '#1a0606'; g.lineWidth = 0.22;
+          g.beginPath(); g.moveTo(q.x - r, q.y - r); g.lineTo(q.x + r, q.y + r); g.moveTo(q.x + r, q.y - r); g.lineTo(q.x - r, q.y + r); g.stroke();
+          g.strokeStyle = '#ff6b4a'; g.lineWidth = 0.12;
+          g.beginPath(); g.moveTo(q.x - r, q.y - r); g.lineTo(q.x + r, q.y + r); g.moveTo(q.x + r, q.y - r); g.lineTo(q.x - r, q.y + r); g.stroke();
+        } else if (age <= HIT) {
+          const a = age / HIT;
+          g.globalAlpha = 1 - a;
+          g.strokeStyle = '#ff5a3c'; g.lineWidth = 0.1;
+          g.beginPath(); g.arc(q.x, q.y, 0.42 + a * 0.35, 0, TAU); g.stroke();
+          g.fillStyle = 'rgba(255,90,60,0.35)';
+          g.beginPath(); g.arc(q.x, q.y, 0.42, 0, TAU); g.fill();
+        }
+      }
+      g.globalAlpha = 1;
+    }
     if (ov.brainRange) this.range(state.brain.x + 0.5, state.brain.y + 0.5, lashRange(state), '#ff8fc0');
     if (ov.rangeAt) this.range(ov.rangeAt.x, ov.rangeAt.y, ov.rangeAt.r, '#5fb0ff');
     if (ov.originBrain) {
@@ -1378,6 +1420,7 @@ export class Renderer {
     // 3. les bastions et la forteresse
     const list: Mark[] = [];
     for (const o of state.outposts.values()) {
+      if (ov.hideTargets) break;
       if ((o.kind !== 'bastion' && o.kind !== 'forteresse') || o.hp <= 0 || o.id === srcId) continue;
       const ox = o.x + 0.5, oy = o.y + 0.5;
       if (inView(ox, oy)) continue;

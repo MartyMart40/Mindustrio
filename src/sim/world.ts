@@ -186,7 +186,8 @@ export function planetTargets(seed: number, planet: number): PlanetTarget[] {
 const cap = (n: number): number => Math.min(MAX_AMOUNT, Math.floor(n));
 function amountFor(kind: NodeKind, h: number, d: number): number {
   switch (kind) {
-    case NodeKind.Arbre: return Math.floor((15 + Math.floor(h * 26)) * BIO.treeRich * RICH);
+    // (la richesse des planètes suivantes est minérale : des arbres plus gros ne feraient qu'entasser la biomasse)
+    case NodeKind.Arbre: return Math.floor((15 + Math.floor(h * 26)) * BIO.treeRich);
     case NodeKind.GisementFer: return cap((150 + h * 200) * (1 + d / 200) * BIO.oreRich * RICH);
     case NodeKind.GisementOr: return cap((80 + h * 120) * (1 + d / 250) * BIO.oreRich * RICH);
     case NodeKind.EventMethane: return cap((800 + h * 800) * (1 + d / 300) * BIO.oreRich * RICH);

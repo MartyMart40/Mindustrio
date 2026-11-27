@@ -7,7 +7,7 @@ import {
   NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, RECIPES, STAGE_NAMES, TENTACLE, WAVES,
 } from '../content/content';
 import { TPS } from '../sim/types';
-import type { AnimalId, CreatureId, HumanId, ItemId } from '../sim/types';
+import type { AnimalId, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
 import { brainSize } from '../render/brain';
 import { drawCreature, drawHuman, drawOrgan } from '../render/shapes';
 import { h } from './dom';
@@ -89,6 +89,28 @@ function dotIcon(color: string): HTMLElement {
   const d = h('i', 'vx-cx-dot');
   d.style.background = color;
   return d;
+}
+
+/** Fiche chiffrée d'un organe, tirée du contenu : sert au codex et à l'aide courte du bandeau d'outil. */
+export function organFacts(id: OrganId): [string, string][] {
+  const d = ORGANS[id];
+  const rows: [string, string][] = [];
+  rows.push(['Pose', d.place === 'ligne' ? 'greffé sur un tentacule relié' : 'sur une tuile libre du tapis vivant']);
+  rows.push(['Solidité', d.hp + ' points de vie, pousse en ' + sec(d.buildTicks)]);
+  if (d.range && d.damage && d.cooldown) {
+    const cible = d.hitsGround && d.hitsAir ? 'sol et air' : d.hitsAir ? 'ce qui vole uniquement' : 'ce qui marche uniquement';
+    rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + d.range + ' tuiles' + (d.splash ? ', zone de ' + d.splash + ' tuiles' : '') + ', touche ' + cible]);
+  }
+  if (d.ammo) rows.push([d.range ? 'Par tir' : 'Par paquet', costWords(d.ammo)]);
+  if (d.blocks) rows.push(['Effet', 'bloque le passage des humains au sol']);
+  { const sc = (d as { sector?: number }).sector; if (sc) rows.push(['Secteur', sc + ' tuiles autour de lui : il y pousse seul vers les ressources et rétracte les branches vides']); }
+  if (d.maxRate) rows.push(['Débit', 'réglable de 0 à ' + num(d.maxRate, 1) + ' par seconde, sur sa fiche (touche l’organe en vue libre)']);
+
+  { const yl = (d as { yield?: number }).yield; if (yl) rows.push(['Production', '+' + num(yl) + ' de biomasse par seconde, en continu, tant qu’il est relié']); }
+  if (d.spawn) {
+    rows.push(['Éclosion', 'un ' + low(CREATURES[d.spawn].name) + ' toutes les ' + sec(d.spawnTicks || 0) + (d.spawnCost ? ' pour ' + costWords(d.spawnCost) : '') + ', ' + (d.brood || 0) + ' créatures entretenues par organe']);
+  }
+  return rows;
 }
 
 /** Construit le contenu du codex dans `body` (zone défilante) et sa navigation dans `nav`. */
@@ -187,22 +209,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     const cost = h('div', 'vx-cx-cost', undefined, e);
     h('span', 'vx-label', 'Coût', cost);
     costChips(cost, d.cost);
-    const rows: [string, string][] = [];
-    rows.push(['Pose', d.place === 'ligne' ? 'greffé sur un tentacule relié' : 'sur une tuile libre du tapis vivant']);
-    rows.push(['Solidité', d.hp + ' points de vie, pousse en ' + sec(d.buildTicks)]);
-    if (d.range && d.damage && d.cooldown) {
-      const cible = d.hitsGround && d.hitsAir ? 'sol et air' : d.hitsAir ? 'ce qui vole uniquement' : 'ce qui marche uniquement';
-      rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + d.range + ' tuiles' + (d.splash ? ', zone de ' + d.splash + ' tuiles' : '') + ', touche ' + cible]);
-    }
-    if (d.ammo) rows.push([d.range ? 'Par tir' : 'Par paquet', costWords(d.ammo)]);
-    if (d.blocks) rows.push(['Effet', 'bloque le passage des humains au sol']);
-    { const sc = (d as { sector?: number }).sector; if (sc) rows.push(['Secteur', sc + ' tuiles autour de lui : il y pousse seul vers les ressources et rétracte les branches vides']); }
-    if (d.maxRate) rows.push(['Débit', 'réglable de 0 à ' + num(d.maxRate, 1) + ' par seconde, sur sa fiche (touche l’organe en vue libre)']);
-
-    { const yl = (d as { yield?: number }).yield; if (yl) rows.push(['Production', '+' + num(yl) + ' de biomasse par seconde, en continu, tant qu’il est relié']); }
-    if (d.spawn) {
-      rows.push(['Éclosion', 'un ' + low(CREATURES[d.spawn].name) + ' toutes les ' + sec(d.spawnTicks || 0) + (d.spawnCost ? ' pour ' + costWords(d.spawnCost) : '') + ', ' + (d.brood || 0) + ' créatures entretenues par organe']);
-    }
+    const rows = organFacts(id);
     facts(e, rows);
   }
 

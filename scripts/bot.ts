@@ -539,8 +539,7 @@ function siege(net: Net, reserve: Cost): void {
   const near = nearestFrom(net, { x: cx, y: cy }, 0, 0);
   // la ligne n'avance plus depuis longtemps : ce camp est hors d'atteinte, on en prend un autre
   if (near.d2 < campBest - 8) { campBest = near.d2; campSince = s.tick; }
-  // (un camp déjà atteint dont la ligne vient d'être coupée n'est pas hors d'atteinte : on la refait)
-  else if (near.d2 > 36 && campBest > 36 && s.tick - campSince > 8 * 60 * TPS) {
+  else if (near.d2 > 36 && s.tick - campSince > 8 * 60 * TPS) {
     bannedCamps.add(tkey(cx, cy)); campMemo = null; campBest = Infinity; campSince = s.tick;
     return;
   }

@@ -13,8 +13,8 @@ import { previewWave } from '../sim/waves';
 import { drawOrgan, drawRemoveIcon, drawTentacleIcon } from '../render/shapes';
 import { compass, fmt, fmtDuration, fmtTime, h, setClass, setText } from './dom';
 import { brainR, brainSize } from '../render/brain';
-import { buildCodex } from './codex';
-import { evaluate, markDone, objectiveList } from './objectives';
+import { buildCodex, organFacts } from './codex';
+import { evaluate, markDone, nextStep, objectiveList, tutorialActive } from './objectives';
 import type { Objective } from './objectives';
 import { DominationPanel, StartScreen, planetName, targetList } from './planet';
 import { conquestStatus } from '../sim/planet';
@@ -110,6 +110,7 @@ const ICON_TARGET = svg('<circle cx="10" cy="10" r="5"/><circle cx="10" cy="10" 
 const ICON_MAP = svg('<path d="M3 5l4.5-2 5 2L17 3v12l-4.5 2-5-2L3 17zM7.5 3v12M12.5 5v12"/>');
 const INTRO_KEY = 'voracine.intro';
 const MAP_KEY = 'voracine.carte';
+const OBJ_KEY = 'voracine.voirObjectifs';
 const SEEN_TOOLS_KEY = 'voracine.outils';
 const USEFUL: ItemId[] = ITEM_ORDER.filter((id) => !DIGEST[id]);
 
@@ -157,6 +158,8 @@ export class Hud {
   /** objectif courant (le premier non accompli), ou null quand tout est fait */
   objective: Objective | null = null;
   private objGo!: HTMLButtonElement;
+  private sideEl!: HTMLElement; private objTog!: HTMLButtonElement; private objShown = false; private objPref: '' | '0' | '1' = '';
+  private objStep!: HTMLElement; private guideKey = '';
   /** instant du dernier message de refus (l'infobulle lui laisse la place) */
   badAt = 0;
   private prodTune!: HTMLElement; private prodTuneKey = '';
@@ -165,6 +168,7 @@ export class Hud {
   private objKey = '';
   private toasts!: HTMLElement;
   private bannerEl!: HTMLElement; private bannerTimer = 0;
+  private hurtEl!: HTMLElement; private hurtAt = 0;
   private tipEl!: HTMLElement;
   private modal!: HTMLElement;
   private evoPanel!: HTMLElement; private evoCards: EvoCard[] = []; private evoStage!: HTMLElement;
@@ -179,6 +183,7 @@ export class Hud {
   private toolKey = '?';
   private modeEl!: HTMLElement; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
   private modeChips: Map<ItemId, HTMLElement> | null = null; private modeCostDef: Cost | null = null;
+  private modeTool: ToolBtn | null = null;
   private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeDescTimer = 0;
   private seenTools = new Set<string>(); private rootsKey = '';
   private prodRoots = '';
@@ -213,6 +218,7 @@ export class Hud {
     this.fadeEl = h('div', 'vx-toolfade', undefined, root);
     this.fadeEl.addEventListener('click', () => { this.toolbar.scrollBy({ left: 180, behavior: 'smooth' }); });
 
+    this.hurtEl = h('div', 'vx-hurt', undefined, root);
     this.bannerEl = h('div', 'vx-banner', undefined, root);
     this.tipEl = h('div', 'vx-tip', undefined, root);
     this.buildModals();
@@ -339,16 +345,30 @@ export class Hud {
       return b;
     };
     this.waveTog = mkToggle('Assaut', 'Afficher ou masquer le prochain assaut', 'voracine.voirAssaut', 'vx-no-wave');
-    mkToggle('Objectifs', "Afficher ou masquer l'objectif en cours", 'voracine.voirObjectifs', 'vx-no-obj');
+    // Objectifs : sans choix du joueur, la pastille guide les premières minutes puis s'efface
+    this.sideEl = side;
+    try { const v = window.localStorage.getItem(OBJ_KEY); this.objPref = v === '1' || v === '0' ? v : ''; } catch { this.objPref = ''; }
+    this.objTog = h('button', 'vx-dompill vx-panel vx-tog', 'Objectifs', side) as HTMLButtonElement;
+    this.objTog.title = "Afficher ou masquer l'objectif en cours et le guidage";
+    this.objTog.addEventListener('click', () => {
+      this.objPref = this.objShown ? '0' : '1';
+      try { window.localStorage.setItem(OBJ_KEY, this.objPref); } catch { /* stockage indisponible */ }
+      this.applyObjShown(this.objPref === '1');
+    });
+    this.applyObjShown(this.objPref === '1');
     // objectifs : une pastille avec l'objectif courant, sur sa propre ligne en portrait
     const o = this.pill(side, 'vx-obj');
     this.objPanel = o.root;
     const oh = h('span', 'vx-obj-title', undefined, o.head);
     h('span', 'vx-h', 'Objectifs', oh);
     this.objCount = h('span', 'vx-obj-count', '', oh);
-    this.objLine = h('span', 'vx-pill-line vx-obj-line', '', o.head);
+    const ot = h('span', 'vx-obj-text', undefined, o.head);
+    this.objLine = h('span', 'vx-pill-line vx-obj-line', '', ot);
+    this.objStep = h('span', 'vx-obj-step', '', ot);
     h('i', 'vx-pill-caret', undefined, o.head);
-    this.objGo = h('button', 'vx-btn vx-obj-go', 'Montre-moi', o.body);
+    // « Voir » reste dans l'en-tête : pas besoin de déplier la pastille pour trouver la cible
+    this.objGo = h('button', 'vx-btn vx-obj-go', 'Voir');
+    o.root.insertBefore(this.objGo, o.body);
     this.objGo.title = 'Amène la vue sur ce que l’objectif demande';
     this.objGo.hidden = true;
     this.objGo.addEventListener('click', () => { o.root.classList.remove('vx-unfolded'); this.act.showGoal(); });
@@ -385,6 +405,15 @@ export class Hud {
     mm.appendChild(minimap);
   }
 
+  private applyObjShown(on: boolean): void {
+    this.objShown = on;
+    this.sideEl.classList.toggle('vx-no-obj', !on);
+    this.objTog.classList.toggle('vx-on', on);
+    if (!on) this.objPanel?.classList.remove('vx-unfolded');
+  }
+  /** Vrai quand la pastille Objectifs (et donc le guidage) est affichée. */
+  guideOn(): boolean { return this.objShown; }
+
   /** Encart du tout premier lancement : il s'efface au premier déplacement de la vue. */
   private buildIntro(): void {
     let seen = false;
@@ -394,11 +423,10 @@ export class Hud {
     h('h3', undefined, 'Pour commencer', el);
     const ul = h('ul', undefined, undefined, el);
     const li = (b: string, t: string): void => { const x = h('li', undefined, undefined, ul); h('b', undefined, b, x); h('span', undefined, t, x); };
-    li('Glisse', ' pour déplacer la vue.');
-    li('Pince ou molette', ' pour zoomer.');
-    li('Choisis un outil', ' en bas pour construire, puis touche le terrain.');
-    li('Le nodule', ' fait le gros du travail : pose-le sur un tentacule dans une zone riche.');
+    li('Glisse', ' pour déplacer la vue, pince ou molette pour zoomer.');
+    li('Suis le guide', ' en haut : il dit le geste suivant, et Voir montre la cible.');
     li('Touche ou clique', ' n’importe quoi pour l’examiner.');
+    li('Trop de texte ?', ' Le bouton Objectifs masque le guide.');
     h('p', 'vx-intro-pause', 'Le jeu est en pause.', el);
     const ok = h('button', 'vx-btn vx-btn-evo', 'Compris', el);
     ok.addEventListener('click', () => this.dismissIntro());
@@ -421,6 +449,11 @@ export class Hud {
     try { window.localStorage.setItem(INTRO_KEY, '1'); } catch { /* rien */ }
   }
 
+  /** Vrai quand la barre d'outils est en colonne à gauche (téléphone en paysage, voir style.css). */
+  sideBar(): boolean {
+    try { return window.getComputedStyle(this.toolbar).display === 'grid'; } catch { return false; }
+  }
+
   /** Hauteur occupée en haut et en bas par l'interface, en pixels. */
   insets(): { top: number; bottom: number; sideW: number; sideBottom: number; cornerH: number; free: { l: number; t: number; r: number; b: number } } {
     // en haut : le bandeau seul ; le bloc des pastilles n'occupe que le coin gauche
@@ -436,7 +469,8 @@ export class Hud {
     }
     // zone libre : écran moins ce que l'interface couvre (bandeau et ligne des pastilles, colonne de boutons, bandeau d'outil et barre du bas)
     const rr = this.root.getBoundingClientRect();
-    let ft = 0, fb = rr.height, fr = rr.width;
+    let ft = 0, fb = rr.height, fr = rr.width, fl = 0;
+    const col = this.sideBar();
     const seen = (el: Element | null): DOMRect | null => { if (!el) return null; const r = (el as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r : null; };
     const topTop = seen(this.head.querySelector('.vx-top'));
     if (topTop) ft = Math.max(ft, topTop.bottom - rr.top);
@@ -447,14 +481,15 @@ export class Hud {
       const r = seen(c.classList.contains('vx-pill') ? c.querySelector('.vx-pill-head') : c);
       if (r) ft = Math.max(ft, r.bottom - rr.top);
     }
-    const tb = seen(this.toolbar); if (tb) fb = Math.min(fb, tb.top - rr.top);
+    const tb = seen(this.toolbar);
+    if (tb && col) fl = tb.right - rr.left; else if (tb) fb = Math.min(fb, tb.top - rr.top);
     const md = seen(this.modeEl.classList.contains('vx-show') ? this.modeEl : null); if (md) fb = Math.min(fb, md.top - rr.top);
     const co = seen(this.corner); if (co) fr = Math.min(fr, co.left - rr.left);
-    const free = { l: 14, t: ft + 14, r: fr - 10, b: fb - 14 };
+    const free = { l: fl + 14, t: ft + 14, r: fr - 10, b: fb - 14 };
     return {
       free,
       top, sideW, sideBottom, cornerH: this.corner.offsetHeight,
-      bottom: this.toolbar.offsetHeight + 14 + (this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0),
+      bottom: (col ? 8 : this.toolbar.offsetHeight + 14) + (this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0),
     };
   }
 
@@ -511,7 +546,8 @@ export class Hud {
     this.trayHint.hidden = this.trayHint.textContent === '';
     // au-dessus de la barre, et du bandeau d'outil s'il est affiché
     const mode = this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0;
-    this.tray.style.bottom = 'calc(' + (this.toolbar.offsetHeight + 12 + mode) + 'px + var(--sab))';
+    // barre en colonne (téléphone en paysage) : le tiroir s'ouvre à côté d'elle, en bas
+    this.tray.style.bottom = 'calc(' + ((this.sideBar() ? 6 : this.toolbar.offsetHeight + 12) + mode) + 'px + var(--sab))';
     this.tray.classList.toggle('vx-show', id !== '');
     for (const [k, b] of this.catBtns) b.classList.toggle('vx-open', k === id);
   }
@@ -584,6 +620,10 @@ export class Hud {
     this.modeRoute.title = 'Centre la vue là où l’assaut annoncé croisera ton tapis';
     this.modeRoute.hidden = true;
     this.modeRoute.addEventListener('click', () => this.act.seeRoute());
+    const help = h('button', 'vx-btn vx-mode-help', '?', this.modeEl);
+    help.title = 'Aide courte sur cet outil';
+    help.setAttribute('aria-label', 'Aide sur cet outil');
+    help.addEventListener('click', () => this.toggleModeHelp());
     const x = h('button', 'vx-mode-x', undefined, this.modeEl);
     x.title = "Quitter l'outil (Échap ou clic droit)";
     x.setAttribute('aria-label', "Quitter l'outil");
@@ -598,7 +638,8 @@ export class Hud {
     this.modeCost.textContent = '';
     this.modeChips = null; this.modeCostDef = null;
     window.clearTimeout(this.modeDescTimer);
-    this.modeDesc.hidden = true;
+    this.modeDesc.hidden = true; this.modeDesc.dataset.full = '';
+    this.modeTool = null;
     this.rootsKey = '';
     if (!t) { this.modeEl.classList.remove('vx-show'); return; }
     this.modeName.textContent = t.name;
@@ -615,7 +656,26 @@ export class Hud {
       this.modeDesc.hidden = false;
       this.modeDescTimer = window.setTimeout(() => { this.modeDesc.hidden = true; }, 9000);
     }
+    this.modeTool = t;
     this.modeEl.classList.add('vx-show');
+  }
+
+  /** Bouton « ? » du bandeau : ce que fait l'outil en main et ses chiffres, en quelques lignes. Un second appui referme. */
+  private toggleModeHelp(): void {
+    const t = this.modeTool;
+    if (!t) return;
+    window.clearTimeout(this.modeDescTimer);
+    if (!this.modeDesc.hidden && this.modeDesc.dataset.full === '1') { this.modeDesc.hidden = true; this.modeDesc.dataset.full = ''; return; }
+    this.modeDesc.textContent = t.desc.charAt(0).toUpperCase() + t.desc.slice(1);
+    if (t.organ) {
+      let rows: [string, string][] = [];
+      try { rows = organFacts(t.organ); } catch { rows = []; }
+      const f = h('span', 'vx-mode-facts', undefined, this.modeDesc);
+      rows.forEach(([k, v], i) => { h('b', undefined, (i ? ' ' : '') + k + ' : ', f); h('span', undefined, v + '.', f); });
+    }
+    this.modeDesc.dataset.full = '1';
+    this.modeDesc.hidden = false;
+    if (this.cat) this.openCat(this.cat); // le tiroir ouvert suit la hauteur du bandeau
   }
 
   /** Montre le bouton « Sur la route » dans le bandeau d'outil (organe de défense et route connue). */
@@ -1084,6 +1144,14 @@ export class Hud {
     try { return window.localStorage.getItem('voracine.voirAssaut') === '0'; } catch { return false; }
   }
 
+  /** Le cerveau vient d'encaisser un coup : voile rouge bref au bord de l'écran, barre de vie qui tressaute. */
+  hurt(): void {
+    const now = performance.now();
+    if (now - this.hurtAt < 450) return;
+    this.hurtAt = now;
+    for (const el of [this.hurtEl, this.hpBox]) { el.classList.remove('vx-hit'); void el.offsetWidth; el.classList.add('vx-hit'); }
+  }
+
   banner(text: string, see = false): void {
     this.bannerEl.textContent = '';
     h('span', undefined, text, this.bannerEl);
@@ -1175,6 +1243,7 @@ export class Hud {
 
     this.updateWave(state);
     this.updateObjectives(state);
+    this.updateGuide(state, tool);
     if (this.open === 'evolution') this.updateEvolution(state);
     if (this.open === 'production') this.updateProduction(state);
     if (this.open === 'domination') { try { this.domPanel.update(state); } catch (e) { console.error(e); } }
@@ -1350,6 +1419,10 @@ export class Hud {
     const attack = w.phase === 'assaut';
     setClass(this.wavePanel, 'vx-attack', attack);
     setClass(this.waveTog, 'vx-alert', attack);
+    // replié, le bouton Assaut porte quand même le compte à rebours
+    const soon = !attack && w.timer <= 60 * TPS;
+    setClass(this.waveTog, 'vx-soon', soon);
+    setText(this.waveTog, this.waveVisible() ? 'Assaut' : attack ? 'Assaut en cours' : 'Assaut ' + fmtTime(w.timer / TPS));
     setText(this.waveTitle, 'Assaut ' + w.number);
     if (attack) {
       const left = w.queue.length + state.humans.size;
@@ -1409,6 +1482,39 @@ export class Hud {
       h('span', undefined, list[i].text, li);
       shown++;
     }
+  }
+
+  /**
+   * Guidage des premières minutes : la pastille Objectifs s'affiche d'elle-même tant que le premier
+   * assaut n'est pas repoussé (sauf si le joueur l'a masquée), dit le geste suivant, et le bouton
+   * à toucher est mis en valeur.
+   */
+  private updateGuide(state: GameState, tool: Tool): void {
+    if (this.objPref === '') {
+      const auto = tutorialActive(state) && !state.gameOver;
+      if (auto !== this.objShown) this.applyObjShown(auto);
+    }
+    const ob = this.objShown && !state.gameOver ? this.objective : null;
+    let step = '';
+    if (ob) {
+      const touch = (() => { try { return window.matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
+      try { step = nextStep(ob, state, tool.kind === 'organe' ? { kind: 'organe', organ: tool.organ } : { kind: tool.kind }, touch) || ''; } catch { step = ''; }
+    }
+    setText(this.objStep, step);
+    setClass(this.objPanel, 'vx-has-step', step !== '');
+    // le bouton à toucher : l'outil lui-même, ou la catégorie puis l'organe dans le tiroir
+    const want = ob && ob.outil ? ob.outil : '';
+    const held = tool.kind === 'organe' ? tool.organ : tool.kind;
+    const need = want !== '' && want !== 'evolution' && held !== want && !(want !== 'tentacule' && state.evo.stage < (ORGANS[want as OrganId]?.stage || 1));
+    const key = (need ? want : '') + '|' + this.cat + '|' + (want === 'evolution' ? 'e' : '');
+    if (key === this.guideKey) return;
+    this.guideKey = key;
+    for (const t of this.tools) {
+      const mine = need && (t.organ ? t.organ === want : t.tool.kind === want);
+      setClass(t.btn, 'vx-guide', mine);
+    }
+    for (const [k, b] of this.catBtns) setClass(b, 'vx-guide', need && k !== 'fav' && this.cat !== k && this.catOrgans(k).includes(want as OrganId));
+    setClass(this.evoBtn, 'vx-guide', want === 'evolution');
   }
 
   private updateEvolution(state: GameState): void {
