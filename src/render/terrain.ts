@@ -3,7 +3,7 @@
  * Le terrain ne dépend que de la graine : son cache n'est jamais invalidé.
  * Le tapis est redessiné quand la signature de ses tuiles change.
  */
-import { CHUNK, ckey, tkey, Terrain } from '../sim/types';
+import { CHUNK, ckey, NodeKind, tkey, Terrain } from '../sim/types';
 import type { Chunk, GameState } from '../sim/types';
 import { generateChunk } from '../sim/world';
 import { biomeOf } from '../content/content';
@@ -44,6 +44,7 @@ export class ChunkCache {
   treeDark = '#28572b'; treeMid = '#3a7636'; treeLight = '#5c9549';
   private data = new Map<string, Chunk>();
   private nodeLists = new Map<string, Uint16Array>();
+  private otherLists = new Map<string, Uint16Array>();
   private tex = new Map<string, Tex>();
   private tapis = new Map<number, TapisTex>();
   private frame = 0;
@@ -66,7 +67,7 @@ export class ChunkCache {
       this.solCss = css(mix(this.solA, this.solB, 0.5));
       this.treeDark = css(scale(arbre, 0.66)); this.treeMid = css(scale(arbre, 0.9)); this.treeLight = css(mix(arbre, [235, 245, 190], 0.28));
     } catch { /* palette absente : couleurs par défaut */ }
-    this.data.clear(); this.nodeLists.clear(); this.tex.clear(); this.tapis.clear();
+    this.data.clear(); this.nodeLists.clear(); this.otherLists.clear(); this.tex.clear(); this.tapis.clear();
     this.lastTapisRef = null; this.lastTapisSize = -1; this.lastScan = -100;
   }
 
@@ -84,7 +85,7 @@ export class ChunkCache {
       if (this.data.size > 600) {
         // purge grossière des plus anciens
         let n = 0;
-        for (const kk of this.data.keys()) { this.data.delete(kk); this.nodeLists.delete(kk); if (++n > 200) break; }
+        for (const kk of this.data.keys()) { this.data.delete(kk); this.nodeLists.delete(kk); this.otherLists.delete(kk); if (++n > 200) break; }
       }
     }
     return c;
@@ -101,6 +102,25 @@ export class ChunkCache {
       for (let i = 0; i < c.nodeKind.length; i++) if (c.nodeKind[i] !== 0 || base.nodeKind[i] !== 0) tmp.push(i);
       l = Uint16Array.from(tmp);
       this.nodeLists.set(k, l);
+    }
+    return l;
+  }
+
+  /** Index des tuiles du morceau qui portent un nœud autre qu'un arbre (gisements, veines, évents). */
+  nodeOthers(cx: number, cy: number, c: Chunk): Uint16Array {
+    const k = ckey(cx, cy);
+    let l = this.otherLists.get(k);
+    if (!l) {
+      const all = this.nodeList(cx, cy, c);
+      const base = generateChunk(this.seed, cx, cy, this.planet);
+      const tmp: number[] = [];
+      for (let n = 0; n < all.length; n++) {
+        const i = all[n];
+        const a = c.nodeKind[i], b = base.nodeKind[i];
+        if ((a !== 0 && a !== NodeKind.Arbre) || (b !== 0 && b !== NodeKind.Arbre)) tmp.push(i);
+      }
+      l = Uint16Array.from(tmp);
+      this.otherLists.set(k, l);
     }
     return l;
   }
@@ -274,6 +294,12 @@ export class ChunkCache {
       if (!t) this.tapis.set(k, { canvas: null, sig, drawn: -1, cx: Math.floor(k / 8192) - 4096, cy: (k % 8192) - 4096 });
       else t.sig = sig;
     }
+  }
+
+  /** Signature de ce que montre la texture de tapis du morceau (0 s'il n'y en a pas) : sert au décor composé. */
+  tapisDrawn(cx: number, cy: number): number {
+    const t = this.tapis.get(nkey(cx, cy));
+    return t && t.canvas ? (t.drawn >>> 0) || 1 : 0;
   }
 
   tapisTex(state: GameState, cx: number, cy: number): HTMLCanvasElement | null {

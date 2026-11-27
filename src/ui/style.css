@@ -50,7 +50,7 @@ body { overscroll-behavior: none; }
   background: var(--panel); border: 1px solid var(--edge); border-radius: 10px;
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 150, 200, 0.06);
 }
-.vx-label { font-size: 10px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-faint); }
+.vx-label { font-size: 11px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-faint); }
 .vx-h { font: 600 15px/1.1 var(--display); color: var(--flesh-hi); letter-spacing: 0.01em; }
 .vx-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55); }
 .vx-sq { display: inline-block; width: 8px; height: 8px; flex: none; transform: rotate(45deg); box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55); }
@@ -155,9 +155,9 @@ body { overscroll-behavior: none; }
 .vx-tool-free { margin-right: 5px; }
 .vx-tool-free.vx-on { background: #1f3a2a; border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok); }
 .vx-icon { width: 30px; height: 30px; display: block; }
-.vx-key { position: absolute; top: 2px; left: 3px; font-size: 9.5px; font-weight: 700; color: var(--ink-faint); background: rgba(0, 0, 0, 0.35); border-radius: 3px; padding: 0 3px; line-height: 13px; display: none; }
+.vx-key { position: absolute; top: 2px; left: 3px; font-size: 11px; font-weight: 700; color: var(--ink-faint); background: rgba(0, 0, 0, 0.35); border-radius: 3px; padding: 0 3px; line-height: 13px; display: none; }
 @media (hover: hover) and (pointer: fine) { .vx-key { display: block; } }
-.vx-tool-name { font-size: 10.5px; font-weight: 700; line-height: 1.1; white-space: nowrap; }
+.vx-tool-name { font-size: 11px; font-weight: 700; line-height: 1.1; white-space: nowrap; }
 .vx-cost { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; }
 .vx-cost .vx-dot { width: 7px; height: 7px; }
 .vx-cost b { font-weight: 700; }
@@ -167,7 +167,7 @@ body { overscroll-behavior: none; }
 .vx-tool.vx-locked { background: #170e18; border-color: #2e1b2c; }
 .vx-tool.vx-locked .vx-icon { opacity: 0.22; filter: grayscale(1); }
 .vx-tool.vx-locked .vx-tool-name { color: var(--ink-faint); }
-.vx-tool.vx-locked::after { content: attr(data-lock); position: absolute; top: 9px; left: 0; right: 0; font-size: 10px; font-weight: 700; color: var(--warn); }
+.vx-tool.vx-locked::after { content: attr(data-lock); position: absolute; top: 9px; left: 0; right: 0; font-size: 11px; font-weight: 700; color: var(--warn); }
 
 /* bandeau du mode courant, au-dessus de la barre : une ligne */
 .vx-mode { position: absolute; left: 50%; bottom: calc(76px + var(--sab)); transform: translateX(-50%); display: none; align-items: center; gap: 3px 10px; flex-wrap: wrap; max-width: min(640px, calc(100% - 120px)); padding: 3px 3px 3px 11px; border-radius: 10px; background: rgba(40, 14, 38, 0.95); border: 1px solid var(--flesh-hi); z-index: 5; font-size: 12.5px; line-height: 1.3; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); }
@@ -309,7 +309,7 @@ body { overscroll-behavior: none; }
 .vx-prod-row { display: grid; grid-template-columns: minmax(110px, 1.5fr) 1fr 1.2fr 1fr; gap: 8px; align-items: center; padding: 7px 11px; font-size: 13.5px; }
 .vx-prod-row:nth-child(even) { background: rgba(255, 255, 255, 0.025); }
 .vx-prod-row > :not(:first-child) { text-align: right; }
-.vx-prod-head { font-size: 10.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-faint); background: #0e080e; }
+.vx-prod-head { font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-faint); background: #0e080e; }
 .vx-prod-name { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
 .vx-prod-rate { color: var(--ink-faint); font-weight: 700; }
 .vx-prod-rate.vx-pos { color: var(--ok); }
@@ -429,7 +429,7 @@ body { overscroll-behavior: none; }
 /* volume, graphique de défaite */
 .vx-volume { display: flex; align-items: center; gap: 10px; margin: 8px 0 2px; font-size: 13px; color: var(--ink-dim); }
 .vx-volume b { color: var(--ink); min-width: 46px; }
-.vx-range { flex: 1 1 auto; max-width: 260px; height: 36px; accent-color: var(--flesh); touch-action: pan-x; }
+.vx-range { flex: 1 1 auto; max-width: 260px; height: 38px; accent-color: var(--flesh); touch-action: pan-x; }
 .vx-chart { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--edge-soft); margin-top: 10px; }
 .vx-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-size: 12px; color: var(--ink-dim); }
 .vx-chart-legend > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -565,7 +565,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-obj .vx-pill-head { white-space: normal; align-items: center; padding: 4px 10px; gap: 8px; }
   .vx-obj .vx-obj-title { flex-direction: column; gap: 0; align-items: flex-start; }
   .vx-obj .vx-obj-title .vx-h { font-size: 12.5px; }
-  .vx-obj .vx-obj-count { font-size: 10.5px; }
+  .vx-obj .vx-obj-count { font-size: 11px; }
   .vx-obj-line { font-size: 12.5px; color: var(--ink); flex: 1 1 auto; }
   .vx-side > .vx-wave { flex: 0 1 auto; min-width: 0; }
   .vx-wave .vx-pill-head { padding: 4px 9px; gap: 6px; }
@@ -637,8 +637,9 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 /* téléphone : les 8 boutons de la barre tiennent sans défiler */
 @media (max-width: 560px) {
   .vx-toolbar { width: calc(100% - 12px - var(--sal) - var(--sar)); gap: 2px; padding: 3px; }
-  .vx-toolbar > .vx-tool { flex: 1 1 0; width: auto; min-width: 0; margin-right: 0; }
-  .vx-toolbar .vx-tool-name { font-size: 9px; letter-spacing: -0.2px; }
+  /* les noms restent à 11 px : la barre défile un peu plutôt que de rétrécir le texte (voir aussi le guidage, qui amène le bouton à toucher en vue) */
+  .vx-toolbar > .vx-tool { flex: 1 0 auto; width: auto; min-width: 50px; margin-right: 0; padding-left: 5px; padding-right: 5px; }
+  .vx-toolbar .vx-tool-name { font-weight: 600; letter-spacing: -0.1px; }
 }
 
 /* encart d'accueil en paysage bas : deux colonnes compactes, il ne doit pas remplir l'écran */
@@ -647,7 +648,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-intro h3 { font-size: 15px; margin-bottom: 5px; display: inline-block; margin-right: 10px; }
   .vx-intro-pause { display: inline-block; margin: 0; }
   .vx-intro ul { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 14px; font-size: 12px; margin-top: 4px; }
-  .vx-intro .vx-btn { min-height: 36px; margin-top: 7px; }
+  .vx-intro .vx-btn { min-height: 38px; margin-top: 7px; }
 }
 
 .vx-mode-route { border-color: #5f8fc8; color: #d6e9ff; }
@@ -656,28 +657,27 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-obj { display: flex; flex-wrap: wrap; align-items: center; }
 .vx-obj > .vx-pill-head { flex: 1 1 0; width: auto; min-width: 0; }
 .vx-obj > .vx-pill-body { flex: 1 1 100%; }
-.vx-obj-go { flex: none; margin: 0 5px 0 0; min-height: 32px; padding: 4px 10px; font-size: 12.5px; }
-@media (max-width: 899px) { .vx-obj-go { min-height: 34px; } }
+.vx-obj-go { flex: none; margin: 0 5px 0 0; min-height: 38px; padding: 4px 10px; font-size: 12.5px; }
 
 /* ================================================================ téléphone en paysage
    La hauteur est rare, la largeur abondante : la barre d'outils devient une grille de deux colonnes
    en bas à gauche, le bandeau d'outil prend sa place en bas, les pastilles tiennent sur une ligne
    et leur détail s'ouvre en volet par-dessus la carte. */
 @media (max-height: 520px) and (min-width: 600px) {
-  .vx-toolbar { left: calc(6px + var(--sal)); bottom: calc(6px + var(--sab)); transform: none; display: grid; grid-template-columns: repeat(2, 52px); gap: 3px; padding: 3px; overflow: visible; max-width: none; width: auto; }
-  .vx-toolbar > .vx-tool { width: 52px; height: 44px; margin: 0; padding: 2px 1px 2px; flex: none; }
+  .vx-toolbar { left: calc(6px + var(--sal)); bottom: calc(6px + var(--sab)); transform: none; display: grid; grid-template-columns: repeat(2, 56px); gap: 3px; padding: 3px; overflow: visible; max-width: none; width: auto; }
+  .vx-toolbar > .vx-tool { width: 56px; height: 44px; margin: 0; padding: 2px 1px 2px; flex: none; }
   .vx-toolbar .vx-icon { width: 25px; height: 25px; }
   .vx-toolbar .vx-cat-ico { font-size: 18px; }
-  .vx-toolbar .vx-tool-name { font-size: 9.5px; letter-spacing: -0.1px; }
+  .vx-toolbar .vx-tool-name { letter-spacing: -0.2px; }
   .vx-toolbar .vx-key { display: none; }
   .vx-toolfade { display: none !important; }
   .vx-corner { bottom: calc(6px + var(--sab)); }
-  .vx-mode { left: calc(126px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); }
-  .vx-mode-x { width: 36px; height: 36px; }
-  .vx-mode-x::before, .vx-mode-x::after { left: 9px; right: 9px; top: 16px; }
-  .vx-tray { left: calc(126px + var(--sal)); transform: none; justify-content: flex-start; max-width: calc(100% - 180px - var(--sal) - var(--sar)); }
+  .vx-mode { left: calc(134px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); }
+  .vx-mode-x { width: 38px; height: 38px; }
+  .vx-mode-x::before, .vx-mode-x::after { left: 10px; right: 10px; top: 18px; }
+  .vx-tray { left: calc(134px + var(--sal)); transform: none; justify-content: flex-start; max-width: calc(100% - 188px - var(--sal) - var(--sar)); }
   .vx-tray .vx-tool { height: 52px; }
-  .vx-tune { left: calc(126px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); }
+  .vx-tune { left: calc(134px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); }
   .vx-paused { top: 50%; }
   .vx-intro { left: calc(50% + 34px); }
   /* pastilles : une seule ligne, l'objectif à la suite des boutons */
@@ -689,7 +689,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-dompill { min-height: 38px; }
   .vx-obj .vx-pill-head { padding: 2px 9px; }
   /* le détail : un volet sous la ligne des pastilles, à droite de la barre d'outils */
-  .vx-pill.vx-unfolded .vx-pill-body { position: absolute; left: 120px; right: 46px; top: calc(100% + 5px); width: auto; max-width: none; max-height: calc(100vh - 112px); max-height: calc(100dvh - 112px); padding: 9px 12px 10px; background: var(--panel-solid); border: 1px solid var(--flesh); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); z-index: 3; }
+  .vx-pill.vx-unfolded .vx-pill-body { position: absolute; left: 128px; right: 46px; top: calc(100% + 5px); width: auto; max-width: none; max-height: calc(100vh - 112px); max-height: calc(100dvh - 112px); padding: 9px 12px 10px; background: var(--panel-solid); border: 1px solid var(--flesh); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); z-index: 3; }
   .vx-obj-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; }
   .vx-wave-help { margin: 5px 0; }
 }
@@ -713,7 +713,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-tog.vx-soon { color: var(--warn); border-color: var(--warn); }
 
 /* aide courte de l'outil en main : bouton « ? » du bandeau */
-.vx-mode-help { flex: none; width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 8px; font-size: 15px; font-weight: 700; }
+.vx-mode-help { flex: none; width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: 8px; font-size: 15px; font-weight: 700; }
 .vx-mode-help + .vx-mode-x { margin-left: 0; }
 .vx-mode-help { margin-left: auto; }
 .vx-mode-desc b { color: var(--ink); font-weight: 600; }
@@ -744,8 +744,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-tune { padding: 5px 10px 8px; gap: 5px; }
   .vx-tune-what { display: none; }
   .vx-tune-title { font-size: 15px; }
-  .vx-tune .vx-mode-x { width: 34px; height: 34px; }
-  .vx-tune .vx-mode-x::before, .vx-tune .vx-mode-x::after { left: 8px; right: 8px; top: 15px; }
+  .vx-tune .vx-mode-x { width: 38px; height: 38px; }
+  .vx-tune .vx-mode-x::before, .vx-tune .vx-mode-x::after { left: 10px; right: 10px; top: 18px; }
   .vx-tune-chip { min-height: 38px; padding: 3px 9px; }
   .vx-tune-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .vx-tune-rate .vx-btn { min-height: 38px; }

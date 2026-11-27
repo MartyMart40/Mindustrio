@@ -2,7 +2,7 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
-import { ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { GENES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Command, Difficulty, Fx, GameState, GrowthPlan, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
@@ -24,6 +24,8 @@ import { ORGAN_SHAPES } from '../render/shapes';
 import type { Overlay } from '../render/renderer';
 import { compass, fmt, fmtDuration, fmtTime, h } from './dom';
 import { Sfx } from './audio';
+import { Cinematique } from './cinematique';
+import { planetReport } from './bilan';
 import { Hud, TOOL_KEYS, nodeLabel } from './hud';
 import { costWords, neg } from './widgets';
 import type { TipLine, Tool } from './hud';
@@ -37,7 +39,7 @@ const MAX_TICKS_PER_FRAME = 12;
 /** en départ automatique, le cerveau est préféré s'il ne coûte pas plus que ce nombre de tuiles en plus */
 const BRAIN_BONUS = 4;
 
-interface TestHook { readonly state: GameState; readonly cam: Camera; readonly tool: Tool; readonly renderer: Renderer; readonly juice: Juice; readonly quality: number; readonly perf: { draw: number; draws: number; tick: number; ticks: number; frame: number; frames: number }; setSpeed(n: number): void; newGame(seed?: number): void }
+interface TestHook { readonly state: GameState; readonly cam: Camera; readonly tool: Tool; readonly renderer: Renderer; readonly juice: Juice; readonly cine: { readonly busy: boolean; readonly rafs: number; readonly gray: boolean; readonly started: number }; readonly quality: number; readonly perf: { draw: number; draws: number; tick: number; ticks: number; frame: number; frames: number }; setSpeed(n: number): void; newGame(seed?: number): void }
 /** données conservées par le rechargement à chaud de la page publiée */
 interface HotData { save?: string; speed?: number }
 interface HotApi { snapshot?(fn: () => HotData): void; ready?(fn: (data?: HotData | null) => void): void; data?: HotData | null }
@@ -52,6 +54,8 @@ export function mount(root: HTMLElement): void {
   const cam = new Camera();
   const renderer = new Renderer(canvas);
   const juice = new Juice();
+  const cine = new Cinematique(wrap, canvas, { lowDetail: () => renderer.lowDetail, recenter: () => { cam.x = game.brain.x + 0.5; cam.y = game.brain.y + 0.5; } });
+  let swarming = false; // le changement de monde de l'essaimage appelle setGame sans couper sa propre cinématique
   const jg = canvas.getContext('2d')!; // le même contexte que le moteur de rendu
   const minimap = new Minimap(168);
   minimap.canvas.className = 'vx-minimap-canvas';
@@ -140,6 +144,7 @@ export function mount(root: HTMLElement): void {
     return memSave;
   }
   function setGame(state: GameState): void {
+    if (!swarming) cine.cancel();
     game = state;
     fatal = false;
     defeatShown = false;
@@ -248,17 +253,28 @@ export function mount(root: HTMLElement): void {
     hud.close();
     sfx.play('essaim');
     setSpeed(0);
-    hud.transition('Le cerveau-mère s’arrache du sol et s’élance vers les étoiles...', () => {
-      const r = command({ type: 'essaimer', gene } as Command, true);
-      if (!r.ok) { hud.toast(r.reason || 'Essaimage impossible.', 'bad'); setSpeed(lastSpeed || 1); return 'Essaimage interrompu'; }
-      game.events.length = 0;
-      (game as { ui?: unknown }).ui = {}; // nouvelle planète : objectifs, historique et vue repartent de zéro
-      clearWaveSaves();
-      setGame(game); // même objet, nouveau monde : tous les caches repartent de zéro
-      setSpeed(lastSpeed || 1);
-      writeSave();
-      hud.toast('Nouvelle planète. Tu repars de zéro, avec un gène de plus.', 'good');
-      return planetName(game);
+    const bc = game.brain;
+    cine.swarm({
+      phrase: 'Le cerveau-mère s’arrache du sol...',
+      center: () => ({ x: cam.sx(bc.x + 0.5), y: cam.sy(bc.y + 0.5) }),
+      mid: () => {
+        swarming = true;
+        try {
+          const r = command({ type: 'essaimer', gene } as Command, true);
+          if (!r.ok) { hud.toast(r.reason || 'Essaimage impossible.', 'bad'); return null; }
+          game.events.length = 0;
+          (game as { ui?: unknown }).ui = {}; // nouvelle planète : objectifs, historique et vue repartent de zéro
+          clearWaveSaves();
+          setGame(game); // même objet, nouveau monde : tous les caches repartent de zéro
+          setSpeed(0); // la vitesse revient à la fin de la séquence
+          writeSave();
+        } finally { swarming = false; }
+        hud.toast('Nouvelle planète. Tu repars de zéro, avec un gène de plus.', 'good');
+        const bi = biomeOf(game.planet || 1);
+        const gd = GENES.find((x) => x.id === gene);
+        return { title: planetName(game).replace(', ', ' : '), sub: bi.desc, gene: gd ? 'Gène : ' + gd.name : '', palette: bi.palette, water: bi.water, planet: game.planet || 1 };
+      },
+      end: () => { if (speed === 0 && game && !game.gameOver) setSpeed(lastSpeed || 1); },
     });
     return { ok: true };
   }
@@ -928,11 +944,14 @@ export function mount(root: HTMLElement): void {
           hud.toast('La forteresse est vulnérable : détruis-la pour conquérir la planète.', 'good', { x: ev.x, y: ev.y }, 'forteresse');
           break;
         case 'planeteConquise':
-          hud.banner('Planète conquise');
           sfx.play('conquete');
           hud.toast('La planète est à toi. Ouvre Domination pour essaimer vers la suivante.', 'good', undefined, 'conquise');
           writeSave();
-          window.setTimeout(() => { if (hud.open === 'aucun' && game && !game.gameOver) hud.toggle('domination'); }, 4200);
+          if (speed > 1) setSpeed(1);
+          cine.conquest(planetReport(game), planetName(game), {
+            essaimer: () => { if (game && !game.gameOver && hud.open !== 'domination') { if (hud.open !== 'aucun') hud.close(); hud.toggle('domination'); } },
+            rester: () => { /* le jeu continue */ },
+          });
           break;
         case 'jonctionRatee':
           hud.toast('Jonction abandonnée : la pousse n’a pas pu atteindre la branche.', 'bad', { x: ev.x, y: ev.y }, 'jonction-ratee');
@@ -1311,7 +1330,8 @@ export function mount(root: HTMLElement): void {
     if (game.gameOver && !defeatShown) {
       defeatShown = true;
       clearDown();
-      hud.showDefeat(game);
+      const lost = game;
+      cine.defeat(() => { if (game === lost && game.gameOver) hud.showDefeat(game); });
     }
     if (!game.gameOver && now - lastAutosave > AUTOSAVE_MS) writeSave();
 
@@ -1414,6 +1434,7 @@ export function mount(root: HTMLElement): void {
     perf,
     renderer,
     juice,
+    cine,
     get quality() { return quality; },
     setSpeed,
     newGame: (seed?: number) => newGame(seed),

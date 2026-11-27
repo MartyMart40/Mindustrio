@@ -9,6 +9,7 @@ import { assaultRoute, routeVersion } from '../sim/path';
 import { Camera } from './camera';
 import { ChunkCache, hash2 } from './terrain';
 import { SegIndex, segChunkKey } from './segindex';
+import { DecorCache, addTrees, decorStep, fillTrees } from './decor';
 import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
 
 const TAU = Math.PI * 2;
@@ -85,6 +86,8 @@ export class Renderer {
   private zoomNow = 22;
   /** index des segments par morceau, enfant principal, signatures (voir SegIndex) */
   private segIdx = new SegIndex();
+  /** décor composé par morceau : terrain, tapis, arbres (voir DecorCache) */
+  private decor = new DecorCache();
   /** numéro de l'image en cours (cadence des balayages de l'index) */
   private frameNo = 0;
   private stains: Stain[] = [];
@@ -97,7 +100,8 @@ export class Renderer {
   private autoTick = -1;
   private joins: { x: number; y: number; t: number }[] = [];
   private hits: { x: number; y: number; t: number; lost: boolean }[] = [];
-  private segTex = new Map<number, { canvas: HTMLCanvasElement; sig: number; used: number }>();
+  /** tentacules reliés par morceau : canvas, signature (SegIndex.sigs), dernière image vue, pixels par tuile */
+  private segTex = new Map<number, { canvas: HTMLCanvasElement; sig: number; used: number; tp: number }>();
   private segFrame = 0;
   /** forteresses vues sous bouclier (id -> instant où il s'est brisé, ou -1 tant qu'il tient) */
   private shieldSeen = new Map<number, number>();
@@ -148,13 +152,14 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; }
+  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
     this.frameNo++;
     if (this.chunks.seed !== state.seed || this.chunks.planet !== (state.planet || 1)) this.reset(state.seed, state.planet || 1);
     this.chunks.beginFrame();
+    this.decor.beginFrame();
     this.chunks.scanTapis(state);
 
     const x0 = cam.wx(0), y0 = cam.wy(0), x1 = cam.wx(cam.w), y1 = cam.wy(cam.h);
@@ -229,53 +234,53 @@ export class Renderer {
     const g = this.g, sk = this.skip;
     const cx0 = Math.floor(x0 / CHUNK), cy0 = Math.floor(y0 / CHUNK);
     const cx1 = Math.floor(x1 / CHUNK), cy1 = Math.floor(y1 / CHUNK);
-    // ---- terrain
+    // ---- terrain, tapis vivant et arbres : décor composé par morceau quand il est prêt (voir DecorCache),
+    // sinon couche par couche
+    const useDecor = !sk.has('terrain') && !sk.has('tapis') && !sk.has('trees');
+    const P = useDecor ? decorStep(this.zoomNow * this.dpr) : 0;
+    const plain: number[] = [];
     g.imageSmoothingEnabled = true;
-    if (!this.skip.has('terrain')) for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+      const tex = P ? this.decor.get(this.chunks, state, cx, cy, P, far, lod) : null;
+      if (tex) g.drawImage(tex, cx * CHUNK, cy * CHUNK, CHUNK + 0.03, CHUNK + 0.03);
+      else plain.push(cx, cy);
+    }
+    if (!sk.has('terrain')) for (let i = 0; i < plain.length; i += 2) {
+      const cx = plain[i], cy = plain[i + 1];
       const tex = this.chunks.terrainTex(state, cx, cy, far);
       if (tex) g.drawImage(tex, cx * CHUNK, cy * CHUNK, CHUNK + 0.03, CHUNK + 0.03);
     }
-    // ---- tapis vivant
     g.globalAlpha = 0.9;
-    if (!this.skip.has('tapis')) for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+    if (!sk.has('tapis')) for (let i = 0; i < plain.length; i += 2) {
+      const cx = plain[i], cy = plain[i + 1];
       const tex = this.chunks.tapisTex(state, cx, cy);
       if (tex) g.drawImage(tex, cx * CHUNK, cy * CHUNK, CHUNK, CHUNK);
     }
     g.globalAlpha = 1;
+    if (plain.length && !sk.has('trees')) {
+      // les arbres sont nombreux : regroupés en quelques tracés
+      const tShadow = new Path2D(), tDark = new Path2D(), tMid = new Path2D(), tLight = new Path2D();
+      let trees = false;
+      for (let i = 0; i < plain.length; i += 2) if (addTrees(this.chunks, state, plain[i], plain[i + 1], x0 - 1, y0 - 1, x1 + 1, y1 + 1, far, lod, tShadow, tDark, tMid, tLight)) trees = true;
+      if (trees) fillTrees(g, this.chunks, lod, tShadow, tDark, tMid, tLight);
+    }
 
-    // ---- nœuds de ressources
-    const tShadow = new Path2D(), tDark = new Path2D(), tMid = new Path2D(), tLight = new Path2D();
+    // ---- autres nœuds de ressources (gisements, veines, évents : animés, dessinés à chaque image)
     const others: number[] = [];
-    let trees = false;
     for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
       const c = this.chunks.chunk(state, cx, cy);
-      const list = this.chunks.nodeList(cx, cy, c);
+      const list = this.chunks.nodeOthers(cx, cy, c);
+      if (!list.length) continue;
       const ox = cx * CHUNK, oy = cy * CHUNK;
       for (let n = 0; n < list.length; n++) {
         const i = list[n];
         const kind = c.nodeKind[i];
-        if (!kind || c.nodeAmount[i] <= 0) continue;
+        if (!kind || kind === NodeKind.Arbre || c.nodeAmount[i] <= 0) continue;
         const lx = i % CHUNK, ly = (i - lx) / CHUNK;
         const wx = ox + lx, wy = oy + ly;
         if (wx < x0 - 1 || wx > x1 + 1 || wy < y0 - 1 || wy > y1 + 1) continue;
-        const hh = hash2(wx, wy, 77);
-        if (kind === NodeKind.Arbre) {
-          // les arbres sont nombreux : regroupés en quelques tracés
-          const x = wx + 0.5, y = wy + 0.5, r = 0.3 + hh * 0.1;
-          if (far) { tDark.rect(x - r, y - r, r * 2, r * 2); tMid.rect(x - r, y - r, r * 1.3, r * 1.3); trees = true; continue; }
-          if (!lod) { tShadow.moveTo(x + 0.06 + r * 1.15, y + 0.1); tShadow.arc(x + 0.06, y + 0.1, r * 1.15, 0, TAU); }
-          tDark.moveTo(x + r * 1.12, y); tDark.arc(x, y, r * 1.12, 0, TAU);
-          tMid.moveTo(x - 0.08 + r * 0.82, y - 0.07); tMid.arc(x - 0.08, y - 0.07, r * 0.82, 0, TAU);
-          if (!lod) { const hx = x - 0.13 + hh * 0.08; tLight.moveTo(hx + r * 0.42, y - 0.14); tLight.arc(hx, y - 0.14, r * 0.42, 0, TAU); }
-          trees = true;
-        } else others.push(kind, wx, wy, hh);
+        others.push(kind, wx, wy, hash2(wx, wy, 77));
       }
-    }
-    if (trees && !this.skip.has('trees')) {
-      if (!lod) { g.fillStyle = 'rgba(10,14,8,0.45)'; g.fill(tShadow); }
-      g.fillStyle = this.chunks.treeDark; g.fill(tDark);
-      g.fillStyle = this.chunks.treeMid; g.fill(tMid);
-      if (!lod) { g.fillStyle = this.chunks.treeLight; g.fill(tLight); }
     }
     for (let i = 0; i < others.length; i += 4) drawNode(g, others[i], others[i + 1] + 0.5, others[i + 2] + 0.5, 1, time, others[i + 3]);
 
@@ -412,16 +417,17 @@ export class Renderer {
   }
 
   /** Les tentacules reliés d'un morceau, dessinés une fois sur un canvas hors écran. */
-  private buildSegTex(state: GameState, cx: number, cy: number, reuse: HTMLCanvasElement | null): HTMLCanvasElement {
+  private buildSegTex(state: GameState, cx: number, cy: number, reuse: HTMLCanvasElement | null, tp: number): HTMLCanvasElement {
     const canvas = reuse ?? document.createElement('canvas');
-    const size = CHUNK * SEG_TP;
-    if (!reuse) { canvas.width = size; canvas.height = size; }
+    const size = CHUNK * tp;
+    if (canvas.width !== size) canvas.width = size;
+    if (canvas.height !== size) canvas.height = size;
     const g = canvas.getContext('2d')!;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, size, size);
     const ox = cx * CHUNK, oy = cy * CHUNK;
     const paths = this.chainPaths(state, ox - 2, oy - 2, ox + CHUNK + 2, oy + CHUNK + 2, false);
-    g.setTransform(SEG_TP, 0, 0, SEG_TP, -ox * SEG_TP, -oy * SEG_TP);
+    g.setTransform(tp, 0, 0, tp, -ox * tp, -oy * tp);
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = SEG_W[lv] + 0.13; g.stroke(paths[lv]); }
     for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = SEG_COL[lv]; g.lineWidth = SEG_W[lv]; g.stroke(paths[lv]); }
@@ -493,6 +499,10 @@ export class Renderer {
       }
     }
     // tentacules reliés : un canvas par morceau, redessiné seulement quand son réseau change
+    // (ou quand sa résolution change : en vue éloignée, pas plus de pixels que l'écran n'en montre,
+    // une grande texture réduite à chaque image coûte cher)
+    const step = decorStep(this.zoomNow * this.dpr);
+    const tp = step && step < SEG_TP ? step : SEG_TP;
     this.segFrame++;
     let built = 0;
     const tex = this.segTex;
@@ -502,15 +512,20 @@ export class Renderer {
       const sig = sigs.get(ck);
       let t = tex.get(ck);
       if (sig === undefined) { if (t) tex.delete(ck); continue; }
-      if (!t || (t.sig !== sig && built < (this.lowDetail ? 1 : 2))) {
+      if (!t || ((t.sig !== sig || t.tp !== tp) && built < (this.lowDetail ? 1 : 2))) {
         built++;
-        const canvas = this.buildSegTex(state, cx, cy, t ? t.canvas : null);
-        if (t) t.sig = sig; else { t = { canvas, sig, used: 0 }; tex.set(ck, t); }
+        const canvas = this.buildSegTex(state, cx, cy, t ? t.canvas : null, tp);
+        if (t) { t.sig = sig; t.tp = tp; } else { t = { canvas, sig, used: 0, tp }; tex.set(ck, t); }
       }
       t.used = this.segFrame;
       g.drawImage(t.canvas, cx * CHUNK, cy * CHUNK, CHUNK, CHUNK);
     }
     if (tex.size > 20) for (const [ck, t] of tex) if (this.segFrame - t.used > 90) tex.delete(ck);
+    while (tex.size > 40) {
+      let oldK = 0, old = Infinity;
+      for (const [ck, t] of tex) if (t.used < old) { old = t.used; oldK = ck; }
+      tex.delete(oldK);
+    }
     const paths = anyCut ? this.chainPaths(state, x0 - 2, y0 - 2, x1 + 2, y1 + 2, true) : null;
     g.lineCap = 'round'; g.lineJoin = 'round';
     // liens visuels des raccourcis : deux voisins soudés qui ne sont pas parent et enfant

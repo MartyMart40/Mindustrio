@@ -1618,6 +1618,13 @@ export class Hud {
     }
     for (const [k, b] of this.catBtns) setClass(b, 'vx-guide', need && k !== 'fav' && this.cat !== k && this.catOrgans(k).includes(want as OrganId));
     setClass(this.evoBtn, 'vx-guide', want === 'evolution');
+    // la barre défile en portrait : le bouton à toucher doit être en vue
+    const tb = this.toolbar;
+    const hit = tb.querySelector<HTMLElement>('.vx-guide');
+    if (hit && tb.scrollWidth > tb.clientWidth + 2) {
+      const to = hit.offsetLeft - (tb.clientWidth - hit.offsetWidth) / 2;
+      try { tb.scrollTo({ left: Math.max(0, to), behavior: this.reduceMotion() ? 'auto' : 'smooth' }); } catch { tb.scrollLeft = Math.max(0, to); }
+    }
   }
 
   private updateEvolution(state: GameState): void {
