@@ -372,6 +372,7 @@ describe('conquête : bastions et forteresse', () => {
 
   it('les créatures n\'assiègent un bastion que si le réseau en est proche ; un bastion riposte et sort sa garnison', () => {
     const s = createGame(21);
+    for (const [id, o] of s.outposts) if (o.special !== undefined) s.outposts.delete(id); // l'antenne de sim-05 n'est pas l'objet de ce test
     const b = posts(s, 'bastion')[0];
     // une créature près du cerveau, réseau loin du bastion : elle reste en défense
     const idle = spawnCreature(s, 'broyeur', 3.5, 0.5);

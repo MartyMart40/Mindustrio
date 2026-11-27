@@ -65,6 +65,7 @@ export function makeState(biomasse = 1000): GameState {
     waves: { number: 1, phase: 'calme', timer: 99999, dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
     evo: { stage: 1, done: [], levels: {}, mods: { ...BASE_MODS }, crossWater: false, crossRock: false },
     stats: { absorbed: emptyStock(), produced: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
+    sites: [], boons: [], paliers: [], calmBonus: 1,
     events: [], fx: [], gameOver: false,
   };
   state.stock.biomasse = biomasse;
