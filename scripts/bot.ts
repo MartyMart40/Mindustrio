@@ -12,6 +12,7 @@ import { CHUNK, NodeKind, TPS, Terrain, tkey } from '../src/sim/types';
 import type { Cost, Difficulty, ItemId, Organ, OrganId, Outpost, Pt, Segment, Site } from '../src/sim/types';
 import { canSwarm, swarmOptions } from '../src/sim/planet';
 import { assaultRoute } from '../src/sim/path';
+import { OVERDRIVE } from '../src/content/content';
 import { BRAIN, CONQUEST, CORPSE_BIOMASS, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -834,7 +835,7 @@ function reachSites(net: Net): void {
 const bilan = process.argv.includes('--bilan');
 const siegeLog = bilan;
 const traceFrom = Number(process.argv.find((a) => a.startsWith('--trace='))?.split('=')[1] ?? -1);
-const zero = () => ({ pourri: 0, pNodule: 0, pNid: 0, pBot: 0, oNid: 0, mycelium: 0, arbres: 0, faune: 0, depouilles: 0, filet: 0, butin: 0, pousse: 0, entretien: 0, eclosions: 0, organes: 0, evolutions: 0, glandes: 0, tirs: 0, tues: 0, coupes: 0, organesPerdus: 0, creaturesPerdues: 0 });
+const zero = () => ({ pourri: 0, surregime: 0, pNodule: 0, pNid: 0, pBot: 0, oNid: 0, mycelium: 0, arbres: 0, faune: 0, depouilles: 0, filet: 0, butin: 0, pousse: 0, entretien: 0, eclosions: 0, organes: 0, evolutions: 0, glandes: 0, tirs: 0, tues: 0, coupes: 0, organesPerdus: 0, creaturesPerdues: 0 });
 let led = zero();
 let ledStock = s.stock.biomasse;
 const botOrgans: Record<string, number> = {};
@@ -886,10 +887,10 @@ function ledgerLine(i: number): void {
   const net = readNet();
   const delta = s.stock.biomasse - ledStock;
   const income = led.mycelium + led.arbres + led.faune + led.depouilles + led.filet + led.butin;
-  const known = led.pousse + led.entretien + led.pourri + led.eclosions + led.organes + led.evolutions + led.glandes;
+  const known = led.pousse + led.entretien + led.pourri + led.surregime + led.eclosions + led.organes + led.evolutions + led.glandes;
   led.tirs = income - known - delta;
   const r = (n: number): string => String(Math.round(n)).padStart(5);
-  console.log(`BILAN ${String(Math.round(i / TPS / 60)).padStart(3)} min P${s.planet} st${s.evo.stage} | + arbres${r(led.arbres)} mycélium${r(led.mycelium)} faune${r(led.faune)} dépouilles${r(led.depouilles)} filet${r(led.filet)} butin${r(led.butin)} | - pousse${r(led.pousse)} (nod${r(led.pNodule)} nid${r(led.pNid)} bot${r(led.pBot)}) entretien${r(led.entretien)} pourri${r(led.pourri)} éclosions${r(led.eclosions)} organes${r(led.organes)} (nids${r(led.oNid)}) évol${r(led.evolutions)} glandes${r(led.glandes)} tirs/divers${r(led.tirs)} | stock${r(s.stock.biomasse)} | enracinés ${net.rooted.get(NodeKind.Arbre) ?? 0} arbres<40t ${treesNear(net)} seg ${s.segments.size} org ${s.organs.size} cré ${s.creatures.size} | tués ${led.tues} coupes ${led.coupes} org perdus ${led.organesPerdus} cré perdues ${led.creaturesPerdues} | assaut ${s.waves.number} repr ${s.reprisal} | nodules ${count('nodule')} myc ${count('mycelium')} épines ${count('epine')} couv ${count('couveuse')} cerveau ${Math.round(s.brain.hp)}`);
+  console.log(`BILAN ${String(Math.round(i / TPS / 60)).padStart(3)} min P${s.planet} st${s.evo.stage} | + arbres${r(led.arbres)} mycélium${r(led.mycelium)} faune${r(led.faune)} dépouilles${r(led.depouilles)} filet${r(led.filet)} butin${r(led.butin)} | - pousse${r(led.pousse)} (nod${r(led.pNodule)} nid${r(led.pNid)} bot${r(led.pBot)}) entretien${r(led.entretien)} pourri${r(led.pourri)} surrégime${r(led.surregime)} éclosions${r(led.eclosions)} organes${r(led.organes)} (nids${r(led.oNid)}) évol${r(led.evolutions)} glandes${r(led.glandes)} tirs/divers${r(led.tirs)} | stock${r(s.stock.biomasse)} | enracinés ${net.rooted.get(NodeKind.Arbre) ?? 0} arbres<40t ${treesNear(net)} seg ${s.segments.size} org ${s.organs.size} cré ${s.creatures.size} | tués ${led.tues} coupes ${led.coupes} org perdus ${led.organesPerdus} cré perdues ${led.creaturesPerdues} | assaut ${s.waves.number} repr ${s.reprisal} | nodules ${count('nodule')} myc ${count('mycelium')} épines ${count('epine')} couv ${count('couveuse')} cerveau ${Math.round(s.brain.hp)}`);
   console.log('  bot pousse : ' + Object.entries(botSpend).map(([k, v]) => `${k} ${Math.round(v)}`).join(', '));
   console.log('  bot organes : ' + Object.entries(botOrgans).map(([k, v]) => `${k} ${v}`).join(', '));
   for (const k in botSpend) delete botSpend[k];
@@ -935,6 +936,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     for (const e of s.events) {
       if (e.type === 'evolution') led.evolutions += e.id === 'm_offrande' ? Math.ceil(700 * Math.pow(1.35, (s.evo.levels.m_offrande ?? 1) - 1) - 1e-9) : EVO_BIO.get(e.id)?.cost.biomasse ?? 0;
       else if (e.type === 'coupe') led.coupes++;
+      else if (e.type === 'surregime' && e.on) led.surregime += OVERDRIVE.cost;
     }
     if (s.organs.size < b0.org) led.organesPerdus += b0.org - s.organs.size;
   }
