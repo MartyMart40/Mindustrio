@@ -658,7 +658,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
    et leur détail s'ouvre en volet par-dessus la carte. */
 @media (max-height: 520px) and (min-width: 600px) {
   .vx-toolbar { left: calc(6px + var(--sal)); bottom: calc(6px + var(--sab)); transform: none; display: grid; grid-template-columns: repeat(2, 52px); gap: 3px; padding: 3px; overflow: visible; max-width: none; width: auto; }
-  .vx-toolbar > .vx-tool { width: 52px; height: 46px; margin: 0; padding: 3px 1px 2px; flex: none; }
+  .vx-toolbar > .vx-tool { width: 52px; height: 44px; margin: 0; padding: 2px 1px 2px; flex: none; }
   .vx-toolbar .vx-icon { width: 25px; height: 25px; }
   .vx-toolbar .vx-cat-ico { font-size: 18px; }
   .vx-toolbar .vx-tool-name { font-size: 9.5px; letter-spacing: -0.1px; }
@@ -711,3 +711,13 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-mode-help { margin-left: auto; }
 .vx-mode-desc b { color: var(--ink); font-weight: 600; }
 .vx-mode-facts { display: block; margin-top: 3px; color: var(--ink); }
+@media (max-height: 520px) and (min-width: 600px) {
+  /* bannière d'assaut : une ligne sous les pastilles, sans couvrir le centre de la carte ni les messages */
+  .vx-banner { top: calc(100px + var(--sat)); left: 41%; flex-direction: row; gap: 12px; padding: 7px 8px 7px 14px; font-size: 14.5px; max-width: 340px; text-align: left; }
+  .vx-banner-see { min-height: 36px; min-width: 64px; }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  .vx-famine { padding: 3px 4px 3px 10px; font-size: 12px; line-height: 1.25; max-width: none; align-self: stretch; }
+  .vx-famine .vx-btn { min-height: 32px; padding: 3px 9px; font-size: 12px; }
+  .vx-famine-text { flex: 1 1 auto; }
+}

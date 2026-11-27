@@ -649,7 +649,8 @@ export class Hud {
     if (!isT) this.modeAuto.hidden = true;
     // l'explication longue : seulement la première fois, le Codex garde le reste
     const key = tool.kind + (tool.kind === 'organe' ? tool.organ : '');
-    if (!this.seenTools.has(key)) {
+    // (pas en paysage sur téléphone : la place manque, le bouton « ? » la donne à la demande)
+    if (!this.seenTools.has(key) && !this.sideBar()) {
       this.seenTools.add(key);
       try { window.localStorage.setItem(SEEN_TOOLS_KEY, JSON.stringify([...this.seenTools])); } catch { /* rien */ }
       this.modeDesc.textContent = t.desc.charAt(0).toUpperCase() + t.desc.slice(1);
@@ -1289,18 +1290,27 @@ export class Hud {
     // bandeau : famine déclarée, ou réserve qui fond
     let key = '', text = '';
     const left = net < -0.05 ? state.stock.biomasse / -net : Infinity;
+    const tight = this.small();
     if (famine) {
-      key = 'famine';
-      text = 'Famine : plus de biomasse. Le cerveau dépérit et perd ' + BRAIN.upkeep.famineDamagePerSec + ' points de vie par seconde. '
-        + 'Absorbe de la biomasse (arbres, animaux), ou taille les branches mortes avec l’outil Retirer pour alléger le métabolisme (' + neg(upkeep, 1) + '/s).';
+      // combien de temps le cerveau tient encore à ce rythme
+      const dps = BRAIN.upkeep.famineDamagePerSec || 1;
+      const mins = Math.max(1, Math.round(b.hp / dps / 60));
+      key = 'famine' + mins + (tight ? 't' : '');
+      text = tight
+        ? 'Famine : le cerveau perd ' + dps + ' de vie par seconde, mort dans ' + mins + ' min. Relie des arbres ou taille des branches.'
+        : 'Famine : plus de biomasse. Le cerveau dépérit et perd ' + dps + ' points de vie par seconde : il meurt dans ' + mins + ' min environ. '
+          + 'Absorbe de la biomasse (arbres, animaux), ou taille les branches mortes avec l’outil Retirer pour alléger le métabolisme (' + neg(upkeep, 1) + '/s).';
     } else if (left < 45 && !state.gameOver && state.tick > 20 * TPS) {
-      key = 'warn' + Math.ceil(left / 5);
-      text = 'La biomasse fond (' + txt + ') : à sec dans ' + Math.max(5, Math.ceil(left / 5) * 5) + ' s environ. Relie des arbres ou taille les branches qui ne rapportent plus.';
+      const secs = Math.max(5, Math.ceil(left / 5) * 5);
+      key = 'warn' + secs + (tight ? 't' : '');
+      text = tight
+        ? 'La biomasse fond (' + txt + ') : à sec dans ' + secs + ' s. Relie des arbres ou taille des branches.'
+        : 'La biomasse fond (' + txt + ') : à sec dans ' + secs + ' s environ. Relie des arbres ou taille les branches qui ne rapportent plus.';
     }
     if (key !== this.famineKey) {
       this.famineKey = key;
       this.famineEl.hidden = key === '';
-      setClass(this.famineEl, 'vx-famine-warn', key !== '' && key !== 'famine');
+      setClass(this.famineEl, 'vx-famine-warn', key !== '' && !key.startsWith('famine'));
       setText(this.famineText, text);
     }
   }
@@ -1485,8 +1495,8 @@ export class Hud {
   }
 
   /**
-   * Guidage des premières minutes : la pastille Objectifs s'affiche d'elle-même tant que le premier
-   * assaut n'est pas repoussé (sauf si le joueur l'a masquée), dit le geste suivant, et le bouton
+   * Guidage des premières minutes : la pastille Objectifs s'affiche d'elle-même pendant les premières
+   * minutes (voir tutorialActive ; sauf si le joueur l'a masquée), dit le geste suivant, et le bouton
    * à toucher est mis en valeur.
    */
   private updateGuide(state: GameState, tool: Tool): void {

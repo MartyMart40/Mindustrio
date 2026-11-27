@@ -129,11 +129,14 @@ export function evaluate(s: GameState): { list: Objective[]; done: boolean[]; fr
   return { list, done, fresh };
 }
 
-/** Le guidage des premières minutes court jusqu'au premier assaut repoussé, sur la première planète. */
+/**
+ * Le guidage des premières minutes : sur la première planète, jusqu'à ce que le premier assaut
+ * soit repoussé et le stade Racine atteint.
+ */
 export function tutorialActive(s: GameState): boolean {
   if ((s.planet || 1) > 1) return false;
   const ui = uiState(s);
-  return !ui.done.includes('assaut1');
+  return !(ui.done.includes('assaut1') && ui.done.includes('racine'));
 }
 
 /** L'outil que le joueur a en main, vu par le guidage. */
