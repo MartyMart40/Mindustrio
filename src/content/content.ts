@@ -3,7 +3,7 @@
  * Les durées sont en tics (TPS = 30 par seconde), les distances en tuiles.
  */
 import { NodeKind, TPS } from '../sim/types';
-import type { AnimalId, Cost, CreatureId, Difficulty, HumanId, ItemId, OrganId, Mods } from '../sim/types';
+import type { AnimalId, Cost, CreatureId, Difficulty, HumanId, ItemId, OrganId, Mods, SiteKind } from '../sim/types';
 
 export const GAME_NAME = 'Voracine';
 
@@ -82,8 +82,13 @@ export const BRAIN = {
    * Le cerveau puise un filet de biomasse dans le sol quand le stock est presque vide :
    * même rasé, on peut toujours relancer un premier tentacule.
    */
-  forage: { perSec: 1.5, below: 200 },
-  upkeep: { perSegment: 0.002, perOrgan: 0.02, perCreature: 0.04, famineDamagePerSec: 5 },
+  forage: { perSec: 3, below: 300 },
+  upkeep: { perSegment: 0.004, perOrgan: 0.03, perCreature: 0.06, famineDamagePerSec: 5 },
+  /**
+   * Pourrissement des réserves : au-delà de `above` de biomasse en stock, on perd `rate` de
+   * l'excédent par seconde. Chaque poche de réserve reliée relève le seuil de `perPoche`.
+   */
+  rot: { above: 3000, rate: 0.004, perPoche: 1500 },
   /** le cerveau fouette ce qui approche au sol : laisse une chance au tout début. */
   lash: { range: 7, damage: 12, cooldown: 12 },
   /**
@@ -171,6 +176,24 @@ export const NODULE_RETRY_TICKS = 60 * TPS;
 /** Tics entre deux rétractations de segment par nodule. */
 export const NODULE_RETRACT_TICKS = TPS;
 
+/**
+ * Rendement décroissant des mycéliums : le N-ième mycélium actif rend
+ * yield / (1 + (N - 1) / MYCELIUM_HALF) par seconde (voir myceliumYield dans organs.ts).
+ */
+export const MYCELIUM_HALF = 6;
+/** Un mycélium ne rend rien tant qu'un humain rôde à moins de cette distance (tuiles). */
+export const MYCELIUM_GUARD = 6;
+/** Biomasse perdue du stock quand les humains crèvent une poche de réserve. */
+export const POCHE_SPILL = 150;
+/**
+ * Surrégime : le cerveau brûle `cost` de biomasse pour `ticks` tics d'activité forcée
+ * (pousse, absorption, éclosions, régénération multipliées), puis récupère `recover` tics.
+ */
+export const OVERDRIVE = {
+  cost: 600, stage: 2, ticks: 45 * TPS, recover: 90 * TPS,
+  growth: 2, absorb: 1.5, brood: 2, regen: 3,
+};
+
 /** Deux mycéliums ne peuvent pas être posés à moins de cette distance (tuiles) l'un de l'autre. */
 export const MYCELIUM_SPACING = 4;
 /**
@@ -252,18 +275,23 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     cost: { biomasse: 200, chitine: 60, or: 30 }, hp: 400, color: '#7b2cbf', stage: 3, place: 'tapis', buildTicks: 8 * TPS,
     spawn: 'broyeur', spawnTicks: 30 * TPS, spawnCost: { biomasse: 60, chitine: 6 }, brood: 2,
   },
+  poche: {
+    name: 'Poche de réserve', desc: 'Sac de chair où le cerveau entrepose sa biomasse : chaque poche reliée retarde le pourrissement des réserves. Crevée par les humains, elle répand une partie de ton stock.',
+    cost: { biomasse: 150, fer: 20 }, hp: 300, color: '#9c6b3f', stage: 2, place: 'tapis', buildTicks: 4 * TPS,
+  },
   vortex: {
     name: 'Vortex', desc: 'Se greffe sur un tentacule. Tout paquet qui y arrive est transporté instantanément au cerveau, contre un peu de méthane.',
     cost: { chitine: 80, neurogel: 60, ichor: 2 }, hp: 250, color: '#58d6c4', stage: 4, place: 'ligne', buildTicks: 6 * TPS,
     ammo: { methane: 0.05 },
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'matrice', 'vortex'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'matrice', 'vortex', 'poche'];
 
 // ------------------------------------------------------------ créatures
 export const CREATURES: Record<CreatureId, { name: string; hp: number; damage: number; cooldown: number; range: number; speed: number; color: string; aggro: number }> = {
   rampant: { name: 'Rampant', hp: 70,  damage: 9,  cooldown: 15, range: 1.2, speed: 2.4, color: '#c77dff', aggro: 60 },
   broyeur: { name: 'Broyeur', hp: 420, damage: 40, cooldown: 30, range: 1.5, speed: 1.3, color: '#7b2cbf', aggro: 60 },
+  colosse: { name: 'Colosse', hp: 3200, damage: 120, cooldown: 36, range: 1.8, speed: 1.0, color: '#4a1a7a', aggro: 70 },
 };
 
 // ------------------------------------------------------------ humains
@@ -276,14 +304,63 @@ export interface HumanDef {
   fromWave: number;
   /** multiplicateur de dégâts contre segments et organes (lance-flammes). */
   vsStructure: number;
+  // sim-01 : champs des unités à tactique propre (tous optionnels)
+  /** une phrase pour le codex. */
+  desc?: string;
+  /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
+  role?: 'eclaireur' | 'sapeur' | 'artilleur' | 'barge';
+  /** rayon de recherche de cible (tuiles), 7 par défaut. */
+  vision?: number;
+  /** une créature plus près que ça l'empêche de tirer (artilleur). */
+  minRange?: number;
+  /** rayon des dégâts de zone (explosion du sapeur, obus de l'artilleur). */
+  splash?: number;
+  /** humains débarqués (barge). */
+  carry?: { type: HumanId; n: number };
 }
 export const HUMANS: Record<HumanId, HumanDef> = {
   /** colosse des assauts de boss (tous les 10 assauts). */
-  titan:        { name: 'Titan',        hp: 4500, damage: 50, cooldown: 40, range: 5.5, speed: 0.6, color: '#1f3fa8', flying: false, cost: 80, fromWave: 10, vsStructure: 1.5 },
-  soldat:       { name: 'Soldat',       hp: 35,  damage: 3,  cooldown: 15, range: 4,   speed: 1.5, color: '#5fb0ff', flying: false, cost: 1,  fromWave: 1,  vsStructure: 1 },
-  incinerateur: { name: 'Incinérateur', hp: 70,  damage: 6,  cooldown: 6,  range: 1.8, speed: 1.2, color: '#ff9a3c', flying: false, cost: 3,  fromWave: 3,  vsStructure: 1.5 },
-  drone:        { name: 'Drone',        hp: 40,  damage: 3,  cooldown: 10, range: 5,   speed: 2.6, color: '#9fe8ff', flying: true,  cost: 4,  fromWave: 7,  vsStructure: 1 },
-  marcheur:     { name: 'Marcheur',     hp: 480, damage: 30, cooldown: 45, range: 5.5, speed: 0.8, color: '#3d6fd9', flying: false, cost: 12, fromWave: 8,  vsStructure: 1.5 },
+  titan:        { name: 'Titan',        hp: 4500, damage: 50, cooldown: 40, range: 5.5, speed: 0.6, color: '#1f3fa8', flying: false, cost: 80, fromWave: 10, vsStructure: 1.5, desc: 'Colosse blindé qui mène les grands assauts : il abat un organe en quelques coups.' },
+  soldat:       { name: 'Soldat',       hp: 35,  damage: 3,  cooldown: 15, range: 4,   speed: 1.5, color: '#5fb0ff', flying: false, cost: 1,  fromWave: 1,  vsStructure: 1, desc: 'Fantassin ordinaire : il marche vers le cerveau et tire sur ce qu\'il croise.' },
+  incinerateur: { name: 'Incinérateur', hp: 70,  damage: 6,  cooldown: 6,  range: 1.8, speed: 1.2, color: '#ff9a3c', flying: false, cost: 3,  fromWave: 3,  vsStructure: 1.5, desc: 'Lance-flammes à courte portée, redoutable contre tes tentacules et tes parois.' },
+  drone:        { name: 'Drone',        hp: 40,  damage: 3,  cooldown: 10, range: 5,   speed: 2.6, color: '#9fe8ff', flying: true,  cost: 4,  fromWave: 7,  vsStructure: 1, desc: 'Machine volante : elle passe au-dessus des parois, seuls les aiguillons l\'atteignent.' },
+  marcheur:     { name: 'Marcheur',     hp: 480, damage: 30, cooldown: 45, range: 5.5, speed: 0.8, color: '#3d6fd9', flying: false, cost: 12, fromWave: 8,  vsStructure: 1.5, desc: 'Machine de guerre lente et lourde, qui encaisse beaucoup et frappe fort.' },
+  // sim-01 : unités à tactique propre
+  eclaireur: {
+    name: 'Éclaireur', hp: 22, damage: 2, cooldown: 12, range: 3, speed: 2.7, color: '#b8f0ff', flying: false, cost: 1, fromWave: 2, vsStructure: 2.5,
+    role: 'eclaireur',
+    desc: 'Coureur rapide qui file vers le bout de tes lignes les plus lointaines et les tranche une à une. Il ignore le cerveau, les organes et tes créatures.',
+  },
+  sapeur: {
+    name: 'Sapeur', hp: 55, damage: 90, cooldown: 30, range: 1.2, speed: 1.9, color: '#ffd23c', flying: false, cost: 4, fromWave: 6, vsStructure: 1,
+    role: 'sapeur', splash: 1.6,
+    desc: 'Porte une charge. Au contact d\'un organe, paroi d\'abord, il explose et ravage tout autour. Abats-le avant qu\'il n\'arrive.',
+  },
+  artilleur: {
+    name: 'Artilleur', hp: 60, damage: 28, cooldown: 100, range: 11, speed: 0.9, color: '#8a7dff', flying: false, cost: 9, fromWave: 11, vsStructure: 1,
+    role: 'artilleur', vision: 13, minRange: 3, splash: 1.2,
+    desc: 'Pilonne tes organes de défense de plus loin que leur portée. Une créature à son contact l\'empêche de tirer.',
+  },
+  barge: {
+    name: 'Barge de débarquement', hp: 320, damage: 0, cooldown: 30, range: 0, speed: 1.7, color: '#d0d8e8', flying: true, cost: 14, fromWave: 13, vsStructure: 1,
+    role: 'barge', carry: { type: 'soldat', n: 6 },
+    desc: 'Vole par-dessus tes parois et pose des soldats près du cerveau. Abattue en route, personne ne débarque ; trop abîmée, elle se pose où elle peut avec moins d\'hommes.',
+  },
+};
+
+/** sim-01 : réglages des tactiques humaines. */
+export const TACTICS = {
+  /** éclaireur : un segment relié sur `sample` est examiné pour choisir la ligne à couper ; renonce après `stuckTicks` bloqué. */
+  eclaireur: { sample: 16, stuckTicks: 3 * TPS },
+  /** sapeur : dégâts de l'explosion aux créatures du rayon (le cerveau n'est pas touché). */
+  sapeur: { creatureDamage: 25, fxTtl: 14 },
+  /** artilleur : part des dégâts reçue autour de l'organe visé, vitesse de recul (tuiles/s) quand une créature est trop près. */
+  artilleur: { splashFrac: 0.5, retreat: 0.5, fxTtl: 24 },
+  /**
+   * barge : se pose à `dropDist` tuiles du bord du cerveau ; sous `forcedFrac` de sa vie, atterrissage forcé avec
+   * `forcedN` soldats ; à partir de l'assaut `mixFromWave`, `mix` des humains débarqués sont des incinérateurs.
+   */
+  barge: { dropDist: 9, forcedFrac: 0.35, forcedN: 3, mixFromWave: 20, mix: 2 },
 };
 
 /**
@@ -331,7 +408,7 @@ export const BASE_MODS: Mods = {
   growthSpeed: 1, flowSpeed: 1, absorbRate: 1, organDamage: 1, organHp: 1,
   creatureHp: 1, creatureDamage: 1, growthCost: 1,
   upkeep: 1, organRange: 1, brood: 1, brainRegen: 1, brainDigest: 1, sector: 1,
-  brainHp: 1, lash: 1, roots: 0,
+  brainHp: 1, lash: 1, roots: 0, plantRate: 1,
 };
 
 export interface EvolutionDef {
@@ -366,6 +443,9 @@ export const EVOLUTIONS: EvolutionDef[] = [
     desc: 'Le cerveau digère le minerai brut deux fois plus vite.' },
   { id: 'metabolisme', branch: 'cerveau', name: 'Métabolisme économe', stage: 2, cost: { biomasse: 250, fer: 60 }, mods: { upkeep: -0.3 },
     desc: "L'infestation brûle 30 % de biomasse en moins pour rester en vie." },
+  { id: 'm_offrande', branch: 'cerveau', name: 'Offrande', stage: 2, repeatable: true, costGrowth: 1.35,
+    cost: { biomasse: 700, or: 120 }, mods: { brainHp: 0.04, lash: 0.04 },
+    desc: 'Tu nourris le cerveau-mère de tes réserves : +4 % de points de vie du cerveau et +4 % de force du fouet par niveau.' },
   { id: 'regeneration', branch: 'cerveau', name: 'Chair régénérante', stage: 3, cost: { biomasse: 300, chitine: 50 }, mods: { brainRegen: 2 },
     desc: 'Le cerveau-mère se régénère trois fois plus vite.' },
 
@@ -543,3 +623,75 @@ export const CONQUEST = {
   /** contre la forteresse, la meute doit être plus grosse avant de partir. */
   fortressPack: 10,
 };
+
+// ============================================================ sites et paliers (sim-05)
+export interface SiteDef {
+  name: string; desc: string;
+  /** tics de lien nécessaires à la capture (0 : site humain, détruit au lieu d'être capturé). */
+  captureTicks: number;
+  /** matière prélevée au fil de la capture (total). */
+  cost?: Cost;
+}
+export const SITES: Record<SiteKind, SiteDef> = {
+  relique: { name: 'Relique ancestrale', desc: 'Un vestige enfoui. Touche-le avec un tentacule relié pendant 40 secondes : son bienfait est à toi pour toute la planète.', captureTicks: 40 * TPS },
+  couvain: { name: 'Couvain fossile', desc: 'Des œufs dormants. Capturé, il éclôt sur place (6 rampants et 1 broyeur), puis en refait tant que ton réseau le touche.', captureTicks: 30 * TPS },
+  cocon: { name: 'Cocon de colosse', desc: 'Un géant en gestation. Il faut le nourrir de 1500 de biomasse pendant 3 minutes : il naît alors, et part aux sièges avec la meute.', captureTicks: 180 * TPS, cost: { biomasse: 1500 } },
+  antenne: { name: 'Antenne humaine', desc: 'Un relais de la colonie. Détruite, elle allonge de 20 % le répit entre deux assauts et rend du butin.', captureTicks: 0 },
+};
+
+export const SITE_RULES = {
+  /** plage de distance au cerveau (tuiles) et part de cercle minimale entre deux sites (radians). */
+  distMin: 32, distMax: 140, firstMax: 45, slice: Math.PI / 6,
+  /** distance minimale à un bastion ou à la forteresse (tuiles). */
+  targetClear: 18,
+  /** nombre de sites : base sur la planète 1, un de plus par planète, jusqu'à max. */
+  base: 7, max: 10,
+  /** couvain : éclosion initiale, éclosions suivantes, intervalle (tics de lien), plafond de vivantes. */
+  couvain: { rampants: 6, broyeurs: 1, refill: 3, every: 4 * 60 * TPS, cap: 9 },
+  /** cocon : la capture s'arrête si le stock de biomasse tombe sous ce seuil. */
+  coconFloor: 100,
+  /** antenne : vie, butin, allongement du répit. */
+  antenne: { hp: 1400, level: 2, loot: { fer: 150, or: 80 } as Cost, calm: 1.2 },
+  /** progression perdue par seconde quand le lien est coupé (en tics). */
+  decay: TPS / 2,
+};
+
+export interface BoonDef {
+  name: string; desc: string;
+  mods?: Partial<Mods>;
+  /** matières données tout de suite à la capture. */
+  gain?: Cost;
+}
+export const BOONS: Record<string, BoonDef> = {
+  b_seve: { name: 'Sève ancienne', desc: "+30 % d'absorption.", mods: { absorbRate: 0.3 } },
+  b_nerf: { name: 'Nerf fossile', desc: '+1 tentacule au cerveau, et les pousses vont 25 % plus vite.', mods: { roots: 1, growthSpeed: 0.25 } },
+  b_carapace: { name: 'Carapace fossile', desc: 'Organes et tentacules ont 25 % de vie en plus.', mods: { organHp: 0.25 } },
+  b_ponte: { name: 'Ponte ancienne', desc: '+1 créature par couveuse et par matrice, et les créatures font 20 % de dégâts en plus.', mods: { brood: 0.25, creatureDamage: 0.2 } },
+  b_digestion: { name: 'Estomac fossile', desc: 'Digesteurs et glandes travaillent 50 % plus vite.', mods: { plantRate: 0.5 } },
+  b_ichor: { name: "Poche d'ichor", desc: '+12 ichor tout de suite.', gain: { ichor: 12 } },
+};
+export const BOON_ORDER = Object.keys(BOONS);
+
+/** Statistiques lisibles par les paliers (voir palierValue dans sites.ts). */
+export type PalierStat =
+  | 'humansKilled' | 'animalsEaten' | 'segmentsGrown' | 'outpostsDestroyed' | 'sitesCaptured'
+  | 'wavesSurvived' | 'stage' | 'bastions' | 'absorbed.minerai_fer' | 'produced.chitine';
+export interface PalierDef { id: string; name: string; desc: string; stat: PalierStat; want: number; reward: Cost }
+export const PALIERS: PalierDef[] = [
+  { id: 'p_mange10', name: 'Premier repas', desc: 'Dévorer 10 animaux.', stat: 'animalsEaten', want: 10, reward: { biomasse: 60 } },
+  { id: 'p_site1', name: 'Première conquête', desc: 'Capturer un site de la carte.', stat: 'sitesCaptured', want: 1, reward: { biomasse: 200 } },
+  { id: 'p_pousse300', name: 'Réseau naissant', desc: 'Faire pousser 300 tuiles de tentacule.', stat: 'segmentsGrown', want: 300, reward: { biomasse: 150 } },
+  { id: 'p_tues50', name: 'Premier sang', desc: 'Tuer 50 humains.', stat: 'humansKilled', want: 50, reward: { fer: 100 } },
+  { id: 'p_poste5', name: 'Démolisseur', desc: 'Détruire 5 avant-postes.', stat: 'outpostsDestroyed', want: 5, reward: { fer: 80 } },
+  { id: 'p_fer500', name: 'Ferrovore', desc: 'Absorber 500 minerai de fer.', stat: 'absorbed.minerai_fer', want: 500, reward: { fer: 100 } },
+  { id: 'p_assaut5', name: 'Tenir bon', desc: 'Survivre à 5 assauts.', stat: 'wavesSurvived', want: 5, reward: { biomasse: 200 } },
+  { id: 'p_chit300', name: 'Chitinier', desc: 'Fabriquer 300 chitine.', stat: 'produced.chitine', want: 300, reward: { or: 60 } },
+  { id: 'p_tues250', name: 'Fléau', desc: 'Tuer 250 humains.', stat: 'humansKilled', want: 250, reward: { chitine: 60 } },
+  { id: 'p_stade3', name: 'Ganglion', desc: 'Atteindre le stade Ganglion.', stat: 'stage', want: 3, reward: { biomasse: 300 } },
+  { id: 'p_bastion1', name: 'Brèche', desc: 'Détruire un bastion.', stat: 'bastions', want: 1, reward: { chitine: 100 } },
+  { id: 'p_site4', name: 'Maître des lieux', desc: 'Capturer 4 sites de la carte.', stat: 'sitesCaptured', want: 4, reward: { ichor: 8 } },
+  { id: 'p_assaut15', name: 'Endurant', desc: 'Survivre à 15 assauts.', stat: 'wavesSurvived', want: 15, reward: { or: 150 } },
+  { id: 'p_bastion3', name: 'Siège mené', desc: 'Détruire 3 bastions.', stat: 'bastions', want: 3, reward: { neurogel: 40 } },
+  { id: 'p_tues1000', name: 'Extermination', desc: 'Tuer 1000 humains.', stat: 'humansKilled', want: 1000, reward: { ichor: 10 } },
+  { id: 'p_assaut30', name: 'Inébranlable', desc: 'Survivre à 30 assauts.', stat: 'wavesSurvived', want: 30, reward: { neurogel: 80 } },
+];

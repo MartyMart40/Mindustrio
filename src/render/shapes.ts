@@ -24,8 +24,22 @@ function poly(g: Ctx, x: number, y: number, pts: number[], u: number, rot = 0): 
   g.closePath();
 }
 
-/** éclaircit ou assombrit une couleur #rrggbb */
+/** teintes déjà calculées : shade est appelé des centaines de fois par image avec les mêmes couleurs */
+const shadeMemo = new Map<string, string>();
+
+/** éclaircit ou assombrit une couleur #rrggbb (résultat mémorisé, k arrondi au millième) */
 export function shade(hex: string, k: number): string {
+  const key = hex + (Math.round(k * 1000));
+  let v = shadeMemo.get(key);
+  if (v === undefined) {
+    if (shadeMemo.size > 600) shadeMemo.clear();
+    v = shadeRaw(hex, Math.round(k * 1000) / 1000);
+    shadeMemo.set(key, v);
+  }
+  return v;
+}
+
+function shadeRaw(hex: string, k: number): string {
   const n = parseInt(hex.slice(1), 16);
   let r = (n >> 16) & 255, gr = (n >> 8) & 255, b = n & 255;
   if (k >= 0) { r += (255 - r) * k; gr += (255 - gr) * k; b += (255 - b) * k; }

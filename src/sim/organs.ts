@@ -3,6 +3,8 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
+import { MYCELIUM_GUARD, MYCELIUM_HALF, OVERDRIVE, POCHE_SPILL } from '../content/content';
+import { overdriveOn } from './evolution';
 import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
 import { invalidatePath } from './path';
@@ -91,7 +93,35 @@ export function damageOrgan(state: GameState, id: number, dmg: number): void {
   if (o.hp <= 0) {
     addScar(state, o); // détruit par les humains : un nid pourra le refaire pousser
     removeOrgan(state, o);
+    // poche de réserve crevée : une part du stock se répand (sim-04)
+    if (o.type === 'poche') {
+      const perte = Math.min(POCHE_SPILL, Math.max(0, state.stock.biomasse));
+      state.stock.biomasse -= perte;
+      state.events.push({ type: 'pocheCrevee', x: o.x, y: o.y, perte });
+    }
   }
+}
+
+// ---------------------------------------------------------------- mycéliums (sim-04)
+/**
+ * Biomasse par seconde rendue par n mycéliums actifs : le N-ième rend
+ * yield / (1 + (N - 1) / MYCELIUM_HALF). Pure, pour l'interface et le bot.
+ */
+export function myceliumYield(n: number): number {
+  const y = ORGANS.mycelium.yield ?? 0;
+  let total = 0;
+  for (let k = 0; k < Math.floor(n); k++) total += y / (1 + k / MYCELIUM_HALF);
+  return total;
+}
+
+/** Vrai si un humain rôde à moins de MYCELIUM_GUARD tuiles du centre de la tuile (x,y). */
+function humanNear(state: GameState, x: number, y: number): boolean {
+  const cx = x + 0.5, cy = y + 0.5, r2 = MYCELIUM_GUARD * MYCELIUM_GUARD;
+  for (const h of state.humans.values()) {
+    const dx = h.x - cx, dy = h.y - cy;
+    if (dx * dx + dy * dy < r2) return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------- digesteurs et glandes
@@ -157,7 +187,7 @@ function tickPlants(state: GameState, plants: Organ[]): void {
     const rate = Math.max(0, Math.min(max, o.rate ?? max));
     let idle: Organ['idle'] = null;
     if (rate > 0) {
-      o.cooldown += rate / TPS;
+      o.cooldown += (rate * state.evo.mods.plantRate) / TPS;
       while (o.cooldown >= 1 - 1e-9) {
         idle = processOne(state, o);
         if (idle !== null) { o.cooldown = 1; break; } // on ne met pas de retard en banque
@@ -427,7 +457,7 @@ export function tickOrgans(state: GameState): void {
   let broods: Organ[] | null = null;
   let nodules: Organ[] | null = null;
   let nids: Organ[] | null = null;
-  let fungi = 0;
+  let fungi: Organ[] | null = null;
   let plants: Organ[] | null = null;
   let due = false;
   for (const o of state.organs.values()) {
@@ -440,15 +470,25 @@ export function tickOrgans(state: GameState): void {
     if (o.building > 0) { o.building--; continue; }
     if (o.type === 'nodule') { (nodules ??= []).push(o); continue; }
     if (o.type === 'nid') { (nids ??= []).push(o); continue; }
-    if (o.type === 'mycelium') { fungi++; continue; }
+    if (o.type === 'mycelium') { (fungi ??= []).push(o); continue; }
     if (ORGANS[o.type].maxRate !== undefined) { (plants ??= []).push(o); continue; }
     if (ORGANS[o.type].spawn !== undefined) {
       (broods ??= []).push(o);
-      if (o.cooldown > 0) o.cooldown--; else due = true;
+      if (o.cooldown > 0) o.cooldown = Math.max(0, o.cooldown - (overdriveOn(state) ? OVERDRIVE.brood : 1)); else due = true;
     }
   }
-  // mycéliums : chacun rend sa biomasse, une fois par seconde
-  if (fungi > 0 && state.tick % TPS === 0) deliver(state, 'biomasse', fungi * (ORGANS.mycelium.yield ?? 0));
+  // mycéliums : une fois par seconde, rendement décroissant selon le nombre de mycéliums
+  // actifs ; un mycélium près duquel rôde un humain ne rend rien (sim-04)
+  if (state.tick % TPS === 0) {
+    let n = 0;
+    if (fungi !== null) {
+      if (state.humans.size === 0) n = fungi.length;
+      else for (const o of fungi) if (!humanNear(state, o.x, o.y)) n++;
+    }
+    const got = myceliumYield(n);
+    if (got > 0) deliver(state, 'biomasse', got);
+    state.brain.myc = got;
+  }
   if (plants !== null) tickPlants(state, plants);
   if (nodules !== null) tickNodules(state, nodules);
   if (nids !== null) tickNids(state, nids);

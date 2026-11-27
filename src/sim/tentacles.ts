@@ -6,8 +6,9 @@
  * l'ordre de parcours « parent avant enfant » des segments reliés ; il est
  * complété au fil de la pousse et reconstruit après une coupe ou un retrait.
  */
-import { SCAR_MAX, BRAIN, HEALING, NODES, ORGANS, TENTACLE } from '../content/content';
+import { SCAR_MAX, BRAIN, HEALING, NODES, ORGANS, OVERDRIVE, TENTACLE } from '../content/content';
 import { invalidatePath } from './path';
+import { overdriveOn } from './evolution';
 import { canAfford, deliver, gain, pay } from './stock';
 import type { CmdResult, GameState, GrowthPlan, ItemId, Organ, Pt, Segment } from './types';
 import { NodeKind, Terrain, TPS, tkey, tkeyX, tkeyY } from './types';
@@ -808,7 +809,7 @@ function addSegment(state: GameState, cache: Cache, x: number, y: number, parent
 function tickGrowth(state: GameState, cache: Cache): boolean {
   let joined = false;
   const jobs = state.growth;
-  const speed = state.evo.mods.growthSpeed;
+  const speed = state.evo.mods.growthSpeed * (overdriveOn(state) ? OVERDRIVE.growth : 1);
   for (let j = 0; j < jobs.length; j++) {
     const job = jobs[j];
     job.progress += speed;
@@ -921,7 +922,7 @@ function absorb(state: GameState, s: Segment): void {
   if (got <= 0) { s.rooted = false; return; }
   s.item = def.item;
   s.progress = 0;
-  s.absorbTimer = def.absorbTicks / state.evo.mods.absorbRate;
+  s.absorbTimer = def.absorbTicks / (state.evo.mods.absorbRate * (overdriveOn(state) ? OVERDRIVE.absorb : 1));
   if (node.amount - got <= 0 || nodeAt(state, s.x, s.y) === null) s.rooted = false;
   if ((state.tick + s.x * 7 + s.y * 13) % 8 === 0) {
     state.fx.push({

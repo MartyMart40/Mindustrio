@@ -11,9 +11,12 @@ import { NodeKind, TPS } from './types';
 import { nodeAt } from './world';
 
 /** types du tirage ordinaire : le titan n'en fait jamais partie. */
-const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur'];
+const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur', 'eclaireur', 'sapeur', 'artilleur', 'barge'];
 /** poids de tirage de base de chaque type. */
-const BASE_WEIGHT: Record<HumanId, number> = { soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0 };
+const BASE_WEIGHT: Record<HumanId, number> = {
+  soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0,
+  eclaireur: 2, sapeur: 1.2, artilleur: 0.8, barge: 0.5,
+};
 /** tics entre deux recalculs de l'alerte. */
 const ALERTE_EVERY = 30;
 /** un assaut dont il reste des humains se termine quand même après ce délai sans apparition. */
@@ -55,7 +58,8 @@ function budgetFor(n: number, alerte: number): number {
 
 /** Poids de tirage adaptés à la défense du joueur. */
 function weights(state: GameState, budget: number): Record<HumanId, number> {
-  let ground = 0, air = 0, walls = 0;
+  let ground = 0, air = 0, walls = 0, linked = 0;
+  for (const s of state.segments.values()) if (s.connected) linked++;
   for (const o of state.organs.values()) {
     const def = ORGANS[o.type];
     if (def.blocks) walls++;
@@ -72,6 +76,12 @@ function weights(state: GameState, budget: number): Record<HumanId, number> {
   // gros budgets : plus d'unités lourdes plutôt qu'une marée de soldats
   w.marcheur *= 1 + budget / 60;
   w.drone *= 1 + budget / 240;
+  // sim-01 : beaucoup de parois, des sapeurs ; beaucoup de défenses au sol, des artilleurs ;
+  // un grand réseau, des éclaireurs ; des aiguillons nombreux découragent barges et drones
+  w.sapeur *= 1 + Math.min(2.5, walls / 8);
+  if (ground > 12) w.artilleur *= 1 + Math.min(2, (ground - 12) / 10);
+  if (linked > 400) w.eclaireur *= 1 + Math.min(2, (linked - 400) / 400);
+  if (air >= 6) { w.barge *= 0.5; w.drone *= 0.7; } else w.barge *= 1.5;
   return w;
 }
 
@@ -131,7 +141,8 @@ export function previewWave(state: GameState): WavePreview {
   };
   // pendant un assaut, le « prochain » est le suivant
   const n = state.waves.phase === 'assaut' ? state.waves.number + 1 : state.waves.number;
-  const out: Record<HumanId, number> = { soldat: 0, incinerateur: 0, marcheur: 0, drone: 0, titan: 0 };
+  const out = {} as Record<HumanId, number>;
+  for (const t of Object.keys(HUMANS) as HumanId[]) out[t] = 0;
   for (const t of compose(state, n, state.waves.alerte, rnd)) out[t]++;
   let eta = 0;
   for (const t of Object.keys(out) as HumanId[]) {
@@ -225,7 +236,7 @@ export function tickWaves(state: GameState): void {
 
   state.events.push({ type: 'assautFin', number: w.number });
   w.phase = 'calme';
-  w.timer = Math.round(WAVES.calm * (DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal).calm * Math.pow(CONQUEST.reprisal.calm, state.reprisal ?? 0));
+  w.timer = Math.round(WAVES.calm * (DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal).calm * Math.pow(CONQUEST.reprisal.calm, state.reprisal ?? 0) * (state.calmBonus ?? 1));
   w.number++;
   w.dir = rand(state) * Math.PI * 2; // repli si aucun site n'existe
   announce(state);

@@ -4,6 +4,7 @@
  * Les grilles spatiales ci-dessous sont des variables de module reconstruites à
  * chaque tic : elles ne font pas partie de l'état et n'ont aucune mémoire.
  */
+import { outpostFell } from './sites';
 import { WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURES, HUMANS, ORGANS, OUTPOST } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -629,6 +630,7 @@ function tickOutposts(state: GameState): void {
       continue;
     }
 
+    if (p.special !== undefined) continue; // l'antenne ne patrouille pas
     if (--p.spawnTimer <= 0) {
       p.spawnTimer = OUTPOST.patrolTicks;
       if (state.waves.number >= OUTPOST.patrolFromWave && state.humans.size < PATROL_HUMAN_CAP && infestationNear(state, px, py, OUTPOST.patrolRange)) {
@@ -731,7 +733,8 @@ function cleanup(state: GameState): void {
     state.outposts.delete(p.id);
     state.stats.outpostsDestroyed++;
     fx(state, 'mort', p.x + 0.5, p.y + 0.5, p.x + 0.5, p.y + 0.5, 20, true);
-    if (p.kind === 'bastion') bastionFell(state, p);
+    if (p.special !== undefined) outpostFell(state, p);
+    else if (p.kind === 'bastion') bastionFell(state, p);
     else if (p.kind === 'forteresse') {
       gain(state, CONQUEST.fortress.loot);
       state.conquered = true;

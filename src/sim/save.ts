@@ -5,6 +5,7 @@ import type { Chunk, GameState, ItemId, Segment } from './types';
 import { tkey } from './types';
 import { growBrain, rebuildDerived } from './tentacles';
 import { generateChunk, planetTargets } from './world';
+import { seedSites } from './sites';
 
 /**
  * Version du format. 2 : segments compactés (voir packSegments). Les sauvegardes de version 1
@@ -150,6 +151,11 @@ export function deserialize(text: string): GameState {
   state.conquered = raw.conquered ?? false;
   // sauvegarde d'avant la conquête : la planète reçoit ses bastions et sa forteresse
   if (raw.reprisal === undefined) { state.reprisal = 0; seedTargets(state, planetTargets(state.seed, state.planet)); }
+  // sauvegarde d'avant les sites : la planète reçoit les siens (ceux de sa graine)
+  state.boons = Array.isArray(raw.boons) ? raw.boons : [];
+  state.paliers = Array.isArray(raw.paliers) ? raw.paliers : [];
+  state.calmBonus = Number.isFinite(raw.calmBonus) ? raw.calmBonus : 1;
+  if (!Array.isArray(raw.sites)) { state.sites = []; seedSites(state); }
   state.career = {
     planets: 0, waves: 0, humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0, ticks: 0,
     ...raw.career,

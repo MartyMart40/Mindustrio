@@ -12,9 +12,10 @@ import { TPS } from './types';
 import { ensureArea, planetTargets, tickWorld } from './world';
 import { rebuildDerived, removeAt, startGrowth, tickTentacles } from './tentacles';
 import { placeOrgan, tickOrgans, tuneOrgan } from './organs';
-import { evolve, tickBrain } from './evolution';
+import { evolve, overdrive, tickBrain } from './evolution';
 import { tickCombat } from './combat';
 import { tickWaves } from './waves';
+import { seedSites, tickSites } from './sites';
 import { WAVES } from '../content/content';
 
 /** Mods de départ d'une planète : la base, plus les gènes acquis. */
@@ -48,11 +49,13 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
     waves: { number: 1, phase: 'calme', timer: Math.round(WAVES.firstDelay * DIFFICULTIES[difficulty].calm), dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
     evo: { stage: 1, done: [], levels: {}, mods, crossWater: false, crossRock: false },
     stats: { absorbed: emptyStock(), produced: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
+    sites: [], boons: [], paliers: [], calmBonus: 1,
     events: [], fx: [], gameOver: false,
   };
   gain(state, BRAIN.startStock);
   for (const g of GENES) if (genes.includes(g.id) && g.startBiomass) state.stock.biomasse += g.startBiomass;
   seedTargets(state, planetTargets(state.seed, state.planet));
+  seedSites(state);
   ensureArea(state, 0, 0, 48);
   rebuildDerived(state);
   return state;
@@ -65,6 +68,7 @@ export function tick(state: GameState): void {
   tickWorld(state);
   tickTentacles(state);
   tickOrgans(state);
+  tickSites(state);
   tickBrain(state);
   tickCombat(state);
   tickWaves(state);
@@ -85,6 +89,7 @@ export function applyCommand(state: GameState, cmd: Command): CmdResult {
     case 'evoluer': return evolve(state, cmd.id);
     case 'essaimer': return swarm(state, cmd.gene);
     case 'regler': return tuneOrgan(state, cmd.id, cmd.rate, cmd.recipe);
+    case 'surregime': return overdrive(state);
   }
 }
 

@@ -2,7 +2,7 @@
  * ÉVOLUTION et CERVEAU : achats dans l'arbre, stades, digestion lente du cerveau,
  * régénération, dégâts au cerveau.
  */
-import { BRAIN, DIGEST, EVOLUTIONS, ORGANS, STAGE_NAMES, TENTACLE } from '../content/content';
+import { BRAIN, DIGEST, EVOLUTIONS, ORGANS, OVERDRIVE, STAGE_NAMES, TENTACLE } from '../content/content';
 import type { EvolutionDef } from '../content/content';
 import { canAfford, pay } from './stock';
 import { growBrain } from './tentacles';
@@ -48,7 +48,7 @@ export function canEvolve(state: GameState, id: string): CmdResult {
 }
 
 /** Organes et segments suivent la nouvelle solidité : la vie gagnée est donnée. */
-function rescaleHp(state: GameState): void {
+export function rescaleHp(state: GameState): void {
   const m = state.evo.mods.organHp;
   for (const s of state.segments.values()) {
     const maxHp = TENTACLE.hp[s.level] * m;
@@ -64,6 +64,14 @@ function rescaleHp(state: GameState): void {
   }
 }
 
+/** Le cerveau suit son multiplicateur de vie (offrande, sim-04) : la vie gagnée est donnée. */
+function rescaleBrain(state: GameState): void {
+  const brain = state.brain;
+  const size = BRAIN.sizes[state.evo.stage] ?? BRAIN.sizes[1];
+  const maxHp = size.hp * state.evo.mods.brainHp;
+  if (maxHp > brain.maxHp) { brain.hp += maxHp - brain.maxHp; brain.maxHp = maxHp; }
+}
+
 export function evolve(state: GameState, id: string): CmdResult {
   const check = canEvolve(state, id);
   if (!check.ok) return check;
@@ -73,6 +81,7 @@ export function evolve(state: GameState, id: string): CmdResult {
   if (def.mods) {
     for (const k in def.mods) evo.mods[k as keyof Mods] += def.mods[k as keyof Mods] as number;
     if (def.mods.organHp) rescaleHp(state);
+    if (def.mods.brainHp) rescaleBrain(state);
   }
   if (def.flag) evo[def.flag] = true;
   if (def.repeatable) evo.levels[id] = (evo.levels[id] ?? 0) + 1;
@@ -101,11 +110,49 @@ export function damageBrain(state: GameState, dmg: number): void {
 
 const RAW = Object.keys(DIGEST) as ItemId[];
 
+// ================================================================ économie (sim-04)
+/** Seuil de pourrissement courant : BRAIN.rot.above, plus perPoche par poche de réserve reliée et poussée. */
+export function rotThreshold(state: GameState): number {
+  let n = 0;
+  for (const o of state.organs.values()) if (o.type === 'poche' && o.connected && o.building === 0) n++;
+  return BRAIN.rot.above + n * BRAIN.rot.perPoche;
+}
+
+/** Vrai pendant les OVERDRIVE.ticks tics d'un surrégime. */
+export function overdriveOn(state: GameState): boolean {
+  const od = state.brain.overdrive;
+  return od !== undefined && state.tick < od.until;
+}
+
+/** Vérifie sans rien modifier qu'un surrégime peut être lancé. */
+export function canOverdrive(state: GameState): CmdResult {
+  if (state.evo.stage < OVERDRIVE.stage) return { ok: false, reason: `Stade ${STAGE_NAMES[OVERDRIVE.stage]} requis.` };
+  const od = state.brain.overdrive;
+  if (od !== undefined && state.tick < od.until) return { ok: false, reason: 'Le surrégime est déjà lancé.' };
+  if (od !== undefined && state.tick < od.ready) {
+    return { ok: false, reason: `Le cerveau récupère encore ${Math.ceil((od.ready - state.tick) / TPS)} s.` };
+  }
+  if (state.stock.biomasse < OVERDRIVE.cost) return { ok: false, reason: `Il faut ${OVERDRIVE.cost} de biomasse.` };
+  return { ok: true };
+}
+
+/** Lance le surrégime : paie, fixe la fin et la fin de récupération, événement 'surregime'. */
+export function overdrive(state: GameState): CmdResult {
+  const check = canOverdrive(state);
+  if (!check.ok) return check;
+  state.stock.biomasse -= OVERDRIVE.cost;
+  const until = state.tick + OVERDRIVE.ticks;
+  state.brain.overdrive = { until, ready: until + OVERDRIVE.recover };
+  state.events.push({ type: 'surregime', on: true });
+  return { ok: true };
+}
+// ================================================================ fin économie (sim-04)
+
 /** Digestion lente du minerai brut en stock, régénération du cerveau. */
 export function tickBrain(state: GameState): void {
   const brain = state.brain;
   if (brain.hp > 0 && brain.hp < brain.maxHp) {
-    brain.hp += (BRAIN.regenPerSec * state.evo.mods.brainRegen) / TPS;
+    brain.hp += (BRAIN.regenPerSec * state.evo.mods.brainRegen * (overdriveOn(state) ? OVERDRIVE.regen : 1)) / TPS;
     if (brain.hp > brain.maxHp) brain.hp = brain.maxHp;
   }
 
@@ -119,7 +166,14 @@ export function tickBrain(state: GameState): void {
     state.stock.biomasse -= cost;
     brain.famine = state.stock.biomasse <= 0;
     if (brain.famine) { state.stock.biomasse = 0; brain.hp -= u.famineDamagePerSec; }
+    // pourrissement des réserves au-delà du seuil (sim-04)
+    const above = state.stock.biomasse - rotThreshold(state);
+    const rot = above > 0 ? above * BRAIN.rot.rate : 0;
+    state.stock.biomasse -= rot;
+    brain.rot = rot;
   }
+  // fin du surrégime (sim-04)
+  if (brain.overdrive !== undefined && state.tick === brain.overdrive.until) state.events.push({ type: 'surregime', on: false });
 
   // le compteur ne tourne que s'il y a du minerai à digérer
   let any = false;

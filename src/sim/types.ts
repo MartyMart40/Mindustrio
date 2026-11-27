@@ -88,7 +88,9 @@ export interface GrowthJob {
 // ---------------------------------------------------------------- organes
 export type OrganId =
   | 'digesteur' | 'epine' | 'paroi' | 'couveuse' | 'cracheur' | 'aiguillon'
-  | 'glande' | 'vortex' | 'matrice' | 'nodule' | 'nid' | 'mycelium';
+  | 'glande' | 'vortex' | 'matrice' | 'nodule' | 'nid' | 'mycelium'
+  /** économie (sim-04) : poche de réserve, relève le seuil de pourrissement. */
+  | 'poche';
 
 export interface Organ {
   id: number; type: OrganId;
@@ -122,7 +124,7 @@ export interface Animal {
   wait: number;
 }
 
-export type CreatureId = 'rampant' | 'broyeur';
+export type CreatureId = 'rampant' | 'broyeur' | 'colosse';
 export interface Creature {
   id: number; type: CreatureId; x: number; y: number;
   hp: number; maxHp: number; cooldown: number;
@@ -132,7 +134,9 @@ export interface Creature {
   home?: number;
 }
 
-export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan';
+export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
+  // sim-01 : unités à tactique propre (voir HumanDef.role)
+  | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge';
 export interface Human {
   id: number; type: HumanId; x: number; y: number;
   hp: number; maxHp: number; cooldown: number;
@@ -142,6 +146,11 @@ export interface Human {
   target: TargetRef | null;
   /** tics avant que l'humain ne se replie (il quitte le champ de bataille sans être tué). Absent : valeur par défaut. */
   ttl?: number;
+  // sim-01 : unités à tactique propre
+  /** éclaireur : clé de tuile du segment visé au loin ; -1 = il a renoncé (bloqué) et marche vers le cerveau. */
+  goal?: number;
+  /** éclaireur : tics passés bloqué (eau, roche, paroi) sur la route de goal. */
+  stuck?: number;
 }
 
 /** Désigne une chose attaquable de l'infestation. */
@@ -159,6 +168,8 @@ export interface Outpost {
   level: number;
   /** absent = petit avant-poste ; les bastions et la forteresse sont les cibles de la conquête. */
   kind?: 'avant-poste' | 'bastion' | 'forteresse';
+  /** structure humaine spéciale d'un site de la carte (voir sites.ts). */
+  special?: 'antenne';
   /** forteresse invulnérable tant qu'il reste un bastion debout. */
   shielded?: boolean;
   /** minuterie des patrouilles (bastions et forteresse). */
@@ -206,6 +217,7 @@ export interface Mods {
   brainHp: number;       // multiplicateur des points de vie du cerveau
   lash: number;          // multiplicateur des dégâts du fouet du cerveau
   roots: number;         // tentacules en plus que le cerveau peut porter (0 de base)
+  plantRate: number;     // vitesse des digesteurs et des glandes (1 de base)
 }
 
 export interface EvolutionState {
@@ -240,7 +252,18 @@ export type SimEvent =
   | { type: 'bastionDetruit'; x: number; y: number; restants: number }
   | { type: 'forteresseOuverte'; x: number; y: number }
   | { type: 'planeteConquise'; planet: number }
-  | { type: 'defaite' };
+  // sim-01 : un sapeur explose (x,y : centre) ; une barge débarque n humains autour de (x,y)
+  | { type: 'explosion'; x: number; y: number }
+  | { type: 'debarquement'; x: number; y: number; n: number }
+  | { type: 'defaite' }
+  // économie (sim-04) : surrégime lancé (on = true) ou terminé (on = false) ;
+  // poche de réserve crevée par les humains (perte = biomasse retirée du stock)
+  | { type: 'surregime'; on: boolean }
+  | { type: 'pocheCrevee'; x: number; y: number; perte: number }
+  /** un site de la carte est capturé (relique : boon renseigné ; antenne : détruite). */
+  | { type: 'siteCapture'; kind: SiteKind; x: number; y: number; boon?: string }
+  /** un palier est atteint et sa récompense versée. */
+  | { type: 'palier'; id: string };
 
 /** Effet visuel éphémère. La simulation les crée, sim.ts décompte ttl. */
 export interface Fx {
@@ -271,6 +294,19 @@ export interface Career {
   ticks: number;
 }
 
+// ---------------------------------------------------------------- sites de la carte (sim-05)
+export type SiteKind = 'relique' | 'couvain' | 'cocon' | 'antenne';
+export interface Site {
+  id: number; kind: SiteKind; x: number; y: number;
+  /** relique : id du bienfait (table BOONS). */
+  boon?: string;
+  /** avancement de la capture en tics (voir SITES[kind].captureTicks). */
+  progress: number;
+  done: boolean;
+  /** couvain : tics de lien avant les prochaines éclosions. */
+  timer?: number;
+}
+
 // ---------------------------------------------------------------- état global
 export interface GameState {
   version: number;
@@ -297,7 +333,14 @@ export interface GameState {
     /** rayon en tuiles (1 = 3x3, 2 = 5x5, 3 = 7x7, 4 = 9x9) ; grandit avec le stade. Absent = 1. */
     r?: number;
     /** biomasse brûlée par seconde (métabolisme), et vrai si le stock est à sec. */
-    upkeep?: number; famine?: boolean };
+    upkeep?: number; famine?: boolean;
+    // --- économie (sim-04)
+    /** biomasse perdue par pourrissement pendant la dernière seconde (0 sous le seuil). */
+    rot?: number;
+    /** biomasse rendue par les mycéliums pendant la dernière seconde. */
+    myc?: number;
+    /** surrégime : actif jusqu'au tic `until`, relançable à partir du tic `ready`. Absent = jamais lancé. */
+    overdrive?: { until: number; ready: number } };
   stock: Stock;
 
   segments: Map<number, Segment>;
@@ -318,6 +361,15 @@ export interface GameState {
 
   waves: WaveState;
   evo: EvolutionState;
+
+  /** sites à conquérir sur la carte (reliques, couvains, cocon, antenne) ; semés par createGame. */
+  sites?: Site[];
+  /** ids des bienfaits de reliques obtenus sur cette planète. */
+  boons?: string[];
+  /** ids des paliers atteints sur cette planète. */
+  paliers?: string[];
+  /** multiplicateur du répit entre deux assauts (1.2 après la chute de l'antenne). */
+  calmBonus?: number;
 
   stats: {
     absorbed: Stock;          // total absorbé depuis le début
@@ -347,7 +399,9 @@ export type Command =
   | { type: 'evoluer'; id: string }
   | { type: 'essaimer'; gene: string }
   /** règle le débit (unités par seconde) et / ou la recette d'un digesteur ou d'une glande. */
-  | { type: 'regler'; id: number; rate?: number; recipe?: number };
+  | { type: 'regler'; id: number; rate?: number; recipe?: number }
+  /** surrégime du cerveau (sim-04) : brûle de la biomasse pour tout accélérer un moment. */
+  | { type: 'surregime' };
 
 export interface CmdResult { ok: boolean; reason?: string }
 
