@@ -114,7 +114,7 @@ describe('suivi des pertes', () => {
     l.noteCut(4, 5); l.noteCut(6, 7);
     const t = l.waveTally(s);
     expect(t.last).toEqual({ x: 6, y: 7 });
-    expect(waveSummary(3, t)).toBe('Assaut 3 repoussé : 12 humains tués. Pertes : 1 organe, 2 tentacules coupés.');
+    expect(waveSummary(3, t)).toBe('Assaut 3 repoussé : 12 humains tués. Pertes : 1 organe, 2 segments de tentacule détruits.');
     l.startWave(s);
     expect(waveSummary(4, l.waveTally(s))).toBe('Assaut 4 repoussé. Aucune perte.');
   });

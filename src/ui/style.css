@@ -750,3 +750,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-tune-range { height: 38px; }
   .vx-tune-all { min-height: 36px; }
 }
+@media (max-height: 520px) and (min-width: 600px) {
+  /* la barre d'outils n'occupe plus le bas : deux messages tiennent (le bilan d'assaut et l'objectif accompli) */
+  .vx-toast:nth-last-child(2) { display: flex; }
+}

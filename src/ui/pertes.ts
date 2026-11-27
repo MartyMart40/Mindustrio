@@ -72,12 +72,12 @@ export class Losses {
   }
 }
 
-/** « Assaut 3 repoussé : 12 humains tués. Pertes : 2 organes, 3 tentacules coupés. » */
+/** « Assaut 3 repoussé : 12 humains tués. Pertes : 2 organes, 3 segments de tentacule détruits. » */
 export function waveSummary(number: number, t: WaveTally): string {
   const pl = (n: number, one: string, many: string): string => n + ' ' + (n > 1 ? many : one);
   const parts: string[] = [];
   if (t.organs) parts.push(pl(t.organs, 'organe', 'organes'));
-  if (t.cuts) parts.push(pl(t.cuts, 'tentacule coupé', 'tentacules coupés'));
+  if (t.cuts) parts.push(pl(t.cuts, 'segment de tentacule détruit', 'segments de tentacule détruits'));
   if (t.brain >= 1) parts.push(Math.round(t.brain) + ' de vie du cerveau');
   return 'Assaut ' + number + ' repoussé' + (t.kills ? ' : ' + pl(t.kills, 'humain tué', 'humains tués') : '') + '. '
     + (parts.length ? 'Pertes : ' + parts.join(', ') + '.' : 'Aucune perte.');

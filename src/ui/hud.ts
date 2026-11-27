@@ -1158,7 +1158,9 @@ export class Hud {
     h('span', undefined, text, this.bannerEl);
     if (see) {
       const b = h('button', 'vx-btn vx-banner-see', 'Voir', this.bannerEl);
-      b.addEventListener('click', () => { this.act.seeAttack(); this.bannerEl.classList.remove('vx-show'); });
+      // la bannière surgit sur la carte : un toucher déjà parti (pose d'organe en cours) ne doit pas emmener la vue ailleurs
+      const shownAt = performance.now();
+      b.addEventListener('click', () => { if (performance.now() - shownAt < 700) return; this.act.seeAttack(); this.bannerEl.classList.remove('vx-show'); });
     }
     setClass(this.bannerEl, 'vx-clickable', see);
     // petit écran : juste sous les pastilles, pour ne couvrir ni l'objectif ni le centre de la carte
