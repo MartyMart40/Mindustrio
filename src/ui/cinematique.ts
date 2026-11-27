@@ -397,7 +397,7 @@ export class Cinematique {
       });
     }
     this.after(100, () => phrase.classList.add('vc-on'));
-    this.after(2400, () => phrase.classList.remove('vc-on'));
+    this.after(1300, () => phrase.classList.remove('vc-on'));
     // changement de monde, écran couvert
     this.after(1500, () => {
       let r: SwarmArrival | null = null;
@@ -453,7 +453,7 @@ export class Cinematique {
         const { g, w, h: hh } = cv;
         g.clearRect(0, 0, w, hh);
         const p = easeOut(t / 1.4);
-        const S = Math.hypot(w, hh) * 1.1;
+        const S = Math.hypot(w, hh) * 0.7;
         g.lineCap = 'round'; g.lineJoin = 'round';
         const glow = !this.hooks.lowDetail();
         for (const pass of glow ? [0, 1] : [1]) {

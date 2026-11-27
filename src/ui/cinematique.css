@@ -55,7 +55,6 @@
   .vc-medal { padding: 4px 10px; font-size: 12px; }
   .vc-btn { min-height: 40px; padding: 8px 14px; font-size: 14px; }
   .vc-phrase { font-size: 18px; }
-  .vc-arrive { left: 52%; right: 20px; top: 50%; bottom: auto; transform: translateY(-50%); align-items: flex-start; text-align: left; padding: 0; }
   .vc-arrive .vc-title { font-size: 24px; }
   .vc-arrive .vc-sub { font-size: 12.5px; }
 }
@@ -68,4 +67,7 @@
   .vc-title span { animation: none; opacity: 1; transform: none; }
   .vc-row, .vc-medal { transform: none; transition: opacity 0.3s ease; }
   .vc-layer { transition: background-color 0.5s ease, opacity 0.5s ease; }
+}
+@media (min-aspect-ratio: 14/10) {
+  .vc-arrive { left: 52%; right: 20px; top: 50%; bottom: auto; transform: translateY(-50%); align-items: flex-start; text-align: left; padding: 0; }
 }
