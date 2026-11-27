@@ -195,15 +195,23 @@ export function mount(root: HTMLElement): void {
     } catch { best = 1e9; }
     return best >= 1e9 ? null : { x: tx, y: ty };
   }
+  /** Zone libre de l'écran, ou un repli tant que l'interface n'est pas mesurée. */
+  function freeArea(): { l: number; t: number; r: number; b: number } {
+    return overlay.free && overlay.free.r - overlay.free.l > 120 && overlay.free.b - overlay.free.t > 100 ? overlay.free : { l: 0, t: overlay.sideBottom, r: cam.w, b: cam.h - overlay.safeBottom };
+  }
+  /** Le bosquet du départ : en paysage on en préfère un à l'est ou à l'ouest, en portrait au nord ou au sud. */
+  function startGrove(): Pt | null {
+    const fr = freeArea();
+    return nearGrove(1 / Math.max(60, (fr.r - fr.l) / 2 - 10), 1 / Math.max(60, (fr.b - fr.t) / 2 - 4));
+  }
   function frameStart(): void {
     try { refreshInsets(); } catch { /* interface pas encore prête */ }
     const b = game.brain;
     cam.zoom = 22;
     // la zone que l'interface laisse libre (elle n'est pas centrée : barre d'outils en bas ou sur le côté)
-    const fr = overlay.free && overlay.free.r - overlay.free.l > 120 && overlay.free.b - overlay.free.t > 100 ? overlay.free : { l: 0, t: overlay.sideBottom, r: cam.w, b: cam.h - overlay.safeBottom };
+    const fr = freeArea();
     const halfW = Math.max(60, (fr.r - fr.l) / 2 - 10), halfH = Math.max(60, (fr.b - fr.t) / 2 - 4);
-    // en paysage on préfère un bosquet à l'est ou à l'ouest, en portrait au nord ou au sud
-    const gr = nearGrove(1 / halfW, 1 / halfH);
+    const gr = startGrove();
     if (!gr) return;
     const tx = gr.x, ty = gr.y;
     // on cadre le milieu entre le cerveau et le bosquet
@@ -963,9 +971,9 @@ export function mount(root: HTMLElement): void {
     } else if (ob.cible === 'bastion' || ob.cible === 'forteresse') {
       let bd = Infinity;
       try { for (const t of targetList(game)) if (t.kind === ob.cible && t.alive && t.dist < bd) { bd = t.dist; goal = { x: t.x, y: t.y }; } } catch { goal = null; }
-    } else if (ob.cible === 'arbre' && nearGrove()) {
-      // un bosquet plutôt qu'un arbre isolé : c'est là que le nodule servira
-      const gr = nearGrove()!;
+    } else if (ob.cible === 'arbre' && startGrove()) {
+      // un bosquet plutôt qu'un arbre isolé : c'est là que le nodule servira (le même que le cadrage de départ)
+      const gr = startGrove()!;
       goal = { x: b.x + gr.x, y: b.y + gr.y };
     } else {
       const kind = ob.cible === 'arbre' ? NodeKind.Arbre : ob.cible === 'fer' ? NodeKind.GisementFer : ob.cible === 'or' ? NodeKind.GisementOr : ob.cible === 'methane' ? NodeKind.EventMethane : NodeKind.VeineIchor;

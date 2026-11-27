@@ -697,8 +697,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 @media (prefers-reduced-motion: reduce) { .vx-tool.vx-guide, .vx-btn.vx-guide { animation: none; } }
 
 /* coups reçus par le cerveau : voile rouge bref, barre de vie qui tressaute */
-.vx-hurt { position: absolute; inset: 0; pointer-events: none; z-index: 3; opacity: 0; box-shadow: inset 0 0 70px 14px rgba(255, 70, 40, 0.6); }
-.vx-hurt.vx-hit { animation: vx-hurt 0.55s ease-out; }
+.vx-hurt { position: absolute; inset: 0; pointer-events: none; z-index: 3; opacity: 0; box-shadow: inset 0 0 80px 18px rgba(255, 60, 35, 0.7); }
+.vx-hurt.vx-hit { animation: vx-hurt 0.7s ease-out; }
 @keyframes vx-hurt { 0% { opacity: 1; } 100% { opacity: 0; } }
 .vx-hp.vx-hit { animation: vx-hpshake 0.4s linear; }
 @keyframes vx-hpshake { 20% { transform: translateX(-3px); } 40% { transform: translateX(3px); } 60% { transform: translateX(-2px); } 80% { transform: translateX(2px); } }
