@@ -16,10 +16,10 @@ export const PENTA = [0, 3, 5, 7, 10];
 /** gain de bus (la musique reste sous les bruitages) */
 export const GAIN_BUS = 0.35;
 /** niveau de chaque voix avant le bus */
-export const GAIN_BASSE = 0.5;
-export const GAIN_NAPPE = 0.05;
-export const GAIN_MELODIE = 0.22;
-export const GAIN_PERC = 0.55;
+export const GAIN_BASSE = 0.32;
+export const GAIN_NAPPE = 0.035;
+export const GAIN_MELODIE = 0.15;
+export const GAIN_PERC = 0.4;
 /** écho de la mélodie */
 export const ECHO_DELAI = 0.33;
 export const ECHO_REINJECTION = 0.3;

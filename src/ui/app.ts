@@ -19,6 +19,7 @@ import { brainR, brainSize, lashRange, maxRoots, noduleSector, rootCount } from 
 import { Camera } from '../render/camera';
 import { Minimap } from '../render/minimap';
 import { Renderer } from '../render/renderer';
+import { Juice } from '../render/juice';
 import { ORGAN_SHAPES } from '../render/shapes';
 import type { Overlay } from '../render/renderer';
 import { compass, fmt, fmtDuration, fmtTime, h } from './dom';
@@ -36,7 +37,7 @@ const MAX_TICKS_PER_FRAME = 12;
 /** en départ automatique, le cerveau est préféré s'il ne coûte pas plus que ce nombre de tuiles en plus */
 const BRAIN_BONUS = 4;
 
-interface TestHook { readonly state: GameState; readonly cam: Camera; readonly tool: Tool; readonly renderer: Renderer; readonly quality: number; readonly perf: { draw: number; draws: number; tick: number; ticks: number; frame: number; frames: number }; setSpeed(n: number): void; newGame(seed?: number): void }
+interface TestHook { readonly state: GameState; readonly cam: Camera; readonly tool: Tool; readonly renderer: Renderer; readonly juice: Juice; readonly quality: number; readonly perf: { draw: number; draws: number; tick: number; ticks: number; frame: number; frames: number }; setSpeed(n: number): void; newGame(seed?: number): void }
 /** données conservées par le rechargement à chaud de la page publiée */
 interface HotData { save?: string; speed?: number }
 interface HotApi { snapshot?(fn: () => HotData): void; ready?(fn: (data?: HotData | null) => void): void; data?: HotData | null }
@@ -50,6 +51,8 @@ export function mount(root: HTMLElement): void {
 
   const cam = new Camera();
   const renderer = new Renderer(canvas);
+  const juice = new Juice();
+  const jg = canvas.getContext('2d')!; // le même contexte que le moteur de rendu
   const minimap = new Minimap(168);
   minimap.canvas.className = 'vx-minimap-canvas';
 
@@ -154,6 +157,7 @@ export function mount(root: HTMLElement): void {
     canvas.dataset.tool = tool.kind;
     lastGrown = state.stats.segmentsGrown; lastAbsorbed = absorbedTotal(state); wasFamine = !!state.brain.famine;
     renderer.reset(state.seed, state.planet || 1);
+    juice.reset();
     cam.x = state.brain.x + 0.5; cam.y = state.brain.y + 0.5;
     hud.resetGame();
     lastAutosave = performance.now();
@@ -273,7 +277,7 @@ export function mount(root: HTMLElement): void {
     try { r = applyCommand(game, cmd); } catch (e) { r = { ok: false, reason: e instanceof Error ? e.message : 'Erreur.' }; }
     version++;
     if (!r.ok && !quiet) { hud.toast(r.reason || 'Action impossible.', 'bad', undefined, 'cmd:' + (r.reason || '')); sfx.play('refus'); }
-    else if (r.ok && cmd.type === 'organe') sfx.play('organe');
+    else if (r.ok && cmd.type === 'organe') { sfx.play('organe'); juice.placed(cmd.x, cmd.y, cmd.organ); }
     // un retrait voulu n'est pas une perte
     if (r.ok && cmd.type === 'retirer') losses.sync(game);
     if (r.ok && cmd.type !== 'evoluer') hud.dismissIntro();
@@ -387,6 +391,7 @@ export function mount(root: HTMLElement): void {
     cam.w = w; cam.h = hh;
     renderer.resize(w, hh, Math.min(2, window.devicePixelRatio || 1) * quality);
     renderer.lowDetail = qIndex > 0;
+    juice.setLowDetail(qIndex > 0);
   }
   resize();
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(wrap);
@@ -850,6 +855,7 @@ export function mount(root: HTMLElement): void {
     if (!game.events.length) return;
     const evs = game.events.splice(0, game.events.length);
     for (const ev of evs) {
+      juice.onEvent(ev, game);
       switch (ev.type) {
         case 'assautDebut':
           if (!hud.waveHidden()) hud.banner('Assaut ' + ev.number + ' : les humains arrivent par ' + compass(game.waves.dir), true);
@@ -885,6 +891,7 @@ export function mount(root: HTMLElement): void {
           overlay.alertAt = { x: ev.x + 0.5, y: ev.y + 0.5, until: now + 9000 };
           losses.noteCut(ev.x, ev.y);
           renderer.hitFx(ev.x, ev.y, now / 1000, true);
+          juice.hit(ev.x, ev.y, true);
           adviseOnce('conseil-epines', 'Conseil : pose des épines là où ils attaquent.');
           break;
         case 'epuise':
@@ -1318,9 +1325,10 @@ export function mount(root: HTMLElement): void {
     if (frameNo % 6 === 2 && !game.gameOver) {
       // dégâts et pertes depuis le dernier passage : éclats sur la carte, messages, voile rouge
       const sc = losses.scan(game);
-      for (const q of sc.hits) renderer.hitFx(q.x, q.y, now / 1000);
+      for (const q of sc.hits) { renderer.hitFx(q.x, q.y, now / 1000); juice.hit(q.x, q.y); }
       for (const q of sc.lost) {
         renderer.hitFx(q.x, q.y, now / 1000, true);
+        juice.hit(q.x, q.y, true);
         hud.toast('Organe perdu : ' + ORGANS[q.type].name.toLowerCase() + '.', 'bad', { x: q.x, y: q.y }, 'perte:' + q.type);
       }
       // la famine ronge le cerveau en continu : son bandeau suffit, le voile est pour les coups
@@ -1368,7 +1376,15 @@ export function mount(root: HTMLElement): void {
 
     try {
       const d0 = performance.now();
-      renderer.draw(game, cam, overlay, now / 1000);
+      juice.observe(game, cam, now / 1000, speed);
+      juice.update(dt / 1000);
+      // la secousse décale la caméra le temps du dessin seulement : la vraie position est toujours rétablie
+      const cx0 = cam.x, cy0 = cam.y;
+      cam.x = cx0 + juice.ox / cam.zoom; cam.y = cy0 + juice.oy / cam.zoom;
+      try {
+        renderer.draw(game, cam, overlay, now / 1000);
+        juice.draw(jg, cam, renderer.canvas.width / cam.w, now / 1000, renderer.lowDetail);
+      } finally { cam.x = cx0; cam.y = cy0; }
       if (frameNo % 12 === 1) minimap.draw(game, cam);
       if (frameNo % 6 === 1) hud.update(game, speed, tool);
       const d1 = performance.now();
@@ -1397,6 +1413,7 @@ export function mount(root: HTMLElement): void {
     get tool() { return tool; },
     perf,
     renderer,
+    juice,
     get quality() { return quality; },
     setSpeed,
     newGame: (seed?: number) => newGame(seed),
