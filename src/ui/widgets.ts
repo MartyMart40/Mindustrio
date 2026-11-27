@@ -59,3 +59,24 @@ export function icon(draw: (g: CanvasRenderingContext2D, x: number, y: number, u
   draw(g, size / 2, size / 2, size * 0.86);
   return c;
 }
+
+/** Durée d'affichage d'une notification : 4 s, 6 s pour une mauvaise nouvelle, 7 s avec un bouton « Voir ». */
+export function toastLife(kind: 'info' | 'bad' | 'good', withGoto: boolean): number {
+  if (withGoto) return 7000;
+  return kind === 'bad' ? 6000 : 4000;
+}
+
+/** Matières nommées par un message de refus faute de matière (« Pas assez de biomasse. »), pour faire trembler leur compteur. */
+export function refusedMatters(text: string): ItemId[] {
+  const t = text.toLowerCase();
+  if (!/pas assez|manque|insuffisan/.test(t)) return [];
+  const out: ItemId[] = [];
+  const L = 'a-zàâäçéèêëîïôöùûüÿ';
+  for (const id of ITEM_ORDER) {
+    // « minerai de fer » ne fait pas trembler le compteur de fer, ni « minerai d'or » celui de l'or
+    const hay = id === 'fer' || id === 'or' ? t.replace(/minerai d(e |.)(fer|or)/g, ' ') : t;
+    const name = ITEMS[id].name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp('(^|[^' + L + '])' + name + '($|[^' + L + '])').test(hay)) out.push(id);
+  }
+  return out;
+}

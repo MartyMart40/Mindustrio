@@ -21,7 +21,7 @@ import { DominationPanel, StartScreen, planetName, targetList } from './planet';
 import { conquestStatus } from '../sim/planet';
 import { marchSeconds } from '../sim/path';
 import { History, Meter } from './stats';
-import { costChips, fmtK, icon, neg, num } from './widgets';
+import { costChips, fmtK, icon, neg, num, refusedMatters, toastLife } from './widgets';
 
 export type Tool =
   | { kind: 'aucun' }
@@ -118,6 +118,8 @@ const USEFUL: ItemId[] = ITEM_ORDER.filter((id) => !DIGEST[id]);
 const SOUND_ON = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M12.5 7a4 4 0 0 1 0 6M14.6 4.8a7 7 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 const SOUND_OFF = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13 7.5l5 5M18 7.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 
+type ToastEl = HTMLDivElement & { _goto?: { x: number; y: number }; _t1?: number; _t2?: number };
+
 interface EvoCard {
   def: EvolutionDef; root: HTMLElement; name: HTMLElement; costBox: HTMLElement; status: HTMLElement;
   btn: HTMLButtonElement; costKey: string;
@@ -167,7 +169,10 @@ export class Hud {
   private pausedEl!: HTMLElement; private fadeEl!: HTMLElement; private cornerOpen = false; private cornerKey = '';
   private lastSpeed = 1;
   private objKey = '';
-  private toasts!: HTMLElement;
+  private toasts!: HTMLElement; private msgs!: HTMLElement;
+  private modalTimer = 0;
+  private lastState: GameState | null = null;
+  private flashRef = new Map<ItemId, { ref: number; at: number }>();
   private bannerEl!: HTMLElement; private bannerTimer = 0;
   private hurtEl!: HTMLElement; private hurtAt = 0;
   private tipEl!: HTMLElement;
@@ -212,7 +217,10 @@ export class Hud {
     this.buildSide();
     this.buildToolbar();
     this.buildCorner(minimap);
-    this.toasts = h('div', 'vx-toasts', undefined, this.under);
+    // une seule colonne de messages sous les pastilles : la bannière d'assaut d'abord, les notifications ensuite
+    this.msgs = h('div', 'vx-msgs', undefined, this.under);
+    this.bannerEl = h('div', 'vx-banner', undefined, this.msgs);
+    this.toasts = h('div', 'vx-toasts', undefined, this.msgs);
     this.buildIntro();
     this.pausedEl = h('button', 'vx-paused', 'En pause, touche pour reprendre', root);
     this.pausedEl.addEventListener('click', () => this.act.resume());
@@ -220,7 +228,6 @@ export class Hud {
     this.fadeEl.addEventListener('click', () => { this.toolbar.scrollBy({ left: 180, behavior: 'smooth' }); });
 
     this.hurtEl = h('div', 'vx-hurt', undefined, root);
-    this.bannerEl = h('div', 'vx-banner', undefined, root);
     this.tipEl = h('div', 'vx-tip', undefined, root);
     this.buildModals();
     this.errorEl = h('div', 'vx-error', undefined, root);
@@ -995,18 +1002,34 @@ export class Hud {
   }
 
   private applyOpen(): void {
-    setClass(this.modal, 'vx-open', this.open !== 'aucun');
+    const want = this.open !== 'aucun';
+    window.clearTimeout(this.modalTimer);
+    const still = !want && this.modal.classList.contains('vx-open') && !this.reduceMotion();
+    if (want) { this.modal.classList.remove('vx-closing'); this.modal.classList.add('vx-open'); }
+    else if (still) {
+      // fermeture en 120 ms : le panneau reste affiché le temps du fondu
+      this.modal.classList.add('vx-closing');
+      this.modalTimer = window.setTimeout(() => { this.modal.classList.remove('vx-open', 'vx-closing'); this.hidePanels(); }, 120);
+    } else { this.modal.classList.remove('vx-open', 'vx-closing'); }
+    if (!still) this.hidePanels();
+    setClass(this.domBtn, 'vx-on', this.open === 'domination');
+    setClass(this.evoBtn, 'vx-on', this.open === 'evolution');
+    setClass(this.prodBtn, 'vx-on', this.open === 'production');
+    setClass(this.codexBtn, 'vx-on', this.open === 'codex');
+  }
+
+  private reduceMotion(): boolean {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+  }
+
+  private hidePanels(): void {
     this.evoPanel.hidden = this.open !== 'evolution';
     this.menuPanel.hidden = this.open !== 'menu';
     this.defeatPanel.hidden = this.open !== 'defaite';
     this.prodPanel.hidden = this.open !== 'production';
     this.domPanel.el.hidden = this.open !== 'domination';
     this.startScreen.el.hidden = this.open !== 'accueil';
-    setClass(this.domBtn, 'vx-on', this.open === 'domination');
     this.codexPanel.hidden = this.open !== 'codex';
-    setClass(this.evoBtn, 'vx-on', this.open === 'evolution');
-    setClass(this.prodBtn, 'vx-on', this.open === 'production');
-    setClass(this.codexBtn, 'vx-on', this.open === 'codex');
   }
 
   showDefeat(state: GameState): void {
@@ -1091,6 +1114,7 @@ export class Hud {
     this.objective = null;
     this.toasts.textContent = '';
     this.lastToast.clear();
+    this.flashRef.clear();
     this.meter.reset();
     this.history.reset();
     this.net = 0;
@@ -1107,7 +1131,7 @@ export class Hud {
   }
 
   // ------------------------------------------------------------ messages
-  toast(text: string, kind: 'info' | 'bad' | 'good' = 'info', goto?: { x: number; y: number }, group?: string): void {
+  toast(text: string, kind: 'info' | 'bad' | 'good' = 'info', goto?: { x: number; y: number }, group?: string, short = false): void {
     const now = performance.now();
     if (group) {
       const last = this.lastToast.get(group);
@@ -1116,6 +1140,7 @@ export class Hud {
         const label = last.el.querySelector('.vx-toast-text') as HTMLElement;
         label.textContent = last.base + ' (x' + last.n + ')';
         if (goto) (last.el as HTMLElement & { _goto?: { x: number; y: number } })._goto = goto;
+        this.scheduleToast(last.el as ToastEl, toastLife(kind, !!goto));
         return;
       }
     }
@@ -1123,21 +1148,54 @@ export class Hud {
       // un refus remplace le refus précédent
       this.badAt = now;
       for (const old of Array.from(this.toasts.querySelectorAll('.vx-toast-bad:not(.vx-toast-go)'))) old.remove();
+      this.flashLacking(text);
     }
-    const el = h('div', 'vx-toast vx-toast-' + kind) as HTMLDivElement & { _goto?: { x: number; y: number } };
+    const el = h('div', 'vx-toast vx-toast-' + kind + (short ? ' vx-toast-short' : '')) as ToastEl;
     h('span', 'vx-toast-text', text, el);
+    el.title = text;
     if (goto) {
       el._goto = goto;
       el.classList.add('vx-toast-go');
       h('span', 'vx-toast-link', 'Voir', el);
       el.addEventListener('click', () => { if (el._goto) this.act.goto(el._goto.x, el._goto.y); });
+    } else if (!short) {
+      // un toucher déplie le message entier et lui laisse le temps d'être lu
+      el.addEventListener('click', () => { el.classList.toggle('vx-open'); this.scheduleToast(el, toastLife(kind, false)); });
     }
     this.toasts.appendChild(el);
-    while (this.toasts.childElementCount > 4) this.toasts.firstElementChild!.remove();
+    // au plus 2 messages sur téléphone (3 sur ordinateur) : le plus ancien s'efface quand un autre arrive
+    const max = this.toastMax();
+    const live = (): HTMLElement[] => Array.from(this.toasts.children).filter((c) => !c.classList.contains('vx-out')) as HTMLElement[];
+    for (let l = live(); l.length > max; l = live()) l[0].remove();
     if (group) this.lastToast.set(group, { el, at: now, n: 1, base: text });
-    const life = goto ? 7000 : kind === 'bad' ? 2800 : kind === 'good' ? 4200 : 3200;
-    window.setTimeout(() => el.classList.add('vx-out'), life);
-    window.setTimeout(() => el.remove(), life + 400);
+    this.scheduleToast(el, toastLife(kind, !!goto));
+  }
+
+  /** Nombre de notifications visibles en même temps. */
+  private toastMax(): number { return this.root.clientWidth >= 900 && this.root.clientHeight > 520 ? 3 : 2; }
+
+  private scheduleToast(el: ToastEl, life: number): void {
+    window.clearTimeout(el._t1); window.clearTimeout(el._t2);
+    el.classList.remove('vx-out');
+    el._t1 = window.setTimeout(() => el.classList.add('vx-out'), life);
+    el._t2 = window.setTimeout(() => el.remove(), life + 400);
+  }
+
+  /** Le compteur d'une matière tremble et rougit : une dépense vient d'être refusée faute de cette matière. */
+  flashStock(id: ItemId): void {
+    const els = this.stockEls.get(id);
+    if (!els || els.chip.hidden) return;
+    els.chip.classList.remove('vx-deny'); void els.chip.offsetWidth; els.chip.classList.add('vx-deny');
+    window.setTimeout(() => els.chip.classList.remove('vx-deny'), 320);
+  }
+
+  /** Un refus de dépense : fait trembler le compteur de la matière nommée, ou de celles qui manquent à l'outil en main. */
+  private flashLacking(text: string): void {
+    const named = refusedMatters(text);
+    if (named.length) { for (const id of named) this.flashStock(id); return; }
+    if (!/ressources insuffisantes/i.test(text)) return;
+    const st = this.lastState;
+    if (st && this.modeCostDef) for (const id of ITEM_ORDER) if (st.stock[id] < (this.modeCostDef[id] || 0)) this.flashStock(id);
   }
 
   /** Retire tout de suite un message de ce groupe (confirmation devenue sans objet). */
@@ -1176,10 +1234,6 @@ export class Hud {
       b.addEventListener('click', () => { if (performance.now() - shownAt < 700) return; this.act.seeAttack(); this.bannerEl.classList.remove('vx-show'); });
     }
     setClass(this.bannerEl, 'vx-clickable', see);
-    // petit écran : juste sous les pastilles, pour ne couvrir ni l'objectif ni le centre de la carte
-    const place = (): void => { try { this.bannerEl.style.top = this.small() ? Math.round(this.insets().free.t - 6) + 'px' : ''; } catch { this.bannerEl.style.top = ''; } };
-    place();
-    window.setTimeout(place, 350); // la pastille Objectifs change souvent de phrase au même instant
     this.bannerEl.classList.remove('vx-show');
     void this.bannerEl.offsetWidth;
     this.bannerEl.classList.add('vx-show');
@@ -1206,6 +1260,19 @@ export class Hud {
   }
 
   // ------------------------------------------------------------ mise à jour
+  /** Éclat clair bref du chiffre quand la matière monte de façon sensible (pas à chaque dixième de revenu). */
+  private flashRise(id: ItemId, num: HTMLElement, v: number): void {
+    const now = performance.now();
+    const f = this.flashRef.get(id);
+    if (!f) { this.flashRef.set(id, { ref: v, at: now }); return; }
+    if (v < f.ref) { f.ref = v; return; }
+    if (v - f.ref >= Math.max(2, f.ref * 0.02) && now - f.at > 500) {
+      f.ref = v; f.at = now;
+      num.classList.remove('vx-up'); void num.offsetWidth; num.classList.add('vx-up');
+      window.setTimeout(() => num.classList.remove('vx-up'), 170);
+    }
+  }
+
   update(state: GameState, speed: number, tool: Tool): void {
     // stock
     for (const id of ITEM_ORDER) {
@@ -1215,8 +1282,12 @@ export class Hud {
       if (!els) continue;
       const show = this.seen.has(id);
       if (els.chip.hidden === show) els.chip.hidden = !show;
-      if (show) setText(els.num, fmtK(v));
+      if (show) {
+        setText(els.num, fmtK(v));
+        this.flashRise(id, els.num, v);
+      }
     }
+    this.lastState = state;
     this.updateBiomass(state);
     const tk = tool.kind + (tool.kind === 'organe' ? tool.organ : '');
     if (tk !== this.toolKey) { this.toolKey = tk; this.showMode(tool); }
@@ -1451,6 +1522,9 @@ export class Hud {
     // replié, le bouton Assaut porte quand même le compte à rebours
     const soon = !attack && w.timer <= 60 * TPS;
     setClass(this.waveTog, 'vx-soon', soon);
+    const imminent = !attack && w.timer <= 20 * TPS;
+    setClass(this.waveTog, 'vx-imminent', imminent);
+    setClass(this.wavePanel, 'vx-imminent', imminent);
     setText(this.waveTog, this.waveVisible() ? 'Assaut' : attack ? 'Assaut en cours' : 'Assaut ' + fmtTime(w.timer / TPS));
     setText(this.waveTitle, 'Assaut ' + w.number);
     if (attack) {
@@ -1499,7 +1573,7 @@ export class Hud {
     this.objective = next >= 0 ? list[next] : null;
     setText(this.objLine, next >= 0 ? list[next].text : 'Tout est accompli. La planète est à toi.');
     this.objGo.hidden = !(this.objective && this.objective.cible);
-    if (!first) for (const o of fresh) this.toast('Objectif accompli : ' + o.text, 'good');
+    if (!first) for (const o of fresh) this.toast(o.text, 'good', undefined, undefined, true);
     this.objList.textContent = '';
     // la dernière accomplie, puis les trois suivantes
     const lastDone = done.lastIndexOf(true);
