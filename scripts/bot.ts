@@ -161,7 +161,7 @@ function nearestFrom(net: Net, to: Pt, need = 0, avoid = 0, maxDepth = Infinity)
  * Pousse vers le nœud libre de ce type le plus proche du réseau. `worth` : part de la
  * quantité du nœud que le trajet a le droit de coûter (0 = peu importe).
  */
-function grow(net: Net, kind: NodeKind, maxR: number, worth = 0, need = 0, keep = 0): boolean {
+function grow(net: Net, kind: NodeKind, maxR: number, worth = 0, need = 0, keep = 0, avoid = 0): boolean {
   const list = spots.get(kind);
   if (!list) return false;
   let best: Spot | null = null, bestFrom: Pt = { x: 0, y: 0 }, bd = Infinity, tried = 0;
@@ -169,7 +169,9 @@ function grow(net: Net, kind: NodeKind, maxR: number, worth = 0, need = 0, keep 
     if (sp.d > maxR) break;
     const k = tkey(sp.x, sp.y);
     if (aimed.has(k) || s.segments.has(k)) continue;
-    const near = nearestFrom(net, sp, need);
+    let near = nearestFrom(net, sp, need, avoid);
+    // pas de ligne propre à portée raisonnable : on se branche où on peut
+    if (avoid !== 0 && near.d2 > 60 * 60) near = nearestFrom(net, sp, need);
     if (near.d2 < bd) { bd = near.d2; best = sp; bestFrom = near.from; }
     if (++tried >= 40) break;
   }
@@ -374,11 +376,12 @@ function managePlants(wantChitine: number, wantGel: boolean): void {
   if (digesters < Math.min(4, 1 + Math.floor(raw / 150)) && bio > 90 && canAffordCost(ORGANS.digesteur.cost)) placeNear('digesteur', 2.2);
   const glands: Organ[] = [];
   for (const o of s.organs.values()) if (o.type === 'glande') glands.push(o);
-  if (glands.length < (s.evo.stage >= 3 ? 2 : 1) && bio > 160 && canAffordCost(ORGANS.glande.cost)) placeNear('glande', 2.2);
-  // la première fait la chitine, la seconde le neurogel ; débit coupé quand le produit suffit ou que la biomasse manque
+  if (glands.length < (s.evo.stage >= 3 ? 3 : 1) && bio > 160 && canAffordCost(ORGANS.glande.cost)) placeNear('glande', 2.2);
+  // la première et la troisième font la chitine (matrices, mutations), la seconde le neurogel ;
+  // débit coupé quand le produit suffit ou que la biomasse manque
   const needChit = st.chitine < wantChitine && bio >= 120;
   glands.forEach((o, n) => {
-    const recipe = n === 0 ? 0 : 1;
+    const recipe = n === 1 ? 1 : 0;
     const rate = recipe === 0 ? (needChit ? 1 : 0) : (wantGel ? 1 : 0);
     if ((o.recipe ?? 0) !== recipe || (o.rate ?? 1) !== rate) applyCommand(s, { type: 'regler', id: o.id, rate, recipe });
   });
@@ -504,6 +507,8 @@ function siege(net: Net, reserve: Cost): void {
   // on n'ouvre un siège qu'en position de force, et jamais deux coup sur coup : chaque bastion abattu durcit tout
   if (target === null || s.evo.stage < 3 || s.tick < siegePause || process.argv.includes('--sans-siege')) return;
   const fortress = target.kind === 'forteresse';
+  // un joueur correct atteint le stade Cortex avant de s'attaquer à la forteresse
+  if (fortress && s.evo.stage < 4) return;
   const big = fortress ? CONQUEST.fortress : CONQUEST.bastion;
   // la forteresse se prépare : grosse réserve, pas en plein assaut
   if (fortress && !fortressPush) {
@@ -541,11 +546,14 @@ function siege(net: Net, reserve: Cost): void {
       if (o.type === 'nodule' && d2 < 10 * 10) nod = true;
     }
     if (!nid && bio > 150 && canAffordCost(ORGANS.nid.cost) && placeAt('nid', tip.x, tip.y, target, safe0)) return;
-    if (!nod && bio > 120 && canPlaceOrgan(s, 'nodule', tip.x, tip.y).ok) { applyCommand(s, { type: 'organe', organ: 'nodule', x: tip.x, y: tip.y }); return; }
+    // (un nodule sans rien à prendre serait retiré aussitôt par manageNodules : on ne le pose que sur un secteur riche)
+    if (!nod && bio > 120 && canPlaceOrgan(s, 'nodule', tip.x, tip.y).ok && sectorValue(tip.x, tip.y, sectorRadius(s)) > 80) { applyCommand(s, { type: 'organe', organ: 'nodule', x: tip.x, y: tip.y }); return; }
   }
   if (near.d2 > 36) {
     if (s.growth.some((j) => j.id === siegeJob)) return;
-    if (bio < 220) return;
+    // contre la forteresse, la ligne est longue et souvent coupée : on ne la refait pas à crédit,
+    // sinon le stock reste collé au plancher et plus rien n'éclôt au camp
+    if (bio < (fortress ? 600 : 220) || (fortress && recentSpend('siege') > 2500)) return;
     const before = s.growth.length;
     if (push(near.from, { x: cx, y: cy }, 'siege') && s.growth.length > before) siegeJob = s.growth[s.growth.length - 1].id;
     return;
@@ -655,6 +663,8 @@ function think(i: number): void {
   delete reserve.biomasse;
   // l'ichor de l'essaimage ne part pas en mutations
   reserve.ichor = Math.max(reserve.ichor ?? 0, SWARM.cost.ichor ?? 0);
+  // la forteresse ouverte : la chitine va aux matrices et aux broyeurs, pas aux mutations
+  if (stage >= 3 && siegeTarget()?.kind === 'forteresse') reserve.chitine = Math.max(reserve.chitine ?? 0, 200);
   // tout est réuni sauf la biomasse : on met de côté au lieu de la dépenser en confort
   const stageBio = next ? (evolutionCost(s, next).biomasse ?? 0) + 150 : 0;
   // un joueur correct économise pour le stade suivant au lieu de tout convertir en épines
@@ -716,13 +726,16 @@ function think(i: number): void {
   // (la chitine se fait avec du fer qui PASSE sur une ligne : il faut un gisement en service tant qu'on en veut)
   if (free() && live(T.GisementFer) < (stage >= 2 ? 3 : 2) && ferTotal < Math.max(450, (reserve.fer ?? 0) + wantChitine - st.chitine + 150) && bio > 60) grow(net, T.GisementFer, r + 60, 0, 0, 30);
   // or : tôt, dès que la racine tient debout
-  if (free() && (stage >= 2 || ferTotal >= 25) && live(T.GisementOr) < 3 && bio > 140) {
-    if (orTotal < Math.max(400, (reserve.or ?? 0) + 150) || wantGel) grow(net, T.GisementOr, scanned, 0, 0, 50);
+  // (sur une ligne sans arbres : un tronc chargé de biomasse n'en laisse presque rien passer ;
+  // quand la biomasse dort en attendant l'or, on ouvre plus de gisements)
+  const goldWant = bio > 3000 && orTotal < (reserve.or ?? 0) ? 6 : 3;
+  if (free() && (stage >= 2 || ferTotal >= 25) && live(T.GisementOr) < goldWant && bio > 140) {
+    if (orTotal < Math.max(400, (reserve.or ?? 0) + 150) || wantGel) grow(net, T.GisementOr, scanned, 0, 0, 50, BIT.biomasse);
   }
-  if (free() && stage >= 3 && live(T.EventMethane) < 2 && st.methane < 600 && bio > 150) grow(net, T.EventMethane, scanned, 0, 0, 30);
+  if (free() && stage >= 3 && live(T.EventMethane) < 2 && st.methane < 600 && bio > 150) grow(net, T.EventMethane, scanned, 0, 0, 30, BIT.biomasse);
   // ichor : juste ce que demande le stade Cortex (la forteresse en rend assez pour essaimer)
   // (une expédition à la fois, et pas plus de 600 de biomasse par tranche de 10 minutes : les bastions en rendent aussi)
-  if (free() && stage === 3 && live(T.VeineIchor) < 1 && st.ichor < (reserve.ichor ?? 0) && bio > 300 && recentSpend('k5') < 600) grow(net, T.VeineIchor, scanned, 0, 0, 30);
+  if (free() && stage === 3 && live(T.VeineIchor) < 1 && st.ichor < (reserve.ichor ?? 0) && bio > 300 && recentSpend('k5') < 600) grow(net, T.VeineIchor, scanned, 0, 0, 30, BIT.biomasse);
 
   if (i % 60 === 0) siege(net, reserve);
   if (siegeLog && i % (5 * 60 * TPS) === 0) {
@@ -756,6 +769,7 @@ const traceFrom = Number(process.argv.find((a) => a.startsWith('--trace='))?.spl
 const zero = () => ({ pNodule: 0, pNid: 0, pBot: 0, oNid: 0, mycelium: 0, arbres: 0, faune: 0, depouilles: 0, filet: 0, butin: 0, pousse: 0, entretien: 0, eclosions: 0, organes: 0, evolutions: 0, glandes: 0, tirs: 0, tues: 0, coupes: 0, organesPerdus: 0, creaturesPerdues: 0 });
 let led = zero();
 let ledStock = s.stock.biomasse;
+const botOrgans: Record<string, number> = {};
 const seenOrgans = new Set<number>(), seenCreatures = new Set<number>(), seenJobs = new Set<number>();
 /** attribue le coût des pousses nouvelles à leur auteur : nodule, nid ou bot. */
 function noteJobs(): void {
@@ -809,7 +823,9 @@ function ledgerLine(i: number): void {
   const r = (n: number): string => String(Math.round(n)).padStart(5);
   console.log(`BILAN ${String(Math.round(i / TPS / 60)).padStart(3)} min P${s.planet} st${s.evo.stage} | + arbres${r(led.arbres)} mycélium${r(led.mycelium)} faune${r(led.faune)} dépouilles${r(led.depouilles)} filet${r(led.filet)} butin${r(led.butin)} | - pousse${r(led.pousse)} (nod${r(led.pNodule)} nid${r(led.pNid)} bot${r(led.pBot)}) entretien${r(led.entretien)} éclosions${r(led.eclosions)} organes${r(led.organes)} (nids${r(led.oNid)}) évol${r(led.evolutions)} glandes${r(led.glandes)} tirs/divers${r(led.tirs)} | stock${r(s.stock.biomasse)} | enracinés ${net.rooted.get(NodeKind.Arbre) ?? 0} arbres<40t ${treesNear(net)} seg ${s.segments.size} org ${s.organs.size} cré ${s.creatures.size} | tués ${led.tues} coupes ${led.coupes} org perdus ${led.organesPerdus} cré perdues ${led.creaturesPerdues} | assaut ${s.waves.number} repr ${s.reprisal} | nodules ${count('nodule')} myc ${count('mycelium')} épines ${count('epine')} couv ${count('couveuse')} cerveau ${Math.round(s.brain.hp)}`);
   console.log('  bot pousse : ' + Object.entries(botSpend).map(([k, v]) => `${k} ${Math.round(v)}`).join(', '));
+  console.log('  bot organes : ' + Object.entries(botOrgans).map(([k, v]) => `${k} ${v}`).join(', '));
   for (const k in botSpend) delete botSpend[k];
+  for (const k in botOrgans) delete botOrgans[k];
   led = zero();
   ledStock = s.stock.biomasse;
 }
@@ -885,7 +901,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   if (bilan) {
     noteJobs();
     // organes posés par le bot (pendant think)
-    for (const o of s.organs.values()) if (!seenOrgans.has(o.id)) { seenOrgans.add(o.id); led.organes += ORGANS[o.type].cost.biomasse ?? 0; }
+    for (const o of s.organs.values()) if (!seenOrgans.has(o.id)) { seenOrgans.add(o.id); led.organes += ORGANS[o.type].cost.biomasse ?? 0; botOrgans[o.type] = (botOrgans[o.type] ?? 0) + 1; }
     if (seenOrgans.size > 4 * s.organs.size + 50) for (const id of seenOrgans) if (!s.organs.has(id)) seenOrgans.delete(id);
     if ((i + 1) % (600 * TPS) === 0) ledgerLine(i + 1);
   }
