@@ -356,9 +356,9 @@ export const EVOLUTIONS: EvolutionDef[] = [
   // --- stades : il faut avoir TROUVÉ et consommé la bonne matière pour passer au suivant
   { id: 'stade2', branch: 'cerveau', name: 'Stade Racine', stage: 1, toStage: 2, cost: { biomasse: 300, fer: 60 },
     desc: "Le fer durcit tes tissus. Débloque le digesteur, la glande de synthèse, la paroi osseuse et l'aiguillon." },
-  { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 1800, fer: 500, or: 600, chitine: 450 },
+  { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 1800, fer: 500, or: 900, chitine: 600 },
     desc: "L'or relie tes nerfs, la chitine les protège. Débloque la couveuse, la matrice et le cracheur d'acide." },
-  { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { biomasse: 2500, chitine: 400, neurogel: 500, methane: 500, ichor: 60 },
+  { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { biomasse: 3500, chitine: 600, neurogel: 1500, methane: 700, ichor: 60 },
     desc: "L'ichor éveille le cerveau-mère. Débloque le vortex et les mutations sans fin." },
 
   // --- cerveau
@@ -507,16 +507,16 @@ export const CONQUEST = {
   /** rayon de Sol dégagé (sans roche, eau ni nœud) garanti autour de chaque site. */
   clear: 4,
   bastion: {
-    hp: 5000, range: 9, damage: 12, cooldown: 20, shots: 2, splash: 0,
+    hp: 6000, range: 9, damage: 12, cooldown: 20, shots: 2, splash: 0,
     /** garnison : sort quand l'infestation (segment relié ou créature) est à moins de garrisonRange. */
     garrison: 5, garrisonRange: 24, garrisonTicks: 70 * TPS,
     /** patrouille vers le cerveau, à intervalle régulier, une fois le premier bastion détruit (et dès patrolFromWave). */
     patrol: 3, patrolTicks: 240 * TPS, patrolFromWave: 5,
     /** butin : les humains y gardent l'ichor qu'ils ont extrait (trois bastions paient l'essentiel du stade Cortex). */
-    loot: { fer: 200, or: 100, chitine: 60, ichor: 15 } as Cost,
+    loot: { fer: 200, or: 100, chitine: 60, ichor: 20 } as Cost,
   },
   fortress: {
-    hp: 19000, range: 11, damage: 22, cooldown: 26, shots: 1, splash: 2,
+    hp: 25000, range: 11, damage: 22, cooldown: 26, shots: 1, splash: 2,
     garrison: 7, garrisonRange: 28, garrisonTicks: 60 * TPS,
     patrol: 6, patrolTicks: 150 * TPS, patrolFromWave: 6,
     /** une garnison sur titanEvery sort avec un titan. */

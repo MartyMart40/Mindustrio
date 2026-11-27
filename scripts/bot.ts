@@ -87,6 +87,8 @@ interface Net {
   depth: Map<number, number>;
   /** nombre de bouts de ligne enracinés, par type de nœud. */
   rooted: Map<NodeKind, number>;
+  /** matières de tout le tentacule qui part du cerveau et porte ce segment (le tronc est partagé). */
+  rootMask: Map<number, number>;
 }
 const keyOf = (g: Segment): number => tkey(g.x, g.y);
 
@@ -123,7 +125,12 @@ function readNet(): Net {
     mask.set(k, m);
     if (g.parent !== -1) mask.set(g.parent, (mask.get(g.parent) ?? 0) | m);
   }
-  return { order, kids, mask, depth, rooted };
+  const rootMask = new Map<number, number>();
+  for (const g of order) {
+    const k = keyOf(g);
+    rootMask.set(k, g.parent === -1 ? (mask.get(k) ?? 0) : (rootMask.get(g.parent) ?? 0));
+  }
+  return { order, kids, mask, depth, rooted, rootMask };
 }
 
 // ------------------------------------------------------------ pousse
@@ -144,13 +151,15 @@ function push(from: Pt, to: Pt, tag: string): boolean {
   return ok && s.growth.length >= before;
 }
 /** Segment relié le plus proche de la cible (parmi ceux qui portent `need`, si donné). */
-function nearestFrom(net: Net, to: Pt, need = 0, avoid = 0, maxDepth = Infinity): { from: Pt; d2: number } {
+function nearestFrom(net: Net, to: Pt, need = 0, avoid = 0, maxDepth = Infinity, trunk = false): { from: Pt; d2: number } {
   // le cerveau ne porte qu'un nombre limité de tentacules : ensuite on se branche sur l'existant
   const fromBrain = need === 0 && (net.order.length === 0 || rootCount(s) < maxRoots(s));
   let best: Pt = { x: 0, y: 0 }, bd = fromBrain ? to.x * to.x + to.y * to.y : Infinity;
   for (const g of net.order) {
     const m = net.mask.get(keyOf(g)) ?? 0;
     if ((need !== 0 && (m & need) === 0) || (m & avoid) !== 0 || (net.depth.get(keyOf(g)) as number) > maxDepth) continue;
+    // trunk : tout le tentacule jusqu'au cerveau doit être libre de ces matières (un tronc partagé les étouffe)
+    if (trunk && ((net.rootMask.get(keyOf(g)) ?? 0) & avoid) !== 0) continue;
     const d = (g.x - to.x) ** 2 + (g.y - to.y) ** 2;
     if (d < bd) { bd = d; best = g; }
   }
@@ -169,7 +178,7 @@ function grow(net: Net, kind: NodeKind, maxR: number, worth = 0, need = 0, keep 
     if (sp.d > maxR) break;
     const k = tkey(sp.x, sp.y);
     if (aimed.has(k) || s.segments.has(k)) continue;
-    let near = nearestFrom(net, sp, need, avoid);
+    let near = nearestFrom(net, sp, need, avoid, Infinity, avoid !== 0);
     // pas de ligne propre à portée raisonnable : on se branche où on peut
     if (avoid !== 0 && near.d2 > 60 * 60) near = nearestFrom(net, sp, need);
     if (near.d2 < bd) { bd = near.d2; best = sp; bestFrom = near.from; }
@@ -550,13 +559,14 @@ function siege(net: Net, reserve: Cost): void {
     if (!nod && bio > 120 && canPlaceOrgan(s, 'nodule', tip.x, tip.y).ok && sectorValue(tip.x, tip.y, sectorRadius(s)) > 80) { applyCommand(s, { type: 'organe', organ: 'nodule', x: tip.x, y: tip.y }); return; }
   }
   if (near.d2 > 36) {
-    if (s.growth.some((j) => j.id === siegeJob)) return;
     // contre la forteresse, la ligne est longue et souvent coupée : on ne la refait pas à crédit,
     // sinon le stock reste collé au plancher et plus rien n'éclôt au camp
-    if (bio < (fortress ? 600 : 220) || (fortress && recentSpend('siege') > 2500)) return;
-    const before = s.growth.length;
-    if (push(near.from, { x: cx, y: cy }, 'siege') && s.growth.length > before) siegeJob = s.growth[s.growth.length - 1].id;
-    return;
+    if (!s.growth.some((j) => j.id === siegeJob) && bio >= (fortress ? 600 : 220) && !(fortress && recentSpend('siege') > 2500 + bio / 2)) {
+      const before = s.growth.length;
+      if (push(near.from, { x: cx, y: cy }, 'siege') && s.growth.length > before) siegeJob = s.growth[s.growth.length - 1].id;
+    }
+    // le réseau touche presque le camp (le point visé peut être inaccessible) : on bâtit déjà
+    if (near.d2 > 12 * 12) return;
   }
   let hatch = 0, wombs = 0, nests = 0, guns = 0, air = 0;
   for (const o of s.organs.values()) {
