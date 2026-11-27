@@ -79,7 +79,7 @@ body { overscroll-behavior: none; }
 .vx-bars { width: 18px; height: 14px; align-items: center; justify-content: center; }
 .vx-bars i { display: block; width: 18px; height: 2px; background: currentColor; border-radius: 1px; box-shadow: 0 -6px 0 currentColor, 0 6px 0 currentColor; }
 
-.vx-head { position: absolute; top: calc(6px + var(--sat)); left: calc(6px + var(--sal)); right: calc(6px + var(--sar)); display: flex; flex-direction: column; gap: 5px; pointer-events: none; z-index: 5; }
+.vx-head { position: absolute; top: calc(6px + var(--sat)); left: calc(6px + var(--sal)); right: calc(6px + var(--sar)); display: flex; flex-direction: column; gap: 5px; pointer-events: none; z-index: 7; }
 .vx-top { display: flex; flex-wrap: nowrap; gap: 5px; align-items: stretch; }
 .vx-top > * { pointer-events: auto; display: flex; align-items: center; min-height: 40px; padding: 3px 9px; }
 .vx-status { gap: 10px; flex: none; }

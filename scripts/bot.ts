@@ -629,7 +629,7 @@ function verify(i: number): void {
   for (const c of s.creatures.values()) if (!Number.isFinite(c.x + c.y + c.hp)) fail('créature');
   for (const job of s.growth) if (job.path.length === 0 || job.index > job.path.length) fail('pousse');
 }
-let lastAbs = 0, lastTrees = 0;
+let lastAbs = 0, lastTrees = 0, lastGold = '';
 const T = NodeKind;
 
 function think(i: number): void {
@@ -647,6 +647,7 @@ function think(i: number): void {
   const net = readNet();
   const live = (k: NodeKind): number => net.rooted.get(k) ?? 0;
   lastTrees = live(NodeKind.Arbre);
+  lastGold = `${live(NodeKind.GisementOr)}/${live(NodeKind.GisementFer)}`;
 
   // ce qu'il faut garder de côté pour le prochain stade
   const next = NEXT_STAGE[stage];
@@ -897,7 +898,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   }
   if (!quiet && i % (60 * TPS) === 0) {
     const st = s.stock;
-    console.log(`${String(i / TPS / 60).padStart(3)} min | stade ${s.evo.stage} | bio ${st.biomasse | 0} fer ${st.fer | 0} or ${st.or | 0} ch4 ${st.methane | 0} chit ${st.chitine | 0} gel ${st.neurogel | 0} ichor ${st.ichor | 0} | seg ${s.segments.size} org ${s.organs.size} cre ${s.creatures.size} | assaut ${s.waves.number} ${s.waves.phase} alerte ${s.waves.alerte | 0} hum ${s.humans.size} | cerveau ${s.brain.hp | 0} | entretien ${(s.brain.upkeep ?? 0).toFixed(1)}/s | tués ${s.stats.humansKilled} mangés ${s.stats.animalsEaten} taillés ${stats.pruned} | jobs ${s.growth.length} arbres vifs ${lastTrees} bio absorbée ${(s.stats.absorbed.biomasse - lastAbs) | 0}/min`);
+    console.log(`${String(i / TPS / 60).padStart(3)} min | stade ${s.evo.stage} | bio ${st.biomasse | 0} fer ${st.fer | 0}+${st.minerai_fer | 0} or ${st.or | 0}+${st.minerai_or | 0} ch4 ${st.methane | 0} chit ${st.chitine | 0} gel ${st.neurogel | 0} ichor ${st.ichor | 0} | seg ${s.segments.size} org ${s.organs.size} cre ${s.creatures.size} | assaut ${s.waves.number} ${s.waves.phase} alerte ${s.waves.alerte | 0} hum ${s.humans.size} | cerveau ${s.brain.hp | 0} | entretien ${(s.brain.upkeep ?? 0).toFixed(1)}/s | tués ${s.stats.humansKilled} mangés ${s.stats.animalsEaten} taillés ${stats.pruned} | jobs ${s.growth.length} arbres vifs ${lastTrees} or/fer vifs ${lastGold} bio absorbée ${(s.stats.absorbed.biomasse - lastAbs) | 0}/min`);
     lastAbs = s.stats.absorbed.biomasse;
   }
 }
