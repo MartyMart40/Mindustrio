@@ -13,6 +13,7 @@ import { previewWave } from '../sim/waves';
 import { drawOrgan, drawRemoveIcon, drawTentacleIcon } from '../render/shapes';
 import { compass, fmt, fmtDuration, fmtTime, h, setClass, setText } from './dom';
 import { brainR, brainSize } from '../render/brain';
+import { getMusicVolume, getVibrations, peutVibrer, setMusicVolume, setVibrations } from './audio';
 import { buildCodex, organFacts } from './codex';
 import { evaluate, markDone, nextStep, objectiveList, tutorialActive } from './objectives';
 import type { Objective } from './objectives';
@@ -824,16 +825,28 @@ export class Hud {
     mc.addEventListener('click', () => this.toggle('codex'));
     const mf = h('button', 'vx-btn', 'Plein écran', nav);
     mf.addEventListener('click', () => { this.close(); void this.toggleFullscreen(); });
-    this.menuSound = h('button', 'vx-btn', '', nav);
+    h('h3', undefined, 'Son', this.menuPanel);
+    const audio = h('div', 'vx-audio-block', undefined, this.menuPanel);
+    this.menuSound = h('button', 'vx-btn vx-audio-btn', '', audio);
     this.menuSound.addEventListener('click', () => { this.act.setMuted(!this.act.isMuted()); this.refreshSound(); });
     this.refreshSound();
-    const vol = h('label', 'vx-volume', undefined, this.menuPanel);
-    h('span', undefined, 'Volume', vol);
-    const range = h('input', 'vx-range', undefined, vol);
-    range.type = 'range'; range.min = '0'; range.max = '100'; range.step = '5';
-    range.value = String(Math.round(this.act.getVolume() * 100));
-    const volNum = h('b', undefined, range.value + ' %', vol);
-    range.addEventListener('input', () => { this.act.setVolume(Number(range.value) / 100); volNum.textContent = range.value + ' %'; });
+    const slider = (label: string, value: number, set: (v: number) => void): void => {
+      const row = h('label', 'vx-volume vx-audio-row', undefined, audio);
+      h('span', 'vx-audio-label', label, row);
+      const range = h('input', 'vx-range', undefined, row);
+      range.type = 'range'; range.min = '0'; range.max = '100'; range.step = '5';
+      range.value = String(Math.round(value * 100));
+      const num = h('b', undefined, range.value + ' %', row);
+      range.addEventListener('input', () => { set(Number(range.value) / 100); num.textContent = range.value + ' %'; });
+    };
+    slider('Bruitages', this.act.getVolume(), (v) => this.act.setVolume(v));
+    slider('Musique', getMusicVolume(), (v) => setMusicVolume(v));
+    if (peutVibrer()) {
+      const vib = h('button', 'vx-btn vx-audio-btn', '', audio);
+      const refreshVib = (): void => { vib.textContent = getVibrations() ? 'Vibrations : activées' : 'Vibrations : coupées'; };
+      refreshVib();
+      vib.addEventListener('click', () => { setVibrations(!getVibrations()); refreshVib(); });
+    }
     h('h3', undefined, 'Partie', this.menuPanel);
     this.menuPlanet = h('p', 'vx-hint', '', this.menuPanel);
     const row = h('div', 'vx-menu-row', undefined, this.menuPanel);

@@ -754,3 +754,10 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   /* la barre d'outils n'occupe plus le bas : deux messages tiennent (le bilan d'assaut et l'objectif accompli) */
   .vx-toast:nth-last-child(2) { display: flex; }
 }
+
+/* bloc Son du menu */
+.vx-audio-block { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 6px; }
+.vx-audio-block .vx-audio-btn { min-height: 40px; align-self: flex-start; }
+.vx-audio-row { margin: 0; min-height: 40px; }
+.vx-audio-label { flex: 0 0 82px; }
+.vx-audio-row .vx-range { min-width: 0; }
