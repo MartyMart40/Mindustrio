@@ -516,7 +516,7 @@ export const CONQUEST = {
     loot: { fer: 200, or: 100, chitine: 60, ichor: 20 } as Cost,
   },
   fortress: {
-    hp: 25000, range: 11, damage: 22, cooldown: 26, shots: 1, splash: 2,
+    hp: 20000, range: 11, damage: 22, cooldown: 26, shots: 1, splash: 2,
     garrison: 7, garrisonRange: 28, garrisonTicks: 60 * TPS,
     patrol: 6, patrolTicks: 150 * TPS, patrolFromWave: 6,
     /** une garnison sur titanEvery sort avec un titan. */

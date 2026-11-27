@@ -539,7 +539,8 @@ function siege(net: Net, reserve: Cost): void {
   const near = nearestFrom(net, { x: cx, y: cy }, 0, 0);
   // la ligne n'avance plus depuis longtemps : ce camp est hors d'atteinte, on en prend un autre
   if (near.d2 < campBest - 8) { campBest = near.d2; campSince = s.tick; }
-  else if (near.d2 > 36 && s.tick - campSince > 8 * 60 * TPS) {
+  // (un camp déjà atteint dont la ligne vient d'être coupée n'est pas hors d'atteinte : on la refait)
+  else if (near.d2 > 36 && campBest > 36 && s.tick - campSince > 8 * 60 * TPS) {
     bannedCamps.add(tkey(cx, cy)); campMemo = null; campBest = Infinity; campSince = s.tick;
     return;
   }
@@ -575,7 +576,7 @@ function siege(net: Net, reserve: Cost): void {
   }
   const safe = big.range + 2;
   // les réserves dorment : on grossit le camp
-  const extra = Math.min(6, Math.floor(bio / 2500));
+  const extra = Math.min(2, Math.floor(bio / 4000));
   // contre la forteresse (tir de zone), des broyeurs plutôt qu'une nuée de rampants
   const want = fortress ? { hatch: 1 + (extra >> 1), nests: 2, wombs: 4 + extra, guns: 10, air: 2 } : { hatch: 4, nests: 1, wombs: 2, guns: 6, air: 0 };
   // le camp passe avant le confort : sans couveuses sur place, aucune créature ne part à l'assaut
