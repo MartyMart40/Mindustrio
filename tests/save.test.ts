@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { applyCommand, createGame, tick } from '../src/sim/sim';
 import { SAVE_VERSION, deserialize, serialize } from '../src/sim/save';
 import type { GameState } from '../src/sim/types';
+import { spawnHuman } from '../src/sim/combat';
 
 /** Une partie avec un gros réseau. */
 function big(): GameState {
@@ -62,5 +63,22 @@ describe('sauvegarde', () => {
     expect(applyCommand(t, { type: 'evoluer', id: 'pousse_rapide' }).ok).toBe(true);
     expect(() => deserialize('{"version":7}')).toThrow();
     expect(() => deserialize('{"version":2,"seed":1}')).toThrow();
+  });
+
+  it('sim-01 : Human.goal et Human.stuck se sauvegardent ; une ancienne sauvegarde sans eux tourne avec les nouveaux humains', () => {
+    const s = createGame(5);
+    for (let i = 0; i < 60; i++) tick(s);
+    const h = spawnHuman(s, 'eclaireur', s.brain.x + 20.5, s.brain.y + 0.5);
+    h.goal = 12345; h.stuck = 7;
+    spawnHuman(s, 'barge', s.brain.x + 30.5, s.brain.y + 0.5);
+    const t = deserialize(serialize(s));
+    expect(t.humans.get(h.id)?.goal).toBe(12345);
+    expect(t.humans.get(h.id)?.stuck).toBe(7);
+    // ancienne sauvegarde : humains sans ces champs
+    const raw = JSON.parse(serialize(s));
+    for (const [, u] of raw.humans.v) { delete u.goal; delete u.stuck; }
+    const o = deserialize(JSON.stringify(raw));
+    expect(o.humans.get(h.id)?.goal).toBeUndefined();
+    for (let i = 0; i < 300; i++) tick(o);
   });
 });

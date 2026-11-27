@@ -899,6 +899,8 @@ function ledgerLine(i: number): void {
   ledStock = s.stock.biomasse;
 }
 
+/** sim-01 : compte des unités humaines apparues (voir la ligne UNITES). */
+const units = { planet: 0, maxId: 0, nextId: 0, n: {} as Record<string, number>, explosions: 0, drops: 0, dropped: 0 };
 for (let i = 0; i < total && !s.gameOver; i++) {
   const stage = s.evo.stage;
   const organs = s.organs.size;
@@ -939,6 +941,18 @@ for (let i = 0; i < total && !s.gameOver; i++) {
       else if (e.type === 'surregime' && e.on) led.surregime += OVERDRIVE.cost;
     }
     if (s.organs.size < b0.org) led.organesPerdus += b0.org - s.organs.size;
+  }
+  // sim-01 : unités apparues par type (débarquées comprises), explosions de sapeurs, débarquements
+  if (s.planet !== units.planet) { units.planet = s.planet; units.maxId = 0; units.nextId = 0; }
+  if (s.nextId !== units.nextId) {
+    units.nextId = s.nextId;
+    let top = units.maxId;
+    for (const h of s.humans.values()) if (h.id > units.maxId) { units.n[h.type] = (units.n[h.type] ?? 0) + 1; if (h.id > top) top = h.id; }
+    units.maxId = top;
+  }
+  for (const e of s.events) {
+    if (e.type === 'explosion') units.explosions++;
+    else if (e.type === 'debarquement') { units.drops++; units.dropped += e.n; }
   }
   for (const e of s.events) {
     if (e.type === 'coupe') stats.cuts++;
@@ -1001,4 +1015,5 @@ if (!quiet) console.log(`organes : ${tally(s.organs.values())} | créatures : ${
 const f1 = (n: number): string => (n > 0 ? n.toFixed(1) : '-');
 if (!quiet) console.log(s.gameOver ? `DÉFAITE à ${(s.tick / TPS / 60).toFixed(1)} min, assaut ${s.waves.number}` : `survécu ${minutes} min, assaut ${s.waves.number}`);
 console.log(`JOURNAL graine ${seed} | ${journal.join(' | ')}`);
+console.log(`UNITES graine ${seed} | ${Object.keys(HUMANS).map((t) => `${t} ${units.n[t] ?? 0}`).join(' ')} | explosions ${units.explosions} | débarquements ${units.drops} (${units.dropped} humains)`);
 console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives}`);
