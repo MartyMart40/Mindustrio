@@ -4,7 +4,7 @@ vi.mock('../src/sim/tentacles', () => ({
   isBrainTile: (s: any, x: number, y: number) => Math.abs(x - s.brain.x) <= (s.brain.r ?? 1) && Math.abs(y - s.brain.y) <= (s.brain.r ?? 1),
   damageSegment: (s: any, key: number, dmg: number) => {
     const seg = s.segments.get(key);
-    if (seg && (seg.hp -= dmg) <= 0) s.segments.delete(key);
+    if (seg && (seg.hp -= dmg) <= 0) { s.segments.delete(key); s.events.push({ type: 'coupe', x: seg.x, y: seg.y }); }
   },
 }));
 vi.mock('../src/sim/organs', () => ({
@@ -19,10 +19,10 @@ vi.mock('../src/sim/evolution', () => ({
 }));
 vi.mock('../src/sim/world', () => ({}));
 
-import { BASE_MODS, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, HUMANS, ORGANS, OUTPOST, WAVES } from '../src/content/content';
+import { BASE_MODS, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, HUMANS, ORGANS, OUTPOST, TACTICS, WAVES } from '../src/content/content';
 import { spawnCreature, spawnHuman, tickCombat } from '../src/sim/combat';
 import { emptyStock } from '../src/sim/stock';
-import type { GameState, Organ, OrganId, Outpost, Segment } from '../src/sim/types';
+import type { GameState, HumanId, Organ, OrganId, Outpost, Segment } from '../src/sim/types';
 import { TPS, tkey } from '../src/sim/types';
 
 export function makeState(seed = 1): GameState {
@@ -416,6 +416,125 @@ describe('déterminisme', () => {
   });
 });
 
+describe('unités à tactique (sim-01)', () => {
+  it("un éclaireur file vers le bout de ligne lointain, ignore épine et cerveau, et coupe un segment", () => {
+    const s = makeState();
+    for (let x = 3; x <= 30; x++) addSegment(s, x, 0);
+    const ep = addOrgan(s, 'epine', 15, 4, { building: 999 }); // ne tire pas : seul l'éclaireur compte
+    const h = spawnHuman(s, 'eclaireur', 15.5, 7.5); h.hp = 1e6;
+    run(s, 30);
+    expect(h.goal).toBe(tkey(30, 0));
+    expect(h.x).toBeGreaterThan(15.6); // il s'éloigne du cerveau, vers le bout de ligne
+    run(s, 600);
+    const cuts = s.events.filter((e) => e.type === 'coupe');
+    expect(cuts.length).toBeGreaterThan(0);
+    expect((cuts[0] as { x: number }).x).toBeGreaterThan(18);
+    expect(ep.hp).toBe(ep.maxHp);
+    expect(s.brain.hp).toBe(s.brain.maxHp);
+  });
+  it("bloqué plus de 3 s (eau, roche ou paroi), l'éclaireur renonce à sa ligne", () => {
+    const s = makeState();
+    for (let x = 3; x <= 30; x++) addSegment(s, x, 0);
+    const h = spawnHuman(s, 'eclaireur', 15.5, 7.5); h.hp = 1e6;
+    h.goal = tkey(30, 0); h.retarget = 1e9;
+    // aucun pas possible : on le cerne de parois (solides comme l'eau pour lui)
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (dx || dy) addOrgan(s, 'paroi', 15 + dx, 7 + dy, { hp: 1e9 });
+    run(s, TACTICS.eclaireur.stuckTicks + 40);
+    expect(h.goal).toBe(-1);
+  });
+  it('cinq sapeurs abattent une paroi de 450 points de vie et disparaissent en explosant', () => {
+    const s = makeState();
+    for (let y = -10; y <= 10; y++) addOrgan(s, 'paroi', 10, y);
+    const mid = s.organAt.get(tkey(10, 0))!;
+    for (let i = 0; i < 5; i++) {
+      spawnHuman(s, 'sapeur', 20.5, 0.5);
+      run(s, 300);
+      expect(s.humans.size).toBe(0);
+    }
+    expect(s.events.filter((e) => e.type === 'explosion').length).toBe(5);
+    expect(s.organs.has(mid)).toBe(false);
+    expect(s.stats.humansKilled).toBe(0); // explosé : ni tué, ni dépouille
+    expect(s.brain.hp).toBe(s.brain.maxHp);
+  });
+  it("un sapeur tué par les épines avant le contact n'explose pas", () => {
+    const s = makeState();
+    s.stock.biomasse = 100;
+    for (let y = -1; y <= 1; y++) addOrgan(s, 'epine', 5, y);
+    spawnHuman(s, 'sapeur', 20.5, 0.5);
+    run(s, 400);
+    expect(s.events.some((e) => e.type === 'explosion')).toBe(false);
+    expect(s.stats.humansKilled).toBe(1);
+    expect(s.organs.size).toBe(3);
+  });
+  it("un artilleur à 10 tuiles d'une épine l'endommage sans subir de tir ; une créature au contact le fait taire", () => {
+    const s = makeState();
+    s.stock.biomasse = 100;
+    const ep = addOrgan(s, 'epine', 30, 0, { hp: 1e6, maxHp: 1e6 });
+    const a = spawnHuman(s, 'artilleur', 40.5, 0.5);
+    run(s, 400);
+    expect(ep.hp).toBeLessThan(ep.maxHp);
+    expect(a.hp).toBe(a.maxHp);
+    expect(a.x).toBeCloseTo(40.5, 0); // déjà à portée : il ne bouge pas
+    const c = spawnCreature(s, 'rampant', a.x + 1, a.y); c.hp = 1e6;
+    a.hp = 1e6;
+    run(s, 5);
+    const before = ep.hp;
+    run(s, 300);
+    expect(ep.hp).toBe(before);
+  });
+  it('une barge intacte passe la paroi et débarque 6 soldats près du cerveau', () => {
+    const s = makeState();
+    for (let y = -40; y <= 40; y++) addOrgan(s, 'paroi', 20, y, { hp: 1e9 });
+    const b = spawnHuman(s, 'barge', 40.5, 0.5);
+    for (let i = 0; i < 900 && !s.events.some((e) => e.type === 'debarquement'); i++) run(s, 1);
+    const ev = s.events.find((e) => e.type === 'debarquement') as { x: number; n: number } | undefined;
+    expect(ev?.n).toBe(6);
+    expect(ev!.x).toBeLessThan(20);
+    expect(s.humans.has(b.id)).toBe(false);
+    expect(s.stats.humansKilled).toBe(0);
+    const types = [...s.humans.values()].map((h) => h.type);
+    expect(types.length).toBe(6);
+    expect(types.every((t) => t === 'soldat')).toBe(true);
+  });
+  it("à partir de l'assaut 20, deux incinérateurs parmi les débarqués ; abîmée, atterrissage forcé avec 3 soldats", () => {
+    const s = makeState();
+    s.waves.number = 20;
+    spawnHuman(s, 'barge', 10.5, 0.5);
+    run(s, 2);
+    const count = (t: HumanId): number => [...s.humans.values()].filter((h) => h.type === t).length;
+    expect(count('incinerateur')).toBe(2);
+    expect(count('soldat')).toBe(4);
+
+    const s2 = makeState();
+    const b2 = spawnHuman(s2, 'barge', 60.5, 0.5);
+    b2.hp = Math.floor(b2.maxHp * 0.3);
+    run(s2, 2);
+    const ev = s2.events.find((e) => e.type === 'debarquement') as { x: number; n: number } | undefined;
+    expect(ev?.n).toBe(3);
+    expect(ev!.x).toBeGreaterThan(55); // sur place
+    expect(s2.humans.size).toBe(3);
+  });
+  it('une barge abattue en route ne débarque personne : un humain tué ordinaire', () => {
+    const s = makeState();
+    const b = spawnHuman(s, 'barge', 40.5, 0.5);
+    run(s, 10);
+    b.hp = 0;
+    run(s, 1);
+    expect(s.events.some((e) => e.type === 'debarquement')).toBe(false);
+    expect(s.humans.size).toBe(0);
+    expect(s.stats.humansKilled).toBe(1);
+  });
+  it('les créatures prennent en chasse éclaireurs et artilleurs', () => {
+    const s = makeState();
+    const e = spawnHuman(s, 'eclaireur', 20.5, 0.5); e.retarget = 1e9;
+    const a = spawnHuman(s, 'artilleur', 20.5, 10.5); a.retarget = 1e9;
+    const c1 = spawnCreature(s, 'rampant', 10, 0);
+    const c2 = spawnCreature(s, 'rampant', 10, 10);
+    run(s, 1);
+    expect([c1.target, c2.target].sort()).toEqual([e.id, a.id].sort());
+  });
+});
+
 describe('performance', () => {
   it('500 humains et 300 créatures : un tic de combat en moins de 2 ms en moyenne', () => {
     const s = makeState(9);
@@ -431,6 +550,24 @@ describe('performance', () => {
     const ms = (performance.now() - t0) / 200;
     expect(s.humans.size).toBe(500);
     expect(s.creatures.size).toBe(300);
+    expect(ms).toBeLessThan(2);
+  });
+  it('variante sim-01 : 100 de chaque nouveau type parmi les 500 humains, toujours sous 2 ms', () => {
+    const s = makeState(9);
+    s.stock.biomasse = 1e9; s.stock.methane = 1e9;
+    for (let i = 0; i < 400; i++) addSegment(s, 3 + (i % 100), -20 + Math.floor(i / 100) * 13);
+    for (let i = 0; i < 60; i++) addOrgan(s, i % 3 === 0 ? 'aiguillon' : i % 3 === 1 ? 'cracheur' : 'epine', -12 + (i % 12) * 2, 4 + Math.floor(i / 12) * 2, { hp: 1e9 });
+    const types = ['eclaireur', 'sapeur', 'artilleur', 'barge', 'soldat'] as const;
+    for (let i = 0; i < 500; i++) {
+      const h = spawnHuman(s, types[i % 5], 30 + (i % 25) * 1.3, -15 + Math.floor(i / 25) * 1.5);
+      h.hp = 1e7; h.maxHp = 1e7;
+    }
+    for (let i = 0; i < 300; i++) spawnCreature(s, i % 4 === 0 ? 'broyeur' : 'rampant', 10 + (i % 20), -14 + Math.floor(i / 20) * 2).hp = 1e7;
+    run(s, 30);
+    const t0 = performance.now();
+    run(s, 200);
+    const ms = (performance.now() - t0) / 200;
+    expect(s.humans.size).toBeGreaterThan(300);
     expect(ms).toBeLessThan(2);
   });
 });

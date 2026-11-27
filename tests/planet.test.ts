@@ -302,7 +302,8 @@ describe('conquête : bastions et forteresse', () => {
     s.waves.number = 9;
     const [b1, b2, b3] = posts(s, 'bastion');
     const f = posts(s, 'forteresse')[0];
-    const size = (): number => (({ etaSeconds: _e, ...units }) => Object.values(units).reduce((a, b) => a + b, 0))(previewWave(s));
+    // (poids de l'assaut en budget : le nombre d'unités seul dépend du tirage des types)
+    const size = (): number => (({ etaSeconds: _e, ...units }) => (Object.keys(units) as (keyof typeof HUMANS)[]).reduce((a, t) => a + units[t] * HUMANS[t].cost, 0))(previewWave(s));
     const before = size();
     b2.hp = 1000;
     const fHp = f.maxHp;

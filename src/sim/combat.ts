@@ -541,6 +541,144 @@ function strike(state: GameState, t: TargetRef, dmg: number, vs: number): void {
   }
 }
 
+// ---------------------------------------------------------------- tactiques (sim-01)
+/** Mode de recherche de cible d'un humain selon sa tactique. */
+function targetMode(h: Human, def: HumanDef): number {
+  switch (def.role) {
+    case 'eclaireur': return h.goal === -1 ? T_ALL : T_SEGMENTS;
+    case 'artilleur': return T_ORGANS;
+    case 'sapeur': return T_WALLS;
+    default: return T_ALL;
+  }
+}
+
+/**
+ * Éclaireur : choisit pour destination le segment relié le plus éloigné du cerveau parmi un
+ * échantillon (un segment sur TACTICS.eclaireur.sample, décalé selon l'id). -1 s'il n'y en a aucun.
+ */
+function chooseGoal(state: GameState, h: Human): void {
+  const S = TACTICS.eclaireur.sample;
+  const step = state.segments.size >= 4 * S ? S : 1;
+  const bx = state.brain.x, by = state.brain.y;
+  let best = -1, goal = -1, i = h.id;
+  for (const [k, seg] of state.segments) {
+    if (i++ % step !== 0 || !seg.connected) continue;
+    const dx = seg.x - bx, dy = seg.y - by;
+    const d2 = dx * dx + dy * dy;
+    if (d2 > best) { best = d2; goal = k; }
+  }
+  h.goal = goal;
+  h.stuck = 0;
+}
+
+/** Vrai si le pas de (x,y) vers (nx,ny) est possible à pied (terrain solide, aucune paroi). */
+function canStep(state: GameState, nx: number, ny: number, x: number, y: number): boolean {
+  return solid(state, nx, ny) && blockerAt(state, nx, ny, x, y) === 0;
+}
+
+/** Éclaireur : marche tout droit vers sa ligne ; bloqué trop longtemps, il y renonce (goal = -1). */
+function scoutStep(state: GameState, h: Human, speed: number): void {
+  const goal = h.goal as number;
+  const dx = tkeyX(goal) + 0.5 - h.x, dy = tkeyY(goal) + 0.5 - h.y;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  if (d < 1e-6) return;
+  const step = Math.min(speed, d);
+  const sx = (dx / d) * step, sy = (dy / d) * step;
+  if (canStep(state, h.x + sx, h.y + sy, h.x, h.y)) { h.x += sx; h.y += sy; h.stuck = 0; return; }
+  // on longe l'obstacle quand c'est possible, mais le temps passé bloqué compte
+  if (canStep(state, h.x + sx, h.y, h.x, h.y)) h.x += sx;
+  else if (canStep(state, h.x, h.y + sy, h.x, h.y)) h.y += sy;
+  h.stuck = (h.stuck ?? 0) + 1;
+  if (h.stuck > TACTICS.eclaireur.stuckTicks) { h.goal = -1; h.stuck = 0; h.target = null; }
+}
+
+/**
+ * Dégâts d'une explosion ou d'un obus aux organes (sauf `skip`) et segments à moins de r de (x,y) :
+ * distance au centre de la tuile, ou au plus proche point de la tuile si `edge`.
+ */
+function blastStructures(state: GameState, x: number, y: number, r: number, dmg: number, skip: number, edge: boolean): void {
+  const r2 = r * r;
+  const n = Math.ceil(r);
+  const fx0 = Math.floor(x), fy0 = Math.floor(y);
+  for (let ty = fy0 - n; ty <= fy0 + n; ty++) {
+    for (let tx = fx0 - n; tx <= fx0 + n; tx++) {
+      const dx = edge ? Math.max(tx, Math.min(x, tx + 1)) - x : tx + 0.5 - x;
+      const dy = edge ? Math.max(ty, Math.min(y, ty + 1)) - y : ty + 0.5 - y;
+      if (dx * dx + dy * dy > r2) continue;
+      const k = tkey(tx, ty);
+      const oid = state.organAt.get(k);
+      if (oid && oid !== skip) damageOrgan(state, oid, dmg);
+      if (state.segments.has(k)) damageSegment(state, k, dmg);
+    }
+  }
+}
+
+/** Sapeur : vrai s'il a explosé (un organe à moins de def.range tuile). Il est alors retiré, sans dépouille. */
+function sapperBlast(state: GameState, h: Human, def: HumanDef, enemy: number): boolean {
+  if (state.organAt.size === 0) return false;
+  const r = def.range;
+  let near = false;
+  for (let ty = Math.floor(h.y - r); ty <= Math.floor(h.y + r) && !near; ty++) {
+    for (let tx = Math.floor(h.x - r); tx <= Math.floor(h.x + r); tx++) {
+      if (!state.organAt.has(tkey(tx, ty))) continue;
+      // distance au carré de la tuile
+      const px = Math.max(tx, Math.min(h.x, tx + 1)) - h.x, py = Math.max(ty, Math.min(h.y, ty + 1)) - h.y;
+      if (px * px + py * py <= r * r) { near = true; break; }
+    }
+  }
+  if (!near) return false;
+  const splash = def.splash ?? 1.6;
+  blastStructures(state, h.x, h.y, splash, def.damage * enemy, 0, true);
+  const cd = TACTICS.sapeur.creatureDamage * enemy;
+  within(cGrid, h.x, h.y, splash, (c) => { c.hp -= cd; });
+  fx(state, 'flamme', h.x, h.y, h.x, h.y, TACTICS.sapeur.fxTtl, true);
+  state.events.push({ type: 'explosion', x: h.x, y: h.y });
+  state.humans.delete(h.id);
+  return true;
+}
+
+/** Barge : vole vers le cerveau et débarque ses humains (ou moins, abîmée). Vrai si elle est repartie. */
+function bargeStep(state: GameState, h: Human, def: HumanDef): boolean {
+  const T = TACTICS.barge;
+  const b = state.brain, br = b.r ?? 1;
+  const ex = Math.max(b.x - br, Math.min(h.x, b.x + br + 1)) - h.x;
+  const ey = Math.max(b.y - br, Math.min(h.y, b.y + br + 1)) - h.y;
+  const forced = h.hp < h.maxHp * T.forcedFrac;
+  if (forced || ex * ex + ey * ey <= T.dropDist * T.dropDist) {
+    const carry = def.carry ?? { type: 'soldat' as HumanId, n: 6 };
+    const n = forced ? T.forcedN : carry.n;
+    const burners = !forced && state.waves.number >= T.mixFromWave ? Math.min(n, T.mix) : 0;
+    for (let i = 0; i < n; i++) {
+      const a = rand(state) * Math.PI * 2, r = 0.5 + rand(state) * 1.5;
+      spawnHuman(state, forced ? 'soldat' : i >= n - burners ? 'incinerateur' : carry.type, h.x + Math.cos(a) * r, h.y + Math.sin(a) * r);
+    }
+    state.events.push({ type: 'debarquement', x: h.x, y: h.y, n });
+    state.humans.delete(h.id);
+    return true;
+  }
+  const dx = b.x + 0.5 - h.x, dy = b.y + 0.5 - h.y;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  if (d > 1e-6) {
+    const step = Math.min(def.speed / TPS, d);
+    h.x += (dx / d) * step; h.y += (dy / d) * step;
+  }
+  return false;
+}
+
+/** Artilleur : vrai si une créature est trop près ; il ne tire pas et recule lentement. */
+function artilleryPinned(state: GameState, h: Human, def: HumanDef): boolean {
+  const c = nearest(cGrid, h.x, h.y, def.minRange ?? 3);
+  if (!c) return false;
+  const dx = h.x - c.x, dy = h.y - c.y;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  if (d > 1e-6) {
+    const step = TACTICS.artilleur.retreat / TPS;
+    const nx = h.x + (dx / d) * step, ny = h.y + (dy / d) * step;
+    if (canStep(state, nx, ny, h.x, h.y)) { h.x = nx; h.y = ny; }
+  }
+  return true;
+}
+
 function tickHumans(state: GameState): void {
   const enemy = planetScale(state).enemy;
   const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
@@ -556,11 +694,27 @@ function tickHumans(state: GameState): void {
     }
     const def = HUMANS[h.type];
     if (h.cooldown > 0) h.cooldown--;
+    const role = def.role;
+    if (role !== undefined) {
+      if (role === 'barge') { bargeStep(state, h, def); continue; }
+      if (role === 'sapeur' && sapperBlast(state, h, def, enemy)) continue;
+      if (role === 'artilleur' && artilleryPinned(state, h, def)) { separate(occ, h, h.id, state, true); continue; }
+    }
 
     if (h.target && !locate(state, h.target, h.x, h.y)) { h.target = null; h.retarget = 0; }
     if (--h.retarget <= 0) {
       h.retarget = RETARGET;
-      h.target = findTarget(state, h.x, h.y, VISION);
+      let vision = def.vision ?? VISION;
+      if (role === 'eclaireur' && h.goal !== -1) {
+        let g = h.goal === undefined ? undefined : state.segments.get(h.goal);
+        if (g === undefined || !g.connected) {
+          chooseGoal(state, h);
+          g = (h.goal ?? -1) >= 0 ? state.segments.get(h.goal as number) : undefined;
+        }
+        // en route, il ne tranche que ce qu'il frôle ; arrivé près de sa ligne, il cherche
+        if (g !== undefined && Math.hypot(g.x + 0.5 - h.x, g.y + 0.5 - h.y) > vision) vision = def.range;
+      }
+      h.target = findTarget(state, h.x, h.y, vision, role === undefined ? T_ALL : targetMode(h, def));
     }
 
     let gx = bx, gy = by, inRange = false;
@@ -572,16 +726,31 @@ function tickHumans(state: GameState): void {
     if (inRange && h.target) {
       if (h.cooldown <= 0) {
         h.cooldown = def.cooldown;
-        fx(state, h.type === 'incinerateur' ? 'flamme' : 'tir', h.x, h.y, gx, gy, 6, true);
-        strike(state, h.target, def.damage * enemy, def.vsStructure);
+        if (role === 'artilleur') {
+          // obus lent : pleins dégâts à l'organe visé, un éclat aux organes et segments voisins
+          fx(state, 'tir', h.x, h.y, gx, gy, TACTICS.artilleur.fxTtl, true);
+          const dmg = def.damage * enemy;
+          const skip = h.target.kind === 'organe' ? h.target.id : 0;
+          strike(state, h.target, dmg, def.vsStructure);
+          blastStructures(state, gx, gy, def.splash ?? 1.2, dmg * TACTICS.artilleur.splashFrac, skip, false);
+        } else {
+          fx(state, h.type === 'incinerateur' ? 'flamme' : 'tir', h.x, h.y, gx, gy, 6, true);
+          strike(state, h.target, def.damage * enemy, def.vsStructure);
+        }
       }
     } else {
+      const speed = def.speed / TPS;
+      if (role === 'eclaireur' && !h.target && h.goal !== undefined && h.goal >= 0) {
+        // l'éclaireur file tout droit vers la ligne lointaine qu'il veut couper
+        scoutStep(state, h, speed);
+        separate(occ, h, h.id, state, true);
+        continue;
+      }
       // à pied, on suit le champ de distance vers le cerveau (il contourne l'eau, la roche et les parois) ;
       // une cible en vue se rejoint tout droit, tant que le terrain et les parois le permettent
       const ground = !def.flying;
       let field = ground && (!h.target || h.target.kind === 'cerveau');
       let nx = h.x, ny = h.y;
-      const speed = def.speed / TPS;
       if (!field) {
         const dx = gx - h.x, dy = gy - h.y;
         const d = Math.sqrt(dx * dx + dy * dy);
@@ -611,8 +780,9 @@ function tickHumans(state: GameState): void {
       if (nx !== h.x || ny !== h.y) {
         const wall = def.flying ? 0 : blockerAt(state, nx, ny, h.x, h.y);
         if (wall) {
-          // une paroi barre le passage : on s'en prend à elle
-          if (!h.target || h.target.kind !== 'organe' || h.target.id !== wall) h.target = { kind: 'organe', id: wall };
+          // une paroi barre le passage : on s'en prend à elle (l'éclaireur, lui, ne s'attaque qu'aux lignes)
+          if (role === 'eclaireur' && h.goal !== -1) { /* il attend, le champ le fera contourner */ }
+          else if (!h.target || h.target.kind !== 'organe' || h.target.id !== wall) h.target = { kind: 'organe', id: wall };
         } else { h.x = nx; h.y = ny; }
       }
     }

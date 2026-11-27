@@ -223,6 +223,48 @@ describe('assauts', () => {
   });
 });
 
+describe('nouvelles unités (sim-01)', () => {
+  const NEW: HumanId[] = ['eclaireur', 'sapeur', 'artilleur', 'barge'];
+  it("n'apparaissent jamais avant leur assaut, et apparaissent aux assauts 15 à 30", () => {
+    for (let i = 0; i < 200; i++) {
+      const n = 1 + (i % 16);
+      for (const t of startWave(makeState(i + 1), n)) expect(HUMANS[t].fromWave).toBeLessThanOrEqual(n);
+    }
+    const seen = new Map<HumanId, number>();
+    for (let i = 0; i < 50; i++) {
+      const s = makeState(1000 + i);
+      for (let k = 0; k < 10; k++) addOrgan(s, 'epine', k, 5);
+      for (const t of startWave(s, 15 + (i % 16))) seen.set(t, (seen.get(t) ?? 0) + 1);
+    }
+    for (const t of NEW) expect(seen.get(t) ?? 0).toBeGreaterThan(0);
+  });
+  it("s'adaptent : parois → sapeurs, défenses au sol → artilleurs, grand réseau → éclaireurs, aiguillons → moins de barges", () => {
+    const count = (prep: (s: GameState) => void, type: HumanId): number => {
+      let n = 0;
+      for (let seed = 1; seed <= 30; seed++) {
+        const s = makeState(seed); prep(s);
+        n += startWave(s, 16).filter((t) => t === type).length;
+      }
+      return n;
+    };
+    const digesteurs = (s: GameState) => { for (let i = 0; i < 30; i++) addOrgan(s, 'digesteur', i, 5); };
+    const parois = (s: GameState) => { for (let i = 0; i < 30; i++) addOrgan(s, 'paroi', i, 5); };
+    const epines = (s: GameState) => { for (let i = 0; i < 30; i++) addOrgan(s, 'epine', i, 5); };
+    const aiguillons = (s: GameState) => { for (let i = 0; i < 30; i++) addOrgan(s, 'aiguillon', i, 5); };
+    expect(count(parois, 'sapeur')).toBeGreaterThan(count(digesteurs, 'sapeur') * 1.3);
+    expect(count(epines, 'artilleur')).toBeGreaterThan(count(digesteurs, 'artilleur') * 1.3);
+    expect(count(digesteurs, 'barge')).toBeGreaterThan(count(aiguillons, 'barge') * 1.5);
+    // même alerte : des segments reliés mais non enracinés ne la changent pas
+    const reseau = (s: GameState) => { for (let i = 0; i < 900; i++) addSegment(s, i % 30, 10 + Math.floor(i / 30), false); };
+    const petit = (s: GameState) => { for (let i = 0; i < 100; i++) addSegment(s, i % 30, 10 + Math.floor(i / 30), false); };
+    expect(count(reseau, 'eclaireur')).toBeGreaterThan(count(petit, 'eclaireur') * 1.3);
+  });
+  it('previewWave compte tous les types de HUMANS', () => {
+    const p = previewWave(makeState(3));
+    for (const t of Object.keys(HUMANS) as HumanId[]) expect(typeof p[t]).toBe('number');
+  });
+});
+
 describe('assauts depuis les bastions', () => {
   const bastion = (s: GameState, id: number, x: number, y: number) =>
     s.outposts.set(id, { id, x, y, hp: 100, maxHp: 100, cooldown: 0, spawnTimer: 0, level: 1, kind: 'bastion' } as any);
