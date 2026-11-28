@@ -42,3 +42,14 @@ export function compass(dir: number, court = false): string {
   const i = ((Math.round(dir / (Math.PI / 4)) % 8) + 8) % 8;
   return court ? VENTS_COURT[i] : VENTS[i];
 }
+
+/**
+ * Pluriel d'un nom d'unité : « Soldat » donne « Soldats », mais « Barge de débarquement » donne
+ * « Barges de débarquement » (seul le premier mot prend le s).
+ */
+export function pluriel(name: string, n: number): string {
+  if (n <= 1) return name;
+  const i = name.indexOf(' ');
+  const first = i < 0 ? name : name.slice(0, i), rest = i < 0 ? '' : name.slice(i);
+  return (/[sxz]$/.test(first) ? first : first + 's') + rest;
+}

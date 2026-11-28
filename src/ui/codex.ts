@@ -4,12 +4,13 @@
  */
 import {
   ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BRAIN, CONQUEST, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, RECIPES, STAGE_NAMES, TENTACLE, WAVES,
+  BOONS, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import type { AnimalId, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
 import { brainSize } from '../render/brain';
 import { drawCreature, drawHuman, drawOrgan } from '../render/shapes';
+import { drawSiteIcon } from '../render/sites';
 import { h } from './dom';
 import { costChips, costWords, icon, num } from './widgets';
 
@@ -266,7 +267,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
   const hs = (Object.keys(HUMANS) as HumanId[]).sort((a, b) => HUMANS[a].fromWave - HUMANS[b].fromWave);
   for (const id of hs) {
     const d = HUMANS[id];
-    const k = id === 'titan' ? 0.26 : id === 'marcheur' ? 0.5 : 0.95;
+    const k = id === 'titan' ? 0.26 : id === 'marcheur' || id === 'barge' ? 0.5 : 0.95;
     const e = entry(hu, icon((g, x, y, u) => drawHuman(g, id, x, y, u * k, -0.5, 0, d.color), 96), d.name,
       id === 'titan' ? 'Colosse, tous les 10 assauts' : 'Dès l’assaut ' + d.fromWave);
     const rows: [string, string][] = [];
@@ -274,6 +275,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + num(d.range) + ' tuiles'
       + (d.vsStructure !== 1 ? ', dégâts x' + num(d.vsStructure) + ' contre tentacules et organes' : '')]);
     rows.push(['Déplacement', (d.flying ? 'vole (seul l’aiguillon l’atteint, les parois ne l’arrêtent pas), ' : 'au sol, ') + num(d.speed) + ' tuile par seconde']);
+    if (d.desc) rows.push(['Tactique', d.desc]);
     facts(e, rows);
   }
   const eo = entry(hu, null, 'Avant-poste', 'Structure fixe');
@@ -288,8 +290,8 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
   for (const id of Object.keys(CREATURES) as CreatureId[]) {
     const d = CREATURES[id];
     const from = ORGAN_ORDER.find((o) => ORGANS[o].spawn === id);
-    const e = entry(cr, icon((g, x, y, u) => drawCreature(g, id, x, y, u * (id === 'broyeur' ? 0.6 : 1.1), -0.5, 0, d.color), 96), d.name,
-      from ? 'Éclot dans : ' + low(ORGANS[from].name) : undefined);
+    const e = entry(cr, icon((g, x, y, u) => drawCreature(g, id, x, y, u * (id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : 1.1), -0.5, 0, d.color), 96), d.name,
+      from ? 'Éclot dans : ' + low(ORGANS[from].name) : id === 'colosse' ? 'Naît d’un cocon capturé' : undefined);
     facts(e, [
       ['Vie', String(d.hp)],
       ['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', au contact'],
@@ -297,6 +299,19 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
       ['Entretien', num(up.perCreature) + ' de biomasse par seconde'],
     ]);
   }
+
+  // ------------------------------------------------------------ sites de la carte
+  const si = section(body, nav, body, 'Sites de la carte');
+  const sk: ('relique' | 'couvain' | 'cocon' | 'antenne')[] = ['relique', 'couvain', 'cocon', 'antenne'];
+  for (const kind of sk) {
+    const d = SITES[kind];
+    const e = entry(si, icon((g, x, y, u) => drawSiteIcon(g, kind, x, y, u * 0.6), 96), d.name,
+      kind === 'antenne' ? 'À détruire' : 'À capturer : ' + Math.round(d.captureTicks / TPS) + ' s de lien');
+    h('p', 'vx-hint', d.desc, e);
+  }
+  const eb = entry(si, null, 'Bienfaits des reliques', 'Un par relique, valable toute la planète');
+  facts(eb, Object.keys(BOONS).map((id): [string, string] => [BOONS[id].name, BOONS[id].desc]));
+  h('p', 'vx-hint', 'Les sites sont à ' + SITE_RULES.distMin + ' à ' + SITE_RULES.distMax + ' tuiles du cerveau. Un repère au bord de l’écran montre le plus proche non capturé.', si);
 
   // ------------------------------------------------------------ commandes
   const cm = section(body, nav, body, 'Commandes');

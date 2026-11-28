@@ -11,7 +11,7 @@ import type { CmdResult, Cost, CreatureId, Difficulty, GameState, HumanId, ItemI
 import { canEvolve, evolutionCost } from '../sim/evolution';
 import { previewWave } from '../sim/waves';
 import { drawOrgan, drawRemoveIcon, drawTentacleIcon } from '../render/shapes';
-import { compass, fmt, fmtDuration, fmtTime, h, setClass, setText } from './dom';
+import { compass, fmt, fmtDuration, fmtTime, h, pluriel, setClass, setText } from './dom';
 import { brainR, brainSize } from '../render/brain';
 import { getMusicVolume, getVibrations, peutVibrer, setMusicVolume, setVibrations } from './audio';
 import { buildCodex, organFacts } from './codex';
@@ -1555,7 +1555,7 @@ export class Hud {
         const d = h('i', 'vx-sq', undefined, c);
         d.style.background = HUMANS[id].color;
         h('b', undefined, String(n), c);
-        h('span', undefined, HUMANS[id].name + (n > 1 ? 's' : ''), c);
+        h('span', undefined, pluriel(HUMANS[id].name, n), c);
       }
     }
   }

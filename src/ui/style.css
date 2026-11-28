@@ -802,3 +802,14 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-btn, .vx-tool { transition: none; }
   .vx-btn:active:not(:disabled), .vx-tool:active { transform: none; }
 }
+
+/* paliers et bienfaits (panneau Domination) */
+.vx-pal { margin-top: 10px; border: 1px solid var(--edge-soft); border-radius: 8px; padding: 6px 10px; background: var(--panel-2); }
+.vx-pal > summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--ink); min-height: 32px; display: flex; align-items: center; }
+.vx-pal h4 { margin: 10px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-dim); }
+.vx-pal-list { display: flex; flex-direction: column; gap: 6px; }
+.vx-pal-row { display: flex; flex-direction: column; gap: 3px; padding: 7px 9px; border-left: 3px solid var(--edge-soft); border-radius: 6px; font-size: 12.5px; line-height: 1.35; color: var(--ink-dim); background: rgba(0, 0, 0, 0.18); }
+.vx-pal-row b { color: var(--ink); font-size: 13px; }
+.vx-pal-row.vx-ok { border-left-color: var(--ok); }
+.vx-pal-row.vx-ok b { color: var(--ok); }
+.vx-pal-row .vx-bar { width: 100%; }

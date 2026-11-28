@@ -2,7 +2,7 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
-import { GENES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Command, Difficulty, Fx, GameState, GrowthPlan, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
@@ -20,6 +20,7 @@ import { Camera } from '../render/camera';
 import { Minimap } from '../render/minimap';
 import { Renderer } from '../render/renderer';
 import { Juice } from '../render/juice';
+import { drawMinimapSites, siteLines, siteNear } from '../render/sites';
 import { ORGAN_SHAPES } from '../render/shapes';
 import type { Overlay } from '../render/renderer';
 import { compass, fmt, fmtDuration, fmtTime, h } from './dom';
@@ -953,6 +954,30 @@ export function mount(root: HTMLElement): void {
             rester: () => { /* le jeu continue */ },
           });
           break;
+        case 'explosion':
+          { const sx = cam.sx(ev.x), sy = cam.sy(ev.y); const on = sx > 0 && sx < cam.w && sy > 0 && sy < cam.h; sfx.play('explosion', on ? 0.8 : 0.3, on ? (sx / cam.w) * 2 - 1 : 0); }
+          break;
+        case 'debarquement':
+          hud.toast('Des soldats débarquent près du cerveau.', 'bad', { x: ev.x, y: ev.y }, 'debarque');
+          sfx.play('debarque');
+          break;
+        case 'siteCapture': {
+          sfx.play('site');
+          if (ev.kind === 'relique') {
+            const b = ev.boon !== undefined ? BOONS[ev.boon] : undefined;
+            hud.toast('Relique conquise' + (b ? ' : ' + b.name + '. ' + b.desc : '.'), 'good', { x: ev.x, y: ev.y }, 'site-capture');
+          } else if (ev.kind === 'couvain') hud.toast('Couvain conquis : des créatures éclosent à ton service.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
+          else if (ev.kind === 'cocon') hud.toast('Le colosse naît du cocon : il partira aux sièges avec la meute.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
+          else hud.toast('Antenne détruite : le répit entre les assauts s’allonge. Butin absorbé.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
+          writeSave();
+          break;
+        }
+        case 'palier': {
+          const p = PALIERS.find((q) => q.id === ev.id);
+          if (p) hud.toast('Palier : ' + p.name + '. ' + costWords(p.reward) + ' offerts.', 'good', undefined, 'palier');
+          sfx.play('gain');
+          break;
+        }
         case 'jonctionRatee':
           hud.toast('Jonction abandonnée : la pousse n’a pas pu atteindre la branche.', 'bad', { x: ev.x, y: ev.y }, 'jonction-ratee');
           break;
@@ -1115,7 +1140,10 @@ export function mount(root: HTMLElement): void {
     }
     for (const u of game.humans.values()) {
       const d = (u.x - wx) * (u.x - wx) + (u.y - wy) * (u.y - wy);
-      if (d < bestD) { bestD = d; found = true; unit = [{ t: HUMANS[u.type].name + ' (humain)', cls: 'vx-tip-h' }, { t: hp(u.hp, u.maxHp), cls: 'vx-tip-dim' }]; }
+      if (d < bestD) {
+        bestD = d; found = true; unit = [{ t: HUMANS[u.type].name + ' (humain)', cls: 'vx-tip-h' }, { t: hp(u.hp, u.maxHp), cls: 'vx-tip-dim' }];
+        if (HUMANS[u.type].role) unit.push({ t: HUMANS[u.type].desc ?? '', cls: 'vx-tip-dim' });
+      }
     }
     for (const u of game.creatures.values()) {
       const d = (u.x - wx) * (u.x - wx) + (u.y - wy) * (u.y - wy);
@@ -1143,6 +1171,9 @@ export function mount(root: HTMLElement): void {
             { t: 'À ' + Math.round(Math.hypot(o.x - game.brain.x, o.y - game.brain.y)) + ' cases du cerveau. Garnisons sorties : ' + (o.sorties || 0), cls: 'vx-tip-dim' },
             { t: 'Représailles : cran ' + (game.reprisal || 0) + '. Le détruire renforce les autres', cls: (game.reprisal || 0) > 0 ? 'vx-tip-bad' : 'vx-tip-dim' }];
           overlay.rangeAt = { x: ox, y: oy, r: CONQUEST.bastion.range };
+        } else if (o.special === 'antenne') {
+          unit = [{ t: SITES.antenne.name + ', niveau ' + o.level, cls: 'vx-tip-h' }, { t: hp(o.hp, o.maxHp), cls: 'vx-tip-dim' }, { t: SITES.antenne.desc, cls: 'vx-tip-dim' }];
+          overlay.rangeAt = { x: ox, y: oy, r: OUTPOST.range };
         } else {
           unit = [{ t: 'Avant-poste humain, niveau ' + o.level, cls: 'vx-tip-h' }, { t: hp(o.hp, o.maxHp), cls: 'vx-tip-dim' }];
           overlay.rangeAt = { x: ox, y: oy, r: OUTPOST.range };
@@ -1150,6 +1181,13 @@ export function mount(root: HTMLElement): void {
       }
     }
     lines.push(...unit);
+    if (!found) {
+      const site = siteNear(game, wx, wy, 1.6);
+      if (site && site.kind !== 'antenne') {
+        found = true;
+        for (const l of siteLines(game, site)) lines.push({ t: l.t, cls: l.cls === 'h' ? 'vx-tip-h' : l.cls === 'ok' ? 'vx-tip-ok' : l.cls === 'bad' ? 'vx-tip-bad' : 'vx-tip-dim' });
+      }
+    }
     const k = tkey(hover.x, hover.y);
     const oid = game.organAt.get(k);
     const organ = oid ? game.organs.get(oid) : undefined;
@@ -1405,7 +1443,7 @@ export function mount(root: HTMLElement): void {
         renderer.draw(game, cam, overlay, now / 1000);
         juice.draw(jg, cam, renderer.canvas.width / cam.w, now / 1000, renderer.lowDetail);
       } finally { cam.x = cx0; cam.y = cy0; }
-      if (frameNo % 12 === 1) minimap.draw(game, cam);
+      if (frameNo % 12 === 1) { minimap.draw(game, cam); drawMinimapSites(minimap.canvas, game, minimap.radius, minimap.size); }
       if (frameNo % 6 === 1) hud.update(game, speed, tool);
       const d1 = performance.now();
       perf.draw += d1 - d0; perf.draws++;

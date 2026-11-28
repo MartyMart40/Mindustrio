@@ -9,7 +9,7 @@ export { getVibrations, peutVibrer, setVibrations } from './vibre';
 
 export type SfxName =
   | 'pousse' | 'organe' | 'retire' | 'absorbe' | 'tir' | 'tirHumain' | 'acide' | 'mort'
-  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain';
+  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque';
 
 const MUTE_KEY = 'voracine.muet';
 const VOLUME_KEY = 'voracine.volume';
@@ -19,10 +19,10 @@ const MAX_VOICES = 10;
 const GAP: Record<SfxName, number> = {
   pousse: 70, organe: 120, retire: 120, absorbe: 260, tir: 75, tirHumain: 95, acide: 200, mort: 110,
   assaut: 3000, repousse: 3000, cerveau: 700, evolution: 300, stade: 1000, defaite: 4000, refus: 250, famine: 6000, croissance: 1500, jonction: 400, essaim: 3000, bastion: 1500, forteresse: 3000, conquete: 3000,
-  ui: 60, pose: 120, alerte: 3000, gain: 400,
+  ui: 60, pose: 120, alerte: 3000, gain: 400, explosion: 120, site: 1200, debarque: 2500,
 };
 /** sons qui passent même quand toutes les voix sont prises */
-const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte']);
+const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque']);
 
 type Ctor = typeof AudioContext;
 
@@ -31,7 +31,7 @@ const HAPTIC: Partial<Record<SfxName, number | number[]>> = {
   organe: 10, pose: 10, retire: 8, refus: [12, 40, 12], jonction: [8, 30, 8], cerveau: 25,
   assaut: [30, 60, 30, 60, 60], stade: [15, 40, 15, 40, 40], evolution: 15, bastion: 40,
   forteresse: [20, 30, 60], conquete: [20, 40, 20, 40, 20, 40, 80], defaite: 120,
-  croissance: [10, 30, 20, 30, 40],
+  croissance: [10, 30, 20, 30, 40], explosion: 20, site: [15, 40, 30], debarque: [20, 40, 20],
 };
 /** sons qui baissent la musique le temps de passer */
 const JINGLES = new Set<SfxName>(['conquete', 'defaite', 'stade', 'essaim']);
@@ -414,6 +414,23 @@ export class Sfx {
         case 'conquete':
           [196, 247, 294, 392, 494, 587, 784].forEach((fq, i) => this.tone('triangle', fq, fq * 1.004, 0.7, 0.13, i * 0.13));
           this.tone('sine', 49, 98, 2.2, 0.3);
+          break;
+        case 'explosion':
+          // souffle sourd, claquement, grondement
+          this.noise('lowpass', 2400, 120, 0.5, 0.34);
+          this.tone('sine', 140, 38, 0.45, 0.4);
+          this.noise('highpass', 3000, 900, 0.12, 0.14);
+          break;
+        case 'site':
+          // site conquis : trois notes montantes, nappe grave
+          [262, 330, 392, 523].forEach((fq, i) => this.tone('triangle', fq, fq * 1.003, 0.5, 0.12, i * 0.09));
+          this.tone('sine', 65, 98, 0.9, 0.22);
+          break;
+        case 'debarque':
+          // rotors qui passent, puis choc d'atterrissage
+          this.noise('bandpass', 180, 700, 0.8, 0.16);
+          this.tone('sawtooth', 110, 80, 0.6, 0.07);
+          this.tone('sine', 90, 42, 0.35, 0.28, 0.65);
           break;
         case 'famine':
           this.tone('sine', 196, 147, 0.5, 0.2);

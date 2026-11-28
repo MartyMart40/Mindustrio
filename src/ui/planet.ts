@@ -2,12 +2,13 @@
  * Planètes : écran de départ (choix de la difficulté) et panneau Domination
  * (bastions, forteresse, représailles, essaimage, gènes, carrière).
  */
-import { BIOMES, CONQUEST, DIFFICULTIES, GENES, STAGE_NAMES, biomeOf } from '../content/content';
+import { BIOMES, BOONS, CONQUEST, DIFFICULTIES, GENES, PALIERS, SITES, STAGE_NAMES, biomeOf } from '../content/content';
 import { TPS } from '../sim/types';
 import type { CmdResult, Difficulty, GameState } from '../sim/types';
 import { canSwarm, conquestStatus, dominationProgress, planetTargets, swarmOptions } from '../sim/planet';
+import { paliersStatus } from '../sim/sites';
 import { compass, fmt, fmtDuration, h } from './dom';
-import { num } from './widgets';
+import { costWords, num } from './widgets';
 
 export interface PlanetActions {
   goto(x: number, y: number): void;
@@ -45,6 +46,8 @@ export class DominationPanel {
   private key = '';
   private choosing = false;
   private picked = '';
+  /** section Paliers et bienfaits dépliée (gardée d'une reconstruction à l'autre) */
+  private palOpen = false;
 
   constructor(parent: HTMLElement, act: PlanetActions) {
     this.act = act;
@@ -67,7 +70,8 @@ export class DominationPanel {
     const options = swarmOptions(state);
     const key = [state.planet, state.seed, c.bastions, c.fortressOpen, c.conquered, c.reprisal, can.ok, this.choosing, this.picked,
       targets.map((t) => (t.alive ? 1 : 0) + ':' + Math.ceil((t.hp / t.maxHp) * 20)).join(','), prog.map((p) => p.have + '/' + p.want).join(','),
-      state.genes.join(','), Math.floor(state.tick / (TPS * 10))].join('|');
+      state.genes.join(','), (state.boons ?? []).join(','), paliersStatus(state).map((p) => (p.done ? 'o' : Math.min(p.have, p.want))).join(','),
+      (state.sites ?? []).map((q) => (q.done ? 1 : Math.floor(q.progress / 300))).join(''), Math.floor(state.tick / (TPS * 10))].join('|');
     if (key === this.key) return;
     this.key = key;
     const b = this.body;
@@ -133,6 +137,9 @@ export class DominationPanel {
       h('p', 'vx-hint', c.conquered ? (can.reason || 'Essaimage impossible pour l’instant.') : 'L’essaimage s’ouvre quand la forteresse est détruite.', sw);
     }
 
+    // ---- sites, bienfaits et paliers (repliés : on ne les ouvre que pour consulter)
+    this.buildPaliers(state, b);
+
     // ---- gènes et carrière
     h('h3', undefined, 'Gènes acquis', b);
     if (state.genes.length) {
@@ -156,6 +163,53 @@ export class DominationPanel {
     add('Animaux dévorés', fmt((cr ? cr.animalsEaten : 0) + state.stats.animalsEaten));
     add('Segments poussés', fmt((cr ? cr.segmentsGrown : 0) + state.stats.segmentsGrown));
     add('Temps de jeu', fmtDuration(((cr ? cr.ticks : 0) + state.tick) / TPS));
+  }
+
+  /** Sites conquis, bienfaits obtenus et paliers, dans une section repliable. */
+  private buildPaliers(state: GameState, parent: HTMLElement): void {
+    const sites = state.sites ?? [];
+    const st = paliersStatus(state);
+    const nDone = st.filter((p) => p.done).length;
+    const boons = state.boons ?? [];
+    const sd = sites.filter((q) => q.done).length;
+    const det = h('details', 'vx-pal', undefined, parent);
+    det.open = this.palOpen;
+    det.addEventListener('toggle', () => { this.palOpen = det.open; });
+    h('summary', undefined, 'Sites et paliers : ' + sd + ' / ' + sites.length + ' sites, ' + nDone + ' / ' + st.length + ' paliers', det);
+    h('h4', undefined, 'Bienfaits obtenus', det);
+    if (boons.length) {
+      const gl = h('div', 'vx-dom-genes', undefined, det);
+      for (const id of boons) {
+        const bd = BOONS[id];
+        const card = h('div', 'vx-dom-gene', undefined, gl);
+        h('b', undefined, bd ? bd.name : id, card);
+        h('span', undefined, bd ? bd.desc : '', card);
+      }
+    } else h('p', 'vx-hint', 'Aucun pour l’instant : capture une relique pour en obtenir un, valable toute la planète.', det);
+    h('h4', undefined, 'Sites de la carte', det);
+    const sl = h('div', 'vx-pal-list', undefined, det);
+    for (const q of sites) {
+      const row = h('div', 'vx-pal-row' + (q.done ? ' vx-ok' : ''), undefined, sl);
+      const d = SITES[q.kind];
+      h('b', undefined, d.name, row);
+      const dist = Math.round(Math.hypot(q.x - state.brain.x, q.y - state.brain.y));
+      const pct = d.captureTicks > 0 ? Math.floor((q.progress / d.captureTicks) * 100) : 0;
+      h('span', undefined, (q.done ? (q.kind === 'antenne' ? 'Détruite' : 'Capturé') : pct > 0 ? 'Capture ' + pct + ' %' : q.kind === 'antenne' ? 'À détruire' : 'À capturer') + ', à ' + dist + ' tuiles', row);
+    }
+    h('h4', undefined, 'Paliers', det);
+    const pl = h('div', 'vx-pal-list', undefined, det);
+    for (const p of st) {
+      const def = PALIERS.find((q) => q.id === p.id);
+      if (!def) continue;
+      const row = h('div', 'vx-pal-row' + (p.done ? ' vx-ok' : ''), undefined, pl);
+      h('b', undefined, def.name, row);
+      h('span', undefined, def.desc + ' ' + (p.done ? 'Fait.' : fmt(Math.min(p.have, p.want)) + ' / ' + fmt(p.want) + '.') + ' Récompense : ' + costWords(def.reward) + '.', row);
+      if (!p.done) {
+        const bar = h('span', 'vx-bar', undefined, row);
+        const fill = h('i', undefined, undefined, bar);
+        fill.style.width = Math.max(0, Math.min(100, (p.have / Math.max(1, p.want)) * 100)).toFixed(0) + '%';
+      }
+    }
   }
 
   /** Choix d'un gène parmi les trois proposés, puis confirmation. */

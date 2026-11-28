@@ -36,6 +36,9 @@ const C_ORANGE = colorIndex('#ffb45c');
 const C_PALE = colorIndex('#c6f5a0');
 const C_DEBRIS = colorIndex('#cfd8e8');
 const C_TEXTE = colorIndex('#fff0f8');
+const C_OR = colorIndex('#ffd96a');
+const C_VIOLET = colorIndex('#b98cff');
+const C_FEU = colorIndex('#ff7a2a');
 
 interface GrowMem { i: number; ex: number; ey: number; stamp: number }
 
@@ -244,6 +247,23 @@ export class Juice {
       case 'jonction':
         this.burst(ev.x + 0.5, ev.y + 0.5, 10, 1.2, 3, 0.5, 0.07, C_SEVE, C_PALE, 0);
         break;
+      case 'explosion': {
+        // sapeur : onde de choc orange, gerbe d'étincelles, secousse si c'est dans la vue
+        this.ring(ev.x, ev.y, 0.3, 2.6, 0.45, C_ORANGE, 0.2, true);
+        this.burst(ev.x, ev.y, 22, 1.5, 5, 0.6, 0.1, C_FEU, C_ORANGE, 4);
+        this.burst(ev.x, ev.y, 8, 0.8, 3, 0.7, 0.08, C_DEBRIS, C_DEBRIS, 6);
+        if (this.vis(ev.x, ev.y, 4)) this.shake(6);
+        break;
+      }
+      case 'siteCapture': {
+        const x = ev.x + 0.5, y = ev.y + 0.5;
+        const c1 = ev.kind === 'relique' ? C_OR : ev.kind === 'antenne' ? C_BLEU : C_VIOLET;
+        this.ring(x, y, 0.5, 5, 0.9, c1, 0.2, true);
+        this.ring(x, y, 0.3, 3.2, 0.7, C_CLAIR, 0.12, true);
+        this.burst(x, y, 36, 1.2, 5, 1, 0.1, c1, C_CLAIR, ev.kind === 'antenne' ? 5 : 0);
+        if (this.vis(x, y, 6)) this.shake(ev.kind === 'antenne' ? 5 : 3);
+        break;
+      }
       default: break;
     }
   }
