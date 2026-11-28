@@ -357,7 +357,7 @@ export class ChunkCache {
       if (!t.small) {
         const c = document.createElement('canvas');
         c.width = SIZE / 2; c.height = SIZE / 2;
-        const g = c.getContext('2d')!;
+        const g = c.getContext('2d', { alpha: false })!;
         g.imageSmoothingQuality = 'high';
         g.drawImage(t.canvas, 0, 0, SIZE / 2, SIZE / 2);
         t.small = c;
@@ -383,7 +383,8 @@ export class ChunkCache {
   private buildTerrain(state: GameState, cx: number, cy: number): HTMLCanvasElement {
     const canvas = document.createElement('canvas');
     canvas.width = SIZE; canvas.height = SIZE;
-    const g = canvas.getContext('2d')!;
+    // toile opaque (tout le morceau est peint) : les recopies à l'écran se mélangent plus vite
+    const g = canvas.getContext('2d', { alpha: false })!;
     const s = this.seed;
     const ox = cx * CHUNK, oy = cy * CHUNK;
     // types de tuiles du morceau et d'une bordure de GM tuiles (les huit morceaux voisins)
