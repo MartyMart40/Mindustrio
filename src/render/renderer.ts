@@ -91,7 +91,7 @@ export class Renderer {
   private decor = new DecorCache();
   /** lutins des organes animés (voir OrganSprites) */
   private sprites = new OrganSprites();
-  private halos: (HTMLCanvasElement | null)[] = [null, null];
+  private glows: (CanvasGradient | null)[] = [null, null];
   /** largeur des étiquettes des repères de bord (measureText coûte) */
   private labelW = new Map<string, number>();
   /** numéro de l'image en cours (cadence des balayages de l'index) */
@@ -720,26 +720,21 @@ export class Renderer {
   }
 
   /**
-   * Halo du cerveau : le dégradé radial (opaque au centre, transparent au bord) dessiné une fois
-   * sur un petit canvas, au lieu d'un dégradé recréé et calculé à chaque image. Deux versions :
-   * normale et pendant l'animation de croissance. Jamais invalidé (ne dépend de rien d'autre).
+   * Halo du cerveau : le dégradé radial (de 0,6 à 3,4 fois l'échelle du cerveau) créé une fois, en
+   * coordonnées réduites, au lieu d'un dégradé neuf à chaque image. Deux versions : normale et pendant
+   * l'animation de croissance. Jamais invalidé (ne dépend de rien d'autre). Un halo pré-rendu dans
+   * un petit canvas puis agrandi a été mesuré plus lent (agrandir une image coûte plus que le dégradé).
    */
-  private halo(growing: boolean): HTMLCanvasElement {
+  private glow(growing: boolean): CanvasGradient {
     const i = growing ? 1 : 0;
-    let c = this.halos[i];
-    if (!c) {
-      const N = 256, r = N / 2;
-      c = document.createElement('canvas');
-      c.width = N; c.height = N;
-      const hg = c.getContext('2d')!;
-      const grad = hg.createRadialGradient(r, r, (0.6 / 3.4) * r, r, r, r);
+    let grad = this.glows[i];
+    if (!grad) {
+      grad = this.g.createRadialGradient(0, 0, 0.6, 0, 0, 3.4);
       grad.addColorStop(0, growing ? 'rgba(255,140,210,0.5)' : 'rgba(255,79,180,0.30)');
       grad.addColorStop(1, 'rgba(255,79,180,0)');
-      hg.fillStyle = grad;
-      hg.beginPath(); hg.arc(r, r, r, 0, TAU); hg.fill();
-      this.halos[i] = c;
+      this.glows[i] = grad;
     }
-    return c;
+    return grad;
   }
 
   private drawBrain(state: GameState, time: number): void {
@@ -760,8 +755,12 @@ export class Renderer {
     // plus il est gros, plus il bat lentement
     const beat = 2.4 / Math.sqrt(k);
     const pulse = 1 + Math.sin(time * beat) * 0.035;
-    // halo : dégradé pré-rendu une fois (voir halo()), étiré à sa taille
-    g.drawImage(this.halo(growing), x - 3.4 * k, y - 3.4 * k, 6.8 * k, 6.8 * k);
+    // halo : dégradé gardé en cache (voir glow()), posé par un changement de repère
+    g.save();
+    g.translate(x, y); g.scale(k, k);
+    g.fillStyle = this.glow(growing);
+    g.beginPath(); g.arc(0, 0, 3.4, 0, TAU); g.fill();
+    g.restore();
     if (growing) {
       // onde de choc de la croissance
       const t = ga / 1.1;
