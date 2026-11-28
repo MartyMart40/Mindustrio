@@ -257,7 +257,7 @@ export class ChunkCache {
       this.solA = scale(sol, 1.12); this.solB = scale(sol2, 1.12);
       this.solC = mix(this.solA, this.style.tone, 0.4);
       this.rocheA = scale(roche, 1.1); this.rocheB = scale(roche, 0.82);
-      this.eauA = eau; this.eauB = scale(eau, 0.68); this.eauShallow = mix(scale(eau, 1.12), this.style.foam, 0.16);
+      this.eauA = eau; this.eauB = scale(eau, 0.68); this.eauShallow = mix(scale(eau, 1.05), this.style.foam, 0.1);
       this.solCss = css(mix(this.solA, this.solB, 0.5));
       this.treeDark = css(scale(arbre, 0.66)); this.treeMid = css(scale(arbre, 0.9)); this.treeLight = css(mix(arbre, [235, 245, 190], 0.28));
     } catch { /* palette absente : couleurs par défaut */ }
