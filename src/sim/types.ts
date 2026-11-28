@@ -151,6 +151,11 @@ export interface Human {
   goal?: number;
   /** éclaireur : tics passés bloqué (eau, roche, paroi) sur la route de goal. */
   stuck?: number;
+  // sim-02 : convoi de ravitaillement
+  /** butin versé au stock à la mort (convoi) ; absent = aucun. */
+  loot?: Cost;
+  /** destination d'un humain de convoi : il y marche tout droit et disparaît à moins de 6 tuiles. */
+  dest?: Pt;
 }
 
 /** Désigne une chose attaquable de l'infestation. */
@@ -176,6 +181,8 @@ export interface Outpost {
   patrolTimer?: number;
   /** nombre de garnisons déjà sorties (la forteresse sort un titan de temps en temps). */
   sorties?: number;
+  /** sim-02 : avant-poste largué par un incident (au plus trois vivants à la fois). */
+  dropped?: boolean;
 }
 
 // ---------------------------------------------------------------- assauts
@@ -196,6 +203,35 @@ export interface WaveState {
   reach?: number;
   /** id du bastion (ou de la forteresse) d'où partira l'assaut annoncé, 0 ou absent = aucun. */
   src?: number;
+  // sim-02 : doctrines, tenaille, incidents
+  /** doctrine de l'assaut annoncé (absent = 'standard'), tirée à l'annonce. */
+  doctrine?: DoctrineId;
+  /** tenaille : id du second bastion (ou de la forteresse) d'où sortira la moitié de l'assaut. */
+  src2?: number;
+  /** tenaille : direction du second front, en radians. */
+  dir2?: number;
+  /** numéro d'assaut pour lequel doctrine et mixSeed ont été tirés. */
+  drawnFor?: number;
+  /** graine du tirage de la composition de l'assaut annoncé (l'aperçu et l'assaut réel l'utilisent). */
+  mixSeed?: number;
+  /** incident surprise programmé dans le répit. */
+  incident?: Incident;
+}
+
+export type DoctrineId = 'standard' | 'raid' | 'incendie' | 'aerien' | 'blindes' | 'siege' | 'tenaille';
+export type IncidentId = 'commando' | 'convoi' | 'largage';
+export interface Incident {
+  kind: IncidentId;
+  /** tic où il se produit. */
+  at: number;
+  /** lieu : commando et convoi, mis à jour au moment où il se produit ; largage, point de chute. */
+  x: number; y: number;
+  /** vrai une fois produit. */
+  done?: boolean;
+  /** largage : tic où l'avant-poste apparaît (20 s après la chute). */
+  appear?: number;
+  /** convoi : le premier butin a été touché (événement convoiPille déjà émis). */
+  looted?: boolean;
 }
 
 // ---------------------------------------------------------------- évolution
@@ -236,7 +272,11 @@ export interface EvolutionState {
 // ---------------------------------------------------------------- événements / effets
 /** Message de la simulation vers l'interface. Vidé par l'interface. */
 export type SimEvent =
-  | { type: 'assautDebut'; number: number }
+  | { type: 'assautDebut'; number: number; doctrine?: DoctrineId }
+  // sim-02 : doctrine tirée pour l'assaut à venir ; incident surprise ; premier butin d'un convoi
+  | { type: 'assautAnnonce'; number: number; doctrine: DoctrineId; src: number; src2?: number }
+  | { type: 'incident'; kind: IncidentId; x: number; y: number }
+  | { type: 'convoiPille'; x: number; y: number }
   | { type: 'assautFin'; number: number }
   | { type: 'stade'; stage: number }
   | { type: 'evolution'; id: string }

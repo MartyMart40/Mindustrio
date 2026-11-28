@@ -3,7 +3,7 @@
  * Les durées sont en tics (TPS = 30 par seconde), les distances en tuiles.
  */
 import { NodeKind, TPS } from '../sim/types';
-import type { AnimalId, Cost, CreatureId, Difficulty, HumanId, ItemId, OrganId, Mods, SiteKind } from '../sim/types';
+import type { AnimalId, Cost, CreatureId, Difficulty, DoctrineId, IncidentId, HumanId, ItemId, OrganId, Mods, SiteKind } from '../sim/types';
 
 export const GAME_NAME = 'Voracine';
 
@@ -401,6 +401,73 @@ export const WAVES = {
   rampStart: 0.45, rampPerWave: 0.11,
   /** poids de l'alerte. */
   alerte: { perRooted: 1.2, treeFactor: 0.04, perOrgan: 1, perCreature: 1, perStage: 20, perEvolution: 4, perMinute: 2, perOutpostKilled: 15 },
+  /** sim-02 : incidents surprise entre deux assauts. */
+  incidents: {
+    fromWave: 4, chance: 0.35,
+    /** pas d'incident au-delà de ce nombre d'humains vivants. */
+    maxHumans: 150,
+    kinds: {
+      commando: { fromWave: 4, weight: 4 },
+      convoi: { fromWave: 6, weight: 3 },
+      largage: { fromWave: 8, weight: 3 },
+    } as Record<IncidentId, { fromWave: number; weight: number }>,
+    /** commando : distance (tuiles) au-delà du bout de ligne, éclaireurs et soldats. */
+    commando: { dist: 12, scouts: 3, soldiers: 2 },
+    /** convoi : composition, butin total réparti sur les humains, durée de vie, distance d'arrivée. */
+    convoi: { walkers: 1, soldiers: 6, loot: { fer: 120, or: 80, ichor: 6 } as Cost, ttl: 400 * TPS, arrive: 6 },
+    /** largage : distances au cerveau, délai avant l'apparition, plafond de largués vivants, essais de recherche de tuile. */
+    largage: { minDist: 25, maxDist: 45, delay: 20 * TPS, maxAlive: 3, tries: 30, hp: 600 },
+  },
+};
+
+/**
+ * sim-02 : doctrines d'assaut, tirées à l'annonce (voir waves.ts).
+ * mix : multiplicateur des poids de tirage par type ; budget : multiplicateur du budget ;
+ * spawnEvery : multiplicateur de l'écart entre deux apparitions (0.5 = deux fois plus rapproché).
+ * Les types absents de mix gardent leur poids.
+ */
+export interface DoctrineDef {
+  name: string; desc: string; conseil: string;
+  fromWave: number; weight: number;
+  mix: Partial<Record<HumanId, number>>;
+  budget?: number; spawnEvery?: number;
+}
+export const DOCTRINE_ORDER: DoctrineId[] = ['standard', 'raid', 'incendie', 'aerien', 'blindes', 'siege', 'tenaille'];
+export const DOCTRINES: Record<DoctrineId, DoctrineDef> = {
+  standard: {
+    name: 'Assaut frontal', desc: 'Un mélange ordinaire de toutes les unités, par une seule porte.',
+    conseil: 'Tiens ta ligne : rien de spécial à prévoir.', fromWave: 1, weight: 11, mix: {},
+  },
+  raid: {
+    name: 'Raid d\'éclaireurs', desc: 'Beaucoup de petites unités rapides qui visent tes lignes plutôt que ton cerveau.',
+    conseil: 'Garde des créatures près des lignes lointaines et double tes aiguillons.', fromWave: 3, weight: 3,
+    mix: { eclaireur: 8, soldat: 0.5 }, budget: 0.7, spawnEvery: 0.5,
+  },
+  incendie: {
+    name: 'Colonne incendiaire', desc: 'Des lance-flammes et des sapeurs en nombre : tes parois et tes tentacules brûlent.',
+    conseil: 'Éloigne tes organes fragiles des parois et prépare des réparations.', fromWave: 5, weight: 3,
+    mix: { incinerateur: 5, sapeur: 2 },
+  },
+  aerien: {
+    name: 'Vague aérienne', desc: 'Drones et barges de débarquement : les parois ne servent à rien.',
+    conseil: 'Pose des aiguillons qui touchent l\'air autour du cerveau.', fromWave: 9, weight: 3,
+    mix: { drone: 6, barge: 4, soldat: 0.3, incinerateur: 0.3, marcheur: 0.3, eclaireur: 0.3, sapeur: 0.3, artilleur: 0.3 },
+  },
+  blindes: {
+    name: 'Colonne blindée', desc: 'Des marcheurs lourds, plus lents à venir, qui encaissent énormément.',
+    conseil: 'Sors des créatures costaudes et concentre tes organes de dégâts sur leur route.', fromWave: 10, weight: 3,
+    mix: { marcheur: 5 }, budget: 1.15, spawnEvery: 2,
+  },
+  siege: {
+    name: 'Batterie de siège', desc: 'Des artilleurs protégés par des sapeurs : ils démolissent tes organes de loin.',
+    conseil: 'Envoie des créatures sur les artilleurs avant qu\'ils n\'installent leurs tirs.', fromWave: 12, weight: 3,
+    mix: { artilleur: 6, sapeur: 3, soldat: 0.6 },
+  },
+  tenaille: {
+    name: 'Tenaille', desc: 'Un assaut ordinaire, un peu plus gros, qui sort de deux sites à la fois.',
+    conseil: 'Défends deux directions : partage tes créatures et tes aiguillons.', fromWave: 8, weight: 3,
+    mix: {}, budget: 1.1,
+  },
 };
 
 // ------------------------------------------------------------ évolution

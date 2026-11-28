@@ -29,6 +29,8 @@ const OUTPOST_SEEK = 90;
 const RALLY_DIST = 12;
 /** au-delà de ce nombre d'humains vivants, les avant-postes n'envoient plus de patrouille. */
 const PATROL_HUMAN_CAP = 500;
+/** sim-02 : distance (tuiles) à laquelle une créature ramasse le butin d'un convoi abattu. */
+const LOOT_CREATURE_REACH = 6;
 /** demi-taille d'un avant-poste, ajoutée à la portée de mêlée des créatures. */
 const OUTPOST_RADIUS = 0.7;
 const PUSH = 0.04;
@@ -592,6 +594,19 @@ function scoutStep(state: GameState, h: Human, speed: number): void {
   if (h.stuck > TACTICS.eclaireur.stuckTicks) { h.goal = -1; h.stuck = 0; h.target = null; }
 }
 
+/** Convoi (sim-02) : marche tout droit vers h.dest en longeant les obstacles. */
+function convoyStep(state: GameState, h: Human, speed: number): void {
+  const dest = h.dest as { x: number; y: number };
+  const dx = dest.x - h.x, dy = dest.y - h.y;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  if (d < 1e-6) return;
+  const step = Math.min(speed, d);
+  const sx = (dx / d) * step, sy = (dy / d) * step;
+  if (canStep(state, h.x + sx, h.y + sy, h.x, h.y)) { h.x += sx; h.y += sy; }
+  else if (canStep(state, h.x + sx, h.y, h.x, h.y)) h.x += sx;
+  else if (canStep(state, h.x, h.y + sy, h.x, h.y)) h.y += sy;
+}
+
 /**
  * Dégâts d'une explosion ou d'un obus aux organes (sauf `skip`) et segments à moins de r de (x,y) :
  * distance au centre de la tuile, ou au plus proche point de la tuile si `edge`.
@@ -695,6 +710,11 @@ function tickHumans(state: GameState): void {
     const def = HUMANS[h.type];
     if (h.cooldown > 0) h.cooldown--;
     const role = def.role;
+    // sim-02 : un convoi disparaît (sans mort ni butin) en arrivant à destination
+    if (h.dest !== undefined && Math.hypot(h.dest.x - h.x, h.dest.y - h.y) < WAVES.incidents.convoi.arrive) {
+      state.humans.delete(h.id);
+      continue;
+    }
     if (role !== undefined) {
       if (role === 'barge') { bargeStep(state, h, def); continue; }
       if (role === 'sapeur' && sapperBlast(state, h, def, enemy)) continue;
@@ -740,6 +760,12 @@ function tickHumans(state: GameState): void {
       }
     } else {
       const speed = def.speed / TPS;
+      if (h.dest !== undefined && !h.target) {
+        // convoi : tout droit vers sa destination, sans s'occuper du joueur tant qu'on ne le gêne pas
+        convoyStep(state, h, speed);
+        separate(occ, h, h.id, state, true);
+        continue;
+      }
       if (role === 'eclaireur' && !h.target && h.goal !== undefined && h.goal >= 0) {
         // l'éclaireur file tout droit vers la ligne lointaine qu'il veut couper
         scoutStep(state, h, speed);
@@ -966,8 +992,18 @@ function cleanup(state: GameState): void {
     state.stats.humansKilled++;
     fx(state, 'mort', h.x, h.y, h.x, h.y, 12, true);
     // tombé sur le tapis vivant : la dépouille est digérée sur place
-    if (nearTapis(state, Math.floor(h.x), Math.floor(h.y))) {
+    const onTapis = nearTapis(state, Math.floor(h.x), Math.floor(h.y));
+    if (onTapis) {
       deliver(state, 'biomasse', HUMANS[h.type].cost * CORPSE_BIOMASS);
+    }
+    // sim-02 : le butin d'un convoi est récupéré sur le tapis, ou si une créature est là pour le ramasser
+    if (h.loot !== undefined && (onTapis || nearest(cGrid, h.x, h.y, LOOT_CREATURE_REACH) !== null)) {
+      gain(state, h.loot);
+      const inc = state.waves.incident;
+      if (!inc || inc.kind !== 'convoi' || !inc.looted) {
+        if (inc && inc.kind === 'convoi') inc.looted = true;
+        state.events.push({ type: 'convoiPille', x: h.x, y: h.y });
+      }
     }
   }
   for (const c of state.creatures.values()) {

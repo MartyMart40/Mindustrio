@@ -177,7 +177,7 @@ describe('assauts', () => {
     const real = {} as Record<HumanId, number>;
     for (const t of Object.keys(HUMANS) as HumanId[]) real[t] = 0;
     for (const t of q) real[t]++;
-    const { etaSeconds, ...units } = p;
+    const { etaSeconds, doctrine: _d, sources: _s, ...units } = p;
     expect(units).toEqual(real);
     expect(etaSeconds).toBeGreaterThanOrEqual(0);
   });

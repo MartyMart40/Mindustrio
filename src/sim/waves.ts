@@ -1,12 +1,13 @@
 /**
  * ASSAUTS : niveau d'alerte, minuterie, direction annoncée, composition, apparition.
  */
-import { CONQUEST, DIFFICULTIES, HUMANS, ORGANS, WAVES } from '../content/content';
+import { CONQUEST, DIFFICULTIES, DOCTRINES, DOCTRINE_ORDER, HUMANS, ORGANS, WAVES } from '../content/content';
 import { planetScale } from './scale';
 import { spawnHuman } from './combat';
 import { marchSeconds } from './path';
 import { rand } from './rng';
-import type { GameState, HumanId, Outpost } from './types';
+import { scheduleIncident, tickIncident } from './incidents';
+import type { DoctrineId, GameState, HumanId, Outpost } from './types';
 import { NodeKind, TPS } from './types';
 import { nodeAt } from './world';
 
@@ -57,7 +58,7 @@ function budgetFor(n: number, alerte: number): number {
 }
 
 /** Poids de tirage adaptés à la défense du joueur. */
-function weights(state: GameState, budget: number): Record<HumanId, number> {
+function weights(state: GameState, budget: number, doctrine: DoctrineId): Record<HumanId, number> {
   let ground = 0, air = 0, walls = 0, linked = 0;
   for (const s of state.segments.values()) if (s.connected) linked++;
   for (const o of state.organs.values()) {
@@ -82,13 +83,16 @@ function weights(state: GameState, budget: number): Record<HumanId, number> {
   if (ground > 12) w.artilleur *= 1 + Math.min(2, (ground - 12) / 10);
   if (linked > 400) w.eclaireur *= 1 + Math.min(2, (linked - 400) / 400);
   if (air >= 6) { w.barge *= 0.5; w.drone *= 0.7; } else w.barge *= 1.5;
+  // doctrine annoncée : multiplicateurs par type (les types absents de la table sont ignorés)
+  const mix = DOCTRINES[doctrine].mix;
+  for (const t in mix) if (t in w) w[t as HumanId] *= mix[t as HumanId] ?? 1;
   return w;
 }
 
 /** Dépense le budget de l'assaut n en unités (plus les titans d'un assaut de boss). rnd renvoie [0,1). */
-function compose(state: GameState, n: number, alerte: number, rnd: () => number): HumanId[] {
-  let budget = Math.floor(budgetFor(n, alerte) * planetScale(state).budget * (1 + CONQUEST.reprisal.budget * (state.reprisal ?? 0)));
-  const w = weights(state, budget);
+function compose(state: GameState, n: number, alerte: number, rnd: () => number, doctrine: DoctrineId = 'standard'): HumanId[] {
+  let budget = Math.floor(budgetFor(n, alerte) * planetScale(state).budget * (1 + CONQUEST.reprisal.budget * (state.reprisal ?? 0)) * (DOCTRINES[doctrine].budget ?? 1));
+  const w = weights(state, budget, doctrine);
   const avail = TYPES.filter((t) => HUMANS[t].fromWave <= n);
   const queue: HumanId[] = [];
   for (;;) {
@@ -124,37 +128,55 @@ function compose(state: GameState, n: number, alerte: number, rnd: () => number)
   return queue;
 }
 
-/**
- * Composition du prochain assaut pour l'alerte courante (aperçu pour l'interface), plus
- * `etaSeconds` : temps de marche estimé (secondes) des premiers arrivés, de la source annoncée
- * jusqu'au cerveau, le long du chemin (0 si inconnu). Pur.
- */
-export function previewWave(state: GameState): WavePreview {
-  // copie locale du générateur (même algorithme que rng.ts) : l'état n'est pas touché
-  let s = state.rng;
-  const rnd = (): number => {
+/** Générateur local à graine (même algorithme que rng.ts) : n'touche à aucun état. */
+function seeded(seed: number): () => number {
+  let s = seed | 0;
+  return (): number => {
     s = (s + 0x6d2b79f5) | 0;
     let t = s;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  // pendant un assaut, le « prochain » est le suivant
-  const n = state.waves.phase === 'assaut' ? state.waves.number + 1 : state.waves.number;
+}
+
+/**
+ * Composition du prochain assaut pour l'alerte courante (aperçu pour l'interface), plus
+ * `etaSeconds` : temps de marche estimé (secondes) des premiers arrivés, de la source annoncée
+ * jusqu'au cerveau, le long du chemin (0 si inconnu), `doctrine` et `sources`. Pur.
+ */
+export function previewWave(state: GameState): WavePreview {
+  const w = state.waves;
+  const during = w.phase === 'assaut';
+  // pendant un assaut, le « prochain » est le suivant : sa doctrine n'est pas encore tirée
+  const n = during ? w.number + 1 : w.number;
+  const drawn = !during && w.drawnFor === w.number && w.mixSeed !== undefined;
+  const doctrine: DoctrineId | undefined = drawn ? (w.doctrine ?? 'standard') : undefined;
+  // la file réelle est tirée avec mixSeed : même résultat tant que l'alerte ne bouge pas.
+  // Sans tirage fait (ancienne partie), copie locale du générateur de l'état.
+  const rnd = drawn ? seeded(w.mixSeed as number) : seeded(state.rng);
   const out = {} as Record<HumanId, number>;
   for (const t of Object.keys(HUMANS) as HumanId[]) out[t] = 0;
-  for (const t of compose(state, n, state.waves.alerte, rnd)) out[t]++;
+  for (const t of compose(state, n, w.alerte, rnd, doctrine ?? 'standard')) out[t]++;
   let eta = 0;
   for (const t of Object.keys(out) as HumanId[]) {
     if (out[t] === 0) continue;
     const m = marchSeconds(state, HUMANS[t].speed, HUMANS[t].flying);
     if (m > 0 && (eta === 0 || m < eta)) eta = m;
   }
-  return { ...out, etaSeconds: Math.round(eta) };
+  const sources: number[] = [];
+  if (!during) {
+    if (w.src && state.outposts.has(w.src)) sources.push(w.src);
+    if (doctrine === 'tenaille' && w.src2 && state.outposts.has(w.src2)) sources.push(w.src2);
+  } else {
+    const nx = pickSource(state, n);
+    if (nx) sources.push(nx.id);
+  }
+  return { ...out, etaSeconds: Math.round(eta), doctrine, sources };
 }
 
 /** Aperçu du prochain assaut : nombre d'unités par type, et temps de marche estimé. */
-export type WavePreview = Record<HumanId, number> & { etaSeconds: number };
+export type WavePreview = Record<HumanId, number> & { etaSeconds: number; doctrine?: DoctrineId; sources: number[] };
 
 /** Plus grande projection des segments reliés sur la direction, depuis le cerveau. */
 function reachAlong(state: GameState, dir: number): number {
@@ -181,33 +203,89 @@ function pickSource(state: GameState, n: number): Outpost | null {
   return null;
 }
 
-/** Annonce (ou rétablit) la source et la direction du prochain assaut. */
+/** Second front d'une tenaille : le site debout (bastion ou forteresse) le plus éloigné angulairement de src, vu du cerveau. */
+function secondFront(state: GameState, src: Outpost): Outpost | null {
+  const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
+  const a0 = Math.atan2(src.y + 0.5 - by, src.x + 0.5 - bx);
+  let best: Outpost | null = null, bd = -1;
+  for (const o of state.outposts.values()) {
+    if (o.id === src.id || o.hp <= 0 || (o.kind !== 'bastion' && o.kind !== 'forteresse')) continue;
+    let d = Math.abs(Math.atan2(o.y + 0.5 - by, o.x + 0.5 - bx) - a0);
+    if (d > Math.PI) d = 2 * Math.PI - d;
+    if (d > bd + 1e-9 || (Math.abs(d - bd) <= 1e-9 && best !== null && o.id < best.id)) { bd = d; best = o; }
+  }
+  return best;
+}
+
+/** Tire la doctrine et la graine de composition de l'assaut annoncé (une fois par numéro d'assaut). */
+function drawDoctrine(state: GameState, src: Outpost | null): void {
+  const w = state.waves;
+  const n = w.number;
+  const prev = w.doctrine ?? 'standard';
+  w.mixSeed = (rand(state) * 4294967296) | 0;
+  let pick: DoctrineId = 'standard';
+  if (n > 2 && n % BOSS_EVERY !== 0) {
+    const pool = DOCTRINE_ORDER.filter((id) => DOCTRINES[id].fromWave <= n
+      && !(id === prev && id !== 'standard')
+      && (id !== 'tenaille' || (src !== null && secondFront(state, src) !== null)));
+    let total = 0;
+    for (const id of pool) total += DOCTRINES[id].weight;
+    let r = rand(state) * total;
+    for (const id of pool) { pick = id; r -= DOCTRINES[id].weight; if (r < 0) break; }
+  }
+  w.doctrine = pick;
+  w.drawnFor = n;
+  w.src2 = undefined; w.dir2 = undefined;
+}
+
+/** Annonce (ou rétablit) la source, la direction, la doctrine et le second front du prochain assaut. */
 function announce(state: GameState): void {
   const w = state.waves;
   const src = pickSource(state, w.number);
+  const fresh = w.drawnFor !== w.number;
+  if (fresh) drawDoctrine(state, src);
   if (src) {
     w.src = src.id;
     w.dir = Math.atan2(src.y + 0.5 - (state.brain.y + 0.5), src.x + 0.5 - (state.brain.x + 0.5));
   } else {
     w.src = 0;
   }
+  // tenaille : le second front est recalculé si l'un des deux sites tombe
+  w.src2 = undefined; w.dir2 = undefined;
+  if (src && w.doctrine === 'tenaille') {
+    const o2 = secondFront(state, src);
+    if (o2) {
+      w.src2 = o2.id;
+      w.dir2 = Math.atan2(o2.y + 0.5 - (state.brain.y + 0.5), o2.x + 0.5 - (state.brain.x + 0.5));
+    }
+  }
+  if (fresh) state.events.push({ type: 'assautAnnonce', number: w.number, doctrine: w.doctrine ?? 'standard', src: w.src, ...(w.src2 ? { src2: w.src2 } : {}) });
 }
 
 export function tickWaves(state: GameState): void {
   const w = state.waves;
   // la source annoncée doit exister ; sinon on en choisit une autre (vérification une fois par seconde)
-  if (w.phase === 'calme' && state.tick % TPS === 0 && !(w.src && state.outposts.has(w.src))) announce(state);
+  if (w.phase === 'calme' && state.tick % TPS === 0
+    && (!(w.src && state.outposts.has(w.src)) || w.drawnFor !== w.number
+      || (w.doctrine === 'tenaille' && !(w.src2 && state.outposts.has(w.src2))))) announce(state);
+  if (w.incident) tickIncident(state);
   if (state.tick % ALERTE_EVERY === 0) w.alerte = computeAlerte(state);
 
   if (w.phase === 'calme') {
     if (--w.timer > 0) return;
     w.timer = 0;
     w.alerte = computeAlerte(state);
-    w.queue = compose(state, w.number, w.alerte, () => rand(state));
+    // doctrine tirée à l'annonce : la file vient de mixSeed (comme l'aperçu) ; sans tirage, comportement d'avant
+    const drawn = w.drawnFor === w.number && w.mixSeed !== undefined;
+    const doctrine: DoctrineId = drawn ? (w.doctrine ?? 'standard') : 'standard';
+    w.queue = compose(state, w.number, w.alerte, drawn ? seeded(w.mixSeed as number) : () => rand(state), doctrine);
+    if (w.src2 && !state.outposts.has(w.src2)) { w.src2 = undefined; w.dir2 = undefined; }
+    if (!drawn) { w.doctrine = undefined; w.src2 = undefined; w.dir2 = undefined; }
+    if (w.incident && !w.incident.done) w.incident = undefined; // jamais d'incident pendant un assaut
     w.reach = reachAlong(state, w.dir);
     w.spawnTimer = 0;
     w.phase = 'assaut';
-    state.events.push({ type: 'assautDebut', number: w.number });
+    state.events.push({ type: 'assautDebut', number: w.number, ...(drawn ? { doctrine } : {}) });
     return;
   }
 
@@ -216,11 +294,14 @@ export function tickWaves(state: GameState): void {
   if (w.queue.length > 0) {
     if (w.spawnTimer > 0) return;
     const type = w.queue.shift() as HumanId;
-    const src = w.src ? state.outposts.get(w.src) : undefined;
+    let src = w.src ? state.outposts.get(w.src) : undefined;
+    // tenaille : les unités alternent entre les deux fronts (si le second est tombé, tout sort du premier)
+    if (src && w.doctrine === 'tenaille' && w.src2 && w.queue.length % 2 === 1) src = state.outposts.get(w.src2) ?? src;
+    const every = Math.max(1, Math.round(WAVES.spawnEvery * (DOCTRINES[w.doctrine ?? 'standard'].spawnEvery ?? 1)));
     if (src) {
       // les humains sortent du bastion annoncé
       spawnHuman(state, type, src.x + 0.5 + (rand(state) * 2 - 1) * 3, src.y + 0.5 + (rand(state) * 2 - 1) * 3);
-      w.spawnTimer = w.queue.length > 0 ? WAVES.spawnEvery : 0;
+      w.spawnTimer = w.queue.length > 0 ? every : 0;
       return;
     }
     const ux = Math.cos(w.dir), uy = Math.sin(w.dir);
@@ -229,7 +310,7 @@ export function tickWaves(state: GameState): void {
     spawnHuman(state, type,
       state.brain.x + 0.5 + ux * dist - uy * lat,
       state.brain.y + 0.5 + uy * dist + ux * lat);
-    w.spawnTimer = w.queue.length > 0 ? WAVES.spawnEvery : 0;
+    w.spawnTimer = w.queue.length > 0 ? every : 0;
     return;
   }
   if (state.humans.size > 0 && w.spawnTimer > -ASSAULT_TIMEOUT) return;
@@ -240,6 +321,7 @@ export function tickWaves(state: GameState): void {
   w.number++;
   w.dir = rand(state) * Math.PI * 2; // repli si aucun site n'existe
   announce(state);
+  scheduleIncident(state, w.number - 1);
   w.spawnTimer = 0;
   w.reach = undefined;
 }
