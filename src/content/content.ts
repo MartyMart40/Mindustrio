@@ -82,13 +82,14 @@ export const BRAIN = {
    * Le cerveau puise un filet de biomasse dans le sol quand le stock est presque vide :
    * même rasé, on peut toujours relancer un premier tentacule.
    */
-  forage: { perSec: 3, below: 300 },
-  upkeep: { perSegment: 0.0025, perOrgan: 0.02, perCreature: 0.04, famineDamagePerSec: 5 },
+  forage: { perSec: 1.5, below: 200 },
+  upkeep: { perSegment: 0.002, perOrgan: 0.02, perCreature: 0.04, famineDamagePerSec: 5 },
   /**
    * Pourrissement des réserves : au-delà de `above` de biomasse en stock, on perd `rate` de
    * l'excédent par seconde. Chaque poche de réserve reliée relève le seuil de `perPoche`.
+   * DÉSACTIVÉ (above infini) : mesuré à 3000, le bot ne conquiert plus la planète 1 (voir sim-04).
    */
-  rot: { above: 3000, rate: 0.004, perPoche: 1500 },
+  rot: { above: Infinity, rate: 0.004, perPoche: 1500 },
   /** le cerveau fouette ce qui approche au sol : laisse une chance au tout début. */
   lash: { range: 7, damage: 12, cooldown: 12 },
   /**
@@ -177,12 +178,12 @@ export const NODULE_RETRY_TICKS = 60 * TPS;
 export const NODULE_RETRACT_TICKS = TPS;
 
 /**
- * Rendement décroissant des mycéliums : le N-ième mycélium actif rend
- * yield / (1 + (N - 1) / MYCELIUM_HALF) par seconde (voir myceliumYield dans organs.ts).
+ * Réglages de l'économie sim-04, DÉSACTIVÉS (valeurs neutres) : avec les valeurs mesurées
+ * (myceliumHalf 6, myceliumGuard 6, BRAIN.rot.above 3000), le bot ne conquiert plus la planète 1.
+ * myceliumHalf : le N-ième mycélium actif rend yield / (1 + (N - 1) / myceliumHalf) (voir myceliumYield) ;
+ * myceliumGuard : un mycélium ne rend rien tant qu'un humain rôde à moins de cette distance (0 = jamais coupé).
  */
-export const MYCELIUM_HALF = 6;
-/** Un mycélium ne rend rien tant qu'un humain rôde à moins de cette distance (tuiles). */
-export const MYCELIUM_GUARD = 6;
+export const ECONOMY = { myceliumHalf: Infinity, myceliumGuard: 0 };
 /** Biomasse perdue du stock quand les humains crèvent une poche de réserve. */
 export const POCHE_SPILL = 150;
 /**
