@@ -408,7 +408,7 @@ export const WAVES = {
     maxHumans: 150,
     kinds: {
       commando: { fromWave: 4, weight: 4 },
-      convoi: { fromWave: 6, weight: 3 },
+      convoi: { fromWave: 6, weight: 6 },
       largage: { fromWave: 8, weight: 3 },
     } as Record<IncidentId, { fromWave: number; weight: number }>,
     /** commando : distance (tuiles) au-delà du bout de ligne, éclaireurs et soldats. */
