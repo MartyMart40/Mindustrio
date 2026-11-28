@@ -690,8 +690,8 @@ function think(i: number): void {
     const c = evolutionCost(s, 'm_offrande');
     if (canAffordCost(c, reserve) && (!next || st.biomasse - (c.biomasse ?? 0) >= stageBio)) applyCommand(s, { type: 'evoluer', id: 'm_offrande' });
   }
-  // surrégime : du stock à brûler, et un assaut qui arrive ou un siège en cours
-  if (st.biomasse > 2500 && i % 60 === 0 && canOverdrive(s).ok) {
+  // surrégime : du stock à brûler (sans toucher à la biomasse mise de côté pour le stade), et un assaut qui arrive ou un siège en cours
+  if (st.biomasse > 2500 && (!next || st.biomasse - OVERDRIVE.cost >= stageBio) && i % 60 === 0 && canOverdrive(s).ok) {
     const soon = s.waves.phase === 'calme' && s.waves.timer < 30 * TPS;
     let sieging = false;
     if (!soon && stage >= 3 && s.tick >= siegePause && !process.argv.includes('--sans-siege')) {

@@ -210,7 +210,9 @@ export class Renderer {
       }
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalAlpha = 1;
-      g.drawImage(off, Math.round(dx) - M, Math.round(dy) - M);
+      // seulement la partie visible du cache (sans ses marges), calée sur le pixel
+      const rx = M - Math.round(dx), ry = M - Math.round(dy), cw = this.canvas.width, chh = this.canvas.height;
+      g.drawImage(off, rx, ry, cw, chh, 0, 0, cw, chh);
       g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (cam.w / 2 - cam.x * z), dpr * (cam.h / 2 - cam.y * z));
     } else {
       this.staticAt.ok = false;
