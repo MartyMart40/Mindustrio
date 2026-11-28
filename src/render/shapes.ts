@@ -412,6 +412,7 @@ export function drawAnimal(g: Ctx, type: AnimalId, x: number, y: number, u: numb
 
 export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: number, ang: number, t: number, col: string): void {
   if (type === 'broyeur') { drawBroyeur(g, x, y, u, ang, t, col); return; }
+  if (type === 'colosse') { drawColosse(g, x, y, u, ang, t, col); return; }
   const r = 0.23 * u;
   const legs = 3;
   const c = Math.cos(ang), s = Math.sin(ang);
@@ -436,6 +437,51 @@ export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: 
   disc(g, x + c * r * 0.6 - s * e, y + s * r * 0.6 + c * e, r * 0.16); g.fill();
   disc(g, x + c * r * 0.6 + s * e, y + s * r * 0.6 - c * e, r * 0.16); g.fill();
   g.lineCap = 'butt';
+}
+
+/** Colosse : géant cuirassé, six pattes épaisses, dos hérissé de pointes, deux yeux ardents. Plus grand qu'un titan à l'oeil. */
+function drawColosse(g: Ctx, x: number, y: number, u: number, ang: number, t: number, col: string): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  g.fillStyle = 'rgba(0,0,0,0.34)';
+  disc(g, x + 0.16 * u, y + 0.24 * u, 1.1 * u); g.fill();
+  // six pattes
+  const st = Math.sin(t * 2.4) * 0.16;
+  for (let i = 0; i < 3; i++) {
+    for (const side of [-1, 1]) {
+      const o = (i === 1 ? -st : st) * side;
+      const fx = 0.6 - i * 0.55;
+      const [ax, ay] = P(fx * 0.7, side * 0.55), [bx, by] = P(fx + o, side * 1.15);
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.3 * u;
+      g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+      g.strokeStyle = shade(col, -0.1); g.lineWidth = 0.17 * u;
+      g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+    }
+  }
+  g.lineCap = 'butt';
+  // carapace
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.08 * u;
+  g.fillStyle = col;
+  g.beginPath(); g.ellipse(x - c * 0.1 * u, y - s * 0.1 * u, 0.95 * u, 0.78 * u, ang, 0, TAU); g.fill(); g.stroke();
+  // plaques et pointes dorsales
+  g.fillStyle = shade(col, 0.28); g.lineWidth = 0.05 * u;
+  for (const [fx, fy] of [[0.35, 0], [-0.1, 0.34], [-0.1, -0.34], [-0.5, 0]] as const) {
+    poly(g, x, y, [fx + 0.28, fy, fx, fy + 0.26, fx - 0.28, fy, fx, fy - 0.26], u, ang); g.fill(); g.stroke();
+  }
+  g.fillStyle = '#d9b8ff';
+  for (const [fx, fy] of [[0.35, 0], [-0.1, 0.34], [-0.1, -0.34], [-0.5, 0]] as const) {
+    const [px, py] = P(fx, fy); disc(g, px, py, 0.07 * u); g.fill();
+  }
+  // tête cornue et yeux
+  g.fillStyle = shade(col, -0.2);
+  const [hx, hy] = P(0.8, 0);
+  disc(g, hx, hy, 0.34 * u); g.fill(); g.stroke();
+  g.fillStyle = '#e8d8ff';
+  for (const side of [-1, 1]) poly(g, x, y, [0.9, side * 0.2, 1.3, side * 0.5, 1.08, side * 0.12], u, ang), g.fill();
+  const glow = 0.7 + Math.sin(t * 5) * 0.3;
+  g.fillStyle = `rgba(255,${120 + (glow * 80) | 0},90,1)`;
+  for (const side of [-1, 1]) { const [ex, ey] = P(0.92, side * 0.15); disc(g, ex, ey, 0.07 * u); g.fill(); }
 }
 
 /** Broyeur : gros scarabée blindé, plaques de chitine et mandibules. */
@@ -573,6 +619,100 @@ export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number
       // modules d'épaule
       g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u; g.fillStyle = '#8ea3c8';
       for (const side of [-1, 1]) { const [mx, my] = P(-0.72, side * 0.5); disc(g, mx, my, 0.17 * u); g.fill(); g.stroke(); }
+      break;
+    }
+    case 'eclaireur': {
+      // coureur mince : fer de lance clair, traînées de vitesse, visière, antenne
+      const c = Math.cos(ang), s = Math.sin(ang);
+      g.strokeStyle = 'rgba(184,240,255,0.55)'; g.lineWidth = 0.035 * u; g.lineCap = 'round';
+      g.beginPath();
+      for (const side of [-1, 0, 1]) {
+        const o = side * 0.12 + Math.sin(t * 20 + side) * 0.02, l = 0.34 + (side === 0 ? 0.16 : 0);
+        g.moveTo(x - c * 0.22 * u - s * o * u, y - s * 0.22 * u + c * o * u);
+        g.lineTo(x - c * (0.22 + l) * u - s * o * u, y - s * (0.22 + l) * u + c * o * u);
+      }
+      g.stroke(); g.lineCap = 'butt';
+      g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
+      g.fillStyle = col;
+      poly(g, x, y, [0.46, 0, 0.02, 0.15, -0.28, 0.09, -0.2, 0, -0.28, -0.09, 0.02, -0.15], u, ang); g.fill(); g.stroke();
+      g.fillStyle = '#1a3a52';
+      poly(g, x, y, [0.3, 0, 0.12, 0.07, 0.12, -0.07], u, ang); g.fill();
+      g.strokeStyle = '#eaf6ff'; g.lineWidth = 0.03 * u;
+      g.beginPath(); g.moveTo(x - c * 0.2 * u, y - s * 0.2 * u); g.lineTo(x - c * 0.38 * u + s * 0.1 * u, y - s * 0.38 * u - c * 0.1 * u); g.stroke();
+      break;
+    }
+    case 'sapeur': {
+      // fantassin trapu, gros sac de charge rayé rouge et noir, mèche qui clignote
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+      g.lineJoin = 'round';
+      g.fillStyle = '#2a2026';
+      poly(g, x, y, [-0.1, 0.27, -0.46, 0.22, -0.46, -0.22, -0.1, -0.27], u, ang); g.fill(); g.stroke();
+      g.fillStyle = '#e4402c';
+      for (const k of [-0.3, -0.18]) poly(g, x, y, [k + 0.05, 0.24, k - 0.03, 0.24, k - 0.03, -0.24, k + 0.05, -0.24], u, ang), g.fill();
+      g.fillStyle = col;
+      disc(g, x + c * 0.05 * u, y + s * 0.05 * u, 0.25 * u); g.fill(); g.stroke();
+      g.fillStyle = '#3a2f12';
+      const [hx, hy] = P(0.2, 0); disc(g, hx, hy, 0.11 * u); g.fill();
+      for (const side of [-1, 1]) { const [ax, ay] = P(0.18, side * 0.2); g.fillStyle = shade(col, -0.25); disc(g, ax, ay, 0.07 * u); g.fill(); }
+      const blink = Math.sin(t * 9) > 0 ? 1 : 0.25;
+      const [fx, fy] = P(-0.48, 0);
+      g.fillStyle = `rgba(255,${80 + blink * 120 | 0},50,${0.5 + blink * 0.5})`;
+      disc(g, fx, fy, (0.07 + blink * 0.04) * u); g.fill();
+      break;
+    }
+    case 'artilleur': {
+      // mortier : embase large, long tube relevé, deux pieds stabilisateurs
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      g.strokeStyle = '#0a1420'; g.lineWidth = 0.09 * u;
+      g.beginPath();
+      for (const side of [-1, 1]) { const [ax, ay] = P(-0.1, side * 0.2), [bx, by] = P(-0.34, side * 0.42); g.moveTo(ax, ay); g.lineTo(bx, by); }
+      g.stroke();
+      g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
+      g.fillStyle = shade(col, -0.35);
+      poly(g, x, y, [0.2, 0.3, -0.2, 0.3, -0.34, 0, -0.2, -0.3, 0.2, -0.3, 0.34, 0], u, ang); g.fill(); g.stroke();
+      g.fillStyle = '#c9d6ee';
+      poly(g, x, y, [0.86, 0.1, 0.1, 0.13, 0.1, -0.13, 0.86, -0.1], u, ang); g.fill(); g.stroke();
+      g.fillStyle = col;
+      poly(g, x, y, [0.88, 0.14, 0.7, 0.14, 0.7, -0.14, 0.88, -0.14], u, ang); g.fill(); g.stroke();
+      g.fillStyle = col;
+      disc(g, x, y, 0.2 * u); g.fill(); g.stroke();
+      g.fillStyle = '#eaf6ff';
+      disc(g, x - c * 0.02 * u, y - s * 0.02 * u, 0.07 * u); g.fill();
+      g.lineCap = 'butt';
+      break;
+    }
+    case 'barge': {
+      // barge volante : coque allongée, deux turbines, soute ouverte, ombre au sol
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+      g.fillStyle = 'rgba(0,0,0,0.3)';
+      g.beginPath(); g.ellipse(x + 0.28 * u, y + 0.5 * u, 0.62 * u, 0.3 * u, ang, 0, TAU); g.fill();
+      g.lineJoin = 'round';
+      g.fillStyle = shade(col, -0.2);
+      poly(g, x, y, [0.2, 0.55, -0.2, 0.55, -0.36, 0.4, -0.36, 0.28, 0.2, 0.28], u, ang); g.fill(); g.stroke();
+      poly(g, x, y, [0.2, -0.55, -0.2, -0.55, -0.36, -0.4, -0.36, -0.28, 0.2, -0.28], u, ang); g.fill(); g.stroke();
+      const ra = t * 22;
+      for (const side of [-1, 1]) {
+        const [tx, ty] = P(-0.06, side * 0.56);
+        g.fillStyle = 'rgba(160,200,235,0.42)'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.04 * u;
+        disc(g, tx, ty, 0.26 * u); g.fill(); g.stroke();
+        g.strokeStyle = '#0a1420'; g.lineWidth = 0.06 * u;
+        g.beginPath();
+        for (let k = 0; k < 3; k++) { const a = ra * (side > 0 ? 1 : -1) + k * 2.094; g.moveTo(tx, ty); g.lineTo(tx + Math.cos(a) * 0.24 * u, ty + Math.sin(a) * 0.24 * u); }
+        g.stroke();
+      }
+      g.strokeStyle = '#0a1420'; g.lineWidth = 0.06 * u;
+      g.fillStyle = col;
+      poly(g, x, y, [0.78, 0, 0.5, 0.26, -0.5, 0.3, -0.62, 0.16, -0.62, -0.16, -0.5, -0.3, 0.5, -0.26], u, ang); g.fill(); g.stroke();
+      g.fillStyle = '#2a3a52';
+      poly(g, x, y, [0.22, 0.17, -0.34, 0.17, -0.34, -0.17, 0.22, -0.17], u, ang); g.fill(); g.stroke();
+      g.fillStyle = '#5fb0ff';
+      for (const [fx, fy] of [[0.08, 0.07], [-0.06, -0.06], [-0.2, 0.06]] as const) { const [qx, qy] = P(fx, fy); disc(g, qx, qy, 0.045 * u); g.fill(); }
+      g.fillStyle = '#9fe8ff';
+      poly(g, x, y, [0.7, 0, 0.5, 0.12, 0.5, -0.12], u, ang); g.fill();
       break;
     }
     case 'marcheur': {

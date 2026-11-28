@@ -11,6 +11,7 @@ import { ChunkCache, hash2 } from './terrain';
 import { SegIndex, segChunkKey } from './segindex';
 import { DecorCache, addTrees, decorStep, fillTrees } from './decor';
 import { OrganSprites } from './sprites';
+import { drawAntenne, drawSiteArrow, drawSites } from './sites';
 import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
 
 const TAU = Math.PI * 2;
@@ -228,7 +229,7 @@ export class Renderer {
     if (ov.showRoute || ov.routeHints) this.drawRoute(state, ov, time);
     this.drawGrowth(state, time);
     if (!sk.has('seg')) this.drawFlow(state, x0, y0, x1, y1, time, lod);
-    if (!sk.has('unit')) this.drawUnits(state, x0, y0, x1, y1, time, ov);
+    if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); }
     this.drawFx(state, x0, y0, x1, y1, time);
     this.drawOverlay(state, ov, time);
 
@@ -236,6 +237,8 @@ export class Renderer {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.tNow = time;
     this.drawTargetArrows(state, cam, ov);
+    const sa = drawSiteArrow(g, state, cam, this.freeRect(cam, ov), this.arrowHits, !!ov.hideTargets);
+    if (sa) this.arrowHits.push(sa);
   }
 
   /** Le décor : tout ce qui ne change pas d'une image à l'autre, ou lentement. */
@@ -983,6 +986,9 @@ export class Renderer {
       } else if (o.kind === 'bastion') {
         drawBastion(g, ox, oy, 1, time);
         this.bar(ox, oy - 2.5, 3.4, o.hp / o.maxHp, true);
+      } else if (o.special === 'antenne') {
+        drawAntenne(g, ox, oy, 1, o.level, time);
+        if (o.hp < o.maxHp) this.bar(ox, oy - 2.3, 2.2, o.hp / o.maxHp, true);
       } else {
         drawOutpost(g, ox, oy, 1, o.level, time);
         if (o.hp < o.maxHp) this.bar(ox, oy - 1.75, 2.2, o.hp / o.maxHp, true);
@@ -999,7 +1005,7 @@ export class Renderer {
       if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
       const [x, y, ang] = pos(c.id, c.x, c.y);
       drawCreature(g, c.type, x, y, 1, ang, time, CREATURES[c.type].color);
-      if (c.hp < c.maxHp) this.bar(x, y - 0.6, 0.7, c.hp / c.maxHp, false);
+      if (c.hp < c.maxHp) this.bar(x, y - (c.type === 'colosse' ? 1.35 : 0.6), c.type === 'colosse' ? 2 : 0.7, c.hp / c.maxHp, false);
     }
     // humains : un socle clair sous chaque unité au sol les détache du terrain
     const list: Human[] = [], hx: number[] = [], hy: number[] = [], ha: number[] = [];
@@ -1020,7 +1026,7 @@ export class Renderer {
       const h = list[i], x = hx[i], y = hy[i];
       drawHuman(g, h.type, x, y, 1, ha[i], time, HUMANS[h.type].color);
       if (h.type === 'titan') this.bar(x, y - 1.85, 2.8, h.hp / h.maxHp, true);
-      else if (h.hp < h.maxHp) this.bar(x, y - (h.type === 'marcheur' ? 0.95 : 0.55), h.type === 'marcheur' ? 1.2 : 0.6, h.hp / h.maxHp, true);
+      else if (h.hp < h.maxHp) { const big = h.type === 'marcheur' || h.type === 'barge'; this.bar(x, y - (big ? 0.95 : 0.55), big ? 1.2 : 0.6, h.hp / h.maxHp, true); }
     }
   }
 
@@ -1042,7 +1048,7 @@ export class Renderer {
     for (const c of state.creatures.values()) {
       if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
       const [x, y] = lerp(c.id, c.x, c.y);
-      const r = c.type === 'broyeur' ? 0.5 : 0.3;
+      const r = c.type === 'colosse' ? 1.1 : c.type === 'broyeur' ? 0.5 : 0.3;
       const p = get(CREATURES[c.type].color);
       p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
     }
@@ -1050,7 +1056,7 @@ export class Renderer {
       if (h.x < x0 - 2 || h.x > x1 + 2 || h.y < y0 - 2 || h.y > y1 + 2) continue;
       const [x, y] = lerp(h.id, h.x, h.y);
       const titan = h.type === 'titan';
-      const r = titan ? 1.5 : h.type === 'marcheur' ? 0.6 : 0.34;
+      const r = titan ? 1.5 : h.type === 'marcheur' || h.type === 'barge' ? 0.6 : 0.34;
       const p = get(HUMANS[h.type].color);
       p.moveTo(x, y - r); p.lineTo(x + r, y); p.lineTo(x, y + r); p.lineTo(x - r, y); p.closePath();
       if (titan) { const q = get('#ff7a3c'); q.moveTo(x + 0.5, y); q.arc(x, y, 0.5, 0, TAU); }
@@ -1080,6 +1086,7 @@ export class Renderer {
       const a = Math.max(0, Math.min(1, f.ttl / max));
       switch (f.kind) {
         case 'tir': {
+          if (f.humain && max >= 20) { this.drawShell(f, a); break; }
           if (batch) {
             if (!tirH) { tirH = new Path2D(); tirO = new Path2D(); }
             const bp = f.humain ? tirH : tirO!; bp.moveTo(f.x1, f.y1); bp.lineTo(f.x2, f.y2); break;
@@ -1109,6 +1116,7 @@ export class Renderer {
         }
         case 'flamme': {
           const dx = f.x2 - f.x1, dy = f.y2 - f.y1;
+          if (dx * dx + dy * dy < 0.01) { this.drawFireball(f.x1, f.y1, a); break; }
           for (let i = 1; i <= 5; i++) {
             const k = i / 5;
             const wob = Math.sin(f.ttl * 2.1 + i * 1.7) * 0.12;
@@ -1167,6 +1175,59 @@ export class Renderer {
       g.lineWidth = 0.07; g.strokeStyle = '#ffe2a8'; g.stroke(tirH);
       g.lineWidth = 0.09; g.strokeStyle = '#ff8fc0'; g.stroke(tirO);
     }
+  }
+
+  /** Obus d'artilleur : trajectoire en cloche du tireur vers l'impact, ombre au sol, éclat à l'arrivée. */
+  private drawShell(f: Fx, a: number): void {
+    const g = this.g;
+    const p = 1 - a;
+    const dx = f.x2 - f.x1, dy = f.y2 - f.y1;
+    const d = Math.hypot(dx, dy);
+    if (p < 0.88) {
+      const q = p / 0.88;
+      const lift = Math.sin(q * Math.PI) * Math.min(3, 0.35 * d + 0.5);
+      const x = f.x1 + dx * q, y = f.y1 + dy * q;
+      g.globalAlpha = 0.28; g.strokeStyle = '#ffe2a8'; g.lineWidth = 0.04;
+      g.setLineDash([0.18, 0.22]);
+      g.beginPath(); g.moveTo(f.x1, f.y1); g.lineTo(f.x2, f.y2); g.stroke();
+      g.setLineDash([]);
+      g.globalAlpha = 0.3; g.fillStyle = '#000';
+      g.beginPath(); g.ellipse(x, y, 0.2, 0.12, 0, 0, TAU); g.fill();
+      g.globalAlpha = 1;
+      for (let i = 3; i >= 1; i--) {
+        const qq = Math.max(0, q - i * 0.04);
+        const l2 = Math.sin(qq * Math.PI) * Math.min(3, 0.35 * d + 0.5);
+        g.globalAlpha = 0.18 * (4 - i); g.fillStyle = '#ffb45c';
+        g.beginPath(); g.arc(f.x1 + dx * qq, f.y1 + dy * qq - l2, 0.13, 0, TAU); g.fill();
+      }
+      g.globalAlpha = 1;
+      g.fillStyle = '#fff1d0'; g.strokeStyle = '#7a3a10'; g.lineWidth = 0.05;
+      g.beginPath(); g.arc(x, y - lift, 0.2, 0, TAU); g.fill(); g.stroke();
+    } else {
+      const k = (p - 0.88) / 0.12;
+      g.globalAlpha = 1 - k; g.fillStyle = '#ffb45c';
+      g.beginPath(); g.arc(f.x2, f.y2, 0.3 + k * 1.1, 0, TAU); g.fill();
+      g.strokeStyle = '#fff1d0'; g.lineWidth = 0.08;
+      g.beginPath(); g.arc(f.x2, f.y2, 0.5 + k * 1.4, 0, TAU); g.stroke();
+      g.globalAlpha = 1;
+    }
+  }
+
+  /** Boule de feu du sapeur : noyau blanc, couronne orange, anneau de choc qui s'élargit. */
+  private drawFireball(x: number, y: number, a: number): void {
+    const g = this.g;
+    const k = 1 - a;
+    const r = 0.5 + k * 1.5;
+    g.globalAlpha = Math.min(1, a * 1.6) * 0.85; g.fillStyle = '#e8502a';
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    g.globalAlpha = Math.min(1, a * 1.6); g.fillStyle = '#ff9a3c';
+    g.beginPath(); g.arc(x, y, r * 0.72, 0, TAU); g.fill();
+    g.fillStyle = '#ffe08a';
+    g.beginPath(); g.arc(x, y, r * 0.42, 0, TAU); g.fill();
+    if (a > 0.5) { g.fillStyle = '#fff6dc'; g.beginPath(); g.arc(x, y, r * 0.2, 0, TAU); g.fill(); }
+    g.globalAlpha = a; g.strokeStyle = '#ffd9a0'; g.lineWidth = 0.08 + a * 0.06;
+    g.beginPath(); g.arc(x, y, r * 1.25, 0, TAU); g.stroke();
+    g.globalAlpha = 1;
   }
 
   // ------------------------------------------------------------ aperçus des outils
