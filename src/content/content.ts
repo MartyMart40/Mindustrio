@@ -83,7 +83,7 @@ export const BRAIN = {
    * même rasé, on peut toujours relancer un premier tentacule.
    */
   forage: { perSec: 3, below: 300 },
-  upkeep: { perSegment: 0.003, perOrgan: 0.025, perCreature: 0.05, famineDamagePerSec: 5 },
+  upkeep: { perSegment: 0.0025, perOrgan: 0.02, perCreature: 0.04, famineDamagePerSec: 5 },
   /**
    * Pourrissement des réserves : au-delà de `above` de biomasse en stock, on perd `rate` de
    * l'excédent par seconde. Chaque poche de réserve reliée relève le seuil de `perPoche`.

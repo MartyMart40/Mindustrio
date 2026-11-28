@@ -7,6 +7,8 @@ import { CHUNK, ckey, NodeKind, tkey, Terrain } from '../sim/types';
 import type { Chunk, GameState } from '../sim/types';
 import { generateChunk } from '../sim/world';
 import { biomeOf } from '../content/content';
+import { biomeStyle } from './palette';
+import type { BiomeStyle, DetailKind } from './palette';
 
 /** pixels par tuile dans les caches */
 const TP = 16;
@@ -34,13 +36,198 @@ const scale = (c: RGB, k: number): RGB => [Math.min(255, c[0] * k), Math.min(255
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const css = (c: RGB, d = 0): string => `rgb(${(c[0] + d) | 0},${(c[1] + d) | 0},${(c[2] + d) | 0})`;
 
+// ------------------------------------------------------------ outils de dessin du terrain
+/** pixels par tuile du champ de couleur (agrandi ensuite jusqu'à TP) et côté de ce champ */
+const FR = 4;
+const FS = CHUNK * FR;
+/** échantillons du champ : une par tuile, plus une tuile de marge de chaque côté */
+const SG = CHUNK + 2;
+/** marge (en tuiles) de la grille de types lue autour du morceau */
+const GM = 5;
+const GW = CHUNK + 2 * GM;
+const padBuf = new Uint8Array(GW * GW);
+const depthBuf = new Float32Array(SG * SG);
+const sampR = new Float32Array(SG * SG), sampG = new Float32Array(SG * SG), sampB = new Float32Array(SG * SG);
+/** pour chaque pixel du champ : indice de l'échantillon à gauche et fraction vers le suivant */
+const idxA = new Int32Array(FS), fracA = new Float32Array(FS);
+for (let p = 0; p < FS; p++) { const u = (p + 0.5) / FR + 0.5; idxA[p] = Math.floor(u); fracA[p] = u - Math.floor(u); }
+let fieldCv: HTMLCanvasElement | null = null;
+let fieldCtx: CanvasRenderingContext2D | null = null;
+let fieldImg: ImageData | null = null;
+function ensureField(): void {
+  if (fieldCv) return;
+  fieldCv = document.createElement('canvas');
+  fieldCv.width = FS; fieldCv.height = FS;
+  fieldCtx = fieldCv.getContext('2d')!;
+  fieldImg = fieldCtx.createImageData(FS, FS);
+}
+
+let grainCv: HTMLCanvasElement | null = null;
+/** Grain fin neutre (points clairs et sombres très transparents), 256 pixels de côté = 16 tuiles. */
+function grainTex(): HTMLCanvasElement {
+  if (grainCv) return grainCv;
+  const n = 256;
+  grainCv = document.createElement('canvas');
+  grainCv.width = n; grainCv.height = n;
+  const c = grainCv.getContext('2d')!;
+  const img = c.createImageData(n, n);
+  const d = img.data;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const h = hash2(x, y, 4242), k = hash2(x, y, 4243);
+      const o = (y * n + x) * 4;
+      const light = h > 0.5;
+      d[o] = d[o + 1] = d[o + 2] = light ? 255 : 0;
+      d[o + 3] = Math.round(light ? 6 + k * 10 : 8 + k * 14);
+    }
+  }
+  c.putImageData(img, 0, 0);
+  return grainCv;
+}
+
+/** Remplissage d'un coin rentrant : carré de rayon r au coin (x, y), moins le disque centré à (x + sx r, y + sy r). */
+function fillet(p: Path2D, x: number, y: number, sx: number, sy: number, r: number): void {
+  const cx = x + sx * r, cy = y + sy * r;
+  p.moveTo(x, y);
+  p.lineTo(cx, y);
+  p.arc(cx, cy, r, Math.atan2(-sy, 0), Math.atan2(0, -sx), sx * sy > 0);
+  p.closePath();
+}
+
+/** Un détail de sol, centré à peu près en (x, y) en pixels de la texture ; hh varie la forme. */
+function drawDetail(g: CanvasRenderingContext2D, kind: DetailKind, x: number, y: number, hh: number): void {
+  switch (kind) {
+    case 'tuft': {
+      g.strokeStyle = hh > 0.5 ? 'rgba(128,176,84,0.5)' : 'rgba(98,150,66,0.5)'; g.lineWidth = 1.2;
+      g.beginPath();
+      g.moveTo(x - 1.5, y + 2); g.lineTo(x - 2.5 - hh, y - 3);
+      g.moveTo(x, y + 2); g.lineTo(x + 0.5, y - 4.5 - hh);
+      g.moveTo(x + 1.5, y + 2); g.lineTo(x + 3 + hh, y - 2.5);
+      g.stroke();
+      break;
+    }
+    case 'drytuft': {
+      g.strokeStyle = hh > 0.5 ? 'rgba(196,164,92,0.5)' : 'rgba(170,132,72,0.5)'; g.lineWidth = 1.1;
+      g.beginPath();
+      g.moveTo(x - 1, y + 2); g.lineTo(x - 3.5, y - 3 - hh);
+      g.moveTo(x, y + 2); g.lineTo(x - 0.5, y - 5);
+      g.moveTo(x + 1, y + 2); g.lineTo(x + 3.5, y - 3);
+      g.stroke();
+      break;
+    }
+    case 'flower': {
+      g.fillStyle = hh < 0.34 ? 'rgba(236,232,206,0.8)' : hh < 0.67 ? 'rgba(236,200,76,0.8)' : 'rgba(224,128,170,0.8)';
+      g.fillRect(x - 1, y - 1, 2.4, 2.4);
+      g.fillStyle = 'rgba(70,110,50,0.6)'; g.fillRect(x - 0.4, y + 1.4, 1.2, 2);
+      break;
+    }
+    case 'pebble': {
+      g.fillStyle = 'rgba(10,8,8,0.28)'; g.beginPath(); g.ellipse(x + 0.6, y + 1, 2.8, 1.8, 0, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(170,166,156,0.34)'; g.beginPath(); g.ellipse(x, y, 2.4 + hh, 1.6 + hh * 0.5, 0, 0, TAU); g.fill();
+      break;
+    }
+    case 'crack':
+    case 'glowcrack': {
+      const a = hh * 6.28;
+      g.beginPath();
+      let px = x, py = y;
+      g.moveTo(px, py);
+      for (let i = 0; i < 4; i++) { const b = a + (i % 2 ? 0.7 : -0.6) * (0.5 + hh); px += Math.cos(b) * 3.2; py += Math.sin(b) * 3.2; g.lineTo(px, py); }
+      g.strokeStyle = kind === 'crack' ? 'rgba(20,10,6,0.5)' : 'rgba(8,4,4,0.7)'; g.lineWidth = 1.2; g.stroke();
+      if (kind === 'glowcrack') { g.strokeStyle = 'rgba(236,104,44,0.55)'; g.lineWidth = 0.6; g.stroke(); }
+      break;
+    }
+    case 'puddle': {
+      g.fillStyle = 'rgba(14,34,34,0.6)'; g.beginPath(); g.ellipse(x, y, 4.5 + hh * 2.5, 2.6 + hh, 0, 0, TAU); g.fill();
+      g.strokeStyle = 'rgba(150,200,196,0.28)'; g.lineWidth = 0.8; g.beginPath(); g.ellipse(x, y, 4.5 + hh * 2.5, 2.6 + hh, 0, 0.2, 2.6); g.stroke();
+      break;
+    }
+    case 'reed': {
+      g.strokeStyle = 'rgba(112,134,70,0.6)'; g.lineWidth = 1;
+      g.beginPath();
+      for (let i = -1; i <= 1; i++) { g.moveTo(x + i * 1.8, y + 3); g.lineTo(x + i * 2.6 + (hh - 0.5) * 2, y - 5 - (i === 0 ? 2 : 0) - hh * 2); }
+      g.stroke();
+      g.fillStyle = 'rgba(96,66,36,0.85)'; g.fillRect(x - 0.6, y - 7.5 - hh * 2, 1.6, 2.6);
+      break;
+    }
+    case 'moss': {
+      g.fillStyle = 'rgba(92,140,62,0.26)';
+      g.beginPath(); g.ellipse(x, y, 4 + hh * 2, 2.6 + hh, 0.4, 0, TAU); g.ellipse(x + 3, y - 1.5, 2.6, 1.8, 0, 0, TAU); g.fill();
+      break;
+    }
+    case 'scree': {
+      g.fillStyle = 'rgba(150,158,176,0.38)';
+      g.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const px = x + (i - 1.5) * 2.6 + (hh - 0.5) * 2, py = y + ((i * 7 + 3) % 5 - 2) * 0.9;
+        g.moveTo(px - 1.8, py + 1.3); g.lineTo(px - 0.3, py - 1.6); g.lineTo(px + 2, py + 0.4); g.closePath();
+      }
+      g.fill();
+      g.fillStyle = 'rgba(8,10,16,0.25)'; g.fillRect(x - 3, y + 2, 6.5, 1);
+      break;
+    }
+    case 'snow': {
+      g.fillStyle = 'rgba(226,236,248,0.4)';
+      g.beginPath(); g.ellipse(x, y, 4 + hh * 3.5, 2.2 + hh * 1.6, 0.15, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.3)'; g.beginPath(); g.ellipse(x - 1, y - 0.8, 2 + hh, 1, 0.15, 0, TAU); g.fill();
+      break;
+    }
+    case 'leaf': {
+      const rot = hh * 3.14;
+      g.fillStyle = 'rgba(88,168,64,0.42)';
+      g.beginPath(); g.ellipse(x, y, 5.2, 2.4, rot, 0, TAU); g.fill();
+      g.strokeStyle = 'rgba(180,230,120,0.34)'; g.lineWidth = 0.7;
+      g.beginPath(); g.moveTo(x - Math.cos(rot) * 4.6, y - Math.sin(rot) * 4.6); g.lineTo(x + Math.cos(rot) * 4.6, y + Math.sin(rot) * 4.6); g.stroke();
+      break;
+    }
+    case 'fern': {
+      g.strokeStyle = 'rgba(104,186,72,0.5)'; g.lineWidth = 1;
+      g.beginPath();
+      for (let i = 0; i < 5; i++) { const a = -2.5 + i * 0.5 + hh * 0.3; g.moveTo(x, y + 2); g.lineTo(x + Math.cos(a) * 6, y + 2 + Math.sin(a) * 6); }
+      g.stroke();
+      break;
+    }
+    case 'mushroom': {
+      g.fillStyle = 'rgba(232,224,200,0.7)'; g.fillRect(x - 0.6, y, 1.4, 2.4);
+      g.fillStyle = hh > 0.5 ? 'rgba(214,70,104,0.9)' : 'rgba(232,150,60,0.9)';
+      g.beginPath(); g.arc(x, y, 2.6, Math.PI, 0); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(255,248,230,0.85)'; g.fillRect(x - 1.2, y - 1.6, 1, 1); g.fillRect(x + 0.6, y - 0.9, 0.9, 0.9);
+      break;
+    }
+    case 'ash': {
+      g.fillStyle = 'rgba(176,168,170,0.22)';
+      g.beginPath(); g.ellipse(x, y, 4 + hh * 3, 2.4 + hh, 0.3, 0, TAU); g.ellipse(x + 2.5, y + 1.5, 2.6, 1.6, 0, 0, TAU); g.fill();
+      break;
+    }
+    case 'scar': {
+      g.fillStyle = 'rgba(6,4,6,0.34)';
+      g.beginPath(); g.ellipse(x, y, 3.8 + hh * 2.5, 2.4 + hh, hh * 3, 0, TAU); g.fill();
+      break;
+    }
+    case 'ember': {
+      g.fillStyle = 'rgba(255,120,40,0.16)'; g.beginPath(); g.arc(x, y, 3.6, 0, TAU); g.fill();
+      g.fillStyle = hh > 0.5 ? 'rgba(255,170,70,0.9)' : 'rgba(255,110,40,0.9)'; g.fillRect(x - 0.8, y - 0.8, 1.7, 1.7);
+      break;
+    }
+    case 'dust': {
+      g.fillStyle = 'rgba(216,170,120,0.16)';
+      g.beginPath(); g.ellipse(x, y, 5 + hh * 3, 2.6 + hh, 0, 0, TAU); g.fill();
+      break;
+    }
+  }
+}
+
+const tapisHas = new Uint8Array((CHUNK + 6) * (CHUNK + 6));
+const TAU = Math.PI * 2;
+
 export class ChunkCache {
   seed = 0;
   /** planète courante : elle fixe le biome, donc la génération et les couleurs */
   planet = 1;
   private solA: RGB = [57, 53, 38]; private solB: RGB = [66, 71, 44]; private solC: RGB = [80, 63, 43];
   private rocheA: RGB = [92, 86, 80]; private rocheB: RGB = [70, 66, 66];
-  private eauA: RGB = [30, 62, 68]; private eauB: RGB = [22, 44, 56];
+  private eauA: RGB = [30, 62, 68]; private eauB: RGB = [18, 38, 48]; private eauShallow: RGB = [44, 86, 90];
+  private style: BiomeStyle = biomeStyle('prairie');
   /** couleur de fond (sol moyen) et teintes des arbres, lues dans la palette du biome */
   solCss = 'rgb(60,57,40)';
   treeDark = '#28572b'; treeMid = '#3a7636'; treeLight = '#5c9549';
@@ -63,12 +250,14 @@ export class ChunkCache {
     this.seed = seed;
     this.planet = planet;
     try {
-      const pal = biomeOf(planet).palette;
+      const biome = biomeOf(planet);
+      const pal = biome.palette;
+      this.style = biomeStyle(biome.id);
       const sol = hexRgb(pal.sol), sol2 = hexRgb(pal.sol2), roche = hexRgb(pal.roche), eau = hexRgb(pal.eau), arbre = hexRgb(pal.arbre);
       this.solA = scale(sol, 1.12); this.solB = scale(sol2, 1.12);
-      this.solC = mix(this.solA, [112, 84, 56], 0.4);
+      this.solC = mix(this.solA, this.style.tone, 0.4);
       this.rocheA = scale(roche, 1.1); this.rocheB = scale(roche, 0.82);
-      this.eauA = eau; this.eauB = scale(eau, 0.72);
+      this.eauA = eau; this.eauB = scale(eau, 0.68); this.eauShallow = mix(scale(eau, 1.12), this.style.foam, 0.16);
       this.solCss = css(mix(this.solA, this.solB, 0.5));
       this.treeDark = css(scale(arbre, 0.66)); this.treeMid = css(scale(arbre, 0.9)); this.treeLight = css(mix(arbre, [235, 245, 190], 0.28));
     } catch { /* palette absente : couleurs par défaut */ }
@@ -186,86 +375,287 @@ export class ChunkCache {
     }
   }
 
+  /**
+   * Texture d'un morceau : champ de couleur doux du sol (taches de 6 à 12 tuiles, calculé à 4 pixels par
+   * tuile puis agrandi), détails du biome, eau en dégradé de profondeur, roche en relief, rives et falaises
+   * à coins arrondis (tracés en coordonnées monde : aucune couture entre morceaux), grain fin.
+   */
   private buildTerrain(state: GameState, cx: number, cy: number): HTMLCanvasElement {
     const canvas = document.createElement('canvas');
     canvas.width = SIZE; canvas.height = SIZE;
     const g = canvas.getContext('2d')!;
-    const c = this.chunk(state, cx, cy);
     const s = this.seed;
     const ox = cx * CHUNK, oy = cy * CHUNK;
-    const at = (lx: number, ly: number): number => {
-      if (lx >= 0 && ly >= 0 && lx < CHUNK && ly < CHUNK) return c.terrain[ly * CHUNK + lx];
-      return this.terrainAt(state, ox + lx, oy + ly);
-    };
-    for (let ly = 0; ly < CHUNK; ly++) {
-      for (let lx = 0; lx < CHUNK; lx++) {
-        const wx = ox + lx, wy = oy + ly;
-        const t = c.terrain[ly * CHUNK + lx];
-        const n1 = this.vnoise(wx / 7, wy / 7, s);
-        const n2 = this.vnoise(wx / 2.6 + 40, wy / 2.6 - 17, s + 5);
-        const j = (hash2(wx, wy, s + 9) - 0.5) * 7;
-        let col: RGB;
-        if (t === Terrain.Eau) col = mix(this.eauA, this.eauB, n1);
-        else if (t === Terrain.Roche) col = mix(this.rocheA, this.rocheB, n2);
-        else col = mix(mix(this.solA, this.solB, n1), this.solC, Math.max(0, n2 - 0.55) * 1.6);
-        g.fillStyle = css(col, t === Terrain.Eau ? j * 0.4 : j);
-        g.fillRect(lx * TP, ly * TP, TP, TP);
+    // types de tuiles du morceau et d'une bordure de GM tuiles (les huit morceaux voisins)
+    const G = this.padded(state, cx, cy);
+    const gt = (lx: number, ly: number): number => G[(ly + GM) * GW + lx + GM];
+    let hasWater = false, hasRock = false;
+    for (let ly = -1; ly <= CHUNK; ly++) for (let lx = -1; lx <= CHUNK; lx++) {
+      const t = gt(lx, ly);
+      if (t === Terrain.Eau) hasWater = true; else if (t === Terrain.Roche) hasRock = true;
+    }
+    const st = this.style;
+    g.imageSmoothingEnabled = true;
+
+    // 1. sol : champ de couleur continu
+    const solA = this.solA, solB = this.solB, solC = this.solC, acc = st.accent, accAmt = st.accentAmt;
+    this.paintField(ox, oy, (i, j, wx, wy, out) => {
+      const n1 = this.vnoise(wx / 9, wy / 9, s) * 0.65 + this.vnoise(wx / 3.3 + 13, wy / 3.3 + 5, s + 3) * 0.35;
+      const n2 = this.vnoise(wx / 13 + 40, wy / 13 - 17, s + 5);
+      const n3 = this.vnoise(wx / 8 + 200, wy / 8 + 90, s + 11) * 0.7 + this.vnoise(wx / 3 + 1, wy / 3, s + 12) * 0.3;
+      let r = solA[0] + (solB[0] - solA[0]) * n1, gg = solA[1] + (solB[1] - solA[1]) * n1, b = solA[2] + (solB[2] - solA[2]) * n1;
+      const t3 = Math.min(1, Math.max(0, (n2 - 0.5) * 2.2)) * 0.8;
+      r += (solC[0] - r) * t3; gg += (solC[1] - gg) * t3; b += (solC[2] - b) * t3;
+      const ta = Math.min(1, Math.max(0, (n3 - 0.58) / 0.26)); const a = ta * ta * (3 - 2 * ta) * accAmt;
+      out[0] = r + (acc[0] - r) * a; out[1] = gg + (acc[1] - gg) * a; out[2] = b + (acc[2] - b) * a;
+    });
+    g.drawImage(fieldCv!, 0, 0, SIZE, SIZE);
+
+    // 2. grille très discrète (le sol constructible seulement : eau et roche la recouvrent)
+    g.fillStyle = 'rgba(0,0,0,0.04)';
+    for (let i = 0; i < CHUNK; i++) { g.fillRect(i * TP, 0, 1, SIZE); g.fillRect(0, i * TP, SIZE, 1); }
+
+    // 3. détails du biome sur les tuiles de sol
+    this.drawDetails(g, cx, cy, gt);
+
+    // 4. eau
+    if (hasWater) this.drawWater(g, ox, oy, G, gt);
+    // 5. roche
+    if (hasRock) this.drawRock(g, ox, oy, gt);
+
+    // 6. grain fin, périodique sur 16 tuiles : se raccorde d'un morceau à l'autre
+    const pat = g.createPattern(grainTex(), 'repeat');
+    if (pat) { g.fillStyle = pat; g.fillRect(0, 0, SIZE, SIZE); }
+    return canvas;
+  }
+
+  /** Types de terrain du morceau et de ses voisins, avec GM tuiles de marge, lus une seule fois. */
+  private padded(state: GameState, cx: number, cy: number): Uint8Array {
+    const G = padBuf;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const t = this.chunk(state, cx + dx, cy + dy).terrain;
+      // plage de tuiles monde-locales couvertes par ce voisin dans la grille
+      const x0 = dx < 0 ? -GM : dx > 0 ? CHUNK : 0, x1 = dx < 0 ? 0 : dx > 0 ? CHUNK + GM : CHUNK;
+      const y0 = dy < 0 ? -GM : dy > 0 ? CHUNK : 0, y1 = dy < 0 ? 0 : dy > 0 ? CHUNK + GM : CHUNK;
+      for (let ly = y0; ly < y1; ly++) {
+        const row = (ly + GM) * GW + GM;
+        const sy = ly - dy * CHUNK;
+        for (let lx = x0; lx < x1; lx++) G[row + lx] = t[sy * CHUNK + lx - dx * CHUNK];
       }
     }
-    // détails et bordures
-    for (let ly = 0; ly < CHUNK; ly++) {
-      for (let lx = 0; lx < CHUNK; lx++) {
+    return G;
+  }
+
+  /**
+   * Remplit fieldCv (FS x FS) avec un champ de couleur : fn est évaluée au centre de chaque tuile (marge
+   * d'une tuile comprise), puis l'interpolation bilinéaire donne un dégradé continu sans marche de tuile.
+   */
+  private paintField(ox: number, oy: number, fn: (i: number, j: number, wx: number, wy: number, out: RGB) => void): void {
+    ensureField();
+    const out: RGB = [0, 0, 0];
+    for (let j = 0; j < SG; j++) for (let i = 0; i < SG; i++) {
+      fn(i, j, ox + i - 1, oy + j - 1, out);
+      const k = j * SG + i;
+      sampR[k] = out[0]; sampG[k] = out[1]; sampB[k] = out[2];
+    }
+    const data = fieldImg!.data;
+    let o = 0;
+    for (let py = 0; py < FS; py++) {
+      const j0 = idxA[py], fy = fracA[py], fy1 = 1 - fy;
+      for (let px = 0; px < FS; px++) {
+        const i0 = idxA[px], fx = fracA[px], fx1 = 1 - fx;
+        const a = j0 * SG + i0, b = a + 1, c = a + SG, d = c + 1;
+        const w00 = fx1 * fy1, w10 = fx * fy1, w01 = fx1 * fy, w11 = fx * fy;
+        data[o] = sampR[a] * w00 + sampR[b] * w10 + sampR[c] * w01 + sampR[d] * w11;
+        data[o + 1] = sampG[a] * w00 + sampG[b] * w10 + sampG[c] * w01 + sampG[d] * w11;
+        data[o + 2] = sampB[a] * w00 + sampB[b] * w10 + sampB[c] * w01 + sampB[d] * w11;
+        data[o + 3] = 255;
+        o += 4;
+      }
+    }
+    fieldCtx!.putImageData(fieldImg!, 0, 0);
+  }
+
+  /** Tracé des tuiles de type `kind` (marge d'une tuile comprise), coins convexes arrondis, coins rentrants adoucis. */
+  private shapePath(gt: (lx: number, ly: number) => number, kind: number, ox: number, oy: number): Path2D {
+    const p = new Path2D();
+    const s = this.seed;
+    const is = (lx: number, ly: number): boolean => gt(lx, ly) === kind;
+    const rad = (wx: number, wy: number, c: number): number => TP * (0.17 + 0.08 * hash2(wx * 4 + c, wy, s + 61));
+    for (let ly = -1; ly <= CHUNK; ly++) {
+      let run = -99;
+      for (let lx = -1; lx <= CHUNK + 1; lx++) {
+        const here = lx <= CHUNK && is(lx, ly);
+        const n = here && is(lx, ly - 1), so = here && is(lx, ly + 1), w = here && is(lx - 1, ly), e = here && is(lx + 1, ly);
+        const nw = n && w && is(lx - 1, ly - 1), ne = n && e && is(lx + 1, ly - 1), sw = so && w && is(lx - 1, ly + 1), se = so && e && is(lx + 1, ly + 1);
+        const plain = here && nw && ne && sw && se;
+        if (plain) { if (run < -90) run = lx; continue; }
+        if (run > -90) { p.rect(run * TP, ly * TP, (lx - run) * TP, TP); run = -99; }
+        if (!here) continue;
         const wx = ox + lx, wy = oy + ly;
-        const t = c.terrain[ly * CHUNK + lx];
-        const px = lx * TP, py = ly * TP;
-        const h1 = hash2(wx, wy, s + 21), h2 = hash2(wx, wy, s + 22), h3 = hash2(wx, wy, s + 23);
-        if (t === Terrain.Sol) {
-          g.fillStyle = h3 > 0.5 ? 'rgba(20,18,10,0.22)' : 'rgba(150,150,96,0.13)';
-          g.fillRect(px + ((h1 * 13) | 0), py + ((h2 * 13) | 0), 2, 2);
-          if (h3 > 0.72) {
-            g.fillStyle = 'rgba(112,128,70,0.22)';
-            g.fillRect(px + ((h2 * 12) | 0), py + ((h1 * 11) | 0), 1, 4);
-            g.fillRect(px + ((h2 * 12) | 0) + 2, py + ((h1 * 11) | 0) + 1, 1, 3);
+        const x0 = lx * TP, y0 = ly * TP, x1 = x0 + TP, y1 = y0 + TP;
+        const rNW = !n && !w ? rad(wx, wy, 0) : 0, rNE = !n && !e ? rad(wx, wy, 1) : 0;
+        const rSE = !so && !e ? rad(wx, wy, 2) : 0, rSW = !so && !w ? rad(wx, wy, 3) : 0;
+        // côtés de bordure légèrement bombés (jusqu'à un huitième de tuile) : plus de marches rectilignes
+        const bw = (k: number): number => (hash2(wx * 4 + k, wy, s + 65) - 0.5) * 0.5 * TP;
+        p.moveTo(x0 + rNW, y0);
+        if (n) p.lineTo(x1 - rNE, y0); else p.quadraticCurveTo((x0 + rNW + x1 - rNE) / 2, y0 + bw(0), x1 - rNE, y0);
+        if (rNE) p.arcTo(x1, y0, x1, y0 + rNE, rNE);
+        if (e) p.lineTo(x1, y1 - rSE); else p.quadraticCurveTo(x1 + bw(1), (y0 + rNE + y1 - rSE) / 2, x1, y1 - rSE);
+        if (rSE) p.arcTo(x1, y1, x1 - rSE, y1, rSE);
+        if (so) p.lineTo(x0 + rSW, y1); else p.quadraticCurveTo((x0 + rSW + x1 - rSE) / 2, y1 + bw(2), x0 + rSW, y1);
+        if (rSW) p.arcTo(x0, y1, x0, y1 - rSW, rSW);
+        if (w) p.lineTo(x0, y0 + rNW); else p.quadraticCurveTo(x0 + bw(3), (y0 + rNW + y1 - rSW) / 2, x0, y0 + rNW);
+        if (rNW) p.arcTo(x0, y0, x0 + rNW, y0, rNW);
+        p.closePath();
+        // coins rentrants : la matière déborde d'au plus un quart de tuile dans la case en diagonale
+        if (n && w && !nw) fillet(p, x0, y0, -1, -1, rad(wx - 1, wy - 1, 4));
+        if (n && e && !ne) fillet(p, x1, y0, 1, -1, rad(wx + 1, wy - 1, 5));
+        if (so && e && !se) fillet(p, x1, y1, 1, 1, rad(wx + 1, wy + 1, 6));
+        if (so && w && !sw) fillet(p, x0, y1, -1, 1, rad(wx - 1, wy + 1, 7));
+      }
+    }
+    return p;
+  }
+
+  /** Copie décalée d'un tracé, réunie à l'original : remplie en pair-impair dans un clip, elle donne un liseré. */
+  private doubled(p: Path2D, dx: number, dy: number): Path2D {
+    const q = new Path2D();
+    q.addPath(p); q.addPath(p, { e: dx, f: dy });
+    return q;
+  }
+
+  private drawWater(g: CanvasRenderingContext2D, ox: number, oy: number, G: Uint8Array, gt: (lx: number, ly: number) => number): void {
+    const s = this.seed;
+    const water = this.shapePath(gt, Terrain.Eau, ox, oy);
+    // ombre de la berge, douce, sur le sol autour de l'eau
+    g.save();
+    g.shadowColor = 'rgba(4,8,6,0.5)'; g.shadowBlur = 6;
+    g.fillStyle = '#000'; g.fill(water);
+    g.restore();
+    // profondeur : distance (en tuiles) à la tuile non liquide la plus proche, sur 3 tuiles
+    depthBuf.fill(0);
+    for (let j = 0; j < SG; j++) for (let i = 0; i < SG; i++) {
+      const lx = i - 1, ly = j - 1;
+      if (gt(lx, ly) !== Terrain.Eau) continue;
+      let best = 4;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+        if (gt(lx + dx, ly + dy) === Terrain.Eau) continue;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d < best) best = d;
+      }
+      depthBuf[j * SG + i] = best;
+    }
+    const sh = this.eauShallow, dp = this.eauB;
+    this.paintField(ox, oy, (i, j, wx, wy, out) => {
+      const d = depthBuf[j * SG + i];
+      const t = d === 0 ? 0 : Math.min(1, Math.max(0, (d - 1) / 2.4));
+      const m = 0.94 + this.vnoise(wx / 3.5 + 7, wy / 3.5 - 3, s + 8) * 0.12;
+      out[0] = (sh[0] + (dp[0] - sh[0]) * t) * m; out[1] = (sh[1] + (dp[1] - sh[1]) * t) * m; out[2] = (sh[2] + (dp[2] - sh[2]) * t) * m;
+    });
+    g.save();
+    g.clip(water);
+    g.drawImage(fieldCv!, 0, 0, SIZE, SIZE);
+    // côté nord et ouest : l'ombre de la berge ; côté sud et est : l'écume claire
+    g.fillStyle = 'rgba(4,12,16,0.34)';
+    g.fill(this.doubled(water, 3, 3), 'evenodd');
+    const f = this.style.foam;
+    g.fillStyle = `rgba(${f[0]},${f[1]},${f[2]},0.4)`;
+    g.fill(this.doubled(water, -2, -2), 'evenodd');
+    // quelques reflets, loin des rives
+    g.strokeStyle = `rgba(${f[0]},${f[1]},${f[2]},0.2)`; g.lineWidth = 1;
+    g.beginPath();
+    for (let ly = -1; ly <= CHUNK; ly++) for (let lx = -1; lx <= CHUNK; lx++) {
+      if (gt(lx, ly) !== Terrain.Eau) continue;
+      const h = hash2(ox + lx, oy + ly, s + 71);
+      if (h > 0.1) continue;
+      const x = lx * TP + 2 + hash2(ox + lx, oy + ly, s + 72) * 6, y = ly * TP + 3 + hash2(ox + lx, oy + ly, s + 73) * 9;
+      const len = 4 + h * 50;
+      g.moveTo(x, y); g.lineTo(x + len, y);
+      g.moveTo(x + 2, y + 3); g.lineTo(x + len - 1, y + 3);
+    }
+    g.stroke();
+    g.restore();
+  }
+
+  private drawRock(g: CanvasRenderingContext2D, ox: number, oy: number, gt: (lx: number, ly: number) => number): void {
+    const s = this.seed;
+    const rock = this.shapePath(gt, Terrain.Roche, ox, oy);
+    // ombre portée de 3 à 4 pixels vers le bas et la droite, sur le sol voisin
+    g.save();
+    g.shadowColor = 'rgba(4,3,8,0.55)'; g.shadowBlur = 3; g.shadowOffsetX = 3.5; g.shadowOffsetY = 4;
+    g.fillStyle = '#000'; g.fill(rock);
+    g.restore();
+    const A = this.rocheA, B = this.rocheB, tn = this.style.tone;
+    this.paintField(ox, oy, (i, j, wx, wy, out) => {
+      const n = this.vnoise(wx / 6 + 90, wy / 6 + 30, s + 3);
+      const m = 0.9 + this.vnoise(wx / 2.1 + 3, wy / 2.1 + 9, s + 4) * 0.2;
+      out[0] = (B[0] + (A[0] - B[0]) * n) * m + tn[0] * 0.03; out[1] = (B[1] + (A[1] - B[1]) * n) * m + tn[1] * 0.03; out[2] = (B[2] + (A[2] - B[2]) * n) * m + tn[2] * 0.03;
+    });
+    g.save();
+    g.clip(rock);
+    g.drawImage(fieldCv!, 0, 0, SIZE, SIZE);
+    // relief : arête claire en haut à gauche, face sombre en bas à droite
+    g.fillStyle = 'rgba(232,226,214,0.30)';
+    g.fill(this.doubled(rock, 3, 3), 'evenodd');
+    g.fillStyle = 'rgba(8,6,12,0.40)';
+    g.fill(this.doubled(rock, -3, -3), 'evenodd');
+    // facettes claires et fissures rares
+    g.beginPath();
+    for (let ly = -1; ly <= CHUNK; ly++) for (let lx = -1; lx <= CHUNK; lx++) {
+      if (gt(lx, ly) !== Terrain.Roche) continue;
+      const wx = ox + lx, wy = oy + ly;
+      const h1 = hash2(wx, wy, s + 24), h2 = hash2(wx, wy, s + 25), h3 = hash2(wx, wy, s + 26);
+      const px = lx * TP, py = ly * TP;
+      if (h3 < 0.22) {
+        g.moveTo(px + 2 + h1 * 5, py + 3 + h2 * 3);
+        g.lineTo(px + 8 + h2 * 5, py + 2 + h1 * 4);
+        g.lineTo(px + 6 + h1 * 6, py + 8 + h3 * 10);
+        g.closePath();
+      }
+    }
+    g.fillStyle = 'rgba(220,214,204,0.09)'; g.fill();
+    g.strokeStyle = 'rgba(14,11,16,0.42)'; g.lineWidth = 1;
+    g.beginPath();
+    for (let ly = -1; ly <= CHUNK; ly++) for (let lx = -1; lx <= CHUNK; lx++) {
+      if (gt(lx, ly) !== Terrain.Roche) continue;
+      const wx = ox + lx, wy = oy + ly;
+      if (hash2(wx, wy, s + 27) > 0.12) continue;
+      const h1 = hash2(wx, wy, s + 28), h2 = hash2(wx, wy, s + 29);
+      const px = lx * TP + 2 + h1 * 4, py = ly * TP + 2 + h2 * 3;
+      g.moveTo(px, py); g.lineTo(px + 3 + h2 * 3, py + 4 + h1 * 2); g.lineTo(px + 2 + h1 * 4, py + 9 + h2 * 3); g.lineTo(px + 6 + h2 * 3, py + 12 + h1 * 2);
+    }
+    g.stroke();
+    g.restore();
+  }
+
+  /** Petits détails clairsemés du biome, sur les tuiles de sol, groupés en amas par un bruit de grande échelle. */
+  private drawDetails(g: CanvasRenderingContext2D, cx: number, cy: number, gt: (lx: number, ly: number) => number): void {
+    const s = this.seed, ox = cx * CHUNK, oy = cy * CHUNK;
+    const rules = this.style.details;
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    // une tuile de marge : un détail qui déborde du morceau est dessiné des deux côtés, sans couture
+    for (let ly = -1; ly <= CHUNK; ly++) {
+      for (let lx = -1; lx <= CHUNK; lx++) {
+        if (gt(lx, ly) !== Terrain.Sol) continue;
+        const wx = ox + lx, wy = oy + ly;
+        let cl = -1;
+        for (let r = 0; r < rules.length; r++) {
+          const rule = rules[r];
+          let p = rule.p;
+          if (rule.clump) {
+            if (cl < 0) cl = this.vnoise(wx / 4.5 + 51 + r * 7, wy / 4.5 - 23, s + 31 + r);
+            p *= Math.min(2.6, Math.max(0, (cl - 0.28) * 3.2));
           }
-        } else if (t === Terrain.Roche) {
-          const up = at(lx, ly - 1) !== Terrain.Roche, dn = at(lx, ly + 1) !== Terrain.Roche;
-          const le = at(lx - 1, ly) !== Terrain.Roche, ri = at(lx + 1, ly) !== Terrain.Roche;
-          g.fillStyle = 'rgba(200,190,175,0.20)';
-          if (up) g.fillRect(px, py, TP, 3);
-          if (le) g.fillRect(px, py, 2, TP);
-          g.fillStyle = 'rgba(12,10,12,0.50)';
-          if (dn) g.fillRect(px, py + TP - 4, TP, 4);
-          if (ri) g.fillRect(px + TP - 3, py, 3, TP);
-          g.strokeStyle = 'rgba(25,22,24,0.35)';
-          g.lineWidth = 1;
-          g.beginPath();
-          g.moveTo(px + 2 + h1 * 6, py + 3 + h2 * 4);
-          g.lineTo(px + 7 + h2 * 5, py + 8 + h3 * 3);
-          g.lineTo(px + 6 + h3 * 8, py + 13);
-          g.stroke();
-        } else {
-          const up = at(lx, ly - 1) !== Terrain.Eau, dn = at(lx, ly + 1) !== Terrain.Eau;
-          const le = at(lx - 1, ly) !== Terrain.Eau, ri = at(lx + 1, ly) !== Terrain.Eau;
-          g.fillStyle = 'rgba(8,14,18,0.45)';
-          if (up) g.fillRect(px, py, TP, 3);
-          if (le) g.fillRect(px, py, 3, TP);
-          g.fillStyle = 'rgba(150,190,170,0.20)';
-          if (dn) g.fillRect(px, py + TP - 2, TP, 2);
-          if (ri) g.fillRect(px + TP - 2, py, 2, TP);
-          if (h3 > 0.6) {
-            g.strokeStyle = 'rgba(150,200,200,0.16)';
-            g.lineWidth = 1;
-            g.beginPath();
-            g.arc(px + 4 + h1 * 8, py + 6 + h2 * 8, 3.5, Math.PI * 1.15, Math.PI * 1.85);
-            g.stroke();
-          }
+          if (hash2(wx, wy, s + 50 + r) >= p) continue;
+          const hh = hash2(wx, wy, s + 60 + r);
+          const x = lx * TP + 2 + hash2(wx, wy, s + 80 + r) * (TP - 4), y = ly * TP + 2 + hash2(wx, wy, s + 90 + r) * (TP - 4);
+          drawDetail(g, rule.kind, x, y, hh);
+          break;
         }
       }
     }
-    // grille très discrète
-    g.fillStyle = 'rgba(0,0,0,0.07)';
-    for (let i = 0; i < CHUNK; i++) { g.fillRect(i * TP, 0, 1, SIZE); g.fillRect(0, i * TP, SIZE, 1); }
-    return canvas;
+    g.lineCap = 'butt';
   }
 
   // ------------------------------------------------------------ tapis vivant
@@ -333,6 +723,10 @@ export class ChunkCache {
     return t.canvas;
   }
 
+  /**
+   * Tapis vivant d'un morceau : chair sombre et unie (pour que tentacules et organes ressortent), bord festonné
+   * avec liseré sombre et fin halo, coeur plus dense, fibres orientées vers le cerveau, pustules et pores.
+   */
   private buildTapis(state: GameState, cx: number, cy: number, reuse: HTMLCanvasElement | null): HTMLCanvasElement {
     const canvas = reuse ?? document.createElement('canvas');
     if (!reuse) { canvas.width = SIZE; canvas.height = SIZE; }
@@ -340,46 +734,95 @@ export class ChunkCache {
     g.clearRect(0, 0, SIZE, SIZE);
     const ox = cx * CHUNK, oy = cy * CHUNK, s = this.seed;
     const tp = state.tapis;
+    // présence du tapis sur le morceau et trois tuiles autour (bord et coeur)
+    const W = CHUNK + 6;
+    const has = tapisHas;
+    for (let ly = -3; ly < CHUNK + 3; ly++) for (let lx = -3; lx < CHUNK + 3; lx++) has[(ly + 3) * W + lx + 3] = tp.has(tkey(ox + lx, oy + ly)) ? 1 : 0;
+    const at = (lx: number, ly: number): number => has[(ly + 3) * W + lx + 3];
     const tiles: number[] = [];
-    for (let ly = -1; ly <= CHUNK; ly++) for (let lx = -1; lx <= CHUNK; lx++) {
-      if (tp.has(tkey(ox + lx, oy + ly))) tiles.push(lx, ly);
+    for (let ly = -1; ly <= CHUNK; ly++) for (let lx = -1; lx <= CHUNK; lx++) if (at(lx, ly)) tiles.push(lx, ly);
+    if (!tiles.length) return canvas;
+    // festons : petites bosses sur les côtés ouverts, ajoutées aux disques
+    const bumps: number[] = [];
+    const core: number[] = [];
+    for (let i = 0; i < tiles.length; i += 2) {
+      const lx = tiles[i], ly = tiles[i + 1], wx = ox + lx, wy = oy + ly;
+      const h = hash2(wx, wy, s + 34);
+      const sides: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+      let open = 0;
+      for (let k = 0; k < 4; k++) {
+        const [dx, dy] = sides[k];
+        if (at(lx + dx, ly + dy)) continue;
+        open++;
+        const hk = hash2(wx * 4 + k, wy, s + 35);
+        if (hk < 0.75) {
+          const along = (hash2(wx * 4 + k, wy, s + 36) - 0.5) * 0.7;
+          bumps.push(lx + 0.5 + dx * 0.5 + (dy ? along : 0), ly + 0.5 + dy * 0.5 + (dx ? along : 0), 0.22 + hk * 0.22);
+        }
+      }
+      if (!open) {
+        let all = true;
+        for (let dy = -2; dy <= 2 && all; dy++) for (let dx = -2; dx <= 2; dx++) if (!at(lx + dx, ly + dy)) { all = false; break; }
+        if (all) core.push(lx, ly);
+      }
+      void h;
     }
-    const pass = (extra: number, fill: string): void => {
+    const pass = (extra: number, bumpExtra: number, fill: string, list: number[], scaleR = 1): void => {
       g.fillStyle = fill;
       g.beginPath();
-      for (let i = 0; i < tiles.length; i += 2) {
-        const lx = tiles[i], ly = tiles[i + 1], wx = ox + lx, wy = oy + ly;
-        const r = (0.8 + hash2(wx, wy, s + 31) * 0.17 + extra) * TP;
+      for (let i = 0; i < list.length; i += 2) {
+        const lx = list[i], ly = list[i + 1], wx = ox + lx, wy = oy + ly;
+        const r = (0.8 + hash2(wx, wy, s + 31) * 0.17 + extra) * TP * scaleR;
         const x = (lx + 0.5 + (hash2(wx, wy, s + 32) - 0.5) * 0.14) * TP;
         const y = (ly + 0.5 + (hash2(wx, wy, s + 33) - 0.5) * 0.14) * TP;
         g.moveTo(x + r, y);
-        g.arc(x, y, r, 0, Math.PI * 2);
+        g.arc(x, y, r, 0, TAU);
+      }
+      if (scaleR === 1) {
+        for (let i = 0; i < bumps.length; i += 3) {
+          const r = (bumps[i + 2] + bumpExtra) * TP;
+          g.moveTo(bumps[i] * TP + r, bumps[i + 1] * TP);
+          g.arc(bumps[i] * TP, bumps[i + 1] * TP, r, 0, TAU);
+        }
       }
       g.fill();
     };
-    pass(0.13, '#12070f');
-    pass(0, '#2b1330');
-    // texture charnue : veines et pustules
-    g.lineWidth = 1.2;
+    pass(0.34, 0.3, 'rgba(18,5,22,0.15)', tiles);
+    pass(0.2, 0.17, 'rgba(18,5,22,0.22)', tiles);
+    pass(0.1, 0.09, '#12070f', tiles);
+    pass(0, 0, '#2b1330', tiles);
+    if (core.length) pass(-0.1, 0, '#321638', core, 0.92);
+    // fibres orientées vers le cerveau, pustules et pores
+    const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
+    const fibers = new Path2D(), fibersDark = new Path2D(), pust = new Path2D(), pores = new Path2D();
     for (let i = 0; i < tiles.length; i += 2) {
       const lx = tiles[i], ly = tiles[i + 1], wx = ox + lx, wy = oy + ly;
       const h1 = hash2(wx, wy, s + 41), h2 = hash2(wx, wy, s + 42), h3 = hash2(wx, wy, s + 43);
       const px = lx * TP, py = ly * TP;
-      if (h1 > 0.45) {
-        g.strokeStyle = 'rgba(120,48,110,0.42)';
-        g.beginPath();
-        g.moveTo(px + h2 * TP, py + h3 * TP);
-        g.quadraticCurveTo(px + TP * (0.5 + (h3 - 0.5)), py + TP * 0.5, px + h3 * TP + 6, py + h2 * TP + 7);
-        g.stroke();
+      if (h1 > 0.3) {
+        const x0 = px + (0.2 + h2 * 0.6) * TP, y0 = py + (0.2 + h3 * 0.6) * TP;
+        const dxw = bx - (wx + 0.5), dyw = by - (wy + 0.5);
+        const a = Math.atan2(dyw, dxw) + (h3 - 0.5) * 0.9;
+        const len = (0.55 + h1 * 0.5) * TP;
+        const bend = (h2 - 0.5) * 0.9;
+        const mx = x0 + Math.cos(a + bend) * len * 0.5, my = y0 + Math.sin(a + bend) * len * 0.5;
+        const x1 = x0 + Math.cos(a) * len, y1 = y0 + Math.sin(a) * len;
+        fibersDark.moveTo(x0 + 0.6, y0 + 0.8); fibersDark.quadraticCurveTo(mx + 0.6, my + 0.8, x1 + 0.6, y1 + 0.8);
+        fibers.moveTo(x0, y0); fibers.quadraticCurveTo(mx, my, x1, y1);
+        if (h1 > 0.78) {
+          const bx2 = mx + Math.cos(a + 0.9) * len * 0.4, by2 = my + Math.sin(a + 0.9) * len * 0.4;
+          fibers.moveTo(mx, my); fibers.lineTo(bx2, by2);
+        }
       }
-      if (h3 > 0.7) {
-        g.fillStyle = 'rgba(176,64,128,0.32)';
-        g.beginPath(); g.arc(px + h1 * TP, py + h2 * TP, 1.6 + h3, 0, Math.PI * 2); g.fill();
-      } else if (h3 < 0.25) {
-        g.fillStyle = 'rgba(10,4,12,0.4)';
-        g.beginPath(); g.arc(px + h2 * TP, py + h1 * TP, 2.2, 0, Math.PI * 2); g.fill();
-      }
+      if (h3 > 0.78) { const x = px + h1 * TP, y = py + h2 * TP, r = 1.4 + h3; pust.moveTo(x + r, y); pust.arc(x, y, r, 0, TAU); }
+      else if (h3 < 0.2) { const x = px + h2 * TP, y = py + h1 * TP; pores.moveTo(x + 2, y); pores.arc(x, y, 2, 0, TAU); }
     }
+    g.lineCap = 'round';
+    g.lineWidth = 1.5; g.strokeStyle = 'rgba(10,3,14,0.35)'; g.stroke(fibersDark);
+    g.lineWidth = 1.1; g.strokeStyle = 'rgba(104,46,112,0.5)'; g.stroke(fibers);
+    g.lineCap = 'butt';
+    g.fillStyle = 'rgba(140,58,118,0.3)'; g.fill(pust);
+    g.fillStyle = 'rgba(10,4,12,0.4)'; g.fill(pores);
     return canvas;
   }
 }

@@ -685,13 +685,14 @@ function think(i: number): void {
 
   // --- économie (sim-04) : les puits du surplus
   const rotAt = rotThreshold(s);
+  // (au stade 2 le surplus va à l'expansion : les puits attendent le stade 3)
   // offrande : le stock pourrit et aucun stade n'attend cette biomasse
-  if (st.biomasse > rotAt && i % 60 === 0 && canEvolve(s, 'm_offrande').ok) {
+  if (stage >= 3 && st.biomasse > rotAt && i % 60 === 0 && canEvolve(s, 'm_offrande').ok) {
     const c = evolutionCost(s, 'm_offrande');
     if (canAffordCost(c, reserve) && (!next || st.biomasse - (c.biomasse ?? 0) >= stageBio)) applyCommand(s, { type: 'evoluer', id: 'm_offrande' });
   }
   // surrégime : du stock à brûler (sans toucher à la biomasse mise de côté pour le stade), et un assaut qui arrive ou un siège en cours
-  if (st.biomasse > 2500 && (!next || st.biomasse - OVERDRIVE.cost >= stageBio) && i % 60 === 0 && canOverdrive(s).ok) {
+  if (stage >= 3 && st.biomasse > 2500 && (!next || st.biomasse - OVERDRIVE.cost >= stageBio) && i % 60 === 0 && canOverdrive(s).ok) {
     const soon = s.waves.phase === 'calme' && s.waves.timer < 30 * TPS;
     let sieging = false;
     if (!soon && stage >= 3 && s.tick >= siegePause && !process.argv.includes('--sans-siege')) {
@@ -730,7 +731,7 @@ function think(i: number): void {
   const myc = count('mycelium');
   if (stage >= 2 && myceliumYield(myc + 1) - myceliumYield(myc) >= 0.15 && bio > 150 && bio < 4000) placeNear('mycelium', 2.5);
   // poche de réserve : le stock approche du seuil de pourrissement
-  if (stage >= 2 && bio > 0.8 * rotAt && count('poche') < 4 && canAffordCost(ORGANS.poche.cost, reserve)) placeNear('poche', 1.4);
+  if (stage >= 3 && bio > 0.8 * rotAt && count('poche') < 4 && canAffordCost(ORGANS.poche.cost, reserve)) placeNear('poche', 1.4);
   // des nids autour du cerveau (ils rebranchent et soignent), et deux couveuses dont les rampants chassent les rôdeurs
   if (stage >= 2 && nearBrain('nid') < (stage >= 3 ? 3 : 2) && bio > 170 && canAffordCost(ORGANS.nid.cost)) placeNear('nid', 0.35 + 0.5 * nearBrain('nid'));
   if (stage >= 3 && nearBrain('couveuse') < 2 && bio > 200 && canAffordCost(ORGANS.couveuse.cost)) placeNear('couveuse', 1.2);
@@ -900,6 +901,8 @@ function ledgerLine(i: number): void {
 }
 
 /** sim-01 : compte des unités humaines apparues (voir la ligne UNITES). */
+/** sim-02 : doctrines annoncées et incidents survenus (ligne DOCTRINES). */
+const raids = { doctrines: {} as Record<string, number>, incidents: {} as Record<string, number>, pille: 0 };
 const units = { planet: 0, maxId: 0, nextId: 0, n: {} as Record<string, number>, explosions: 0, drops: 0, dropped: 0 };
 for (let i = 0; i < total && !s.gameOver; i++) {
   const stage = s.evo.stage;
@@ -952,6 +955,9 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   }
   for (const e of s.events) {
     if (e.type === 'explosion') units.explosions++;
+    else if (e.type === 'assautAnnonce') raids.doctrines[e.doctrine] = (raids.doctrines[e.doctrine] ?? 0) + 1;
+    else if (e.type === 'incident') raids.incidents[e.kind] = (raids.incidents[e.kind] ?? 0) + 1;
+    else if (e.type === 'convoiPille') raids.pille++;
     else if (e.type === 'debarquement') { units.drops++; units.dropped += e.n; }
   }
   for (const e of s.events) {
@@ -1016,4 +1022,5 @@ const f1 = (n: number): string => (n > 0 ? n.toFixed(1) : '-');
 if (!quiet) console.log(s.gameOver ? `DÉFAITE à ${(s.tick / TPS / 60).toFixed(1)} min, assaut ${s.waves.number}` : `survécu ${minutes} min, assaut ${s.waves.number}`);
 console.log(`JOURNAL graine ${seed} | ${journal.join(' | ')}`);
 console.log(`UNITES graine ${seed} | ${Object.keys(HUMANS).map((t) => `${t} ${units.n[t] ?? 0}`).join(' ')} | explosions ${units.explosions} | débarquements ${units.drops} (${units.dropped} humains)`);
+console.log(`DOCTRINES graine ${seed} | ${Object.entries(raids.doctrines).map(([k, v]) => `${k} ${v}`).join(' ')} | incidents ${Object.entries(raids.incidents).map(([k, v]) => `${k} ${v}`).join(' ') || 'aucun'} | convois pillés ${raids.pille}`);
 console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives}`);

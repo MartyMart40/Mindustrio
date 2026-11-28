@@ -104,10 +104,16 @@ export class Minimap {
         }
       }
     }
-    // tentacules
+    // tentacules ; les branches coupées en rouge, par-dessus (un pixel de plus pour qu'elles ressortent)
     g.fillStyle = '#e86aa6';
     const ss = Math.max(1, sc);
-    for (const s of state.segments.values()) g.fillRect(X(s.x), Y(s.y), ss, ss);
+    let cut = 0;
+    for (const s of state.segments.values()) { if (s.connected) g.fillRect(X(s.x), Y(s.y), ss, ss); else cut++; }
+    if (cut) {
+      g.fillStyle = '#ff3b2f';
+      const cs = ss + 1;
+      for (const s of state.segments.values()) if (!s.connected) g.fillRect(X(s.x) - 0.5, Y(s.y) - 0.5, cs, cs);
+    }
     // créatures, avant-postes, humains
     g.fillStyle = '#d9a0ff';
     for (const c of state.creatures.values()) g.fillRect(X(c.x) - 0.5, Y(c.y) - 0.5, 1.6, 1.6);
@@ -125,26 +131,38 @@ export class Minimap {
       const x = Math.max(r + 1, Math.min(S - r - 1, X(o.x))), y = Math.max(r + 1, Math.min(S - r - 1, Y(o.y)));
       g.fillStyle = '#0a1420';
       g.beginPath(); g.moveTo(x, y - r - 1.5); g.lineTo(x + r + 1.5, y); g.lineTo(x, y + r + 1.5); g.lineTo(x - r - 1.5, y); g.closePath(); g.fill();
-      g.fillStyle = fort ? (o.shielded ? '#7fdcff' : '#ff9a3c') : '#5fb0ff';
+      // losanges bleus ; la forteresse est plus grande, avec un coeur sombre
+      g.fillStyle = fort ? (o.shielded ? '#7fdcff' : '#3d8fe0') : '#5fb0ff';
       g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); g.fill();
       if (fort) { g.fillStyle = '#0a1420'; g.fillRect(x - 1.5, y - 1.5, 3, 3); }
     }
-    g.fillStyle = '#bfe4ff';
-    for (const h of state.humans.values()) {
-      const x = Math.max(1, Math.min(S - 3, X(h.x))), y = Math.max(1, Math.min(S - 3, Y(h.y)));
-      if (h.type === 'titan') {
-        // le colosse se repère de loin
-        g.fillStyle = '#0a1420'; g.fillRect(x - 4.5, y - 4.5, 9, 9);
-        g.fillStyle = '#ff7a3c'; g.fillRect(x - 3.5, y - 3.5, 7, 7);
-        g.fillStyle = '#bfe4ff';
-      } else g.fillRect(x - 1.5, y - 1.5, 3, 3);
+    // humains : points orange vif, plus gros pendant un assaut, sur un contour sombre
+    const atk = state.waves.phase === 'assaut';
+    const hs = atk ? 4 : 3;
+    for (const pass of [0, 1]) {
+      g.fillStyle = pass ? (atk ? '#ff8a1e' : '#ffb45c') : '#140a04';
+      for (const h of state.humans.values()) {
+        if (h.type === 'titan') continue;
+        const x = Math.max(2, Math.min(S - 2, X(h.x))), y = Math.max(2, Math.min(S - 2, Y(h.y)));
+        const r = pass ? hs / 2 : hs / 2 + 1;
+        g.fillRect(x - r, y - r, r * 2, r * 2);
+      }
     }
-    // cerveau
+    for (const h of state.humans.values()) {
+      if (h.type !== 'titan') continue;
+      // le titan se repère de loin
+      const x = Math.max(5, Math.min(S - 5, X(h.x))), y = Math.max(5, Math.min(S - 5, Y(h.y)));
+      g.fillStyle = '#0a1420'; g.fillRect(x - 4.5, y - 4.5, 9, 9);
+      g.fillStyle = '#ff5a1e'; g.fillRect(x - 3.5, y - 3.5, 7, 7);
+    }
+    // cerveau : disque rose cerné de sombre
     g.fillStyle = '#170a18';
-    const br = Math.max(3, (brainR(state) + 0.5) * sc * 1.1, 2 + brainR(state));
-    g.beginPath(); g.arc(S / 2, S / 2, br + 1.2, 0, Math.PI * 2); g.fill();
+    const br = Math.max(3.5, (brainR(state) + 0.5) * sc * 1.1, 2.5 + brainR(state));
+    g.beginPath(); g.arc(S / 2, S / 2, br + 1.5, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#ff7fb5';
     g.beginPath(); g.arc(S / 2, S / 2, br, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffd0e6';
+    g.beginPath(); g.arc(S / 2 - br * 0.3, S / 2 - br * 0.3, br * 0.35, 0, Math.PI * 2); g.fill();
     // route de l'assaut annoncé
     if (this.showRoute) {
       let pts: { x: number; y: number }[] = [];
@@ -171,9 +189,13 @@ export class Minimap {
     g.restore();
     // cadre de la vue
     const vx0 = X(cam.wx(0)), vy0 = Y(cam.wy(0)), vx1 = X(cam.wx(cam.w)), vy1 = Y(cam.wy(cam.h));
-    g.strokeStyle = 'rgba(255,240,248,0.85)'; g.lineWidth = 1;
-    const rx = Math.max(0.5, Math.min(S - 0.5, vx0)), ry = Math.max(0.5, Math.min(S - 0.5, vy0));
-    const rx1 = Math.max(0.5, Math.min(S - 0.5, vx1)), ry1 = Math.max(0.5, Math.min(S - 0.5, vy1));
-    g.strokeRect(rx, ry, Math.max(2, rx1 - rx), Math.max(2, ry1 - ry));
+    // cadre de la vue : trait blanc franc sur un contour sombre, lisible sur le tapis comme sur le sol
+    const rx = Math.max(1.5, Math.min(S - 1.5, vx0)), ry = Math.max(1.5, Math.min(S - 1.5, vy0));
+    const rx1 = Math.max(1.5, Math.min(S - 1.5, vx1)), ry1 = Math.max(1.5, Math.min(S - 1.5, vy1));
+    const rw = Math.max(3, rx1 - rx), rh = Math.max(3, ry1 - ry);
+    g.strokeStyle = 'rgba(10,6,12,0.85)'; g.lineWidth = 2.6;
+    g.strokeRect(rx, ry, rw, rh);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 1.2;
+    g.strokeRect(rx, ry, rw, rh);
   }
 }

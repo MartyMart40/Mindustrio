@@ -174,14 +174,18 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       g.fillStyle = shade(col, -0.55);
       const r = (0.2 + Math.sin(t * 3) * 0.025) * u;
       disc(g, x, y, r); g.fill();
+      // remous : les deux reflets tournent au rythme du débit (t accélère avec actual)
+      const sw = t * 3;
       g.strokeStyle = shade(col, 0.4); g.lineWidth = 0.05 * u;
-      g.beginPath(); g.arc(x, y, 0.31 * u, Math.PI * 1.1, Math.PI * 1.6); g.stroke();
-      g.beginPath(); g.arc(x, y, 0.31 * u, Math.PI * 0.1, Math.PI * 0.45); g.stroke();
+      g.beginPath(); g.arc(x, y, 0.31 * u, Math.PI * 1.1 + sw, Math.PI * 1.6 + sw); g.stroke();
+      g.beginPath(); g.arc(x, y, 0.31 * u, Math.PI * 0.1 + sw, Math.PI * 0.45 + sw); g.stroke();
       g.fillStyle = shade(col, 0.6);
       disc(g, x + 0.05 * u, y - 0.03 * u, 0.05 * u); g.fill();
       break;
     }
     case 'paroi': {
+      // respiration très lente du cartilage (2 % d'échelle)
+      u *= 1 + Math.sin(t * 1.2) * 0.02;
       const a = 0.43 * u, r = 0.13 * u;
       g.fillStyle = col;
       g.beginPath();
@@ -231,8 +235,10 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       break;
     }
     case 'aiguillon': {
+      // l'anneau guetteur respire, le dard aussi (2 à 3 % d'échelle)
       g.strokeStyle = col; g.lineWidth = 0.045 * u;
-      disc(g, x, y, 0.33 * u); g.stroke();
+      disc(g, x, y, (0.33 + Math.sin(t * 2) * 0.012) * u); g.stroke();
+      u *= 1 + Math.sin(t * 2 + 1) * 0.025;
       g.strokeStyle = OUTLINE; g.lineWidth = 0.055 * u;
       g.fillStyle = col;
       poly(g, x, y, [0, -0.5, 0.11, -0.11, 0.3, 0, 0.11, 0.11, 0, 0.5, -0.11, 0.11, -0.3, 0, -0.11, -0.11], u);
@@ -322,67 +328,112 @@ export function drawNode(g: Ctx, kind: number, x: number, y: number, u: number, 
       break;
     }
     case NodeKind.GisementFer: {
-      g.fillStyle = 'rgba(14,10,8,0.6)';
-      disc(g, x, y, 0.46 * u); g.fill();
-      g.strokeStyle = '#2a1710'; g.lineWidth = 0.04 * u;
-      const rot = h * 6;
-      g.fillStyle = '#8a5236';
-      poly(g, x - 0.12 * u, y + 0.08 * u, [-0.2, 0.1, -0.12, -0.2, 0.12, -0.24, 0.24, 0.02, 0.1, 0.2], u, rot); g.fill(); g.stroke();
-      g.fillStyle = '#b0764f';
-      poly(g, x + 0.14 * u, y - 0.1 * u, [-0.17, 0.08, -0.08, -0.17, 0.13, -0.15, 0.18, 0.06, 0.02, 0.17], u, rot + 1); g.fill(); g.stroke();
-      g.fillStyle = '#d99a6c';
-      poly(g, x + 0.14 * u, y - 0.12 * u, [-0.07, 0.0, -0.02, -0.1, 0.08, -0.06, 0.03, 0.05], u, rot + 1); g.fill();
+      // blocs anguleux d'acier sombre, facettes de rouille éclairées en haut à gauche (6 tracés au plus)
+      const k = 0.94 + h * 0.12;
+      g.fillStyle = 'rgba(14,10,8,0.55)';
+      disc(g, x + 0.03 * u, y + 0.06 * u, 0.46 * u); g.fill();
+      g.beginPath();
+      addPoly(g, x - 0.07 * u, y + 0.04 * u, IRON_A, u * k);
+      addPoly(g, x + 0.2 * u, y - 0.14 * u, IRON_B, u * k);
+      addPoly(g, x + 0.16 * u, y + 0.2 * u, IRON_C, u * k);
+      g.fillStyle = '#4a4038'; g.fill();
+      g.strokeStyle = '#1c1210'; g.lineWidth = 0.045 * u; g.stroke();
+      g.beginPath();
+      addPoly(g, x - 0.07 * u, y + 0.04 * u, IRON_A_FACET, u * k);
+      addPoly(g, x + 0.2 * u, y - 0.14 * u, IRON_B_FACET, u * k);
+      addPoly(g, x + 0.16 * u, y + 0.2 * u, IRON_C_FACET, u * k);
+      g.fillStyle = '#a8602f'; g.fill();
+      g.beginPath();
+      addPoly(g, x - 0.07 * u, y + 0.04 * u, IRON_A_HI, u * k);
+      addPoly(g, x + 0.2 * u, y - 0.14 * u, IRON_B_HI, u * k);
+      g.fillStyle = '#e39a5a'; g.fill();
       break;
     }
     case NodeKind.GisementOr: {
+      // pépites rondes et brillantes sur un lit sombre, avec un éclat qui scintille
       g.fillStyle = 'rgba(14,10,8,0.6)';
       disc(g, x, y, 0.46 * u); g.fill();
-      g.strokeStyle = '#2a2110'; g.lineWidth = 0.04 * u;
-      g.fillStyle = '#6a5a3a';
-      poly(g, x, y + 0.03 * u, [-0.3, 0.14, -0.2, -0.2, 0.1, -0.28, 0.3, -0.04, 0.2, 0.24, -0.1, 0.27], u, h * 6); g.fill(); g.stroke();
-      const tw = 0.75 + Math.sin(t * 3 + h * 20) * 0.25;
-      g.fillStyle = '#ffd84a';
-      poly(g, x - 0.1 * u, y - 0.05 * u, [0, -0.13, 0.09, 0, 0, 0.13, -0.09, 0], u); g.fill();
-      poly(g, x + 0.13 * u, y + 0.08 * u, [0, -0.1, 0.07, 0, 0, 0.1, -0.07, 0], u); g.fill();
-      g.fillStyle = `rgba(255,246,190,${tw})`;
-      poly(g, x + 0.05 * u, y - 0.15 * u, [0, -0.07, 0.05, 0, 0, 0.07, -0.05, 0], u); g.fill();
+      g.beginPath();
+      addPoly(g, x - 0.1 * u, y + 0.05 * u, GOLD_A, u);
+      addPoly(g, x + 0.15 * u, y - 0.09 * u, GOLD_B, u);
+      addPoly(g, x + 0.12 * u, y + 0.19 * u, GOLD_C, u);
+      g.fillStyle = '#e7b524'; g.fill();
+      g.strokeStyle = '#5a3c0a'; g.lineWidth = 0.04 * u; g.stroke();
+      g.beginPath();
+      addPoly(g, x - 0.1 * u, y + 0.05 * u, GOLD_A_HI, u);
+      addPoly(g, x + 0.15 * u, y - 0.09 * u, GOLD_B_HI, u);
+      g.fillStyle = '#fff1a0'; g.fill();
+      const tw = 0.5 + Math.sin(t * 3 + h * 20) * 0.5;
+      if (tw > 0.15) {
+        const sx = x - 0.16 * u, sy = y - 0.04 * u, sr = (0.08 + tw * 0.1) * u;
+        g.strokeStyle = `rgba(255,251,224,${0.35 + tw * 0.65})`; g.lineWidth = 0.035 * u; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(sx - sr, sy); g.lineTo(sx + sr, sy); g.moveTo(sx, sy - sr); g.lineTo(sx, sy + sr); g.stroke();
+        g.lineCap = 'butt';
+      }
       break;
     }
     case NodeKind.EventMethane: {
-      g.fillStyle = '#16201f';
-      disc(g, x, y, 0.45 * u); g.fill();
-      g.strokeStyle = '#3d5a55'; g.lineWidth = 0.08 * u;
-      disc(g, x, y, 0.36 * u); g.stroke();
-      g.fillStyle = '#58d6c4';
-      disc(g, x, y, 0.17 * u); g.fill();
-      g.strokeStyle = 'rgba(140,240,225,0.75)'; g.lineWidth = 0.035 * u;
-      for (let i = 0; i < 2; i++) {
-        const p = (t * 0.6 + h + i * 0.5) % 1;
-        g.globalAlpha = 1 - p;
-        disc(g, x, y, (0.17 + p * 0.3) * u); g.stroke();
-      }
-      g.globalAlpha = 1;
+      // évent : cratère sombre à lèvre claire, voile verdâtre qui respire et volutes qui montent
+      const pulse = 0.5 + Math.sin(t * 2 + h * 9) * 0.5;
+      g.fillStyle = `rgba(150,235,150,${0.17 + pulse * 0.13})`;
+      disc(g, x, y, (0.62 + pulse * 0.08) * u); g.fill();
+      g.fillStyle = '#131b17';
+      disc(g, x, y, 0.42 * u); g.fill();
+      g.strokeStyle = '#4c6a50'; g.lineWidth = 0.075 * u;
+      disc(g, x, y, 0.37 * u); g.stroke();
+      g.fillStyle = `rgba(150,240,160,${0.7 + pulse * 0.3})`;
+      disc(g, x, y, (0.16 + pulse * 0.03) * u); g.fill();
+      const p = (t * 0.45 + h) % 1;
+      g.fillStyle = `rgba(190,245,190,${(1 - p) * 0.5})`;
+      g.beginPath();
+      g.arc(x - 0.08 * u + Math.sin(p * 6 + h * 5) * 0.06 * u, y - 0.1 * u - p * 0.5 * u, (0.09 + p * 0.07) * u, 0, TAU);
+      g.arc(x + 0.1 * u + Math.sin(p * 5 + h * 3) * 0.05 * u, y - 0.04 * u - p * 0.4 * u, (0.07 + p * 0.06) * u, 0, TAU);
+      g.fill();
       break;
     }
     case NodeKind.VeineIchor: {
-      const pulse = 0.6 + Math.sin(t * 2.2 + h * 9) * 0.4;
-      g.fillStyle = `rgba(255,79,216,${0.14 + pulse * 0.12})`;
+      // flaque violette luisante : halo qui pulse, reflet, quelques bulles
+      const pulse = 0.5 + Math.sin(t * 2.2 + h * 9) * 0.5;
+      g.fillStyle = `rgba(214,80,240,${0.12 + pulse * 0.12})`;
       disc(g, x, y, 0.62 * u); g.fill();
-      g.fillStyle = '#1c0a1a';
-      disc(g, x, y, 0.45 * u); g.fill();
-      g.strokeStyle = '#ff4fd8'; g.lineWidth = 0.09 * u; g.lineCap = 'round';
+      poly(g, x, y, PUDDLE, u, h * 6);
+      g.fillStyle = '#3a0f4a'; g.fill();
+      g.strokeStyle = '#1a0620'; g.lineWidth = 0.05 * u; g.stroke();
+      poly(g, x - 0.03 * u, y - 0.03 * u, PUDDLE_IN, u, h * 6);
+      g.fillStyle = '#8f2fbd'; g.fill();
+      g.fillStyle = `rgba(255,228,255,${0.5 + pulse * 0.45})`;
+      g.beginPath(); g.ellipse(x - 0.12 * u, y - 0.13 * u, 0.1 * u, 0.045 * u, -0.6, 0, TAU); g.fill();
+      g.fillStyle = '#e9a0ff';
       g.beginPath();
-      g.moveTo(x - 0.3 * u, y + 0.22 * u); g.lineTo(x - 0.08 * u, y + 0.02 * u);
-      g.lineTo(x + 0.05 * u, y + 0.12 * u); g.lineTo(x + 0.3 * u, y - 0.24 * u);
-      g.moveTo(x - 0.08 * u, y + 0.02 * u); g.lineTo(x - 0.16 * u, y - 0.26 * u);
-      g.stroke();
-      g.strokeStyle = `rgba(255,214,246,${pulse})`; g.lineWidth = 0.03 * u;
-      g.stroke();
-      g.lineCap = 'butt';
+      g.arc(x + 0.15 * u, y + 0.1 * u, 0.04 * u, 0, TAU);
+      g.arc(x + 0.06 * u, y + 0.19 * u, 0.028 * u, 0, TAU);
+      g.fill();
       break;
     }
   }
 }
+
+/** Ajoute un polygone (points relatifs en unités de tuile) au tracé courant, sans beginPath : plusieurs formes, un seul remplissage. */
+function addPoly(g: Ctx, x: number, y: number, pts: readonly number[], u: number): void {
+  g.moveTo(x + pts[0] * u, y + pts[1] * u);
+  for (let i = 2; i < pts.length; i += 2) g.lineTo(x + pts[i] * u, y + pts[i + 1] * u);
+  g.closePath();
+}
+const IRON_A = [-0.3, 0.12, -0.22, -0.18, 0.02, -0.26, 0.2, -0.12, 0.22, 0.14, -0.04, 0.24];
+const IRON_A_FACET = [-0.3, 0.12, -0.22, -0.18, 0.02, -0.26, -0.02, 0.02, -0.04, 0.24];
+const IRON_A_HI = [-0.22, -0.18, 0.02, -0.26, 0.0, -0.2, -0.18, -0.1];
+const IRON_B = [-0.14, 0.1, -0.1, -0.14, 0.1, -0.16, 0.16, 0.05, 0.0, 0.14];
+const IRON_B_FACET = [-0.14, 0.1, -0.1, -0.14, 0.1, -0.16, 0.0, 0.0];
+const IRON_B_HI = [-0.1, -0.14, 0.1, -0.16, 0.08, -0.11, -0.08, -0.08];
+const IRON_C = [-0.1, 0.06, -0.06, -0.1, 0.08, -0.08, 0.1, 0.07];
+const IRON_C_FACET = [-0.1, 0.06, -0.06, -0.1, 0.08, -0.08, 0.0, 0.0];
+const GOLD_A = [-0.2, 0.08, -0.14, -0.14, 0.02, -0.19, 0.17, -0.1, 0.19, 0.08, 0.05, 0.17, -0.1, 0.15];
+const GOLD_A_HI = [-0.14, -0.14, 0.02, -0.19, 0.09, -0.15, -0.02, -0.08, -0.12, -0.04];
+const GOLD_B = [-0.11, 0.06, -0.08, -0.09, 0.04, -0.12, 0.12, -0.04, 0.1, 0.08, -0.02, 0.11];
+const GOLD_B_HI = [-0.08, -0.09, 0.04, -0.12, 0.07, -0.08, -0.03, -0.04];
+const GOLD_C = [-0.09, 0.03, -0.04, -0.08, 0.07, -0.05, 0.08, 0.06, -0.03, 0.08];
+const PUDDLE = [-0.4, 0.02, -0.3, -0.2, -0.06, -0.3, 0.2, -0.24, 0.38, -0.04, 0.32, 0.2, 0.08, 0.3, -0.2, 0.26];
+const PUDDLE_IN = [-0.28, 0.02, -0.2, -0.14, -0.03, -0.2, 0.14, -0.15, 0.26, -0.02, 0.2, 0.13, 0.05, 0.19, -0.14, 0.16];
 
 // ------------------------------------------------------------------ unités
 export function drawAnimal(g: Ctx, type: AnimalId, x: number, y: number, u: number, ang: number, t: number, col: string): void {

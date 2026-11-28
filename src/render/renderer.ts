@@ -11,6 +11,7 @@ import { ChunkCache, hash2 } from './terrain';
 import { SegIndex, segChunkKey } from './segindex';
 import { DecorCache, addTrees, decorStep, fillTrees } from './decor';
 import { OrganSprites } from './sprites';
+import { canAfford } from '../sim/stock';
 import { drawAntenne, drawSiteArrow, drawSites } from './sites';
 import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
 
@@ -76,6 +77,40 @@ const SEG_COL = ['', '#8d3b7c', '#a8407f', '#c2457f'];
 /** pixels par tuile du cache des tentacules */
 const SEG_TP = 24;
 
+/**
+ * Couleur de catégorie des organes en vue lointaine (mêmes familles que la barre d'outils :
+ * récolte, digestion, défense, attaque ; un organe absent de la table compte comme récolte).
+ */
+const CAT_COL = { recolte: '#9be564', digestion: '#ffb347', defense: '#45dcd0', attaque: '#c77dff' };
+const ORGAN_CAT: Record<string, string> = {
+  nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, vortex: CAT_COL.recolte, poche: CAT_COL.recolte,
+  digesteur: CAT_COL.digestion, glande: CAT_COL.digestion,
+  epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, nid: CAT_COL.defense,
+  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque,
+};
+/** onde du réseau : vitesse (tuiles par seconde) et épaisseur de la fenêtre (tuiles de réseau) */
+const PULSE_SPEED = 9;
+const PULSE_W = 2.6;
+/** durée de l'éclat du noyau du cerveau à l'arrivée de matière, et du gonflement d'un segment neuf */
+const FLASH_T = 0.15;
+const SWELL_T = 0.3;
+
+const satCache = new Map<string, string>();
+/** Variante plus saturée d'une couleur #rrggbb (paquets en gros plan), gardée en mémoire. */
+function satColor(hex: string): string {
+  let out = satCache.get(hex);
+  if (out) return out;
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255, gg = (n >> 8) & 255, b = n & 255;
+  const m = (r + gg + b) / 3;
+  // on écarte chaque composante de la moyenne : même clarté, teinte plus franche
+  const k = 1.45;
+  const c = (v: number): string => Math.max(0, Math.min(255, Math.round(m + (v - m) * k))).toString(16).padStart(2, '0');
+  out = '#' + c(r) + c(gg) + c(b);
+  satCache.set(hex, out);
+  return out;
+}
+
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
   readonly chunks = new ChunkCache();
@@ -134,6 +169,29 @@ export class Renderer {
   private lastR = 0;
   private growFrom = 1;
   private growAt = -100;
+  /** zone du monde visible à l'image en cours (x0, y0, x1, y1) */
+  private view = [0, 0, 0, 0];
+  /** fraction du tic en cours (interpolation des paquets) */
+  private alphaNow = 1;
+  /**
+   * Distance de chaque segment relié au cerveau, en segments, le long du réseau (onde lumineuse).
+   * Refaite quand l'index des segments change (SegIndex.version), au plus deux fois par seconde.
+   */
+  private depth = new Map<number, number>();
+  private depthVer = -1;
+  private depthAt = -10;
+  /** phase du battement du cerveau (radians), cumulée : sa cadence peut changer sans saut */
+  private beatPh = 0;
+  private beatT = -1;
+  private beatRate = 1;
+  /** somme de stats.absorbed à l'image précédente, et instant de la dernière arrivée de matière */
+  private absorbedPrev = -1;
+  private flashAt = -10;
+  /** dégradés du noyau du cerveau, en coordonnées réduites (normal, éclat, blessé ; petit et gros cerveau) */
+  private cores = new Map<number, CanvasGradient>();
+  /** pousse : indice vu par tâche, et segments neufs qui gonflent */
+  private jobSeen = new WeakMap<object, number>();
+  private swells: { x: number; y: number; px: number; py: number; t: number }[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -159,7 +217,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.sprites.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; }
+  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.sprites.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -173,6 +231,9 @@ export class Renderer {
     const x0 = cam.wx(0), y0 = cam.wy(0), x1 = cam.wx(cam.w), y1 = cam.wy(cam.h);
     const lod = z < 11, far = z < 8.5;
     this.zoomNow = z;
+    this.alphaNow = ov.alpha;
+    this.view[0] = x0; this.view[1] = y0; this.view[2] = x1; this.view[3] = y1;
+    this.pace(state, time);
     const R = brainR(state);
     this.br = R <= 1 ? 1 : R - 0.35;
     if (this.lastR !== R) {
@@ -333,8 +394,34 @@ export class Renderer {
     g.globalAlpha = 1;
   }
 
+  /**
+   * Cadence du cerveau, à chaque image : la phase du battement est cumulée (sa vitesse change
+   * pendant un assaut ou sous 35 % de vie sans saut), et l'arrivée de matière est repérée en
+   * comparant la somme de stats.absorbed d'une image à l'autre.
+   */
+  private pace(state: GameState, time: number): void {
+    const k = (brainR(state) + 0.5) / 1.5;
+    let rate = 2.4 / Math.sqrt(k);
+    if (state.waves && state.waves.phase === 'assaut') rate *= 1.55;
+    const b = state.brain;
+    if (b.maxHp > 0 && b.hp < b.maxHp * 0.35) rate *= 1.25 + 0.6 * Math.sin(time * 2.3) * Math.sin(time * 0.83);
+    this.beatRate = rate;
+    const dt = this.beatT < 0 ? 0 : Math.max(0, Math.min(0.25, time - this.beatT));
+    this.beatT = time;
+    this.beatPh += dt * rate;
+    const ab = state.stats ? state.stats.absorbed : null;
+    if (ab) {
+      let n = 0;
+      for (let i = 0; i < ITEM_ORDER.length; i++) n += ab[ITEM_ORDER[i]] || 0;
+      // au plus un éclat par demi-seconde : une grosse base livre à chaque tic
+      if (this.absorbedPrev >= 0 && n > this.absorbedPrev && time - this.flashAt > 0.55) this.flashAt = time;
+      this.absorbedPrev = n;
+    }
+  }
+
   private drawGrowth(state: GameState, time: number): void {
     const g = this.g;
+    this.drawSwells(state, time);
     if (!state.growth.length) return;
     g.strokeStyle = 'rgba(232,106,160,0.55)';
     g.lineWidth = 0.1; g.lineCap = 'round'; g.lineJoin = 'round';
@@ -350,6 +437,21 @@ export class Renderer {
     g.setLineDash([]);
     // bout qui pousse : un bourgeon avance vers la prochaine tuile
     const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
+    // segments qui viennent de pousser : ils gonflent pendant SWELL_T (voir drawSwells)
+    if (!this.lowDetail) for (const job of state.growth) {
+      const seen = this.jobSeen.get(job);
+      this.jobSeen.set(job, job.index);
+      if (seen === undefined || job.index <= seen || job.index - seen > 4) continue;
+      for (let i = seen; i < job.index && i < job.path.length; i++) {
+        const p = job.path[i];
+        let px: number, py: number;
+        if (i > 0) { px = job.path[i - 1].x + 0.5; py = job.path[i - 1].y + 0.5; }
+        else if (job.fromKey === -1) { px = Math.max(bx - this.br, Math.min(bx + this.br, p.x + 0.5)); py = Math.max(by - this.br, Math.min(by + this.br, p.y + 0.5)); }
+        else { px = tkeyX(job.fromKey) + 0.5; py = tkeyY(job.fromKey) + 0.5; }
+        if (this.swells.length > 40) this.swells.shift();
+        this.swells.push({ x: p.x + 0.5, y: p.y + 0.5, px, py, t: time });
+      }
+    }
     const stem = new Path2D(), bud = new Path2D(), halo = new Path2D();
     const br = 0.2 + Math.sin(time * 9) * 0.035;
     for (const job of state.growth) {
@@ -367,10 +469,33 @@ export class Renderer {
       halo.moveTo(X + 0.46, Y); halo.arc(X, Y, 0.46, 0, TAU);
     }
     g.fillStyle = 'rgba(255,143,192,0.16)'; g.fill(halo);
-    g.strokeStyle = OUTLINE; g.lineWidth = SEG_W[1] + 0.13; g.stroke(stem);
-    g.strokeStyle = SEG_COL[1]; g.lineWidth = SEG_W[1]; g.stroke(stem);
+    g.strokeStyle = OUTLINE; g.lineWidth = SEG_W[1] * 0.6 + 0.13; g.stroke(stem);
+    g.strokeStyle = SEG_COL[1]; g.lineWidth = SEG_W[1] * 0.6; g.stroke(stem);
     g.fillStyle = '#ffb0d8'; g.strokeStyle = OUTLINE; g.lineWidth = 0.05;
     g.fill(bud); g.stroke(bud);
+  }
+
+  /**
+   * Segment neuf qui gonfle : un trait clair, d'abord fin, s'élargit jusqu'à la largeur du
+   * tentacule en SWELL_T en s'effaçant (passe animée, par-dessus la texture du morceau). Le bout
+   * qui pousse est tracé plus fin que le tentacule : le segment neuf prend sa largeur en arrivant.
+   */
+  private drawSwells(state: GameState, time: number): void {
+    const sw = this.swells;
+    if (!sw.length) return;
+    while (sw.length && time - sw[0].t > SWELL_T) sw.shift();
+    if (!sw.length || this.zoomNow < 9) return;
+    const g = this.g;
+    g.lineCap = 'round';
+    for (const q of sw) {
+      const e = Math.max(0, (time - q.t) / SWELL_T);
+      // un coeur clair qui s'élargit du fil à toute la largeur, en s'effaçant (le tentacule « se remplit »)
+      g.globalAlpha = 0.9 * (1 - e * e);
+      g.strokeStyle = '#ffc4e2'; g.lineWidth = SEG_W[1] * (0.25 + 0.85 * e);
+      g.beginPath(); g.moveTo(q.px, q.py); g.lineTo(q.x, q.y); g.stroke();
+    }
+    g.globalAlpha = 1;
+    void state;
   }
 
   /**
@@ -601,39 +726,140 @@ export class Renderer {
     this.hurt = hurt;
   }
 
-  /** Partie animée des tentacules, redessinée à chaque image : paquets, bouffées, barres de vie. */
+  /**
+   * Distance au cerveau (en segments, le long du réseau) de chaque segment relié : refaite quand
+   * l'index change, au plus deux fois par seconde (un segment neuf attend au pire une demi-seconde
+   * avant que l'onde le parcoure). Parcours de chaque chaîne vers sa racine (parent === -1), une
+   * seule fois par segment grâce aux distances déjà connues.
+   */
+  private syncDepth(state: GameState, time: number): void {
+    const idx = this.segIdx;
+    if (idx.version === this.depthVer || time - this.depthAt < 0.5) return;
+    this.depthVer = idx.version; this.depthAt = time;
+    const segs = state.segments, depth = this.depth;
+    depth.clear();
+    const stack: number[] = [];
+    for (const [k0, s0] of segs) {
+      if (!s0.connected || depth.has(k0)) continue;
+      let k = k0, s: Segment | undefined = s0, d = 0;
+      for (;;) {
+        stack.push(k);
+        if (s.parent === -1) { d = 0; break; }
+        const known = depth.get(s.parent);
+        if (known !== undefined) { d = known + 1; break; }
+        const par = segs.get(s.parent);
+        if (!par || !par.connected || stack.length > 4000) { d = 0; break; }
+        k = s.parent; s = par;
+      }
+      for (let i = stack.length - 1; i >= 0; i--) depth.set(stack[i], d++);
+      stack.length = 0;
+    }
+  }
+
+  /** Partie animée des tentacules, redessinée à chaque image : débit, onde, paquets, bouffées, barres de vie. */
   private drawFlow(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, lod: boolean): void {
     const g = this.g;
     const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
-    const far = this.zoomNow < 8.5;
+    const z = this.zoomNow;
+    const far = z < 8.5;
     const packets = new Map<ItemId, Path2D>();
     const hurt = this.hurt;
     const vis = (x: number, y: number): boolean => x > x0 - 2 && x < x1 + 2 && y > y0 - 2 && y < y1 + 2;
-    const noPackets = this.lowDetail && this.zoomNow < 9;
-    // paquets : ils suivent le même tracé arrondi que le trait (seulement les morceaux visibles)
+    // vue lointaine (zoom < 11) : le trait de débit remplace les paquets, devenus illisibles
+    const noPackets = lod;
+    // gros plan : paquets ronds avec un reflet ; entre deux : carrés simples
+    const fine = z >= 14 && !this.lowDetail;
+    const noAct = this.skip.has('debit');
     const idx = this.segIdx;
     idx.sync(state, this.br, this.frameNo);
+    // onde lumineuse partie du cerveau : une par battement (ou tous les deux battements s'il bat vite),
+    // un segment est éclairé quand sa distance au cerveau tombe dans la fenêtre de l'onde
+    const pulseOn = !this.lowDetail && z >= 9 && !far && !this.skip.has('onde');
+    let wave = 0, waveL = 1;
+    if (pulseOn) {
+      this.syncDepth(state, time);
+      const per = TAU / Math.max(0.3, this.beatRate);
+      const nb = Math.max(1, Math.round(4 / per));
+      waveL = PULSE_SPEED * per * nb;
+      const ph = (this.beatPh - Math.PI / 2) / (TAU * nb);
+      wave = (ph - Math.floor(ph)) * waveL;
+    }
+    const depth = this.depth;
+    const primary = idx.primary, segs = state.segments;
+    const flowAlpha = this.alphaNow;
+    const flowSpeed = (state.evo && state.evo.mods && state.evo.mods.flowSpeed) || 1;
+    let act: Path2D | null = null, pulse: Path2D | null = null, shine: Path2D | null = null;
     const pcx0 = Math.floor((x0 - 2) / CHUNK), pcy0 = Math.floor((y0 - 2) / CHUNK), pcx1 = Math.floor((x1 + 2) / CHUNK), pcy1 = Math.floor((y1 + 2) / CHUNK);
-    if (!noPackets) for (let cy = pcy0; cy <= pcy1; cy++) for (let cx = pcx0; cx <= pcx1; cx++) {
+    for (let cy = pcy0; cy <= pcy1; cy++) for (let cx = pcx0; cx <= pcx1; cx++) {
       const b = idx.buckets.get(segChunkKey(cx, cy));
       if (!b) continue;
       for (let i = 0; i < b.segs.length; i++) {
-        const s = b.segs[i], k = b.keys[i];
-        if (!s.item || !s.connected) continue;
+        const s = b.segs[i];
+        if (!s.connected) continue;
+        const k = b.keys[i];
+        if (!pulseOn && (!s.item || (noAct && noPackets))) continue;
         const sx = s.x + 0.5, sy = s.y + 0.5;
         if (!vis(sx, sy)) continue;
+        // point d'attache vers le cerveau (même règle que les tracés des chaînes)
+        let px: number, py: number;
+        if (s.parent === -1) { px = Math.max(bx - this.br, Math.min(bx + this.br, sx)); py = Math.max(by - this.br, Math.min(by + this.br, sy)); }
+        else { px = tkeyX(s.parent) + 0.5; py = tkeyY(s.parent) + 0.5; }
+        if (pulseOn) {
+          const d = depth.get(k);
+          if (d !== undefined) {
+            let w = (wave - d) % waveL; if (w < 0) w += waveL;
+            if (w < PULSE_W) { if (!pulse) pulse = new Path2D(); pulse.moveTo(sx, sy); pulse.lineTo(px, py); }
+          }
+        }
+        if (!s.item || noAct) continue;
+        // trait de débit : du milieu de l'arête de l'enfant principal, par le centre, au milieu de l'arête du parent
+        if (!act) act = new Path2D();
+        const mx = (sx + px) / 2, my = (sy + py) / 2;
+        if (lod) { act.moveTo(sx, sy); act.lineTo(px, py); }
+        else {
+          const pk = primary.get(k);
+          const kid = pk === undefined ? undefined : segs.get(pk);
+          if (kid) act.moveTo((kid.x + 0.5 + sx) / 2, (kid.y + 0.5 + sy) / 2); else act.moveTo(sx, sy);
+          act.quadraticCurveTo(sx, sy, mx, my);
+        }
+        if (noPackets) continue;
+        // paquets : ils suivent le même tracé arrondi que le trait, interpolés entre deux tics
         const lv = s.level < 1 ? 1 : s.level > 3 ? 3 : s.level;
         const mt = TENTACLE.moveTicks[lv] || 1;
-        const f = Math.max(0, Math.min(1, s.progress / mt));
+        const pr = s.progress < mt ? Math.min(mt, s.progress + flowSpeed * flowAlpha) : s.progress;
+        const f = Math.max(0, Math.min(1, pr / mt));
         this.packetPos(state, k, s, f, bx, by);
         let pp = packets.get(s.item);
         if (!pp) { pp = new Path2D(); packets.set(s.item, pp); }
         const X = this.qx, Y = this.qy;
         const r = 0.115 + lv * 0.018;
-        if (far || this.lowDetail) pp.rect(X - r, Y - r, r * 2, r * 2);
-        else { pp.moveTo(X + r, Y); pp.arc(X, Y, r, 0, TAU); }
+        if (!fine) pp.rect(X - r, Y - r, r * 2, r * 2);
+        else {
+          pp.moveTo(X + r, Y); pp.arc(X, Y, r, 0, TAU);
+          if (!shine) shine = new Path2D();
+          const hr = r * 0.34, hx = X - r * 0.35, hy = Y - r * 0.38;
+          shine.moveTo(hx + hr, hy); shine.arc(hx, hy, hr, 0, TAU);
+        }
       }
     }
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    if (pulse) {
+      g.strokeStyle = 'rgba(255,214,238,0.25)'; g.lineWidth = 0.3;
+      g.stroke(pulse);
+    }
+    if (act) {
+      if (lod) {
+        // vue lointaine : trait clair qui coule vers le cerveau (tirets qui avancent)
+        g.strokeStyle = 'rgba(255,226,242,0.75)'; g.lineWidth = Math.max(0.16, 1.7 / z);
+        if (!this.lowDetail) { g.setLineDash([0.55, 0.45]); g.lineDashOffset = -time * 2.2; }
+        g.stroke(act);
+        g.setLineDash([]); g.lineDashOffset = 0;
+      } else {
+        g.strokeStyle = 'rgba(255,214,238,0.38)'; g.lineWidth = 0.09;
+        g.stroke(act);
+      }
+    }
+    if (lod && idx.cutKeys.length) this.drawCutHeads(state, x0, y0, x1, y1, time);
     if (this.puffs.length) {
       while (this.puffs.length && time - this.puffs[0].t > 0.45) this.puffs.shift();
       if (this.puffs.length > 300) this.puffs.splice(0, this.puffs.length - 300);
@@ -651,10 +877,11 @@ export class Renderer {
     for (const item of ITEM_ORDER) {
       const pp = packets.get(item);
       if (!pp) continue;
-      g.fillStyle = ITEMS[item].color;
+      g.fillStyle = fine ? satColor(ITEMS[item].color) : ITEMS[item].color;
       g.fill(pp);
-      if (!lod && !this.lowDetail) g.stroke(pp);
+      if (!this.lowDetail) g.stroke(pp);
     }
+    if (shine) { g.fillStyle = 'rgba(255,255,255,0.75)'; g.fill(shine); }
     if (hurt.length) {
       // barres de vie des segments abîmés : quatre tracés en tout, quel que soit leur nombre
       const bg = new Path2D(), hi = new Path2D(), mid = new Path2D(), low = new Path2D();
@@ -671,6 +898,32 @@ export class Renderer {
       g.fillStyle = '#f0b64a'; g.fill(mid);
       g.fillStyle = '#ff6b4a'; g.fill(low);
     }
+  }
+
+  /**
+   * Vue lointaine : un losange rouge pulsant sur le premier segment coupé de chaque branche
+   * (celui dont le parent n'existe plus) ; le gris des branches coupées se perd sur le terrain.
+   */
+  private drawCutHeads(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number): void {
+    const idx = this.segIdx, segs = state.segments;
+    const ks = idx.cutKeys, ss = idx.cutSegs;
+    const r = Math.max(0.45, 7 / this.zoomNow) * (1 + Math.sin(time * 6) * 0.15);
+    let p: Path2D | null = null;
+    for (let i = 0; i < ks.length; i++) {
+      const s = ss[i];
+      if (segs.get(ks[i]) !== s || s.connected) continue;
+      if (s.parent !== -1) { const par = segs.get(s.parent); if (par && !par.connected) continue; }
+      const x = s.x + 0.5, y = s.y + 0.5;
+      if (x < x0 - 1 || x > x1 + 1 || y < y0 - 1 || y > y1 + 1) continue;
+      if (!p) p = new Path2D();
+      p.moveTo(x, y - r); p.lineTo(x + r, y); p.lineTo(x, y + r); p.lineTo(x - r, y); p.closePath();
+    }
+    if (!p) return;
+    const g = this.g;
+    g.lineJoin = 'round';
+    g.strokeStyle = '#1a0606'; g.lineWidth = Math.max(0.12, 2.4 / this.zoomNow); g.stroke(p);
+    g.fillStyle = '#ff4a3a'; g.globalAlpha = 0.75 + Math.sin(time * 6) * 0.25; g.fill(p);
+    g.globalAlpha = 1;
   }
 
   /**
@@ -740,6 +993,23 @@ export class Renderer {
     return grad;
   }
 
+  /**
+   * Dégradé du noyau du cerveau en coordonnées réduites (rayon c0, centre 0,0), créé une fois par
+   * taille et variante (0 normal, 1 croissance, 2 blessé sous 35 % de vie) au lieu d'un neuf à chaque image.
+   */
+  private coreGrad(c0: number, variant: number): CanvasGradient {
+    const key = variant * 10 + (c0 < 1 ? 0 : 1);
+    let grad = this.cores.get(key);
+    if (!grad) {
+      grad = this.g.createRadialGradient(-0.25, -0.3, 0.1, 0, 0, c0 * 1.12);
+      grad.addColorStop(0, variant === 1 ? '#ffe3f3' : variant === 2 ? '#ff9a9a' : '#ff9fcf');
+      grad.addColorStop(0.55, variant === 2 ? '#a83a4e' : '#d0508f');
+      grad.addColorStop(1, variant === 2 ? '#5e1a2c' : '#8a2f78');
+      this.cores.set(key, grad);
+    }
+    return grad;
+  }
+
   private drawBrain(state: GameState, time: number): void {
     const g = this.g, b = state.brain;
     const x = b.x + 0.5, y = b.y + 0.5;
@@ -755,15 +1025,39 @@ export class Renderer {
       const bump = Math.sin(t * Math.PI) * 0.14; // gonfle au-delà puis retombe
       k = scaleOf(this.growFrom) + (scaleOf(R) - scaleOf(this.growFrom)) * ease + bump;
     }
-    // plus il est gros, plus il bat lentement
-    const beat = 2.4 / Math.sqrt(k);
-    const pulse = 1 + Math.sin(time * beat) * 0.035;
+    // plus il est gros, plus il bat lentement ; plus vite pendant un assaut, de façon irrégulière
+    // quand il est blessé (phase cumulée, voir pace())
+    const bp = this.beatPh;
+    const hurtB = b.maxHp > 0 && b.hp < b.maxHp * 0.35;
+    const pulse = 1 + Math.sin(bp) * (hurtB ? 0.05 : 0.035);
+    const live = !this.lowDetail;
     // halo : dégradé gardé en cache (voir glow()), posé par un changement de repère
     g.save();
     g.translate(x, y); g.scale(k, k);
     g.fillStyle = this.glow(growing);
     g.beginPath(); g.arc(0, 0, 3.4, 0, TAU); g.fill();
     g.restore();
+    // ombre portée douce
+    if (this.zoomNow >= 11) {
+      g.fillStyle = 'rgba(8,3,8,0.32)';
+      g.beginPath(); g.ellipse(x + 0.06, y + 0.12, 1.72 * k * pulse, 1.6 * k * pulse, 0, 0, TAU); g.fill();
+    }
+    // stade 1 : de petites racines qui fouillent le sol autour du cerveau
+    if (R === 1 && live && this.zoomNow >= 9) {
+      const rp = new Path2D();
+      for (let i = 0; i < 7; i++) {
+        const a = (i * TAU) / 7 + 0.35;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const len = 0.5 + Math.sin(time * 1.3 + i * 1.9) * 0.12;
+        const wig = Math.sin(time * 2.1 + i * 2.7) * 0.22;
+        const r0 = 1.3, r1 = r0 + len;
+        rp.moveTo(x + ca * r0, y + sa * r0);
+        rp.quadraticCurveTo(x + ca * (r0 + len * 0.5) - sa * wig, y + sa * (r0 + len * 0.5) + ca * wig, x + ca * r1 - sa * wig * 0.4, y + sa * r1 + ca * wig * 0.4);
+      }
+      g.lineCap = 'round';
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.15; g.stroke(rp);
+      g.strokeStyle = '#8d3b7c'; g.lineWidth = 0.08; g.stroke(rp);
+    }
     if (growing) {
       // onde de choc de la croissance
       const t = ga / 1.1;
@@ -778,7 +1072,7 @@ export class Renderer {
       g.fillStyle = '#5a1f52'; g.strokeStyle = OUTLINE; g.lineWidth = 0.07;
       for (let i = 0; i < n; i++) {
         const a = (i * TAU) / n + Math.sin(time * 0.5 + i) * 0.04;
-        const len = (1.95 + (i % 2) * 0.22 + Math.sin(time * beat - i) * 0.05) * k;
+        const len = (1.95 + (i % 2) * 0.22 + Math.sin(bp - i) * 0.05) * k;
         const ca = Math.cos(a), sa = Math.sin(a), w = 0.2 * k;
         g.beginPath();
         g.moveTo(x + ca * len, y + sa * len);
@@ -794,10 +1088,10 @@ export class Renderer {
     const lr = 0.6 * k * (8 / lobes) * 1.12;
     for (let i = 0; i < lobes; i++) {
       const a = (i * TAU) / lobes + 0.2;
-      const p = 1 + Math.sin(time * beat - i * 0.7) * 0.05;
+      const p = 1 + Math.sin(bp - i * 0.7) * 0.05;
       const d = (1.6 * k - lr) * pulse;
       const lx = x + Math.cos(a) * d, ly = y + Math.sin(a) * d;
-      g.fillStyle = i % 2 ? '#8a2f78' : '#a03a80';
+      g.fillStyle = hurtB ? (i % 2 ? '#6a2234' : '#7e2a3c') : i % 2 ? '#8a2f78' : '#a03a80';
       g.beginPath(); g.arc(lx, ly, lr * p, 0, TAU); g.fill();
       g.strokeStyle = 'rgba(23,10,24,0.55)'; g.lineWidth = 0.05; g.stroke();
     }
@@ -806,19 +1100,28 @@ export class Renderer {
       const n2 = 5 + R;
       for (let i = 0; i < n2; i++) {
         const a = (i * TAU) / n2 + 0.6;
-        const p = 1 + Math.sin(time * beat * 1.3 + i * 1.1) * 0.05;
-        g.fillStyle = i % 2 ? '#b0448a' : '#9a3a82';
+        const p = 1 + Math.sin(bp * 1.3 + i * 1.1) * 0.05;
+        g.fillStyle = hurtB ? (i % 2 ? '#8e3040' : '#7a2a3a') : i % 2 ? '#b0448a' : '#9a3a82';
         g.beginPath(); g.arc(x + Math.cos(a) * 0.98 * k * pulse, y + Math.sin(a) * 0.98 * k * pulse, 0.36 * k * p, 0, TAU); g.fill();
         g.strokeStyle = 'rgba(23,10,24,0.5)'; g.lineWidth = 0.05; g.stroke();
       }
     }
-    const cr = (R >= 2 ? 0.86 : 1.02) * k * pulse;
-    const core = g.createRadialGradient(x - 0.25 * k, y - 0.3 * k, 0.1 * k, x, y, cr * 1.12);
-    core.addColorStop(0, growing ? '#ffe3f3' : '#ff9fcf');
-    core.addColorStop(0.55, '#d0508f');
-    core.addColorStop(1, '#8a2f78');
-    g.fillStyle = core;
-    g.beginPath(); g.arc(x, y, cr, 0, TAU); g.fill();
+    const c0 = R >= 2 ? 0.86 : 1.02;
+    const cr = c0 * k * pulse;
+    // noyau : dégradé gardé en cache en coordonnées réduites (voir coreGrad), posé par changement de repère
+    g.save();
+    g.translate(x, y); g.scale(k * pulse, k * pulse);
+    g.fillStyle = this.coreGrad(c0, growing ? 1 : hurtB ? 2 : 0);
+    g.beginPath(); g.arc(0, 0, c0, 0, TAU); g.fill();
+    g.restore();
+    // éclat bref du noyau quand de la matière arrive (voir pace())
+    const fl = live ? 1 - (time - this.flashAt) / FLASH_T : 0;
+    if (fl > 0 && fl <= 1) {
+      g.globalAlpha = 0.6 * fl;
+      g.fillStyle = '#fff0f8';
+      g.beginPath(); g.arc(x - 0.08 * k, y - 0.1 * k, cr * 0.8, 0, TAU); g.fill();
+      g.globalAlpha = 1;
+    }
     // sillons
     g.strokeStyle = 'rgba(70,16,60,0.7)'; g.lineWidth = 0.07 * Math.sqrt(k); g.lineCap = 'round';
     g.beginPath();
@@ -875,7 +1178,59 @@ export class Renderer {
       }
       g.globalAlpha = 1;
     }
-    for (const o of state.organs.values()) {
+    const far = this.zoomNow < 11;
+    if (far) {
+      // vue lointaine : une pastille pleine par organe, couleur de sa catégorie, contour sombre ;
+      // grise et barrée s'il n'est pas relié, liseré rouge sous 50 % de vie (tracés groupés)
+      const cats = new Map<string, Path2D>();
+      let grey: Path2D | null = null, bars: Path2D | null = null, weak: Path2D | null = null;
+      const all = new Path2D();
+      const r = 0.4;
+      for (const o of state.organs.values()) {
+        if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
+        const x = o.x + 0.5, y = o.y + 0.5;
+        all.moveTo(x + r, y); all.arc(x, y, r, 0, TAU);
+        let p: Path2D;
+        if (!o.connected) {
+          if (!grey) { grey = new Path2D(); bars = new Path2D(); }
+          p = grey;
+          bars!.moveTo(x - r * 0.75, y + r * 0.75); bars!.lineTo(x + r * 0.75, y - r * 0.75);
+        } else {
+          const col = ORGAN_CAT[o.type] || CAT_COL.recolte;
+          let q = cats.get(col);
+          if (!q) { q = new Path2D(); cats.set(col, q); }
+          p = q;
+        }
+        p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
+        if (o.hp < o.maxHp * 0.5) { if (!weak) weak = new Path2D(); weak.moveTo(x + r + 0.12, y); weak.arc(x, y, r + 0.12, 0, TAU); }
+        const def = ORGANS[o.type];
+        const sector = def.sector && o.connected ? organSector(state, o.type) : 0;
+        if (sector > 0) {
+          if (ov.rangeOrgan === o.id) this.zone(x, y, sector, true);
+          else { if (!sectors) sectors = new Path2D(); sectors.moveTo(x + sector, y); sectors.arc(x, y, sector, 0, TAU); }
+        }
+        if (ov.rangeOrgan === o.id && def.range) this.range(x, y, def.range, def.color);
+      }
+      const lw = Math.max(0.12, 1.6 / this.zoomNow);
+      g.strokeStyle = OUTLINE; g.lineWidth = lw * 1.6; g.stroke(all);
+      for (const [col, p] of cats) { g.fillStyle = col; g.fill(p); }
+      if (grey) {
+        g.fillStyle = '#857a82'; g.fill(grey);
+        g.strokeStyle = '#241a22'; g.lineWidth = lw; g.lineCap = 'round'; g.stroke(bars!);
+      }
+      if (weak) { g.strokeStyle = '#ff4a3a'; g.lineWidth = lw; g.stroke(weak); }
+    } else if (!this.skip.has('ombre')) {
+      // ombres portées : un seul tracé pour tous les organes visibles
+      const shadow = new Path2D();
+      let any = false;
+      for (const o of state.organs.values()) {
+        if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
+        shadow.moveTo(o.x + 0.98, o.y + 0.58); shadow.ellipse(o.x + 0.56, o.y + 0.58, 0.42, 0.36, 0, 0, TAU);
+        any = true;
+      }
+      if (any) { g.fillStyle = 'rgba(8,3,8,0.3)'; g.fill(shadow); }
+    }
+    if (!far) for (const o of state.organs.values()) {
       if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
       const def = ORGANS[o.type];
       const x = o.x + 0.5, y = o.y + 0.5;
@@ -894,19 +1249,34 @@ export class Renderer {
       } else {
         // les organes de traitement s'animent au rythme de leur débit réel
         const tk = def.maxRate ? time * (0.15 + ((o.actual || 0) / def.maxRate) * 1.6) : time;
+        // recul au tir (épine, cracheur, aiguillon, fouet du nodule) : le temps de recharge vient
+        // d'être remis au plein ; coupé en qualité réduite (le décor y est rafraîchi par à-coups)
+        const cd = def.lash ? def.lash.cooldown : def.range ? def.cooldown || 0 : 0;
+        const kick = cd > 4 && !this.lowDetail && o.cooldown > cd - 4 ? (o.cooldown - (cd - 4)) / 4 : 0;
+        const sc = 1 - kick * 0.14;
         if (sp && sp.get(o.type, def.color, tk + o.id, ta)) {
           // lutin pré-rendu, posé sur le pixel (voir OrganSprites)
           const S = sp.size;
-          const px = Math.round(ta * x + te - S / 2), py = Math.round(ta * y + tf - S / 2);
-          g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, (px - te) / ta, (py - tf) / ta, S / ta, S / ta);
-        } else drawOrgan(g, o.type, x, y, 1, tk + o.id, def.color);
+          if (kick > 0) g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, x - (S / ta) * sc / 2, y - (S / ta) * sc / 2, (S / ta) * sc, (S / ta) * sc);
+          else {
+            const px = Math.round(ta * x + te - S / 2), py = Math.round(ta * y + tf - S / 2);
+            g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, (px - te) / ta, (py - tf) / ta, S / ta, S / ta);
+          }
+        } else drawOrgan(g, o.type, x, y, sc, tk + o.id, def.color);
       }
-      if (def.maxRate && o.building <= 0 && this.zoomNow >= 11) {
+      if (def.maxRate && o.building <= 0) {
         // voyant d'état des organes de traitement : vert actif, orange ralenti, gris à l'arrêt, rouge coupé
         const rate = o.rate === undefined ? def.maxRate : o.rate, actual = o.actual || 0;
         g.fillStyle = !o.connected || o.idle === 'coupe' ? '#ff6b4a' : rate <= 0 ? '#8a7a86' : actual < rate - 0.05 ? '#ffb45c' : '#8fd14f';
         g.strokeStyle = OUTLINE; g.lineWidth = 0.045;
-        g.beginPath(); g.arc(x + 0.36, y - 0.36, 0.11, 0, TAU); g.fill(); g.stroke();
+        g.beginPath(); g.arc(x + 0.36, y - 0.36, 0.13, 0, TAU); g.fill(); g.stroke();
+      } else if (def.ammo && def.range && o.building <= 0 && o.connected && !canAfford(state, def.ammo)) {
+        // défense affamée : plus de quoi tirer dans le stock (goutte orange)
+        const dx = x + 0.36, dy = y - 0.33;
+        g.fillStyle = '#ff9a2a'; g.strokeStyle = OUTLINE; g.lineWidth = 0.045;
+        g.beginPath(); g.moveTo(dx, dy - 0.24); g.quadraticCurveTo(dx + 0.15, dy - 0.04, dx + 0.11, dy + 0.04);
+        g.arc(dx, dy + 0.02, 0.11, 0.2, Math.PI - 0.2); g.quadraticCurveTo(dx - 0.15, dy - 0.04, dx, dy - 0.24);
+        g.fill(); g.stroke();
       }
       if (o.hp < o.maxHp) this.bar(x, y - 0.62, 0.9, o.hp / o.maxHp, false);
       if (ov.rangeOrgan === o.id && def.range) this.range(x, y, def.range, def.color);
@@ -1234,6 +1604,7 @@ export class Renderer {
   private drawOverlay(state: GameState, ov: Overlay, time: number): void {
     const g = this.g;
     g.lineCap = 'round'; g.lineJoin = 'round';
+    if (ov.organ && ORGANS[ov.organ] && ORGANS[ov.organ].range) this.drawCoverage(state);
     if (ov.removeKeys || ov.removeOrgan) {
       if (ov.removeKeys && ov.removeKeys.length) {
         const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
@@ -1411,6 +1782,29 @@ export class Renderer {
         g.strokeRect(h.x + 0.04, h.y + 0.04, 0.92, 0.92);
       }
     }
+  }
+
+  /**
+   * Couverture des défenses posées, pendant la pose d'une défense : union des disques de portée
+   * de toutes les défenses visibles (un seul tracé, remplissage très léger) ; les trous se voient.
+   */
+  private drawCoverage(state: GameState): void {
+    const [x0, y0, x1, y1] = this.view;
+    const mods = state.evo && state.evo.mods ? (state.evo.mods as { organRange?: number }).organRange : 1;
+    const reach = typeof mods === 'number' && mods > 0 ? mods : 1;
+    let p: Path2D | null = null;
+    for (const o of state.organs.values()) {
+      const def = ORGANS[o.type];
+      if (!def.range || o.building > 0) continue;
+      const r = def.range * reach, x = o.x + 0.5, y = o.y + 0.5;
+      if (x < x0 - r || x > x1 + r || y < y0 - r || y > y1 + r) continue;
+      if (!p) p = new Path2D();
+      // tous dans le même sens : la règle nonzero remplit l'union une seule fois
+      p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
+    }
+    if (!p) return;
+    this.g.fillStyle = 'rgba(150,235,255,0.05)';
+    this.g.fill(p);
   }
 
   /**
