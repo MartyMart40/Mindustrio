@@ -89,6 +89,25 @@ describe('index des segments par morceau', () => {
     expect(ix.cutKeys.length).toBe(5);
   });
 
+  it('une grosseur qui change sans toucher à la taille est signalée, puis prise en compte', () => {
+    const segments = new Map<number, Segment>();
+    const state = { segments, stats: { segmentsGrown: 0 }, growth: [] } as unknown as GameState;
+    let prev = -1;
+    for (let x = 0; x < 6; x++) { const k = tkey(x, 3); segments.set(k, seg(x, 3, prev, false)); prev = k; }
+    const ix = new SegIndex();
+    ix.sync(state, 1, 0);
+    expect(ix.sync(state, 1, 1)).toBe(false);
+    segments.get(tkey(2, 3))!.level = 2;
+    const b = [...ix.buckets.values()][0];
+    let seen = false;
+    for (let i = 0; i < b.segs.length; i++) if (ix.changed(b, i)) seen = true;
+    expect(seen).toBe(true);
+    expect(ix.sync(state, 1, 2)).toBe(true);
+    const fresh = new SegIndex();
+    fresh.sync(state, 1, 0);
+    expect(snap(ix)).toEqual(snap(fresh));
+  });
+
   it('paliers du décor composé : la résolution de l’écran, rien au-delà de 32 pixels par tuile', () => {
     expect('paliers du décor composé').not.toMatch(NO_DASH);
     expect(decorStep(12)).toBe(12);

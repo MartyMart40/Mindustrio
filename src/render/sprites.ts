@@ -5,8 +5,8 @@
  *
  * Seuls les types dont l'animation est périodique en t passent par ici (table PERIOD) ; les autres
  * (nid, cracheur, vortex), les organes en construction ou coupés sont dessinés en direct.
- * Une planche est faite image par image, à la demande (au plus BUILD_MAX images par image d'écran :
- * au-delà, l'organe est dessiné en direct, à l'identique). Une planche non servie depuis
+ * Une planche est faite d'un coup à sa première demande (au plus BUILD_MAX planches par image
+ * d'écran : au-delà, l'organe est dessiné en direct, à l'identique), puis jamais modifiée. Une planche non servie depuis
  * PURGE_AFTER images est oubliée ; jamais plus de MAX_SHEETS planches. reset() vide tout.
  */
 import type { OrganId } from '../sim/types';
@@ -24,11 +24,12 @@ const COLS = 8;
 const HALF = 0.8;
 /** au-delà de cette taille (pixels par tuile), dessin direct : peu d'organes à l'écran, lutins trop gros */
 const MAX_D = 48;
-const BUILD_MAX = 24;
+/** planches faites au plus par image d'écran */
+const BUILD_MAX = 2;
 const MAX_SHEETS = 40;
 const PURGE_AFTER = 120;
 
-interface Sheet { canvas: HTMLCanvasElement; g: CanvasRenderingContext2D; size: number; d: number; done: Uint8Array; used: number }
+interface Sheet { canvas: HTMLCanvasElement; size: number; used: number }
 
 export class OrganSprites {
   private sheets = new Map<string, Sheet>();
@@ -69,26 +70,24 @@ export class OrganSprites {
     const key = type + col + dq;
     let s = this.sheets.get(key);
     if (!s) {
+      // planche entière d'un coup : modifier une planche après coup obligerait le navigateur à la
+      // recopier à la prochaine copie à l'écran
       if (this.built >= BUILD_MAX) return false;
+      this.built++;
       const size = Math.ceil(2 * HALF * dq) + 2;
       const canvas = document.createElement('canvas');
-      canvas.width = size * COLS; canvas.height = size * Math.ceil(N_PHASES / COLS);
-      s = { canvas, g: canvas.getContext('2d')!, size, d: dq, done: new Uint8Array(N_PHASES), used: 0 };
+      const n = per > 0 ? N_PHASES : 1;
+      canvas.width = size * Math.min(COLS, n); canvas.height = size * Math.ceil(n / COLS);
+      const g = canvas.getContext('2d')!;
+      for (let ph = 0; ph < n; ph++) {
+        // centre de l'organe au milieu exact de sa case, une unité = une tuile
+        g.setTransform(dq, 0, 0, dq, (ph % COLS) * size + size / 2, Math.floor(ph / COLS) * size + size / 2);
+        drawOrgan(g, type, 0, 0, 1, (ph / N_PHASES) * per, col);
+      }
+      s = { canvas, size, used: 0 };
       this.sheets.set(key, s);
     }
     const ph = per > 0 ? Math.round((((t % per) + per) % per) / per * N_PHASES) % N_PHASES : 0;
-    if (!s.done[ph]) {
-      if (this.built >= BUILD_MAX) return false;
-      this.built++;
-      const g = s.g, size = s.size;
-      const ox = (ph % COLS) * size, oy = Math.floor(ph / COLS) * size;
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.clearRect(ox, oy, size, size);
-      // centre de l'organe au milieu exact du lutin, une unité = une tuile
-      g.setTransform(s.d, 0, 0, s.d, ox + size / 2, oy + size / 2);
-      drawOrgan(g, type, 0, 0, 1, (ph / N_PHASES) * per, col);
-      s.done[ph] = 1;
-    }
     s.used = this.frame;
     this.canvas = s.canvas; this.size = s.size;
     this.sx = (ph % COLS) * s.size; this.sy = Math.floor(ph / COLS) * s.size;

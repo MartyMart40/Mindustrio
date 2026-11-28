@@ -10,6 +10,7 @@ import { Camera } from './camera';
 import { ChunkCache, hash2 } from './terrain';
 import { SegIndex, segChunkKey } from './segindex';
 import { DecorCache, addTrees, decorStep, fillTrees } from './decor';
+import { OrganSprites } from './sprites';
 import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
 
 const TAU = Math.PI * 2;
@@ -88,6 +89,11 @@ export class Renderer {
   private segIdx = new SegIndex();
   /** décor composé par morceau : terrain, tapis, arbres (voir DecorCache) */
   private decor = new DecorCache();
+  /** lutins des organes animés (voir OrganSprites) */
+  private sprites = new OrganSprites();
+  private halos: (HTMLCanvasElement | null)[] = [null, null];
+  /** largeur des étiquettes des repères de bord (measureText coûte) */
+  private labelW = new Map<string, number>();
   /** numéro de l'image en cours (cadence des balayages de l'index) */
   private frameNo = 0;
   private stains: Stain[] = [];
@@ -152,7 +158,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; }
+  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.sprites.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -160,6 +166,7 @@ export class Renderer {
     if (this.chunks.seed !== state.seed || this.chunks.planet !== (state.planet || 1)) this.reset(state.seed, state.planet || 1);
     this.chunks.beginFrame();
     this.decor.beginFrame();
+    this.sprites.beginFrame();
     this.chunks.scanTapis(state);
 
     const x0 = cam.wx(0), y0 = cam.wy(0), x1 = cam.wx(cam.w), y1 = cam.wy(cam.h);
@@ -485,6 +492,7 @@ export class Renderer {
           const s0 = bs[i];
           const sx = s0.x + 0.5, sy = s0.y + 0.5;
           if (!vis(sx, sy)) continue;
+          idx.changed(b, i);
           if (s0.rooted) rooted.push(sx, sy);
           if (s0.hp < s0.maxHp) hurt.push(sx, sy, s0.hp / s0.maxHp);
           if (!lod && (s0 as { auto?: boolean }).auto) {
@@ -710,6 +718,29 @@ export class Renderer {
     this.qx = mx + (hx - mx) * h; this.qy = my + (hy - my) * h;
   }
 
+  /**
+   * Halo du cerveau : le dégradé radial (opaque au centre, transparent au bord) dessiné une fois
+   * sur un petit canvas, au lieu d'un dégradé recréé et calculé à chaque image. Deux versions :
+   * normale et pendant l'animation de croissance. Jamais invalidé (ne dépend de rien d'autre).
+   */
+  private halo(growing: boolean): HTMLCanvasElement {
+    const i = growing ? 1 : 0;
+    let c = this.halos[i];
+    if (!c) {
+      const N = 256, r = N / 2;
+      c = document.createElement('canvas');
+      c.width = N; c.height = N;
+      const hg = c.getContext('2d')!;
+      const grad = hg.createRadialGradient(r, r, (0.6 / 3.4) * r, r, r, r);
+      grad.addColorStop(0, growing ? 'rgba(255,140,210,0.5)' : 'rgba(255,79,180,0.30)');
+      grad.addColorStop(1, 'rgba(255,79,180,0)');
+      hg.fillStyle = grad;
+      hg.beginPath(); hg.arc(r, r, r, 0, TAU); hg.fill();
+      this.halos[i] = c;
+    }
+    return c;
+  }
+
   private drawBrain(state: GameState, time: number): void {
     const g = this.g, b = state.brain;
     const x = b.x + 0.5, y = b.y + 0.5;
@@ -728,11 +759,8 @@ export class Renderer {
     // plus il est gros, plus il bat lentement
     const beat = 2.4 / Math.sqrt(k);
     const pulse = 1 + Math.sin(time * beat) * 0.035;
-    const glow = g.createRadialGradient(x, y, 0.6 * k, x, y, 3.4 * k);
-    glow.addColorStop(0, growing ? 'rgba(255,140,210,0.5)' : 'rgba(255,79,180,0.30)');
-    glow.addColorStop(1, 'rgba(255,79,180,0)');
-    g.fillStyle = glow;
-    g.beginPath(); g.arc(x, y, 3.4 * k, 0, TAU); g.fill();
+    // halo : dégradé pré-rendu une fois (voir halo()), étiré à sa taille
+    g.drawImage(this.halo(growing), x - 3.4 * k, y - 3.4 * k, 6.8 * k, 6.8 * k);
     if (growing) {
       // onde de choc de la croissance
       const t = ga / 1.1;
@@ -824,6 +852,10 @@ export class Renderer {
   // ------------------------------------------------------------ organes
   private drawOrgans(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, ov: Overlay): void {
     const g = this.g;
+    // repère courant (pixels réels par tuile, décalage) : les lutins sont posés sur le pixel
+    const tm = g.getTransform();
+    const ta = tm.a, te = tm.e, tf = tm.f;
+    const sp = tm.b === 0 && tm.c === 0 && ta === tm.d ? this.sprites : null;
     const sectors = new Path2D();
     let anySector = false;
     // cicatrices : silhouettes fantômes des organes détruits, qu'un nid peut refaire pousser
@@ -860,7 +892,12 @@ export class Renderer {
       } else {
         // les organes de traitement s'animent au rythme de leur débit réel
         const tk = def.maxRate ? time * (0.15 + ((o.actual || 0) / def.maxRate) * 1.6) : time;
-        drawOrgan(g, o.type, x, y, 1, tk + o.id, def.color);
+        if (sp && sp.get(o.type, def.color, tk + o.id, ta)) {
+          // lutin pré-rendu, posé sur le pixel (voir OrganSprites)
+          const S = sp.size;
+          const px = Math.round(ta * x + te - S / 2), py = Math.round(ta * y + tf - S / 2);
+          g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, (px - te) / ta, (py - tf) / ta, S / ta, S / ta);
+        } else drawOrgan(g, o.type, x, y, 1, tk + o.id, def.color);
       }
       if (def.maxRate && o.building <= 0 && this.zoomNow >= 11) {
         // voyant d'état des organes de traitement : vert actif, orange ralenti, gris à l'arrêt, rouge coupé
@@ -1512,7 +1549,9 @@ export class Renderer {
       g.beginPath(); g.moveTo(it.r - 2, 0); g.lineTo(-3, it.r * 0.62); g.lineTo(-1, 0); g.lineTo(-3, -it.r * 0.62); g.closePath(); g.fill();
       g.restore();
       // étiquette vers l'intérieur de la zone libre, sans sortir de l'écran
-      const tw = g.measureText(it.label).width + 10;
+      let lw = this.labelW.get(it.label);
+      if (lw === undefined) { if (this.labelW.size > 300) this.labelW.clear(); lw = g.measureText(it.label).width; this.labelW.set(it.label, lw); }
+      const tw = lw + 10;
       let lx = p.x, ly = p.y;
       if (p.side) lx = p.x + (p.x > cx ? -1 : 1) * (it.r + 5 + tw / 2);
       else ly = p.y + (p.y > cy ? -1 : 1) * (it.r + 11);

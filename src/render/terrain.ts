@@ -12,6 +12,8 @@ import { biomeOf } from '../content/content';
 const TP = 16;
 const SIZE = CHUNK * TP;
 const MAX_TEX = 170;
+/** côté (en morceaux) de la fenêtre de calcul des signatures du tapis */
+const ACC = 64;
 
 export function hash2(x: number, y: number, s: number): number {
   let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 1274126177);
@@ -53,6 +55,9 @@ export class ChunkCache {
   private lastTapisRef: Set<number> | null = null;
   private lastTapisSize = -1;
   private lastScan = -100;
+  private acc = new Uint32Array(ACC * ACC);
+  private accUsed = new Uint8Array(ACC * ACC);
+  private accList: number[] = [];
 
   reset(seed: number, planet = 1): void {
     this.seed = seed;
@@ -271,10 +276,22 @@ export class ChunkCache {
     if (!changed && this.frame - this.lastScan < 20) return;
     if (changed && this.frame - this.lastScan < 3) return;
     this.lastScan = this.frame; this.lastTapisRef = tp; this.lastTapisSize = tp.size;
-    const sigs = new Map<number, number>();
+    // sommes par morceau dans un tableau (fenêtre de ACC x ACC morceaux autour du cerveau), une Map
+    // seulement pour ce qui en sort : des milliers de tuiles, pas d'accès à une Map pour chacune
+    const acc = this.acc, used = this.accUsed, list = this.accList;
+    const bcx = Math.floor(state.brain.x / CHUNK) - (ACC >> 1), bcy = Math.floor(state.brain.y / CHUNK) - (ACC >> 1);
+    let extra: Map<number, number> | null = null;
     const add = (cx: number, cy: number, h: number): void => {
+      const ix = cx - bcx, iy = cy - bcy;
+      if (ix >= 0 && iy >= 0 && ix < ACC && iy < ACC) {
+        const i = iy * ACC + ix;
+        if (!used[i]) { used[i] = 1; acc[i] = 0; list.push(i); }
+        acc[i] += h; // tableau d'entiers non signés de 32 bits : même somme que (s + h) >>> 0
+        return;
+      }
+      if (!extra) extra = new Map();
       const k = nkey(cx, cy);
-      sigs.set(k, ((sigs.get(k) ?? 0) + h) >>> 0);
+      extra.set(k, ((extra.get(k) ?? 0) + h) >>> 0);
     };
     for (const k of tp) {
       const x = Math.floor(k / 65536) - 32768, y = (k % 65536) - 32768;
@@ -288,6 +305,9 @@ export class ChunkCache {
       if (ey) add(cx, cy + ey, h);
       if (ex && ey) add(cx + ex, cy + ey, h);
     }
+    const sigs: Map<number, number> = extra ?? new Map<number, number>();
+    for (const i of list) { sigs.set(nkey(bcx + (i % ACC), bcy + Math.floor(i / ACC)), acc[i] >>> 0); used[i] = 0; }
+    list.length = 0;
     for (const [k, t] of this.tapis) if (!sigs.has(k)) { this.tapis.delete(k); void t; }
     for (const [k, sig] of sigs) {
       const t = this.tapis.get(k);

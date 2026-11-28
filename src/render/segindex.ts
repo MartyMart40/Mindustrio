@@ -15,8 +15,9 @@
  *    - un segment retiré avait des enfants (coupure : ses descendants changent d'état), ou un
  *      segment créé retrouve des enfants orphelins (ils sont rebranchés) ;
  *    - les comptes ne tombent pas juste (prudence) ;
- *    - au plus tard toutes les FULL_EVERY images : la grosseur, l'état relié ou le parent d'un
- *      segment changent sans toucher à la taille, on les rattrape ainsi.
+ *    - un segment visible a changé de grosseur, d'état relié ou de parent sans toucher à la taille
+ *      (le rendu le signale par changed(), à l'image suivante) ;
+ *    - au plus tard toutes les FULL_EVERY images, par prudence (segments hors de la vue).
  * L'appartenance aux morceaux est toujours exacte à l'image près : les objets Segment rangés ici
  * sont ceux de l'état, lus en direct (points de vie, paquet, ventouse) à chaque image.
  */
@@ -26,14 +27,18 @@ import type { GameState, Segment } from '../sim/types';
 /** clé de morceau (même codage que les caches du renderer) */
 export const segChunkKey = (cx: number, cy: number): number => (cx + 4096) * 8192 + (cy + 4096);
 
-const FULL_EVERY = 20;
+/** filet de sécurité : reconstruction complète au moins toutes les FULL_EVERY images */
+const FULL_EVERY = 600;
 const NB = [1, 0, -1, 0, 0, 1, 0, -1];
+/** grosseur et état relié d'un segment, en un nombre */
+const stateOf = (s: Segment): number => (s.level << 1) | (s.connected ? 1 : 0);
 
 /**
  * Segments d'un morceau, dans l'ordre d'insertion de l'état : clés, objets, part de chacun dans la
- * signature (0 s'il n'était pas relié quand il a été rangé) et rang d'insertion.
+ * signature (0 s'il n'était pas relié quand il a été rangé), rang d'insertion, état (grosseur et
+ * relié) et parent au moment où il a été rangé (voir SegIndex.changed).
  */
-export interface SegBucket { keys: number[]; segs: Segment[]; hs: number[]; seq: number[] }
+export interface SegBucket { keys: number[]; segs: Segment[]; hs: number[]; seq: number[]; st: number[]; pa: number[] }
 
 export class SegIndex {
   /** morceau -> segments qui y sont posés */
@@ -58,22 +63,35 @@ export class SegIndex {
   private sig0 = 1;
   private seqNext = 0;
   private last = -1000;
+  private dirty = false;
 
   /** Vide l'index (changement de partie). */
   reset(): void {
     this.buckets.clear(); this.primary.clear(); this.sigs.clear();
     this.cutKeys = []; this.cutSegs = []; this.auto = new Set();
-    this.ref = null; this.size = -1; this.grown = -1; this.br = -1; this.last = -1000;
+    this.ref = null; this.size = -1; this.grown = -1; this.br = -1; this.last = -1000; this.dirty = false;
+  }
+
+  /**
+   * Vrai si le segment i du morceau b a changé de grosseur, d'état relié ou de parent depuis qu'il
+   * a été rangé : le rendu le vérifie pour chaque segment visible, à chaque image, et demande alors
+   * une reconstruction complète (prise en compte à l'image suivante).
+   */
+  changed(b: SegBucket, i: number): boolean {
+    const s = b.segs[i];
+    if (b.st[i] === stateOf(s) && b.pa[i] === s.parent) return false;
+    this.dirty = true;
+    return true;
   }
 
   /** À appeler avant toute lecture, avec le numéro de l'image en cours. Vrai si l'index vient de changer. */
   sync(state: GameState, br: number, frame: number): boolean {
     const segs = state.segments;
     const grown = state.stats ? state.stats.segmentsGrown | 0 : 0;
-    const same = segs === this.ref && br === this.br && frame - this.last < FULL_EVERY;
+    const same = segs === this.ref && br === this.br && frame - this.last < FULL_EVERY && !this.dirty;
     if (same && segs.size === this.size && grown === this.grown) return false;
     if (!same || !this.update(segs, grown)) {
-      this.ref = segs; this.br = br; this.last = frame;
+      this.ref = segs; this.br = br; this.last = frame; this.dirty = false;
       this.rebuild(segs, br);
       this.fullBuilds++;
     }
@@ -98,22 +116,22 @@ export class SegIndex {
       const i = b.keys.indexOf(k);
       if (i < 0 || (obj && b.segs[i] !== obj)) return;
       gone.push(b.segs[i]); goneK.push(k); goneH.push(b.hs[i]);
-      b.keys.splice(i, 1); b.segs.splice(i, 1); b.hs.splice(i, 1); b.seq.splice(i, 1);
+      b.keys.splice(i, 1); b.segs.splice(i, 1); b.hs.splice(i, 1); b.seq.splice(i, 1); b.st.splice(i, 1); b.pa.splice(i, 1);
     };
     if (nDel > 0) {
       for (const k of this.auto) { if (gone.length >= nDel) break; if (!segs.has(k)) take(k, null); }
       for (let i = 0; i < this.cutKeys.length && gone.length < nDel; i++) if (segs.get(this.cutKeys[i]) !== this.cutSegs[i]) take(this.cutKeys[i], this.cutSegs[i]);
       if (gone.length < nDel) {
         for (const b of this.buckets.values()) {
-          const ks = b.keys, ss = b.segs, hs = b.hs, qs = b.seq;
+          const ks = b.keys, ss = b.segs, hs = b.hs, qs = b.seq, st = b.st, pa = b.pa;
           let w = 0;
           for (let i = 0; i < ks.length; i++) {
             if (segs.get(ks[i]) === ss[i]) {
-              if (w !== i) { ks[w] = ks[i]; ss[w] = ss[i]; hs[w] = hs[i]; qs[w] = qs[i]; }
+              if (w !== i) { ks[w] = ks[i]; ss[w] = ss[i]; hs[w] = hs[i]; qs[w] = qs[i]; st[w] = st[i]; pa[w] = pa[i]; }
               w++;
             } else { gone.push(ss[i]); goneK.push(ks[i]); goneH.push(hs[i]); }
           }
-          if (w !== ks.length) { ks.length = w; ss.length = w; hs.length = w; qs.length = w; }
+          if (w !== ks.length) { ks.length = w; ss.length = w; hs.length = w; qs.length = w; st.length = w; pa.length = w; }
         }
       }
       if (gone.length !== nDel) return false;
@@ -187,14 +205,14 @@ export class SegIndex {
     }
     const ck = segChunkKey(Math.floor(s.x / CHUNK), Math.floor(s.y / CHUNK));
     let b = this.buckets.get(ck);
-    if (!b) { b = { keys: [], segs: [], hs: [], seq: [] }; this.buckets.set(ck, b); }
+    if (!b) { b = { keys: [], segs: [], hs: [], seq: [], st: [], pa: [] }; this.buckets.set(ck, b); }
     let h = 0;
     if (s.connected) {
       // part du segment dans la signature : le cache des textures suit le réseau
       h = (((Math.imul((k | 0) ^ (k >>> 16), 2654435761) >>> 0) + s.level * 977 + (s.parent & 0xffff) * 7 + this.sig0) >>> 0) || 1;
       this.addSig(s, h);
     } else { this.cutKeys.push(k); this.cutSegs.push(s); }
-    b.keys.push(k); b.segs.push(s); b.hs.push(h); b.seq.push(this.seqNext++);
+    b.keys.push(k); b.segs.push(s); b.hs.push(h); b.seq.push(this.seqNext++); b.st.push(stateOf(s)); b.pa.push(s.parent);
     if ((s as { auto?: boolean }).auto) this.auto.add(k);
   }
 
