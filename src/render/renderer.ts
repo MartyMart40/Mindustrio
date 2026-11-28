@@ -601,7 +601,6 @@ export class Renderer {
   /** Partie animée des tentacules, redessinée à chaque image : paquets, bouffées, barres de vie. */
   private drawFlow(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, lod: boolean): void {
     const g = this.g;
-    const segs = state.segments;
     const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
     const far = this.zoomNow < 8.5;
     const packets = new Map<ItemId, Path2D>();
@@ -616,20 +615,20 @@ export class Renderer {
       const b = idx.buckets.get(segChunkKey(cx, cy));
       if (!b) continue;
       for (let i = 0; i < b.segs.length; i++) {
-      const s = b.segs[i], k = b.keys[i];
-      if (!s.item || !s.connected) continue;
-      const sx = s.x + 0.5, sy = s.y + 0.5;
-      if (!vis(sx, sy)) continue;
-      const lv = s.level < 1 ? 1 : s.level > 3 ? 3 : s.level;
-      const mt = TENTACLE.moveTicks[lv] || 1;
-      const f = Math.max(0, Math.min(1, s.progress / mt));
-      this.packetPos(state, k, s, f, bx, by);
-      let pp = packets.get(s.item);
-      if (!pp) { pp = new Path2D(); packets.set(s.item, pp); }
-      const X = this.qx, Y = this.qy;
-      const r = 0.115 + lv * 0.018;
-      if (far || this.lowDetail) pp.rect(X - r, Y - r, r * 2, r * 2);
-      else { pp.moveTo(X + r, Y); pp.arc(X, Y, r, 0, TAU); }
+        const s = b.segs[i], k = b.keys[i];
+        if (!s.item || !s.connected) continue;
+        const sx = s.x + 0.5, sy = s.y + 0.5;
+        if (!vis(sx, sy)) continue;
+        const lv = s.level < 1 ? 1 : s.level > 3 ? 3 : s.level;
+        const mt = TENTACLE.moveTicks[lv] || 1;
+        const f = Math.max(0, Math.min(1, s.progress / mt));
+        this.packetPos(state, k, s, f, bx, by);
+        let pp = packets.get(s.item);
+        if (!pp) { pp = new Path2D(); packets.set(s.item, pp); }
+        const X = this.qx, Y = this.qy;
+        const r = 0.115 + lv * 0.018;
+        if (far || this.lowDetail) pp.rect(X - r, Y - r, r * 2, r * 2);
+        else { pp.moveTo(X + r, Y); pp.arc(X, Y, r, 0, TAU); }
       }
     }
     if (this.puffs.length) {
@@ -858,8 +857,7 @@ export class Renderer {
     const tm = g.getTransform();
     const ta = tm.a, te = tm.e, tf = tm.f;
     const sp = tm.b === 0 && tm.c === 0 && ta === tm.d ? this.sprites : null;
-    const sectors = new Path2D();
-    let anySector = false;
+    let sectors: Path2D | null = null;
     // cicatrices : silhouettes fantômes des organes détruits, qu'un nid peut refaire pousser
     const scars = state.scars;
     if (scars && scars.length && this.zoomNow >= 9) {
@@ -913,10 +911,10 @@ export class Renderer {
       const sector = def.sector ? organSector(state, o.type) : 0;
       if (sector > 0) {
         if (ov.rangeOrgan === o.id) this.zone(x, y, sector, true);
-        else if (o.connected) { sectors.moveTo(x + sector, y); sectors.arc(x, y, sector, 0, TAU); anySector = true; }
+        else if (o.connected) { if (!sectors) sectors = new Path2D(); sectors.moveTo(x + sector, y); sectors.arc(x, y, sector, 0, TAU); }
       }
     }
-    if (anySector) {
+    if (sectors) {
       // contour très discret du secteur de chaque nodule
       g.strokeStyle = 'rgba(255,170,215,0.2)'; g.lineWidth = 0.06;
       g.setLineDash([0.5, 0.5]);
@@ -1068,8 +1066,8 @@ export class Renderer {
     g.lineCap = 'round';
     // beaucoup de tirs à la fois : deux tracés groupés au lieu d'un trait par tir
     const batch = this.lowDetail || state.fx.length > 80;
-    const tirH = new Path2D(), tirO = new Path2D();
-    let anyTir = false;
+    // tracés créés seulement s'il y a des tirs (rien d'alloué dans une image calme)
+    let tirH: Path2D | null = null, tirO: Path2D | null = null;
     for (const f of state.fx) {
       let max = this.fxMax.get(f);
       if (max === undefined) {
@@ -1083,7 +1081,10 @@ export class Renderer {
       const a = Math.max(0, Math.min(1, f.ttl / max));
       switch (f.kind) {
         case 'tir': {
-          if (batch) { const bp = f.humain ? tirH : tirO; bp.moveTo(f.x1, f.y1); bp.lineTo(f.x2, f.y2); anyTir = true; break; }
+          if (batch) {
+            if (!tirH) { tirH = new Path2D(); tirO = new Path2D(); }
+            const bp = f.humain ? tirH : tirO!; bp.moveTo(f.x1, f.y1); bp.lineTo(f.x2, f.y2); break;
+          }
           g.globalAlpha = a;
           g.strokeStyle = f.humain ? '#ffe2a8' : '#ff8fc0';
           g.lineWidth = f.humain ? 0.07 : 0.09;
@@ -1163,7 +1164,7 @@ export class Renderer {
       }
     }
     g.globalAlpha = 1;
-    if (anyTir) {
+    if (tirH && tirO) {
       g.lineWidth = 0.07; g.strokeStyle = '#ffe2a8'; g.stroke(tirH);
       g.lineWidth = 0.09; g.strokeStyle = '#ff8fc0'; g.stroke(tirO);
     }
