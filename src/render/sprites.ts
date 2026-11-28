@@ -19,6 +19,8 @@ const PERIOD: Record<string, number> = {
   glande: TAU / 2.6, matrice: TAU / 1.8, paroi: TAU / 1.2, aiguillon: TAU / 2,
 };
 const N_PHASES = 48;
+/** ombre portée des organes (le renderer dessine la même pour les organes hors lutin) */
+export const SHADOW = 'rgba(8,3,8,0.3)';
 const COLS = 8;
 /** demi-côté du lutin, en tuiles : les filaments du mycélium vont jusqu'à 0,75 tuile du centre */
 const HALF = 0.8;
@@ -59,6 +61,9 @@ export class OrganSprites {
   /** Vrai si ce type d'organe peut passer par un lutin. */
   static handles(type: string): boolean { return PERIOD[type] !== undefined; }
 
+  /** Vrai si un organe de ce type, à d pixels réels par tuile, est servi par un lutin (ombre comprise). */
+  static serves(type: string, d: number): boolean { return PERIOD[type] !== undefined && d <= MAX_D && d >= 4; }
+
   /**
    * Prépare le lutin de l'organe `type` (couleur col, temps d'animation t) pour d pixels réels par
    * tuile. Vrai si canvas, sx, sy et size sont prêts ; faux s'il faut dessiner en direct.
@@ -82,6 +87,9 @@ export class OrganSprites {
       for (let ph = 0; ph < n; ph++) {
         // centre de l'organe au milieu exact de sa case, une unité = une tuile
         g.setTransform(dq, 0, 0, dq, (ph % COLS) * size + size / 2, Math.floor(ph / COLS) * size + size / 2);
+        // ombre portée douce, cuite dans le lutin (gratuite à l'écran)
+        g.fillStyle = SHADOW;
+        g.beginPath(); g.ellipse(0.06, 0.08, 0.42, 0.36, 0, 0, TAU); g.fill();
         drawOrgan(g, type, 0, 0, 1, (ph / N_PHASES) * per, col);
       }
       s = { canvas, size, used: 0 };
