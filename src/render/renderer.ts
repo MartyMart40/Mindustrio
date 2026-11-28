@@ -177,7 +177,7 @@ export class Renderer {
   private alphaNow = 1;
   /**
    * Distance de chaque segment relié au cerveau, en segments, le long du réseau (onde lumineuse).
-   * Refaite quand l'index des segments change (SegIndex.version), au plus deux fois par seconde.
+   * Refaite quand l'index des segments change (SegIndex.version), au plus toutes les deux secondes.
    */
   private depth = new Map<number, number>();
   private depthVer = -1;
@@ -753,13 +753,13 @@ export class Renderer {
 
   /**
    * Distance au cerveau (en segments, le long du réseau) de chaque segment relié : refaite quand
-   * l'index change, au plus deux fois par seconde (un segment neuf attend au pire une demi-seconde
-   * avant que l'onde le parcoure). Parcours de chaque chaîne vers sa racine (parent === -1), une
+   * l'index change, au plus toutes les deux secondes (un segment neuf attend au pire deux secondes
+   * avant que l'onde le parcoure ; une reconstruction coûte quelques millisecondes sur une grosse base). Parcours de chaque chaîne vers sa racine (parent === -1), une
    * seule fois par segment grâce aux distances déjà connues.
    */
   private syncDepth(state: GameState, time: number): void {
     const idx = this.segIdx;
-    if (idx.version === this.depthVer || time - this.depthAt < 0.5) return;
+    if (idx.version === this.depthVer || time - this.depthAt < 2) return;
     this.depthVer = idx.version; this.depthAt = time;
     const segs = state.segments, depth = this.depth;
     depth.clear();
@@ -826,8 +826,9 @@ export class Renderer {
     const noPackets = lod;
     // gros plan : paquets ronds avec un reflet ; entre deux : carrés simples
     const fine = z >= 14 && !this.lowDetail && !this.skip.has('reflet');
-    // trait de débit ; en qualité réduite et vue lointaine, il est dessiné dans le décor (voir drawSegments)
-    const actOn = !this.skip.has('debit') && !(lod && this.lowDetail);
+    // trait de débit ; en qualité réduite, il est dessiné dans le décor en vue lointaine (voir
+    // drawSegments) et coupé de près (les paquets y suffisent)
+    const actOn = !this.skip.has('debit') && !this.lowDetail;
     const idx = this.segIdx;
     idx.sync(state, this.br, this.frameNo);
     // onde lumineuse partie du cerveau : une par battement (ou tous les deux battements s'il bat vite),
@@ -843,7 +844,6 @@ export class Renderer {
       wave = (ph - Math.floor(ph)) * waveL;
       pulse = this.pulsePath(wave, waveL, x0, y0, x1, y1);
     }
-    const primary = idx.primary, segs = state.segments;
     const flowAlpha = this.alphaNow;
     const flowSpeed = (state.evo && state.evo.mods && state.evo.mods.flowSpeed) || 1;
     let act: Path2D | null = null, shine: Path2D | null = null;
@@ -858,18 +858,13 @@ export class Renderer {
         const sx = s.x + 0.5, sy = s.y + 0.5;
         if (!vis(sx, sy)) continue;
         if (actOn) {
-          // trait de débit : du milieu de l'arête de l'enfant principal, par le centre, au milieu de l'arête du parent
+          // trait de débit, du centre du segment vers son parent
           let px: number, py: number;
           if (s.parent === -1) { px = Math.max(bx - this.br, Math.min(bx + this.br, sx)); py = Math.max(by - this.br, Math.min(by + this.br, sy)); }
           else { px = tkeyX(s.parent) + 0.5; py = tkeyY(s.parent) + 0.5; }
+          // trait droit d'un centre à l'autre : aux coins il ne s'écarte de la courbe que d'un fil
           if (!act) act = new Path2D();
-          if (lod) { act.moveTo(sx, sy); act.lineTo(px, py); }
-          else {
-            const pk = primary.get(k);
-            const kid = pk === undefined ? undefined : segs.get(pk);
-            if (kid) act.moveTo((kid.x + 0.5 + sx) / 2, (kid.y + 0.5 + sy) / 2); else act.moveTo(sx, sy);
-            act.quadraticCurveTo(sx, sy, (sx + px) / 2, (sy + py) / 2);
-          }
+          act.moveTo(sx, sy); act.lineTo(px, py);
         }
         if (noPackets) continue;
         // paquets : ils suivent le même tracé arrondi que le trait, interpolés entre deux tics
@@ -1090,7 +1085,7 @@ export class Renderer {
     g.beginPath(); g.arc(0, 0, 3.4, 0, TAU); g.fill();
     g.restore();
     // ombre portée douce
-    if (this.zoomNow >= 11 && !this.skip.has('ombre')) {
+    if (this.zoomNow >= 11 && !this.skip.has('ombre') && !this.lowDetail) {
       // seul le croissant qui dépasse du corps se voit : un trait épais sur le bas, pas un disque plein
       g.strokeStyle = 'rgba(8,3,8,0.34)'; g.lineWidth = 0.22 * Math.sqrt(k);
       g.beginPath(); g.arc(x + 0.06, y + 0.1, 1.62 * k * pulse, -0.15, Math.PI + 0.15); g.stroke();
@@ -1272,7 +1267,7 @@ export class Renderer {
         g.strokeStyle = '#241a22'; g.lineWidth = lw; g.lineCap = 'round'; g.stroke(bars!);
       }
       if (weak) { g.strokeStyle = '#ff4a3a'; g.lineWidth = lw; g.stroke(weak); }
-    } else if (!this.skip.has('ombre')) {
+    } else if (!this.skip.has('ombre') && !this.lowDetail) {
       // ombres portées : un seul tracé pour tous les organes visibles
       const shadow = new Path2D();
       let any = false;

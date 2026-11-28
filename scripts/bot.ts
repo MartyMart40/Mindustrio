@@ -12,7 +12,7 @@ import { CHUNK, NodeKind, TPS, Terrain, tkey } from '../src/sim/types';
 import type { Cost, Difficulty, ItemId, Organ, OrganId, Outpost, Pt, Segment, Site } from '../src/sim/types';
 import { canSwarm, swarmOptions } from '../src/sim/planet';
 import { assaultRoute } from '../src/sim/path';
-import { OVERDRIVE } from '../src/content/content';
+import { ECONOMY, OVERDRIVE } from '../src/content/content';
 import { BRAIN, CONQUEST, CORPSE_BIOMASS, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -692,7 +692,7 @@ function think(i: number): void {
     if (canAffordCost(c, reserve) && (!next || st.biomasse - (c.biomasse ?? 0) >= stageBio)) applyCommand(s, { type: 'evoluer', id: 'm_offrande' });
   }
   // surrégime : du stock à brûler (sans toucher à la biomasse mise de côté pour le stade), et un assaut qui arrive ou un siège en cours
-  if (stage >= 3 && st.biomasse > 2500 && (!next || st.biomasse - OVERDRIVE.cost >= stageBio) && i % 60 === 0 && canOverdrive(s).ok) {
+  if (process.argv.includes('--surregime') && stage >= 3 && st.biomasse > 2500 && (!next || st.biomasse - OVERDRIVE.cost >= stageBio) && i % 60 === 0 && canOverdrive(s).ok) {
     const soon = s.waves.phase === 'calme' && s.waves.timer < 30 * TPS;
     let sieging = false;
     if (!soon && stage >= 3 && s.tick >= siegePause && !process.argv.includes('--sans-siege')) {
@@ -728,8 +728,10 @@ function think(i: number): void {
   if (nearBrain('aiguillon') < Math.min(8, wave - 4) && bio > 150 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
   // mycéliums : un revenu durable, à l'abri près du cerveau, que les assauts ne rasent pas
   // (rendement décroissant : on s'arrête quand le suivant rapporterait moins de 0.15/s)
+  // (avec le rendement décroissant de sim-04, activé : on s'arrêterait quand le suivant rapporte moins de 0.15/s)
   const myc = count('mycelium');
-  if (stage >= 2 && myceliumYield(myc + 1) - myceliumYield(myc) >= 0.15 && bio > 150 && bio < 4000) placeNear('mycelium', 2.5);
+  const mycWorth = Number.isFinite(ECONOMY.myceliumHalf) ? myceliumYield(myc + 1) - myceliumYield(myc) >= 0.15 : myc < 6 + 5 * stage;
+  if (stage >= 2 && mycWorth && bio > 150 && bio < 4000) placeNear('mycelium', 2.5);
   // poche de réserve : le stock approche du seuil de pourrissement
   if (stage >= 3 && bio > 0.8 * rotAt && count('poche') < 4 && canAffordCost(ORGANS.poche.cost, reserve)) placeNear('poche', 1.4);
   // des nids autour du cerveau (ils rebranchent et soignent), et deux couveuses dont les rampants chassent les rôdeurs

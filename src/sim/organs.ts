@@ -3,7 +3,7 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { MYCELIUM_GUARD, MYCELIUM_HALF, OVERDRIVE, POCHE_SPILL } from '../content/content';
+import { ECONOMY, OVERDRIVE, POCHE_SPILL } from '../content/content';
 import { overdriveOn } from './evolution';
 import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
@@ -105,18 +105,19 @@ export function damageOrgan(state: GameState, id: number, dmg: number): void {
 // ---------------------------------------------------------------- mycéliums (sim-04)
 /**
  * Biomasse par seconde rendue par n mycéliums actifs : le N-ième rend
- * yield / (1 + (N - 1) / MYCELIUM_HALF). Pure, pour l'interface et le bot.
+ * yield / (1 + (N - 1) / ECONOMY.myceliumHalf). Pure, pour l'interface et le bot.
  */
 export function myceliumYield(n: number): number {
   const y = ORGANS.mycelium.yield ?? 0;
   let total = 0;
-  for (let k = 0; k < Math.floor(n); k++) total += y / (1 + k / MYCELIUM_HALF);
+  for (let k = 0; k < Math.floor(n); k++) total += y / (1 + k / ECONOMY.myceliumHalf);
   return total;
 }
 
-/** Vrai si un humain rôde à moins de MYCELIUM_GUARD tuiles du centre de la tuile (x,y). */
+/** Vrai si un humain rôde à moins de ECONOMY.myceliumGuard tuiles du centre de la tuile (x,y). */
 function humanNear(state: GameState, x: number, y: number): boolean {
-  const cx = x + 0.5, cy = y + 0.5, r2 = MYCELIUM_GUARD * MYCELIUM_GUARD;
+  if (!(ECONOMY.myceliumGuard > 0)) return false;
+  const cx = x + 0.5, cy = y + 0.5, r2 = ECONOMY.myceliumGuard * ECONOMY.myceliumGuard;
   for (const h of state.humans.values()) {
     const dx = h.x - cx, dy = h.y - cy;
     if (dx * dx + dy * dy < r2) return true;

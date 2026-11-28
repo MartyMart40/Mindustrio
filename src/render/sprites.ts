@@ -16,7 +16,10 @@ const TAU = Math.PI * 2;
 /** période de l'animation de chaque type (secondes), 0 pour un organe immobile */
 const PERIOD: Record<string, number> = {
   epine: TAU / 1.6, nodule: TAU / 3.4, mycelium: TAU / 2.1, digesteur: TAU / 3, couveuse: TAU / 2,
-  glande: TAU / 2.6, matrice: TAU / 1.8, paroi: TAU / 1.2, aiguillon: TAU / 2,
+  glande: TAU / 2.6, matrice: TAU / 1.8,
+  // paroi et aiguillon : lutin immobile (leur respiration animée en lutin a été mesurée trop chère,
+  // les défenses sont nombreuses) ; ils ne respirent qu'en gros plan, dessinés en direct
+  paroi: 0, aiguillon: 0,
 };
 const N_PHASES = 48;
 /** ombre portée des organes (le renderer dessine la même pour les organes hors lutin) */

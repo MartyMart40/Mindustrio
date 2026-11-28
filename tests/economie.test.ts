@@ -2,12 +2,12 @@
  * Économie de la biomasse (sim-04) : mycéliums à rendement décroissant, pourrissement des
  * réserves, poche de réserve, surrégime, offrande, filet de secours.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { BRAIN, MYCELIUM_GUARD, OVERDRIVE, ORGANS, ORGAN_ORDER, POCHE_SPILL } from '../src/content/content';
+import { BRAIN, ECONOMY, OVERDRIVE, ORGANS, ORGAN_ORDER, POCHE_SPILL } from '../src/content/content';
 import { canOverdrive, evolutionCost, evolve, overdrive, overdriveOn, rotThreshold, tickBrain } from '../src/sim/evolution';
 import { damageOrgan, myceliumYield, placeOrgan, tickOrgans } from '../src/sim/organs';
 import { deserialize, serialize } from '../src/sim/save';
@@ -17,7 +17,15 @@ import type { GameState, Human, Organ, OrganId } from '../src/sim/types';
 import { TPS } from '../src/sim/types';
 import { makeState, resetWorld } from './_fauxMonde';
 
-beforeEach(() => resetWorld());
+// les réglages de l'économie sont désactivés dans content.ts (voir ECONOMY) : on teste les valeurs mesurées
+const SAVED = { ...ECONOMY, above: BRAIN.rot.above };
+beforeEach(() => {
+  resetWorld();
+  ECONOMY.myceliumHalf = 6; ECONOMY.myceliumGuard = 6; BRAIN.rot.above = 3000;
+});
+afterEach(() => {
+  ECONOMY.myceliumHalf = SAVED.myceliumHalf; ECONOMY.myceliumGuard = SAVED.myceliumGuard; BRAIN.rot.above = SAVED.above;
+});
 
 /** Organe actif posé à la main (relié, poussé), sans passer par placeOrgan. */
 function put(s: GameState, type: OrganId, x: number, y: number): Organ {
@@ -85,7 +93,7 @@ describe('mycélium : rendement décroissant', () => {
     expect(s.stock.biomasse).toBe(bio);
     expect(s.brain.myc).toBe(0);
     h.x = 0.5 + 8;
-    expect(8).toBeGreaterThan(MYCELIUM_GUARD);
+    expect(8).toBeGreaterThan(ECONOMY.myceliumGuard);
     for (let i = 0; i < 5 * TPS; i++) { s.tick++; tickOrgans(s); }
     expect(s.stock.biomasse).toBeCloseTo(bio + 5 * myceliumYield(1), 6);
   });
@@ -123,11 +131,17 @@ describe('pourrissement des réserves', () => {
     expect(t.stock.biomasse).toBeGreaterThan(BRAIN.rot.above);
   });
 
-  it('le filet de secours rend 3/s sous 300', () => {
-    const s = makeState(250);
+  it('le filet de secours rend BRAIN.forage.perSec sous BRAIN.forage.below', () => {
+    const s = makeState(BRAIN.forage.below - 50);
     s.tick = TPS; tickBrain(s);
-    expect(s.stock.biomasse).toBeCloseTo(250 + BRAIN.forage.perSec, 6);
-    expect(BRAIN.forage).toEqual({ perSec: 3, below: 300 });
+    expect(s.stock.biomasse).toBeCloseTo(BRAIN.forage.below - 50 + BRAIN.forage.perSec, 6);
+  });
+  it('désactivé par défaut : ni pourrissement ni rendement décroissant ni coupure', () => {
+    ECONOMY.myceliumHalf = SAVED.myceliumHalf; ECONOMY.myceliumGuard = SAVED.myceliumGuard; BRAIN.rot.above = SAVED.above;
+    const s = makeState(50000);
+    s.tick = TPS; tickBrain(s);
+    expect(s.stock.biomasse).toBe(50000);
+    expect(myceliumYield(20)).toBeCloseTo(10, 10);
   });
 });
 
