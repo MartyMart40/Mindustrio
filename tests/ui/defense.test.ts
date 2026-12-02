@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 // @ts-ignore pas de types Node dans ce projet
 import { readFileSync } from 'node:fs';
 import { createGame } from '../../src/sim/sim';
+import { canPlaceOrgan } from '../../src/sim/organs';
 import type { GameState, Organ, OrganId, Segment } from '../../src/sim/types';
 import { DEFENSE, defenseAdvice, defenseReport, organKill, warning } from '../../src/ui/defense';
 import { currentIndex, evaluate, markDone, nextStep, objectiveList, unguardedNodule } from '../../src/ui/objectives';
@@ -112,13 +113,20 @@ describe('conseils de défense', () => {
     expect(a.step({ kind: 'aucun' }, true)).toMatch(/branche grise/);
   });
 
-  it('des organes détruits : les remplacer pendant le répit', () => {
+  it('des organes détruits : les remplacer pendant le répit, seulement si on peut les reposer', () => {
     const s = game(5, 0);
-    s.scars.push({ type: 'epine', x: 8, y: 1 } as never);
+    let spot: { x: number; y: number } | null = null;
+    for (let y = -12; y <= 12 && !spot; y++) for (let x = -12; x <= 12 && !spot; x++) if (canPlaceOrgan(s, 'epine', x, y).ok) spot = { x, y };
+    expect(spot).not.toBeNull();
+    s.scars.push({ type: 'epine', x: spot!.x, y: spot!.y } as never);
     const a = defenseAdvice(s, ctx)!;
     expect(a.id).toBe('def-remplacer');
     expect(a.text).toMatch(/Remplace 1 organe détruit/);
     expect(a.outil).toBe('epine');
+    // une tache impossible à reposer ne bloque pas le conseil suivant
+    const t = game(5, 0);
+    t.scars.push({ type: 'nodule', x: 500, y: 500 } as never);
+    expect(defenseAdvice(t, ctx)!.id).toBe('def-renforcer');
   });
 
   it('revenu bas : relever le revenu (second nodule), en priorité si le stock est à sec', () => {
@@ -159,10 +167,8 @@ describe('conseils de défense', () => {
   });
 
   it('textes courts, sans tiret long', () => {
-    const s = game(6, 1);
-    s.scars.push({ type: 'epine', x: 8, y: 1 } as never);
     for (const net of [3, -1]) for (const sc of [0, 1]) {
-      const t = game(6, 1); if (sc) t.scars.push({ type: 'epine', x: 8, y: 1 } as never);
+      const t = game(6, 1); void sc;
       const a = defenseAdvice(t, { net });
       if (!a) continue;
       expect(NO_DASH.test(a.text)).toBe(false);

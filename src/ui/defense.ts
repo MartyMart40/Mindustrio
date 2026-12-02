@@ -5,6 +5,7 @@
  * Les chiffres sont des estimations : elles servent à dire « il manque environ N épines », pas à prédire un résultat.
  */
 import { HUMANS, ORGANS } from '../content/content';
+import { canPlaceOrgan } from '../sim/organs';
 import { previewWave } from '../sim/waves';
 import { TPS } from '../sim/types';
 import type { GameState, HumanId, OrganId } from '../sim/types';
@@ -148,7 +149,7 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
   const rep = defenseReport(state);
 
   // 1. rebrancher ce qui est coupé : un organe coupé du réseau ne sert plus à rien
-  if (cut >= DEFENSE.cutMin || cutOrgans > 0) {
+  if (cut >= DEFENSE.cutMin || (cutOrgans > 0 && cut > 0)) {
     return {
       id: 'def-rebrancher', cible: 'coupure', outil: 'tentacule', test: never,
       text: 'Rebranche ce qui a été coupé' + (cutOrgans ? ' (' + pl(cutOrgans, 'organe inactif', 'organes inactifs') + ')' : ''),
@@ -157,13 +158,24 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
         : 'Outil Tentacule, choisis un départ relié, puis touche la branche grise coupée. Bouton Voir.'),
     };
   }
-  // 2. refaire les organes détruits
+  // 2. refaire les organes détruits : seulement ceux qu'on peut vraiment reposer (sinon une tache perdue bloquerait tout le guide)
   const scars = state.scars || [];
-  if (scars.length > 0 && !broke) {
-    const type = scars[scars.length - 1].type as OrganId;
+  let again: { type: OrganId; x: number; y: number } | null = null, again_n = 0;
+  if (!broke) {
+    for (let i = scars.length - 1; i >= 0; i--) {
+      const c = scars[i];
+      let ok = false;
+      try { ok = canPlaceOrgan(state, c.type as OrganId, c.x, c.y).ok; } catch { ok = false; }
+      if (!ok) continue;
+      again_n++;
+      if (!again) again = { type: c.type as OrganId, x: c.x, y: c.y };
+    }
+  }
+  if (again) {
+    const type = again.type;
     return {
       id: 'def-remplacer', cible: 'perdu', outil: type in ORGANS ? type : undefined, test: never,
-      text: 'Remplace ' + pl(scars.length, 'organe détruit', 'organes détruits') + ' pendant le répit',
+      text: 'Remplace ' + pl(again_n, 'organe détruit', 'organes détruits') + ' pendant le répit',
       step: (tool, touch) => (holds(tool, type) ? tap(touch) + ' la tache là où il était, puis Poser.' : 'Choisis ' + (ORGANS[type]?.name || 'l’organe') + ' dans son tiroir, puis pose-le sur la tache. Bouton Voir.'),
     };
   }
