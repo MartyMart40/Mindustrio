@@ -958,7 +958,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 @media (prefers-reduced-motion: reduce) { .vx-tray.vx-show { animation: none; } }
 
 /* ---- fiche d'inspection fixe (ux-05) ---- */
-.vx-fiche { position: absolute; left: calc(6px + var(--sal)); right: calc(6px + var(--sar)); bottom: calc(76px + var(--sab)); max-height: 30%; z-index: 6; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 7px; border-color: var(--flesh-hi); background: rgba(30, 14, 30, 0.97); overflow: hidden; }
+.vx-fiche { position: absolute; left: calc(6px + var(--sal)); right: calc(58px + var(--sar)); bottom: calc(76px + var(--sab)); max-height: 30%; z-index: 6; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 7px; border-color: var(--flesh-hi); background: rgba(30, 14, 30, 0.97); overflow: hidden; }
 .vx-fiche[hidden] { display: none; }
 .vx-fiche-head { display: flex; align-items: center; gap: 9px; flex: none; }
 .vx-fiche-ico { display: flex; flex: none; width: 36px; height: 36px; }
@@ -1030,3 +1030,29 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-tune .vx-mode-x { width: 44px; height: 44px; }
   .vx-tune .vx-mode-x::before, .vx-tune .vx-mode-x::after { left: 14px; right: 14px; top: 21px; }
 }
+
+/* ---- organes visibles et trouvables (ux-06) ---- */
+.vx-cam .vx-cam-organes { width: 44px; height: 44px; }
+.vx-corner.vx-compact .vx-cam .vx-cam-organes { display: flex; }
+.vx-focus { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(76px + var(--sab)); z-index: 6; display: flex; align-items: center; gap: 10px; padding: 3px 4px 3px 12px; max-width: calc(100% - 12px - var(--sal) - var(--sar)); border-color: var(--flesh-hi); }
+.vx-focus[hidden] { display: none; }
+.vx-focus-txt { font-size: 13px; font-weight: 600; line-height: 1.25; }
+.vx-focus-btn { min-height: 44px; min-width: 44px; padding: 4px 12px; font-size: 13px; flex: none; }
+.vx-prod-mine { min-height: 44px; margin: 0 0 8px; }
+.vx-mo-body { display: flex; flex-direction: column; gap: 5px; overflow-y: auto; }
+.vx-mo-cat { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.vx-mo-cat h3 { margin: 0; font-size: 15px; }
+.vx-mo-row { display: flex; align-items: center; gap: 9px; min-height: 52px; padding: 4px 6px; background: var(--panel-2); border: 1px solid var(--edge-soft); border-radius: 8px; }
+.vx-mo-row .vx-icon { width: 36px; height: 36px; flex: none; }
+.vx-mo-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.vx-mo-name { display: flex; align-items: baseline; gap: 8px; font-size: 14px; }
+.vx-mo-count { font-size: 14px; font-weight: 700; color: var(--flesh-hi); }
+.vx-mo-state { font-size: 12.5px; line-height: 1.25; }
+.vx-mo-state.vx-bad { color: #ff8f7a; font-weight: 600; }
+.vx-mo-state.vx-ok { color: var(--ok); }
+.vx-mo-btn { min-height: 44px; min-width: 44px; padding: 4px 10px; font-size: 13px; flex: none; }
+@media (max-height: 520px) and (min-width: 600px) {
+  .vx-focus { left: calc(134px + var(--sal)); transform: none; max-width: calc(100% - 200px); }
+}
+
+.vx-pause-note { font-size: 12px; }
