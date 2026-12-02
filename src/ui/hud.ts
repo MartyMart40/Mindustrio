@@ -15,6 +15,7 @@ import { compass, fmt, fmtDuration, fmtTime, h, pluriel, setClass, setText } fro
 import { brainR, brainSize } from '../render/brain';
 import { getMusicVolume, getVibrations, peutVibrer, setMusicVolume, setVibrations } from './audio';
 import { buildCodex, organFacts } from './codex';
+import { etatSurregime } from './siege';
 import { evaluate, markDone, nextStep, objectiveList, tutorialActive } from './objectives';
 import type { Objective } from './objectives';
 import { DominationPanel, StartScreen, planetName, targetList } from './planet';
@@ -66,6 +67,8 @@ export interface HudActions {
   tuneFirst(type: OrganId): void;
   /** reprend le jeu s'il est en pause */
   resume(): void;
+  /** lance le surrégime (la raison d'un refus est déjà montrée par l'interface) */
+  overdrive(): CmdResult;
 }
 
 export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes';
@@ -75,7 +78,7 @@ export interface TipLine { t: string; cls?: string }
 /** Noms courts pour la barre d'outils. */
 const SHORT: Record<string, string> = {
   nodule: 'Nodule', nid: 'Nid', mycelium: 'Mycélium', epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
-  cracheur: 'Cracheur', aiguillon: 'Aiguillon', matrice: 'Matrice', vortex: 'Vortex',
+  cracheur: 'Cracheur', aiguillon: 'Aiguillon', matrice: 'Matrice', vortex: 'Vortex', poche: 'Poche', bombarde: 'Bombarde',
 };
 /** Touches des outils, dans l'ordre de la barre : tentacule, organes, retirer. */
 export const TOOL_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
@@ -135,9 +138,9 @@ const USAGE_KEY = 'voracine.usage';
 const TOOL_CATS: { id: string; name: string; icon: string; title: string; organs: OrganId[] }[] = [
   { id: 'fav', name: 'Favoris', icon: '★', title: 'Tes 5 organes les plus utilisés', organs: [] },
   { id: 'recolte', name: 'Récolte', icon: '❀', title: 'Récolter et acheminer : nodule, mycélium, vortex', organs: ['nodule', 'mycelium', 'vortex'] },
-  { id: 'production', name: 'Digestion', icon: '⚙', title: 'Transformer les matières : digesteur, glande', organs: ['digesteur', 'glande'] },
+  { id: 'production', name: 'Digestion', icon: '⚙', title: 'Transformer et garder les matières : digesteur, glande, poche', organs: ['digesteur', 'glande', 'poche'] },
   { id: 'defense', name: 'Défense', icon: '⛨', title: 'Défendre et réparer : épine, paroi, cracheur, aiguillon, nid', organs: ['epine', 'paroi', 'cracheur', 'aiguillon', 'nid'] },
-  { id: 'attaque', name: 'Attaque', icon: '⚔', title: 'Créatures qui partent au combat : couveuse, matrice', organs: ['couveuse', 'matrice'] },
+  { id: 'attaque', name: 'Attaque', icon: '⚔', title: 'Créatures et arme de siège : couveuse, matrice, bombarde', organs: ['couveuse', 'matrice', 'bombarde'] },
 ];
 {
   const known = new Set(TOOL_CATS.flatMap((c) => c.organs));
@@ -156,6 +159,8 @@ export class Hud {
   private tools: ToolBtn[] = [];
   private waveTitle!: HTMLElement; private wavePhase!: HTMLElement; private waveDir!: HTMLElement;
   private waveTog!: HTMLButtonElement;
+  private overBtn!: HTMLButtonElement; private overLabel!: HTMLElement; private overKey = '';
+  private waveHurry!: HTMLElement;
   private modeRoute!: HTMLButtonElement;
   private waveComp!: HTMLElement; private wavePanel!: HTMLElement; private waveCompKey = '';
   private objPanel!: HTMLElement; private objList!: HTMLElement; private objCount!: HTMLElement;
@@ -330,6 +335,9 @@ export class Hud {
     this.waveTitle = h('span', 'vx-h', 'Assaut 1', w.head);
     this.wavePhase = h('span', 'vx-wave-time', '', w.head);
     this.waveShort = h('span', 'vx-pill-line', '', w.head);
+    this.waveHurry = h('span', 'vx-wave-hurry', 'répit écourté', w.head);
+    this.waveHurry.title = 'La forteresse a appelé à l’aide : le prochain répit est raccourci.';
+    this.waveHurry.hidden = true;
     h('i', 'vx-pill-caret', undefined, w.head);
     this.waveDir = h('div', 'vx-wave-dir', '', w.body);
     this.waveComp = h('div', 'vx-wave-comp', '', w.body);
@@ -357,6 +365,12 @@ export class Hud {
       return b;
     };
     this.waveTog = mkToggle('Assaut', 'Afficher ou masquer le prochain assaut', 'voracine.voirAssaut', 'vx-no-wave');
+    // Surrégime : discret, une jauge (durée restante, récupération ou biomasse réunie)
+    this.overBtn = h('button', 'vx-dompill vx-panel vx-tog vx-over', undefined, side) as HTMLButtonElement;
+    this.overBtn.hidden = true;
+    this.overLabel = h('span', 'vx-over-label', 'Surrégime', this.overBtn);
+    h('i', 'vx-over-bar', undefined, this.overBtn);
+    this.overBtn.addEventListener('click', () => { this.act.overdrive(); });
     // Objectifs : sans choix du joueur, la pastille guide les premières minutes puis s'efface
     this.sideEl = side;
     try { const v = window.localStorage.getItem(OBJ_KEY); this.objPref = v === '1' || v === '0' ? v : ''; } catch { this.objPref = ''; }
@@ -682,7 +696,10 @@ export class Hud {
     this.modeDesc.textContent = t.desc.charAt(0).toUpperCase() + t.desc.slice(1);
     if (t.organ) {
       let rows: [string, string][] = [];
-      try { rows = organFacts(t.organ); } catch { rows = []; }
+      try {
+        const rm = this.lastState && this.lastState.evo ? (this.lastState.evo.mods as { organRange?: number }).organRange : 1;
+        rows = organFacts(t.organ, typeof rm === 'number' && rm > 0 ? rm : 1);
+      } catch { rows = []; }
       const f = h('span', 'vx-mode-facts', undefined, this.modeDesc);
       rows.forEach(([k, v], i) => { h('b', undefined, (i ? ' ' : '') + k + ' : ', f); h('span', undefined, v + '.', f); });
     }
@@ -1389,6 +1406,7 @@ export class Hud {
     }
 
     this.updateWave(state);
+    this.updateOverdrive(state);
     this.updateObjectives(state);
     this.updateGuide(state, tool);
     if (this.open === 'evolution') this.updateEvolution(state);
@@ -1570,8 +1588,24 @@ export class Hud {
     return 'Part ' + name + ', à ' + dist + ' cases, arrivée dans environ ' + Math.max(1, Math.round(total / 60)) + ' min. ';
   }
 
+  private updateOverdrive(state: GameState): void {
+    const e = etatSurregime(state);
+    if (!e) { if (!this.overBtn.hidden) this.overBtn.hidden = true; return; }
+    if (this.overBtn.hidden) this.overBtn.hidden = false;
+    const pct = Math.round(Math.max(0, Math.min(1, e.jauge)) * 100);
+    const key = e.etat + '|' + e.court + '|' + pct + '|' + e.raison;
+    if (key === this.overKey) return;
+    this.overKey = key;
+    this.overBtn.dataset.k = e.etat;
+    this.overBtn.style.setProperty('--g', pct + '%');
+    setText(this.overLabel, e.court);
+    this.overBtn.title = e.raison;
+    this.overBtn.setAttribute('aria-label', 'Surrégime. ' + e.raison);
+  }
+
   private updateWave(state: GameState): void {
     const w = state.waves;
+    { const hu = !!w.hurry && w.phase !== 'assaut'; if (this.waveHurry.hidden === hu) this.waveHurry.hidden = !hu; }
     const attack = w.phase === 'assaut';
     setClass(this.wavePanel, 'vx-attack', attack);
     setClass(this.waveTog, 'vx-alert', attack);
@@ -1591,7 +1625,7 @@ export class Hud {
     } else {
       setText(this.wavePhase, fmtTime(w.timer / TPS));
       setText(this.waveShort, compass(w.dir, true));
-      setText(this.waveDir, this.waveSource(state) + 'Arrivera par ' + compass(w.dir) + ' dans ' + fmtTime(w.timer / TPS) + '. Alerte ' + fmt(w.alerte) + (w.number % 10 === 0 ? '. Assaut de colosse : un Titan mène la charge.' : '.'));
+      setText(this.waveDir, this.waveSource(state) + 'Arrivera par ' + compass(w.dir) + ' dans ' + fmtTime(w.timer / TPS) + (w.hurry ? ' (répit raccourci : la forteresse a appelé à l’aide)' : '') + '. Alerte ' + fmt(w.alerte) + (w.number % 10 === 0 ? '. Assaut de colosse : un Titan mène la charge.' : '.'));
     }
     let comp: Record<HumanId, number> | null = null;
     try { comp = previewWave(state); } catch { comp = null; }
