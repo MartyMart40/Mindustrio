@@ -5,7 +5,7 @@
  * chaque tic : elles ne font pas partie de l'état et n'ont aucune mémoire.
  */
 import { outpostFell } from './sites';
-import { WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURES, HUMANS, ORGANS, OUTPOST, TACTICS } from '../content/content';
+import { WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, TACTICS } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -14,7 +14,7 @@ import { FAR, nearestFooting, nextStep, pathOpen, solid, stepX, stepY, walkDista
 import { fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, reprisalDamage } from './scale';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
-import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, TargetRef } from './types';
+import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, PostureId, TargetRef } from './types';
 import { TPS, tkey, tkeyX, tkeyY } from './types';
 
 /** rayon de vision des humains (tuiles). */
@@ -39,6 +39,8 @@ const PUSH = 0.04;
 const GOLDEN = 2.399963229728653;
 /** sim-03 : distance (tuiles) en deçà de laquelle un coup porté à un segment déclenche les ronces (thorns) : incinérateurs et éclaireurs, pas les soldats qui tirent de 4 tuiles. */
 const THORNS_REACH = 3;
+/** sim-06 : tics entre deux sondages « loin du réseau » d'un humain (Human.far). */
+const FAR_REFRESH = 15;
 /** sim-03 : rayon (tuiles) de l'explosion d'une créature qui meurt (deathBurst). */
 const BURST_RADIUS = 1.5;
 
@@ -113,6 +115,8 @@ function nearest<T extends Mobile>(grid: Grid<T>, x: number, y: number, r: numbe
 let hGrid: Grid<Human> = new Map();
 let cGrid: Grid<Creature> = new Map();
 let groundHumans: Human[] = [];
+/** sim-06 : tous les humains vivants (pour les créatures qui touchent l'air). */
+let allHumans: Human[] = [];
 
 const isGround = (h: Human): boolean => !HUMANS[h.type].flying;
 const isAir = (h: Human): boolean => HUMANS[h.type].flying;
@@ -311,74 +315,166 @@ function musterPoint(state: GameState, c: Creature): Outpost | null {
   return best;
 }
 
+// ---------------------------------------------------------------- rôles et postures (sim-06)
+/** Facteur de priorité du veilleur pour un humain (plus petit = préféré), voir CREATURE_RULES.priority. */
+function hunterFactor(h: Human): number {
+  if (h.loot !== undefined) return CREATURE_RULES.convoy;
+  return HUNT_PRIORITY[h.type] ?? 1;
+}
+/** Priorités du veilleur, filtrées par les types d'humains connus. */
+const HUNT_PRIORITY: Partial<Record<HumanId, number>> = {};
+for (const k in CREATURE_RULES.priority) if (HUMANS[k as HumanId] !== undefined) HUNT_PRIORITY[k as HumanId] = CREATURE_RULES.priority[k as HumanId];
+
+/** Vrai si (x,y) est à plus de CREATURE_RULES.leash tuiles du tapis vivant (sondage en 8 directions, à bas coût). */
+function farFromNet(state: GameState, x: number, y: number): boolean {
+  const tapis = state.tapis;
+  const fx0 = Math.floor(x), fy0 = Math.floor(y);
+  if (tapis.has(tkey(fx0, fy0))) return false;
+  const L = CREATURE_RULES.leash, S = CREATURE_RULES.leashStep;
+  for (let r = S; r <= L; r += S) {
+    const d = Math.round(r * 0.7);
+    if (tapis.has(tkey(fx0 + r, fy0)) || tapis.has(tkey(fx0 - r, fy0)) || tapis.has(tkey(fx0, fy0 + r)) || tapis.has(tkey(fx0, fy0 - r))
+      || tapis.has(tkey(fx0 + d, fy0 + d)) || tapis.has(tkey(fx0 - d, fy0 + d)) || tapis.has(tkey(fx0 + d, fy0 - d)) || tapis.has(tkey(fx0 - d, fy0 - d))) return false;
+  }
+  return true;
+}
+
+/** Cible de conquête assiégeable la plus proche de la créature (à moins de CONQUEST.assaultRange), ou undefined ; sdist2 : sa distance au carré. */
+let sdist2 = 0;
+function nearestSiege(state: GameState, c: Creature): Outpost | undefined {
+  const siege = siegeTargets(state);
+  let sp: Outpost | undefined;
+  let sd = CONQUEST.assaultRange * CONQUEST.assaultRange;
+  for (let i = 0; i < siege.length; i++) {
+    const p = state.outposts.get(siege[i]);
+    if (p === undefined || p.hp <= 0 || p.shielded) continue;
+    const dx = p.x + 0.5 - c.x, dy = p.y + 0.5 - c.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < sd) { sd = d2; sp = p; }
+  }
+  sdist2 = sd;
+  return sp;
+}
+
+/** Vrai si la créature charge une cible de conquête (bastion, forteresse) : elle ne se replie plus. */
+function charging(state: GameState, c: Creature): boolean {
+  if (!c.target) return false;
+  const p = state.outposts.get(c.target);
+  return p !== undefined && p.kind !== undefined && p.kind !== 'avant-poste';
+}
+
 function tickCreatures(state: GameState): void {
   const mult = state.evo.mods.creatureDamage;
   const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
   const rx = bx + Math.cos(state.waves.dir) * RALLY_DIST, ry = by + Math.sin(state.waves.dir) * RALLY_DIST;
   const occ = new Map<number, Mobile>();
+  const R = CREATURE_RULES;
+  // sim-06 : alarme encore fraîche (escorte)
+  const al = state.alarm;
+  const alarm = al !== undefined && state.tick >= al.tick && state.tick - al.tick < R.alarmTicks ? al : undefined;
   for (const c of state.creatures.values()) {
     if (c.hp <= 0) continue;
     const def = CREATURES[c.type];
     if (c.cooldown > 0) c.cooldown--;
+    // sim-06 : la posture se lit sur le foyer (absent ou disparu : 'chasse')
+    const home = c.home !== undefined ? state.organs.get(c.home) : undefined;
+    const posture: PostureId = home?.posture ?? 'chasse';
+    const a = c.id * GOLDEN;
+
+    // sim-06 : repli vers le foyer sous 30 % de vie (sauf en pleine charge de siège), retour au combat à 80 %
+    if (c.retreat && home === undefined) c.retreat = undefined;
+    if (home !== undefined && c.type !== 'colosse' && (c.retreat === true || (c.hp < c.maxHp * R.retreat.below && !charging(state, c)))) {
+      c.retreat = true;
+      c.target = 0;
+      const hx = home.x + 0.5 + Math.cos(a) * 1.2, hy = home.y + 0.5 + Math.sin(a) * 1.2;
+      const dx = hx - c.x, dy = hy - c.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d > 0.3) {
+        const step = Math.min(def.speed / TPS, d);
+        c.x += (dx / d) * step; c.y += (dy / d) * step;
+      }
+      if (Math.hypot(home.x + 0.5 - c.x, home.y + 0.5 - c.y) <= R.retreat.homeDist) {
+        c.hp = Math.min(c.maxHp, c.hp + (c.maxHp * R.retreat.healPerSec) / TPS);
+        if (c.hp >= c.maxHp * R.retreat.above) c.retreat = undefined;
+      }
+      separate(occ, c, c.id, state, false);
+      continue;
+    }
 
     let h: Human | undefined = c.target ? state.humans.get(c.target) : undefined;
-    if (h && (h.hp <= 0 || !isGround(h))) h = undefined;
+    if (h && (h.hp <= 0 || (!def.hitsAir && !isGround(h)))) h = undefined;
     let op: Outpost | undefined = !h && c.target ? state.outposts.get(c.target) : undefined;
     if (op && (op.hp <= 0 || op.shielded)) op = undefined;
 
-    if ((!h && !op) || (state.tick + c.id) % CREATURE_RETARGET === 0) {
+    // (une créature sans cible attend son tour de recherche : pas de revue de tous les humains à chaque tic)
+    if ((c.target !== 0 && !h && !op) || (state.tick + c.id) % CREATURE_RETARGET === 0) {
       const was = c.target;
       h = undefined; op = undefined;
-      let best = def.aggro * def.aggro;
-      for (let i = 0; i < groundHumans.length; i++) {
-        const g = groundHumans[i];
+      // assaut : une cible de siège à portée, on ignore les humains au loin ; sinon comme la chasse
+      const siegeFirst = posture === 'siege' && !def.hunter ? nearestSiege(state, c) : undefined;
+      const mode: PostureId = posture === 'siege' && siegeFirst === undefined ? 'chasse' : posture;
+      const guard = mode === 'garde' && home !== undefined;
+      const hx = guard ? home.x + 0.5 : c.x, hy = guard ? home.y + 0.5 : c.y;
+      const radius = guard ? R.guardRadius : mode === 'siege' ? Math.min(def.aggro, R.siegeIgnore) : def.aggro;
+      const r2 = radius * radius;
+      const leash = mode === 'chasse' || mode === 'escorte';
+      const list = def.hitsAir ? allHumans : groundHumans;
+      let best = Infinity;
+      for (let i = 0; i < list.length; i++) {
+        const g = list[i];
         if (g.hp <= 0) continue;
-        const dx = g.x - c.x, dy = g.y - c.y;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < best) { best = d2; h = g; }
+        let dx = g.x - hx, dy = g.y - hy;
+        let d2 = dx * dx + dy * dy;
+        if (d2 >= r2) continue;
+        if (guard) { dx = g.x - c.x; dy = g.y - c.y; d2 = dx * dx + dy * dy; }
+        const score = def.hunter ? d2 * hunterFactor(g) : d2;
+        if (score >= best) continue;
+        // chasse : on ne poursuit pas un humain loin du réseau (sous les canons d'un bastion) ;
+        // le sondage est gardé sur l'humain (Human.far) et rafraîchi par tickHumans, étalé selon l'id
+        if (leash && (g.far ?? (g.far = farFromNet(state, g.x, g.y)))) continue;
+        best = score; h = g;
       }
-      if (!h) {
+      if (!h && (mode === 'chasse' || mode === 'siege')) {
         // un petit avant-poste pas trop loin, ou une cible de conquête que le réseau assiège
-        best = OUTPOST_SEEK * OUTPOST_SEEK;
-        for (const p of state.outposts.values()) {
-          if (p.hp <= 0 || (p.kind !== undefined && p.kind !== 'avant-poste')) continue;
-          const dx = p.x + 0.5 - c.x, dy = p.y + 0.5 - c.y;
-          const d2 = dx * dx + dy * dy;
-          if (d2 < best) { best = d2; op = p; }
-        }
-        // assaut d'une cible de conquête : seulement de près, et en meute (une créature seule attend les autres)
-        const siege = siegeTargets(state);
-        if (siege.length > 0) {
-          let sp: Outpost | undefined;
-          let sd = CONQUEST.assaultRange * CONQUEST.assaultRange;
-          for (let i = 0; i < siege.length; i++) {
-            const p = state.outposts.get(siege[i]);
-            if (p === undefined || p.hp <= 0 || p.shielded) continue;
+        let bo = OUTPOST_SEEK * OUTPOST_SEEK;
+        if (mode === 'chasse') {
+          for (const p of state.outposts.values()) {
+            if (p.hp <= 0 || (p.kind !== undefined && p.kind !== 'avant-poste')) continue;
             const dx = p.x + 0.5 - c.x, dy = p.y + 0.5 - c.y;
             const d2 = dx * dx + dy * dy;
-            if (d2 < sd) { sd = d2; sp = p; }
+            if (d2 < bo) { bo = d2; op = p; }
           }
-          if (sp !== undefined && (!op || sd < best)) {
-            let ready = was === sp.id; // déjà lancée : elle va au bout
-            if (!ready) {
-              let pack = 0;
-              within(cGrid, c.x, c.y, CONQUEST.packRadius, () => { pack++; });
-              ready = pack >= (sp.kind === 'forteresse' ? CONQUEST.fortressPack : CONQUEST.pack);
-            }
-            if (ready) op = sp;
+        }
+        // assaut d'une cible de conquête : seulement de près, et en meute (une créature seule attend les autres)
+        // (le veilleur ne va pas aux sièges)
+        const sp = def.hunter ? undefined : siegeFirst ?? nearestSiege(state, c);
+        const sd = sdist2;
+        if (sp !== undefined && (!op || sd < bo)) {
+          let ready = was === sp.id; // déjà lancée : elle va au bout
+          if (!ready) {
+            let pack = 0;
+            within(cGrid, c.x, c.y, CONQUEST.packRadius, () => { pack++; });
+            ready = pack >= (sp.kind === 'forteresse' ? CONQUEST.fortressPack : CONQUEST.pack);
           }
+          if (ready) op = sp;
         }
       }
       c.target = h ? h.id : op ? op.id : 0;
     }
 
     let gx: number, gy: number, reach: number;
-    if (h) { gx = h.x; gy = h.y; reach = def.range; }
-    else if (op) { gx = op.x + 0.5; gy = op.y + 0.5; reach = def.range + OUTPOST_RADIUS; }
+    if (h) { gx = h.x; gy = h.y; reach = def.ranged ? def.keep ?? def.range : def.range; }
+    else if (op) { gx = op.x + 0.5; gy = op.y + 0.5; reach = (def.ranged ? def.keep ?? def.range : def.range) + OUTPOST_RADIUS; }
     else {
-      const a = c.id * GOLDEN, r = 1 + (c.id % 5);
-      const muster = musterPoint(state, c);
-      if (muster !== null) {
+      const r = 1 + (c.id % 5);
+      const muster = posture === 'garde' || def.hunter || (posture === 'escorte' && alarm !== undefined) ? null : musterPoint(state, c);
+      if (posture === 'garde' && home !== undefined) {
+        // garde : elle revient près de sa couveuse
+        gx = home.x + 0.5 + Math.cos(a) * r; gy = home.y + 0.5 + Math.sin(a) * r; reach = 0.3;
+      } else if (posture === 'escorte' && alarm !== undefined) {
+        // escorte : elle court au dernier tentacule attaqué
+        gx = alarm.x + 0.5 + Math.cos(a) * r * 0.6; gy = alarm.y + 0.5 + Math.sin(a) * r * 0.6; reach = 0.3;
+      } else if (muster !== null) {
         // une cible de siège à portée : elle attend la meute au point de rassemblement, sans rentrer au cerveau
         gx = musterX + Math.cos(a) * r; gy = musterY + Math.sin(a) * r; reach = 0.3;
       } else {
@@ -388,7 +484,25 @@ function tickCreatures(state: GameState): void {
     }
     const dx = gx - c.x, dy = gy - c.y;
     const d = Math.sqrt(dx * dx + dy * dy);
-    if (d > reach) {
+    if (def.ranged) {
+      // sim-06 : tir à distance ; elle recule devant un humain à pied trop proche
+      const close = def.flee ? nearest(hGrid, c.x, c.y, def.flee, isGround) : null;
+      if (close !== null) {
+        const ex = c.x - close.x, ey = c.y - close.y;
+        const e = Math.sqrt(ex * ex + ey * ey) || 1;
+        c.x += (ex / e) * (def.speed / TPS); c.y += (ey / e) * (def.speed / TPS);
+      } else if (d > reach) {
+        const step = Math.min(def.speed / TPS, d - reach * 0.9);
+        c.x += (dx / d) * step; c.y += (dy / d) * step;
+      }
+      const shoot = (h || op) && d <= def.range + (op ? OUTPOST_RADIUS : 0);
+      if (shoot && c.cooldown <= 0) {
+        const dmg = def.damage * mult;
+        if (h) h.hp -= dmg; else if (op) op.hp -= dmg;
+        c.cooldown = def.cooldown;
+        fx(state, 'acide', c.x, c.y, gx, gy, 8, false);
+      }
+    } else if (d > reach) {
       const step = Math.min(def.speed / TPS, d - reach * 0.9);
       c.x += (dx / d) * step; c.y += (dy / d) * step;
     } else if (c.cooldown <= 0 && (h || op)) {
@@ -743,6 +857,8 @@ function tickHumans(state: GameState): void {
     }
     const def = HUMANS[h.type];
     if (h.cooldown > 0) h.cooldown--;
+    // sim-06 : le sondage « loin du réseau » est oublié de temps en temps (recalculé à la demande)
+    if (h.far !== undefined && (state.tick + h.id) % FAR_REFRESH === 0) h.far = undefined;
     const role = def.role;
     // sim-02 : un convoi disparaît (sans mort ni butin) en arrivant à destination
     if (h.dest !== undefined && Math.hypot(h.dest.x - h.x, h.dest.y - h.y) < WAVES.incidents.convoi.arrive) {
@@ -1167,7 +1283,8 @@ export function tickCombat(state: GameState): void {
   hGrid = buildGrid(state.humans.values());
   cGrid = buildGrid(state.creatures.values());
   groundHumans = [];
-  for (const h of state.humans.values()) if (isGround(h)) groundHumans.push(h);
+  allHumans = [];
+  for (const h of state.humans.values()) { allHumans.push(h); if (isGround(h)) groundHumans.push(h); }
 
   tickDefense(state);
   tickCreatures(state);
@@ -1176,5 +1293,5 @@ export function tickCombat(state: GameState): void {
   cleanup(state);
 
   // rien ne doit survivre au tic hors de l'état
-  hGrid = new Map(); cGrid = new Map(); groundHumans = [];
+  hGrid = new Map(); cGrid = new Map(); groundHumans = []; allHumans = [];
 }
