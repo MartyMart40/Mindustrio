@@ -3,7 +3,7 @@
  * Les durées sont en tics (TPS = 30 par seconde), les distances en tuiles.
  */
 import { NodeKind, TPS } from '../sim/types';
-import type { AnimalId, Cost, CreatureId, Difficulty, DoctrineId, IncidentId, HumanId, ItemId, OrganId, Mods, SiteKind } from '../sim/types';
+import type { AnimalId, Cost, CreatureId, Difficulty, DoctrineId, IncidentId, HumanId, ItemId, OrganId, Mods, PostureId, SiteKind } from '../sim/types';
 
 export const GAME_NAME = 'Voracine';
 
@@ -151,6 +151,8 @@ export interface OrganDef {
   sector?: number; sectorTicks?: number;
   /** sim-07 : arme de siège, ne vise que les structures humaines (jamais les humains). */
   siege?: true;
+  /** sim-06 : créatures que l'organe peut faire éclore (choix par la commande 'consigne', Organ.hatch). */
+  spawns?: CreatureId[];
 }
 
 /** Un nodule ne lance pas de pousse qui ferait passer le stock de biomasse sous cette réserve. */
@@ -221,6 +223,15 @@ export const HEALING = { bridge: 3, guard: 6, reserve: 40, perSec: 4 };
 /** Nombre maximal de cicatrices gardées en mémoire (les plus anciennes sont oubliées). */
 export const SCAR_MAX = 200;
 
+// ------------------------------------------------------------ annulation (geste raté)
+/**
+ * Droit à l'erreur : pendant `windowTicks` après la pose, une pousse de tentacule peut être
+ * annulée (commande annulerPousse, tout ce qui a été payé est rendu) et un organe retiré rend
+ * 100 % de son coût au lieu de `removeShare`. Un segment encore jeune retiré rend son prix de pousse.
+ * Rien n'est jamais rendu au-delà de ce qui a été payé.
+ */
+export const ANNULATION = { windowTicks: 20 * TPS, removeShare: 0.5 };
+
 export const ORGANS: Record<OrganId, OrganDef> = {
   nodule: {
     name: 'Nodule', desc: 'Mini-cerveau greffé sur un tentacule. Il envoie tout seul des tentacules vers les arbres et gisements de son secteur, rétracte les branches vides, et fouette ce qui entre dans son secteur.',
@@ -256,7 +267,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   couveuse: {
     name: 'Couveuse', desc: 'Fait éclore des rampants qui partent seuls au combat. Chaque éclosion coûte de la biomasse.',
     cost: { biomasse: 80, fer: 30 }, hp: 250, color: '#b06ae8', stage: 3, place: 'tapis', buildTicks: 5 * TPS,
-    spawn: 'rampant', spawnTicks: 12 * TPS, spawnCost: { biomasse: 18 }, brood: 4,
+    spawn: 'rampant', spawnTicks: 12 * TPS, spawnCost: { biomasse: 18 }, brood: 4, spawns: ['rampant', 'cracheuse', 'veilleur'],
   },
   cracheur: {
     name: "Cracheur d'acide", desc: 'Projette une flaque acide qui ronge tout un groupe. Brûle du méthane.',
@@ -276,7 +287,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   matrice: {
     name: 'Matrice', desc: 'Fait éclore des broyeurs, lourds et blindés, qui partent seuls au combat.',
     cost: { biomasse: 200, chitine: 60, or: 30 }, hp: 400, color: '#7b2cbf', stage: 3, place: 'tapis', buildTicks: 8 * TPS,
-    spawn: 'broyeur', spawnTicks: 30 * TPS, spawnCost: { biomasse: 60, chitine: 6 }, brood: 2,
+    spawn: 'broyeur', spawnTicks: 30 * TPS, spawnCost: { biomasse: 60, chitine: 6 }, brood: 2, spawns: ['broyeur'],
   },
   poche: {
     name: 'Poche de réserve', desc: 'Sac de chair où le cerveau entrepose sa biomasse : chaque poche reliée retarde le pourrissement des réserves. Crevée par les humains, elle répand une partie de ton stock.',
@@ -297,10 +308,59 @@ export const ORGANS: Record<OrganId, OrganDef> = {
 export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'matrice', 'vortex', 'poche', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
-export const CREATURES: Record<CreatureId, { name: string; hp: number; damage: number; cooldown: number; range: number; speed: number; color: string; aggro: number }> = {
-  rampant: { name: 'Rampant', hp: 70,  damage: 9,  cooldown: 15, range: 1.2, speed: 2.4, color: '#c77dff', aggro: 60 },
-  broyeur: { name: 'Broyeur', hp: 420, damage: 40, cooldown: 30, range: 1.5, speed: 1.3, color: '#7b2cbf', aggro: 60 },
-  colosse: { name: 'Colosse', hp: 3200, damage: 120, cooldown: 36, range: 1.8, speed: 1.0, color: '#4a1a7a', aggro: 70 },
+/**
+ * sim-06 : champs optionnels des créatures. ranged : tire à distance (garde `keep` tuiles entre elle et sa cible,
+ * recule si un humain au sol est à moins de `flee`) ; hitsAir : touche aussi les volants ; hunter : vise d'abord les
+ * humains dangereux (CREATURE_RULES.priority) et ne va pas aux sièges ; cost : prix d'une éclosion quand ce
+ * n'est pas la créature par défaut de l'organe (sinon OrganDef.spawnCost) ; desc : une phrase pour le codex.
+ */
+export interface CreatureDef {
+  name: string; hp: number; damage: number; cooldown: number; range: number; speed: number; color: string; aggro: number;
+  desc?: string; ranged?: boolean; hitsAir?: boolean; keep?: number; flee?: number; hunter?: boolean; cost?: Cost;
+}
+export const CREATURES: Record<CreatureId, CreatureDef> = {
+  rampant: { name: 'Rampant', hp: 70,  damage: 9,  cooldown: 15, range: 1.2, speed: 2.4, color: '#c77dff', aggro: 60, cost: { biomasse: 18 },
+    desc: 'Petit carnassier rapide qui se jette sur le premier humain venu.' },
+  broyeur: { name: 'Broyeur', hp: 420, damage: 40, cooldown: 30, range: 1.5, speed: 1.3, color: '#7b2cbf', aggro: 60,
+    desc: 'Bête lourde et blindée, faite pour encaisser et démolir.' },
+  colosse: { name: 'Colosse', hp: 3200, damage: 120, cooldown: 36, range: 1.8, speed: 1.0, color: '#4a1a7a', aggro: 70,
+    desc: 'Un géant né d\'un cocon : il part aux sièges avec la meute.' },
+  // sim-06 : rôles
+  cracheuse: { name: 'Cracheuse', hp: 55, damage: 11, cooldown: 24, range: 6, speed: 1.9, color: '#9be85a', aggro: 60,
+    ranged: true, hitsAir: true, keep: 5, flee: 2.5, cost: { biomasse: 26, methane: 2 },
+    desc: 'Crache de l\'acide à distance, même sur ce qui vole (drones, barges). Elle garde ses distances et recule devant les fantassins.' },
+  veilleur: { name: 'Veilleur', hp: 110, damage: 14, cooldown: 18, range: 1.3, speed: 3.2, color: '#ff8fd0', aggro: 80,
+    hunter: true, cost: { biomasse: 30, chitine: 1 },
+    desc: 'Chasseur rapide : il traque d\'abord les humains les plus dangereux pour ton réseau (artilleurs, sapeurs, éclaireurs, incinérateurs) et les convois. Il ne va pas aux sièges.' },
+};
+
+/** sim-06 : consignes des couveuses et matrices (Organ.posture ; absent = 'chasse'). */
+export const POSTURE_ORDER: PostureId[] = ['chasse', 'garde', 'escorte', 'siege'];
+export const POSTURES: Record<PostureId, { name: string; desc: string }> = {
+  chasse: { name: 'Chasse', desc: 'Les créatures attaquent l\'humain le plus proche, les avant-postes, partent aux sièges en meute, sinon attendent du côté de l\'assaut.' },
+  garde: { name: 'Garde', desc: 'Les créatures restent à moins de 14 tuiles de leur couveuse et attaquent tout ce qui y entre. Pour protéger un point précis.' },
+  escorte: { name: 'Patrouille des lignes', desc: 'Sans ennemi en vue, les créatures courent vers le dernier tentacule attaqué et y combattent. La réponse aux coupeurs de lignes.' },
+  siege: { name: 'Assaut', desc: 'Les créatures ignorent les humains au loin et marchent en meute sur le bastion ou la forteresse la plus proche.' },
+};
+
+/** sim-06 : règles des rôles, postures et du repli. */
+export const CREATURE_RULES = {
+  /** garde : rayon autour de la couveuse. */
+  guardRadius: 14,
+  /** escorte : durée de vie d'une alarme (tics). */
+  alarmTicks: 20 * TPS,
+  /** assaut : distance au-delà de laquelle un humain est ignoré. */
+  siegeIgnore: 8,
+  /** chasse : un humain à plus de `leash` tuiles du tapis vivant n'est pas poursuivi (sondé par pas de `leashStep`). */
+  leash: 24, leashStep: 6,
+  /** repli : sous `below` de sa vie, la créature rentre ; à moins de `homeDist` tuiles du foyer elle regagne `healPerSec` de sa vie max par seconde, et repart au-dessus de `above`. */
+  retreat: { below: 0.3, above: 0.8, healPerSec: 0.04, homeDist: 3 },
+  /**
+   * veilleur : facteur de priorité (plus petit = préféré) appliqué au carré de la distance ; un humain d'un convoi
+   * compte comme `convoy`, les types absents comptent 1. Filtré par HUMANS[id] !== undefined.
+   */
+  priority: { artilleur: 0.02, sapeur: 0.04, eclaireur: 0.08, incinerateur: 0.15 } as Partial<Record<HumanId, number>>,
+  convoy: 0.1,
 };
 
 // ------------------------------------------------------------ humains
