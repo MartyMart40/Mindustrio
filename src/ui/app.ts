@@ -4,7 +4,7 @@
  */
 import { BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
-import type { CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, PostureId, Pt } from '../sim/types';
+import type { CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, OrganId, PostureId, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
 import { planetName, targetList } from './planet';
 import { organFacts } from './codex';
@@ -17,7 +17,10 @@ import { GROUPE_ANNULE, waveShort } from './messages';
 import { getPref } from './confort';
 import { LINE_SNAP_TILES, countSubtree, isGhostConfirm, pickRemovable, poseText, removalText, snapFree } from './pose';
 import type { Retrait } from './pose';
-import { commandeConsigne, consigneModel } from './consignes';
+import { commandeConsigne, consigneModel, consignesAuxAutres } from './consignes';
+import { AUTO, planRemplacer } from '../sim/auto';
+import { bilanGeste, gesteDuGuide, messageRegle, texteGeste } from './auto';
+import type { Geste } from './auto';
 import { heritageMessage, meteoMessage } from './regles';
 import { FICHE_REFRESH_FRAMES, INSPECT_SNAP_PX, MAP_HOLD_MS, nextInList, nextLabel, pickTouch, splitLines } from './fiche';
 import type { TouchMemory } from './fiche';
@@ -190,7 +193,7 @@ export function mount(root: HTMLElement): void {
     hud.resetGame();
     lastAutosave = performance.now();
     if (speed === 0) speed = lastSpeed || 1;
-    goal = null; goalKey = ''; ghost = null; removal = null; remKey = ''; undo = null;
+    goal = null; goalKey = ''; ghost = null; removal = null; remKey = ''; undo = null; geste = null; gesteRepos = 0; dernierAuto = 0;
     tune.close();
     overlay.goal = null; overlay.alertAt = null; overlay.armed = null;
     const v = uiState(state).view as { x?: number; y?: number; z?: number; v?: number } | undefined;
@@ -335,7 +338,7 @@ export function mount(root: HTMLElement): void {
     }
     tool = t;
     down = null;
-    ghost = null; removal = null; remKey = ''; serie = false;
+    ghost = null; removal = null; remKey = ''; serie = false; geste = null;
     proposal = null; picking = false; propKey = '';
     hud.dropToast('cmd:retirer'); hud.dropToast('depart'); hud.dropToast('depart-refus');
     if (t.kind !== 'aucun') tune.close();
@@ -368,7 +371,7 @@ export function mount(root: HTMLElement): void {
 
   const hud = new Hud(wrap, {
     setSpeed, selectTool, goto, showTypes, seeType, clearFocus,
-    closeInspect, ficheNext, ficheRemove, ficheOrder,
+    closeInspect, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal,
     ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
     newGame: (d) => newGame(undefined, d),
@@ -651,7 +654,42 @@ export function mount(root: HTMLElement): void {
     return null;
   }
   /** Efface toute proposition en attente (tentacule, fantôme, retrait) : rien n'est dépensé. */
-  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; };
+  // « Fais-le » : le geste proposé (confirmation dans la barre), et le tic avant lequel le bouton reste caché
+  let geste: Geste | null = null;
+  let gesteRepos = 0;
+  let dernierAuto = 0;
+  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; };
+  function doGoal(): void {
+    const g = gesteDuGuide(game, hud.adviceId);
+    if (!g) { hud.toast('Rien à poser pour ce conseil.', 'info', undefined, 'geste'); return; }
+    clearPending();
+    geste = g;
+    const p = g.plan.poses[0];
+    goto(p.x, p.y);
+  }
+  /** Envoie les poses du plan comme le ferait le doigt ; renvoie le nombre de réussites. */
+  function poserPlan(poses: { organ: OrganId; x: number; y: number }[], sons: boolean): number {
+    let n = 0;
+    for (const p of poses) {
+      try {
+        const r = applyCommand(game, { type: 'organe', organ: p.organ, x: p.x, y: p.y });
+        if (r.ok) { n++; juice.placed(p.x, p.y, p.organ); }
+      } catch { /* pose refusée : on passe à la suivante */ }
+    }
+    version++;
+    if (n > 0) { undo = null; if (sons) { sfx.play('organe'); hud.dismissIntro(); } }
+    return n;
+  }
+  function confirmGeste(): void {
+    const vu = geste;
+    geste = null;
+    if (!vu) return;
+    const g = gesteDuGuide(game, vu.genre === 'remplacer' ? 'def-remplacer' : 'def-renforcer');
+    if (!g) { hud.toast(bilanGeste(vu, 0), 'bad', undefined, 'geste'); return; }
+    const n = poserPlan(g.plan.poses, true);
+    hud.toast(bilanGeste(g, n), n ? 'good' : 'bad', g.plan.poses[0], 'geste');
+    gesteRepos = game.tick + AUTO.reposTicks;
+  }
   /** cible de l'objectif courant (flèche, halo, bouton « Montre-moi ») */
   let goal: Pt | null = null;
   let goalKey = '';
@@ -947,7 +985,7 @@ export function mount(root: HTMLElement): void {
       return {
         subject: 'o' + o.id, organ: o.type, title: def.name, hp: { cur: Math.ceil(o.hp), max: o.maxHp }, status: sp.status,
         desc: def.desc, more, next: nextLabel(ids, o.id), tune: tunable(o.type), codex: true, remove: true,
-        annulable: ficheFraiche(o.id), orders: consigneModel(o),
+        annulable: ficheFraiche(o.id), orders: consigneModel(o, consignesAuxAutres(game.organs, o.id).length),
       };
     }
     const k = tkey(s.tx, s.ty);
@@ -1010,6 +1048,18 @@ export function mount(root: HTMLElement): void {
     const r = command(commandeConsigne(s.organ, hatch, posture));
     if (!r.ok) return;
     sfx.play('ui');
+    const lines = selLinesNow();
+    if (lines) hud.showFiche(ficheModel(lines));
+  }
+  /** « Appliquer aux autres » : une commande de consigne par organe qui diffère. */
+  function ficheOrderAll(): void {
+    const s = sel;
+    if (!s || !s.organ) return;
+    let n = 0;
+    for (const c of consignesAuxAutres(game.organs, s.organ)) if (command(c, true).ok) n++;
+    if (n === 0) return;
+    sfx.play('ui');
+    hud.toast('Consigne appliquée à ' + n + (n > 1 ? ' organes.' : ' organe.'), 'good', undefined, 'consigne-tous');
     const lines = selLinesNow();
     if (lines) hud.showFiche(ficheModel(lines));
   }
@@ -1229,13 +1279,13 @@ export function mount(root: HTMLElement): void {
       if (hud.close()) return;
       if (sel || tune.openId) { closeInspect(); return; }
       // d'abord la proposition ou le choix du départ, puis l'outil
-      if (proposal || picking || ghost || removal) { clearPending(); return; }
+      if (proposal || picking || ghost || removal || geste) { clearPending(); return; }
       selectTool({ kind: 'aucun' });
       return;
     }
-    if (k === 'Enter' && hud.open === 'aucun' && (proposal || ghost || removal) && !(tg && tg.tagName === 'BUTTON')) {
+    if (k === 'Enter' && hud.open === 'aucun' && (proposal || ghost || removal || geste) && !(tg && tg.tagName === 'BUTTON')) {
       e.preventDefault();
-      if (proposal) confirmProposal(); else if (ghost) confirmGhost(); else confirmRemoval();
+      if (proposal) confirmProposal(); else if (geste) confirmGeste(); else if (ghost) confirmGhost(); else confirmRemoval();
       return;
     }
     if (!game) return;
@@ -1873,7 +1923,7 @@ export function mount(root: HTMLElement): void {
     // simulation à pas fixe : la vitesse effective ralentit ou arrête le temps pendant la pose
     const eff = effectiveSpeed(speed, {
       tool: tool.kind !== 'aucun',
-      pending: !!proposal || !!ghost || !!removal || tune.openId !== 0,
+      pending: !!proposal || !!ghost || !!removal || !!geste || tune.openId !== 0,
       tracing: !!down && down.mode === 'trace',
       pref: getPref('pose') as PosePref,
       assault: game.waves.phase === 'assaut',
@@ -1902,6 +1952,18 @@ export function mount(root: HTMLElement): void {
       overlay.alpha = Math.max(0, Math.min(1, acc));
     } else overlay.alpha = 1;
     try { processEvents(now); playSimSounds(); } catch (e) { console.error(e); }
+    // règle « Remplacer seul » : pendant le répit seulement, deux organes au plus, la réserve intacte
+    if (running && getPref('autoRemplace') === 'oui' && !game.gameOver && game.waves.phase === 'calme'
+      && game.waves.number >= 2 && game.scars.length > 0 && game.tick - dernierAuto >= AUTO.regleTicks) {
+      dernierAuto = game.tick;
+      try {
+        const plan = planRemplacer(game, { reserve: AUTO.reserve, max: AUTO.maxRegle });
+        if (plan.poses.length > 0) {
+          const n = poserPlan(plan.poses, false);
+          if (n > 0) hud.toast(messageRegle(n, plan.cout), 'info', plan.poses[0], 'auto-remplace', true);
+        }
+      } catch (e) { console.error(e); }
+    }
 
     if (game.gameOver && !defeatShown) {
       defeatShown = true;
@@ -1955,6 +2017,7 @@ export function mount(root: HTMLElement): void {
     }
     if (picking && (tool.kind !== 'tentacule' || game.gameOver)) picking = false;
     if (ghost && (tool.kind !== 'organe' || game.gameOver)) ghost = null;
+    if (geste && (game.gameOver || game.waves.phase === 'assaut')) geste = null;
     if (removal) {
       // le retrait proposé suit l'état : comptes recalculés, effacé si la chose a disparu
       if (tool.kind !== 'retirer' || game.gameOver) { removal = null; remKey = ''; }
@@ -1972,7 +2035,7 @@ export function mount(root: HTMLElement): void {
     const hover = at ? snapLine(tileAt(at.x, at.y), cam.wx(at.x), cam.wy(at.y)) : null;
     updatePreview(hover);
     // pendant un tracé au doigt ou une proposition, l'étiquette du dessin et la barre suffisent : pas d'infobulle
-    const noTip = !!proposal || !!ghost || !!removal || (!!down && down.mode === 'trace' && down.type === 'touch');
+    const noTip = !!proposal || !!ghost || !!removal || !!geste || (!!down && down.mode === 'trace' && down.type === 'touch');
     // « Montrer » : la pastille suit, et le voile s'efface après FOCUS_MS (temps réel)
     if (overlay.focus && now > overlay.focus.until) clearFocus();
     hud.showFocus(overlay.focus ? focusInfo : '');
@@ -1992,7 +2055,8 @@ export function mount(root: HTMLElement): void {
       let bar: { text: string; ok: boolean; action: string; danger?: boolean } | null = null;
       let onOk: () => void = confirmProposal, onNo: () => void = clearProposal;
       if (!game.gameOver) {
-        if (proposal && tool.kind === 'tentacule') bar = proposalText(proposal.plan, game.stock.biomasse);
+        if (geste) { bar = texteGeste(geste); onOk = confirmGeste; onNo = clearPending; }
+        else if (proposal && tool.kind === 'tentacule') bar = proposalText(proposal.plan, game.stock.biomasse);
         else if (ghost && tool.kind === 'organe') { bar = poseText(ORGANS[tool.organ].name, ORGANS[tool.organ].cost, ghostCheck(ghost), game.stock); onOk = confirmGhost; onNo = clearPending; }
         else if (removal && tool.kind === 'retirer') { bar = removalText(removal.r); onOk = confirmRemoval; onNo = clearPending; }
       }
@@ -2014,6 +2078,11 @@ export function mount(root: HTMLElement): void {
       const od = tool.kind === 'organe' ? ORGANS[tool.organ] : null;
       // (les organes greffés sur un tentacule, comme le nodule, ne se posent pas « sur la route »)
       overlay.routeHints = !!od && !!od.range && !!od.damage && od.place !== 'ligne' && !game.gameOver;
+      if (frameNo % 20 === 6) {
+        let peut = false;
+        try { peut = game.tick >= gesteRepos && !!gesteDuGuide(game, hud.adviceId); } catch { peut = false; }
+        hud.setDo(peut);
+      }
       if (frameNo % 20 === 6) hud.setRouteHint(overlay.routeHints && renderer.routeSpots.length > 0);
     }
     if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);

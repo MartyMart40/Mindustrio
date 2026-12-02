@@ -203,7 +203,8 @@ Ajouté depuis :
   pendant qu'on règle ou inspecte, rythme et proposition au toucher, fiche fixe
   (Suivant, Régler, Codex, Retirer, Consigne), « Mes organes », droit à l'erreur
   (annuler une pousse pendant 20 secondes, retrait d'un organe frais remboursé),
-  guide de défense (épines sur la route, revenu, préavis d'assaut avec le compte).
+  guide de défense (épines sur la route, revenu, préavis d'assaut avec le compte),
+  automatisation au doigt (bouton Fais-le du guide, remplacement seul, consigne pour toutes).
 
 Reste à faire : équilibrer les planètes 3 à 5 (échelle adoucie en cours).
 

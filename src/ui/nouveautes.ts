@@ -79,18 +79,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Les organes sont plus visibles (socles de couleur, marqueurs de problème) et la liste « Mes organes » permet de les trouver et de les montrer.',
     ],
   },
-  {
-    version: 7,
-    titre: 'Siège de la forteresse et bombarde',
-    date: '2026-12-02',
-    points: [
-      'La bombarde, organe de siège du stade 3, lance de lourdes boules d’acide sur les bastions et la forteresse, de plus loin que leurs canons.',
-      'La forteresse ouverte se défend en trois temps : le siège, une contre-attaque vers ton camp, puis un appel à l’aide.',
-      'Les garnisons sont limitées : leur réserve d’hommes s’affiche sur la fiche des bastions et de la forteresse, et elle finit par s’épuiser.',
-      'La conquête de la première planète est plus fiable.',
-      'La poche de réserve et le surrégime sont visibles : poche dans le tiroir Digestion, bouton Surrégime avec sa jauge, alerte quand une poche est crevée.',
-    ],
-  },
 ];
 
 export const NOUVEAUTES_KEY = 'voracine.nouveautesVue';
