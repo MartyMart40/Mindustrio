@@ -50,6 +50,11 @@ export const PREFS: PrefDef[] = [
     choices: [{ value: 'oui', label: 'Oui' }, { value: 'non', label: 'Non' }],
     defTouch: 'oui', defMouse: 'oui',
   },
+  {
+    key: 'autoRemplace', label: 'Remplacer seul les organes détruits',
+    choices: [{ value: 'non', label: 'Non' }, { value: 'oui', label: 'Oui' }],
+    defTouch: 'oui', defMouse: 'non',
+  },
 ];
 
 /** Vrai si le pointeur principal est le doigt. */

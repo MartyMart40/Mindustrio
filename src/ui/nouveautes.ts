@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 13,
+    titre: 'Moins de touchers',
+    date: '2026-12-02',
+    points: [
+      'Le guide de défense gagne un bouton Fais-le : il pose les épines qui manquent sur la route de l’assaut, ou remplace tes organes détruits, après confirmation et au prix normal.',
+      'Menu, Confort : Remplacer seul les organes détruits. Pendant le répit, le jeu les repose pour toi en gardant 120 de biomasse.',
+      'Consigne d’une couveuse ou d’une matrice : un bouton l’applique à toutes les autres d’un coup.',
+    ],
+  },
+  {
     version: 12,
     titre: 'Voies d’évolution, postures et météo',
     date: '2026-12-02',

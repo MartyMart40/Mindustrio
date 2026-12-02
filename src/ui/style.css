@@ -535,6 +535,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 
 .vx-wave-help { margin: 7px 0 6px; font-size: 11.5px; line-height: 1.4; color: var(--ink-faint); }
 .vx-wave-see { min-height: 38px; }
+.vx-obj-do { background: #3a2a12; border-color: #e8b04a; color: #fff0c8; }
+.vx-ord-all { grid-column: 1 / -1; width: 100%; flex-direction: row; background: #3a2a12; border-color: #e8b04a; color: #fff0c8; }
 .vx-obj-go { margin: 0 0 8px; min-height: 38px; background: #2a3a12; border-color: #9bc23a; color: #f0ffc8; }
 .vx-obj-title { display: inline-flex; align-items: baseline; gap: 7px; flex: none; }
 .vx-obj-line { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }

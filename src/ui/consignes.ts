@@ -20,6 +20,10 @@ export interface ConsigneModel {
   resume: string;
   /** description de la posture active */
   desc: string;
+  /** nombre d'autres organes du même type dont la consigne diffère */
+  autres: number;
+  /** libellé du bouton « Appliquer aux autres » (vide s'il n'y en a pas) */
+  tous: string;
 }
 
 /** Vrai pour une couveuse ou une matrice (un organe qui fait éclore). */
@@ -29,7 +33,7 @@ export function recoitConsigne(type: string): boolean {
 }
 
 /** Le modèle de la fiche pour cet organe, ou null s'il ne reçoit pas de consigne. */
-export function consigneModel(o: Organ): ConsigneModel | null {
+export function consigneModel(o: Organ, autres = 0): ConsigneModel | null {
   if (!recoitConsigne(o.type)) return null;
   const def = ORGANS[o.type];
   const cur = hatchOf(o);
@@ -43,7 +47,26 @@ export function consigneModel(o: Organ): ConsigneModel | null {
   const parts: string[] = [];
   if (cur !== undefined) parts.push('Éclot : ' + CREATURES[cur].name + '.');
   parts.push('Posture : ' + POSTURES[post].name + '.');
-  return { eclosion, postures, resume: parts.join(' '), desc: POSTURES[post].desc };
+  const nom = def.name.toLowerCase();
+  const tous = autres <= 0 ? '' : autres === 1 ? 'Appliquer à l’autre ' + nom : 'Appliquer aux ' + autres + ' autres ' + nom + 's';
+  return { eclosion, postures, resume: parts.join(' '), desc: POSTURES[post].desc, autres, tous };
+}
+
+/** Les commandes qui copient la consigne de cet organe sur les autres du même type (ceux qui diffèrent). */
+export function consignesAuxAutres(organs: Map<number, Organ>, id: number): Command[] {
+  const src = organs.get(id);
+  if (!src || !recoitConsigne(src.type)) return [];
+  const hatch = hatchOf(src), posture = postureOf(src);
+  const out: Command[] = [];
+  const ids = Array.from(organs.keys()).sort((a, b) => a - b);
+  for (const k of ids) {
+    if (k === id) continue;
+    const o = organs.get(k);
+    if (!o || o.type !== src.type) continue;
+    if (hatchOf(o) === hatch && postureOf(o) === posture) continue;
+    out.push(commandeConsigne(k, hatch, posture));
+  }
+  return out;
 }
 
 /** La commande d'un bouton de consigne. */

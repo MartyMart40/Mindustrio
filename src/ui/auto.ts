@@ -1,0 +1,71 @@
+/**
+ * Automatisation au doigt : logique et textes purs (sans DOM).
+ * Le geste « Fais-le » du guide de défense et la règle « Remplacer seul » s'appuient sur les
+ * planificateurs de la simulation, puis envoient des commandes ordinaires.
+ */
+import { ORGANS } from '../content/content';
+import { planRemplacer, planRenfort } from '../sim/auto';
+import type { AutoPlan } from '../sim/auto';
+import type { Cost, GameState, OrganId } from '../sim/types';
+import { defenseReport } from './defense';
+import { costText } from './pose';
+
+export type GenreGeste = 'remplacer' | 'renforcer';
+export interface Geste { genre: GenreGeste; plan: AutoPlan; organ?: OrganId; /** manque annoncé par le guide (renforcer) */ manque?: number }
+
+/** Le geste que « Fais-le » ferait pour ce conseil, ou null (conseil sans geste, ou rien de payable). */
+export function gesteDuGuide(state: GameState, adviceId: string | undefined): Geste | null {
+  if (!adviceId || state.gameOver || state.waves.phase === 'assaut') return null;
+  let g: Geste | null = null;
+  if (adviceId === 'def-remplacer') {
+    g = { genre: 'remplacer', plan: planRemplacer(state) };
+  } else if (adviceId === 'def-renforcer') {
+    const rep = defenseReport(state);
+    if (!rep) return null;
+    const organ: OrganId = rep.epinesShort > 0 ? 'epine' : 'aiguillon';
+    const n = rep.epinesShort > 0 ? rep.epinesShort : rep.aiguillonsShort;
+    if (n <= 0) return null;
+    g = { genre: 'renforcer', plan: planRenfort(state, organ, n), organ, manque: n };
+  }
+  if (!g || g.plan.poses.length === 0) return null;
+  return g;
+}
+
+function nomOrgane(organ: OrganId, n: number): string {
+  const nom = ORGANS[organ].name.toLowerCase();
+  return n > 1 ? nom + 's' : nom;
+}
+
+function compte(g: Geste, n: number): string {
+  if (g.genre === 'remplacer') return n + (n > 1 ? ' organes' : ' organe');
+  return n + ' ' + nomOrgane(g.organ as OrganId, n);
+}
+
+/** Texte de la barre de confirmation. */
+export function texteGeste(g: Geste): { text: string; ok: boolean; action: string } {
+  const n = g.plan.poses.length;
+  const cout = costText(g.plan.cout);
+  let text: string;
+  let partiel = '';
+  if (g.genre === 'remplacer') {
+    text = 'Remplacer ' + compte(g, n) + ' : ' + cout;
+    if (n < g.plan.valides) partiel = ' (' + n + ' sur ' + g.plan.valides + ')';
+  } else {
+    text = compte(g, n) + ' sur la route : ' + cout;
+    const m = g.manque ?? n;
+    if (n < m) partiel = ' (' + n + ' sur ' + m + ')';
+  }
+  return { text: text + partiel, ok: true, action: 'Poser' };
+}
+
+/** Message après le geste (n = poses réussies). */
+export function bilanGeste(g: Geste, n: number): string {
+  if (n <= 0) return 'Rien n’a pu être posé.';
+  if (g.genre === 'remplacer') return n + (n > 1 ? ' organes remplacés.' : ' organe remplacé.');
+  return n + ' ' + nomOrgane(g.organ as OrganId, n) + (n > 1 ? ' posées' : ' posée') + ' sur la route.';
+}
+
+/** Message de la règle automatique. */
+export function messageRegle(n: number, cout: Cost): string {
+  return 'Remplacé seul : ' + n + (n > 1 ? ' organes, ' : ' organe, ') + costText(cout) + '.';
+}

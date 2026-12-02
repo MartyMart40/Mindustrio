@@ -93,6 +93,9 @@ export interface HudActions {
   ficheRemove(): void;
   /** consigne d'une couveuse ou d'une matrice (éclosion et / ou posture) */
   ficheOrder(hatch?: CreatureId, posture?: PostureId): void;
+  ficheOrderAll(): void;
+  /** « Fais-le » du guide de défense : pose ce que le conseil demande, après confirmation */
+  doGoal(): void;
   /** « Montrer » : fait ressortir ces types d'organes ; « Voir » : mène la vue au prochain organe du type ; « Masquer » */
   showTypes(types: string[], label: string): void;
   seeType(type: string): void;
@@ -210,6 +213,7 @@ export class Hud {
   emptyNodules = 0;
   private advice: DefenseAdvice | null = null; private adviceTick = -100;
   private objGo!: HTMLButtonElement;
+  private objDo!: HTMLButtonElement;
   private sideEl!: HTMLElement; private objTog!: HTMLButtonElement; private objShown = false; private objPref: '' | '0' | '1' = '';
   private objStep!: HTMLElement; private guideKey = '';
   /** instant du dernier message de refus (l'infobulle lui laisse la place) */
@@ -298,6 +302,7 @@ export class Hud {
       codex: () => { if (this.ficheOrgan) this.openCodex(this.ficheOrgan); },
       remove: () => this.act.ficheRemove(),
       order: (hatch, posture) => this.act.ficheOrder(hatch, posture),
+      orderAll: () => this.act.ficheOrderAll(),
       icon: (organ) => icon((g, x, y, u) => drawOrgan(g, organ, x, y, u, 0, ORGANS[organ].color)),
     });
     // une seule colonne de messages sous les pastilles : la bannière d'assaut d'abord, les notifications ensuite
@@ -501,6 +506,11 @@ export class Hud {
     this.objGo.title = 'Amène la vue sur ce que l’objectif demande';
     this.objGo.hidden = true;
     this.objGo.addEventListener('click', () => { o.root.classList.remove('vx-unfolded'); this.act.showGoal(); });
+    this.objDo = h('button', 'vx-btn vx-obj-go vx-obj-do', 'Fais-le');
+    o.root.insertBefore(this.objDo, o.body);
+    this.objDo.title = 'Pose pour toi ce que le guide demande, après confirmation';
+    this.objDo.hidden = true;
+    this.objDo.addEventListener('click', () => { o.root.classList.remove('vx-unfolded'); this.act.doGoal(); });
     h('p', 'vx-rule', 'Règle clé : rien ne pousse sans biomasse. Absorbe des arbres et dévore la faune avant de t’étendre.', o.body);
     this.objList = h('ul', 'vx-obj-list', undefined, o.body);
   }
@@ -982,6 +992,10 @@ export class Hud {
   }
 
   /** Montre le bouton « Sur la route » dans le bandeau d'outil (organe de défense et route connue). */
+  /** Montre ou cache « Fais-le » (le guide a un geste à proposer). */
+  setDo(on: boolean): void { if (this.objDo.hidden === on) this.objDo.hidden = !on; }
+  /** Identifiant du conseil de défense courant (chaîne vide si aucun). */
+  get adviceId(): string { return this.advice ? this.advice.id : ''; }
   setRouteHint(on: boolean): void { if (this.modeRoute.hidden === on) this.modeRoute.hidden = !on; }
 
   /** Départ du prochain tentacule et racines du cerveau, pour le bandeau de l'outil. */

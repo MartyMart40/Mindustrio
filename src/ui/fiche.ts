@@ -182,6 +182,8 @@ export interface FicheActions {
   remove(): void;
   /** consigne d'une couveuse ou d'une matrice : ce qui éclot et / ou la posture */
   order(hatch?: CreatureId, posture?: PostureId): void;
+  /** applique la consigne affichée à toutes les autres couveuses (ou matrices) */
+  orderAll(): void;
   /** crée l'icône d'un organe (canvas de 72 px) */
   icon(organ: OrganId): HTMLElement;
 }
@@ -279,6 +281,10 @@ export class Fiche {
       bt.addEventListener('click', () => this.act.order(undefined, p.id));
     }
     h('p', 'vx-ord-desc', c.desc, b);
+    if (c.tous) {
+      const all = h('button', 'vx-btn vx-ord-btn vx-ord-all', c.tous, b);
+      all.addEventListener('click', () => this.act.orderAll());
+    }
   }
 
   private applyMore(): void {
@@ -295,7 +301,7 @@ export class Fiche {
     const fresh = this.el.hidden || m.subject !== this.subject;
     if (fresh) { this.subject = m.subject; this.expanded = false; this.key = ''; this.ico.textContent = ''; if (m.organ) this.ico.appendChild(this.act.icon(m.organ)); this.ico.hidden = !m.organ; }
     this.el.hidden = false;
-    const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove, m.annulable || '', m.orders ? m.orders.resume + m.orders.postures.map((p) => p.id + p.actif).join() + m.orders.eclosion.map((e) => e.id + e.actif).join() : ''].join('|');
+    const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove, m.annulable || '', m.orders ? m.orders.resume + m.orders.autres + m.orders.postures.map((p) => p.id + p.actif).join() + m.orders.eclosion.map((e) => e.id + e.actif).join() : ''].join('|');
     if (key === this.key) return;
     this.key = key;
     this.isOrgan = !!m.organ;

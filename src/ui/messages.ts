@@ -50,6 +50,8 @@ export const GROUP_LEVEL: Record<string, Level> = {
   meteo: 'combat',
   palier: 'info', heritage: 'info', 'site-capture': 'info', ichor: 'info', surregime: 'info', stade: 'info', evolution: 'info',
   avantposte: 'info', conseil: 'info', objectif: 'info', annule: 'info',
+  // automatisation au doigt : un geste voulu, et le message groupé de la règle
+  geste: 'geste', 'consigne-tous': 'geste', 'auto-remplace': 'info',
 };
 
 /** Niveau d'un message : table des groupes, sinon un refus est une réponse à un geste, le reste est une info. */
