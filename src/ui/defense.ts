@@ -1,0 +1,210 @@
+/**
+ * Guide de défense : compare ce que l'aperçu d'assaut annonce (previewWave) à ce que le tapis du joueur
+ * peut abattre du côté annoncé, et en tire UN conseil à la fois (réparer, renforcer, relever le revenu).
+ * Logique pure, sans DOM : le HUD l'affiche dans la pastille Objectifs, l'application le rappelle au préavis.
+ * Les chiffres sont des estimations : elles servent à dire « il manque environ N épines », pas à prédire un résultat.
+ */
+import { HUMANS, ORGANS } from '../content/content';
+import { previewWave } from '../sim/waves';
+import { TPS } from '../sim/types';
+import type { GameState, HumanId, OrganId } from '../sim/types';
+import { compass } from './dom';
+import type { Objective } from './objectives';
+
+/** Réglages de l'estimation de défense. */
+export const DEFENSE = {
+  /** vitesse (tuiles par seconde) d'un humain au sol pour estimer le temps passé sous le feu d'un organe */
+  refSpeed: 1.5,
+  /** part de la portée réellement utile : les humains ne passent pas tous au centre du cercle */
+  coverage: 0.6,
+  /** un organe compte pour un côté s'il est dans ce cône autour de la direction annoncée (cosinus de l'angle, 0,3 = 72 degrés) */
+  sideCos: 0.3,
+  /** les organes à moins de ce nombre de tuiles du centre du cerveau comptent pour tous les côtés */
+  nearBrain: 7,
+  /** points de vie d'humains qu'une couveuse (et ses rampants) et une matrice (et ses broyeurs) éliminent par assaut */
+  couveuseKill: 160,
+  matriceKill: 420,
+  /** part de la vie d'un Titan comptée dans la menace (le cerveau et les créatures aident, il avance lentement) */
+  titanShare: 0.35,
+  /** marge : la défense doit valoir cette fois la menace annoncée */
+  margin: 1.15,
+  /** revenu net de biomasse (par seconde) sous lequel le guide demande de le relever */
+  incomeMin: 0.4,
+  /** nombre de tentacules coupés qui déclenche « Rebranche » */
+  cutMin: 3,
+};
+
+export interface DefenseReport {
+  /** direction annoncée du prochain assaut (radians) */
+  dir: number;
+  /** vie d'humains au sol et en l'air annoncée par l'aperçu, avec la marge */
+  groundNeed: number;
+  airNeed: number;
+  /** ce que les organes du côté annoncé abattent, au sol et en l'air */
+  groundHave: number;
+  airHave: number;
+  /** vie d'humains qu'une épine et qu'un aiguillon abattent par assaut */
+  epineKill: number;
+  aiguillonKill: number;
+  /** épines et aiguillons qu'il manque (0 si la défense suffit) */
+  epinesShort: number;
+  aiguillonsShort: number;
+  /** nombre d'humains annoncés */
+  units: number;
+}
+
+/** Vie d'humains qu'un organe de tir abat pendant le passage d'un humain, selon son rythme et sa portée. */
+export function organKill(organ: OrganId, state: GameState): number {
+  const d = ORGANS[organ];
+  if (!d.range || !d.damage || !d.cooldown || d.siege) return 0;
+  const mods = state.evo.mods as { organDamage?: number; organRange?: number };
+  const dps = (d.damage * (mods.organDamage || 1) * TPS) / d.cooldown;
+  const reach = d.range * (mods.organRange || 1) * DEFENSE.coverage;
+  return dps * (2 * reach / DEFENSE.refSpeed);
+}
+
+/** Vrai si (x, y) est du côté annoncé (ou tout près du cerveau). */
+function onSide(state: GameState, x: number, y: number, dirs: number[]): boolean {
+  const dx = x - state.brain.x, dy = y - state.brain.y;
+  const d = Math.hypot(dx, dy);
+  if (d <= DEFENSE.nearBrain) return true;
+  for (const a of dirs) if ((dx * Math.cos(a) + dy * Math.sin(a)) / d >= DEFENSE.sideCos) return true;
+  return false;
+}
+
+/** Aperçu de la défense face au prochain assaut. null si l'aperçu est indisponible. */
+export function defenseReport(state: GameState): DefenseReport | null {
+  let prev: ReturnType<typeof previewWave>;
+  try { prev = previewWave(state); } catch { return null; }
+  let ground = 0, air = 0, units = 0;
+  for (const id of Object.keys(HUMANS) as HumanId[]) {
+    const n = prev[id] || 0;
+    if (!n) continue;
+    units += n;
+    let hp = HUMANS[id].hp * n;
+    if (id === 'titan') hp *= DEFENSE.titanShare;
+    if (HUMANS[id].flying) air += hp; else ground += hp;
+  }
+  const w = state.waves;
+  const dirs = [w.dir];
+  if (typeof w.dir2 === 'number' && prev.doctrine === 'tenaille') dirs.push(w.dir2);
+  let gHave = 0, aHave = 0;
+  for (const o of state.organs.values()) {
+    if (!o.connected || o.building > 0) continue;
+    if (!onSide(state, o.x, o.y, dirs)) continue;
+    const def = ORGANS[o.type];
+    if (def.range && def.damage) {
+      const k = organKill(o.type, state);
+      if (def.hitsGround) gHave += k;
+      if (def.hitsAir) aHave += k;
+    } else if (def.spawn) {
+      gHave += o.type === 'matrice' ? DEFENSE.matriceKill : DEFENSE.couveuseKill;
+    }
+  }
+  const m = DEFENSE.margin;
+  // un tenaille partage la menace entre deux fronts : chaque côté en voit la moitié
+  const split = dirs.length;
+  const gNeed = (ground * m) / split, aNeed = (air * m) / split;
+  const ek = organKill('epine', state), ak = organKill('aiguillon', state);
+  const epinesShort = ek > 0 && gNeed > gHave ? Math.ceil((gNeed - gHave) / ek) : 0;
+  const aiguillonsShort = ak > 0 && aNeed > aHave && state.evo.stage >= (ORGANS.aiguillon.stage || 1) ? Math.ceil((aNeed - aHave) / ak) : 0;
+  return { dir: w.dir, groundNeed: gNeed, airNeed: aNeed, groundHave: gHave, airHave: aHave, epineKill: ek, aiguillonKill: ak, epinesShort, aiguillonsShort, units };
+}
+
+/** Un conseil de défense : un objectif dynamique, jamais coché (il disparaît quand le besoin passe). */
+export interface DefenseAdvice extends Objective {
+  /** le geste suivant, selon l'outil en main */
+  step: (tool: { kind: string; organ?: string }, touch: boolean) => string;
+}
+
+export interface AdviceCtx {
+  /** revenu net de biomasse par seconde (revenu récent moins métabolisme) */
+  net: number;
+}
+
+const pl = (n: number, one: string, many: string): string => n + ' ' + (n > 1 ? many : one);
+
+/**
+ * Le conseil le plus pressant, ou null. Jamais pendant un assaut ni avant le premier assaut (le tutoriel s'en charge).
+ * Ordre : réparer ce qui est coupé ou détruit, renforcer le côté annoncé, relever le revenu.
+ * Un joueur à sec voit d'abord le revenu : sans biomasse, aucune épine ne se pose.
+ */
+export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice | null {
+  const w = state.waves;
+  if (w.phase === 'assaut' || w.number < 2 || state.gameOver) return null;
+  const never = (): boolean => false;
+  const holds = (tool: { kind: string; organ?: string }, organ: string): boolean => tool.kind === 'organe' && tool.organ === organ;
+  const tap = (touch: boolean): string => (touch ? 'Touche' : 'Clique');
+
+  let cut = 0, cutOrgans = 0;
+  for (const g of state.segments.values()) if (!g.connected) cut++;
+  for (const o of state.organs.values()) if (!o.connected) cutOrgans++;
+  const epineCost = ORGANS.epine.cost.biomasse || 25;
+  const broke = state.stock.biomasse < epineCost * 2;
+  const rep = defenseReport(state);
+
+  // 1. rebrancher ce qui est coupé : un organe coupé du réseau ne sert plus à rien
+  if (cut >= DEFENSE.cutMin || cutOrgans > 0) {
+    return {
+      id: 'def-rebrancher', cible: 'coupure', outil: 'tentacule', test: never,
+      text: 'Rebranche ce qui a été coupé' + (cutOrgans ? ' (' + pl(cutOrgans, 'organe inactif', 'organes inactifs') + ')' : ''),
+      step: (tool, touch) => (tool.kind === 'tentacule'
+        ? tap(touch) + ' un tentacule relié (départ), puis la branche grise coupée.'
+        : 'Outil Tentacule, choisis un départ relié, puis touche la branche grise coupée. Bouton Voir.'),
+    };
+  }
+  // 2. refaire les organes détruits
+  const scars = state.scars || [];
+  if (scars.length > 0 && !broke) {
+    const type = scars[scars.length - 1].type as OrganId;
+    return {
+      id: 'def-remplacer', cible: 'perdu', outil: type in ORGANS ? type : undefined, test: never,
+      text: 'Remplace ' + pl(scars.length, 'organe détruit', 'organes détruits') + ' pendant le répit',
+      step: (tool, touch) => (holds(tool, type) ? tap(touch) + ' la tache là où il était, puis Poser.' : 'Choisis ' + (ORGANS[type]?.name || 'l’organe') + ' dans son tiroir, puis pose-le sur la tache. Bouton Voir.'),
+    };
+  }
+  // 3. revenu trop bas : sans biomasse, la défense ne se paie pas
+  const lowIncome = ctx.net < DEFENSE.incomeMin;
+  let nodules = 0, digesteurs = 0;
+  for (const o of state.organs.values()) { if ((o.type as string) === 'nodule') nodules++; if (o.type === 'digesteur') digesteurs++; }
+  const income = (): DefenseAdvice => {
+    const fer = (state.stock.minerai_fer || 0) >= 20 && digesteurs === 0 && state.evo.stage >= (ORGANS.digesteur.stage || 1);
+    return {
+      id: 'def-revenu', cible: fer ? undefined : 'arbre', outil: (fer ? 'digesteur' : 'nodule') as OrganId, test: never,
+      text: 'Ton revenu est de ' + (Math.round(ctx.net * 10) / 10).toString().replace('.', ',') + ' par seconde : relève-le',
+      step: (tool, touch) => {
+        const want = fer ? 'digesteur' : 'nodule';
+        if (!holds(tool, want)) return fer ? 'Pose un digesteur : il digère le minerai du stock. Ouvre Digestion.' : 'Pose un second nodule sur un nouveau bosquet. Ouvre Récolte, puis Nodule.';
+        return fer ? tap(touch) + ' le tapis vivant, puis Poser.' : tap(touch) + ' un tentacule au milieu d’arbres encore pleins, puis Poser.';
+      },
+    };
+  };
+  if (broke && lowIncome) return income();
+  // 4. renforcer le côté annoncé
+  if (rep && (rep.epinesShort > 0 || rep.aiguillonsShort > 0)) {
+    const air = rep.epinesShort === 0 && rep.aiguillonsShort > 0;
+    const organ: OrganId = air ? 'aiguillon' : 'epine';
+    const k = air ? rep.aiguillonsShort : rep.epinesShort;
+    return {
+      id: 'def-renforcer', cible: 'route', outil: organ, test: never,
+      text: 'Assaut ' + w.number + ' par ' + compass(rep.dir) + ' : il manque ' + pl(k, air ? 'aiguillon' : 'épine', air ? 'aiguillons' : 'épines'),
+      step: (tool, touch) => (holds(tool, organ)
+        ? 'Bouton Sur la route, puis ' + tap(touch).toLowerCase() + ' le sol rose près du chemin, et Poser. Encore ' + k + '.'
+        : 'Ouvre Défense, choisis ' + ORGANS[organ].name + ', puis le bouton Sur la route.'),
+    };
+  }
+  // 5. un seul nodule ou un revenu qui stagne : de quoi payer les assauts suivants
+  if (lowIncome && (nodules < 2 || ctx.net < 0)) return income();
+  return null;
+}
+
+/** Texte du préavis d'une minute avant l'assaut : dit s'il manque des défenses, sinon rassure. */
+export function warning(state: GameState): { text: string; short: boolean } {
+  const w = state.waves;
+  const rep = defenseReport(state);
+  const head = 'Assaut ' + w.number + ' par ' + compass(w.dir);
+  if (!rep) return { text: head + '. Renforce ce côté.', short: true };
+  if (rep.epinesShort > 0) return { text: head + ' : il manque ' + pl(rep.epinesShort, 'épine', 'épines') + '.', short: true };
+  if (rep.aiguillonsShort > 0) return { text: head + ' : il manque ' + pl(rep.aiguillonsShort, 'aiguillon', 'aiguillons') + '.', short: true };
+  return { text: head + '. La défense de ce côté tient.', short: false };
+}

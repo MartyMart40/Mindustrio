@@ -18,8 +18,10 @@ export interface Objective {
   base?: boolean;
   /** jalon : quand il est accompli, tout ce qui le précède est tenu pour accompli (devenu sans objet) */
   jalon?: boolean;
+  /** facultatif : un objectif qui dépend d'un hasard ou d'un geste avancé ; dès qu'un objectif plus loin est accompli, il est tenu pour accompli (le guide ne reste pas bloqué dessus) */
+  facultatif?: boolean;
   /** ce que l'objectif demande d'atteindre, pour la flèche et le bouton « Montre-moi » */
-  cible?: 'arbre' | 'fer' | 'or' | 'methane' | 'ichor' | 'bastion' | 'forteresse';
+  cible?: 'arbre' | 'fer' | 'or' | 'methane' | 'ichor' | 'bastion' | 'forteresse' | 'route' | 'coupure' | 'perdu' | 'ligne';
   /** le bouton à mettre en valeur tant que l'objectif est en cours : un outil, un organe ou le panneau Évolution */
   outil?: 'tentacule' | 'evolution' | OrganId;
 }
@@ -57,6 +59,18 @@ const nearBastion = (s: GameState): boolean => {
   } catch { /* contrat absent */ }
   return conquest(s).bastions > 0;
 };
+/** Distance (tuiles) sous laquelle une épine ou un aiguillon garde un nodule. */
+export const GUARD_DIST = 9;
+/** Le premier nodule sans organe de tir à portée de garde, ou null si tous sont gardés. */
+export function unguardedNodule(s: GameState): { x: number; y: number } | null {
+  const guards: { x: number; y: number }[] = [];
+  for (const o of s.organs.values()) if (o.type === 'epine' || o.type === 'aiguillon') guards.push(o);
+  for (const o of s.organs.values()) {
+    if ((o.type as string) !== 'nodule') continue;
+    if (!guards.some((g) => Math.hypot(g.x - o.x, g.y - o.y) <= GUARD_DIST)) return { x: o.x, y: o.y };
+  }
+  return null;
+}
 const hasNodule = 'nodule' in (ORGANS as Record<string, unknown>);
 
 const ALL: Objective[] = [
@@ -65,7 +79,7 @@ const ALL: Objective[] = [
     { id: 'nodule', base: true, cible: 'arbre', outil: 'nodule' as OrganId, text: 'Pose un nodule sur ce tentacule, au milieu des arbres', test: (s: GameState) => countOrgan(s, 'nodule') > 0 },
     { id: 'nodule-travaille', base: true, text: 'Regarde le nodule étendre ses branches et absorber son secteur', test: (s: GameState) => { for (const g of s.segments.values()) if ((g as { auto?: boolean }).auto && g.rooted) return true; return false; } },
   ] as Objective[] : []),
-  { id: 'animal', base: true, text: 'Dévore un animal : il suffit qu’il passe près d’un tentacule', test: (s) => s.stats.animalsEaten > 0 },
+  { id: 'animal', base: true, facultatif: true, text: 'Dévore un animal : il suffit qu’il passe près d’un tentacule', test: (s) => s.stats.animalsEaten > 0 },
   { id: 'fer', cible: 'fer', outil: 'tentacule', text: 'Amène un tentacule jusqu’à un gisement de fer', test: iron },
   ...(hasNodule ? [
     { id: 'nodule-fer', base: true, cible: 'fer', outil: 'nodule' as OrganId, text: 'Pose un second nodule près du fer : il reliera tout le gisement', test: (s: GameState) => countOrgan(s, 'nodule') >= 2 && iron(s) },
@@ -73,7 +87,9 @@ const ALL: Objective[] = [
   { id: 'epine', base: true, outil: 'epine', text: 'Pose une épine sur le tapis vivant', test: (s) => hasOrgan(s, 'epine') },
   { id: 'racine', jalon: true, outil: 'evolution', text: 'Atteins le stade Racine (panneau Évolution)', test: (s) => s.evo.stage >= 2 },
   { id: 'assaut1', text: 'Survis au premier assaut', test: (s) => survived(s, 1) },
-  { id: 'jonction', base: true, text: 'Joins deux tentacules : choisis un départ, puis touche un autre tentacule (ou une branche grise coupée)', test: () => false },
+  { id: 'def-epines', base: true, cible: 'route', outil: 'epine', text: 'Pose trois épines du côté de l’assaut : bouton Sur la route', test: (s) => countOrgan(s, 'epine') >= 3 },
+  { id: 'def-ligne', base: true, cible: 'ligne', outil: 'epine', text: 'Protège le début de ta ligne : une épine près de chaque nodule', test: (s) => unguardedNodule(s) === null && countOrgan(s, 'nodule') > 0 },
+  { id: 'jonction', base: true, facultatif: true, text: 'Joins deux tentacules : choisis un départ, puis touche un autre tentacule (ou une branche grise coupée)', test: () => false },
   { id: 'digesteur', base: true, outil: 'digesteur', text: 'Pose un digesteur sur le tapis : il digère le minerai du stock', test: (s) => hasOrgan(s, 'digesteur') },
   { id: 'glande', base: true, outil: 'glande', text: 'Pose une glande de synthèse sur le tapis : elle fabrique la chitine', test: (s) => hasOrgan(s, 'glande') || made(s, 'chitine') },
   { id: 'chitine', text: 'Produis de la chitine', test: (s) => made(s, 'chitine') },
@@ -126,6 +142,10 @@ export function evaluate(s: GameState): { list: Objective[]; done: boolean[]; fr
   let last = -1;
   for (let i = 0; i < list.length; i++) if (done[i] && list[i].jalon) last = i;
   for (let i = 0; i < last; i++) if (!done[i]) { done[i] = true; ui.done.push(list[i].id); }
+  // un objectif facultatif ne bloque pas la suite
+  let lastAny = -1;
+  for (let i = 0; i < list.length; i++) if (done[i] && !list[i].facultatif) lastAny = i;
+  for (let i = 0; i < lastAny; i++) if (!done[i] && list[i].facultatif) { done[i] = true; ui.done.push(list[i].id); }
   return { list, done, fresh };
 }
 
@@ -183,6 +203,14 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
       return 'Il manque ' + miss.map((id) => Math.ceil((def.cost[id] || 0) - s.stock[id]) + ' de ' + ITEMS[id].name.toLowerCase()).join(' et ')
         + (miss.includes('fer') ? '. Le cerveau digère le minerai peu à peu.' : '.');
     }
+    case 'def-epines': {
+      const left = Math.max(0, 3 - countOrgan(s, 'epine'));
+      if (!holds('epine')) return 'Ouvre Défense et choisis Épine' + price('epine') + key('epine') + '.';
+      return 'Bouton Sur la route, puis ' + tap.toLowerCase() + ' le sol rose près du chemin, et Poser. Encore ' + left + '.';
+    }
+    case 'def-ligne':
+      if (!holds('epine')) return 'Ouvre Défense et choisis Épine' + price('epine') + '. Bouton Voir : le nodule à garder.';
+      return tap + ' le sol rose tout près du nodule, puis Poser : les humains coupent d’abord le début de la ligne.';
     case 'assaut1':
       if (s.waves.phase === 'assaut') return 'Les épines tirent seules. Rebranche ensuite ce qui a été coupé.';
       return 'Pose deux ou trois épines du côté annoncé par le bouton Assaut.';

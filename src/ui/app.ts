@@ -10,7 +10,8 @@ import { planetName, targetList } from './planet';
 import { organFacts } from './codex';
 import { FOCUS_MS, comfortZoom, focusText, nextOrgan, orderedOrgans } from './trouver';
 import { TuneSheet, idleReason, organRate, tunable, tuneSummary } from './reglage';
-import { markDone, tutorialActive, uiState } from './objectives';
+import { markDone, tutorialActive, uiState, unguardedNodule } from './objectives';
+import { warning } from './defense';
 import { Losses, waveSummary } from './pertes';
 import { GROUPE_ANNULE, waveShort } from './messages';
 import { getPref } from './confort';
@@ -162,6 +163,7 @@ export function mount(root: HTMLElement): void {
   function setGame(state: GameState): void {
     if (!swarming) cine.cancel();
     game = state;
+    emptyNod.clear();
     fatal = false;
     defeatShown = false;
     acc = 0;
@@ -573,6 +575,25 @@ export function mount(root: HTMLElement): void {
     }
     sectorCache = { id, at: game.tick, n };
     return n;
+  }
+
+  /** nodules déjà signalés comme vides (un seul message groupé, pas un par nodule) */
+  const emptyNod = new Set<number>();
+  function checkEmptyNodules(): void {
+    const r = noduleSector(game);
+    if (r <= 0) { emptyNod.clear(); return; }
+    const now: { id: number; x: number; y: number }[] = [];
+    for (const o of game.organs.values()) {
+      if ((o.type as string) !== 'nodule' || o.building > 0 || !o.connected) continue;
+      if (sectorNodes(o.id, o.x, o.y, r) === 0) now.push(o);
+    }
+    const fresh = now.filter((o) => !emptyNod.has(o.id));
+    emptyNod.clear();
+    for (const o of now) emptyNod.add(o.id);
+    if (!fresh.length) return;
+    const many = now.length > 1;
+    hud.toast(many ? now.length + ' nodules sans ressource : branches rétractées.' : 'Nodule sans ressource : il rétracte ses branches.', 'info', { x: fresh[0].x, y: fresh[0].y }, 'nodule-vide', false, undefined,
+      (many ? now.length + ' nodules n’ont plus' : 'Un nodule n’a plus') + ' d’arbre ni de gisement plein dans son secteur : ' + (many ? 'ils rétractent leurs branches et ne rapportent' : 'il rétracte ses branches et ne rapporte') + ' plus rien, le revenu retombe. Retire-' + (many ? 'les' : 'le') + ' et pose un nodule près d’autres arbres.');
   }
 
   /** le dernier pointeur posé sur la carte était un doigt (règle l'échelle des secousses) */
@@ -1388,7 +1409,25 @@ export function mount(root: HTMLElement): void {
     goalKey = key; goalAt = now; goal = null;
     if (!ob || !ob.cible) { overlay.goal = null; return; }
     const b = game.brain;
-    if (ob.id === 'nodule') {
+    if (ob.cible === 'route') {
+      // le côté annoncé : là où la route croise le tapis, sinon un point à douze tuiles dans la direction
+      const sp = renderer.routeSpots[0];
+      const wv = game.waves;
+      goal = sp ? { x: sp.x, y: sp.y } : { x: Math.round(b.x + Math.cos(wv.dir) * 12), y: Math.round(b.y + Math.sin(wv.dir) * 12) };
+    } else if (ob.cible === 'coupure') {
+      let bd = Infinity;
+      for (const g of game.segments.values()) {
+        if (g.connected) continue;
+        const d = (g.x - b.x) ** 2 + (g.y - b.y) ** 2;
+        if (d < bd) { bd = d; goal = { x: g.x, y: g.y }; }
+      }
+      if (!goal) for (const o of game.organs.values()) if (!o.connected) { goal = { x: o.x, y: o.y }; break; }
+    } else if (ob.cible === 'perdu') {
+      const sc = game.scars && game.scars.length ? game.scars[game.scars.length - 1] : null;
+      if (sc) goal = { x: sc.x, y: sc.y };
+    } else if (ob.cible === 'ligne') {
+      goal = unguardedNodule(game);
+    } else if (ob.id === 'nodule') {
       // le nodule se greffe là où le tentacule s'est enraciné
       let bd = Infinity;
       for (const g of game.segments.values()) {
@@ -1620,7 +1659,12 @@ export function mount(root: HTMLElement): void {
           if (organ.building > 0) { /* déjà dit plus haut */ }
           else if (!organ.connected) { /* déjà dit plus haut */ }
           else if (growing) lines.push({ t: 'Pousse en cours', cls: 'vx-tip-ok' });
-          else if (!left) dim('Secteur vide : il a rétracté ses branches. Retire-le ou déplace-le.');
+          else if (!left) {
+            // l'explication complète : sans elle, un revenu à 0 par seconde reste incompréhensible
+            lines.push({ t: 'Plus aucune ressource dans son secteur', cls: 'vx-tip-bad' });
+            dim('Il rétracte ses branches : il ne rapporte plus.');
+            dim('Retire-le, puis pose-en un près d’autres arbres.');
+          }
           else if (game.stock.biomasse < NODULE_RESERVE + (TENTACLE.cost.biomasse || 0)) lines.push({ t: 'En attente de biomasse (il garde ' + NODULE_RESERVE + ' en réserve)', cls: 'vx-tip-bad' });
           else dim('Cherche sa prochaine cible');
         }
@@ -1802,6 +1846,7 @@ export function mount(root: HTMLElement): void {
 
     // survol à la souris, tracé en cours, ou infobulle épinglée par un toucher
     if (overlay.alertAt && now > overlay.alertAt.until) overlay.alertAt = null;
+    if (frameNo % 90 === 17 && !game.gameOver) { try { checkEmptyNodules(); } catch { /* secteur indisponible */ } }
     if (frameNo % 40 === 5) { try { updateGoal(now); } catch { overlay.goal = null; } }
     if (frameNo % 6 === 2 && !game.gameOver) {
       // dégâts et pertes depuis le dernier passage : éclats sur la carte, messages, voile rouge
@@ -1821,7 +1866,10 @@ export function mount(root: HTMLElement): void {
         warnedWave = wv.number;
         const spot = renderer.routeSpots[0];
         const far = { x: Math.round(game.brain.x + Math.cos(wv.dir) * 12), y: Math.round(game.brain.y + Math.sin(wv.dir) * 12) };
-        hud.toast('Assaut ' + wv.number + ' dans ' + fmtTime(wv.timer / TPS) + ', par ' + compass(wv.dir) + '. Renforce ce côté.', 'bad', spot || far, 'preavis');
+        // rappel discret : dit ce qu'il manque face à l'aperçu d'assaut, ou que la défense tient
+        let wn = { text: 'Assaut ' + wv.number + ' par ' + compass(wv.dir) + '. Renforce ce côté.', short: true };
+        try { wn = warning(game); } catch { /* garde le texte simple */ }
+        hud.toast(wn.text.replace(/^Assaut (\d+)/, 'Assaut $1 dans ' + fmtTime(wv.timer / TPS)), wn.short ? 'bad' : 'info', spot || far, 'preavis');
         sfx.play('cerveau', 0.5);
       }
     }

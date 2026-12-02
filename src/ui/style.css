@@ -1181,3 +1181,39 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
    Au centre, un toucher visant une tuile tombait sur elle et reprenait le jeu au lieu de proposer. */
 .vx-tooling .vx-paused { top: auto; bottom: 128px; transform: translateX(-50%); }
 @media (max-height: 520px) { .vx-tooling .vx-paused { bottom: 66px; } }
+
+/* recette ux-10 : l'étiquette « En pause » vit dans la colonne des messages, sous les pastilles, hors de la zone de jeu
+   (au centre elle couvrait la tuile ciblée) ; les messages ne volent plus les touchers destinés à la carte :
+   seuls « Voir » et les boutons reçoivent un toucher */
+.vx-msgs .vx-paused, .vx-tooling .vx-msgs .vx-paused { position: static; transform: none; top: auto; bottom: auto; left: auto; align-self: center; pointer-events: auto; min-height: 34px; padding: 5px 14px; font-size: 12.5px; white-space: normal; text-align: center; }
+.vx-toast, .vx-toast-go { pointer-events: none; cursor: default; }
+.vx-toast-link { pointer-events: auto; cursor: pointer; }
+.vx-banner.vx-clickable.vx-show { pointer-events: none; }
+.vx-banner .vx-banner-see { pointer-events: auto; }
+.vx-cost-pre, .vx-cost-post { font-size: 12px; color: var(--ink-dim); white-space: nowrap; align-self: center; }
+/* recette ux-10 : bandeau d'outil lisible. Nom et rythme sur la première ligne, coût dessous ;
+   départ et racines sur deux lignes (jamais tronqués) */
+.vx-mode-top { display: flex; align-items: baseline; gap: 4px 8px; min-width: 0; white-space: nowrap; }
+.vx-mode-top .vx-mode-rhythm { overflow: hidden; text-overflow: ellipsis; min-width: 0; font-size: 11.5px; }
+@media (max-width: 899px) {
+  .vx-mode-start:not(.vx-picking) { flex-direction: column; align-items: flex-start; justify-content: center; overflow: visible; flex: 1 1 auto; line-height: 1.2; font-size: 12px; }
+  .vx-mode-start:not(.vx-picking) .vx-mode-roots { margin-left: 0; padding: 0; background: none; font-size: 12px; }
+  .vx-rh-long { display: inline !important; }
+  .vx-rh-short { display: none !important; }
+}
+.vx-mode-dep { white-space: nowrap; }
+/* recette ux-10 : le texte de l'objectif et son geste se lisent en entier. La hauteur de la pastille s'adapte
+   (portrait : tout le texte ; paysage : deux lignes) ; un appui sur la pastille la déplie toujours. */
+@media (max-width: 899px) {
+  .vx-obj .vx-obj-line, .vx-obj.vx-has-step .vx-obj-line { display: block; -webkit-line-clamp: unset; overflow: visible; text-overflow: clip; }
+  .vx-obj .vx-obj-step { white-space: normal; overflow: visible; }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  .vx-obj:not(.vx-unfolded) .vx-obj-line { display: -webkit-box; -webkit-line-clamp: 2; white-space: normal; }
+  .vx-obj:not(.vx-unfolded) .vx-obj-step { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; }
+  .vx-obj .vx-obj-text { flex-direction: column; align-items: flex-start; }
+}
+/* la coche de validation d'un objectif : deux lignes au plus, au lieu d'une seule coupée */
+.vx-toast-short .vx-toast-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: normal; text-overflow: clip; }
+.vx-toast-short { align-items: flex-start; }
+.vx-toast-short::before { margin-top: 3px; }

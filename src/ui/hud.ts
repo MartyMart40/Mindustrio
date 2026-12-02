@@ -18,6 +18,8 @@ import { buildCodex, organFacts } from './codex';
 import { etatSurregime } from './siege';
 import { evaluate, markDone, nextStep, objectiveList, tutorialActive } from './objectives';
 import type { Objective } from './objectives';
+import { defenseAdvice } from './defense';
+import type { DefenseAdvice } from './defense';
 import { DominationPanel, StartScreen, planetName, targetList } from './planet';
 import { conquestStatus } from '../sim/planet';
 import { marchSeconds } from '../sim/path';
@@ -198,6 +200,8 @@ export class Hud {
   private objPanel!: HTMLElement; private objList!: HTMLElement; private objCount!: HTMLElement;
   /** objectif courant (le premier non accompli), ou null quand tout est fait */
   objective: Objective | null = null;
+  /** conseil de défense en cours (il remplace l'objectif de la liste tant que le besoin dure) */
+  private advice: DefenseAdvice | null = null; private adviceTick = -100;
   private objGo!: HTMLButtonElement;
   private sideEl!: HTMLElement; private objTog!: HTMLButtonElement; private objShown = false; private objPref: '' | '0' | '1' = '';
   private objStep!: HTMLElement; private guideKey = '';
@@ -292,7 +296,7 @@ export class Hud {
     this.bannerEl = h('div', 'vx-banner', undefined, this.msgs);
     this.toasts = h('div', 'vx-toasts', undefined, this.msgs);
     this.buildIntro();
-    this.pausedEl = h('button', 'vx-paused', 'En pause, touche pour reprendre', root);
+    this.pausedEl = h('button', 'vx-paused', 'En pause, touche pour reprendre', this.msgs);
     this.pausedEl.addEventListener('click', () => this.act.resume());
     this.fadeEl = h('div', 'vx-toolfade', undefined, root);
     this.fadeEl.addEventListener('click', () => { this.toolbar.scrollBy({ left: 180, behavior: 'smooth' }); });
@@ -541,7 +545,7 @@ export class Hud {
     h('h3', undefined, 'Pour commencer', el);
     const ul = h('ul', undefined, undefined, el);
     const li = (b: string, t: string): void => { const x = h('li', undefined, undefined, ul); h('b', undefined, b, x); h('span', undefined, t, x); };
-    li('Glisse', ' pour déplacer la vue, pince ou molette pour zoomer.');
+    li('Glisse', isCoarse() ? ' pour déplacer la vue, pince deux doigts pour zoomer.' : ' pour déplacer la vue, molette pour zoomer.');
     li('Touche une cible', ' : le jeu propose, tu confirmes.');
     li('Touche n’importe quoi', ' pour ouvrir sa fiche.');
     li('Le temps ralentit', ' quand tu tiens un outil.');
@@ -822,10 +826,11 @@ export class Hud {
     h('span', 'vx-label vx-hide-phone', 'Outil', this.modeEl);
     // le nom de l'outil et, dessous, son coût puis la mention de rythme : le bandeau tient sur une ligne de 44 px
     const modeId = h('span', 'vx-mode-id', undefined, this.modeEl);
-    this.modeName = h('span', 'vx-mode-name', '', modeId);
+    const modeTop = h('span', 'vx-mode-top', undefined, modeId);
+    this.modeName = h('span', 'vx-mode-name', '', modeTop);
+    this.modeRhythm = h('span', 'vx-mode-rhythm', undefined, modeTop);
     const modeSub = h('span', 'vx-mode-sub', undefined, modeId);
     this.modeCost = h('span', 'vx-mode-cost', undefined, modeSub);
-    this.modeRhythm = h('span', 'vx-mode-rhythm', undefined, modeSub);
     this.modeRhythmLong = h('span', 'vx-rh-long', '', this.modeRhythm);
     this.modeRhythmShort = h('span', 'vx-rh-short', '', this.modeRhythm);
     this.modeRhythm.hidden = true;
@@ -920,8 +925,13 @@ export class Hud {
     this.rootsKey = '';
     if (!t) { this.modeEl.classList.remove('vx-show'); return; }
     this.modeName.textContent = t.name;
-    if (t.cost) { this.modeChips = costChips(this.modeCost, t.cost); this.modeCostDef = t.cost; }
     const isT = tool.kind === 'tentacule';
+    if (t.cost) {
+      // libellés explicites pour un nouveau joueur : « Coût 2 par tuile » plutôt qu'un chiffre nu
+      h('span', 'vx-cost-pre', 'Coût', this.modeCost);
+      this.modeChips = costChips(this.modeCost, t.cost); this.modeCostDef = t.cost;
+      if (isT) h('span', 'vx-cost-post', 'par tuile', this.modeCost);
+    }
     this.modeStart.hidden = !isT;
     if (!isT) { this.modeAuto.hidden = true; this.modeChange.hidden = true; }
     this.modeSerie.hidden = !(tool.kind === 'organe' && isCoarse());
@@ -958,7 +968,7 @@ export class Hud {
 
   /** Départ du prochain tentacule et racines du cerveau, pour le bandeau de l'outil. */
   setRoots(depart: 'auto' | 'cerveau' | 'tentacule', roots: number, max: number, picking = false): void {
-    const r = isFinite(max) ? roots + '/' + max : String(roots);
+    const r = isFinite(max) ? roots + '/' + max : String(roots); // sert de clé
     this.prodRoots = isFinite(max) ? roots + ' sur ' + max : String(roots);
     const key = depart + r + (picking ? 'P' : '');
     if (key === this.rootsKey) return;
@@ -972,14 +982,14 @@ export class Hud {
       this.modeAuto.hidden = true;
       return;
     }
-    h('span', 'vx-hide-phone', 'Départ : ', this.modeStart);
-    if (depart === 'tentacule') h('b', 'vx-hide-phone', 'ce ', this.modeStart);
-    h('b', undefined, depart === 'auto' ? 'auto' : depart === 'cerveau' ? 'cerveau' : 'tentacule', this.modeStart);
-    if (depart !== 'auto') h('span', 'vx-hide-phone', ', touche une cible', this.modeStart);
+    const dep = h('span', 'vx-mode-dep', undefined, this.modeStart);
+    h('span', undefined, 'Départ : ', dep);
+    if (depart === 'tentacule') h('b', 'vx-hide-phone', 'ce ', dep);
+    h('b', undefined, depart === 'auto' ? 'automatique' : depart === 'cerveau' ? 'cerveau' : 'tentacule', dep);
+    if (depart !== 'auto') h('span', 'vx-hide-phone', ', touche une cible', dep);
     const rc = h('span', 'vx-mode-roots' + (full ? ' vx-full' : ''), undefined, this.modeStart);
-    h('span', 'vx-hide-phone', 'Racines ', rc);
-    h('span', 'vx-only-phone', 'Rac. ', rc);
-    h('span', undefined, r, rc);
+    h('span', undefined, 'Racines ', rc);
+    h('span', undefined, isFinite(max) ? roots + ' sur ' + max : String(roots), rc);
     rc.title = 'Tentacules partant du cerveau. Le maximum augmente quand le cerveau grandit, à chaque stade.';
     this.modeAuto.hidden = depart === 'auto';
     this.modeChange.hidden = this.modeStart.hidden; // seulement pour l'outil Tentacule
@@ -1826,7 +1836,7 @@ export class Hud {
     // vitesse effective différente de la vitesse choisie : mention fixe dans le bandeau d'outil, contour discret au bouton
     const note = rhythmNote(speed, eff);
     setText(this.modeRhythmLong, note);
-    setText(this.modeRhythmShort, note.replace(/^temps /, ''));
+    setText(this.modeRhythmShort, note);
     this.modeRhythm.hidden = !note;
     setClass(this.speedBtn, 'vx-slow', !!note);
 
@@ -2105,14 +2115,20 @@ export class Hud {
     const { list, done, fresh } = evaluate(state);
     let n = 0;
     for (const d of done) if (d) n++;
-    const key = (state.planet || 1) + ':' + done.map((d) => (d ? '1' : '0')).join('');
+    // le conseil de défense passe avant la liste : recalculé deux fois par seconde de jeu au plus
+    if (Math.abs(state.tick - this.adviceTick) >= 15) {
+      this.adviceTick = state.tick;
+      try { this.advice = defenseAdvice(state, { net: this.net }); } catch { this.advice = null; }
+    }
+    const adv = this.advice;
+    const key = (state.planet || 1) + ':' + done.map((d) => (d ? '1' : '0')).join('') + (adv ? '|' + adv.id + '|' + adv.text : '');
     if (key === this.objKey) return;
     const first = this.objKey === '';
     this.objKey = key;
     setText(this.objCount, n + '/' + list.length);
     const next = done.indexOf(false);
-    this.objective = next >= 0 ? list[next] : null;
-    setText(this.objLine, next >= 0 ? list[next].text : 'Tout est accompli. La planète est à toi.');
+    this.objective = adv || (next >= 0 ? list[next] : null);
+    setText(this.objLine, adv ? adv.text : next >= 0 ? list[next].text : 'Tout est accompli. La planète est à toi.');
     this.objGo.hidden = !(this.objective && this.objective.cible);
     if (!first) for (const o of fresh) this.toast(o.text, 'good', undefined, 'objectif:' + o.text, true);
     this.objList.textContent = '';
@@ -2139,14 +2155,16 @@ export class Hud {
       // resterait masqué pour toujours après le tutoriel, et le joueur n'aurait plus aucune direction
       let toggleHidden = false;
       try { toggleHidden = getComputedStyle(this.objTog).display === 'none'; } catch { toggleHidden = false; }
-      const auto = (tutorialActive(state) || toggleHidden) && !state.gameOver;
+      const auto = (tutorialActive(state) || toggleHidden || !!this.advice) && !state.gameOver;
       if (auto !== this.objShown) this.applyObjShown(auto);
     }
     const ob = this.objShown && !state.gameOver ? this.objective : null;
     let step = '';
     if (ob) {
       const touch = (() => { try { return window.matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
-      try { step = nextStep(ob, state, tool.kind === 'organe' ? { kind: 'organe', organ: tool.organ } : { kind: tool.kind }, touch) || ''; } catch { step = ''; }
+      const tl = tool.kind === 'organe' ? { kind: 'organe', organ: tool.organ } : { kind: tool.kind };
+      if (this.advice && ob === this.advice) step = this.advice.step(tl, touch);
+      else try { step = nextStep(ob, state, tool.kind === 'organe' ? { kind: 'organe', organ: tool.organ } : { kind: tool.kind }, touch) || ''; } catch { step = ''; }
     }
     setText(this.objStep, step);
     setClass(this.objPanel, 'vx-has-step', step !== '');
