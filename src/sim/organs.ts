@@ -18,13 +18,13 @@ import { nodeAt, terrainAt } from './world';
 
 
 /** Vérifie sans rien modifier : stade, coût, emplacement. */
-export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: number): CmdResult {
+export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: number, gratis = false): CmdResult {
   const def = ORGANS[organ];
   if (!def) return { ok: false, reason: 'Organe inconnu.' };
   if (state.evo.stage < def.stage) {
     return { ok: false, reason: `Stade ${STAGE_NAMES[def.stage] ?? def.stage} requis.` };
   }
-  if (!canAfford(state, def.cost)) return { ok: false, reason: 'Ressources insuffisantes.' };
+  if (!gratis && !canAfford(state, def.cost)) return { ok: false, reason: 'Ressources insuffisantes.' };
 
   const k = tkey(x, y);
   const seg = state.segments.get(k);
