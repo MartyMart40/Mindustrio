@@ -89,6 +89,8 @@ export function swarm(state: GameState, gene: string): CmdResult {
   fresh.career = career;
   fresh.events.push({ type: 'essaimage', planet: fresh.planet });
   Object.assign(state, fresh);
+  // sim-08 : les champs de l'ancienne planète remis à undefined disparaissent, comme après un rechargement
+  for (const k of Object.keys(state) as (keyof GameState)[]) if (state[k] === undefined) delete state[k];
   // les caches de module sont rangés par objet d'état : celui-ci est le même, son monde a changé
   forgetPath(state);
   forgetCombat(state);
