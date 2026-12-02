@@ -20,11 +20,12 @@ describe('journal des nouveautés', () => {
     }
   });
 
-  it('la mise à jour la plus récente annonce le guide de défense, et il reste 6 entrées au plus', () => {
+  it('la mise à jour la plus récente annonce les voies, postures et météo, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(11);
-    expect(NOUVEAUTES[0].titre).toMatch(/guide de défense/);
-    expect(NOUVEAUTES[1].titre).toBe('Droit à l’erreur');
+    expect(NOUVEAUTES[0].version).toBe(12);
+    expect(NOUVEAUTES[0].titre).toMatch(/Voies/);
+    expect(NOUVEAUTES[1].titre).toMatch(/guide de défense/);
+    expect(NOUVEAUTES[2].titre).toBe('Droit à l’erreur');
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
