@@ -23,7 +23,17 @@ const seed = Number(args[0] ?? 1), minutes = Number(args[1] ?? 30);
 const check = process.argv.includes('--check');
 const difficulty = (process.argv.find((a) => a.startsWith('--difficulte='))?.split('=')[1] ?? 'normal') as Difficulty;
 const planet0 = Number(process.argv.find((a) => a.startsWith('--planete='))?.split('=')[1] ?? 1);
-const s = createGame(seed, { difficulty, planet: planet0 });
+/** sim-03 : --genes=a,b : gènes de départ forcés (pour essayer un gène sur une planète). */
+const genes0 = (process.argv.find((a) => a.startsWith('--genes='))?.split('=')[1] ?? '').split(',').filter((g) => g !== '');
+const s = createGame(seed, { difficulty, planet: planet0, genes: genes0 });
+/** sim-03 : dans chaque paire de voies exclusives, le bot prend l'option d'index seed % 2 (les graines couvrent les deux côtés). */
+const VOIE_PICK = ((seed % 2) + 2) % 2;
+function voieWanted(id: string): boolean {
+  const def = EVOLUTIONS.find((e) => e.id === id);
+  if (def?.voie === undefined) return true;
+  const pair = EVOLUTIONS.filter((e) => e.voie === def.voie);
+  return pair[VOIE_PICK % pair.length]?.id === id;
+}
 
 // ------------------------------------------------------------ connaissance de la carte
 /** `value` : quantité du nœud, ou de tout le bosquet autour pour un arbre. */
@@ -601,7 +611,7 @@ function evolveStep(reserve: Cost, saving: boolean): void {
   if (saving) return;
   reserve = { ...reserve, biomasse: 150 };
   for (const e of EVOLUTIONS) {
-    if (e.toStage !== undefined || e.id === 'm_offrande' || !canEvolve(s, e.id).ok) continue;
+    if (e.toStage !== undefined || e.id === 'm_offrande' || !voieWanted(e.id) || !canEvolve(s, e.id).ok) continue;
     if (!canAffordCost(evolutionCost(s, e.id), reserve)) continue;
     applyCommand(s, { type: 'evoluer', id: e.id });
     return;
@@ -967,6 +977,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'planeteConquise') journal.push(`P${s.planet} conquise ${now(i)}`);
     else if (e.type === 'essaimage') journal.push(`essaimage vers P${e.planet} ${now(i)}`);
     else if (e.type === 'stade') journal.push(`P${s.planet} stade${e.stage} ${now(i)}`);
+    else if (e.type === 'evolution' && e.id.startsWith('voie_')) journal.push(`P${s.planet} ${e.id} ${now(i)}`);
     else if (e.type === 'siteCapture') { journal.push(`P${s.planet} site ${e.kind} ${now(i)}`); siteCaptures++; }
   }
   if (check && i % 300 === 0) verify(i);
@@ -1023,4 +1034,4 @@ if (!quiet) console.log(s.gameOver ? `DÉFAITE à ${(s.tick / TPS / 60).toFixed(
 console.log(`JOURNAL graine ${seed} | ${journal.join(' | ')}`);
 console.log(`UNITES graine ${seed} | ${Object.keys(HUMANS).map((t) => `${t} ${units.n[t] ?? 0}`).join(' ')} | explosions ${units.explosions} | débarquements ${units.drops} (${units.dropped} humains)`);
 console.log(`DOCTRINES graine ${seed} | ${Object.entries(raids.doctrines).map(([k, v]) => `${k} ${v}`).join(' ')} | incidents ${Object.entries(raids.incidents).map(([k, v]) => `${k} ${v}`).join(' ') || 'aucun'} | convois pillés ${raids.pille}`);
-console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives}`);
+console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives} | voies ${s.evo.done.filter((d) => d.startsWith('voie_')).join(',') || 'aucune'}`);

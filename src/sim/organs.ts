@@ -57,7 +57,8 @@ export function placeOrgan(state: GameState, organ: OrganId, x: number, y: numbe
   if (!check.ok) return check;
   const def = ORGANS[organ];
   if (!pay(state, def.cost)) return { ok: false, reason: 'Ressources insuffisantes.' };
-  const maxHp = def.hp * state.evo.mods.organHp;
+  // sim-03 : les parois suivent aussi wallHp (Citadelle), comme dans rescaleHp
+  const maxHp = def.hp * state.evo.mods.organHp * (def.blocks ? state.evo.mods.wallHp ?? 1 : 1);
   const o: Organ = {
     id: state.nextId++, type: organ, x, y,
     hp: maxHp, maxHp, connected: true, cooldown: 0, building: def.buildTicks,
@@ -383,7 +384,7 @@ const NID_RETRY_TICKS = 15 * TPS;
 function tickNids(state: GameState, nids: Organ[]): void {
   const radius = sectorRadius(state, 'nid');
   const r = Math.floor(radius), r2 = radius * radius;
-  const heal = (NID_REPAIR_PER_SEC * NID_TICKS) / TPS;
+  const heal = (NID_REPAIR_PER_SEC * NID_TICKS * (state.evo.mods.nidHeal ?? 1)) / TPS; // sim-03 : Symbiose
   for (const o of nids) {
     if ((state.tick + o.id * 7) % NID_TICKS !== 0) continue;
     const linked: Segment[] = [], cut: Segment[] = [];
@@ -486,7 +487,7 @@ export function tickOrgans(state: GameState): void {
       if (state.humans.size === 0) n = fungi.length;
       else for (const o of fungi) if (!humanNear(state, o.x, o.y)) n++;
     }
-    const got = myceliumYield(n);
+    const got = myceliumYield(n) * (state.evo.mods.fungus ?? 1); // sim-03 : Mycose
     if (got > 0) deliver(state, 'biomasse', got);
     state.brain.myc = got;
   }
@@ -507,11 +508,13 @@ export function tickOrgans(state: GameState): void {
     const n = alive.get(o.id) ?? 0;
     if (n >= Math.floor((def.brood ?? 0) * mult + 1e-9)) continue;
     if (def.spawnCost) {
-      if (state.stock.biomasse - (def.spawnCost.biomasse ?? 0) < BROOD_RESERVE) continue;
-      if (!pay(state, def.spawnCost)) continue;
+      // sim-03 : Essaim, éclosions moins chères (hatchCost)
+      const cm = Math.max(0, state.evo.mods.hatchCost ?? 1);
+      if (state.stock.biomasse - (def.spawnCost.biomasse ?? 0) * cm < BROOD_RESERVE) continue;
+      if (!pay(state, def.spawnCost, cm)) continue;
     }
     spawnCreature(state, t, o.x + 0.5, o.y + 0.5).home = o.id;
     alive.set(o.id, n + 1);
-    o.cooldown = def.spawnTicks ?? 0;
+    o.cooldown = (def.spawnTicks ?? 0) / Math.max(0.1, state.evo.mods.hatch ?? 1); // sim-03 : Essaim, Gestation rapide
   }
 }

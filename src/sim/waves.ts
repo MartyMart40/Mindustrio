@@ -40,13 +40,14 @@ export function computeAlerte(state: GameState): number {
   }
   let evolutions = state.evo.done.length;
   for (const k in state.evo.levels) evolutions += state.evo.levels[k];
-  return w.perRooted * rooted
+  return (w.perRooted * rooted
     + w.perOrgan * state.organs.size
     + w.perCreature * state.creatures.size
     + w.perStage * (state.evo.stage - 1)
     + w.perEvolution * evolutions
     + w.perMinute * (state.tick / TPS / 60)
-    + w.perOutpostKilled * state.stats.outpostsDestroyed;
+    + w.perOutpostKilled * state.stats.outpostsDestroyed)
+    * Math.max(0, state.evo.mods.stealth ?? 1); // sim-03 : Symbiose
 }
 
 /** Budget de l'assaut numéro n pour ce niveau d'alerte (doublé tous les 10 assauts). */
@@ -317,7 +318,7 @@ export function tickWaves(state: GameState): void {
 
   state.events.push({ type: 'assautFin', number: w.number });
   w.phase = 'calme';
-  w.timer = Math.round(WAVES.calm * (DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal).calm * Math.pow(CONQUEST.reprisal.calm, state.reprisal ?? 0) * (state.calmBonus ?? 1));
+  w.timer = Math.round(WAVES.calm * (DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal).calm * Math.pow(CONQUEST.reprisal.calm, state.reprisal ?? 0) * (state.calmBonus ?? 1) * (state.evo.mods.calm ?? 1)); // sim-03 : Nerf veilleur (calm)
   // sim-07 : la forteresse a appelé à l'aide pendant l'assaut : ce répit-ci est raccourci
   if (w.hurry) { w.timer = Math.max(1, Math.floor(w.timer * CONQUEST.fortressPhases.calmCut)); w.hurry = undefined; }
   w.number++;

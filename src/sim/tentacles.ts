@@ -49,6 +49,13 @@ function disc(radius: number): number[] {
 }
 /** Décalages de clé des tuiles de tapis autour d'un segment / du cerveau (selon son stade). */
 const TAPIS_OFFSETS = disc(TENTACLE.tapisRadius);
+/** sim-03 : décalages du tapis selon mods.tapisRadius (Mycose) ; table pure par rayon. */
+const TAPIS_BY_EXTRA: number[][] = [TAPIS_OFFSETS];
+function tapisOffsets(state: GameState): number[] {
+  const extra = Math.max(0, Math.round(state.evo.mods.tapisRadius ?? 0));
+  if (extra === 0) return TAPIS_OFFSETS;
+  return TAPIS_BY_EXTRA[extra] ??= disc(TENTACLE.tapisRadius + extra);
+}
 const BRAIN_OFFSETS = BRAIN.sizes.map((z) => disc(z.tapis));
 
 /** Taille du cerveau à son stade courant (voir BRAIN.sizes). */
@@ -566,10 +573,11 @@ function cutSegment(state: GameState, key: number, seg: Segment): void {
 function applyCuts(state: GameState, cache: Cache): void {
   const { lost, cover } = cache;
   const tapis = state.tapis;
+  const offs = tapisOffsets(state);
   for (const s of lost) {
     const k = tkey(s.x, s.y);
-    for (let j = 0; j < TAPIS_OFFSETS.length; j++) {
-      const t = k + TAPIS_OFFSETS[j];
+    for (let j = 0; j < offs.length; j++) {
+      const t = k + offs[j];
       const c = (cover.get(t) as number) - 1;
       if (c > 0) { cover.set(t, c); continue; }
       cover.delete(t);
@@ -656,10 +664,11 @@ export function rebuildDerived(state: GameState): void {
   const bk = tkey(state.brain.x, state.brain.y);
   const brainOffsets = BRAIN_OFFSETS[state.evo.stage] ?? BRAIN_OFFSETS[1];
   for (let j = 0; j < brainOffsets.length; j++) cover.set(bk + brainOffsets[j], 1);
+  const offs = tapisOffsets(state);
   for (let i = 0; i < order.length; i++) {
     const k = tkey(order[i].x, order[i].y);
-    for (let j = 0; j < TAPIS_OFFSETS.length; j++) {
-      const t = k + TAPIS_OFFSETS[j];
+    for (let j = 0; j < offs.length; j++) {
+      const t = k + offs[j];
       cover.set(t, (cover.get(t) ?? 0) + 1);
     }
   }
@@ -793,8 +802,9 @@ function addSegment(state: GameState, cache: Cache, x: number, y: number, parent
   cache.n = state.segments.size;
 
   // tapis, et organes isolés que le tapis rejoint
-  for (let j = 0; j < TAPIS_OFFSETS.length; j++) {
-    const t = k + TAPIS_OFFSETS[j];
+  const offs = tapisOffsets(state);
+  for (let j = 0; j < offs.length; j++) {
+    const t = k + offs[j];
     state.tapis.add(t);
     cache.cover.set(t, (cache.cover.get(t) ?? 0) + 1);
     const oid = state.organAt.get(t);

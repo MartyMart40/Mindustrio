@@ -28,7 +28,7 @@ describe('contenu', () => {
     for (const g of GENES) {
       expect((g.name + g.desc).length).toBeGreaterThan(10);
       expect(g.name + g.desc).not.toMatch(/[–—]/);
-      expect(g.mods !== undefined || g.startBiomass !== undefined).toBe(true);
+      expect(g.mods !== undefined || g.startBiomass !== undefined || g.flag !== undefined).toBe(true);
       for (const k in g.mods ?? {}) expect(BASE_MODS).toHaveProperty(k);
     }
     expect(BIOMES.length).toBeGreaterThanOrEqual(5);

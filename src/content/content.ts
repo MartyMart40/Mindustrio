@@ -485,6 +485,9 @@ export const BASE_MODS: Mods = {
   creatureHp: 1, creatureDamage: 1, growthCost: 1,
   upkeep: 1, organRange: 1, brood: 1, brainRegen: 1, brainDigest: 1, sector: 1,
   brainHp: 1, lash: 1, roots: 0, plantRate: 1,
+  // sim-03 : additifs à 0, multiplicatifs à 1 (voir Mods)
+  thorns: 0, tapisRadius: 0, leech: 0, deathBurst: 0, slow: 0,
+  fungus: 1, hatch: 1, hatchCost: 1, fireRate: 1, wallHp: 1, corpse: 1, corpseReach: 1, stealth: 1, nidHeal: 1, calm: 1,
 };
 
 export interface EvolutionDef {
@@ -501,6 +504,10 @@ export interface EvolutionDef {
   mods?: Partial<Mods>;
   flag?: 'crossWater' | 'crossRock';
   branch: 'cerveau' | 'tentacules' | 'defense' | 'creatures';
+  /** sim-03 : voie exclusive, clé de la paire ('stade2' | 'stade3' | 'stade4'). */
+  voie?: string;
+  /** sim-03 : ids des évolutions incompatibles (l'une ou l'autre). */
+  excludes?: string[];
 }
 
 export const STAGE_NAMES = ['', 'Larve', 'Racine', 'Ganglion', 'Cortex'];
@@ -513,6 +520,26 @@ export const EVOLUTIONS: EvolutionDef[] = [
     desc: "L'or relie tes nerfs, la chitine les protège. Débloque la couveuse, la matrice et le cracheur d'acide." },
   { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { biomasse: 3500, chitine: 600, neurogel: 1500, methane: 700, ichor: 60 },
     desc: "L'ichor éveille le cerveau-mère. Débloque le vortex et les mutations sans fin." },
+
+  // --- voies exclusives (sim-03) : une paire par stade, on n'en prend qu'une
+  { id: 'voie_ronces', branch: 'tentacules', name: 'Ronces', stage: 2, voie: 'stade2', excludes: ['voie_mycose'],
+    cost: { biomasse: 250, fer: 80 }, mods: { thorns: 4 },
+    desc: "Tes lignes se défendent seules : tout humain à pied qui frappe un tentacule de près reçoit 4 dégâts par coup. En échange, tu renonces à la Mycose." },
+  { id: 'voie_mycose', branch: 'cerveau', name: 'Mycose', stage: 2, voie: 'stade2', excludes: ['voie_ronces'],
+    cost: { biomasse: 250, fer: 80 }, mods: { tapisRadius: 1, fungus: 0.4 },
+    desc: "Le tapis vivant s'étend d'une tuile de plus autour des tentacules et les mycéliums rendent 40 % de plus. En échange, tu renonces aux Ronces." },
+  { id: 'voie_essaim', branch: 'creatures', name: 'Essaim', stage: 3, voie: 'stade3', excludes: ['voie_bastion'],
+    cost: { biomasse: 500, chitine: 120, or: 120 }, mods: { hatch: 1, hatchCost: -0.3, organDamage: -0.2 },
+    desc: 'Couveuses et matrices incubent deux fois plus vite et les éclosions coûtent 30 % de moins. Le prix : tes organes de défense frappent 20 % moins fort.' },
+  { id: 'voie_bastion', branch: 'defense', name: 'Citadelle', stage: 3, voie: 'stade3', excludes: ['voie_essaim'],
+    cost: { biomasse: 500, chitine: 120, or: 120 }, mods: { fireRate: 0.35, wallHp: 0.6, creatureHp: -0.25 },
+    desc: 'Épines, cracheurs et aiguillons tirent 35 % plus vite et tes parois ont 60 % de vie en plus. Le prix : tes créatures ont 25 % de vie en moins.' },
+  { id: 'voie_predateur', branch: 'cerveau', name: 'Prédateur', stage: 4, voie: 'stade4', excludes: ['voie_symbiose'],
+    cost: { neurogel: 150, ichor: 6, biomasse: 800 }, mods: { corpse: 1.5, leech: 3, upkeep: 0.25 },
+    desc: "Chaque dépouille rend 2,5 fois plus de biomasse et le cerveau regagne 3 points de vie par humain tué sur le tapis : tu VEUX les assauts. Le prix : le métabolisme monte de 25 %." },
+  { id: 'voie_symbiose', branch: 'cerveau', name: 'Symbiose', stage: 4, voie: 'stade4', excludes: ['voie_predateur'],
+    cost: { neurogel: 150, ichor: 6, biomasse: 800 }, mods: { stealth: -0.25, corpse: -1, nidHeal: 1 },
+    desc: "La colonie te remarque moins : l'alerte baisse de 25 %, et tes nids soignent deux fois plus vite. Le prix : les dépouilles ne rendent plus rien." },
 
   // --- cerveau
   { id: 'sucs_gastriques', branch: 'cerveau', name: 'Sucs gastriques', stage: 1, cost: { biomasse: 120 }, mods: { brainDigest: 1 },
@@ -579,7 +606,13 @@ export const PLANET_STEP = { enemy: 0.3, budget: 0.4, richness: 0.25 };
  * Gènes : acquis un par un à chaque essaimage, gardés pour toujours. `mods` s'ajoute aux
  * Mods de départ de chaque planète ; `startBiomass` s'ajoute au stock de départ.
  */
-export interface GeneDef { id: string; name: string; desc: string; mods?: Partial<Mods>; startBiomass?: number }
+export interface GeneDef {
+  id: string; name: string; desc: string; mods?: Partial<Mods>; startBiomass?: number;
+  /** sim-03 : drapeau posé dès le départ de chaque planète (eau ou roche traversable). */
+  flag?: 'crossWater' | 'crossRock';
+  /** sim-03 : la règle changée, en une phrase courte (pour l'interface). */
+  regle?: string;
+}
 export const GENES: GeneDef[] = [
   { id: 'g_absorption',  name: 'Racines avides',      desc: 'Absorbe arbres et gisements 25 % plus vite.', mods: { absorbRate: 0.25 } },
   { id: 'g_pousse',      name: 'Fibres légères',      desc: 'Les tentacules coûtent 20 % de biomasse en moins.', mods: { growthCost: -0.2 } },
@@ -594,6 +627,21 @@ export const GENES: GeneDef[] = [
   { id: 'g_flux',        name: 'Veines larges',       desc: 'Les paquets circulent 25 % plus vite.', mods: { flowSpeed: 0.25 } },
   { id: 'g_carapace',    name: 'Écorce de fer',       desc: 'Organes et tentacules 25 % plus solides.', mods: { organHp: 0.25 } },
   { id: 'g_pousse_vive', name: 'Germes pressés',      desc: 'Les tentacules poussent 30 % plus vite.', mods: { growthSpeed: 0.3 } },
+  // sim-03 : gènes qui changent une règle
+  { id: 'g_amphibie',   name: 'Racines amphibies',   desc: "Tes tentacules traversent l'eau dès l'arrivée sur chaque planète.", flag: 'crossWater',
+    regle: "L'eau ne t'arrête plus." },
+  { id: 'g_charognard', name: 'Charognard',          desc: 'Chaque dépouille rend deux fois plus de biomasse, et le tapis va la chercher deux fois plus loin.', mods: { corpse: 1, corpseReach: 1 },
+    regle: 'Les morts te nourrissent de loin.' },
+  { id: 'g_ronces',     name: 'Écorce urticante',    desc: 'Tout humain à pied qui frappe un tentacule de près reçoit 3 dégâts par coup.', mods: { thorns: 3 },
+    regle: 'Toucher tes lignes fait mal.' },
+  { id: 'g_spores',     name: 'Spores de mort',      desc: 'Une créature qui meurt éclate : 30 dégâts aux humains à pied tout autour.', mods: { deathBurst: 30 },
+    regle: 'Tes morts explosent.' },
+  { id: 'g_glu',        name: 'Tapis gluant',        desc: 'Les humains à pied marchent 20 % moins vite sur ton tapis vivant.', mods: { slow: 0.2 },
+    regle: 'Ton tapis colle aux bottes.' },
+  { id: 'g_gestation',  name: 'Gestation rapide',    desc: 'Couveuses et matrices incubent 50 % plus vite.', mods: { hatch: 0.5 },
+    regle: 'Tes couvées éclosent plus tôt.' },
+  { id: 'g_veilleur',   name: 'Nerf veilleur',       desc: 'Le répit avant chaque assaut dure 15 % de plus.', mods: { calm: 0.15 },
+    regle: 'Tu gagnes du temps entre deux assauts.' },
 ];
 
 // ------------------------------------------------------------ biomes

@@ -5,7 +5,7 @@
 import { BRAIN, DIGEST, EVOLUTIONS, ORGANS, OVERDRIVE, STAGE_NAMES, TENTACLE } from '../content/content';
 import type { EvolutionDef } from '../content/content';
 import { canAfford, pay } from './stock';
-import { growBrain } from './tentacles';
+import { growBrain, rebuildDerived } from './tentacles';
 import type { CmdResult, Cost, GameState, ItemId, Mods } from './types';
 import { TPS } from './types';
 
@@ -32,6 +32,13 @@ export function canEvolve(state: GameState, id: string): CmdResult {
   if (!def) return { ok: false, reason: 'Évolution inconnue.' };
   const evo = state.evo;
   if (!def.repeatable && evo.done.includes(id)) return { ok: false, reason: 'Déjà acquise.' };
+  // sim-03 : drapeau déjà posé (gène Racines amphibies) ; voie exclusive déjà choisie
+  if (def.flag && evo[def.flag]) return { ok: false, reason: 'Déjà acquise.' };
+  if (def.excludes) {
+    for (const x of def.excludes) {
+      if (evo.done.includes(x)) return { ok: false, reason: `Incompatible avec : ${BY_ID.get(x)?.name ?? x}.` };
+    }
+  }
   if (def.toStage !== undefined && evo.stage >= def.toStage) return { ok: false, reason: 'Stade déjà atteint.' };
   if (evo.stage < def.stage) {
     return { ok: false, reason: `Stade ${STAGE_NAMES[def.stage] ?? def.stage} requis.` };
@@ -50,6 +57,7 @@ export function canEvolve(state: GameState, id: string): CmdResult {
 /** Organes et segments suivent la nouvelle solidité : la vie gagnée est donnée. */
 export function rescaleHp(state: GameState): void {
   const m = state.evo.mods.organHp;
+  const wall = state.evo.mods.wallHp ?? 1;
   for (const s of state.segments.values()) {
     const maxHp = TENTACLE.hp[s.level] * m;
     if (maxHp > s.maxHp) s.hp += maxHp - s.maxHp;
@@ -57,7 +65,7 @@ export function rescaleHp(state: GameState): void {
     if (s.hp > maxHp) s.hp = maxHp;
   }
   for (const o of state.organs.values()) {
-    const maxHp = ORGANS[o.type].hp * m;
+    const maxHp = ORGANS[o.type].hp * m * (ORGANS[o.type].blocks ? wall : 1);
     if (maxHp > o.maxHp) o.hp += maxHp - o.maxHp;
     o.maxHp = maxHp;
     if (o.hp > maxHp) o.hp = maxHp;
@@ -80,7 +88,9 @@ export function evolve(state: GameState, id: string): CmdResult {
   const evo = state.evo;
   if (def.mods) {
     for (const k in def.mods) evo.mods[k as keyof Mods] += def.mods[k as keyof Mods] as number;
-    if (def.mods.organHp) rescaleHp(state);
+    if (def.mods.organHp || def.mods.wallHp) rescaleHp(state);
+    // sim-03 : le tapis change de largeur, tout ce qui en dépend est recalculé
+    if (def.mods.tapisRadius) { state.dirty = true; rebuildDerived(state); }
     if (def.mods.brainHp) rescaleBrain(state);
   }
   if (def.flag) evo[def.flag] = true;
@@ -94,6 +104,24 @@ export function evolve(state: GameState, id: string): CmdResult {
   state.events.push({ type: 'evolution', id });
   return { ok: true };
 }
+
+// ================================================================ voies (sim-03)
+/** État d'une option de voie : 'prise' (acquise), 'exclue' (l'autre l'est), 'libre'. */
+export type VoieEtat = 'libre' | 'prise' | 'exclue';
+/** Les paires de voies exclusives, dans l'ordre de EVOLUTIONS, avec l'état de chaque option. Pure. */
+export function voies(state: GameState): { voie: string; options: { id: string; etat: VoieEtat }[] }[] {
+  const out: { voie: string; options: { id: string; etat: VoieEtat }[] }[] = [];
+  for (const e of EVOLUTIONS) {
+    if (e.voie === undefined) continue;
+    let pair = out.find((p) => p.voie === e.voie);
+    if (pair === undefined) { pair = { voie: e.voie, options: [] }; out.push(pair); }
+    const etat: VoieEtat = state.evo.done.includes(e.id) ? 'prise'
+      : (e.excludes ?? []).some((x) => state.evo.done.includes(x)) ? 'exclue' : 'libre';
+    pair.options.push({ id: e.id, etat });
+  }
+  return out;
+}
+// ================================================================ fin voies (sim-03)
 
 /** Dégâts au cerveau-mère (événement 'cerveauTouche', limité à un par seconde). */
 export function damageBrain(state: GameState, dmg: number): void {

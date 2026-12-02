@@ -54,6 +54,8 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
   };
   gain(state, BRAIN.startStock);
   for (const g of GENES) if (genes.includes(g.id) && g.startBiomass) state.stock.biomasse += g.startBiomass;
+  // sim-03 : gènes à drapeau (Racines amphibies : l'eau est traversable dès le départ)
+  for (const g of GENES) if (genes.includes(g.id) && g.flag) state.evo[g.flag] = true;
   seedTargets(state, planetTargets(state.seed, state.planet));
   seedSites(state);
   ensureArea(state, 0, 0, 48);

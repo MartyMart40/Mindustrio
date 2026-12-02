@@ -266,6 +266,25 @@ export interface Mods {
   lash: number;          // multiplicateur des dégâts du fouet du cerveau
   roots: number;         // tentacules en plus que le cerveau peut porter (0 de base)
   plantRate: number;     // vitesse des digesteurs et des glandes (1 de base)
+  // ---- sim-03 : voies d'évolution et gènes qui changent une règle
+  // additifs (base 0) :
+  thorns: number;        // dégâts rendus à un humain au sol qui frappe un segment de près (Ronces)
+  tapisRadius: number;   // tuiles de tapis en plus autour des segments (Mycose)
+  leech: number;         // vie rendue au cerveau par humain tué sur le tapis (Prédateur)
+  deathBurst: number;    // dégâts de l'explosion d'une créature qui meurt (Spores de mort)
+  slow: number;          // ralentissement des humains à pied sur le tapis (Tapis gluant)
+  // multiplicatifs (base 1) :
+  fungus: number;        // rendement des mycéliums
+  hatch: number;         // vitesse d'incubation des couveuses et matrices
+  hatchCost: number;     // coût en matières d'une éclosion
+  fireRate: number;      // cadence de tir des épines, cracheurs et aiguillons
+  wallHp: number;        // points de vie des parois (organes qui bloquent)
+  corpse: number;        // biomasse rendue par une dépouille (borné à 0)
+  corpseReach: number;   // portée à laquelle le tapis va chercher une dépouille
+  stealth: number;       // multiplicateur de l'alerte calculée
+  nidHeal: number;       // vitesse de soin des nids
+  calm: number;          // durée du répit avant chaque assaut
+  // ---- fin sim-03
 }
 
 export interface EvolutionState {

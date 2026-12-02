@@ -37,6 +37,10 @@ const LOOT_CREATURE_REACH = 6;
 const OUTPOST_RADIUS = 0.7;
 const PUSH = 0.04;
 const GOLDEN = 2.399963229728653;
+/** sim-03 : distance (tuiles) en deçà de laquelle un coup porté à un segment déclenche les ronces (thorns) : incinérateurs et éclaireurs, pas les soldats qui tirent de 4 tuiles. */
+const THORNS_REACH = 3;
+/** sim-03 : rayon (tuiles) de l'explosion d'une créature qui meurt (deathBurst). */
+const BURST_RADIUS = 1.5;
 
 // ---------------------------------------------------------------- apparition
 export function spawnCreature(state: GameState, type: CreatureId, x: number, y: number): Creature {
@@ -144,6 +148,7 @@ function blockerAt(state: GameState, nx: number, ny: number, x: number, y: numbe
 function tickDefense(state: GameState): void {
   const mult = state.evo.mods.organDamage;
   const reach = state.evo.mods.organRange;
+  const fireRate = state.evo.mods.fireRate ?? 1; // sim-03 : Citadelle
   // le cerveau-mère fouette lui-même ce qui s'approche (hors état de vol)
   const b = state.brain;
   if ((b.lash ?? 0) > 0) b.lash = (b.lash ?? 0) - 1;
@@ -197,7 +202,7 @@ function tickDefense(state: GameState): void {
       if (def.ammo) pay(state, def.ammo);
       post.hp -= def.damage * mult;
       fx(state, def.splash ? 'acide' : 'tir', ox, oy, post.x + 0.5, post.y + 0.5, 6, false);
-      o.cooldown = def.cooldown ?? 30;
+      o.cooldown = reload(o.cooldown, def.cooldown ?? 30, fireRate);
       continue;
     }
     if (def.ammo) pay(state, def.ammo);
@@ -210,8 +215,18 @@ function tickDefense(state: GameState): void {
       t.hp -= dmg;
       fx(state, 'tir', ox, oy, t.x, t.y, 6, false);
     }
-    o.cooldown = def.cooldown ?? 30;
+    o.cooldown = reload(o.cooldown, def.cooldown ?? 30, fireRate);
   }
+}
+
+/**
+ * sim-03 : rechargement après un tir. Cadence normale (rate 1) : `cd` tics comme avant.
+ * Plus rapide : la période (cd + 1 tics) est divisée par rate, en gardant la fraction de tic
+ * en retard (left, négatif ou nul) pour que la cadence moyenne soit exacte.
+ */
+function reload(left: number, cd: number, rate: number): number {
+  if (rate === 1) return cd;
+  return (cd + 1) / rate - 1 + Math.min(0, left);
 }
 
 /** Structure ennemie attaquable (pas sous bouclier) la plus proche dans le rayon, ou null. */
@@ -712,6 +727,9 @@ function artilleryPinned(state: GameState, h: Human, def: HumanDef): boolean {
 
 function tickHumans(state: GameState): void {
   const enemy = planetScale(state).enemy;
+  // sim-03 : Ronces (thorns) et Tapis gluant (slow)
+  const thorns = state.evo.mods.thorns ?? 0;
+  const slow = state.evo.mods.slow ?? 0;
   const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
   const occ = new Map<number, Mobile>();
   for (const h of state.humans.values()) {
@@ -776,11 +794,14 @@ function tickHumans(state: GameState): void {
           blastStructures(state, gx, gy, def.splash ?? 1.2, dmg * TACTICS.artilleur.splashFrac, skip, false);
         } else {
           fx(state, h.type === 'incinerateur' ? 'flamme' : 'tir', h.x, h.y, gx, gy, 6, true);
+          // sim-03 : Ronces, Écorce urticante : frapper un tentacule de près fait mal
+          if (thorns > 0 && h.target.kind === 'segment' && tgD <= THORNS_REACH && !def.flying) h.hp -= thorns;
           strike(state, h.target, def.damage * enemy, def.vsStructure);
         }
       }
     } else {
-      const speed = def.speed / TPS;
+      let speed = def.speed / TPS;
+      if (slow > 0 && !def.flying && state.tapis.has(tkey(Math.floor(h.x), Math.floor(h.y)))) speed *= Math.max(0, 1 - slow);
       if (h.dest !== undefined && !h.target) {
         // convoi : tout droit vers sa destination, sans s'occuper du joueur tant qu'on ne le gêne pas
         convoyStep(state, h, speed);
@@ -1080,7 +1101,8 @@ function bastionFell(state: GameState, fallen: Outpost): void {
 function nearTapis(state: GameState, x: number, y: number): boolean {
   const tapis = state.tapis;
   if (tapis.has(tkey(x, y))) return true;
-  for (let r = 2; r <= CORPSE_REACH; r += 2) {
+  const reach = CORPSE_REACH * (state.evo.mods.corpseReach ?? 1); // sim-03 : Charognard
+  for (let r = 2; r <= reach; r += 2) {
     const d = Math.round(r * 0.7);
     if (tapis.has(tkey(x + r, y)) || tapis.has(tkey(x - r, y)) || tapis.has(tkey(x, y + r)) || tapis.has(tkey(x, y - r))
       || tapis.has(tkey(x + d, y + d)) || tapis.has(tkey(x - d, y + d)) || tapis.has(tkey(x + d, y - d)) || tapis.has(tkey(x - d, y - d))) return true;
@@ -1097,7 +1119,11 @@ function cleanup(state: GameState): void {
     // tombé sur le tapis vivant : la dépouille est digérée sur place
     const onTapis = nearTapis(state, Math.floor(h.x), Math.floor(h.y));
     if (onTapis) {
-      deliver(state, 'biomasse', HUMANS[h.type].cost * CORPSE_BIOMASS);
+      // sim-03 : Prédateur, Charognard (corpse plus grand), Symbiose (corpse à 0) ; Prédateur : le cerveau se nourrit (leech)
+      const corpse = Math.max(0, state.evo.mods.corpse ?? 1);
+      if (corpse > 0) deliver(state, 'biomasse', HUMANS[h.type].cost * CORPSE_BIOMASS * corpse);
+      const leech = state.evo.mods.leech ?? 0;
+      if (leech > 0 && state.brain.hp > 0) state.brain.hp = Math.min(state.brain.maxHp, state.brain.hp + leech);
     }
     // sim-02 : le butin d'un convoi est récupéré sur le tapis, ou si une créature est là pour le ramasser
     if (h.loot !== undefined && (onTapis || nearest(cGrid, h.x, h.y, LOOT_CREATURE_REACH) !== null)) {
@@ -1109,10 +1135,13 @@ function cleanup(state: GameState): void {
       }
     }
   }
+  const burst = state.evo.mods.deathBurst ?? 0;
   for (const c of state.creatures.values()) {
     if (c.hp > 0) continue;
     state.creatures.delete(c.id);
     fx(state, 'mort', c.x, c.y, c.x, c.y, 12, false);
+    // sim-03 : Spores de mort, la créature éclate (les humains tués le seront au tic suivant)
+    if (burst > 0) within(hGrid, c.x, c.y, BURST_RADIUS, (h) => { if (isGround(h)) h.hp -= burst; });
   }
   for (const p of state.outposts.values()) {
     if (p.shielded) { p.hp = p.maxHp; continue; } // sous bouclier : rien ne l'entame
