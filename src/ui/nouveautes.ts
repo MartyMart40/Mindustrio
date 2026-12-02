@@ -11,6 +11,18 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 11,
+    titre: 'Un guide de défense et une interface plus claire',
+    date: '2026-12-02',
+    points: [
+      'Après le tutoriel, le guide t’aide à te défendre : poser des épines du côté annoncé (bouton Sur la route), garder le début de ta ligne, rebrancher et remplacer après un assaut, relever ton revenu.',
+      'Une minute avant chaque assaut, le préavis dit combien d’épines il manque, ou que ta défense tient.',
+      'Les messages et la bannière ne couvrent plus la carte : un toucher passe à travers, sauf sur Voir.',
+      'La barre d’objectifs se lit en entier, le bandeau d’outil dit Coût, Départ et Racines en clair, et l’étiquette En pause quitte le centre.',
+      'Un nodule dont le secteur est vide explique pourquoi son revenu tombe à zéro.',
+    ],
+  },
+  {
     version: 10,
     titre: 'Droit à l’erreur',
     date: '2026-12-02',
@@ -67,17 +79,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Quatre nouveaux humains arrivent : l’éclaireur, le sapeur, l’artilleur et la barge qui débarque des troupes.',
       'Les assauts annoncent leur doctrine à l’avance, par exemple une attaque en tenaille.',
       'Des incidents surprise peuvent survenir : commando, convoi, largage.',
-    ],
-  },
-  {
-    version: 5,
-    titre: 'Un terrain et un réseau plus vivants',
-    date: '2026-11-28',
-    points: [
-      'Le terrain change selon les biomes, avec des textures plus riches.',
-      'Ton réseau est plus lisible et plus vivant : les tentacules pulsent et on suit mieux ce qu’ils transportent.',
-      'Une grosse infestation reste claire à l’écran.',
-      'Le rendu est plus rapide, surtout sur téléphone.',
     ],
   },
 ];
