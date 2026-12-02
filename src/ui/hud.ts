@@ -27,6 +27,7 @@ import { costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
 import { Journal, LIFE_MAX_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, levelOf, messageLife } from './messages';
 import type { JournalFilter, Kind, Level } from './messages';
 import { buildConfort, getPref } from './confort';
+import { SPEED_LONG_PRESS_MS, rhythmNote, speedLabel } from './rythme';
 
 export type Tool =
   | { kind: 'aucun' }
@@ -199,7 +200,7 @@ export class Hud {
   private famineEl!: HTMLElement; private famineText!: HTMLElement; private famineKey = '';
   private soundBtn!: HTMLButtonElement; private prodBtn!: HTMLButtonElement; private codexBtn!: HTMLButtonElement;
   private toolKey = '?';
-  private modeEl!: HTMLElement; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
+  private modeEl!: HTMLElement; private modeRhythm!: HTMLElement; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
   private modeChips: Map<ItemId, HTMLElement> | null = null; private modeCostDef: Cost | null = null;
   private modeTool: ToolBtn | null = null;
   private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeDescTimer = 0;
@@ -303,8 +304,16 @@ export class Hud {
     this.pauseBtn.title = 'Pause (Espace)';
     this.pauseBtn.addEventListener('click', () => this.act.togglePause());
     this.speedBtn = h('button', 'vx-btn vx-speed-cycle', 'x1', ctr);
-    this.speedBtn.title = 'Vitesse du jeu : x1, x2, x4';
-    this.speedBtn.addEventListener('click', () => this.act.cycleSpeed());
+    this.speedBtn.title = 'Vitesse du jeu : x0,5, x1, x2, x4 (appui long : retour à x1)';
+    // appui long : retour à x1 d'un coup ; le clic qui suit est alors ignoré
+    let speedHold = 0, speedLong = false;
+    this.speedBtn.addEventListener('pointerdown', () => {
+      speedLong = false;
+      window.clearTimeout(speedHold);
+      speedHold = window.setTimeout(() => { speedLong = true; this.act.setSpeed(1); }, SPEED_LONG_PRESS_MS);
+    });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) this.speedBtn.addEventListener(ev, () => window.clearTimeout(speedHold));
+    this.speedBtn.addEventListener('click', () => { if (speedLong) { speedLong = false; return; } this.act.cycleSpeed(); });
     this.evoBtn = h('button', 'vx-btn vx-btn-evo', 'Évolution', ctr);
     this.evoBtn.title = 'Panneau Évolution (E)';
     this.evoBtn.addEventListener('click', () => this.toggle('evolution'));
@@ -659,7 +668,11 @@ export class Hud {
     try { for (const k of JSON.parse(window.localStorage.getItem(SEEN_TOOLS_KEY) || '[]') as string[]) this.seenTools.add(k); } catch { /* rien */ }
     this.modeEl = h('div', 'vx-mode', undefined, this.root);
     h('span', 'vx-label vx-hide-phone', 'Outil', this.modeEl);
-    this.modeName = h('span', 'vx-mode-name', '', this.modeEl);
+    // le nom de l'outil et, dessous, la mention de rythme : le bandeau garde sa hauteur et presque sa largeur
+    const modeId = h('span', 'vx-mode-id', undefined, this.modeEl);
+    this.modeName = h('span', 'vx-mode-name', '', modeId);
+    this.modeRhythm = h('span', 'vx-mode-rhythm', '', modeId);
+    this.modeRhythm.hidden = true;
     this.modeCost = h('span', 'vx-mode-cost', undefined, this.modeEl);
     this.modeStart = h('span', 'vx-mode-start', '', this.modeEl);
     this.modeAuto = h('button', 'vx-btn vx-mode-auto', undefined, this.modeEl);
@@ -1529,7 +1542,7 @@ export class Hud {
     }
   }
 
-  update(state: GameState, speed: number, tool: Tool): void {
+  update(state: GameState, speed: number, tool: Tool, eff: number = speed): void {
     // stock
     for (const id of ITEM_ORDER) {
       const v = state.stock[id];
@@ -1568,7 +1581,12 @@ export class Hud {
     setText(this.alerte, fmt(state.waves.alerte));
     setText(this.pauseBtn, speed === 0 ? '▶' : 'II');
     setClass(this.pauseBtn, 'vx-on', speed === 0);
-    if (speed > 0) setText(this.speedBtn, 'x' + speed);
+    if (speed > 0) setText(this.speedBtn, speedLabel(speed));
+    // vitesse effective différente de la vitesse choisie : mention fixe dans le bandeau d'outil, contour discret au bouton
+    const note = rhythmNote(speed, eff);
+    setText(this.modeRhythm, note);
+    this.modeRhythm.hidden = !note;
+    setClass(this.speedBtn, 'vx-slow', !!note);
 
     // outils
     for (const [k, b] of this.catBtns) {
