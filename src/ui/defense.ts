@@ -26,7 +26,7 @@ export const DEFENSE = {
   couveuseKill: 160,
   matriceKill: 420,
   /** part de la vie d'un Titan comptée dans la menace (le cerveau et les créatures aident, il avance lentement) */
-  titanShare: 0.35,
+  titanShare: 0.2,
   /** marge : la défense doit valoir cette fois la menace annoncée */
   margin: 1.15,
   /** revenu net de biomasse (par seconde) sous lequel le guide demande de le relever */
