@@ -39,6 +39,8 @@ const C_TEXTE = colorIndex('#fff0f8');
 const C_OR = colorIndex('#ffd96a');
 const C_VIOLET = colorIndex('#b98cff');
 const C_FEU = colorIndex('#ff7a2a');
+const C_POCHE = colorIndex('#c08a52');
+const C_BIO = colorIndex('#9be564');
 
 interface GrowMem { i: number; ex: number; ey: number; stamp: number }
 
@@ -253,6 +255,15 @@ export class Juice {
         this.burst(ev.x, ev.y, 22, 1.5, 5, 0.6, 0.1, C_FEU, C_ORANGE, 4);
         this.burst(ev.x, ev.y, 8, 0.8, 3, 0.7, 0.08, C_DEBRIS, C_DEBRIS, 6);
         if (this.vis(ev.x, ev.y, 4)) this.shake(6);
+        break;
+      }
+      case 'pocheCrevee': {
+        // la poche éclate : onde brune, gerbe de chair, perte de biomasse en texte flottant
+        const x = ev.x + 0.5, y = ev.y + 0.5;
+        this.ring(x, y, 0.3, 2.8, 0.6, C_POCHE, 0.18, true);
+        this.burst(x, y, 26, 1.2, 4.5, 0.8, 0.1, C_POCHE, C_SEVE, 5);
+        this.text(x, y - 0.6, '-' + Math.round(ev.perte), C_BIO, -26, 1.6);
+        if (this.vis(x, y, 5)) this.shake(3);
         break;
       }
       case 'siteCapture': {
