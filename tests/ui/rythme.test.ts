@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { TPS } from '../../src/sim/types';
 import {
-  ASSAULT_MAX_SPEED, CONFIRM_MS, GLIDE_MS, SHAKE_TOUCH, SPEEDS, TIP_PIN_TOUCH_MS, TOOL_SPEED,
+  ASSAULT_IDLE_SPEED, ASSAULT_MAX_SPEED, PENDING_IDLE_MS, GLIDE_MS, SHAKE_TOUCH, SPEEDS, TIP_PIN_TOUCH_MS, TOOL_SPEED,
   easeOut, effectiveSpeed, glideAt, nextSpeed, rhythmNote, shakeScale, speedLabel,
 } from '../../src/ui/rythme';
 import type { SpeedCtx } from '../../src/ui/rythme';
@@ -20,6 +21,18 @@ describe('vitesse effective', () => {
     expect(effectiveSpeed(1, ctx({ pending: true }))).toBe(0);
     expect(effectiveSpeed(2, ctx({ tracing: true, tool: true }))).toBe(0);
     expect(effectiveSpeed(2, ctx({ pending: true, pref: 'pause' }))).toBe(0);
+  });
+  it('proposition en attente : temps arrêté hors assaut, quelle que soit la durée', () => {
+    expect(effectiveSpeed(1, ctx({ pending: true, idleMs: 600000 }))).toBe(0);
+    expect(effectiveSpeed(4, ctx({ pending: true, assault: false, idleMs: 1e9 }))).toBe(0);
+  });
+  it('assaut : arrêt complet tant que le joueur manipule, ralenti 0,1 après 20 s sans geste', () => {
+    expect(effectiveSpeed(1, ctx({ pending: true, assault: true, idleMs: PENDING_IDLE_MS - 1 }))).toBe(0);
+    const eff = effectiveSpeed(4, ctx({ pending: true, assault: true, idleMs: PENDING_IDLE_MS }));
+    expect(eff).toBe(0.1);
+    expect(eff * TPS).toBeCloseTo(0.1 * TPS, 10); // tics par seconde de simulation
+    expect(effectiveSpeed(0, ctx({ pending: true, assault: true, idleMs: 1e9 }))).toBe(0);
+    expect(effectiveSpeed(0.05, ctx({ pending: true, assault: true, idleMs: 1e9 }))).toBe(0.05);
   });
   it('un outil en main : ralenti ou pause', () => {
     expect(effectiveSpeed(1, ctx({ tool: true }))).toBe(TOOL_SPEED);
@@ -81,7 +94,8 @@ describe('secousses', () => {
 
 describe('réglages et textes', () => {
   it('constantes attendues', () => {
-    expect(CONFIRM_MS).toBe(12000);
+    expect(PENDING_IDLE_MS).toBe(20000);
+    expect(ASSAULT_IDLE_SPEED).toBe(0.1);
     expect(TIP_PIN_TOUCH_MS).toBe(8000);
     expect(ASSAULT_MAX_SPEED).toBe(1);
   });

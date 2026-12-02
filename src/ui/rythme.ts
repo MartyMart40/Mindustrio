@@ -8,8 +8,16 @@
 export const SPEEDS = [0.5, 1, 2, 4];
 /** Vitesse maximale du jeu avec un outil de construction en main (ralenti de pose). */
 export const TOOL_SPEED = 0.25;
-/** Durée d'une confirmation en attente (retrait, pose montrée au doigt), en ms. */
-export const CONFIRM_MS = 12000;
+/**
+ * Règle du temps pendant une proposition en attente (retrait, pose montrée au doigt, réglage ouvert) :
+ * hors assaut, le temps reste arrêté aussi longtemps que le joueur réfléchit. Pendant un assaut, un
+ * joueur resté sans toucher l'écran depuis PENDING_IDLE_MS voit le temps repartir au ralenti
+ * ASSAULT_IDLE_SPEED (soit 0,1 x TPS tics par seconde) : le jeu ne fige pas indéfiniment et une
+ * proposition oubliée ne permet pas d'esquiver un assaut. Toucher l'écran rend l'arrêt complet.
+ */
+export const PENDING_IDLE_MS = 20000;
+/** Vitesse du temps pendant un assaut après PENDING_IDLE_MS d'inactivité devant une proposition. */
+export const ASSAULT_IDLE_SPEED = 0.1;
 /** Durée d'une infobulle épinglée par un toucher, en ms. */
 export const TIP_PIN_TOUCH_MS = 8000;
 /** Durée minimale d'une infobulle épinglée par un appui prolongé, en ms. */
@@ -33,13 +41,21 @@ export interface SpeedCtx {
   /** un tracé maintenu est en cours */
   tracing: boolean;
   pref: PosePref;
+  /** un assaut est en cours */
+  assault?: boolean;
+  /** durée sans geste du joueur, en ms */
+  idleMs?: number;
 }
 
 /** Vitesse réellement appliquée, selon la vitesse choisie et ce que fait le joueur. */
 export function effectiveSpeed(base: number, ctx: SpeedCtx): number {
   if (base <= 0) return 0;
   if (ctx.pref === 'normal') return base;
-  if (ctx.pending || ctx.tracing) return 0;
+  if (ctx.pending || ctx.tracing) {
+    // arrêt complet, sauf assaut abandonné devant une proposition : ralenti très fort
+    if (ctx.pending && !ctx.tracing && ctx.assault && (ctx.idleMs ?? 0) >= PENDING_IDLE_MS) return Math.min(base, ASSAULT_IDLE_SPEED);
+    return 0;
+  }
   if (ctx.tool) return ctx.pref === 'pause' ? 0 : Math.min(base, TOOL_SPEED);
   return base;
 }
