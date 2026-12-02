@@ -35,7 +35,7 @@ const BUDGET_WINDOW_MS = 60000;
 /** Longueur au-delà de laquelle un texte de notification est trop long (pour les tests de textes). */
 export const TOAST_TEXT_MAX = 60;
 
-/** Groupe de l'événement `annule` (pousse annulée, organe frais retiré) : niveau info, mais jamais écarté par le budget. */
+/** Groupe de l'événement `annule` (« annule:pousse », « annule:organe », « annule:segments ») : niveau info, mais jamais écarté par le budget. */
 export const GROUPE_ANNULE = 'annule';
 
 /** Niveau de chaque groupe. Un groupe « a:b » prend le niveau de « a » ; « epuise* » est de niveau combat. */
@@ -125,7 +125,7 @@ export class Router {
       }
     }
     // droit à l'erreur : la réponse directe à un « Annuler » du joueur, hors budget (sinon le geste resterait muet)
-    if (group === GROUPE_ANNULE) {
+    if (group !== undefined && (group === GROUPE_ANNULE || group.startsWith(GROUPE_ANNULE + ':'))) {
       if (ctx.phone && ctx.banner) return { to: 'journal' };
       this.shown.set(group, { firstAt: now, at: now, n: 1 });
       return { to: 'toast', merge: false };

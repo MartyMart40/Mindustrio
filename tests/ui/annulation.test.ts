@@ -76,6 +76,12 @@ describe('aiguillage du message annule', () => {
     for (let i = 0; i < 6; i++) r.decide('info', GROUPE_ANNULE, 2000 + i, ctx({ visible: 0 }));
     expect(r.decide('info', 'autre', 5000, ctx({ visible: 0 })).to).toBe('toast');
   });
+  it('les groupes par genre ont le niveau info et passent hors budget', () => {
+    for (const k of ['pousse', 'organe', 'segments']) expect(levelOf(GROUPE_ANNULE + ':' + k, 'info')).toBe('info');
+    const r = new Router();
+    for (let i = 0; i < 4; i++) r.decide('info', 'g' + i, 1000 + i * 3000, ctx({ visible: 0 }));
+    expect(r.decide('info', GROUPE_ANNULE + ':organe', 14001, ctx()).to).toBe('toast');
+  });
   it('un second Annuler regroupe sur place, pendant une bannière il va au journal', () => {
     const r = new Router();
     expect(r.decide('info', GROUPE_ANNULE, 1000, ctx()).to).toBe('toast');
