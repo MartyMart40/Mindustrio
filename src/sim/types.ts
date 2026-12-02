@@ -158,6 +158,8 @@ export interface Human {
   loot?: Cost;
   /** destination d'un humain de convoi : il y marche tout droit et disparaît à moins de 6 tuiles. */
   dest?: Pt;
+  /** sim-07 : contre-attaque de la forteresse, id de l'organe du joueur sur lequel il marche. */
+  hunt?: number;
 }
 
 /** Désigne une chose attaquable de l'infestation. */
@@ -224,6 +226,8 @@ export interface WaveState {
   mixSeed?: number;
   /** incident surprise programmé dans le répit. */
   incident?: Incident;
+  /** sim-07 : la forteresse a appelé à l'aide pendant un assaut ; le prochain répit sera raccourci. */
+  hurry?: boolean;
 }
 
 export type DoctrineId = 'standard' | 'raid' | 'incendie' | 'aerien' | 'blindes' | 'siege' | 'tenaille';
