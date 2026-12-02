@@ -40,7 +40,8 @@ describe('guidage des premières minutes', () => {
     const s = createGame(7);
     const ep = objectiveList(s).find((o) => o.id === 'epine')!;
     expect(nextStep(ep, s, { kind: 'aucun' }, true)).toMatch(/Défense/);
-    expect(nextStep(ep, s, { kind: 'organe', organ: 'epine' }, true)).toMatch(/tapis vivant/);
+    expect(nextStep(ep, s, { kind: 'organe', organ: 'epine' }, true)).toMatch(/sol rose.*puis Poser/);
+    expect(nextStep(ep, s, { kind: 'organe', organ: 'epine' }, false)).toMatch(/tapis vivant/);
     expect(ep.outil).toBe('epine');
   });
 
