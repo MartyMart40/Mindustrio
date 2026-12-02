@@ -11,6 +11,17 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 10,
+    titre: 'Droit à l’erreur',
+    date: '2026-12-02',
+    points: [
+      'Droit à l’erreur : annuler une pousse ou un organe récent, remboursé.',
+      'Après Pousser, un bouton « Annuler la pousse » rend tout pendant 20 secondes.',
+      'Retirer un organe posé depuis moins de 20 secondes rend 100 % de son coût ; sinon la barre indique la part rendue.',
+      'La fiche d’un organe frais dit combien de secondes il reste pour l’annuler.',
+    ],
+  },
+  {
     version: 9,
     titre: 'Un écran plus dégagé au téléphone',
     date: '2026-12-02',
@@ -67,17 +78,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Ton réseau est plus lisible et plus vivant : les tentacules pulsent et on suit mieux ce qu’ils transportent.',
       'Une grosse infestation reste claire à l’écran.',
       'Le rendu est plus rapide, surtout sur téléphone.',
-    ],
-  },
-  {
-    version: 4,
-    titre: 'Une économie plus fine',
-    date: '2026-11-27',
-    points: [
-      'Une poche de réserve met de côté une partie de tes matières.',
-      'Le surrégime pousse tes organes plus fort avant un assaut ou pendant un siège.',
-      'L’offrande transforme le surplus en cadeau utile.',
-      'La conquête est plus exigeante : stades plus durs, bastions et forteresse plus solides.',
     ],
   },
 ];

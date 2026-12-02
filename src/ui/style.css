@@ -1166,3 +1166,13 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-mode-serie, .vx-mode-auto, .vx-mode-change { padding: 4px 9px; margin-left: 0; }
   .vx-mode > .vx-label { display: none; }
 }
+
+/* droit à l'erreur : bouton « Annuler la pousse » au-dessus de la ligne d'outil */
+.vx-undo { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(76px + var(--sab)); z-index: 7; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; max-width: calc(100% - 12px - var(--sal) - var(--sar)); padding: 4px 12px; border-radius: 10px; border: 1px solid var(--flesh-hi); background: rgba(40, 14, 38, 0.95); color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.2; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); cursor: pointer; }
+.vx-undo[hidden] { display: none; }
+.vx-undo-txt { text-align: left; }
+.vx-undo-sec { flex: none; min-width: 34px; text-align: right; color: var(--ink-dim); font-variant-numeric: tabular-nums; font-weight: 700; }
+.vx-undo:hover { background: rgba(70, 24, 60, 0.97); }
+@media (max-height: 520px) and (min-width: 600px) { .vx-undo { left: calc(134px + var(--sal)); transform: none; max-width: calc(100% - 200px); } }
+.vx-fiche-fresh { font-size: 13px; font-weight: 600; line-height: 1.25; color: #ffd98a; }
+.vx-fiche-fresh[hidden] { display: none; }

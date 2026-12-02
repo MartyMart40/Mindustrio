@@ -5,6 +5,7 @@
  */
 import { ITEMS, ITEM_ORDER } from '../content/content';
 import type { CmdResult, Cost, ItemId, Pt } from '../sim/types';
+import { retraitFrais, retraitPart, retraitPousse } from './annulation';
 
 /** Recherche d'une tuile libre voisine quand la tuile touchée est invalide, en tuiles. */
 export const GHOST_SNAP_TILES = 1.6;
@@ -16,7 +17,7 @@ export const LINE_SNAP_TILES = 1.5;
 export const REMOVE_SNAP_TILES = 1.5;
 
 /** Ce que contient la barre : texte, faisabilité, libellé du bouton, bouton rouge pour un retrait. */
-export interface BarreAction { text: string; ok: boolean; action: string; danger?: boolean }
+export interface BarreAction { text: string; ok: boolean; action: string; danger?: boolean; cancel?: string }
 
 /** « 25 de biomasse » ou « 10 de fer et 5 de chitine ». */
 export function costText(cost: Cost): string {
@@ -48,7 +49,11 @@ export function poseText(name: string, cost: Cost, check: CmdResult, stock: Part
 }
 
 /** Un retrait proposé : ce que c'est, et les comptes pour le texte. */
-export interface Retrait { kind: 'organe' | 'segments' | 'cicatrice'; name: string; segments: number; organs: number }
+export interface Retrait {
+  kind: 'organe' | 'segments' | 'cicatrice'; name: string; segments: number; organs: number;
+  /** droit à l'erreur : 'frais' (organe rendu à 100 %), 'pousse' (annulerPousse), 'part' (retrait ordinaire d'un organe), avec secondes et rendu. */
+  annul?: { genre: 'frais' | 'pousse' | 'part'; secondes: number; rendu: Cost };
+}
 
 /** « 1 segment », « 10 segments ». */
 function segs(n: number): string { return n + (n > 1 ? ' segments' : ' segment'); }
@@ -56,8 +61,12 @@ function segs(n: number): string { return n + (n > 1 ? ' segments' : ' segment')
 /** Le texte de la barre d'un retrait. */
 export function removalText(r: Retrait): BarreAction {
   let text: string;
+  const a = r.annul;
+  if (a && a.genre === 'pousse') {
+    return { text: retraitPousse(a.rendu, a.secondes), ok: true, action: 'Annuler la pousse', danger: true, cancel: 'Garder' };
+  }
   if (r.kind === 'cicatrice') text = 'Effacer cette cicatrice';
-  else if (r.kind === 'organe') text = 'Retirer : ' + r.name;
+  else if (r.kind === 'organe') text = a && a.genre === 'frais' ? retraitFrais(r.name, a.secondes) : a && a.genre === 'part' ? retraitPart(r.name) : 'Retirer : ' + r.name;
   else if (r.segments <= 1) text = 'Retirer 1 segment';
   else text = 'Retirer ' + segs(r.segments) + (r.organs > 0 ? ' et ' + r.organs + (r.organs > 1 ? ' organes greffés' : ' organe greffé') : '');
   return { text, ok: true, action: r.kind === 'cicatrice' ? 'Effacer' : 'Retirer', danger: true };

@@ -35,6 +35,9 @@ const BUDGET_WINDOW_MS = 60000;
 /** Longueur au-delà de laquelle un texte de notification est trop long (pour les tests de textes). */
 export const TOAST_TEXT_MAX = 60;
 
+/** Groupe de l'événement `annule` (pousse annulée, organe frais retiré) : niveau info, mais jamais écarté par le budget. */
+export const GROUPE_ANNULE = 'annule';
+
 /** Niveau de chaque groupe. Un groupe « a:b » prend le niveau de « a » ; « epuise* » est de niveau combat. */
 export const GROUP_LEVEL: Record<string, Level> = {
   cerveau: 'critique', debarque: 'critique', preavis: 'critique', poche: 'critique', quota: 'critique',
@@ -44,7 +47,7 @@ export const GROUP_LEVEL: Record<string, Level> = {
   coupe: 'combat', perte: 'combat', 'jonction-ratee': 'combat', 'jonction-ok': 'combat',
   'garnison-vide': 'combat', represailles: 'combat',
   palier: 'info', 'site-capture': 'info', ichor: 'info', surregime: 'info', stade: 'info', evolution: 'info',
-  avantposte: 'info', conseil: 'info', objectif: 'info',
+  avantposte: 'info', conseil: 'info', objectif: 'info', annule: 'info',
 };
 
 /** Niveau d'un message : table des groupes, sinon un refus est une réponse à un geste, le reste est une info. */
@@ -120,6 +123,12 @@ export class Router {
         s.n++; s.at = now;
         return { to: 'toast', merge: true, n: s.n, firstAt: s.firstAt };
       }
+    }
+    // droit à l'erreur : la réponse directe à un « Annuler » du joueur, hors budget (sinon le geste resterait muet)
+    if (group === GROUPE_ANNULE) {
+      if (ctx.phone && ctx.banner) return { to: 'journal' };
+      this.shown.set(group, { firstAt: now, at: now, n: 1 });
+      return { to: 'toast', merge: false };
     }
     if (eff === 'critique') {
       if (ctx.phone && ctx.banner) return { to: 'defer' };

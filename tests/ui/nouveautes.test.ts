@@ -20,6 +20,12 @@ describe('journal des nouveautés', () => {
     }
   });
 
+  it('la mise à jour la plus récente annonce le droit à l’erreur, et il reste 6 entrées au plus', () => {
+    expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
+    expect(NOUVEAUTES[0].version).toBe(10);
+    expect(NOUVEAUTES[0].points.some((p) => p.startsWith('Droit à l’erreur : annuler une pousse ou un organe récent, remboursé'))).toBe(true);
+  });
+
   it('les dates ne remontent jamais en descendant la liste', () => {
     for (let i = 1; i < NOUVEAUTES.length; i++) expect(NOUVEAUTES[i - 1].date >= NOUVEAUTES[i].date).toBe(true);
   });

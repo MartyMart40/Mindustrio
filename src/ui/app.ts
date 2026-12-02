@@ -4,7 +4,7 @@
  */
 import { BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
-import type { CmdResult, Command, Difficulty, Fx, GameState, GrowthPlan, Pt } from '../sim/types';
+import type { CmdResult, Command, Cost, Difficulty, Fx, GameState, GrowthPlan, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
 import { planetName, targetList } from './planet';
 import { organFacts } from './codex';
@@ -19,6 +19,7 @@ import type { Retrait } from './pose';
 import { FICHE_REFRESH_FRAMES, INSPECT_SNAP_PX, MAP_HOLD_MS, nextInList, nextLabel, pickTouch, splitLines } from './fiche';
 import type { TouchMemory } from './fiche';
 import type { FicheModel } from './fiche';
+import { UNDO_REFRESH_FRAMES, boutonAnnuler, compteARebours, ligneFiche, messageAnnule } from './annulation';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, proposalText } from './pousse';
 import type { Proposition } from './pousse';
 import { ASSAULT_MAX_SPEED, SPEEDS, effectiveSpeed, glideAt, nextSpeed, shakeScale } from './rythme';
@@ -26,7 +27,7 @@ import type { Glide, PosePref } from './rythme';
 import { CHUNK, NodeKind } from '../sim/types';
 import { applyCommand, createGame, tick } from '../sim/sim';
 import { deserialize, serialize } from '../sim/save';
-import { isBrainTile, planGrowth } from '../sim/tentacles';
+import { apercuAnnulation, isBrainTile, planGrowth } from '../sim/tentacles';
 import { canPlaceOrgan } from '../sim/organs';
 import { brainR, brainSize, lashRange, maxRoots, noduleSector, rootCount } from '../render/brain';
 import { Camera } from '../render/camera';
@@ -183,7 +184,7 @@ export function mount(root: HTMLElement): void {
     hud.resetGame();
     lastAutosave = performance.now();
     if (speed === 0) speed = lastSpeed || 1;
-    goal = null; goalKey = ''; ghost = null; removal = null; remKey = '';
+    goal = null; goalKey = ''; ghost = null; removal = null; remKey = ''; undo = null;
     tune.close();
     overlay.goal = null; overlay.alertAt = null; overlay.armed = null;
     const v = uiState(state).view as { x?: number; y?: number; z?: number; v?: number } | undefined;
@@ -308,6 +309,7 @@ export function mount(root: HTMLElement): void {
     let r: CmdResult;
     try { r = applyCommand(game, cmd); } catch (e) { r = { ok: false, reason: e instanceof Error ? e.message : 'Erreur.' }; }
     version++;
+    if (r.ok) undo = null; // une autre action commence : le bouton « Annuler la pousse » s'efface (grow() le rearme)
     if (!r.ok && !quiet) { hud.toast(r.reason || 'Action impossible.', 'bad', undefined, 'cmd:' + (r.reason || '')); sfx.play('refus'); }
     else if (r.ok && cmd.type === 'organe') { sfx.play('organe'); juice.placed(cmd.x, cmd.y, cmd.organ); }
     // un retrait voulu n'est pas une perte
@@ -599,12 +601,19 @@ export function mount(root: HTMLElement): void {
     const oid = game.organAt.get(rk);
     if (oid) {
       const o = game.organs.get(oid);
-      return o ? { key: rk, keys: [], organId: oid, r: { kind: 'organe', name: ORGANS[o.type].name, segments: 0, organs: 0 } } : null;
+      if (!o) return null;
+      // droit à l'erreur : un organe frais rend 100 %, sinon la part habituelle
+      const ap = apercuAnnulation(game, { organe: oid });
+      const annul = ap.ok ? { genre: 'frais' as const, secondes: ap.secondes, rendu: ap.rendu } : { genre: 'part' as const, secondes: 0, rendu: {} };
+      return { key: rk, keys: [], organId: oid, r: { kind: 'organe', name: ORGANS[o.type].name, segments: 0, organs: 0, annul } };
     }
     if (game.segments.has(rk)) {
       const keys = subtree(rk);
       const c = countSubtree(game.segments, keys);
-      return { key: rk, keys, organId: 0, r: { kind: 'segments', name: '', segments: c.segments, organs: c.organs } };
+      // un tentacule jeune : la barre propose d'annuler la pousse (rend tout ce qu'elle a coûté)
+      const ap = apercuAnnulation(game, { x: tkeyX(rk), y: tkeyY(rk) });
+      const annul = ap.ok && ap.kind === 'pousse' ? { genre: 'pousse' as const, secondes: ap.secondes, rendu: ap.rendu } : undefined;
+      return { key: rk, keys, organId: 0, r: { kind: 'segments', name: '', segments: c.segments, organs: c.organs, annul } };
     }
     if (scarAt(rk)) return { key: rk, keys: [], organId: 0, r: { kind: 'cicatrice', name: '', segments: 0, organs: 0 } };
     return null;
@@ -617,11 +626,36 @@ export function mount(root: HTMLElement): void {
   let goalAt = -1e9;
 
 
+  // ---- droit à l'erreur : « Annuler la pousse » reste offert tant que la fenêtre de la simulation est ouverte
+  /** la dernière pousse lancée par le joueur : son id, et le tic où la fenêtre se ferme (recalculé toutes les UNDO_REFRESH_FRAMES images) */
+  let undo: { id: number; until: number; rendu: Cost } | null = null;
+  function armUndo(): void {
+    const j = game.growth[game.growth.length - 1];
+    undo = j && j.owner === undefined ? { id: j.id, until: game.tick, rendu: {} } : null;
+    undoNow();
+  }
+  /** Interroge la simulation : la pousse est-elle encore annulable, de combien, pour combien. */
+  function undoNow(): void {
+    if (!undo) return;
+    const ap = apercuAnnulation(game, { pousse: undo.id });
+    if (!ap.ok) { undo = null; return; }
+    undo.until = game.tick + Math.round(ap.secondes * TPS);
+    undo.rendu = ap.rendu;
+  }
+  function undoPush(): void {
+    const u = undo;
+    if (!u || game.gameOver) return;
+    undo = null;
+    command({ type: 'annulerPousse', id: u.id });
+    previewKey = '';
+  }
+
   /** Lance une pousse. Si elle vise un segment existant, c'est une jonction : on la suit jusqu'à la soudure. */
   function grow(from: Pt, to: Pt): CmdResult {
     let plan: JoinPlan | null = null;
     if (game.segments.has(tkey(to.x, to.y))) { try { plan = planGrowth(game, from, to) as JoinPlan; } catch { plan = null; } }
     const r = command({ type: 'pousser', from, to });
+    if (r.ok) armUndo();
     if (r.ok && plan && plan.ok && plan.join !== undefined) {
       hud.toast(plan.joinKind === 'reconnecte' ? 'Rebranchement lancé : la branche grise va revivre.' : 'Jonction lancée : chemin le plus court.', 'good', undefined, 'jonction');
       overlay.origin = null; overlay.originBrain = false;
@@ -805,7 +839,7 @@ export function mount(root: HTMLElement): void {
       const rm = describeRemoval(tkey(rt.x, rt.y));
       if (!rm) { removal = null; return; }
       // au doigt tout retrait se confirme ; à la souris, seulement un tentacule de plusieurs segments
-      if (touch || rm.r.segments > 1) { removal = rm; remKey = ''; previewKey = ''; return; }
+      if (touch || rm.r.segments > 1 || (rm.r.annul && rm.r.annul.genre === 'pousse')) { removal = rm; remKey = ''; previewKey = ''; return; }
       removal = rm;
       confirmRemoval();
     }
@@ -862,6 +896,11 @@ export function mount(root: HTMLElement): void {
     overlay.selected = { x: s.organ ? s.wx : s.tx + 0.5, y: s.organ ? s.wy : s.ty + 0.5, r: 0.62 };
     return lines.length || s.organ ? lines : null;
   }
+  /** « Annulable encore N s » pour un organe frais (droit à l'erreur), sinon rien. */
+  function ficheFraiche(id: number): string | undefined {
+    const ap = apercuAnnulation(game, { organe: id });
+    return ap.ok ? ligneFiche(ap.secondes) : undefined;
+  }
   function ficheModel(lines: TipLine[]): FicheModel {
     const s = sel!;
     const sp = splitLines(lines);
@@ -876,6 +915,7 @@ export function mount(root: HTMLElement): void {
       return {
         subject: 'o' + o.id, organ: o.type, title: def.name, hp: { cur: Math.ceil(o.hp), max: o.maxHp }, status: sp.status,
         desc: def.desc, more, next: nextLabel(ids, o.id), tune: tunable(o.type), codex: true, remove: true,
+        annulable: ficheFraiche(o.id),
       };
     }
     const k = tkey(s.tx, s.ty);
@@ -948,8 +988,12 @@ export function mount(root: HTMLElement): void {
     const oid = game.organAt.get(rm.key);
     const organ = oid ? game.organs.get(oid) : undefined;
     const before = { ...game.stock };
+    // une pousse jeune proposée : on l'annule en entier (rendu intégral), l'événement `annule` le dit
+    if (rm.r.annul && rm.r.annul.genre === 'pousse') { command({ type: 'annulerPousse', x: tkeyX(rm.key), y: tkeyY(rm.key) }); return; }
     const r = command({ type: 'retirer', x: tkeyX(rm.key), y: tkeyY(rm.key) });
-    if (r.ok) {
+    // un remboursement intégral est déjà dit par l'événement `annule` : pas de second message
+    const dit = game.events.some((e) => e.type === 'annule');
+    if (r.ok && !dit) {
       if (organ) {
         const back: string[] = [];
         for (const id of ITEM_ORDER) { const d = Math.floor(game.stock[id] - before[id] + 0.01); if (d > 0) back.push(d + ' de ' + ITEMS[id].name.toLowerCase()); }
@@ -1123,6 +1167,7 @@ export function mount(root: HTMLElement): void {
   window.addEventListener('keydown', (e) => {
     const tg = e.target as HTMLElement | null;
     if (tg && (tg.tagName === 'TEXTAREA' || tg.tagName === 'INPUT')) { if (e.key === 'Escape') tg.blur(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && undo) { e.preventDefault(); undoPush(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === 'Escape') {
@@ -1213,6 +1258,9 @@ export function mount(root: HTMLElement): void {
         case 'cerveauTouche':
           hud.toast('Le cerveau-mère est attaqué !', 'bad', { x: game.brain.x, y: game.brain.y }, 'cerveau');
           sfx.play('cerveau');
+          break;
+        case 'annule':
+          hud.toast(messageAnnule(ev), 'info', undefined, 'annule');
           break;
         case 'coupe':
           hud.toast('Tentacule coupé : rebranche la branche grise.', 'bad', { x: ev.x, y: ev.y }, 'coupe');
@@ -1835,6 +1883,11 @@ export function mount(root: HTMLElement): void {
       }
       hud.propose(bar, onOk, onNo);
       hud.setSerie(serie);
+      // « Annuler la pousse » : seulement hors proposition et hors fiche ; la fenêtre se mesure en tics de jeu (le temps arrêté la fige)
+      if (undo && (game.gameOver || bar || picking)) undo = null;
+      if (undo && frameNo % UNDO_REFRESH_FRAMES === 0) undoNow();
+      if (undo && game.tick >= undo.until) undo = null;
+      hud.setUndo(undo && !hud.ficheShown() ? { text: boutonAnnuler(undo.rendu), secs: compteARebours(Math.max(0, undo.until - game.tick) / TPS) } : null, undoPush);
     }
     if (frameNo % 10 === 4) tune.update(game);
     {

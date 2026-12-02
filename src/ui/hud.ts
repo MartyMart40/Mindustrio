@@ -229,7 +229,7 @@ export class Hud {
   private modeChips: Map<ItemId, HTMLElement> | null = null; private modeCostDef: Cost | null = null;
   private modeTool: ToolBtn | null = null;
   private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeChange!: HTMLButtonElement; private modeSerie!: HTMLButtonElement; private modeDescTimer = 0;
-  private propBox!: HTMLElement; private propText!: HTMLElement; private propOkBtn!: HTMLButtonElement; private propKey = '';
+  private propBox!: HTMLElement; private propText!: HTMLElement; private propOkBtn!: HTMLButtonElement; private propCancelBtn!: HTMLButtonElement; private propKey = '';
   private propOk: () => void = () => { /* rien */ }; private propCancel: () => void = () => { /* rien */ };
   private rootsKey = '';
   private prodRoots = '';
@@ -269,6 +269,11 @@ export class Hud {
     this.buildSide();
     this.buildToolbar();
     this.buildCorner(minimap);
+    this.undoEl = h('button', 'vx-btn vx-undo', undefined, root);
+    this.undoEl.hidden = true;
+    this.undoTxt = h('span', 'vx-undo-txt', '', this.undoEl);
+    this.undoSec = h('span', 'vx-undo-sec', '', this.undoEl);
+    this.undoEl.addEventListener('click', () => this.undoFn());
     this.focusEl = h('div', 'vx-focus vx-panel', undefined, root);
     this.focusEl.hidden = true;
     this.focusTxt = h('span', 'vx-focus-txt', '', this.focusEl);
@@ -635,6 +640,26 @@ export class Hud {
   private organesPanel!: HTMLElement; private trouver!: Trouver;
   private focusEl!: HTMLElement; private focusTxt!: HTMLElement; private focusKey = '';
 
+  private undoEl!: HTMLButtonElement; private undoTxt!: HTMLElement; private undoSec!: HTMLElement; private undoKey = ''; private undoFn: () => void = () => { /* rien */ };
+
+  /**
+   * Droit à l'erreur : bouton discret « Annuler la pousse (rend 18 ) » avec son compte à rebours, posé au-dessus de la ligne d'outil.
+   * null : il disparaît. Appelable à chaque image : sans changement, ne touche pas au DOM.
+   */
+  setUndo(p: { text: string; secs: string } | null, onClick: () => void): void {
+    this.undoFn = onClick;
+    const mode = this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0;
+    const bottom = 'calc(' + ((this.sideBar() ? 6 : this.toolbar.offsetHeight + 12) + mode) + 'px + var(--sab))';
+    const key = p ? p.text + '|' + p.secs + '|' + bottom : '';
+    if (key === this.undoKey) return;
+    this.undoKey = key;
+    this.undoEl.hidden = !p;
+    if (!p) return;
+    this.undoTxt.textContent = p.text;
+    this.undoSec.textContent = p.secs;
+    this.undoEl.style.bottom = bottom;
+  }
+
   /** Pastille « Montre : Cracheur d'acide (6)  Masquer » au-dessus de la barre d'outils ; texte vide : elle disparaît. */
   showFocus(text: string): void {
     if (text === this.focusKey) return;
@@ -847,8 +872,8 @@ export class Hud {
     this.propBox = h('span', 'vx-prop', undefined, this.modeEl);
     this.propBox.hidden = true;
     this.propText = h('span', 'vx-prop-text', '', this.propBox);
-    const cancel = h('button', 'vx-btn vx-prop-cancel', 'Annuler', this.propBox);
-    cancel.addEventListener('click', () => this.propCancel());
+    this.propCancelBtn = h('button', 'vx-btn vx-prop-cancel', 'Annuler', this.propBox);
+    this.propCancelBtn.addEventListener('click', () => this.propCancel());
     this.propOkBtn = h('button', 'vx-btn vx-prop-ok', 'Poser', this.propBox);
     this.propOkBtn.addEventListener('click', () => { if (!this.propOkBtn.disabled) this.propOk(); });
   }
@@ -858,9 +883,9 @@ export class Hud {
    * puis le bouton d'action à droite. null : la barre disparaît et le bandeau retrouve sa ligne d'outil.
    * `danger` : bouton d'action rouge (retrait). Appelable à chaque image : sans changement, ne touche pas au DOM.
    */
-  propose(p: { text: string; ok: boolean; action: string; danger?: boolean } | null, onOk: () => void, onCancel: () => void): void {
+  propose(p: { text: string; ok: boolean; action: string; danger?: boolean; cancel?: string } | null, onOk: () => void, onCancel: () => void): void {
     this.propOk = onOk; this.propCancel = onCancel;
-    const key = p ? p.text + '|' + p.ok + '|' + p.action + '|' + !!p.danger : '';
+    const key = p ? p.text + '|' + p.ok + '|' + p.action + '|' + !!p.danger + '|' + (p.cancel || '') : '';
     if (key === this.propKey) return;
     this.propKey = key;
     if (!p) {
@@ -871,6 +896,7 @@ export class Hud {
     this.propText.textContent = p.text;
     this.propText.classList.toggle('vx-bad', !p.ok);
     this.propOkBtn.textContent = p.action;
+    this.propCancelBtn.textContent = p.cancel || 'Annuler';
     this.propOkBtn.disabled = !p.ok;
     this.propOkBtn.classList.toggle('vx-danger', !!p.danger);
     this.propBox.hidden = false;

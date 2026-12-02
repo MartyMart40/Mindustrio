@@ -166,6 +166,8 @@ export interface FicheModel {
   tune: boolean;
   codex: boolean;
   remove: boolean;
+  /** droit à l'erreur : « Annulable encore 14 s » pour un organe frais */
+  annulable?: string;
 }
 
 export interface FicheActions {
@@ -183,7 +185,7 @@ export class Fiche {
   readonly el: HTMLElement;
   private act: FicheActions;
   private ico: HTMLElement; private title: HTMLElement; private hpBox: HTMLElement; private hpTxt: HTMLElement; private hpFill: HTMLElement;
-  private status: HTMLElement; private desc: HTMLElement; private moreBox: HTMLElement; private moreBtn: HTMLButtonElement;
+  private status: HTMLElement; private fresh: HTMLElement; private desc: HTMLElement; private moreBox: HTMLElement; private moreBtn: HTMLButtonElement;
   private bTune: HTMLButtonElement; private bNext: HTMLButtonElement; private bCodex: HTMLButtonElement; private bRemove: HTMLButtonElement;
   private subject = ''; private key = ''; private expanded = false; private isOrgan = false;
 
@@ -207,6 +209,8 @@ export class Fiche {
     x.addEventListener('click', () => this.act.close());
     const main = h('div', 'vx-fiche-main', undefined, this.el);
     this.status = h('div', 'vx-fiche-status', '', main);
+    this.fresh = h('div', 'vx-fiche-fresh', '', main);
+    this.fresh.hidden = true;
     this.desc = h('p', 'vx-fiche-desc', '', main);
     this.moreBox = h('div', 'vx-fiche-more', undefined, main);
     this.moreBox.hidden = true;
@@ -241,7 +245,7 @@ export class Fiche {
     const fresh = this.el.hidden || m.subject !== this.subject;
     if (fresh) { this.subject = m.subject; this.expanded = false; this.key = ''; this.ico.textContent = ''; if (m.organ) this.ico.appendChild(this.act.icon(m.organ)); this.ico.hidden = !m.organ; }
     this.el.hidden = false;
-    const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove].join('|');
+    const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove, m.annulable || ''].join('|');
     if (key === this.key) return;
     this.key = key;
     this.isOrgan = !!m.organ;
@@ -254,6 +258,8 @@ export class Fiche {
     }
     this.status.hidden = !m.status;
     if (m.status) { setText(this.status, m.status.t); this.status.className = 'vx-fiche-status ' + (m.status.cls === 'vx-tip-bad' ? 'vx-bad' : 'vx-ok'); }
+    this.fresh.hidden = !m.annulable;
+    setText(this.fresh, m.annulable || '');
     this.desc.hidden = !m.desc;
     setText(this.desc, m.desc);
     this.moreBox.textContent = '';
