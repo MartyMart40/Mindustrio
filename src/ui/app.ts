@@ -23,6 +23,7 @@ import type { FicheModel } from './fiche';
 import { UNDO_REFRESH_FRAMES, boutonAnnuler, compteARebours, ligneFiche, messageAnnule } from './annulation';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, proposalText } from './pousse';
 import type { Proposition } from './pousse';
+import { stalePointerIds } from './pointeurs';
 import { ASSAULT_MAX_SPEED, SPEEDS, effectiveSpeed, glideAt, nextSpeed, shakeScale } from './rythme';
 import type { Glide, PosePref } from './rythme';
 import { CHUNK, NodeKind } from '../sim/types';
@@ -173,6 +174,7 @@ export function mount(root: HTMLElement): void {
     overlay.origin = null; overlay.originBrain = false;
     previewKey = '';
     down = null; sel = null; overlay.selected = null; hud.hideFiche();
+    glideSt = null;
     proposal = null; picking = false; propKey = '';
     lastR = brainR(state);
     losses.reset(state); warnedWave = 0;
@@ -411,6 +413,12 @@ export function mount(root: HTMLElement): void {
   // le son ne peut démarrer qu'après un geste du joueur
   const unlock = (): void => sfx.unlock();
   window.addEventListener('pointerdown', unlock, true);
+  // dernier geste du joueur : sert à ne pas figer le temps indéfiniment pendant un assaut (voir rythme.ts)
+  let lastActive = performance.now();
+  const touched = (): void => { lastActive = performance.now(); };
+  window.addEventListener('pointerdown', touched, true);
+  window.addEventListener('pointermove', touched, true);
+  window.addEventListener('keydown', touched, true);
   window.addEventListener('keydown', unlock, true);
   canvas.dataset.tool = tool.kind;
 
@@ -461,7 +469,7 @@ export function mount(root: HTMLElement): void {
   // Règle unique, souris comme doigt : glisser déplace la vue, un clic ou toucher court agit
   // avec l'outil courant (sans outil : il examine). Seule exception : avec l'outil Tentacule,
   // glisser depuis un segment relié ou le cerveau trace une pousse depuis ce point.
-  interface Ptr { x: number; y: number; type: string }
+  interface Ptr { x: number; y: number; type: string; /** dernier appui ou mouvement */ t: number }
   interface Down {
     id: number; x0: number; y0: number; type: string; button: number;
     mode: 'attente' | 'vue' | 'trace' | 'serie'; last: number; moved: boolean; from: Pt | null; timer: number; consumed: boolean;
@@ -1024,6 +1032,11 @@ export function mount(root: HTMLElement): void {
   }
 
   const clearDown = (): void => { if (down) window.clearTimeout(down.timer); down = null; };
+  /** abandonne tout geste en cours : pointeurs, pincement, appui */
+  const dropGestures = (): void => {
+    pointers.clear(); pinch = null; clearDown(); mouse = null;
+    overlay.armed = null; delete canvas.dataset.pan;
+  };
 
   // pas de menu d'appui long ni de zoom natif du navigateur sur le jeu
   wrap.addEventListener('contextmenu', (e) => { const t = e.target as HTMLElement | null; if (!t || t.tagName !== 'TEXTAREA') e.preventDefault(); });
@@ -1039,7 +1052,11 @@ export function mount(root: HTMLElement): void {
     const p = local(e);
     const touch = e.pointerType === 'touch';
     lastPtrTouch = touch; renderer.touchView = touch;
-    pointers.set(e.pointerId, { x: p.x, y: p.y, type: e.pointerType });
+    const nowPd = performance.now();
+    // un doigt perdu sans pointerup ne doit pas avaler les touchers suivants
+    const stale = stalePointerIds(pointers, nowPd);
+    if (stale.length) { for (const id of stale) pointers.delete(id); if (pointers.size < 2) pinch = null; if (!pointers.size) dropGestures(); }
+    pointers.set(e.pointerId, { x: p.x, y: p.y, type: e.pointerType, t: nowPd });
     try { canvas.setPointerCapture(e.pointerId); } catch { /* rien */ }
     if (touch) { lastTouch = performance.now(); mouse = null; seenMouse = null; } else mouse = p;
     if (touch && pointers.size >= 2) {
@@ -1082,6 +1099,7 @@ export function mount(root: HTMLElement): void {
   canvas.addEventListener('pointermove', (e) => {
     const p = local(e);
     const prev = pointers.get(e.pointerId);
+    if (prev) prev.t = performance.now();
     if (e.pointerType === 'touch') lastTouch = performance.now();
     else if (realMouse(e) || prev) mouse = p;
     if (!prev) return;
@@ -1162,6 +1180,9 @@ export function mount(root: HTMLElement): void {
   };
   canvas.addEventListener('pointerup', (e) => release(e, false));
   canvas.addEventListener('pointercancel', (e) => release(e, true));
+  canvas.addEventListener('lostpointercapture', (e) => { if (pointers.has(e.pointerId)) release(e, true); });
+  canvas.addEventListener('touchcancel', () => dropGestures());
+  window.addEventListener('blur', () => dropGestures());
   canvas.addEventListener('pointerleave', (e) => { if (!pointers.has(e.pointerId)) mouse = null; });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -1199,7 +1220,7 @@ export function mount(root: HTMLElement): void {
       selectTool({ kind: 'aucun' });
       return;
     }
-    if (k === 'Enter' && (proposal || ghost || removal) && !(tg && tg.tagName === 'BUTTON')) {
+    if (k === 'Enter' && hud.open === 'aucun' && (proposal || ghost || removal) && !(tg && tg.tagName === 'BUTTON')) {
       e.preventDefault();
       if (proposal) confirmProposal(); else if (ghost) confirmGhost(); else confirmRemoval();
       return;
@@ -1811,6 +1832,8 @@ export function mount(root: HTMLElement): void {
       pending: !!proposal || !!ghost || !!removal || tune.openId !== 0,
       tracing: !!down && down.mode === 'trace',
       pref: getPref('pose') as PosePref,
+      assault: game.waves.phase === 'assaut',
+      idleMs: now - lastActive,
     });
     juice.shakeScale = shakeScale(getPref('secousses'), tool.kind !== 'aucun', pointers.size > 0, lastPtrTouch);
     const running = eff > 0 && !game.gameOver && !hud.blocking();
@@ -2010,6 +2033,7 @@ export function mount(root: HTMLElement): void {
   window.addEventListener('pagehide', () => { writeSave(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      dropGestures();
       writeSave();
       // en arrière-plan : pause, et silence
       if (game && speed > 0 && !game.gameOver) { autoPaused = true; setSpeed(0); }
