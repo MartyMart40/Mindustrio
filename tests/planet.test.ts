@@ -1,4 +1,5 @@
 // Planètes, difficulté, gènes, biomes, essaimage : sur le vrai monde.
+import { planetTrait } from '../src/sim/scale';
 import { describe, expect, it } from 'vitest';
 import { BASE_MODS, BIOMES, BRAIN, CONQUEST, DIFFICULTIES, GENES, HUMANS, SWARM, WAVES, biomeOf } from '../src/content/content';
 import { spawnCreature } from '../src/sim/combat';
@@ -239,7 +240,8 @@ describe('conquête : bastions et forteresse', () => {
     for (const [seed, planet] of [[1, 1], [42, 1], [7, 2], [7, 6], [99, 12]]) {
       const t = planetTargets(seed, planet);
       expect(planetTargets(seed, planet)).toEqual(t);
-      const n = Math.min(CONQUEST.bastionsMax, CONQUEST.bastionsBase + (planet - 1));
+      // (sim-08 : la colonie fortifiée ajoute un bastion)
+      const n = Math.min(CONQUEST.bastionsMax, CONQUEST.bastionsBase + (planet - 1) + (planetTrait(seed, planet)?.bastions ?? 0));
       expect(t.length).toBe(n + 1);
       expect(t.filter((x) => x.kind === 'bastion').length).toBe(n);
       expect(t[n].kind).toBe('forteresse');
