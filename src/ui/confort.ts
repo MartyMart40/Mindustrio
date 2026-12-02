@@ -25,6 +25,21 @@ export const PREFS: PrefDef[] = [
     choices: [{ value: 'essentiels', label: 'Essentiels' }, { value: 'tous', label: 'Tous' }],
     defTouch: 'essentiels', defMouse: 'essentiels',
   },
+  {
+    key: 'pose', label: 'Pendant la pose',
+    choices: [{ value: 'normal', label: 'Normal' }, { value: 'ralenti', label: 'Ralenti' }, { value: 'pause', label: 'Pause' }],
+    defTouch: 'ralenti', defMouse: 'normal',
+  },
+  {
+    key: 'assautLent', label: 'Revenir à x1 quand un assaut commence',
+    choices: [{ value: 'oui', label: 'Oui' }, { value: 'non', label: 'Non' }],
+    defTouch: 'oui', defMouse: 'non',
+  },
+  {
+    key: 'secousses', label: 'Secousses d’écran',
+    choices: [{ value: 'oui', label: 'Oui' }, { value: 'non', label: 'Non' }],
+    defTouch: 'oui', defMouse: 'oui',
+  },
 ];
 
 /** Vrai si le pointeur principal est le doigt. */
