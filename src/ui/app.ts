@@ -11,6 +11,9 @@ import { TuneSheet, idleReason, organRate, tunable, tuneSummary } from './reglag
 import { markDone, tutorialActive, uiState } from './objectives';
 import { Losses, waveSummary } from './pertes';
 import { waveShort } from './messages';
+import { getPref } from './confort';
+import { ASSAULT_MAX_SPEED, CONFIRM_MS, SPEEDS, TIP_PIN_HOLD_MS, TIP_PIN_TOUCH_MS, effectiveSpeed, glideAt, nextSpeed, shakeScale } from './rythme';
+import type { Glide, PosePref } from './rythme';
 import { CHUNK, NodeKind } from '../sim/types';
 import { applyCommand, createGame, tick } from '../sim/sim';
 import { deserialize, serialize } from '../sim/save';
@@ -177,7 +180,7 @@ export function mount(root: HTMLElement): void {
     if (v && typeof v.x === 'number' && typeof v.y === 'number' && typeof v.z === 'number' && state.tick > 0) {
       // partie reprise : on retrouve la vue et la vitesse laissées
       cam.x = v.x; cam.y = v.y; cam.zoom = Math.max(6, Math.min(44, v.z));
-      if (v.v === 1 || v.v === 2 || v.v === 4) { speed = v.v; lastSpeed = v.v; }
+      if (typeof v.v === 'number' && SPEEDS.includes(v.v)) { speed = v.v; lastSpeed = v.v; }
     } else frameStart();
   }
   /** Cadrage de départ : le cerveau et le bosquet le plus proche tiennent dans l'écran, même sur téléphone. */
@@ -323,8 +326,17 @@ export function mount(root: HTMLElement): void {
     previewKey = '';
     canvas.dataset.tool = t.kind;
   }
-  function goto(x: number, y: number): void { cam.x = x + 0.5; cam.y = y + 0.5; if (cam.zoom < 14) cam.zoom = 18; }
-  function recenter(): void { cam.x = game.brain.x + 0.5; cam.y = game.brain.y + 0.5; }
+  // caméra douce : la vue glisse en GLIDE_MS vers sa cible (saut immédiat en mouvement réduit)
+  let glideSt: Glide | null = null;
+  const reducedMotion = (): boolean => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+  function cancelGlide(): void { glideSt = null; }
+  function glide(x: number, y: number, zoom?: number): void {
+    const z1 = zoom === undefined ? cam.zoom : zoom;
+    if (reducedMotion()) { glideSt = null; cam.x = x; cam.y = y; cam.zoom = z1; return; }
+    glideSt = { x0: cam.x, y0: cam.y, z0: cam.zoom, x1: x, y1: y, z1, t0: performance.now() };
+  }
+  function goto(x: number, y: number): void { glide(x + 0.5, y + 0.5, cam.zoom < 14 ? 18 : undefined); }
+  function recenter(): void { glide(game.brain.x + 0.5, game.brain.y + 0.5); }
 
   const hud = new Hud(wrap, {
     setSpeed, selectTool, goto,
@@ -353,7 +365,7 @@ export function mount(root: HTMLElement): void {
     isMuted: () => sfx.muted,
     setMuted: (m) => { sfx.unlock(); sfx.setMuted(m); },
     togglePause: () => { if (game && !game.gameOver) setSpeed(speed === 0 ? lastSpeed || 1 : 0); },
-    cycleSpeed: () => { const cur = speed || lastSpeed || 1; setSpeed(cur === 1 ? 2 : cur === 2 ? 4 : 1); },
+    cycleSpeed: () => { setSpeed(nextSpeed(speed || lastSpeed || 1)); },
     zoom: (f) => { cam.zoomAt(cam.w / 2, cam.h / 2, f); hud.dismissIntro(); },
     autoOrigin: () => { overlay.origin = null; overlay.originBrain = false; previewKey = ''; },
     recenter,
@@ -396,7 +408,7 @@ export function mount(root: HTMLElement): void {
         // une partie existe : l'accueil propose de la continuer
         hud.showStart(false, game.difficulty, planetName(game) + '. Stade ' + (STAGE_NAMES[game.evo.stage] || game.evo.stage) + '. ' + fmtDuration(game.tick / TPS) + ' de jeu.');
       }
-      if (data && typeof data.speed === 'number' && [0, 1, 2, 4].includes(data.speed)) setSpeed(data.speed);
+      if (data && typeof data.speed === 'number' && (data.speed === 0 || SPEEDS.includes(data.speed))) setSpeed(data.speed);
     } catch (e) {
       fatal = true;
       hud.setError("La simulation n'a pas pu démarrer : " + (e instanceof Error ? e.message : String(e)));
@@ -537,6 +549,8 @@ export function mount(root: HTMLElement): void {
 
   /** segment dont le retrait attend une seconde touche, ou -1. */
   let pendingRemove = -1;
+  /** le dernier pointeur posé sur la carte était un doigt (règle l'échelle des secousses) */
+  let lastPtrTouch = false;
   let pendingRemoveAt = 0;
   /** pose d'organe montrée au doigt, en attente du second toucher */
   let pendingPlace: { key: number; until: number } | null = null;
@@ -571,7 +585,7 @@ export function mount(root: HTMLElement): void {
       const org = oid ? game.organs.get(oid) : undefined;
       if (org && tunable(org.type)) { tipPin = null; tune.open(org, { x: cam.sx(org.x + 0.5), y: cam.sy(org.y + 0.5) }); tune.update(game); return; }
       tune.close();
-      pinTip(p.x, p.y, touch ? 5000 : 2500);
+      pinTip(p.x, p.y, touch ? TIP_PIN_TOUCH_MS : 2500);
       return;
     }
     if (tool.kind === 'tentacule') {
@@ -634,8 +648,8 @@ export function mount(root: HTMLElement): void {
       const tk = tkey(target.x, target.y);
       if (touch && (def.place === 'ligne' || moved) && can(target) && !(pendingPlace && pendingPlace.key === tk && performance.now() < pendingPlace.until)) {
         // premier toucher : on MONTRE la tuile retenue ; un second toucher au même endroit confirme
-        pendingPlace = { key: tk, until: performance.now() + 7000 };
-        pinTip(cam.sx(target.x + 0.5), cam.sy(target.y + 0.5), 7000);
+        pendingPlace = { key: tk, until: performance.now() + CONFIRM_MS };
+        pinTip(cam.sx(target.x + 0.5), cam.sy(target.y + 0.5), CONFIRM_MS);
         return;
       }
       pendingPlace = null;
@@ -689,8 +703,10 @@ export function mount(root: HTMLElement): void {
     if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
     if (!game) return;
     hud.dismissIntro(); // l'encart d'accueil s'efface dès qu'on touche la carte
+    cancelGlide();
     const p = local(e);
     const touch = e.pointerType === 'touch';
+    lastPtrTouch = touch;
     pointers.set(e.pointerId, { x: p.x, y: p.y, type: e.pointerType });
     try { canvas.setPointerCapture(e.pointerId); } catch { /* rien */ }
     if (touch) { lastTouch = performance.now(); mouse = null; seenMouse = null; } else mouse = p;
@@ -727,7 +743,7 @@ export function mount(root: HTMLElement): void {
     } else if (touch) {
       // appui prolongé : infobulle de ce qui est sous le doigt
       d.timer = window.setTimeout(() => {
-        if (down === d && !d.moved) { d.consumed = true; pinTip(d.x0, d.y0, 6000); }
+        if (down === d && !d.moved) { d.consumed = true; pinTip(d.x0, d.y0, Math.max(TIP_PIN_HOLD_MS, d.type === 'touch' ? TIP_PIN_TOUCH_MS : 0)); }
       }, 480);
     }
     down = d;
@@ -796,7 +812,7 @@ export function mount(root: HTMLElement): void {
           let jumped = false;
           // (seulement en vue libre : avec un outil en main, un toucher près du bord doit agir)
           if (tool.kind === 'aucun') for (const a of renderer.arrowHits) {
-            if (Math.hypot(a.sx - p.x, a.sy - p.y) < 24) { cam.x = a.wx; cam.y = a.wy; jumped = true; break; }
+            if (Math.hypot(a.sx - p.x, a.sy - p.y) < 24) { glide(a.wx, a.wy); jumped = true; break; }
           }
           if (!jumped) act(t, p, d.type === 'touch');
         } else if (d.mode === 'vue' && !d.moved && d.button === 2 && tool.kind !== 'aucun') {
@@ -811,6 +827,7 @@ export function mount(root: HTMLElement): void {
   canvas.addEventListener('pointerleave', (e) => { if (!pointers.has(e.pointerId)) mouse = null; });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
+    cancelGlide();
     const p = local(e);
     const dy = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
     cam.zoomAt(p.x, p.y, Math.exp(-Math.max(-300, Math.min(300, dy)) * 0.0016));
@@ -819,6 +836,7 @@ export function mount(root: HTMLElement): void {
 
   // mini-carte
   const mmMove = (e: PointerEvent): void => {
+    cancelGlide();
     const r = minimap.canvas.getBoundingClientRect();
     const w = minimap.toWorld(game, ((e.clientX - r.left) / r.width) * minimap.size, ((e.clientY - r.top) / r.height) * minimap.size);
     cam.x = w.x; cam.y = w.y;
@@ -881,6 +899,10 @@ export function mount(root: HTMLElement): void {
         case 'assautDebut':
           if (!hud.waveHidden()) hud.banner('Assaut ' + ev.number + ' : les humains arrivent par ' + compass(game.waves.dir), true);
           losses.startWave(game);
+          if (speed > ASSAULT_MAX_SPEED && getPref('assautLent') === 'oui') {
+            setSpeed(ASSAULT_MAX_SPEED);
+            hud.toast('Vitesse ramenée à x1 pour l’assaut.', 'info', undefined, 'cmd:vitesse');
+          }
           sfx.play('assaut');
           writeSave();
           writeWaveSave(memSave || undefined);
@@ -1016,8 +1038,8 @@ export function mount(root: HTMLElement): void {
       const d = (u.x - game.brain.x) ** 2 + (u.y - game.brain.y) ** 2;
       if (d < bd) { bd = d; best = { x: u.x, y: u.y }; }
     }
-    if (best) { cam.x = best.x; cam.y = best.y; if (cam.zoom < 13) cam.zoom = 16; }
-    else if (overlay.alertAt) { cam.x = overlay.alertAt.x; cam.y = overlay.alertAt.y; }
+    if (best) glide(best.x, best.y, cam.zoom < 13 ? 16 : undefined);
+    else if (overlay.alertAt) glide(overlay.alertAt.x, overlay.alertAt.y);
     else hud.toast('Aucun humain en vue pour l’instant : ils arrivent par ' + compass(game.waves.dir) + '.', 'info', undefined, 'voir');
   }
   function adviseOnce(id: string, text: string): void {
@@ -1372,10 +1394,23 @@ export function mount(root: HTMLElement): void {
       if (keys.has('d') || keys.has('ArrowRight')) cam.x += v;
     }
 
-    // simulation à pas fixe
-    const running = speed > 0 && !game.gameOver && !hud.blocking();
+    // caméra douce
+    if (glideSt) {
+      if (keys.size && !typing && ['z', 'w', 's', 'q', 'a', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some((k) => keys.has(k))) glideSt = null;
+      else { const g = glideAt(glideSt, now); cam.x = g.x; cam.y = g.y; cam.zoom = g.zoom; if (g.done) glideSt = null; }
+    }
+
+    // simulation à pas fixe : la vitesse effective ralentit ou arrête le temps pendant la pose
+    const eff = effectiveSpeed(speed, {
+      tool: tool.kind !== 'aucun',
+      pending: !!pendingPlace || pendingRemove >= 0,
+      tracing: !!down && down.mode === 'trace',
+      pref: getPref('pose') as PosePref,
+    });
+    juice.shakeScale = shakeScale(getPref('secousses'), tool.kind !== 'aucun', pointers.size > 0, lastPtrTouch);
+    const running = eff > 0 && !game.gameOver && !hud.blocking();
     if (running) {
-      acc += (dt / 1000) * TPS * speed;
+      acc += (dt / 1000) * TPS * eff;
       let n = Math.floor(acc);
       if (n > MAX_TICKS_PER_FRAME) { n = MAX_TICKS_PER_FRAME; acc = n; }
       const t0 = performance.now();
@@ -1407,7 +1442,7 @@ export function mount(root: HTMLElement): void {
     // survol à la souris, tracé en cours, ou infobulle épinglée par un toucher
     if (tipPin && now > tipPin.until) tipPin = null;
     if (tipPin && hud.badAt > tipPin.until - 60000 && hud.badAt > tipPinAt) tipPin = null; // un refus s'affiche : l'infobulle lui laisse la place
-    if (pendingRemove >= 0 && now - pendingRemoveAt > 4500) { pendingRemove = -1; previewKey = ''; }
+    if (pendingRemove >= 0 && now - pendingRemoveAt > CONFIRM_MS) { pendingRemove = -1; previewKey = ''; }
     if (pendingPlace && now > pendingPlace.until) pendingPlace = null;
     if (overlay.alertAt && now > overlay.alertAt.until) overlay.alertAt = null;
     if (frameNo % 40 === 5) { try { updateGoal(now); } catch { overlay.goal = null; } }
@@ -1475,7 +1510,7 @@ export function mount(root: HTMLElement): void {
         juice.draw(jg, cam, renderer.canvas.width / cam.w, now / 1000, renderer.lowDetail);
       } finally { cam.x = cx0; cam.y = cy0; }
       if (frameNo % 12 === 1) { minimap.draw(game, cam); drawMinimapSites(minimap.canvas, game, minimap.radius, minimap.size); }
-      if (frameNo % 6 === 1) hud.update(game, speed, tool);
+      if (frameNo % 6 === 1) hud.update(game, speed, tool, eff);
       const d1 = performance.now();
       perf.draw += d1 - d0; perf.draws++;
       perf.frame += d1 - now; perf.frames++;
