@@ -41,6 +41,11 @@ export const PREFS: PrefDef[] = [
     defTouch: 'propose', defMouse: 'propose',
   },
   {
+    key: 'zoomPose', label: 'Rapprocher la vue quand je prends un outil',
+    choices: [{ value: 'oui', label: 'Oui' }, { value: 'non', label: 'Non' }],
+    defTouch: 'oui', defMouse: 'non',
+  },
+  {
     key: 'secousses', label: 'Secousses d’écran',
     choices: [{ value: 'oui', label: 'Oui' }, { value: 'non', label: 'Non' }],
     defTouch: 'oui', defMouse: 'oui',
