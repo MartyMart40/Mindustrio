@@ -83,8 +83,8 @@ describe('difficulté et échelle', () => {
     const s = createGame(1);
     expect(planetScale(s)).toEqual({ enemy: 1, budget: 1, richness: 1 });
     const p2 = createGame(1, { planet: 2 });
-    expect(planetScale(p2).enemy).toBeGreaterThanOrEqual(1.2);
-    expect(planetScale(p2).budget).toBeGreaterThanOrEqual(1.3);
+    expect(planetScale(p2).enemy).toBeGreaterThanOrEqual(1.1);
+    expect(planetScale(p2).budget).toBeGreaterThanOrEqual(1.15);
     expect(planetScale(p2).richness).toBeGreaterThan(1.1);
     const p3 = createGame(1, { planet: 3 });
     expect(planetScale(p3).enemy).toBeGreaterThan(planetScale(p2).enemy);
@@ -98,14 +98,14 @@ describe('difficulté et échelle', () => {
     expect(spawnHuman(normal, 'marcheur', 50, 0).hp).toBe(HUMANS.marcheur.hp);
     expect(spawnHuman(brutal, 'marcheur', 50, 0).hp).toBe(Math.round(HUMANS.marcheur.hp * 1.35));
     expect(spawnHuman(calme, 'marcheur', 50, 0).hp).toBeLessThan(HUMANS.marcheur.hp);
-    expect(spawnHuman(p3, 'marcheur', 50, 0).hp).toBeGreaterThan(HUMANS.marcheur.hp * 1.4);
+    expect(spawnHuman(p3, 'marcheur', 50, 0).hp).toBeGreaterThan(HUMANS.marcheur.hp * 1.25);
     expect(normal.waves.timer).toBe(WAVES.firstDelay);
     expect(brutal.waves.timer).toBeLessThan(WAVES.firstDelay);
     expect(calme.waves.timer).toBeGreaterThan(WAVES.firstDelay);
     const size = (s: GameState): number => { s.waves.number = 9; return (({ etaSeconds: _e, doctrine: _d, sources: _s, ...units }) => Object.values(units).reduce((a, b) => a + b, 0))(previewWave(s)); };
     expect(size(brutal)).toBeGreaterThan(size(normal));
     expect(size(normal)).toBeGreaterThan(size(calme));
-    expect(size(p3)).toBeGreaterThan(size(normal));
+    expect(size(p3)).toBeGreaterThanOrEqual(size(normal)); // échelle adoucie : un type lourd peut remplacer plusieurs légers
     // un humain plus fort frappe plus fort
     const hit = (s: GameState): number => {
       const h = spawnHuman(s, 'soldat', 3, 0.5);
