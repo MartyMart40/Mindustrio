@@ -11,6 +11,18 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 8,
+    titre: 'Une interface plus calme et plus lisible',
+    date: '2026-12-02',
+    points: [
+      'Les messages sont plus calmes et un journal garde ce que tu as manqué.',
+      'Le jeu ralentit ou s’arrête quand tu règles, poses ou inspectes quelque chose.',
+      'Le tentacule et la pose des organes se font en deux temps, avec Annuler et Pousser.',
+      'La fiche d’inspection est fixe : elle reste en place, avec Suivant, Régler, Codex et Retirer.',
+      'Les organes sont plus visibles (socles de couleur, marqueurs de problème) et la liste « Mes organes » permet de les trouver et de les montrer.',
+    ],
+  },
+  {
     version: 7,
     titre: 'Siège de la forteresse et bombarde',
     date: '2026-12-02',
@@ -66,17 +78,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Des vibrations soulignent les moments forts sur téléphone, avec un réglage dans le menu.',
       'De nouveaux effets visuels animent les coups et les explosions.',
       'La conquête, l’essaimage et la défaite ont leurs propres écrans.',
-    ],
-  },
-  {
-    version: 2,
-    titre: 'Débuts guidés et mode paysage',
-    date: '2026-11-27',
-    points: [
-      'Un guidage t’accompagne pas à pas pendant les premières minutes.',
-      'Le jeu s’adapte au téléphone tenu en paysage, avec une interface plus compacte.',
-      'Les dégâts subis sont signalés à l’écran et un préavis annonce l’assaut qui vient.',
-      'Le bilan d’assaut est plus lisible sur petit écran.',
     ],
   },
 ];
