@@ -21,6 +21,7 @@ import { DominationPanel, StartScreen, planetName, targetList } from './planet';
 import { conquestStatus } from '../sim/planet';
 import { marchSeconds } from '../sim/path';
 import { History, Meter } from './stats';
+import { NOUVEAUTES, dateFr, marquerVue, nouveauAVoir, type Nouveaute } from './nouveautes';
 import { costChips, fmtK, icon, neg, num, refusedMatters, toastLife } from './widgets';
 
 export type Tool =
@@ -67,7 +68,7 @@ export interface HudActions {
   resume(): void;
 }
 
-export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil';
+export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes';
 
 export interface TipLine { t: string; cls?: string }
 
@@ -200,6 +201,7 @@ export class Hud {
   private waveShort!: HTMLElement; private objLine!: HTMLElement; private menuSound!: HTMLButtonElement;
   private prodPanel!: HTMLElement; private prodRows = new Map<ItemId, ProdRow>();
   private prodBio!: HTMLElement; private prodCounts!: HTMLElement; private prodCountKey = '';
+  private newsPanel!: HTMLElement; private newsPop!: HTMLElement; private newsPopShown = false; private newsDots: HTMLElement[] = [];
   private codexPanel!: HTMLElement; private codexBuilt = false; private codexNav!: HTMLElement; private codexBody!: HTMLElement;
   readonly meter = new Meter();
   readonly history = new History();
@@ -230,6 +232,7 @@ export class Hud {
     this.hurtEl = h('div', 'vx-hurt', undefined, root);
     this.tipEl = h('div', 'vx-tip', undefined, root);
     this.buildModals();
+    this.refreshNewsDots();
     this.errorEl = h('div', 'vx-error', undefined, root);
     // mention « en pause » dans l'en-tête des panneaux qui arrêtent le jeu
     for (const hd of Array.from(root.querySelectorAll('.vx-dialog-head'))) { const n = h('span', 'vx-pause-note', 'jeu en pause'); hd.insertBefore(n, hd.querySelector('.vx-close')); }
@@ -296,6 +299,7 @@ export class Hud {
     const bars = h('span', 'vx-only-phone vx-bars', undefined, menu);
     h('i', undefined, undefined, bars);
     menu.setAttribute('aria-label', 'Menu');
+    this.newsDots.push(h('i', 'vx-news-dot', undefined, menu));
     menu.title = 'Menu (M)';
     menu.addEventListener('click', () => this.toggle('menu'));
   }
@@ -819,6 +823,16 @@ export class Hud {
     this.codexNav = h('div', 'vx-cx-navbar', undefined, this.codexPanel);
     this.codexBody = h('div', 'vx-cx-scroll', undefined, this.codexPanel);
 
+    // ---- nouveautés
+    this.newsPanel = h('div', 'vx-dialog vx-news', undefined, this.modal);
+    const nh = h('div', 'vx-dialog-head', undefined, this.newsPanel);
+    h('h2', undefined, 'Nouveautés', nh);
+    const nx = h('button', 'vx-btn vx-close', 'Fermer', nh);
+    nx.addEventListener('click', () => this.close());
+    NOUVEAUTES.forEach((n, i) => this.newsEntry(this.newsPanel, n, i === 0));
+    this.newsPop = h('div', 'vx-news-pop', undefined, this.root);
+    this.newsPop.hidden = true;
+
     // ---- menu
     this.menuPanel = h('div', 'vx-dialog vx-menu', undefined, this.modal);
     const mh = h('div', 'vx-dialog-head', undefined, this.menuPanel);
@@ -830,6 +844,9 @@ export class Hud {
     mp.addEventListener('click', () => this.toggle('production'));
     const mc = h('button', 'vx-btn', 'Codex (aide)', nav);
     mc.addEventListener('click', () => this.toggle('codex'));
+    const mn = h('button', 'vx-btn vx-news-btn', 'Nouveautés', nav);
+    mn.addEventListener('click', () => this.toggle('nouveautes'));
+    this.newsDots.push(h('i', 'vx-news-tag', 'nouveau', mn));
     const mf = h('button', 'vx-btn', 'Plein écran', nav);
     mf.addEventListener('click', () => { this.close(); void this.toggleFullscreen(); });
     h('h3', undefined, 'Son', this.menuPanel);
@@ -935,6 +952,41 @@ export class Hud {
     dn.addEventListener('click', () => { this.close(true); this.showStart(false); });
   }
 
+  private newsEntry(parent: HTMLElement, n: Nouveaute, latest: boolean): void {
+    const card = h('section', 'vx-card vx-news-entry' + (latest ? ' vx-news-latest' : ''), undefined, parent);
+    const top = h('div', 'vx-news-top', undefined, card);
+    h('span', 'vx-card-name', n.titre, top);
+    h('small', 'vx-news-date', dateFr(n.date), top);
+    const ul = h('ul', 'vx-news-list', undefined, card);
+    for (const p of n.points) h('li', undefined, p, ul);
+  }
+
+  private refreshNewsDots(): void {
+    const fresh = nouveauAVoir();
+    for (const d of this.newsDots) d.hidden = !fresh;
+  }
+
+  private hideNewsPop(): void { this.newsPop.hidden = true; this.newsPopShown = true; }
+
+  /** Fenêtre non bloquante à la première partie après une mise à jour : jamais pendant un assaut ni un écran plein. */
+  private maybeNewsPop(state: GameState): void {
+    if (this.newsPopShown || !nouveauAVoir() || !NOUVEAUTES.length) return;
+    if (this.open !== 'aucun' || this.introEl || state.gameOver || state.waves.phase === 'assaut') return;
+    this.newsPopShown = true;
+    const pop = this.newsPop;
+    pop.textContent = '';
+    const n = NOUVEAUTES[0];
+    h('div', 'vx-news-pop-title', 'Nouveautés : ' + n.titre, pop);
+    const ul = h('ul', 'vx-news-list', undefined, pop);
+    for (const p of n.points) h('li', undefined, p, ul);
+    const row = h('div', 'vx-menu-row vx-news-pop-row', undefined, pop);
+    const ok = h('button', 'vx-btn vx-news-ok', 'Compris', row);
+    ok.addEventListener('click', () => { marquerVue(); this.newsPop.hidden = true; this.refreshNewsDots(); });
+    const all = h('button', 'vx-btn', 'Tout voir', row);
+    all.addEventListener('click', () => { this.newsPop.hidden = true; this.toggle('nouveautes'); });
+    pop.hidden = false;
+  }
+
   private status(t: string): void { this.menuStatus.textContent = t; }
 
   // ------------------------------------------------------------ panneaux
@@ -944,6 +996,7 @@ export class Hud {
     if (this.open === 'accueil' && this.firstStart) return;
     this.open = which;
     if (which === 'domination') this.domPanel.opened();
+    if (which === 'nouveautes') { this.hideNewsPop(); marquerVue(); this.refreshNewsDots(); }
     if (which === 'codex' && !this.codexBuilt) {
       this.codexBuilt = true;
       try { buildCodex(this.codexNav, this.codexBody); } catch (e) { console.error(e); h('p', 'vx-hint', 'Le codex n’a pas pu être généré.', this.codexBody); }
@@ -961,13 +1014,14 @@ export class Hud {
   blocking(): boolean {
     if (this.introEl) return true;
     const o = this.open;
-    if (o === 'menu' || o === 'codex' || o === 'accueil' || o === 'defaite') return true;
+    if (o === 'menu' || o === 'codex' || o === 'nouveautes' || o === 'accueil' || o === 'defaite') return true;
     return o !== 'aucun' && this.small();
   }
 
   /** Écran de départ : choix de la difficulté. first : aucun retour possible (tout premier lancement). */
   showStart(first: boolean, current?: Difficulty, resume?: string): void {
     this.firstStart = first;
+    if (first) { marquerVue(); this.hideNewsPop(); this.refreshNewsDots(); }
     this.startScreen.show(first, current, resume);
     this.open = 'accueil';
     this.applyOpen();
@@ -1030,6 +1084,7 @@ export class Hud {
     this.domPanel.el.hidden = this.open !== 'domination';
     this.startScreen.el.hidden = this.open !== 'accueil';
     this.codexPanel.hidden = this.open !== 'codex';
+    this.newsPanel.hidden = this.open !== 'nouveautes';
   }
 
   showDefeat(state: GameState): void {
@@ -1288,6 +1343,7 @@ export class Hud {
       }
     }
     this.lastState = state;
+    this.maybeNewsPop(state);
     this.updateBiomass(state);
     const tk = tool.kind + (tool.kind === 'organe' ? tool.organ : '');
     if (tk !== this.toolKey) { this.toolKey = tk; this.showMode(tool); }
