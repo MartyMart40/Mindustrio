@@ -288,6 +288,11 @@ describe('interface plus claire (recette ux-10)', () => {
     expect(hudSrc).not.toContain("'Rac. '");
   });
 
+  it('le geste du conseil de défense s’affiche même quand l’objet conseil est recalculé (comparaison par id)', () => {
+    expect(hudSrc).toContain('ob.id === this.advice.id');
+    expect(hudSrc).toContain('this.advice.step(tl, touch)');
+  });
+
   it('la pastille Objectifs se range pendant un assaut hors tutoriel', () => {
     expect(hudSrc).toContain("setClass(this.root, 'vx-attacking', attack && !tutorialActive(state))");
     expect(css).toMatch(/\.vx-attacking \.vx-side > \.vx-obj \{ display: none !important/);

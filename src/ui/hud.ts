@@ -2171,7 +2171,7 @@ export class Hud {
     if (ob) {
       const touch = (() => { try { return window.matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
       const tl = tool.kind === 'organe' ? { kind: 'organe', organ: tool.organ } : { kind: tool.kind };
-      if (this.advice && ob === this.advice) step = this.advice.step(tl, touch);
+      if (this.advice && ob.id === this.advice.id) step = this.advice.step(tl, touch);
       else try { step = nextStep(ob, state, tool.kind === 'organe' ? { kind: 'organe', organ: tool.organ } : { kind: tool.kind }, touch) || ''; } catch { step = ''; }
     }
     setText(this.objStep, step);
