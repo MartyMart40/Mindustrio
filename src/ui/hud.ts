@@ -29,6 +29,7 @@ import type { JournalFilter, Kind, Level } from './messages';
 import { buildConfort, getPref, isCoarse } from './confort';
 import { PICK_TEXT } from './pousse';
 import { SPEED_LONG_PRESS_MS, rhythmNote, speedLabel } from './rythme';
+import { ORGAN_CATS, Trouver } from './trouver';
 import { CODEX_FLASH_MS, Fiche, TOOL_HOLD_MS, TRAY_DESC_LINES } from './fiche';
 import type { FicheModel } from './fiche';
 
@@ -86,9 +87,13 @@ export interface HudActions {
   ficheTune(): void;
   ficheNext(): void;
   ficheRemove(): void;
+  /** « Montrer » : fait ressortir ces types d'organes ; « Voir » : mène la vue au prochain organe du type ; « Masquer » */
+  showTypes(types: string[], label: string): void;
+  seeType(type: string): void;
+  clearFocus(): void;
 }
 
-export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes' | 'journal';
+export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes' | 'journal' | 'organes';
 
 export interface TipLine { t: string; cls?: string }
 
@@ -124,12 +129,14 @@ const KEYS: [string, string][] = [
   ['C ou Origine', 'recentrer sur le cerveau'],
   ['M', 'menu'],
   ['J', 'journal des messages'],
+  ['O', 'liste de tes organes (Voir, Montrer)'],
   ['Au doigt', 'glisser pour déplacer, pincer pour zoomer, toucher pour agir, appui prolongé pour l’infobulle'],
 ];
 
 const svg = (d: string): string => '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
 const ICON_HAND = svg('<path d="M7 11V5.5a1.2 1.2 0 0 1 2.4 0V10M9.4 10V4.2a1.2 1.2 0 0 1 2.4 0V10M11.8 10V5a1.2 1.2 0 0 1 2.4 0v6M14.2 8.4a1.2 1.2 0 0 1 2.4 0v5.1c0 3-2 5-5 5-2.4 0-3.6-1-4.8-3L4.6 12a1.2 1.2 0 0 1 2-1.3L7.6 12"/>');
 const ICON_TARGET = svg('<circle cx="10" cy="10" r="5"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3"/>');
+const ICON_LIST = svg('<path d="M7 5h10M7 10h10M7 15h10"/><circle cx="3.6" cy="5" r="1" fill="currentColor"/><circle cx="3.6" cy="10" r="1" fill="currentColor"/><circle cx="3.6" cy="15" r="1" fill="currentColor"/>');
 const ICON_MAP = svg('<path d="M3 5l4.5-2 5 2L17 3v12l-4.5 2-5-2L3 17zM7.5 3v12M12.5 5v12"/>');
 const INTRO_KEY = 'voracine.intro';
 const MAP_KEY = 'voracine.carte';
@@ -154,17 +161,16 @@ interface ProdRow { row: HTMLElement; stock: HTMLElement; rate: HTMLElement; tot
 
 const USAGE_KEY = 'voracine.usage';
 /** Catégories de la barre d'outils. Un organe absent de toutes les listes va dans Récolte. */
+const CAT_LOOK: Record<string, { icon: string; title: string }> = {
+  recolte: { icon: '❀', title: 'Récolter et acheminer : nodule, mycélium, vortex' },
+  production: { icon: '⚙', title: 'Transformer et garder les matières : digesteur, glande, poche' },
+  defense: { icon: '⛨', title: 'Défendre et réparer : épine, paroi, cracheur, aiguillon, nid' },
+  attaque: { icon: '⚔', title: 'Créatures et arme de siège : couveuse, matrice, bombarde' },
+};
 const TOOL_CATS: { id: string; name: string; icon: string; title: string; organs: OrganId[] }[] = [
   { id: 'fav', name: 'Favoris', icon: '★', title: 'Tes 5 organes les plus utilisés', organs: [] },
-  { id: 'recolte', name: 'Récolte', icon: '❀', title: 'Récolter et acheminer : nodule, mycélium, vortex', organs: ['nodule', 'mycelium', 'vortex'] },
-  { id: 'production', name: 'Digestion', icon: '⚙', title: 'Transformer et garder les matières : digesteur, glande, poche', organs: ['digesteur', 'glande', 'poche'] },
-  { id: 'defense', name: 'Défense', icon: '⛨', title: 'Défendre et réparer : épine, paroi, cracheur, aiguillon, nid', organs: ['epine', 'paroi', 'cracheur', 'aiguillon', 'nid'] },
-  { id: 'attaque', name: 'Attaque', icon: '⚔', title: 'Créatures et arme de siège : couveuse, matrice, bombarde', organs: ['couveuse', 'matrice', 'bombarde'] },
+  ...ORGAN_CATS.map((c) => ({ id: c.id, name: c.name, icon: CAT_LOOK[c.id]?.icon || '•', title: CAT_LOOK[c.id]?.title || c.name, organs: c.organs })),
 ];
-{
-  const known = new Set(TOOL_CATS.flatMap((c) => c.organs));
-  for (const o of ORGAN_ORDER) if (!known.has(o)) TOOL_CATS[1].organs.push(o);
-}
 
 export class Hud {
   private root: HTMLElement;
@@ -256,6 +262,11 @@ export class Hud {
     this.buildSide();
     this.buildToolbar();
     this.buildCorner(minimap);
+    this.focusEl = h('div', 'vx-focus vx-panel', undefined, root);
+    this.focusEl.hidden = true;
+    this.focusTxt = h('span', 'vx-focus-txt', '', this.focusEl);
+    const fb = h('button', 'vx-btn vx-focus-btn', 'Masquer', this.focusEl);
+    fb.addEventListener('click', () => this.act.clearFocus());
     this.fiche = new Fiche(root, {
       close: () => this.act.closeInspect(),
       tune: () => this.act.ficheTune(),
@@ -470,6 +481,8 @@ export class Hud {
     btn('+', 'Zoomer', () => this.act.zoom(1.35));
     btn('<span style="margin-top:-3px">-</span>', 'Dézoomer', () => this.act.zoom(1 / 1.35));
     btn(ICON_TARGET, 'Recentrer sur le cerveau (C)', () => this.act.recenter());
+    const mine = btn(ICON_LIST, 'Mes organes (O)', () => this.toggle('organes'));
+    mine.classList.add('vx-cam-organes');
     btn('<span style="font-size:17px;line-height:1">⛶</span>', 'Plein écran', () => { void this.toggleFullscreen(); });
     const more = btn('<span style="letter-spacing:1px;margin-top:-6px">...</span>', 'Afficher les boutons de vue', () => { this.cornerOpen = true; this.corner.classList.remove('vx-compact'); });
     more.classList.add('vx-cam-more');
@@ -602,6 +615,19 @@ export class Hud {
 
   private tray!: HTMLElement; private trayHint!: HTMLElement;
   private fiche!: Fiche; private ficheOrgan: OrganId | null = null;
+  private organesPanel!: HTMLElement; private trouver!: Trouver;
+  private focusEl!: HTMLElement; private focusTxt!: HTMLElement; private focusKey = '';
+
+  /** Pastille « Montre : Cracheur d'acide (6)  Masquer » au-dessus de la barre d'outils ; texte vide : elle disparaît. */
+  showFocus(text: string): void {
+    if (text === this.focusKey) return;
+    this.focusKey = text;
+    this.focusEl.hidden = !text;
+    if (!text) return;
+    this.focusTxt.textContent = text;
+    const mode = this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0;
+    this.focusEl.style.bottom = 'calc(' + ((this.sideBar() ? 6 : this.toolbar.offsetHeight + 12) + mode) + 'px + var(--sab))';
+  }
 
   /** Fiche d'inspection : toujours au même endroit, au-dessus de la barre d'outils (et du bandeau d'outil s'il est affiché). */
   showFiche(m: FicheModel): void {
@@ -982,6 +1008,8 @@ export class Hud {
     h('h2', undefined, 'Production', ph);
     const px = h('button', 'vx-btn vx-close', 'Fermer', ph);
     px.addEventListener('click', () => this.close());
+    const mo = h('button', 'vx-btn vx-prod-mine', 'Mes organes', this.prodPanel);
+    mo.addEventListener('click', () => this.toggle('organes'));
     const table = h('div', 'vx-prod-table', undefined, this.prodPanel);
     const hr = h('div', 'vx-prod-row vx-prod-head', undefined, table);
     h('span', undefined, 'Matière', hr); h('span', undefined, 'Stock', hr); h('span', undefined, 'Revenu par minute', hr); h('span', undefined, 'Total absorbé', hr);
@@ -1035,6 +1063,17 @@ export class Hud {
       this.journalFilters[f] = b;
     }
     this.journalList = h('div', 'vx-j-list', undefined, this.journalPanel);
+
+    // ---- mes organes
+    this.organesPanel = h('div', 'vx-dialog vx-organes', undefined, this.modal);
+    const oh = h('div', 'vx-dialog-head', undefined, this.organesPanel);
+    h('h2', undefined, 'Mes organes', oh);
+    const ox = h('button', 'vx-btn vx-close', 'Fermer', oh);
+    ox.addEventListener('click', () => this.close());
+    this.trouver = new Trouver(this.organesPanel, {
+      see: (t) => this.act.seeType(t),
+      show: (types, label) => this.act.showTypes(types, label),
+    });
 
     // ---- menu
     this.menuPanel = h('div', 'vx-dialog vx-menu', undefined, this.modal);
@@ -1228,6 +1267,7 @@ export class Hud {
       try { buildCodex(this.codexNav, this.codexBody); } catch (e) { console.error(e); h('p', 'vx-hint', 'Le codex n’a pas pu être généré.', this.codexBody); }
     }
     this.prodCountKey = '';
+    if (which === 'organes' && this.lastState) this.trouver.update(this.lastState);
     this.confirmBox.hidden = true;
     this.status('');
     this.applyOpen();
@@ -1314,6 +1354,7 @@ export class Hud {
     this.codexPanel.hidden = this.open !== 'codex';
     this.newsPanel.hidden = this.open !== 'nouveautes';
     this.journalPanel.hidden = this.open !== 'journal';
+    this.organesPanel.hidden = this.open !== 'organes';
   }
 
   showDefeat(state: GameState): void {
@@ -1751,6 +1792,7 @@ export class Hud {
     this.updateGuide(state, tool);
     if (this.open === 'evolution') this.updateEvolution(state);
     if (this.open === 'production') this.updateProduction(state);
+    if (this.open === 'organes') this.trouver.update(state);
     if (this.open === 'domination') { try { this.domPanel.update(state); } catch (e) { console.error(e); } }
     // résumé de la conquête
     try {
