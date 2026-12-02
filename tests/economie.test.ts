@@ -136,6 +136,19 @@ describe('pourrissement des réserves', () => {
     s.tick = TPS; tickBrain(s);
     expect(s.stock.biomasse).toBeCloseTo(BRAIN.forage.below - 50 + BRAIN.forage.perSec, 6);
   });
+  it('filet de secours renforcé : un stock à sec remonte même sous le feu des épines', () => {
+    const s = makeState(0);
+    s.tick = TPS; tickBrain(s);
+    // sous BRAIN.rescue.below, les deux filets se cumulent (moins l'entretien, ici nul)
+    expect(s.stock.biomasse).toBeCloseTo(BRAIN.forage.perSec + BRAIN.rescue.perSec, 6);
+    const riche = makeState(BRAIN.rescue.below + 10);
+    riche.tick = TPS; tickBrain(riche);
+    expect(riche.stock.biomasse).toBeCloseTo(BRAIN.rescue.below + 10 + BRAIN.forage.perSec, 6);
+    // au rythme d'une seconde par tic de métabolisme, on repasse la réserve des nodules en moins d'une minute
+    const t = makeState(0);
+    for (let i = 1; i <= 12; i++) { t.tick = i * TPS; tickBrain(t); }
+    expect(t.stock.biomasse).toBeGreaterThan(30);
+  });
   it('désactivé par défaut : ni pourrissement ni rendement décroissant ni coupure', () => {
     ECONOMY.myceliumHalf = SAVED.myceliumHalf; ECONOMY.myceliumGuard = SAVED.myceliumGuard; BRAIN.rot.above = SAVED.above;
     const s = makeState(50000);
