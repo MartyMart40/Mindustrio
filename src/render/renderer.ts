@@ -12,6 +12,7 @@ import { SegIndex, segChunkKey } from './segindex';
 import { DecorCache, addTrees, decorStep, fillTrees } from './decor';
 import { OrganSprites, SHADOW } from './sprites';
 import { canAfford } from '../sim/stock';
+import { FOCUS_RING_MIN_PX, FOCUS_VEIL, problemOf } from '../ui/trouver';
 import { LABEL_PX, PLAN_MIN_PX, PLAN_W } from '../ui/pousse';
 import { drawAntenne, drawSiteArrow, drawSites } from './sites';
 import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
@@ -44,6 +45,8 @@ export interface Overlay {
   removeOrgan: number;
   /** portée à montrer pour un organe survolé (id) */
   rangeOrgan: number;
+  /** « Montrer » : types d'organes à faire ressortir sous un voile sombre, jusqu'à `until` (ms), ou null */
+  focus: { types: ReadonlySet<string>; until: number } | null;
   /** ce que la fiche d'inspection montre : anneau clair fixe à quatre coins (centre en tuiles, rayon), ou null */
   selected: { x: number; y: number; r: number } | null;
   /** interpolation des unités : positions avant le dernier tic et fraction 0..1 */
@@ -99,6 +102,19 @@ const SEG_TP = 24;
  * Couleur de catégorie des organes en vue lointaine (mêmes familles que la barre d'outils :
  * récolte, digestion, défense, attaque ; un organe absent de la table compte comme récolte).
  */
+/** rayon du socle de catégorie sous un organe (tuiles), son opacité, et l'épaisseur minimale de son bord (pixels) */
+const BASE_R = 0.47;
+const BASE_ALPHA = 0.3;
+const BASE_EDGE_PX = 1.5;
+/** sous ce zoom, les organes deviennent des pastilles ; un peu plus tôt au doigt, où le dessin de 12 px se lit mal */
+const FAR_ZOOM = 11;
+const FAR_ZOOM_TOUCH = 13;
+/** marqueur de problème : côté minimal en pixels, et nombre maximal dessiné par image */
+const PROBLEM_MIN_PX = 14;
+const PROBLEM_MAX = 60;
+/** la liste des organes à problème se refait toutes les N images, sur une vue élargie de N tuiles */
+const PROBLEM_REFRESH = 8;
+const PROBLEM_MARGIN = 6;
 const CAT_COL = { recolte: '#9be564', digestion: '#ffb347', defense: '#45dcd0', attaque: '#c77dff' };
 const ORGAN_CAT: Record<string, string> = {
   nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, vortex: CAT_COL.recolte, poche: CAT_COL.digestion,
@@ -183,6 +199,8 @@ export class Renderer {
   private links = new Map<number, number>();
   /** qualité réduite : formes simples pour les foules et les paquets */
   lowDetail = false;
+  /** le dernier pointeur vu est un doigt (règle le seuil des pastilles) */
+  touchView = false;
   private br = 1;
   private lastR = 0;
   private growFrom = 1;
@@ -314,6 +332,8 @@ export class Renderer {
     if (!sk.has('seg')) this.drawFlow(state, x0, y0, x1, y1, time, lod);
     if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); }
     this.drawFx(state, x0, y0, x1, y1, time);
+    if (ov.focus) this.drawFocus(state, x0, y0, x1, y1, time, ov);
+    if (!this.skip.has('problemes')) this.drawProblems(state, x0, y0, x1, y1, cam);
     this.drawOverlay(state, ov, time);
 
     // ---- repère écran
@@ -1296,12 +1316,12 @@ export class Renderer {
       }
       g.globalAlpha = 1;
     }
-    const far = this.zoomNow < 11;
+    const far = this.zoomNow < (this.touchView ? FAR_ZOOM_TOUCH : FAR_ZOOM);
     if (far) {
       // vue lointaine : une pastille pleine par organe, couleur de sa catégorie, contour sombre ;
       // grise et barrée s'il n'est pas relié, liseré rouge sous 50 % de vie (tracés groupés)
       const cats = new Map<string, Path2D>();
-      let grey: Path2D | null = null, bars: Path2D | null = null, weak: Path2D | null = null;
+      let grey: Path2D | null = null, bars: Path2D | null = null;
       const all = new Path2D();
       const r = 0.4;
       for (const o of state.organs.values()) {
@@ -1320,7 +1340,6 @@ export class Renderer {
           p = q;
         }
         p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
-        if (o.hp < o.maxHp * 0.5) { if (!weak) weak = new Path2D(); weak.moveTo(x + r + 0.12, y); weak.arc(x, y, r + 0.12, 0, TAU); }
         const def = ORGANS[o.type];
         const sector = def.sector && o.connected ? organSector(state, o.type) : 0;
         if (sector > 0) {
@@ -1336,8 +1355,10 @@ export class Renderer {
         g.fillStyle = '#857a82'; g.fill(grey);
         g.strokeStyle = '#241a22'; g.lineWidth = lw; g.lineCap = 'round'; g.stroke(bars!);
       }
-      if (weak) { g.strokeStyle = '#ff4a3a'; g.lineWidth = lw; g.stroke(weak); }
-    } else if (!this.skip.has('ombre') && !this.lowDetail) {
+    } else if (!this.skip.has('socle')) {
+      this.drawBases(state, x0, y0, x1, y1);
+    }
+    if (!far && !this.skip.has('ombre') && !this.lowDetail) {
       // ombres portées : un seul tracé pour tous les organes visibles
       const shadow = new Path2D();
       let any = false;
@@ -1393,13 +1414,6 @@ export class Renderer {
         g.fillStyle = !o.connected || o.idle === 'coupe' ? '#ff6b4a' : rate <= 0 ? '#8a7a86' : actual < rate - 0.05 ? '#ffb45c' : '#8fd14f';
         g.strokeStyle = OUTLINE; g.lineWidth = 0.045;
         g.beginPath(); g.arc(x + 0.36, y - 0.36, 0.13, 0, TAU); g.fill(); g.stroke();
-      } else if (def.ammo && def.range && o.building <= 0 && o.connected && !canAfford(state, def.ammo)) {
-        // défense affamée : plus de quoi tirer dans le stock (goutte orange)
-        const dx = x + 0.36, dy = y - 0.33;
-        g.fillStyle = '#ff9a2a'; g.strokeStyle = OUTLINE; g.lineWidth = 0.045;
-        g.beginPath(); g.moveTo(dx, dy - 0.24); g.quadraticCurveTo(dx + 0.15, dy - 0.04, dx + 0.11, dy + 0.04);
-        g.arc(dx, dy + 0.02, 0.11, 0.2, Math.PI - 0.2); g.quadraticCurveTo(dx - 0.15, dy - 0.04, dx, dy - 0.24);
-        g.fill(); g.stroke();
       }
       if (o.hp < o.maxHp) this.bar(x, y - 0.62, 0.9, o.hp / o.maxHp, false);
       if (ov.rangeOrgan === o.id && def.range) this.range(x, y, def.range * this.reachMod(state), def.color);
@@ -1416,6 +1430,94 @@ export class Renderer {
       g.stroke(sectors);
       g.setLineDash([]);
     }
+  }
+
+  /** Socles de catégorie sous les organes (vue proche) : un seul tracé par catégorie, dessiné avant les organes. */
+  private drawBases(state: GameState, x0: number, y0: number, x1: number, y1: number): void {
+    const g = this.g;
+    const cats = new Map<string, Path2D>();
+    let grey: Path2D | null = null, grow: Path2D | null = null;
+    for (const o of state.organs.values()) {
+      if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
+      const x = o.x + 0.5, y = o.y + 0.5;
+      let p: Path2D;
+      if (o.building > 0) { if (!grow) grow = new Path2D(); p = grow; }
+      else if (!o.connected) { if (!grey) grey = new Path2D(); p = grey; }
+      else {
+        const col = ORGAN_CAT[o.type] || CAT_COL.recolte;
+        let q = cats.get(col);
+        if (!q) { q = new Path2D(); cats.set(col, q); }
+        p = q;
+      }
+      p.moveTo(x + BASE_R, y); p.arc(x, y, BASE_R, 0, TAU);
+    }
+    const lw = Math.max(BASE_EDGE_PX / this.zoomNow, 0.04);
+    g.lineWidth = lw;
+    const paint = (p: Path2D, col: string): void => {
+      g.globalAlpha = BASE_ALPHA; g.fillStyle = col; g.fill(p);
+      g.globalAlpha = 1; g.strokeStyle = col; g.stroke(p);
+    };
+    for (const [col, p] of cats) paint(p, col);
+    if (grey) paint(grey, '#857a82');
+    if (grow) {
+      g.strokeStyle = '#ffd0ee'; g.setLineDash([lw * 2.5, lw * 2]); g.stroke(grow); g.setLineDash([]);
+    }
+  }
+
+  /** Voile sombre et anneaux de « Montrer » : redessinés à chaque image, hors du cache du décor. */
+  private drawFocus(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, ov: Overlay): void {
+    const g = this.g, f = ov.focus;
+    if (!f) return;
+    g.fillStyle = 'rgba(8,4,8,' + FOCUS_VEIL + ')';
+    g.fillRect(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2);
+    const z = this.zoomNow;
+    const rr = Math.max(FOCUS_RING_MIN_PX / z, 0.7);
+    g.lineWidth = Math.max(2 / z, 0.08);
+    for (const o of state.organs.values()) {
+      if (!f.types.has(o.type)) continue;
+      if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
+      const x = o.x + 0.5, y = o.y + 0.5;
+      drawOrgan(g, o.type, x, y, 1, time, ORGANS[o.type].color);
+      g.strokeStyle = ORGAN_CAT[o.type] || CAT_COL.recolte;
+      g.beginPath(); g.arc(x, y, rr, 0, TAU); g.stroke();
+    }
+  }
+
+  /**
+   * Marqueurs de problème, visibles à tous les zooms : triangle plein au-dessus d'un organe coupé, à sec ou blessé.
+   * Rouge pour coupé ou blessé, orange pour à sec ; jamais animé. Au plus PROBLEM_MAX, les plus proches du centre.
+   */
+  private probRed: Path2D | null = null; private probOrange: Path2D | null = null; private probCount = 0; private probZoom = 0;
+  private probAge = 1e9;
+  private drawProblems(state: GameState, x0: number, y0: number, x1: number, y1: number, cam: Camera): void {
+    const g = this.g, z = this.zoomNow;
+    // la liste ne se refait que toutes les PROBLEM_REFRESH images, sur une vue élargie de PROBLEM_MARGIN tuiles
+    if (++this.probAge >= PROBLEM_REFRESH || z !== this.probZoom) {
+      this.probAge = 0;
+      const cands: { x: number; y: number; red: boolean; d: number }[] = [];
+      const dryCache = new Map<string, boolean>();
+      const cx = cam.x, cy = cam.y, m = PROBLEM_MARGIN;
+      for (const o of state.organs.values()) {
+        if (o.x < x0 - m || o.x > x1 + m || o.y < y0 - m || o.y > y1 + m) continue;
+        const p = problemOf(state, o, dryCache);
+        if (!p.cut && !p.dry && !p.hurt) continue;
+        cands.push({ x: o.x + 0.5, y: o.y + 0.5, red: p.cut || p.hurt, d: (o.x - cx) * (o.x - cx) + (o.y - cy) * (o.y - cy) });
+      }
+      if (cands.length > PROBLEM_MAX) { cands.sort((a, b) => a.d - b.d); cands.length = PROBLEM_MAX; }
+      const side = Math.max(PROBLEM_MIN_PX / z, 0.5);
+      const red = new Path2D(), orange = new Path2D();
+      for (const q of cands) {
+        const ty = q.y - 0.48, hh = side * 0.9, pa = q.red ? red : orange;
+        pa.moveTo(q.x, ty); pa.lineTo(q.x - side / 2, ty - hh); pa.lineTo(q.x + side / 2, ty - hh); pa.closePath();
+      }
+      this.probRed = red; this.probOrange = orange; this.probCount = cands.length; this.probZoom = z;
+    }
+    if (!this.probCount) return;
+    g.lineJoin = 'round'; g.lineWidth = 3 / z;
+    g.strokeStyle = 'rgba(20,8,16,0.95)';
+    g.stroke(this.probRed!); g.stroke(this.probOrange!);
+    g.fillStyle = '#ff4a3a'; g.fill(this.probRed!);
+    g.fillStyle = '#ff9a2a'; g.fill(this.probOrange!);
   }
 
   /** Zone d'influence d'un nodule : un voile plein et léger, pas un cercle de tir. */
