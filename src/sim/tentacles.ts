@@ -1093,6 +1093,8 @@ function healCuts(state: GameState, orphans: Segment[]): void {
   const pending = new Set<number>();
   for (const job of state.growth) if (job.join !== undefined) pending.add(job.join);
   for (const s of orphans) if (s.parent !== -1 && !state.segments.has(s.parent) && !pending.has(tkey(s.x, s.y))) heads.push(s);
+  // ordre canonique (la liste des orphelins dépend de l'historique : partie continue ou rechargée)
+  heads.sort((a, b) => tkey(a.x, a.y) - tkey(b.x, b.y));
   for (const s of heads) {
     if (done >= HEALING.perSec) return;
     const k = tkey(s.x, s.y);
