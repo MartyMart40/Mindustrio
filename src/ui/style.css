@@ -222,7 +222,7 @@ body { overscroll-behavior: none; }
 /* ---------------------------------------------------------------- messages */
 .vx-msgs { width: 280px; max-width: 100%; flex: none; margin-left: auto; display: flex; flex-direction: column; gap: 5px; align-items: stretch; pointer-events: none; z-index: 6; }
 .vx-toasts { display: flex; flex-direction: column; gap: 5px; align-items: stretch; pointer-events: none; }
-.vx-toast { pointer-events: auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--edge); border-left: 3px solid var(--ink-faint); font-size: 12.5px; line-height: 1.3; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); animation: vx-in 0.22s ease-out; transition: opacity 0.35s, transform 0.35s; }
+.vx-toast { pointer-events: auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--edge); border-left: 3px solid var(--ink-faint); font-size: 12.5px; line-height: 1.3; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); animation: vx-in 0.22s ease-out; transition: opacity 0.35s, transform 0.35s; }
 .vx-toast-text { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .vx-toast.vx-open .vx-toast-text { -webkit-line-clamp: unset; display: block; }
 .vx-toast-bad { border-left-color: var(--danger); }
@@ -238,11 +238,11 @@ body { overscroll-behavior: none; }
 @keyframes vx-in { from { opacity: 0; transform: translateX(14px); } }
 
 /* bannière d'assaut : premier enfant de la colonne de messages, donc jamais sur les pastilles ni sur les notifications */
-.vx-banner { display: none; flex-direction: row; align-items: center; justify-content: center; gap: 10px; align-self: center; width: max-content; max-width: 100%; padding: 3px 5px 3px 12px; border-radius: 10px; background: rgba(60, 14, 12, 0.94); border: 1px solid var(--danger); color: #ffe4dc; font: 700 14px/1.2 var(--display); text-align: left; pointer-events: none; box-shadow: 0 0 28px rgba(255, 107, 74, 0.3); }
+.vx-banner { display: none; flex-direction: row; align-items: center; justify-content: center; gap: 10px; align-self: center; width: max-content; max-width: 100%; padding: 2px 4px 2px 12px; border-radius: 10px; background: rgba(60, 14, 12, 0.94); border: 1px solid var(--danger); color: #ffe4dc; font: 700 14px/1.2 var(--display); text-align: left; pointer-events: none; box-shadow: 0 0 28px rgba(255, 107, 74, 0.3); }
 .vx-banner.vx-show { display: flex; animation: vx-banner-in 0.35s ease-out; }
 .vx-banner.vx-clickable.vx-show { pointer-events: auto; }
-.vx-banner-see { font: 600 13px/1 var(--font); min-height: 38px; min-width: 64px; flex: none; position: relative; }
-.vx-banner-see::after { content: ''; position: absolute; inset: -4px -2px; }
+.vx-btn.vx-banner-see { font: 600 13px/1 var(--font); min-height: 34px; min-width: 64px; flex: none; position: relative; }
+.vx-banner-see::after { content: ''; position: absolute; inset: -7px -2px; }
 @keyframes vx-banner-in { from { opacity: 0; } }
 
 .vx-tip { position: absolute; left: 0; top: 0; max-width: 260px; padding: 6px 9px; border-radius: 7px; background: rgba(14, 8, 14, 0.94); border: 1px solid var(--edge); font-size: 12px; line-height: 1.35; pointer-events: none; opacity: 0; z-index: 7; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }
