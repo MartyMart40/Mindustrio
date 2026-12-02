@@ -2,7 +2,7 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
-import { BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Command, Difficulty, Fx, GameState, GrowthPlan, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
@@ -28,6 +28,7 @@ import { Sfx } from './audio';
 import { Cinematique } from './cinematique';
 import { planetReport } from './bilan';
 import { Hud, TOOL_KEYS, nodeLabel } from './hud';
+import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
 import type { TipLine, Tool } from './hud';
 
@@ -329,6 +330,7 @@ export function mount(root: HTMLElement): void {
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
     newGame: (d) => newGame(undefined, d),
     swarm,
+    overdrive: () => command({ type: 'surregime' }),
     saveNow: () => writeSave(),
     loadLast: () => { const t = readSave(); return !!t && loadText(t) === null; },
     hasWaveSave: () => !!waveSave(),
@@ -944,6 +946,24 @@ export function mount(root: HTMLElement): void {
           }, 2600);
           hud.toast('La forteresse est vulnérable : détruis-la pour conquérir la planète.', 'good', { x: ev.x, y: ev.y }, 'forteresse');
           break;
+        case 'pocheCrevee':
+          hud.toast('Une poche de réserve a été crevée : ' + Math.round(ev.perte) + ' de biomasse perdue.', 'bad', { x: ev.x, y: ev.y }, 'poche');
+          overlay.alertAt = { x: ev.x + 0.5, y: ev.y + 0.5, until: now + 6000 };
+          sfx.play('refus');
+          break;
+        case 'garnisonVide':
+          hud.toast('La garnison est à court d’hommes.', 'good', { x: ev.x, y: ev.y }, 'garnison-vide');
+          break;
+        case 'forteressePhase':
+          if (ev.phase === 3) hud.banner('La forteresse appelle à l’aide');
+          else hud.banner('Contre-attaque vers ton camp');
+          sfx.play('forteresse');
+          overlay.alertAt = { x: ev.x + 0.5, y: ev.y + 0.5, until: now + 8000 };
+          break;
+        case 'surregime':
+          hud.toast(ev.on ? 'Surrégime : le cerveau tourne à plein régime.' : 'Fin du surrégime : le cerveau récupère.', ev.on ? 'good' : 'info', undefined, 'surregime');
+          if (ev.on) sfx.play('evolution');
+          break;
         case 'planeteConquise':
           sfx.play('conquete');
           hud.toast('La planète est à toi. Ouvre Domination pour essaimer vers la suivante.', 'good', undefined, 'conquise');
@@ -1164,12 +1184,15 @@ export function mount(root: HTMLElement): void {
             { t: 'Tire à ' + CONQUEST.fortress.range + ' tuiles, en zone', cls: 'vx-tip-dim' },
             { t: 'À ' + Math.round(Math.hypot(o.x - game.brain.x, o.y - game.brain.y)) + ' cases du cerveau. Garnisons sorties : ' + (o.sorties || 0) + '. Représailles : cran ' + (game.reprisal || 0), cls: 'vx-tip-dim' },
             o.shielded ? { t: 'Bouclier actif : détruis d’abord tous les bastions', cls: 'vx-tip-bad' } : { t: 'Bouclier tombé : la détruire conquiert la planète', cls: 'vx-tip-ok' }];
+          { const ph = phaseForteresse(o); if (ph) unit.push({ t: PHASE_NOMS[ph].replace(/^./, (c) => c.toUpperCase()), cls: ph === 1 ? 'vx-tip-dim' : 'vx-tip-bad' }); }
+          { const gn = garnison(game, o); if (gn) unit.push({ t: gn.reste > 0 ? gn.texte : gn.texte + ' : à court d’hommes', cls: gn.reste > 0 ? 'vx-tip-dim' : 'vx-tip-ok' }); }
           overlay.rangeAt = { x: ox, y: oy, r: CONQUEST.fortress.range };
         } else if (o.kind === 'bastion') {
           unit = [{ t: 'Bastion humain', cls: 'vx-tip-h' }, { t: hp(o.hp, o.maxHp), cls: 'vx-tip-dim' },
             { t: 'Tire à ' + CONQUEST.bastion.range + ' tuiles. Sa garnison sort si tu approches à ' + CONQUEST.bastion.garrisonRange + ' tuiles', cls: 'vx-tip-dim' },
             { t: 'À ' + Math.round(Math.hypot(o.x - game.brain.x, o.y - game.brain.y)) + ' cases du cerveau. Garnisons sorties : ' + (o.sorties || 0), cls: 'vx-tip-dim' },
             { t: 'Représailles : cran ' + (game.reprisal || 0) + '. Le détruire renforce les autres', cls: (game.reprisal || 0) > 0 ? 'vx-tip-bad' : 'vx-tip-dim' }];
+          { const gn = garnison(game, o); if (gn) unit.splice(2, 0, { t: gn.reste > 0 ? gn.texte : gn.texte + ' : à court d’hommes', cls: gn.reste > 0 ? 'vx-tip-dim' : 'vx-tip-ok' }); }
           overlay.rangeAt = { x: ox, y: oy, r: CONQUEST.bastion.range };
         } else if (o.special === 'antenne') {
           unit = [{ t: SITES.antenne.name + ', niveau ' + o.level, cls: 'vx-tip-h' }, { t: hp(o.hp, o.maxHp), cls: 'vx-tip-dim' }, { t: SITES.antenne.desc, cls: 'vx-tip-dim' }];
@@ -1229,13 +1252,17 @@ export function mount(root: HTMLElement): void {
         if (organ.building <= 0 && organ.connected) lines.push({ t: 'Produit +' + String(y).replace('.', ',') + ' de biomasse par seconde', cls: 'vx-tip-ok' });
         else dim('Produira +' + String(y).replace('.', ',') + ' de biomasse par seconde');
         dim('Pas deux mycéliums à moins de ' + MYCELIUM_SPACING + ' tuiles');
+      } else if (organ.type === 'poche') {
+        dim('Réserve de biomasse : retarde le pourrissement du stock');
+        dim('Les humains la visent. Crevée, elle répand ' + POCHE_SPILL + ' de biomasse');
       } else if (organ.type === 'vortex') {
         dim('Envoie chaque paquet droit au cerveau' + (od.ammo ? ' pour ' + costWords(od.ammo) : ''));
       } else if (od.range && od.damage && od.cooldown) {
         // fiche d'un organe de défense
         const dmg = Math.round(od.damage * game.evo.mods.organDamage * 10) / 10;
-        dim('Portée ' + od.range + ' tuiles (cercle), ' + String(dmg).replace('.', ',') + ' dégâts toutes les ' + String(Math.round((od.cooldown / TPS) * 10) / 10).replace('.', ',') + ' s' + (od.splash ? ', en zone de ' + od.splash + ' tuiles' : ''));
-        dim('Vise ' + (od.hitsGround && od.hitsAir ? 'sol et air' : od.hitsAir ? 'ce qui vole seulement' : 'ce qui marche seulement'));
+        const reach = (game.evo.mods as { organRange?: number }).organRange || 1;
+        dim('Portée ' + String(Math.round(od.range * reach * 10) / 10).replace('.', ',') + ' tuiles (cercle), ' + String(dmg).replace('.', ',') + ' dégâts toutes les ' + String(Math.round((od.cooldown / TPS) * 10) / 10).replace('.', ',') + ' s' + (od.splash ? ', en zone de ' + od.splash + ' tuiles' : ''));
+        dim('Vise ' + (od.siege ? 'seulement les bastions et la forteresse ouverte' : od.hitsGround && od.hitsAir ? 'sol et air' : od.hitsAir ? 'ce qui vole seulement' : 'ce qui marche seulement'));
         if (od.ammo) {
           dim('Consomme ' + costWords(od.ammo) + ' par tir');
           let dry = false;
