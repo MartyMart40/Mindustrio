@@ -120,6 +120,8 @@ export interface DefenseAdvice extends Objective {
 export interface AdviceCtx {
   /** revenu net de biomasse par seconde (revenu récent moins métabolisme) */
   net: number;
+  /** nombre de nodules reliés dont le secteur n'a plus aucune ressource (compté par l'application) */
+  empty?: number;
 }
 
 const pl = (n: number, one: string, many: string): string => n + ' ' + (n > 1 ? many : one);
@@ -169,12 +171,24 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
   for (const o of state.organs.values()) { if ((o.type as string) === 'nodule') nodules++; if (o.type === 'digesteur') digesteurs++; }
   const income = (): DefenseAdvice => {
     const fer = (state.stock.minerai_fer || 0) >= 20 && digesteurs === 0 && state.evo.stage >= (ORGANS.digesteur.stage || 1);
+    const empty = ctx.empty || 0;
+    const rate = (Math.round(ctx.net * 10) / 10).toString().replace('.', ',');
+    // des nodules sans arbre : la cause est connue, le remède est un nouveau bosquet
+    if (empty > 0 && !fer) {
+      return {
+        id: 'def-revenu', cible: 'bosquet', outil: 'tentacule', test: never,
+        text: (empty > 1 ? 'Tes nodules n’ont' : 'Ton nodule n’a') + ' plus d’arbres : revenu de ' + rate + ' par seconde',
+        step: (tool, touch) => (tool.kind === 'tentacule'
+          ? tap(touch) + ' un bosquet plein, puis Pousser. Pose ensuite un nodule dessus.'
+          : 'Outil Tentacule, bouton Voir : un bosquet encore plein. Puis un nodule dessus.'),
+      };
+    }
     return {
-      id: 'def-revenu', cible: fer ? undefined : 'arbre', outil: (fer ? 'digesteur' : 'nodule') as OrganId, test: never,
-      text: 'Ton revenu est de ' + (Math.round(ctx.net * 10) / 10).toString().replace('.', ',') + ' par seconde : relève-le',
+      id: 'def-revenu', cible: fer ? undefined : 'bosquet', outil: (fer ? 'digesteur' : 'nodule') as OrganId, test: never,
+      text: 'Ton revenu est de ' + rate + ' par seconde : relève-le',
       step: (tool, touch) => {
         const want = fer ? 'digesteur' : 'nodule';
-        if (!holds(tool, want)) return fer ? 'Pose un digesteur : il digère le minerai du stock. Ouvre Digestion.' : 'Pose un second nodule sur un nouveau bosquet. Ouvre Récolte, puis Nodule.';
+        if (!holds(tool, want)) return fer ? 'Pose un digesteur : il digère le minerai du stock. Ouvre Digestion.' : 'Pose un nodule sur un bosquet encore plein. Ouvre Récolte, puis Nodule. Bouton Voir.';
         return fer ? tap(touch) + ' le tapis vivant, puis Poser.' : tap(touch) + ' un tentacule au milieu d’arbres encore pleins, puis Poser.';
       },
     };
@@ -194,7 +208,7 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
     };
   }
   // 5. un seul nodule ou un revenu qui stagne : de quoi payer les assauts suivants
-  if (lowIncome && (nodules < 2 || ctx.net < 0)) return income();
+  if (lowIncome && (nodules < 2 || ctx.net < 0 || (ctx.empty || 0) > 0)) return income();
   return null;
 }
 

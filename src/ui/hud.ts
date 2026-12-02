@@ -201,6 +201,8 @@ export class Hud {
   /** objectif courant (le premier non accompli), ou null quand tout est fait */
   objective: Objective | null = null;
   /** conseil de défense en cours (il remplace l'objectif de la liste tant que le besoin dure) */
+  /** nodules reliés sans aucune ressource dans leur secteur (renseigné par l'application) */
+  emptyNodules = 0;
   private advice: DefenseAdvice | null = null; private adviceTick = -100;
   private objGo!: HTMLButtonElement;
   private sideEl!: HTMLElement; private objTog!: HTMLButtonElement; private objShown = false; private objPref: '' | '0' | '1' = '';
@@ -2120,7 +2122,7 @@ export class Hud {
     // le conseil de défense passe avant la liste : recalculé deux fois par seconde de jeu au plus
     if (Math.abs(state.tick - this.adviceTick) >= 15) {
       this.adviceTick = state.tick;
-      try { this.advice = defenseAdvice(state, { net: this.net }); } catch { this.advice = null; }
+      try { this.advice = defenseAdvice(state, { net: this.net, empty: this.emptyNodules }); } catch { this.advice = null; }
     }
     const adv = this.advice;
     const key = (state.planet || 1) + ':' + done.map((d) => (d ? '1' : '0')).join('') + (adv ? '|' + adv.id + '|' + adv.text : '');

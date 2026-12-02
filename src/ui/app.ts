@@ -164,7 +164,7 @@ export function mount(root: HTMLElement): void {
   function setGame(state: GameState): void {
     if (!swarming) cine.cancel();
     game = state;
-    emptyNod.clear();
+    emptyNod.clear(); hud.emptyNodules = 0;
     fatal = false;
     defeatShown = false;
     acc = 0;
@@ -589,12 +589,13 @@ export function mount(root: HTMLElement): void {
   const emptyNod = new Set<number>();
   function checkEmptyNodules(): void {
     const r = noduleSector(game);
-    if (r <= 0) { emptyNod.clear(); return; }
+    if (r <= 0) { emptyNod.clear(); hud.emptyNodules = 0; return; }
     const now: { id: number; x: number; y: number }[] = [];
     for (const o of game.organs.values()) {
       if ((o.type as string) !== 'nodule' || o.building > 0 || !o.connected) continue;
       if (sectorNodes(o.id, o.x, o.y, r) === 0) now.push(o);
     }
+    hud.emptyNodules = now.length;
     const fresh = now.filter((o) => !emptyNod.has(o.id));
     emptyNod.clear();
     for (const o of now) emptyNod.add(o.id);
@@ -1443,6 +1444,24 @@ export function mount(root: HTMLElement): void {
         if (d < bd) { bd = d; goal = { x: g.x, y: g.y }; }
       }
       if (!goal) for (const o of game.organs.values()) if (!o.connected) { goal = { x: o.x, y: o.y }; break; }
+    } else if (ob.cible === 'bosquet') {
+      // un bosquet encore plein, loin du réseau relié : le plus proche du cerveau
+      const pts: { x: number; y: number }[] = [];
+      for (const g of game.segments.values()) if (g.connected) pts.push(g);
+      let bd = Infinity;
+      const bcx = Math.floor(b.x / CHUNK), bcy = Math.floor(b.y / CHUNK);
+      for (let cy = bcy - 2; cy <= bcy + 2; cy++) for (let cx = bcx - 2; cx <= bcx + 2; cx++) {
+        const c = renderer.chunks.chunk(game, cx, cy);
+        for (let i = 0; i < c.nodeKind.length; i++) {
+          if (c.nodeKind[i] !== NodeKind.Arbre || c.nodeAmount[i] <= 0) continue;
+          const x = cx * CHUNK + (i % CHUNK), y = cy * CHUNK + Math.floor(i / CHUNK);
+          let near = Infinity;
+          for (const g of pts) near = Math.min(near, Math.abs(g.x - x) + Math.abs(g.y - y));
+          if (near < 7) continue;
+          const d = (x - b.x) ** 2 + (y - b.y) ** 2;
+          if (d < bd) { bd = d; goal = { x, y }; }
+        }
+      }
     } else if (ob.cible === 'perdu') {
       const sc = game.scars && game.scars.length ? game.scars[game.scars.length - 1] : null;
       if (sc) goal = { x: sc.x, y: sc.y };

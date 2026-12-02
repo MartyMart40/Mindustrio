@@ -128,12 +128,25 @@ describe('conseils de défense', () => {
     const a = defenseAdvice(s, { net: -0.3 })!;
     expect(a.id).toBe('def-revenu');
     expect(a.text).toMatch(/revenu est de -0,3 par seconde/);
-    expect(a.step({ kind: 'aucun' }, true)).toMatch(/second nodule/);
+    expect(a.step({ kind: 'aucun' }, true)).toMatch(/nodule sur un bosquet encore plein/);
     // à sec : le revenu passe avant le renforcement
     const t = game(5, 0);
     t.stock.biomasse = 10;
     expect(defenseAdvice(t, { net: -0.3 })!.id).toBe('def-revenu');
     expect(defenseAdvice(t, { net: 3 })!.id).toBe('def-renforcer');
+  });
+
+  it('des nodules sans arbre : le revenu bas renvoie vers un nouveau bosquet', () => {
+    const s = game(5, 0);
+    for (let i = 0; i < 40; i++) addOrgan(s, 'epine', 12 + (i % 5), Math.floor(i / 5));
+    addOrgan(s, 'nodule', 3, 3); addOrgan(s, 'nodule', 3, -3);
+    const a = defenseAdvice(s, { net: -0.1, empty: 2 })!;
+    expect(a.id).toBe('def-revenu');
+    expect(a.cible).toBe('bosquet');
+    expect(a.outil).toBe('tentacule');
+    expect(a.text).toMatch(/^Tes nodules n’ont plus d’arbres : revenu de -0,1 par seconde$/);
+    expect(a.step({ kind: 'aucun' }, true)).toMatch(/bosquet encore plein/);
+    expect(defenseAdvice(s, { net: -0.1, empty: 1 })!.text).toMatch(/^Ton nodule n’a plus/);
   });
 
   it('textes courts, sans tiret long', () => {

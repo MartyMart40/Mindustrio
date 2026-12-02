@@ -21,7 +21,7 @@ export interface Objective {
   /** facultatif : un objectif qui dépend d'un hasard ou d'un geste avancé ; dès qu'un objectif plus loin est accompli, il est tenu pour accompli (le guide ne reste pas bloqué dessus) */
   facultatif?: boolean;
   /** ce que l'objectif demande d'atteindre, pour la flèche et le bouton « Montre-moi » */
-  cible?: 'arbre' | 'fer' | 'or' | 'methane' | 'ichor' | 'bastion' | 'forteresse' | 'route' | 'coupure' | 'perdu' | 'ligne';
+  cible?: 'arbre' | 'fer' | 'or' | 'methane' | 'ichor' | 'bastion' | 'forteresse' | 'route' | 'bosquet' | 'coupure' | 'perdu' | 'ligne';
   /** le bouton à mettre en valeur tant que l'objectif est en cours : un outil, un organe ou le panneau Évolution */
   outil?: 'tentacule' | 'evolution' | OrganId;
 }
