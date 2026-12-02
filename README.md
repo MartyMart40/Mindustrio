@@ -10,3 +10,6 @@ bon contre les humains.
 - `npm run build` : produire `dist/voracine.html`, un seul fichier autonome
 
 Le plan de match est dans [PLAN.md](PLAN.md).
+
+Les nouveautés affichées au joueur sont dans `src/ui/nouveautes.ts` : une entrée
+en tête à chaque mise à jour publiée.

@@ -118,12 +118,18 @@ l'anglais plus tard.
 - Plus un tentacule voit passer de matière, plus il grossit (plus rapide, plus solide).
 
 ### Créatures
-- Les couveuses font éclore des rampants avec de la biomasse. Aucune commande : ils
+- Les couveuses font éclore des rampants avec de la biomasse. Par défaut : ils
   attaquent les humains proches, sinon les avant-postes, sinon se postent du côté
   d'où viendra le prochain assaut.
+- Consigne sur la couveuse ou la matrice : choix de ce qui éclot et de la posture
+  (Chasse, Garde, Patrouille des lignes, Assaut). Une créature blessée rentre se soigner.
+- Deux créatures de plus : la cracheuse (crache de l'acide à distance) et le veilleur
+  (traque les humains dangereux).
 
 ### Évolution
 - Arbre en branches : tentacules, digestion, défense, énergie, propagation.
+- Voies d'évolution : deux par stade, on en prend une et l'autre se ferme.
+- Gènes d'essaimage : sept, chacun avec une règle en une phrase.
 - Au bout de chaque branche, mutations répétables (débit, dégâts, vitesse de pousse,
   rendement d'absorption) dont le coût monte à chaque niveau.
 
@@ -181,10 +187,25 @@ drone, marcheur), avant-postes, alerte, assauts croissants avec répit et direct
 annoncée, stades Larve à Cortex, mutations répétables, métabolisme, sauvegarde,
 écran de défaite, mini-carte, objectifs guidés.
 
-**Jalon 2 : profondeur (en cours)**
+**Jalon 2 : profondeur (en grande partie fait, version 12)**
 Matières composées (chitine, neurogel) fabriquées par des glandes de synthèse posées
 sur les lignes, matrice et broyeurs, vortex, titan des assauts de boss, nouvelles
 évolutions, tracés plus droits, sons, tactile, codex, panneau de production.
+
+Ajouté depuis :
+- **Contenu** : sites et paliers (migration des anciennes sauvegardes), doctrines,
+  siège de la forteresse (bombarde, garnisons limitées, contre-attaque, appel à l'aide),
+  voies d'évolution groupées par paire (une prise ferme l'autre, raison affichée),
+  postures des créatures (Chasse, Garde, Patrouille des lignes, Assaut), cracheuse et
+  veilleur, météo par biome avec badge, règles de biome, caractère de colonie,
+  héritage d'une planète à l'autre, aperçu de la planète suivante à l'essaimage.
+- **Interface téléphone** : messages plus calmes avec journal, jeu qui se met en pause
+  pendant qu'on règle ou inspecte, rythme et proposition au toucher, fiche fixe
+  (Suivant, Régler, Codex, Retirer, Consigne), « Mes organes », droit à l'erreur
+  (annuler une pousse pendant 20 secondes, retrait d'un organe frais remboursé),
+  guide de défense (épines sur la route, revenu, préavis d'assaut avec le compte).
+
+Reste à faire : équilibrer les planètes 3 à 5 (échelle adoucie en cours).
 
 **Jalon 3 : logistique avancée (à venir)**
 Spores porteuses, larves bâtisseuses, cerveaux secondaires, copier/coller de
