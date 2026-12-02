@@ -122,6 +122,8 @@ export interface AdviceCtx {
   net: number;
   /** nombre de nodules reliés dont le secteur n'a plus aucune ressource (compté par l'application) */
   empty?: number;
+  /** le conseil de revenu était déjà affiché : il ne s'efface qu'une fois le revenu remonté nettement (évite le clignotement) */
+  wasLow?: boolean;
 }
 
 const pl = (n: number, one: string, many: string): string => n + ' ' + (n > 1 ? many : one);
@@ -166,7 +168,7 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
     };
   }
   // 3. revenu trop bas : sans biomasse, la défense ne se paie pas
-  const lowIncome = ctx.net < DEFENSE.incomeMin;
+  const lowIncome = ctx.net < DEFENSE.incomeMin * (ctx.wasLow ? 3 : 1);
   let nodules = 0, digesteurs = 0;
   for (const o of state.organs.values()) { if ((o.type as string) === 'nodule') nodules++; if (o.type === 'digesteur') digesteurs++; }
   const income = (): DefenseAdvice => {
