@@ -11,7 +11,7 @@ import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
 import { rand } from './rng';
 import { FAR, nearestFooting, nextStep, pathOpen, solid, stepX, stepY, walkDistance } from './path';
-import { garrisonMax, planetScale, reprisalBoost, reprisalDamage } from './scale';
+import { fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, reprisalDamage } from './scale';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
 import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, TargetRef } from './types';
@@ -21,6 +21,8 @@ import { TPS, tkey, tkeyX, tkeyY } from './types';
 const VISION = 7;
 /** tics entre deux recherches de cible d'un humain. */
 const RETARGET = 15;
+/** sim-07 : une bombarde sans cible (ou sans munitions) se rendort ce nombre de tics ; durée de son effet de tir. */
+const SIEGE_IDLE = 30, SIEGE_FX = 14;
 /** tics entre deux recherches de cible d'une créature. */
 const CREATURE_RETARGET = 10;
 /** distance maximale à laquelle une créature part attaquer un avant-poste. */
@@ -156,6 +158,20 @@ function tickDefense(state: GameState): void {
   }
   for (const o of state.organs.values()) {
     const def = ORGANS[o.type];
+    if (def.siege) {
+      // sim-07 : bombarde, seulement contre les structures humaines
+      if (!o.connected || o.building !== 0) continue;
+      if (o.cooldown > 0) { o.cooldown--; continue; }
+      if (def.ammo && !canAfford(state, def.ammo)) { o.cooldown = SIEGE_IDLE; continue; }
+      const ox = o.x + 0.5, oy = o.y + 0.5;
+      const post = postInRange(state, ox, oy, (def.range ?? 0) * reach);
+      if (post === null) { o.cooldown = SIEGE_IDLE; continue; } // rien à portée : elle se rendort
+      if (def.ammo) pay(state, def.ammo);
+      post.hp -= (def.damage ?? 0) * mult;
+      fx(state, 'acide', ox, oy, post.x + 0.5, post.y + 0.5, SIEGE_FX, false);
+      o.cooldown = def.cooldown ?? 30;
+      continue;
+    }
     if (def.lash) {
       // fouet automatique, sans munition : un nodule défend son propre secteur
       if (!o.connected || o.building !== 0) continue;
@@ -735,6 +751,11 @@ function tickHumans(state: GameState): void {
         if (g !== undefined && Math.hypot(g.x + 0.5 - h.x, g.y + 0.5 - h.y) > vision) vision = def.range;
       }
       h.target = findTarget(state, h.x, h.y, vision, role === undefined ? T_ALL : targetMode(h, def));
+      // sim-07 : la contre-attaque de la forteresse marche sur le camp (l'organe visé, puis le plus proche)
+      if (h.target === null && h.hunt !== undefined) {
+        if (!state.organs.has(h.hunt)) h.hunt = nearestOrgan(state, h.x, h.y, CONQUEST.fortressPhases.counterReach) || undefined;
+        if (h.hunt !== undefined) h.target = { kind: 'organe', id: h.hunt };
+      }
     }
 
     let gx = bx, gy = by, inRange = false;
@@ -864,13 +885,6 @@ function garrisonSortie(state: GameState, p: Outpost, n: number, burners: number
   }
   p.reserve = reserve;
   if (reserve <= 0) state.events.push({ type: 'garnisonVide', x: p.x, y: p.y });
-}
-
-/** Phase d'une forteresse ouverte selon sa part de vie (1, 2 ou 3). */
-export function fortressPhaseOf(hp: number, maxHp: number): 1 | 2 | 3 {
-  const F = CONQUEST.fortressPhases;
-  const r = maxHp > 0 ? hp / maxHp : 1;
-  return r < F.p3 ? 3 : r < F.p2 ? 2 : 1;
 }
 
 /**
