@@ -1,6 +1,6 @@
 /** Fiche d'inspection : choix de l'organe, ordre de « Suivant », ligne d'état, découpage des lignes. */
 import { describe, expect, it } from 'vitest';
-import { INSPECT_SNAP_PX, nextInList, nextLabel, parseHp, pickOrgan, rankOf, sameType, splitLines, statusLine } from '../../src/ui/fiche';
+import { INSPECT_CYCLE_MS, INSPECT_SNAP_PX, nextInList, nextLabel, parseHp, pickOrgan, pickTouch, rankOf, rankOrgans, sameType, splitLines, statusLine } from '../../src/ui/fiche';
 import type { FLine } from '../../src/ui/fiche';
 
 const NO_DASH = new RegExp('[' + String.fromCharCode(8212) + String.fromCharCode(8211) + ']');
@@ -24,6 +24,58 @@ describe('pickOrgan', () => {
     const one = [{ id: 3, x: 10, y: 10 }];
     expect(pickOrgan(one, 10.5 + (INSPECT_SNAP_PX - 2) / zoom, 10.5, INSPECT_SNAP_PX / zoom)).toBe(3);
     expect(pickOrgan(one, 10.5 - (INSPECT_SNAP_PX + 2) / zoom, 10.5, INSPECT_SNAP_PX / zoom)).toBe(0);
+  });
+});
+
+describe('aimant au doigt : voisins', () => {
+  const zoom = 16.7;
+  // un coin dense : trois organes collés
+  const cl = [{ id: 1, x: 10, y: 10 }, { id: 2, x: 11, y: 10 }, { id: 3, x: 10, y: 11 }];
+  const at = (wx: number, wy: number, now: number, prev: ReturnType<typeof pickTouch>['mem'] | null, dx = 0) =>
+    pickTouch(cl, wx, wy, zoom, INSPECT_SNAP_PX, wx * zoom + dx, wy * zoom, now, prev);
+  it('classe du plus proche au plus loin, à égalité par identifiant', () => {
+    expect(rankOrgans(cl, 10.95, 10.95, 2).map((r) => r.id)).toEqual([1, 2, 3]);
+    expect(rankOrgans(cl, 11.0, 10.5, 2).map((r) => r.id)).toEqual([1, 2, 3]);
+  });
+  it('le premier toucher donne le plus proche', () => {
+    expect(at(10.95, 10.95, 0, null).id).toBe(1);
+    expect(at(11.4, 10.5, 0, null).id).toBe(2);
+  });
+  it('un second toucher au même endroit passe au voisin suivant, puis reboucle', () => {
+    let m = at(10.95, 10.95, 0, null);
+    expect(m.id).toBe(1);
+    m = at(10.95, 10.95, 400, m.mem, 2);
+    expect(m.id).toBe(2);
+    m = at(10.95, 10.95, 800, m.mem);
+    expect(m.id).toBe(3);
+    m = at(10.95, 10.95, 1200, m.mem);
+    expect(m.id).toBe(1);
+  });
+  it('un toucher au centre d’un organe ne passe jamais au voisin', () => {
+    let m = at(10.5, 10.5, 0, null);
+    m = at(10.5, 10.5, 300, m.mem);
+    expect(m.id).toBe(1);
+  });
+  it('un doigt qui se déplace vers un autre organe le choisit directement', () => {
+    let m = at(10.95, 10.95, 0, null);
+    expect(m.id).toBe(1);
+    m = at(11.5, 10.5, 400, m.mem);
+    expect(m.id).toBe(2);
+  });
+  it('après le délai, ou loin du premier toucher, on repart du plus proche', () => {
+    const a = at(10.95, 10.95, 0, null);
+    expect(at(10.95, 10.95, INSPECT_CYCLE_MS + 50, a.mem).id).toBe(1);
+    expect(at(10.95, 10.95, 400, a.mem, 30).id).toBe(1);
+  });
+  it('rien à portée : aucun organe, et un seul organe ne cycle pas', () => {
+    expect(pickTouch(cl, 30, 30, zoom, INSPECT_SNAP_PX, 500, 500, 0, null).id).toBe(0);
+    const one = [{ id: 7, x: 4, y: 4 }];
+    let m = pickTouch(one, 4.9, 4.5, zoom, INSPECT_SNAP_PX, 80, 80, 0, null);
+    m = pickTouch(one, 4.9, 4.5, zoom, INSPECT_SNAP_PX, 80, 80, 300, m.mem);
+    expect(m.id).toBe(7);
+  });
+  it('à fort zoom, toute la tuile touchée compte', () => {
+    expect(pickTouch([{ id: 9, x: 5, y: 5 }], 5.02, 5.02, 44, INSPECT_SNAP_PX, 10, 10, 0, null).id).toBe(9);
   });
 });
 
