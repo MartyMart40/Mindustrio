@@ -4,7 +4,7 @@
  */
 import {
   ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BRAIN, CONQUEST, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  BOONS, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES,
+  BOONS, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import type { AnimalId, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
@@ -93,17 +93,20 @@ function dotIcon(color: string): HTMLElement {
 }
 
 /** Fiche chiffrée d'un organe, tirée du contenu : sert au codex et à l'aide courte du bandeau d'outil. */
-export function organFacts(id: OrganId): [string, string][] {
+export function organFacts(id: OrganId, reach = 1): [string, string][] {
   const d = ORGANS[id];
   const rows: [string, string][] = [];
   rows.push(['Pose', d.place === 'ligne' ? 'greffé sur un tentacule relié' : 'sur une tuile libre du tapis vivant']);
   rows.push(['Solidité', d.hp + ' points de vie, pousse en ' + sec(d.buildTicks)]);
   if (d.range && d.damage && d.cooldown) {
-    const cible = d.hitsGround && d.hitsAir ? 'sol et air' : d.hitsAir ? 'ce qui vole uniquement' : 'ce qui marche uniquement';
-    rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + d.range + ' tuiles' + (d.splash ? ', zone de ' + d.splash + ' tuiles' : '') + ', touche ' + cible]);
+    const cible = (d as { siege?: boolean }).siege ? 'uniquement les bastions et la forteresse ouverte, jamais les humains' : d.hitsGround && d.hitsAir ? 'sol et air' : d.hitsAir ? 'ce qui vole uniquement' : 'ce qui marche uniquement';
+    const portee = Math.round(d.range * reach * 10) / 10;
+    rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + String(portee).replace('.', ',') + ' tuiles' + (reach !== 1 ? ' (évolutions comprises)' : '') + (d.splash ? ', zone de ' + d.splash + ' tuiles' : '') + ', touche ' + cible]);
   }
   if (d.ammo) rows.push([d.range ? 'Par tir' : 'Par paquet', costWords(d.ammo)]);
   if (d.blocks) rows.push(['Effet', 'bloque le passage des humains au sol']);
+  if (id === 'poche') rows.push(['Réserve', 'chaque poche reliée relève le seuil de pourrissement de ta biomasse. Les humains la visent : crevée, elle répand ' + POCHE_SPILL + ' de biomasse de ton stock']);
+  if ((d as { siege?: boolean }).siege) rows.push(['Siège', 'sa portée dépasse celle des canons des bastions et de la forteresse. Les sorties de la garnison la menacent : garde-la derrière des défenses']);
   { const sc = (d as { sector?: number }).sector; if (sc) rows.push(['Secteur', sc + ' tuiles autour de lui : il y pousse seul vers les ressources et rétracte les branches vides']); }
   if (d.maxRate) rows.push(['Débit', 'réglable de 0 à ' + num(d.maxRate, 1) + ' par seconde, sur sa fiche (touche l’organe en vue libre)']);
 
