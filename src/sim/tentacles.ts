@@ -961,8 +961,8 @@ function absorb(state: GameState, s: Segment): void {
 }
 
 // ---------------------------------------------------------------- forêt vorace (sim-08)
-/** Tics entre deux morsures de la jungle sur une même branche. */
-const DEVOUR_EVERY = 20;
+/** Secondes entre deux morsures de la jungle sur un même segment. */
+const DEVOUR_EVERY = 5;
 /**
  * Jungle : chaque seconde, un segment sur DEVOUR_EVERY (selon sa clé) est examiné ; une branche de nodule
  * (auto) reliée, non enracinée, qui n'a jamais transporté de paquet, perd `devour` pv. Les lignes du joueur
