@@ -18,6 +18,8 @@ export class Minimap {
   readonly size: number;
   /** dessine la route de l'assaut annoncé */
   showRoute = false;
+  /** « Montrer » : les organes de ces types ressortent en points clairs de 3 px, les autres sont atténués */
+  focus: { types: ReadonlySet<string>; until: number } | null = null;
 
   constructor(size: number) {
     this.size = size;
@@ -113,6 +115,17 @@ export class Minimap {
       g.fillStyle = '#ff3b2f';
       const cs = ss + 1;
       for (const s of state.segments.values()) if (!s.connected) g.fillRect(X(s.x) - 0.5, Y(s.y) - 0.5, cs, cs);
+    }
+    // « Montrer » : les organes cherchés en points clairs, les autres atténués
+    if (this.focus) {
+      const f = this.focus;
+      g.fillStyle = 'rgba(255,208,238,0.3)';
+      for (const o of state.organs.values()) if (!f.types.has(o.type)) g.fillRect(X(o.x), Y(o.y), 1, 1);
+      for (const o of state.organs.values()) {
+        if (!f.types.has(o.type)) continue;
+        g.fillStyle = '#140a14'; g.fillRect(X(o.x) - 2, Y(o.y) - 2, 5, 5);
+        g.fillStyle = '#ffffff'; g.fillRect(X(o.x) - 1, Y(o.y) - 1, 3, 3);
+      }
     }
     // créatures, avant-postes, humains
     g.fillStyle = '#d9a0ff';
