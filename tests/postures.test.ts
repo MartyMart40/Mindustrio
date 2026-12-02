@@ -236,6 +236,26 @@ describe('repli', () => {
     expect(c.target).toBe(p.id);
     expect(lone.retreat).toBeUndefined();
   });
+  it('pas de repli en attendant la meute près d\'une cible assiégée, ni en posture d\'assaut', () => {
+    const s = makeState();
+    addSegment(s, 30, 0);
+    const p: Outpost = { id: s.nextId++, x: 40, y: 0, hp: 1e6, maxHp: 1e6, cooldown: 1e9, spawnTimer: 1e9, level: 1, kind: 'bastion', reserve: 0 };
+    s.outposts.set(p.id, p);
+    const home = addOrgan(s, 'couveuse', 30, 2, 'chasse');
+    const c = spawnCreature(s, 'rampant', 31.5, 0.5); c.home = home.id; // seule : elle n'a pas encore chargé
+    c.hp = c.maxHp * 0.2;
+    run(s, 2);
+    expect(c.target).toBe(0);
+    expect(c.retreat).toBeUndefined();
+    // loin de tout siège, en assaut : pas de repli non plus
+    const t = makeState();
+    tapis(t, 0, 0, 40);
+    const h2 = addOrgan(t, 'couveuse', 0, 3, 'siege');
+    const d = spawnCreature(t, 'rampant', 20.5, 0.5); d.home = h2.id;
+    d.hp = d.maxHp * 0.2;
+    run(t, 2);
+    expect(d.retreat).toBeUndefined();
+  });
 });
 
 describe('chasse : laisse', () => {
