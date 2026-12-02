@@ -90,7 +90,9 @@ export type OrganId =
   | 'digesteur' | 'epine' | 'paroi' | 'couveuse' | 'cracheur' | 'aiguillon'
   | 'glande' | 'vortex' | 'matrice' | 'nodule' | 'nid' | 'mycelium'
   /** économie (sim-04) : poche de réserve, relève le seuil de pourrissement. */
-  | 'poche';
+  | 'poche'
+  /** siège (sim-07) : bombarde, ne tire que sur les structures humaines. */
+  | 'bombarde';
 
 export interface Organ {
   id: number; type: OrganId;
@@ -183,6 +185,12 @@ export interface Outpost {
   sorties?: number;
   /** sim-02 : avant-poste largué par un incident (au plus trois vivants à la fois). */
   dropped?: boolean;
+  /** sim-07 : hommes restant en garnison (bastion, forteresse) ; absent = réserve pleine (voir garrisonReserve). */
+  reserve?: number;
+  /** sim-07 : phase de la forteresse ouverte (1 : plus de 66 % de vie, 2 : jusqu'à 33 %, 3 : en dessous). */
+  phase?: 1 | 2 | 3;
+  /** sim-07 : tics avant le prochain homme regagné par la garnison laissée tranquille. */
+  regen?: number;
 }
 
 // ---------------------------------------------------------------- assauts
@@ -303,7 +311,11 @@ export type SimEvent =
   /** un site de la carte est capturé (relique : boon renseigné ; antenne : détruite). */
   | { type: 'siteCapture'; kind: SiteKind; x: number; y: number; boon?: string }
   /** un palier est atteint et sa récompense versée. */
-  | { type: 'palier'; id: string };
+  | { type: 'palier'; id: string }
+  /** sim-07 : la garnison d'un bastion ou de la forteresse est épuisée (plus aucune sortie). */
+  | { type: 'garnisonVide'; x: number; y: number }
+  /** sim-07 : la forteresse ouverte passe en phase 2 (contre-attaque vers le camp) ou 3 (appel à l'aide). */
+  | { type: 'forteressePhase'; phase: 2 | 3; x: number; y: number };
 
 /** Effet visuel éphémère. La simulation les crée, sim.ts décompte ttl. */
 export interface Fx {

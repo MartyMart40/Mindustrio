@@ -62,8 +62,17 @@ export function rawTargets(seed: number, planet: number): PlanetTarget[] {
   return list;
 }
 
-/** Multiplicateur de vie et de dégâts des bastions restants et de la forteresse, selon les représailles. */
+/** Multiplicateur de vie des bastions restants et de la forteresse, selon les représailles. */
 export const reprisalBoost = (state: GameState): number => 1 + CONQUEST.reprisal.hp * (state.reprisal ?? 0);
+/** sim-07 : multiplicateur de dégâts des bastions restants et de la forteresse, selon les représailles. */
+export const reprisalDamage = (state: GameState): number => 1 + CONQUEST.reprisal.damage * (state.reprisal ?? 0);
+
+/** sim-07 : réserve pleine de la garnison d'un bastion ou de la forteresse sur la planète en cours. */
+export function garrisonMax(state: GameState, kind: 'bastion' | 'forteresse'): number {
+  const G = CONQUEST.garrisonPool;
+  const n = Math.max(1, Math.floor(state.planet ?? 1)) - 1;
+  return kind === 'forteresse' ? G.fortress + G.fortressPerPlanet * n : G.bastion + G.bastionPerPlanet * n;
+}
 
 /**
  * Pose dans l'état les bastions et la forteresse de la planète (au début d'une partie, ou
@@ -79,7 +88,7 @@ export function seedTargets(state: GameState, targets: PlanetTarget[]): void {
     const id = state.nextId++;
     state.outposts.set(id, {
       id, x: t.x, y: t.y, hp, maxHp: hp, cooldown: 0, spawnTimer: def.garrisonTicks, level: 1 + t.index,
-      kind: t.kind, patrolTimer: def.patrolTicks, sorties: 0,
+      kind: t.kind, patrolTimer: def.patrolTicks, sorties: 0, reserve: garrisonMax(state, t.kind),
       ...(fortress ? { shielded: true } : {}),
     });
   }

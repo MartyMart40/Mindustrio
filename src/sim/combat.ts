@@ -11,7 +11,7 @@ import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
 import { rand } from './rng';
 import { FAR, nearestFooting, nextStep, pathOpen, solid, stepX, stepY, walkDistance } from './path';
-import { planetScale, reprisalBoost } from './scale';
+import { garrisonMax, planetScale, reprisalBoost, reprisalDamage } from './scale';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
 import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, TargetRef } from './types';
@@ -841,8 +841,76 @@ function sortie(state: GameState, p: Outpost, n: number, burners: number, walker
   }
 }
 
+// ---------------------------------------------------------------- garnison finie et phases (sim-07)
+/** Points de réserve que coûte un homme de ce type sorti en garnison. */
+const garrisonWeight = (type: HumanId): number => CONQUEST.garrisonPool.weight[type] ?? 1;
+
+/**
+ * Sortie de garnison puisée dans la réserve : la composition voulue (titan, marcheurs,
+ * incinérateurs, soldats) est payée dans cet ordre ; ce que la réserve ne peut plus payer sort
+ * en soldats (1 point), jusqu'à épuisement exact. Événement 'garnisonVide' quand elle tombe à 0.
+ */
+function garrisonSortie(state: GameState, p: Outpost, n: number, burners: number, walkers: number, titan: boolean): void {
+  const kind = p.kind === 'forteresse' ? 'forteresse' : 'bastion';
+  let reserve = p.reserve ?? garrisonMax(state, kind);
+  if (reserve <= 0) return;
+  const px = p.x + 0.5, py = p.y + 0.5;
+  for (let i = 0; i < n && reserve > 0; i++) {
+    let type: HumanId = titan && i === 0 ? 'titan' : i < walkers ? 'marcheur' : i < walkers + burners ? 'incinerateur' : 'soldat';
+    if (garrisonWeight(type) > reserve) type = 'soldat';
+    reserve -= Math.min(reserve, garrisonWeight(type));
+    const a = rand(state) * Math.PI * 2, r = 1.5 + rand(state) * 2.5;
+    spawnHuman(state, type, px + Math.cos(a) * r, py + Math.sin(a) * r);
+  }
+  p.reserve = reserve;
+  if (reserve <= 0) state.events.push({ type: 'garnisonVide', x: p.x, y: p.y });
+}
+
+/** Phase d'une forteresse ouverte selon sa part de vie (1, 2 ou 3). */
+export function fortressPhaseOf(hp: number, maxHp: number): 1 | 2 | 3 {
+  const F = CONQUEST.fortressPhases;
+  const r = maxHp > 0 ? hp / maxHp : 1;
+  return r < F.p3 ? 3 : r < F.p2 ? 2 : 1;
+}
+
+/**
+ * Organe du joueur le plus proche de (x,y) à moins de r (revue des organes : peu nombreux, et
+ * appelé rarement), ou 0.
+ */
+function nearestOrgan(state: GameState, x: number, y: number, r: number): number {
+  let bd = r * r, id = 0;
+  for (const o of state.organs.values()) {
+    const dx = o.x + 0.5 - x, dy = o.y + 0.5 - y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bd) { bd = d2; id = o.id; }
+  }
+  return id;
+}
+
+/** La forteresse entre dans la phase `ph` (2 : contre-attaque vers le camp ; 3 : appel à l'aide). */
+function enterPhase(state: GameState, p: Outpost, ph: 2 | 3): void {
+  const F = CONQUEST.fortressPhases;
+  state.events.push({ type: 'forteressePhase', phase: ph, x: p.x, y: p.y });
+  const px = p.x + 0.5, py = p.y + 0.5;
+  if (ph === 2) {
+    // contre-attaque : un titan et des soldats qui marchent sur les organes les plus proches (le camp de siège)
+    const goal = nearestOrgan(state, px, py, F.counterReach);
+    const n = F.counter.titans + F.counter.soldiers;
+    for (let i = 0; i < n; i++) {
+      const a = rand(state) * Math.PI * 2, r = 1.5 + rand(state) * 2.5;
+      const h = spawnHuman(state, i < F.counter.titans ? 'titan' : 'soldat', px + Math.cos(a) * r, py + Math.sin(a) * r);
+      if (goal) { h.hunt = goal; h.target = { kind: 'organe', id: goal }; h.retarget = RETARGET; }
+    }
+    return;
+  }
+  // phase 3 : l'état-major appelle à l'aide, le prochain assaut est avancé (une seule fois)
+  const w = state.waves;
+  if (w.phase === 'calme') w.timer = Math.max(1, Math.floor(w.timer * F.calmCut));
+  else w.hurry = true;
+}
+
 function tickOutposts(state: GameState): void {
-  const boost = reprisalBoost(state);
+  const boost = reprisalDamage(state);
   const enemy = planetScale(state).enemy;
   for (const p of state.outposts.values()) {
     if (p.hp <= 0) continue;
@@ -850,22 +918,36 @@ function tickOutposts(state: GameState): void {
     const big = p.kind === 'bastion' ? CONQUEST.bastion : p.kind === 'forteresse' ? CONQUEST.fortress : null;
     const range = big ? big.range : OUTPOST.range;
     const damage = big ? big.damage * boost * enemy : OUTPOST.damage;
+    const fortress = p.kind === 'forteresse';
+
+    // sim-07 : la forteresse ouverte change de phase selon sa vie (jamais en arrière)
+    if (fortress && !p.shielded) {
+      const want = fortressPhaseOf(p.hp, p.maxHp);
+      const cur = p.phase ?? 1;
+      if (want > cur) {
+        for (let ph = cur + 1; ph <= want; ph++) enterPhase(state, p, ph as 2 | 3);
+        p.phase = want;
+      }
+    }
+    const phase = fortress ? p.phase ?? 1 : 1;
 
     if (p.cooldown > 0) p.cooldown--;
     else {
       p.cooldown = big ? big.cooldown : OUTPOST.cooldown;
       const c = nearest(cGrid, px, py, range);
       if (c) {
-        if (big && big.splash > 0) within(cGrid, c.x, c.y, big.splash, (o) => { o.hp -= damage; });
-        else {
-          c.hp -= damage;
-          // un bastion a plusieurs canons : les suivants visent une autre créature encore debout
-          for (let k = 1; big && k < big.shots; k++) {
-            const d = nearest(cGrid, px, py, range, (o) => o !== c && o.hp > 0);
-            if (!d) break;
-            d.hp -= damage;
-            fx(state, 'tir', px, py, d.x, d.y, 6, true);
-          }
+        // phase 3 : les canons sont débordés, plus de tir de zone ; dès la phase 2, deux tirs par salve
+        const splash = big && phase < 3 ? big.splash : 0;
+        const shots = big ? (phase >= 2 ? Math.max(big.shots, CONQUEST.fortressPhases.shots) : big.shots) : 1;
+        if (splash > 0) within(cGrid, c.x, c.y, splash, (o) => { o.hp -= damage; });
+        else c.hp -= damage;
+        // plusieurs canons : les suivants visent une autre créature encore debout
+        for (let k = 1; k < shots; k++) {
+          const d = nearest(cGrid, px, py, range, (o) => o !== c && o.hp > 0);
+          if (!d) break;
+          if (splash > 0) within(cGrid, d.x, d.y, splash, (o) => { o.hp -= damage; });
+          else d.hp -= damage;
+          fx(state, 'tir', px, py, d.x, d.y, 6, true);
         }
         fx(state, 'tir', px, py, c.x, c.y, 6, true);
       } else {
@@ -878,19 +960,26 @@ function tickOutposts(state: GameState): void {
     }
 
     if (big) {
-      // garnison : elle sort quand l'infestation approche
+      const kind = fortress ? 'forteresse' : 'bastion';
+      // garnison : elle sort quand l'infestation approche, tant qu'il lui reste des hommes
       if (--p.spawnTimer <= 0) {
         p.spawnTimer = big.garrisonTicks;
-        if (state.humans.size < PATROL_HUMAN_CAP
+        if ((p.reserve ?? 1) > 0 && state.humans.size < PATROL_HUMAN_CAP
           && (nearest(cGrid, px, py, big.garrisonRange) !== null || infestationNear(state, px, py, big.garrisonRange))) {
-          const fortress = p.kind === 'forteresse';
           p.sorties = (p.sorties ?? 0) + 1;
-          // la garnison s'épuise : chaque sortie espace un peu plus la suivante
-          p.spawnTimer = Math.round(big.garrisonTicks * (1 + CONQUEST.garrisonFatigue * Math.min(p.sorties, CONQUEST.garrisonFatigueMax)));
           const n = big.garrison + (state.reprisal ?? 0);
-          sortie(state, p, n, Math.floor(n / 4), fortress ? Math.floor(n / 2) : Math.floor(n / 5),
+          garrisonSortie(state, p, n, Math.floor(n / 4), fortress ? Math.floor(n / 2) : Math.floor(n / 5),
             fortress && p.sorties % CONQUEST.fortress.titanEvery === 0);
         } else p.spawnTimer = 5 * TPS; // personne : on regarde de nouveau bientôt
+      }
+      // la réserve remonte lentement quand personne n'assiège
+      p.regen = (p.regen ?? CONQUEST.garrisonPool.regenTicks) - 1;
+      if (p.regen <= 0) {
+        p.regen = CONQUEST.garrisonPool.regenTicks;
+        const max = garrisonMax(state, kind);
+        if ((p.reserve ?? max) < max && nearest(cGrid, px, py, big.garrisonRange) === null && !infestationNear(state, px, py, big.garrisonRange)) {
+          p.reserve = (p.reserve ?? max) + 1;
+        }
       }
       // patrouille régulière vers le cerveau
       p.patrolTimer = (p.patrolTimer ?? big.patrolTicks) - 1;
@@ -898,7 +987,7 @@ function tickOutposts(state: GameState): void {
         p.patrolTimer = big.patrolTicks;
         // les patrouilles ne commencent qu'après le premier bastion détruit : c'est une représaille
         if (!p.shielded && (state.reprisal ?? 0) >= 1 && state.waves.number >= big.patrolFromWave && state.humans.size < PATROL_HUMAN_CAP) {
-          sortie(state, p, big.patrol + (state.reprisal ?? 0), 1, p.kind === 'forteresse' ? 2 : 0, false);
+          sortie(state, p, big.patrol + (state.reprisal ?? 0), 1, fortress ? 2 : 0, false);
         }
       }
       continue;

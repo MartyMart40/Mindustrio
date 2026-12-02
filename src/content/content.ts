@@ -149,6 +149,8 @@ export interface OrganDef {
   lash?: { damage: number; cooldown: number };
   /** nodule : rayon du secteur (tuiles) et intervalle entre deux décisions (tics). */
   sector?: number; sectorTicks?: number;
+  /** sim-07 : arme de siège, ne vise que les structures humaines (jamais les humains). */
+  siege?: true;
 }
 
 /** Un nodule ne lance pas de pousse qui ferait passer le stock de biomasse sous cette réserve. */
@@ -285,8 +287,14 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     cost: { chitine: 80, neurogel: 60, ichor: 2 }, hp: 250, color: '#58d6c4', stage: 4, place: 'ligne', buildTicks: 6 * TPS,
     ammo: { methane: 0.05 },
   },
+  // sim-07 : arme de siège
+  bombarde: {
+    name: 'Bombarde', desc: "Arme de siège : lance de lourdes boules d'acide sur les bastions et la forteresse, de plus loin que leurs canons. Elle ne vise jamais les humains : protège-la des sorties de la garnison. Brûle du méthane et un peu de biomasse à chaque tir.",
+    cost: { biomasse: 120, chitine: 80, or: 60 }, hp: 220, color: '#c9a227', stage: 3, place: 'tapis', buildTicks: 6 * TPS,
+    range: 13, damage: 70, cooldown: 3 * TPS, ammo: { methane: 1, biomasse: 2 }, siege: true,
+  },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'matrice', 'vortex', 'poche'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'matrice', 'vortex', 'poche', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 export const CREATURES: Record<CreatureId, { name: string; hp: number; damage: number; cooldown: number; range: number; speed: number; color: string; aggro: number }> = {
@@ -664,7 +672,7 @@ export const CONQUEST = {
     loot: { fer: 200, or: 100, chitine: 60, ichor: 20 } as Cost,
   },
   fortress: {
-    hp: 20000, range: 11, damage: 22, cooldown: 26, shots: 1, splash: 2,
+    hp: 16000, range: 11, damage: 22, cooldown: 26, shots: 1, splash: 2,
     garrison: 7, garrisonRange: 28, garrisonTicks: 60 * TPS,
     patrol: 6, patrolTicks: 150 * TPS, patrolFromWave: 6,
     /** une garnison sur titanEvery sort avec un titan. */
@@ -672,13 +680,27 @@ export const CONQUEST = {
     loot: { fer: 500, or: 300, chitine: 200, neurogel: 100, ichor: 20 } as Cost,
   },
   /** par bastion détruit : vie et dégâts des bastions restants et de la forteresse, budget des assauts, durée du répit. */
-  reprisal: { hp: 0.25, damage: 0.25, budget: 0.12, calm: 0.96 },
+  reprisal: { hp: 0.15, damage: 0.2, budget: 0.12, calm: 0.96 },
   /** colonne de représailles : base + perStep par bastion déjà détruit. */
   column: { base: 8, perStep: 4 },
   /** les créatures n'assiègent une cible que si elle est à moins de cette distance d'un segment relié ou d'une couveuse. */
   siegeRange: 40,
-  /** chaque sortie de garnison allonge le délai avant la suivante de cette part (jusqu'à garrisonFatigueMax sorties). */
-  garrisonFatigue: 0.5, garrisonFatigueMax: 6,
+  /**
+   * sim-07 : garnison finie. Réserve d'hommes de chaque bastion et de la forteresse (plus perPlanet par
+   * planète au-delà de la première) ; chaque homme sorti en garnison en consomme `weight` points. Laissée
+   * tranquille (ni segment relié ni créature à moins de garrisonRange), elle regagne 1 point toutes les regenTicks.
+   */
+  garrisonPool: {
+    bastion: 40, bastionPerPlanet: 10, fortress: 110, fortressPerPlanet: 20,
+    weight: { soldat: 1, incinerateur: 2, marcheur: 4, titan: 20 } as Partial<Record<HumanId, number>>,
+    regenTicks: 20 * TPS,
+  },
+  /**
+   * sim-07 : forteresse en trois temps, selon sa vie une fois ouverte. Phase 2 sous p2 : contre-attaque
+   * (counter) vers les organes les plus proches, et `shots` tirs par salve. Phase 3 sous p3 : le répit en
+   * cours est multiplié par calmCut (une fois), et les canons perdent leur tir de zone.
+   */
+  fortressPhases: { p2: 0.66, p3: 0.33, counter: { titans: 1, soldiers: 8 }, counterReach: 60, shots: 2, calmCut: 0.5 },
   /** une créature ne part à l'assaut que si elle est elle-même à moins de assaultRange de la cible... */
   assaultRange: 70,
   /** ...et en meute : au moins pack créatures à moins de packRadius d'elle (sinon elle attend les autres). */
