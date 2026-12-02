@@ -49,9 +49,12 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'bombarde']);
 
-export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number, t: number, col: string): void {
+/**
+ * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût.
+ */
+export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number, t: number, col: string, kick = 0): void {
   g.lineJoin = 'round';
   g.lineWidth = 0.055 * u;
   g.strokeStyle = OUTLINE;
@@ -217,6 +220,74 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
         disc(g, ex, ey, r); g.fill(); g.stroke();
         g.fillStyle = shade(col, 0.55);
         disc(g, ex - 0.05 * u, ey - 0.05 * u, 0.045 * u); g.fill();
+      }
+      break;
+    }
+    case 'poche': {
+      // sac de chair gonflé, veines et un goulot attaché au tapis : il se gonfle et se dégonfle lentement
+      const br = 1 + Math.sin(t * 1.4) * 0.035;
+      g.fillStyle = shade(col, -0.55);
+      g.beginPath(); g.ellipse(x, y + 0.04 * u, 0.44 * u * br, 0.4 * u * br, 0, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = col;
+      g.beginPath(); g.ellipse(x - 0.015 * u, y, 0.37 * u * br, 0.34 * u * br, 0, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = shade(col, 0.28);
+      g.beginPath(); g.ellipse(x - 0.12 * u, y - 0.12 * u, 0.15 * u, 0.1 * u, -0.6, 0, TAU); g.fill();
+      g.strokeStyle = shade(col, -0.4); g.lineWidth = 0.035 * u; g.lineCap = 'round';
+      for (const a of [0.5, 2.1, 3.9]) {
+        g.beginPath();
+        g.moveTo(x + Math.cos(a) * 0.06 * u, y + Math.sin(a) * 0.06 * u);
+        g.quadraticCurveTo(x + Math.cos(a + 0.5) * 0.2 * u, y + Math.sin(a + 0.5) * 0.2 * u, x + Math.cos(a) * 0.32 * u, y + Math.sin(a) * 0.3 * u);
+        g.stroke();
+      }
+      g.lineCap = 'butt';
+      // goulot noué en bas, biomasse visible en transparence
+      g.fillStyle = shade(col, -0.3); g.strokeStyle = OUTLINE; g.lineWidth = 0.05 * u;
+      poly(g, x, y, [-0.07, 0.3, 0.07, 0.3, 0.1, 0.46, -0.1, 0.46], u); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(159,229,100,0.55)';
+      disc(g, x + 0.08 * u, y + 0.06 * u, (0.075 + Math.sin(t * 2.2) * 0.01) * u); g.fill();
+      break;
+    }
+    case 'bombarde': {
+      // obusier lourd : embase de chitine dorée, tourelle sombre, long canon en V vers le haut à droite
+      const ang = -0.75;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      g.fillStyle = shade(col, -0.62);
+      poly(g, x, y, [-0.3, -0.46, 0.3, -0.46, 0.46, -0.3, 0.46, 0.3, 0.3, 0.46, -0.3, 0.46, -0.46, 0.3, -0.46, -0.3], u);
+      g.fill(); g.stroke();
+      g.strokeStyle = col; g.lineWidth = 0.06 * u;
+      poly(g, x, y, [-0.26, -0.4, 0.26, -0.4, 0.4, -0.26, 0.4, 0.26, 0.26, 0.4, -0.26, 0.4, -0.4, 0.26, -0.4, -0.26], u); g.stroke();
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.055 * u;
+      // rivets aux quatre coins
+      g.fillStyle = shade(col, 0.35);
+      for (const [rx, ry] of [[-0.31, -0.31], [0.31, -0.31], [0.31, 0.31], [-0.31, 0.31]]) { disc(g, x + rx * u, y + ry * u, 0.035 * u); g.fill(); }
+      // recul : le canon rentre de 0,14 tuile le long de son axe, la culasse reste en place
+      const back = -kick * 0.14 * u;
+      const ox = x + ca * back, oy = y + sa * back;
+      g.fillStyle = shade(col, -0.25);
+      poly(g, ox, oy, [0.05, -0.115, 0.66, -0.085, 0.66, 0.085, 0.05, 0.115], u, ang); g.fill(); g.stroke();
+      g.fillStyle = col;
+      poly(g, ox, oy, [0.05, -0.115, 0.66, -0.085, 0.66, -0.02, 0.05, 0.0], u, ang); g.fill();
+      // frettes de renfort et bouche évasée
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.04 * u;
+      for (const f of [0.26, 0.46]) {
+        g.beginPath();
+        g.moveTo(ox + (ca * f - sa * -0.1) * u, oy + (sa * f + ca * -0.1) * u);
+        g.lineTo(ox + (ca * f - sa * 0.1) * u, oy + (sa * f + ca * 0.1) * u);
+        g.stroke();
+      }
+      g.lineWidth = 0.055 * u; g.fillStyle = shade(col, -0.45);
+      poly(g, ox, oy, [0.62, -0.13, 0.76, -0.16, 0.76, 0.16, 0.62, 0.13], u, ang); g.fill(); g.stroke();
+      // tourelle ronde par-dessus, culasse et oeil d'acide
+      g.fillStyle = '#2a2208';
+      disc(g, x, y, 0.2 * u); g.fill(); g.stroke();
+      g.fillStyle = col;
+      disc(g, x, y, 0.12 * u); g.fill();
+      g.fillStyle = `rgba(214,255,106,${(0.6 + Math.sin(t * 3) * 0.25 + kick * 0.3).toFixed(3)})`;
+      disc(g, x, y, 0.05 * u); g.fill();
+      // goutte d'acide à la bouche juste après le tir
+      if (kick > 0) {
+        g.fillStyle = `rgba(214,255,106,${(kick * 0.8).toFixed(3)})`;
+        disc(g, x + ca * 0.82 * u, y + sa * 0.82 * u, (0.07 + kick * 0.09) * u); g.fill();
       }
       break;
     }
