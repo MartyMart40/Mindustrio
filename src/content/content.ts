@@ -723,7 +723,7 @@ export interface Biome {
  * sim-08 : règles d'un biome. nom : titre de la règle ; humanSpeed : vitesse des humains à pied ; growth : vitesse de pousse ;
  * fungus : rendement des mycéliums ; fauna : faune (plafond du repeuplement) ; oreYield : minerai par paquet (1.3 = 30 %
  * de chances d'un paquet de plus) ; bastionHp : vie des bastions et de la forteresse ; regrow : repousse de la forêt ;
- * devour : la forêt ronge les branches de nodule inutiles (pv perdus toutes les 20 s) ; ichor : quantité des veines ;
+ * devour : la forêt ronge les branches de nodule inutiles (pv perdus toutes les 5 s, contre 5 regagnés : une branche de 40 pv tient environ 3 min) ; ichor : quantité des veines ;
  * meteo : épisodes météo du biome.
  */
 export interface BiomeRules {
@@ -750,7 +750,7 @@ export const BIOMES: Biome[] = [
   { id: 'jungle', name: 'Jungle', desc: 'Une forêt sans fin, gorgée de biomasse, où le métal est rare. Forêt vorace : les arbres repoussent trois fois plus vite, et la jungle ronge les branches de nodule qui ne transportent rien.',
     palette: { sol: '#22381f', sol2: '#284224', roche: '#4a5346', eau: '#1f4f58', arbre: '#2f9a3a' },
     water: -0.03, rock: 0.02, forest: 2.2, treeRich: 1.2, oreRich: 1, oreFreq: 0.6, oreDist: 1.15,
-    regles: { nom: 'Forêt vorace', regrow: 3, devour: 10 } },
+    regles: { nom: 'Forêt vorace', regrow: 3, devour: 6 } },
   { id: 'cendres', name: 'Terres de cendres', desc: "Le monde d'origine des humains approche : sol brûlé, forêts rares, deux fois plus d'ichor dans les veines. Pluie de cendres : les mycéliums rendent 40 % de moins, et pendant la pluie tout pousse au ralenti mais les morts nourrissent double.",
     palette: { sol: '#2f2b2e', sol2: '#373236', roche: '#5c5560', eau: '#33405a', arbre: '#7a6a6a' },
     water: 0.05, rock: -0.04, forest: 0.55, treeRich: 1.6, oreRich: 1.6, oreFreq: 1.2, oreDist: 0.9,
