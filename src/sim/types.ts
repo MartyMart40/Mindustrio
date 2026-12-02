@@ -83,7 +83,15 @@ export interface GrowthJob {
   /** pousse lancée par un nodule (ses segments porteront auto), et id de ce nodule. */
   auto?: boolean;
   owner?: number;
+  /** multiplicateur de TENTACLE.cost payé par tuile au lancement (absent : ancienne sauvegarde, mods.growthCost courant). */
+  mult?: number;
 }
+
+/**
+ * Pousse récente (droit à l'erreur, voir ANNULATION) : tic de naissance du segment,
+ * multiplicateur de TENTACLE.cost payé pour lui, id de la pousse (GrowthJob.id) qui l'a créé.
+ */
+export type YoungSeg = [born: number, mult: number, job: number];
 
 // ---------------------------------------------------------------- organes
 export type OrganId =
@@ -116,6 +124,12 @@ export interface Organ {
   done?: number;
   /** nodule : cibles à ignorer un moment (clé de tuile -> tic jusqu'auquel l'ignorer). */
   avoid?: Record<string, number>;
+  /** sim-06 : couveuse, matrice : consigne des créatures écloses (absent = 'chasse'). */
+  posture?: PostureId;
+  /** sim-06 : couveuse, matrice : créature à faire éclore (absent = OrganDef.spawn), parmi OrganDef.spawns. */
+  hatch?: CreatureId;
+  /** tic de la pose (droit à l'erreur, voir ANNULATION) ; absent = ancienne sauvegarde, jamais remboursé en entier. */
+  born?: number;
 }
 
 // ---------------------------------------------------------------- vivant mobile
@@ -126,7 +140,11 @@ export interface Animal {
   wait: number;
 }
 
-export type CreatureId = 'rampant' | 'broyeur' | 'colosse';
+export type CreatureId = 'rampant' | 'broyeur' | 'colosse'
+  // sim-06 : rôles (tir à distance contre l'air, chasseur des humains dangereux)
+  | 'cracheuse' | 'veilleur';
+/** sim-06 : consigne d'une couveuse ou d'une matrice, suivie par les créatures qu'elle a fait éclore. */
+export type PostureId = 'chasse' | 'garde' | 'escorte' | 'siege';
 export interface Creature {
   id: number; type: CreatureId; x: number; y: number;
   hp: number; maxHp: number; cooldown: number;
@@ -134,6 +152,8 @@ export interface Creature {
   target: number;
   /** id de la couveuse ou de la matrice qui l'a fait éclore (chacune entretient les siennes). */
   home?: number;
+  /** sim-06 : vrai pendant le repli vers le foyer (vie sous 30 %, jusqu'à 80 %). */
+  retreat?: boolean;
 }
 
 export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
@@ -338,7 +358,13 @@ export type SimEvent =
   /** sim-07 : la garnison d'un bastion ou de la forteresse est épuisée (plus aucune sortie). */
   | { type: 'garnisonVide'; x: number; y: number }
   /** sim-07 : la forteresse ouverte passe en phase 2 (contre-attaque vers le camp) ou 3 (appel à l'aide). */
-  | { type: 'forteressePhase'; phase: 2 | 3; x: number; y: number };
+  | { type: 'forteressePhase'; phase: 2 | 3; x: number; y: number }
+  /**
+   * droit à l'erreur : 'pousse' = pousse annulée (annulerPousse), 'organe' = organe frais retiré
+   * à 100 %, 'segments' = tentacule retiré dont des segments jeunes ont été remboursés.
+   * (x,y) : la tuile visée ; rendu : ce qui revient au stock ; segments : segments retirés.
+   */
+  | { type: 'annule'; kind: 'pousse' | 'organe' | 'segments'; x: number; y: number; rendu: Cost; segments: number };
 
 /** Effet visuel éphémère. La simulation les crée, sim.ts décompte ttl. */
 export interface Fx {
@@ -420,6 +446,8 @@ export interface GameState {
 
   segments: Map<number, Segment>;
   growth: GrowthJob[];
+  /** segments poussés récemment (clé de tuile -> YoungSeg), purgés régulièrement. Absent = aucun. */
+  young?: Map<number, YoungSeg>;
   /** tuiles couvertes par le tapis vivant (dérivé, reconstruit par rebuildDerived). */
   tapis: Set<number>;
   /** vrai quand la topologie a changé et que tapis/connected doivent être recalculés. */
@@ -445,6 +473,8 @@ export interface GameState {
   paliers?: string[];
   /** multiplicateur du répit entre deux assauts (1.2 après la chute de l'antenne). */
   calmBonus?: number;
+  /** sim-06 : dernier segment relié frappé (au plus une mise à jour par seconde) ; les créatures en 'escorte' y courent. */
+  alarm?: { x: number; y: number; tick: number };
 
   stats: {
     absorbed: Stock;          // total absorbé depuis le début
@@ -476,7 +506,14 @@ export type Command =
   /** règle le débit (unités par seconde) et / ou la recette d'un digesteur ou d'une glande. */
   | { type: 'regler'; id: number; rate?: number; recipe?: number }
   /** surrégime du cerveau (sim-04) : brûle de la biomasse pour tout accélérer un moment. */
-  | { type: 'surregime' };
+  | { type: 'surregime' }
+  /** sim-06 : consigne d'une couveuse ou d'une matrice (créature à faire éclore et / ou posture). */
+  | { type: 'consigne'; id: number; hatch?: CreatureId; posture?: PostureId }
+  /**
+   * droit à l'erreur : annule une pousse en cours ou récente (moins de ANNULATION.windowTicks),
+   * désignée par son id (GrowthJob.id) ou par une de ses tuiles (segment poussé ou tuile encore à pousser).
+   */
+  | { type: 'annulerPousse'; id?: number; x?: number; y?: number };
 
 export interface CmdResult { ok: boolean; reason?: string }
 
