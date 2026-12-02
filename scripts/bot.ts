@@ -14,7 +14,8 @@ import { canSwarm, swarmOptions } from '../src/sim/planet';
 import { garrisonMax } from '../src/sim/scale';
 import { assaultRoute } from '../src/sim/path';
 import { ECONOMY, OVERDRIVE } from '../src/content/content';
-import { BRAIN, CONQUEST, CORPSE_BIOMASS, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
+import { BRAIN, CONQUEST, CORPSE_BIOMASS, CREATURES, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
+import type { CreatureId, PostureId } from '../src/sim/types';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const quiet = process.argv.includes('--quiet');
@@ -780,6 +781,7 @@ function think(i: number): void {
   if (free() && stage === 3 && live(T.VeineIchor) < 1 && st.ichor < (reserve.ichor ?? 0) && bio > 300 && recentSpend('k5') < 600) grow(net, T.VeineIchor, scanned, 0, 0, 30, BIT.biomasse);
 
   if (i % 60 === 0) reachSites(net);
+  if (i % 60 === 0) setPostures();
   if (i % 60 === 0) siege(net, reserve);
   if (siegeLog && i % (5 * 60 * TPS) === 0) {
     const t = siegeTarget();
@@ -801,6 +803,33 @@ function think(i: number): void {
   if (canSwarm(s).ok) {
     applyCommand(s, { type: 'essaimer', gene: swarmOptions(s)[0] ?? '' });
     scanned = 0; spots.clear(); groves.clear(); aimed.clear(); failures.clear(); relay.clear(); deadSince.clear(); siegeJob = -1; siegePause = 0; spentOn.clear(); campMemo = null; fortressPush = false; fortressOpenAt = Infinity; bannedCamps.clear(); campBest = Infinity; spendLog.length = 0; dismantle.length = 0;
+  }
+}
+
+// ------------------------------------------------------------ consignes des couveuses (sim-06)
+let creaturesLost = 0, droneSeen = false;
+/**
+ * Couveuses du cerveau : la plus ancienne en 'escorte' avec des veilleurs dès l'assaut 6, la suivante en 'garde'
+ * avec des cracheuses dès l'assaut 9 (ou dès qu'un drone est vu), le reste en 'chasse'. Couveuses et matrices
+ * d'un camp de siège (loin du cerveau) : 'siege'.
+ */
+function setPostures(): void {
+  if (!droneSeen) for (const h of s.humans.values()) if (HUMANS[h.type].flying) { droneSeen = true; break; }
+  const wave = s.waves.number;
+  const order = (o: Organ, posture: PostureId, hatch: CreatureId | undefined): void => {
+    const want = hatch ?? ORGANS[o.type].spawn;
+    if ((o.posture ?? 'chasse') === posture && (o.hatch ?? ORGANS[o.type].spawn) === want) return;
+    applyCommand(s, { type: 'consigne', id: o.id, posture, hatch: want });
+  };
+  let n = 0;
+  for (const o of s.organs.values()) {
+    if (o.type !== 'couveuse' && o.type !== 'matrice') continue;
+    if (Math.hypot(o.x - s.brain.x, o.y - s.brain.y) > 20) { order(o, 'siege', undefined); continue; }
+    if (o.type === 'matrice') { order(o, 'chasse', undefined); continue; }
+    const k = n++;
+    if (k === 0 && wave >= 6) order(o, 'escorte', 'veilleur');
+    else if (k === 1 && (wave >= 9 || droneSeen)) order(o, 'garde', 'cracheuse');
+    else order(o, 'chasse', undefined);
   }
 }
 
@@ -925,7 +954,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   if (b0 && humansBefore && s.planet === b0.planet) {
     for (const [id, h] of humansBefore) {
       if (s.humans.has(id) || (h.ttl ?? 99) <= 1) continue; // (un repli n'est pas une dépouille)
-      if (nearTapisBot(Math.floor(h.x), Math.floor(h.y))) corpses += HUMANS[h.type].cost * CORPSE_BIOMASS;
+      if (nearTapisBot(Math.floor(h.x), Math.floor(h.y))) corpses += HUMANS[h.type].cost * CORPSE_BIOMASS * Math.max(0, s.evo.mods.corpse ?? 1);
     }
     const absorbed = s.stats.absorbed.biomasse - b0.abs;
     const eaten = s.stats.animalsEaten - b0.eaten;
@@ -946,8 +975,8 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     }
     noteJobs();
     for (const o of s.organs.values()) if (!seenOrgans.has(o.id)) { seenOrgans.add(o.id); led.oNid += ORGANS[o.type].cost.biomasse ?? 0; led.organes += ORGANS[o.type].cost.biomasse ?? 0; }
-    for (const c of s.creatures.values()) if (!seenCreatures.has(c.id)) { seenCreatures.add(c.id); led.eclosions += c.type === 'broyeur' ? 60 : 18; }
-    for (const id of seenCreatures) if (!s.creatures.has(id)) { seenCreatures.delete(id); led.creaturesPerdues++; }
+    for (const c of s.creatures.values()) if (!seenCreatures.has(c.id)) { seenCreatures.add(c.id); if (c.home !== undefined) led.eclosions += (c.type === 'broyeur' ? 60 : CREATURES[c.type].cost?.biomasse ?? 18) * Math.max(0, s.evo.mods.hatchCost ?? 1); }
+    for (const id of seenCreatures) if (!s.creatures.has(id)) { seenCreatures.delete(id); led.creaturesPerdues++; creaturesLost++; }
     for (const e of s.events) {
       if (e.type === 'evolution') led.evolutions += e.id === 'm_offrande' ? Math.ceil(700 * Math.pow(1.35, (s.evo.levels.m_offrande ?? 1) - 1) - 1e-9) : EVO_BIO.get(e.id)?.cost.biomasse ?? 0;
       else if (e.type === 'coupe') led.coupes++;
@@ -1034,4 +1063,4 @@ if (!quiet) console.log(s.gameOver ? `DÉFAITE à ${(s.tick / TPS / 60).toFixed(
 console.log(`JOURNAL graine ${seed} | ${journal.join(' | ')}`);
 console.log(`UNITES graine ${seed} | ${Object.keys(HUMANS).map((t) => `${t} ${units.n[t] ?? 0}`).join(' ')} | explosions ${units.explosions} | débarquements ${units.drops} (${units.dropped} humains)`);
 console.log(`DOCTRINES graine ${seed} | ${Object.entries(raids.doctrines).map(([k, v]) => `${k} ${v}`).join(' ')} | incidents ${Object.entries(raids.incidents).map(([k, v]) => `${k} ${v}`).join(' ') || 'aucun'} | convois pillés ${raids.pille}`);
-console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives} | voies ${s.evo.done.filter((d) => d.startsWith('voie_')).join(',') || 'aucune'}`);
+console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives} | voies ${s.evo.done.filter((d) => d.startsWith('voie_')).join(',') || 'aucune'} | créatures perdues ${creaturesLost}`);
