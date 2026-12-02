@@ -5,7 +5,7 @@ import type { Chunk, GameState, ItemId, Segment } from './types';
 import { tkey } from './types';
 import { growBrain, rebuildDerived } from './tentacles';
 import { generateChunk, planetTargets } from './world';
-import { seedSites } from './sites';
+import { migrateOldSave, seedSites } from './sites';
 
 /**
  * Version du format. 2 : segments compactés (voir packSegments). Les sauvegardes de version 1
@@ -160,6 +160,8 @@ export function deserialize(text: string): GameState {
   // sauvegarde d'avant la conquête : la planète reçoit ses bastions et sa forteresse
   if (raw.reprisal === undefined) { state.reprisal = 0; seedTargets(state, planetTargets(state.seed, state.planet)); }
   // sauvegarde d'avant les sites : la planète reçoit les siens (ceux de sa graine)
+  // (raw et state sont le même objet : relever les champs présents AVANT de les remplir)
+  const had = { paliers: Array.isArray(raw.paliers), boons: Array.isArray(raw.boons), calmBonus: Number.isFinite(raw.calmBonus) };
   state.boons = Array.isArray(raw.boons) ? raw.boons : [];
   state.paliers = Array.isArray(raw.paliers) ? raw.paliers : [];
   state.calmBonus = Number.isFinite(raw.calmBonus) ? raw.calmBonus : 1;
@@ -175,6 +177,8 @@ export function deserialize(text: string): GameState {
     delete old.buf; delete old.pass;
   }
   rebuildDerived(state);
+  // sauvegarde d'avant les paliers et les reliques : acquis marqués sans versement (voir sites.ts)
+  migrateOldSave(state, had);
   // sauvegarde d'avant la croissance du cerveau : il prend la taille de son stade
   if (raw.brain.r === undefined) {
     state.brain.r = 1;
