@@ -544,6 +544,8 @@ export function drawAnimal(g: Ctx, type: AnimalId, x: number, y: number, u: numb
 export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: number, ang: number, t: number, col: string): void {
   if (type === 'broyeur') { drawBroyeur(g, x, y, u, ang, t, col); return; }
   if (type === 'colosse') { drawColosse(g, x, y, u, ang, t, col); return; }
+  if (type === 'cracheuse') { drawCracheuse(g, x, y, u, ang, t, col); return; }
+  if (type === 'veilleur') { drawVeilleur(g, x, y, u, ang, t, col); return; }
   const r = 0.23 * u;
   const legs = 3;
   const c = Math.cos(ang), s = Math.sin(ang);
@@ -567,6 +569,73 @@ export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: 
   const e = r * 0.36;
   disc(g, x + c * r * 0.6 - s * e, y + s * r * 0.6 + c * e, r * 0.16); g.fill();
   disc(g, x + c * r * 0.6 + s * e, y + s * r * 0.6 - c * e, r * 0.16); g.fill();
+  g.lineCap = 'butt';
+}
+
+/** Cracheuse : gros sac d'acide à l'arrière, petite tête à museau, goutte luisante à la bouche, quatre pattes courtes. */
+function drawCracheuse(g: Ctx, x: number, y: number, u: number, ang: number, t: number, col: string): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  // pattes courtes, qui trottinent
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.055 * u;
+  g.beginPath();
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 2; i++) {
+      const w = Math.sin(t * 9 + i * 2.4 + side) * 0.06;
+      const [ax, ay] = P(0.12 - i * 0.3, side * 0.12), [bx, by] = P(0.14 - i * 0.3 + w, side * 0.3);
+      g.moveTo(ax, ay); g.lineTo(bx, by);
+    }
+  }
+  g.stroke();
+  g.lineWidth = 0.04 * u;
+  // sac d'acide : plus gros que le reste du corps, avec des taches claires
+  g.fillStyle = shade(col, -0.12);
+  const [sx, sy] = P(-0.12, 0);
+  disc(g, sx, sy, 0.24 * u); g.fill(); g.stroke();
+  g.fillStyle = '#d6ff6a';
+  for (const [fx, fy] of [[-0.18, 0.08], [-0.06, -0.1], [-0.22, -0.07]] as const) { const [qx, qy] = P(fx, fy); disc(g, qx, qy, 0.05 * u); g.fill(); }
+  // tête et museau
+  g.fillStyle = col;
+  const [hx, hy] = P(0.2, 0);
+  disc(g, hx, hy, 0.12 * u); g.fill(); g.stroke();
+  poly(g, x, y, [0.28, 0.07, 0.42, 0, 0.28, -0.07], u, ang); g.fill(); g.stroke();
+  // yeux et goutte qui luit à la bouche
+  g.fillStyle = '#1a2a08';
+  for (const side of [-1, 1]) { const [ex, ey] = P(0.22, side * 0.07); disc(g, ex, ey, 0.028 * u); g.fill(); }
+  g.fillStyle = `rgba(233,255,176,${0.65 + Math.sin(t * 6) * 0.3})`;
+  const [dx, dy] = P(0.43, 0);
+  disc(g, dx, dy, 0.045 * u); g.fill();
+  g.lineCap = 'butt';
+}
+
+/** Veilleur : chasseur filiforme en pointe de flèche, longues pattes écartées, crête dorsale et un grand oeil. */
+function drawVeilleur(g: Ctx, x: number, y: number, u: number, ang: number, t: number, col: string): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  // longues pattes fines, en éventail
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.05 * u;
+  g.beginPath();
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const w = Math.sin(t * 14 + i * 2.1 + side) * 0.08;
+      const [ax, ay] = P(0.18 - i * 0.18, side * 0.06), [bx, by] = P(0.3 - i * 0.26 + w, side * 0.4);
+      g.moveTo(ax, ay); g.lineTo(bx, by);
+    }
+  }
+  g.stroke();
+  g.lineWidth = 0.04 * u;
+  // corps en pointe de flèche
+  g.fillStyle = col;
+  poly(g, x, y, [0.46, 0, 0.1, 0.13, -0.32, 0.09, -0.4, 0, -0.32, -0.09, 0.1, -0.13], u, ang); g.fill(); g.stroke();
+  // crête dorsale
+  g.fillStyle = shade(col, -0.25);
+  poly(g, x, y, [0.1, 0, -0.08, 0.07, -0.3, 0, -0.08, -0.07], u, ang); g.fill();
+  // grand oeil rouge qui guette
+  const [ex, ey] = P(0.26, 0);
+  g.fillStyle = '#fff3fa'; disc(g, ex, ey, 0.065 * u); g.fill();
+  g.fillStyle = '#d6203a'; disc(g, ex + c * 0.02 * u, ey + s * 0.02 * u, 0.035 * u); g.fill();
   g.lineCap = 'butt';
 }
 
