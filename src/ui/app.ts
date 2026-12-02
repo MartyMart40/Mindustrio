@@ -10,6 +10,7 @@ import { planetName, targetList } from './planet';
 import { TuneSheet, idleReason, organRate, tunable, tuneSummary } from './reglage';
 import { markDone, tutorialActive, uiState } from './objectives';
 import { Losses, waveSummary } from './pertes';
+import { waveShort } from './messages';
 import { CHUNK, NodeKind } from '../sim/types';
 import { applyCommand, createGame, tick } from '../sim/sim';
 import { deserialize, serialize } from '../sim/save';
@@ -271,7 +272,7 @@ export function mount(root: HTMLElement): void {
           setSpeed(0); // la vitesse revient à la fin de la séquence
           writeSave();
         } finally { swarming = false; }
-        hud.toast('Nouvelle planète. Tu repars de zéro, avec un gène de plus.', 'good');
+        hud.toast('Nouvelle planète. Tu repars de zéro, avec un gène de plus.', 'good', undefined, 'planete');
         const bi = biomeOf(game.planet || 1);
         const gd = GENES.find((x) => x.id === gene);
         return { title: planetName(game).replace(', ', ' : '), sub: bi.desc, gene: gd ? 'Gène : ' + gd.name : '', palette: bi.palette, water: bi.water, planet: game.planet || 1 };
@@ -346,7 +347,7 @@ export function mount(root: HTMLElement): void {
     exportText: () => serialize(game),
     importText: (t) => {
       const err = loadText(t);
-      if (!err) { clearWaveSaves(); writeSave(); hud.toast('Partie importée : ' + planetName(game) + ', stade ' + (STAGE_NAMES[game.evo.stage] || game.evo.stage) + '.', 'good'); }
+      if (!err) { clearWaveSaves(); writeSave(); hud.toast('Partie importée : ' + planetName(game) + ', stade ' + (STAGE_NAMES[game.evo.stage] || game.evo.stage) + '.', 'good', undefined, 'import'); }
       return err;
     },
     isMuted: () => sfx.muted,
@@ -553,7 +554,7 @@ export function mount(root: HTMLElement): void {
     if (game.segments.has(tkey(to.x, to.y))) { try { plan = planGrowth(game, from, to) as JoinPlan; } catch { plan = null; } }
     const r = command({ type: 'pousser', from, to });
     if (r.ok && plan && plan.ok && plan.join !== undefined) {
-      hud.toast(plan.joinKind === 'reconnecte' ? 'Rebranchement lancé : la branche grise va revivre.' : 'Jonction lancée : les paquets prendront le chemin le plus court.', 'good', undefined, 'jonction');
+      hud.toast(plan.joinKind === 'reconnecte' ? 'Rebranchement lancé : la branche grise va revivre.' : 'Jonction lancée : chemin le plus court.', 'good', undefined, 'jonction');
       overlay.origin = null; overlay.originBrain = false;
     }
     return r;
@@ -604,7 +605,7 @@ export function mount(root: HTMLElement): void {
         }
         else {
           overlay.origin = t; overlay.originBrain = false;
-          hud.toast('Départ : ce tentacule. Touche une cible, ou un autre tentacule pour les joindre.', 'info', undefined, 'depart');
+          hud.toast('Départ : ce tentacule. Cible, ou autre tentacule à joindre.', 'info', undefined, 'depart');
         }
       } else if (o) {
         // une pousse réussie depuis un tentacule rend la main au départ automatique ; le cerveau, lui, reste choisi
@@ -658,7 +659,7 @@ export function mount(root: HTMLElement): void {
       if (n > 1 && pendingRemove !== rk) {
         // retirer un tentacule emporte tout ce qui est derrière : on demande une seconde touche
         pendingRemove = rk; pendingRemoveAt = performance.now();
-        hud.toast('Retirer ' + n + ' segments et ce qui en dépend ? Touche encore pour confirmer.', 'bad', undefined, 'cmd:retirer');
+        hud.toast('Retirer ' + n + ' segments ? Touche encore pour confirmer.', 'bad', undefined, 'cmd:retirer');
         return;
       }
       pendingRemove = -1;
@@ -846,6 +847,7 @@ export function mount(root: HTMLElement): void {
     if (hud.open === 'defaite') return;
     if (k === 'e') { hud.toggle('evolution'); return; }
     if (k === 'm') { hud.toggle('menu'); return; }
+    if (k === 'j') { hud.toggle('journal'); return; }
     if (k === 'p') { hud.toggle('production'); return; }
     if (k === 'g') { hud.toggle('domination'); return; }
     if (k === 'h' || k === '?') { hud.toggle('codex'); return; }
@@ -887,18 +889,20 @@ export function mount(root: HTMLElement): void {
           {
             const t = losses.waveTally(game);
             const hurt = t.organs + t.cuts > 0;
-            hud.toast(waveSummary(ev.number, t) + (hurt ? ' Répare pendant le répit.' : ' Profite du répit pour t’étendre.'), hurt ? 'info' : 'good', hurt && t.last ? t.last : undefined);
+            // une phrase courte en notification critique, la phrase longue au journal
+            const longText = waveSummary(ev.number, t) + (hurt ? ' Répare pendant le répit.' : ' Profite du répit pour t’étendre.');
+            hud.toast(waveShort(ev.number, t), hurt ? 'info' : 'good', hurt && t.last ? t.last : undefined, 'bilan', false, undefined, longText);
           }
           sfx.play('repousse');
           break;
         case 'stade':
-          hud.banner('Nouveau stade : ' + (STAGE_NAMES[ev.stage] || ev.stage));
+          hud.banner('Nouveau stade : ' + (STAGE_NAMES[ev.stage] || ev.stage), false, false);
           sfx.play('stade');
-          hud.toast('Le cerveau-mère atteint le stade ' + (STAGE_NAMES[ev.stage] || ev.stage) + '.', 'good');
+          hud.toast('Le cerveau-mère atteint le stade ' + (STAGE_NAMES[ev.stage] || ev.stage) + '.', 'good', undefined, 'stade');
           break;
         case 'evolution': {
           const def = EVOLUTIONS.find((d) => d.id === ev.id);
-          if (def && !def.toStage) { hud.toast('Évolution acquise : ' + def.name + '.', 'good'); sfx.play('evolution'); }
+          if (def && !def.toStage) { hud.toast('Évolution acquise : ' + def.name + '.', 'good', undefined, 'evolution'); sfx.play('evolution'); }
           break;
         }
         case 'cerveauTouche':
@@ -906,7 +910,7 @@ export function mount(root: HTMLElement): void {
           sfx.play('cerveau');
           break;
         case 'coupe':
-          hud.toast('Tentacule coupé : trace un tentacule jusqu’à la branche grise pour la rebrancher.', 'bad', { x: ev.x, y: ev.y }, 'coupe');
+          hud.toast('Tentacule coupé : rebranche la branche grise.', 'bad', { x: ev.x, y: ev.y }, 'coupe');
           overlay.alertAt = { x: ev.x + 0.5, y: ev.y + 0.5, until: now + 9000 };
           losses.noteCut(ev.x, ev.y);
           renderer.hitFx(ev.x, ev.y, now / 1000, true);
@@ -920,7 +924,7 @@ export function mount(root: HTMLElement): void {
           hud.toast("Veine d'ichor atteinte : la matière que ta race traque.", 'good', { x: ev.x, y: ev.y }, 'ichor');
           break;
         case 'avantPosteDetruit':
-          hud.toast('Avant-poste humain détruit. Butin absorbé.', 'good', { x: ev.x, y: ev.y });
+          hud.toast('Avant-poste humain détruit. Butin absorbé.', 'good', { x: ev.x, y: ev.y }, 'avantposte');
           break;
         case 'defaite':
           sfx.play('defaite');
@@ -936,7 +940,7 @@ export function mount(root: HTMLElement): void {
         case 'bastionDetruit':
           hud.banner('Bastion détruit ! ' + (ev.restants > 0 ? 'Encore ' + ev.restants + ' avant la forteresse' : 'Tous les bastions sont tombés'));
           sfx.play('bastion');
-          hud.toast('Les humains ripostent : les bastions restants se renforcent et les assauts grossissent.', 'bad', { x: ev.x, y: ev.y }, 'represailles');
+          hud.toast('Riposte : bastions renforcés, assauts plus lourds.', 'bad', { x: ev.x, y: ev.y }, 'represailles');
           writeSave();
           break;
         case 'forteresseOuverte':
@@ -944,7 +948,7 @@ export function mount(root: HTMLElement): void {
             hud.banner('Le bouclier de la forteresse est tombé');
             sfx.play('forteresse');
           }, 2600);
-          hud.toast('La forteresse est vulnérable : détruis-la pour conquérir la planète.', 'good', { x: ev.x, y: ev.y }, 'forteresse');
+          hud.toast('Forteresse vulnérable : détruis-la pour conquérir.', 'good', { x: ev.x, y: ev.y }, 'forteresse');
           break;
         case 'pocheCrevee':
           hud.toast('Une poche de réserve a été crevée : ' + Math.round(ev.perte) + ' de biomasse perdue.', 'bad', { x: ev.x, y: ev.y }, 'poche');
@@ -966,7 +970,7 @@ export function mount(root: HTMLElement): void {
           break;
         case 'planeteConquise':
           sfx.play('conquete');
-          hud.toast('La planète est à toi. Ouvre Domination pour essaimer vers la suivante.', 'good', undefined, 'conquise');
+          hud.toast('La planète est à toi. Ouvre Domination pour essaimer.', 'good', undefined, 'conquise');
           writeSave();
           if (speed > 1) setSpeed(1);
           cine.conquest(planetReport(game), planetName(game), {
@@ -985,10 +989,10 @@ export function mount(root: HTMLElement): void {
           sfx.play('site');
           if (ev.kind === 'relique') {
             const b = ev.boon !== undefined ? BOONS[ev.boon] : undefined;
-            hud.toast('Relique conquise' + (b ? ' : ' + b.name + '. ' + b.desc : '.'), 'good', { x: ev.x, y: ev.y }, 'site-capture');
+            hud.toast('Relique conquise' + (b ? ' : ' + b.name + '.' : '.'), 'good', { x: ev.x, y: ev.y }, 'site-capture', false, undefined, 'Relique conquise' + (b ? ' : ' + b.name + '. ' + b.desc : '.'));
           } else if (ev.kind === 'couvain') hud.toast('Couvain conquis : des créatures éclosent à ton service.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
-          else if (ev.kind === 'cocon') hud.toast('Le colosse naît du cocon : il partira aux sièges avec la meute.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
-          else hud.toast('Antenne détruite : le répit entre les assauts s’allonge. Butin absorbé.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
+          else if (ev.kind === 'cocon') hud.toast('Le colosse naît du cocon : il partira aux sièges.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
+          else hud.toast('Antenne détruite : répit allongé. Butin absorbé.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
           writeSave();
           break;
         }
@@ -999,7 +1003,7 @@ export function mount(root: HTMLElement): void {
           break;
         }
         case 'jonctionRatee':
-          hud.toast('Jonction abandonnée : la pousse n’a pas pu atteindre la branche.', 'bad', { x: ev.x, y: ev.y }, 'jonction-ratee');
+          hud.toast('Jonction abandonnée : la pousse a échoué.', 'bad', { x: ev.x, y: ev.y }, 'jonction-ratee');
           break;
       }
     }
@@ -1020,7 +1024,7 @@ export function mount(root: HTMLElement): void {
     const ui = uiState(game);
     if (ui.done.includes(id)) return;
     markDone(game, id);
-    hud.toast(text, 'info');
+    hud.toast(text, 'info', undefined, 'conseil');
   }
 
   /** Cible de l'objectif courant : le bosquet, le gisement ou le bastion le plus proche. Recalculée rarement. */
