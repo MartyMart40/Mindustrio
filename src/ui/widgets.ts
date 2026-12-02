@@ -2,6 +2,7 @@
 import { ITEMS, ITEM_ORDER } from '../content/content';
 import type { Cost, ItemId } from '../sim/types';
 import { fmt, h } from './dom';
+import { messageLife } from './messages';
 
 /** Nombre court à la française : 0,05 ; 1,5 ; 12. */
 export function num(n: number, digits = 2): string {
@@ -60,10 +61,9 @@ export function icon(draw: (g: CanvasRenderingContext2D, x: number, y: number, u
   return c;
 }
 
-/** Durée d'affichage d'une notification : 4 s, 6 s pour une mauvaise nouvelle, 7 s avec un bouton « Voir ». */
-export function toastLife(kind: 'info' | 'bad' | 'good', withGoto: boolean): number {
-  if (withGoto) return 7000;
-  return kind === 'bad' ? 6000 : 4000;
+/** Durée d'affichage d'une notification selon la longueur du texte (voir messages.ts : de 4,5 s à 9 s). */
+export function toastLife(text: string): number {
+  return messageLife(text.length);
 }
 
 /** Matières nommées par un message de refus faute de matière (« Pas assez de biomasse. »), pour faire trembler leur compteur. */

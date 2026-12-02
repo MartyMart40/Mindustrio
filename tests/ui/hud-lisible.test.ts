@@ -6,10 +6,10 @@ import { refusedMatters, toastLife } from '../../src/ui/widgets';
 const TIRET = new RegExp(String.fromCharCode(8212) + '|' + String.fromCharCode(8211));
 
 describe('notifications', () => {
-  it('durées : 4 s, 6 s pour un refus', () => {
-    expect(toastLife('info', false)).toBe(4000);
-    expect(toastLife('good', false)).toBe(4000);
-    expect(toastLife('bad', false)).toBe(6000);
+  it('durées : selon la longueur, de 4,5 s à 9 s', () => {
+    expect(toastLife('Court.')).toBe(4500);
+    expect(toastLife('x'.repeat(60))).toBe(3500 + 55 * 60);
+    expect(toastLife('x'.repeat(400))).toBe(9000);
   });
   it('un refus nomme la matière qui manque', () => {
     expect(refusedMatters('Pas assez de biomasse.')).toEqual(['biomasse']);
