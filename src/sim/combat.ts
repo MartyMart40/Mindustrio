@@ -5,7 +5,7 @@
  * chaque tic : elles ne font pas partie de l'état et n'ont aucune mémoire.
  */
 import { outpostFell } from './sites';
-import { AMMO_BIO_RESERVE, WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, TACTICS } from '../content/content';
+import { WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, TACTICS } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -197,7 +197,6 @@ function tickDefense(state: GameState): void {
     if (!o.connected || o.building !== 0) continue;
     if (o.cooldown > 0) { o.cooldown--; continue; }
     if (def.ammo && !canAfford(state, def.ammo)) continue;
-    if (def.ammo?.biomasse !== undefined && state.stock.biomasse < AMMO_BIO_RESERVE) continue;
     const ox = o.x + 0.5, oy = o.y + 0.5;
     const hitG = !!def.hitsGround, hitA = !!def.hitsAir;
     const t = nearest(hGrid, ox, oy, def.range * reach, hitG && hitA ? undefined : hitG ? isGround : isAir);
