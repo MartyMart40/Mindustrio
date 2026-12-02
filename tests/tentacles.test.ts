@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { ORGANS, TENTACLE } from '../src/content/content';
+import { ANNULATION, ORGANS, TENTACLE } from '../src/content/content';
 import { placeOrgan } from '../src/sim/organs';
 import { deserialize, serialize } from '../src/sim/save';
 import {
@@ -356,6 +356,7 @@ describe('coupe', () => {
     rebuildDerived(s);
     grow(s, { x: 0, y: 0 }, { x: 9, y: 0 });
     grow(s, { x: 7, y: 0 }, { x: 7, y: 4 });
+    run(s, ANNULATION.windowTicks); // passé le droit à l'erreur
     const stock = s.stock.biomasse;
     expect(removeAt(s, 6, 0).ok).toBe(true);
     expect(s.segments.size).toBe(4);
@@ -373,6 +374,7 @@ describe('coupe', () => {
     rebuildDerived(s);
     grow(s, { x: 0, y: 0 }, { x: 5, y: 0 });
     expect(placeOrgan(s, 'epine', 4, 2).ok).toBe(true);
+    s.tick += ANNULATION.windowTicks; // passé le droit à l'erreur
     const stock = s.stock.biomasse;
     expect(removeAt(s, 4, 2).ok).toBe(true);
     expect(s.organs.size).toBe(0);
