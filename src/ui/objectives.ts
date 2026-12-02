@@ -221,7 +221,9 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
       return tap + ' le sol rose tout près du nodule, puis Poser : les humains coupent d’abord le début de la ligne.';
     case 'assaut1':
       if (s.waves.phase === 'assaut') return 'Les épines tirent seules. Rebranche ensuite ce qui a été coupé.';
-      return 'Pose deux ou trois épines du côté annoncé par le bouton Assaut.';
+      return holds('epine')
+        ? 'Bouton Sur la route, puis ' + tap.toLowerCase() + ' le sol rose près du chemin, et Poser.'
+        : 'Pose deux ou trois épines du côté annoncé : Défense, Épine, puis Sur la route.';
     default:
       return null;
   }
