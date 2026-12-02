@@ -72,6 +72,13 @@ function bot(s: GameState, r: () => number): void {
   if (r() < 0.02) { for (const o of s.outposts.values()) if (o.kind === 'bastion' && o.hp > 0) o.hp = Math.max(1, o.hp * 0.5); }
 }
 
+/** JSON canonique : l'ordre d'insertion des propriétés d'un objet n'est pas de l'état (seules les valeurs comptent). */
+function canon(v: unknown): string {
+  return JSON.stringify(v, (_k, x) => (x !== null && typeof x === 'object' && !Array.isArray(x)
+    ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
+}
+const digest = (s: GameState): string => canon(JSON.parse(serialize(s)));
+
 /** 20 minutes de jeu, rechargement toutes les 101 tics, comparaison de l'état entier tous les 202 tics. */
 const MINUTES = 20;
 function fuzz(seed: number, mode: 'hasard' | 'bot'): void {
@@ -96,16 +103,14 @@ function fuzz(seed: number, mode: 'hasard' | 'bot'): void {
     }
     tick(A); tick(B); A.events.length = 0; B.events.length = 0;
     if (i % 202 === 0) {
-      const a = serialize(A);
-      if (a !== serialize(B)) {
-        const b = serialize(B);
-        const da = JSON.parse(a), db = JSON.parse(b);
-        const keys = Object.keys(da).filter((k) => JSON.stringify(da[k]) !== JSON.stringify(db[k]));
+      if (digest(A) !== digest(B)) {
+        const da = JSON.parse(serialize(A)), db = JSON.parse(serialize(B));
+        const keys = Object.keys(da).filter((k) => canon(da[k]) !== canon(db[k]));
         throw new Error(`graine ${seed} (${mode}) : divergence au tic ${i}, champs : ${keys.join(', ')}`);
       }
     }
   }
-  expect(serialize(B)).toBe(serialize(A));
+  expect(digest(B) === digest(A), `graine ${seed} (${mode}) : état final`).toBe(true);
 }
 
 describe(`fuzz de déterminisme (${MINUTES} min, continu contre rechargé)`, () => {
