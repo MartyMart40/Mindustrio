@@ -51,6 +51,8 @@ export class Juice {
   reduced = false;
   /** décalage de caméra dû à la secousse, en pixels écran. */
   ox = 0; oy = 0;
+  /** Échelle des secousses (réglée par app.ts à chaque image) : 0 coupe tout, 1 est la force normale, SHAKE_TOUCH au doigt. */
+  shakeScale = 1;
 
   private cap = JUICE_CAP;
   private lowDetail = false;
@@ -179,8 +181,8 @@ export class Juice {
   }
   /** Secousse d'amplitude donnée (pixels écran). */
   shake(px: number): void {
-    if (this.reduced || !this.enabled) return;
-    const a = Math.min(5, px);
+    if (this.reduced || !this.enabled || this.shakeScale <= 0) return;
+    const a = Math.min(5, px) * this.shakeScale;
     if (a > this.shAmp) { this.shAmp = a; this.shStart = a; }
   }
 
@@ -491,7 +493,7 @@ export class Juice {
       if (this.shAmp <= 0) { this.shAmp = 0; this.ox = 0; this.oy = 0; }
       else { this.ox = (Math.random() * 2 - 1) * this.shAmp; this.oy = (Math.random() * 2 - 1) * this.shAmp; }
     } else { this.ox = 0; this.oy = 0; }
-    if (this.reduced) { this.shAmp = 0; this.ox = 0; this.oy = 0; }
+    if (this.reduced || this.shakeScale <= 0) { this.shAmp = 0; this.ox = 0; this.oy = 0; }
   }
 
   // ------------------------------------------------------------ dessin
