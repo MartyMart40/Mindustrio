@@ -161,11 +161,6 @@ export interface OrganDef {
   spawns?: CreatureId[];
 }
 
-/**
- * Épines et aiguillons ne tirent pas si le stock de biomasse passerait sous cette réserve :
- * sans cela, les tirs vident le stock et empêchent toute repousse après un épuisement des arbres.
- */
-export const AMMO_BIO_RESERVE = 20;
 /** Un nodule ne lance pas de pousse qui ferait passer le stock de biomasse sous cette réserve. */
 export const NODULE_RESERVE = 30;
 /**
