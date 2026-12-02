@@ -246,22 +246,25 @@ function postInRange(state: GameState, x: number, y: number, r: number): Outpost
   return found;
 }
 
-/** Cibles de conquête assiégeables, recalculées de temps en temps (hors état : simple cache). */
-const sieges = new WeakMap<GameState, { tick: number; ids: number[] }>();
-const SIEGE_EVERY = 60;
+/**
+ * Mémoire de siège : ne vit que le temps d'un appel à tickCombat (remise à zéro au début et à la fin),
+ * donc jamais entre deux tics : une commande du joueur, un rechargement ou un essaimage ne la voient pas.
+ * Elle ne peut ainsi pas différencier une partie continue d'une partie rechargée.
+ */
+let siegeMemo: number[] | null = null;
+let inCombatTick = false;
 
-/** Oublie les caches de combat de cette partie (essaimage : l'état est réinitialisé en place). */
-export function forgetCombat(state: GameState): void {
-  sieges.delete(state);
+/** Oublie les caches de combat (essaimage : l'état est réinitialisé en place). */
+export function forgetCombat(_state: GameState): void {
+  siegeMemo = null; inCombatTick = false;
 }
 
 /**
  * Bastions (et forteresse ouverte) à portée raisonnable du réseau : à moins de
  * CONQUEST.siegeRange d'un segment relié ou d'une couveuse. Les créatures n'iront pas plus loin.
  */
-function siegeTargets(state: GameState): number[] {
-  const memo = sieges.get(state);
-  if (memo !== undefined && state.tick - memo.tick < SIEGE_EVERY && state.tick >= memo.tick) return memo.ids;
+export function siegeTargets(state: GameState): number[] {
+  if (siegeMemo !== null) return siegeMemo;
   const ids: number[] = [];
   const r2 = CONQUEST.siegeRange * CONQUEST.siegeRange;
   for (const p of state.outposts.values()) {
@@ -281,7 +284,7 @@ function siegeTargets(state: GameState): number[] {
     }
     if (near) ids.push(p.id);
   }
-  sieges.set(state, { tick: state.tick, ids });
+  if (inCombatTick) siegeMemo = ids;
   return ids;
 }
 
@@ -1213,6 +1216,7 @@ function bastionFell(state: GameState, fallen: Outpost): void {
   state.events.push({ type: 'bastionDetruit', x: fallen.x, y: fallen.y, restants: left });
   if (left === 0 && fortress !== null && fortress.shielded) {
     fortress.shielded = false;
+    fortress.phase = 1; // même état qu'après un rechargement (save.ts), sans dépendre de `?? 1`
     state.events.push({ type: 'forteresseOuverte', x: fortress.x, y: fortress.y });
   }
   if (nearestPost !== null && state.humans.size < PATROL_HUMAN_CAP) {
@@ -1289,6 +1293,7 @@ function cleanup(state: GameState): void {
 
 // ---------------------------------------------------------------- tic
 export function tickCombat(state: GameState): void {
+  siegeMemo = null; inCombatTick = true;
   hGrid = buildGrid(state.humans.values());
   cGrid = buildGrid(state.creatures.values());
   groundHumans = [];
@@ -1303,4 +1308,5 @@ export function tickCombat(state: GameState): void {
 
   // rien ne doit survivre au tic hors de l'état
   hGrid = new Map(); cGrid = new Map(); groundHumans = []; allHumans = [];
+  siegeMemo = null; inCombatTick = false;
 }
