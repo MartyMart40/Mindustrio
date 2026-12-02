@@ -810,7 +810,7 @@ function think(i: number): void {
 let creaturesLost = 0, droneSeen = false;
 /**
  * Couveuses du cerveau : la plus ancienne en 'escorte' avec des veilleurs dès l'assaut 6, la suivante en 'garde'
- * avec des cracheuses dès l'assaut 9 (ou dès qu'un drone est vu), le reste en 'chasse'. Couveuses et matrices
+ * avec des cracheuses dès l'assaut 9 (ou dès qu'un drone est vu ; au Cortex, ou avec 900 de méthane en réserve), le reste en 'chasse'. Couveuses et matrices
  * d'un camp de siège (loin du cerveau) : 'siege'.
  */
 function setPostures(): void {
@@ -828,7 +828,8 @@ function setPostures(): void {
     if (o.type === 'matrice') { order(o, 'chasse', undefined); continue; }
     const k = n++;
     if (k === 0 && wave >= 6) order(o, 'escorte', 'veilleur');
-    else if (k === 1 && (wave >= 9 || droneSeen)) order(o, 'garde', 'cracheuse');
+    // (la cracheuse coûte du méthane : pas avant le Cortex, sauf réserve, pour ne pas retarder le stade 4)
+    else if (k === 1 && (wave >= 9 || droneSeen)) order(o, 'garde', s.evo.stage >= 4 || s.stock.methane >= 900 ? 'cracheuse' : undefined);
     else order(o, 'chasse', undefined);
   }
 }
