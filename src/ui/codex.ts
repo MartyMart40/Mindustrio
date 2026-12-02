@@ -334,15 +334,17 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     ['E, P, G, H, M', 'Évolution, Production, Domination, Codex, Menu'],
     ['C', 'recentrer sur le cerveau'],
   ]);
-  const tc = h('div', undefined, undefined, two);
-  h('h4', undefined, 'Au doigt', tc);
-  facts(tc, [
-    ['Glisser', 'déplacer la vue'],
-    ['Pincer', 'zoomer'],
-    ['Toucher', 'agir avec l’outil choisi. Tentacule : touche une cible, il pousse depuis le point relié le plus proche'],
-    ['Toucher le cerveau ou un segment', 'avec l’outil Tentacule, le choisit comme point de départ des prochains tracés. « Départ auto » revient au choix automatique'],
-    ['Joindre', 'un départ étant choisi, toucher un autre tentacule les soude. Toucher une branche grise (coupée) la rebranche directement'],
-    ['Appui prolongé', 'infobulle de ce qui se trouve sous le doigt'],
-    ['Retoucher l’outil actif', 'le range : un simple toucher affiche alors l’infobulle'],
+  // ------------------------------------------------------------ gestes au téléphone
+  const ge = section(body, nav, body, 'Gestes au téléphone');
+  facts(ge, [
+    ['Glisser, pincer', 'déplacer la vue, zoomer.'],
+    ['Proposer, confirmer', 'avec un outil en main, toucher une cible ne dépense rien : la barre du bas propose (coût et tracé visibles). Touche Pousser ou Poser pour confirmer, Annuler pour renoncer.'],
+    ['Changer le départ', 'pour un tentacule, « Changer » puis touche le cerveau ou un segment : il devient le départ. « Auto » revient au choix automatique.'],
+    ['En série', 'pour une rangée de parois ou d’épines, « Série » pose à chaque toucher, sans confirmer.'],
+    ['Fiche', 'sans outil, toucher un organe (même un peu à côté) ouvre sa fiche, toujours au même endroit. Retoucher au même endroit passe à l’organe voisin. Suivant fait le tour des organes du même type.'],
+    ['Mes organes', 'la liste du bouton de la colonne de droite : trouver un organe, le montrer, voir ceux qui ont un problème.'],
+    ['Journal', 'les messages gardés, sous le bouton Journal. Les notifications ne parlent que du monde, les gestes répondent sur la ligne du bas.'],
+    ['Temps ralenti', 'le jeu ralentit quand tu tiens un outil et s’arrête pendant une proposition. Espace ou Pause l’arrête toujours.'],
+    ['Confort', 'dans le Menu : messages, ralenti de pose, secousses, rapprochement de la vue, guide des objectifs.'],
   ]);
 }
