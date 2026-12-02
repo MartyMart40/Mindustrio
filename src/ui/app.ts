@@ -8,6 +8,7 @@ import type { CmdResult, Command, Difficulty, Fx, GameState, GrowthPlan, Pt } fr
 import { canSwarm } from '../sim/planet';
 import { planetName, targetList } from './planet';
 import { organFacts } from './codex';
+import { FOCUS_MS, comfortZoom, focusText, nextOrgan, orderedOrgans } from './trouver';
 import { TuneSheet, idleReason, organRate, tunable, tuneSummary } from './reglage';
 import { markDone, tutorialActive, uiState } from './objectives';
 import { Losses, waveSummary } from './pertes';
@@ -15,7 +16,7 @@ import { waveShort } from './messages';
 import { getPref } from './confort';
 import { LINE_SNAP_TILES, countSubtree, isGhostConfirm, pickRemovable, poseText, removalText, snapFree } from './pose';
 import type { Retrait } from './pose';
-import { FICHE_REFRESH_FRAMES, INSPECT_SNAP_PX, MAP_HOLD_MS, nextInList, nextLabel, pickOrgan, sameType, splitLines } from './fiche';
+import { FICHE_REFRESH_FRAMES, INSPECT_SNAP_PX, MAP_HOLD_MS, nextInList, nextLabel, pickOrgan, splitLines } from './fiche';
 import type { FicheModel } from './fiche';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, proposalText } from './pousse';
 import type { Proposition } from './pousse';
@@ -91,7 +92,7 @@ export function mount(root: HTMLElement): void {
 
   const overlay: Overlay = {
     hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFixed: false, planFinger: null, organ: null, ghost: null, removeAt: null, organCheck: null,
-    removeKeys: null, removeOrgan: 0, rangeOrgan: 0, selected: null,
+    removeKeys: null, removeOrgan: 0, rangeOrgan: 0, selected: null, focus: null,
     prevX: new Map(), prevY: new Map(), alpha: 1, waveLabel: '',
     origin: null, originBrain: false, brainRange: false, rangeAt: null, goal: null, alertAt: null, armed: null, safeTop: 70, safeBottom: 80, sideW: 0, sideBottom: 70, cornerH: 0, showRoute: false, routeHints: false, showWave: false, free: null,
   };
@@ -332,8 +333,17 @@ export function mount(root: HTMLElement): void {
     hud.dismissIntro();
     overlay.origin = null; overlay.originBrain = false;
     sel = null; overlay.selected = null; hud.hideFiche();
+    clearFocus();
     previewKey = '';
     canvas.dataset.tool = t.kind;
+    // zoom de confort : au doigt, prendre un outil de construction rapproche la vue (une tuile fait alors COMFORT_ZOOM px)
+    if ((t.kind === 'tentacule' || t.kind === 'organe') && getPref('zoomPose') === 'oui') {
+      const z1 = comfortZoom(cam.zoom);
+      if (z1 !== null) {
+        const f = freeArea(), fx = (f.l + f.r) / 2, fy = (f.t + f.b) / 2;
+        glide(cam.wx(fx) - (fx - cam.w / 2) / z1, cam.wy(fy) - (fy - cam.h / 2) / z1, z1);
+      }
+    }
   }
   // caméra douce : la vue glisse en GLIDE_MS vers sa cible (saut immédiat en mouvement réduit)
   let glideSt: Glide | null = null;
@@ -348,7 +358,7 @@ export function mount(root: HTMLElement): void {
   function recenter(): void { glide(game.brain.x + 0.5, game.brain.y + 0.5); }
 
   const hud = new Hud(wrap, {
-    setSpeed, selectTool, goto,
+    setSpeed, selectTool, goto, showTypes, seeType, clearFocus,
     closeInspect, ficheNext, ficheRemove,
     ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
@@ -459,7 +469,7 @@ export function mount(root: HTMLElement): void {
   let pinch: { d: number } | null = null;
   let down: Down | null = null;
   /** ce que la fiche d'inspection montre : un organe (id), ou ce qui se trouve en un point de la carte */
-  interface Sel { organ: number; tx: number; ty: number; wx: number; wy: number; /** réglage ouvert à la place de la fiche */ tuning: boolean; /** vue à recadrer au prochain affichage */ fresh: boolean }
+  interface Sel { organ: number; tx: number; ty: number; wx: number; wy: number; /** réglage ouvert à la place de la fiche */ tuning: boolean; /** vue à recadrer au prochain affichage */ fresh: boolean; /** recadrer même si l'organe est déjà visible */ force?: boolean }
   let sel: Sel | null = null;
   /** jonctions lancées, en attente d'aboutir : pour l'effet et le son au moment de la soudure */
   type JoinPlan = GrowthPlan & { join?: number; joinKind?: string };
@@ -856,7 +866,7 @@ export function mount(root: HTMLElement): void {
       let rows: [string, string][] = [];
       try { rows = organFacts(o.type, ((game.evo.mods as { organRange?: number }).organRange) || 1); } catch { rows = []; }
       for (const [k, v] of rows) more.push(k + ' : ' + v + '.');
-      const ids = sameType(game.organs.values(), o.type);
+      const ids = orderedOrgans(game, o.type);
       return {
         subject: 'o' + o.id, organ: o.type, title: def.name, hp: { cur: Math.ceil(o.hp), max: o.maxHp }, status: sp.status,
         desc: def.desc, more, next: nextLabel(ids, o.id), tune: tunable(o.type), codex: true, remove: true,
@@ -877,16 +887,39 @@ export function mount(root: HTMLElement): void {
     if (s.tuning) { if (!tune.openId) { sel = null; overlay.selected = null; } return lines; }
     if (s.fresh || n % FICHE_REFRESH_FRAMES === 0) {
       hud.showFiche(ficheModel(lines));
-      if (s.fresh) { s.fresh = false; ensureVisible(s.organ ? s.wx : s.tx + 0.5, s.organ ? s.wy : s.ty + 0.5, false); }
+      if (s.fresh) { s.fresh = false; ensureVisible(s.organ ? s.wx : s.tx + 0.5, s.organ ? s.wy : s.ty + 0.5, !!s.force); }
     }
     return lines;
+  }
+  /** « Montrer » : fait ressortir des types d'organes, puis s'efface seul. */
+  function showTypes(types: string[], label: string): void {
+    let n = 0;
+    for (const o of game.organs.values()) if (types.includes(o.type)) n++;
+    focusInfo = focusText(label, n);
+    overlay.focus = { types: new Set(types), until: performance.now() + FOCUS_MS };
+    minimap.focus = overlay.focus;
+    hud.close();
+    closeInspect();
+  }
+  let focusInfo = '';
+  function clearFocus(): void { overlay.focus = null; minimap.focus = null; }
+  /** « Voir » : mène la vue au prochain organe du type (problèmes d'abord) et l'ouvre dans la fiche. */
+  const seenLast = new Map<string, number>();
+  function seeType(type: string): void {
+    const id = nextOrgan(game, type, seenLast.get(type) || 0);
+    const o = game.organs.get(id);
+    if (!o) return;
+    seenLast.set(type, id);
+    hud.close();
+    sel = { organ: id, tx: o.x, ty: o.y, wx: o.x + 0.5, wy: o.y + 0.5, tuning: false, fresh: true, force: true };
+    tune.close();
   }
   function ficheNext(): void {
     const s = sel;
     if (!s || !s.organ) return;
     const o = game.organs.get(s.organ);
     if (!o) return;
-    const nx = nextInList(sameType(game.organs.values(), o.type), o.id);
+    const nx = nextInList(orderedOrgans(game, o.type), o.id);
     const n = game.organs.get(nx.id);
     if (!n) return;
     sel = { organ: n.id, tx: n.x, ty: n.y, wx: n.x + 0.5, wy: n.y + 0.5, tuning: false, fresh: false };
@@ -934,7 +967,7 @@ export function mount(root: HTMLElement): void {
     cancelGlide();
     const p = local(e);
     const touch = e.pointerType === 'touch';
-    lastPtrTouch = touch;
+    lastPtrTouch = touch; renderer.touchView = touch;
     pointers.set(e.pointerId, { x: p.x, y: p.y, type: e.pointerType });
     try { canvas.setPointerCapture(e.pointerId); } catch { /* rien */ }
     if (touch) { lastTouch = performance.now(); mouse = null; seenMouse = null; } else mouse = p;
@@ -1109,6 +1142,7 @@ export function mount(root: HTMLElement): void {
     if (k === 'e') { hud.toggle('evolution'); return; }
     if (k === 'm') { hud.toggle('menu'); return; }
     if (k === 'j') { hud.toggle('journal'); return; }
+    if (k === 'o') { hud.toggle('organes'); return; }
     if (k === 'p') { hud.toggle('production'); return; }
     if (k === 'g') { hud.toggle('domination'); return; }
     if (k === 'h' || k === '?') { hud.toggle('codex'); return; }
@@ -1767,6 +1801,9 @@ export function mount(root: HTMLElement): void {
     updatePreview(hover);
     // pendant un tracé au doigt ou une proposition, l'étiquette du dessin et la barre suffisent : pas d'infobulle
     const noTip = !!proposal || !!ghost || !!removal || (!!down && down.mode === 'trace' && down.type === 'touch');
+    // « Montrer » : la pastille suit, et le voile s'efface après FOCUS_MS (temps réel)
+    if (overlay.focus && now > overlay.focus.until) clearFocus();
+    hud.showFocus(overlay.focus ? focusInfo : '');
     // la fiche d'inspection : portée de ce qui est choisi, anneau sur la carte, contenu rafraîchi à son rythme
     const selLines = sel ? refreshSel(frameNo) : null;
     if (hover && at && !game.gameOver && noTip) hud.tip(null);
