@@ -325,7 +325,9 @@ describe('créatures', () => {
     for (const h of [drone, far, near]) h.retarget = 1e9;
     drone.hp = far.hp = near.hp = 1e6;
     s.brain.x = -500; // les humains ne tirent pas : pas de cible en vue avant longtemps
-    run(s, 1);
+    // (sim-06 : les créatures ne poursuivent que les humains proches du réseau, et cherchent tous les 10 tics)
+    for (let x = 40; x <= 90; x++) s.tapis.add(tkey(x, 0));
+    run(s, 10);
     expect(c.target).toBe(near.id);
     run(s, 300);
     expect(near.hp).toBeLessThan(1e6);
@@ -477,6 +479,7 @@ describe('unités à tactique (sim-01)', () => {
     expect(a.x).toBeCloseTo(40.5, 0); // déjà à portée : il ne bouge pas
     const c = spawnCreature(s, 'rampant', a.x + 1, a.y); c.hp = 1e6;
     a.hp = 1e6;
+    for (let x = 20; x <= 50; x++) s.tapis.add(tkey(x, 0)); // (sim-06 : un humain près du réseau)
     run(s, 5);
     const before = ep.hp;
     run(s, 300);
@@ -530,7 +533,8 @@ describe('unités à tactique (sim-01)', () => {
     const a = spawnHuman(s, 'artilleur', 20.5, 10.5); a.retarget = 1e9;
     const c1 = spawnCreature(s, 'rampant', 10, 0);
     const c2 = spawnCreature(s, 'rampant', 10, 10);
-    run(s, 1);
+    for (let x = 0; x <= 30; x++) for (let y = 0; y <= 12; y++) s.tapis.add(tkey(x, y)); // (sim-06 : laisse)
+    run(s, 10);
     expect([c1.target, c2.target].sort()).toEqual([e.id, a.id].sort());
   });
 });
