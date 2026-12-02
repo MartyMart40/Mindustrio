@@ -517,7 +517,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-stage-card .vx-cost-name { font-size: 12px; }
 
 /* barre de stock : touchable, sur deux lignes compactes si besoin, jamais coupée */
-.vx-stock { cursor: pointer; flex-wrap: wrap; row-gap: 1px; overflow: hidden; max-height: 58px; }
+.vx-stock { cursor: pointer; position: relative; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; touch-action: pan-x; }
 .vx-stock:hover { border-color: #7a3f70; }
 
 /* pause toujours visible */
@@ -634,10 +634,9 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-cat-ico { display: flex; align-items: center; justify-content: center; font-size: 20px; line-height: 1; color: var(--flesh-hi); }
 .vx-cat.vx-open { background: #331c3a; border-color: var(--flesh-hi); }
 
-/* téléphone : les 8 boutons de la barre tiennent sans défiler */
+/* téléphone, de 431 à 560 px : les 8 boutons tiennent à peu près ; sous 431 px, voir le bloc ux-07 en fin de fichier */
 @media (max-width: 560px) {
   .vx-toolbar { width: calc(100% - 12px - var(--sal) - var(--sar)); gap: 2px; padding: 3px; }
-  /* les noms restent à 11 px : la barre défile un peu plutôt que de rétrécir le texte (voir aussi le guidage, qui amène le bouton à toucher en vue) */
   .vx-toolbar > .vx-tool { flex: 1 0 auto; width: auto; min-width: 50px; margin-right: 0; padding-left: 5px; padding-right: 5px; }
   .vx-toolbar .vx-tool-name { font-weight: 600; letter-spacing: -0.1px; }
 }
@@ -1056,3 +1055,112 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 }
 
 .vx-pause-note { font-size: 12px; }
+
+/* ================================================================ écran dégagé au téléphone (ux-07)
+   Réglages : --hit cible minimale, --row rangée de boutons, --strip bande de stock (une ligne qui défile). */
+.vx-root { --hit: 44px; --row: 44px; --strip: 34px; }
+.vx-tool-short { display: none; }
+.vx-rh-short { display: none; }
+.vx-mode-id { min-width: 0; }
+.vx-mode-sub { display: flex; align-items: center; gap: 0 8px; min-width: 0; white-space: nowrap; }
+.vx-mode-sub .vx-mode-cost { gap: 7px; }
+.vx-mode-sub .vx-mode-rhythm { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* ---- portrait (largeur sous 560 px) : trois rangées au plus ---- */
+@media (max-width: 560px) {
+  /* 1. commandes : état compact puis Pause, Vitesse, Évolution, Menu de 44 px */
+  .vx-top { gap: 4px 5px; }
+  .vx-status { order: 1; flex: 0 1 auto; min-width: 0; min-height: var(--row); gap: 6px; padding: 0 9px; cursor: pointer; }
+  .vx-status .vx-bar { width: 44px; }
+  .vx-hp.vx-full b { display: none; }
+  .vx-hp:not(.vx-full) b { display: inline; font-size: 12.5px; }
+  .vx-controls { order: 2; flex: none; margin-left: auto; min-height: var(--row); padding: 0 2px; gap: 3px; }
+  .vx-controls .vx-btn { min-height: var(--hit); min-width: var(--hit); padding-left: 6px; padding-right: 6px; }
+  .vx-controls .vx-btn-evo { padding-left: 8px; padding-right: 8px; }
+  /* 2. bande de stock : une seule ligne, elle défile au doigt */
+  .vx-top > .vx-stock { order: 3; flex: 1 1 100%; height: var(--strip); min-height: var(--strip); max-height: var(--strip); padding: 0 10px; gap: 0 12px; }
+  .vx-chip b { font-size: 14px; }
+  .vx-rate { font-size: 12px; }
+  /* 3. pastilles : Assaut, Domination, Journal, Surrégime ; la bascule Objectifs vit dans le Menu (section Confort) */
+  .vx-side { gap: 4px; }
+  .vx-side > .vx-dompill { min-height: var(--row); min-width: var(--hit); padding: 3px 7px; font-size: 13px; gap: 5px; }
+  .vx-side > .vx-over { min-height: var(--row); padding: 3px 7px; }
+  .vx-obj-tog { display: none !important; }
+  .vx-pill-head { min-height: var(--hit); }
+  .vx-obj-go, .vx-wave-see { min-height: var(--hit); min-width: var(--hit); }
+  .vx-famine .vx-btn { min-height: var(--hit); }
+  /* outil en main : seule la pastille Assaut reste, et seulement si l'assaut est en cours ou proche */
+  .vx-tooling .vx-side > .vx-dompill:not(.vx-alert):not(.vx-soon) { display: none !important; }
+  /* bandeau d'outil : pleine largeur, une ligne de 44 px (la colonne de vue passe au-dessus) */
+  .vx-mode { left: calc(6px + var(--sal)); right: calc(6px + var(--sar)); gap: 4px; padding: 3px 3px 3px 9px; }
+  .vx-mode-name { overflow: hidden; text-overflow: ellipsis; }
+  .vx-mode-id { flex: 1 1 auto; justify-content: center; }
+  .vx-mode .vx-btn, .vx-mode-x { min-height: var(--hit); min-width: var(--hit); height: var(--hit); }
+  .vx-mode-x { width: var(--hit); }
+  .vx-mode-x::before, .vx-mode-x::after { left: 14px; right: 14px; top: 21px; }
+  .vx-mode-help { width: var(--hit); height: var(--hit); }
+  .vx-mode-serie, .vx-mode-auto, .vx-mode-change { padding: 4px 8px; font-size: 13px; margin-left: 0; }
+  .vx-mode-cost .vx-cost { font-size: 12px; }
+  .vx-rh-long { display: none; }
+  .vx-rh-short { display: inline; }
+  .vx-mode:has(.vx-mode-serie:not([hidden])) { flex-wrap: nowrap; }
+  .vx-mode.vx-prop-on .vx-prop { flex: 1 1 auto; }
+  .vx-corner { bottom: calc(76px + var(--sab) + var(--modeoff, 0px)); }
+  .vx-say { right: calc(6px + var(--sar)); }
+}
+
+/* ---- barre d'outils du portrait étroit : 8 boutons sans défilement, libellés courts ---- */
+@media (max-width: 430px) {
+  .vx-toolbar { left: calc(6px + var(--sal)); right: calc(6px + var(--sar)); transform: none; width: auto; max-width: none; overflow: visible; gap: 2px; padding: 3px; }
+  .vx-toolbar > .vx-tool { flex: 1 1 0; min-width: 0; width: auto; height: 58px; margin: 0; padding: 3px 0 2px; }
+  .vx-toolbar .vx-icon { width: 32px; height: 32px; }
+  .vx-toolbar .vx-cat-ico { font-size: 24px; }
+  .vx-toolbar .vx-tool-name:has(+ .vx-tool-short) { display: none; }
+  .vx-toolbar .vx-tool-short { display: block; font-size: 11px; font-weight: 700; line-height: 1.1; white-space: nowrap; letter-spacing: -0.2px; }
+  .vx-toolbar .vx-tool-name { font-size: 11px; letter-spacing: -0.2px; }
+  .vx-toolbar .vx-tool-free { margin-right: 0; }
+  .vx-toolbar .vx-key { display: none; }
+  .vx-toolfade { display: none !important; }
+}
+/* écran de 360 px : huit boutons de 44 px n'y tiennent plus, Favoris (les 5 organes les plus posés) passe dans le tiroir de chaque catégorie */
+@media (max-width: 375px) {
+  .vx-toolbar .vx-cat[data-cat='fav'] { display: none; }
+  /* pastilles : l'icône de Domination cède sa place pour que les quatre tiennent sur une rangée */
+  .vx-side > .vx-dompill { padding-left: 6px; padding-right: 6px; gap: 4px; }
+  .vx-side > .vx-dompill .vx-dom-ico { display: none; }
+}
+
+/* ---- colonne de vue au doigt : Recentrer, Mes organes, Mini-carte et « ... » (Zoomer, Dézoomer, Plein écran) ---- */
+@media (pointer: coarse) {
+  .vx-cam .vx-btn { width: var(--hit); height: var(--hit); min-width: var(--hit); min-height: var(--hit); }
+  .vx-corner:not(.vx-compact):not(.vx-expand) .vx-cam .vx-cam-x { display: none; }
+  .vx-corner:not(.vx-compact) .vx-cam .vx-cam-more { display: flex !important; }
+  .vx-corner.vx-expand .vx-cam-more { background: var(--flesh-deep); border-color: var(--flesh); }
+}
+
+/* ---- paysage téléphone (hauteur sous 520 px, largeur d'au moins 600 px) : une rangée en haut, pastilles dessous ---- */
+@media (max-height: 520px) and (min-width: 600px) {
+  .vx-top { flex-wrap: nowrap; gap: 5px; }
+  .vx-top > * { min-height: var(--row); }
+  .vx-status { flex: none; gap: 8px; padding: 0 9px; cursor: pointer; }
+  .vx-hp.vx-full b { display: none; }
+  .vx-top { align-items: center; }
+  .vx-top > .vx-stock { flex: 1 1 0; min-width: 0; height: var(--strip); min-height: var(--strip); max-height: var(--strip); gap: 0 12px; padding: 0 10px; }
+  .vx-controls { min-height: var(--row); padding: 0 2px; gap: 3px; }
+  .vx-controls .vx-btn { min-height: var(--hit); min-width: var(--hit); }
+  .vx-under { gap: 4px; }
+  .vx-side { gap: 4px; }
+  .vx-side > .vx-dompill { min-height: var(--row); min-width: var(--hit); padding: 3px 8px; font-size: 13px; }
+  .vx-side > .vx-over { min-height: var(--row); }
+  .vx-obj-tog { display: none !important; }
+  .vx-pill-head { min-height: var(--hit); }
+  .vx-obj-go, .vx-wave-see { min-height: var(--hit); min-width: var(--hit); }
+  .vx-tooling .vx-side > .vx-dompill:not(.vx-alert):not(.vx-soon) { display: none !important; }
+  .vx-toolbar > .vx-tool { width: 56px; height: var(--hit); }
+  .vx-mode .vx-btn, .vx-mode-x { min-height: var(--hit); min-width: var(--hit); height: var(--hit); }
+  .vx-mode-x { width: var(--hit); }
+  .vx-mode-x::before, .vx-mode-x::after { left: 14px; right: 14px; top: 21px; }
+  .vx-mode-help { width: var(--hit); height: var(--hit); }
+  .vx-mode-serie, .vx-mode-auto, .vx-mode-change { padding: 4px 9px; margin-left: 0; }
+  .vx-mode > .vx-label { display: none; }
+}
