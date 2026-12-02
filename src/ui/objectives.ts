@@ -82,7 +82,7 @@ const ALL: Objective[] = [
   { id: 'animal', base: true, facultatif: true, text: 'Dévore un animal : il suffit qu’il passe près d’un tentacule', test: (s) => s.stats.animalsEaten > 0 },
   { id: 'fer', cible: 'fer', outil: 'tentacule', text: 'Amène un tentacule jusqu’à un gisement de fer', test: iron },
   ...(hasNodule ? [
-    { id: 'nodule-fer', base: true, cible: 'fer', outil: 'nodule' as OrganId, text: 'Pose un second nodule près du fer : il reliera tout le gisement', test: (s: GameState) => countOrgan(s, 'nodule') >= 2 && iron(s) },
+    { id: 'nodule-fer', base: true, facultatif: true, cible: 'fer', outil: 'nodule' as OrganId, text: 'Pose un second nodule près du fer : il reliera tout le gisement', test: (s: GameState) => countOrgan(s, 'nodule') >= 2 && iron(s) },
   ] as Objective[] : []),
   { id: 'epine', base: true, outil: 'epine', text: 'Pose une épine sur le tapis vivant', test: (s) => hasOrgan(s, 'epine') },
   { id: 'racine', jalon: true, outil: 'evolution', text: 'Atteins le stade Racine (panneau Évolution)', test: (s) => s.evo.stage >= 2 },

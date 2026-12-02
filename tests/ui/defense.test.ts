@@ -1,0 +1,282 @@
+/** Guide de défense (recette ux-10) : estimation, conseils, préavis, objectifs, correctifs d'interface. */
+import { describe, expect, it } from 'vitest';
+// @ts-ignore pas de types Node dans ce projet
+import { readFileSync } from 'node:fs';
+import { createGame } from '../../src/sim/sim';
+import type { GameState, Organ, OrganId, Segment } from '../../src/sim/types';
+import { DEFENSE, defenseAdvice, defenseReport, organKill, warning } from '../../src/ui/defense';
+import { evaluate, markDone, nextStep, objectiveList, unguardedNodule } from '../../src/ui/objectives';
+import { NOUVEAUTES } from '../../src/ui/nouveautes';
+
+const NO_DASH = new RegExp('[' + String.fromCharCode(8212) + String.fromCharCode(8211) + ']');
+const css = readFileSync('src/ui/style.css', 'utf8') as string;
+const hudSrc = readFileSync('src/ui/hud.ts', 'utf8') as string;
+
+let nextId = 9000;
+function addOrgan(s: GameState, type: OrganId, x: number, y: number, extra: Partial<Organ> = {}): Organ {
+  const o = { id: nextId++, type, x, y, hp: 100, maxHp: 100, connected: true, cooldown: 0, building: 0, ...extra } as Organ;
+  s.organs.set(o.id, o);
+  return o;
+}
+function game(wave: number, dir = 0): GameState {
+  const s = createGame(7);
+  s.waves.number = wave;
+  s.waves.phase = 'calme';
+  s.waves.dir = dir;
+  s.stock.biomasse = 500;
+  return s;
+}
+
+describe('estimation de la défense', () => {
+  it('une épine abat de la vie d’humains selon sa portée et son rythme', () => {
+    const s = game(3);
+    const k = organKill('epine', s);
+    expect(k).toBeGreaterThan(40);
+    expect(k).toBeLessThan(400);
+    expect(organKill('aiguillon', s)).toBeGreaterThan(0);
+    expect(organKill('bombarde', s)).toBe(0);
+    expect(organKill('nodule', s)).toBe(0);
+  });
+
+  it('sans défense, il manque des épines ; en les posant du côté annoncé, le manque baisse puis disparaît', () => {
+    const s = game(5, 0);
+    const r0 = defenseReport(s)!;
+    expect(r0.epinesShort).toBeGreaterThan(0);
+    for (let i = 0; i < r0.epinesShort; i++) addOrgan(s, 'epine', 12 + i, i);
+    const r1 = defenseReport(s)!;
+    expect(r1.epinesShort).toBe(0);
+    expect(r1.groundHave).toBeGreaterThanOrEqual(r1.groundNeed);
+  });
+
+  it('des épines du côté opposé ne comptent pas, des épines serrées contre le cerveau comptent', () => {
+    const s = game(5, 0);
+    const r0 = defenseReport(s)!;
+    for (let i = 0; i < 20; i++) addOrgan(s, 'epine', -30 - i, 0);
+    expect(defenseReport(s)!.epinesShort).toBe(r0.epinesShort);
+    const t = game(5, 0);
+    for (let i = 0; i < 20; i++) addOrgan(t, 'epine', -(DEFENSE.nearBrain - 1), i % 3);
+    expect(defenseReport(t)!.epinesShort).toBe(0);
+  });
+
+  it('un organe coupé du réseau ou en croissance ne compte pas', () => {
+    const s = game(5, 0);
+    const r0 = defenseReport(s)!;
+    for (let i = 0; i < 10; i++) addOrgan(s, 'epine', 12, i, { connected: i % 2 === 0, building: i % 2 === 0 ? 30 : 0 });
+    expect(defenseReport(s)!.epinesShort).toBe(r0.epinesShort);
+  });
+
+  it('une couveuse compte comme de la défense au sol', () => {
+    const s = game(5, 0);
+    const r0 = defenseReport(s)!;
+    addOrgan(s, 'couveuse', 10, 0);
+    expect(defenseReport(s)!.groundHave).toBeGreaterThan(r0.groundHave);
+  });
+});
+
+describe('conseils de défense', () => {
+  const ctx = { net: 3 };
+
+  it('aucun conseil avant le premier assaut ni pendant un assaut', () => {
+    const s = game(1);
+    expect(defenseAdvice(s, ctx)).toBeNull();
+    const t = game(5);
+    t.waves.phase = 'assaut';
+    expect(defenseAdvice(t, ctx)).toBeNull();
+  });
+
+  it('défense trop faible : renforcer le côté annoncé avec le bouton Sur la route', () => {
+    const s = game(5, 0);
+    const a = defenseAdvice(s, ctx)!;
+    expect(a.id).toBe('def-renforcer');
+    expect(a.cible).toBe('route');
+    expect(a.outil).toBe('epine');
+    expect(a.text).toMatch(/^Assaut 5 par l.?est : il manque \d+ épines?$/);
+    expect(a.step({ kind: 'aucun' }, true)).toMatch(/Défense.*Épine.*Sur la route/);
+    expect(a.step({ kind: 'organe', organ: 'epine' }, true)).toMatch(/Sur la route.*Poser/);
+    expect(a.step({ kind: 'organe', organ: 'epine' }, false)).toMatch(/clique/);
+  });
+
+  it('défense suffisante et revenu correct : plus de conseil', () => {
+    const s = game(5, 0);
+    for (let i = 0; i < 40; i++) addOrgan(s, 'epine', 12 + (i % 5), Math.floor(i / 5));
+    addOrgan(s, 'nodule', 3, 3); addOrgan(s, 'nodule', 3, -3);
+    expect(defenseAdvice(s, ctx)).toBeNull();
+  });
+
+  it('des tentacules coupés : rebrancher passe avant tout', () => {
+    const s = game(5, 0);
+    for (let i = 0; i < DEFENSE.cutMin; i++) s.segments.set(100 + i, { x: 20 + i, y: 0, parent: -1, hp: 10, maxHp: 10, flowed: 0, level: 1, connected: false } as unknown as Segment);
+    const a = defenseAdvice(s, ctx)!;
+    expect(a.id).toBe('def-rebrancher');
+    expect(a.cible).toBe('coupure');
+    expect(a.step({ kind: 'aucun' }, true)).toMatch(/branche grise/);
+  });
+
+  it('des organes détruits : les remplacer pendant le répit', () => {
+    const s = game(5, 0);
+    s.scars.push({ type: 'epine', x: 8, y: 1 } as never);
+    const a = defenseAdvice(s, ctx)!;
+    expect(a.id).toBe('def-remplacer');
+    expect(a.text).toMatch(/Remplace 1 organe détruit/);
+    expect(a.outil).toBe('epine');
+  });
+
+  it('revenu bas : relever le revenu (second nodule), en priorité si le stock est à sec', () => {
+    const s = game(5, 0);
+    for (let i = 0; i < 40; i++) addOrgan(s, 'epine', 12 + (i % 5), Math.floor(i / 5));
+    addOrgan(s, 'nodule', 3, 3);
+    const a = defenseAdvice(s, { net: -0.3 })!;
+    expect(a.id).toBe('def-revenu');
+    expect(a.text).toMatch(/revenu est de -0,3 par seconde/);
+    expect(a.step({ kind: 'aucun' }, true)).toMatch(/second nodule/);
+    // à sec : le revenu passe avant le renforcement
+    const t = game(5, 0);
+    t.stock.biomasse = 10;
+    expect(defenseAdvice(t, { net: -0.3 })!.id).toBe('def-revenu');
+    expect(defenseAdvice(t, { net: 3 })!.id).toBe('def-renforcer');
+  });
+
+  it('textes courts, sans tiret long', () => {
+    const s = game(6, 1);
+    s.scars.push({ type: 'epine', x: 8, y: 1 } as never);
+    for (const net of [3, -1]) for (const sc of [0, 1]) {
+      const t = game(6, 1); if (sc) t.scars.push({ type: 'epine', x: 8, y: 1 } as never);
+      const a = defenseAdvice(t, { net });
+      if (!a) continue;
+      expect(NO_DASH.test(a.text)).toBe(false);
+      expect(a.text.length).toBeLessThan(80);
+      for (const tool of [{ kind: 'aucun' }, { kind: 'tentacule' }, { kind: 'organe', organ: 'epine' }, { kind: 'organe', organ: 'nodule' }]) {
+        for (const touch of [true, false]) {
+          const st = a.step(tool, touch);
+          expect(NO_DASH.test(st)).toBe(false);
+          expect(st.length).toBeLessThan(130);
+        }
+      }
+    }
+  });
+});
+
+describe('rappel avant l’assaut', () => {
+  it('dit ce qu’il manque, puis rassure quand la défense tient', () => {
+    const s = game(4, 0);
+    const w0 = warning(s);
+    expect(w0.short).toBe(true);
+    expect(w0.text).toMatch(/^Assaut 4 par .* : il manque \d+ épines?\.$/);
+    for (let i = 0; i < 40; i++) addOrgan(s, 'epine', 12 + (i % 5), Math.floor(i / 5));
+    const w1 = warning(s);
+    expect(w1.short).toBe(false);
+    expect(w1.text).toMatch(/La défense de ce côté tient\.$/);
+    expect(NO_DASH.test(w0.text + w1.text)).toBe(false);
+    expect(w0.text.length).toBeLessThan(60);
+  });
+});
+
+describe('objectifs de défense', () => {
+  it('deux étapes de défense suivent le premier assaut, avant la jonction', () => {
+    const s = createGame(7);
+    const ids = objectiveList(s).map((o) => o.id);
+    const a = ids.indexOf('assaut1');
+    expect(ids.indexOf('def-epines')).toBe(a + 1);
+    expect(ids.indexOf('def-ligne')).toBe(a + 2);
+    expect(ids.indexOf('jonction')).toBeGreaterThan(a + 2);
+    const e = objectiveList(s).find((o) => o.id === 'def-epines')!;
+    expect(e.cible).toBe('route');
+    expect(e.outil).toBe('epine');
+    expect(e.text).toMatch(/Sur la route/);
+  });
+
+  it('trois épines accomplissent « Pose trois épines » ; un nodule sans garde bloque « Protège le début »', () => {
+    const s = createGame(7);
+    for (let i = 0; i < 3; i++) addOrgan(s, 'epine', 40 + i, 40);
+    addOrgan(s, 'nodule', 5, 5);
+    markDone(s, 'assaut1');
+    const r = evaluate(s);
+    expect(r.done[r.list.findIndex((o) => o.id === 'def-epines')]).toBe(true);
+    expect(r.done[r.list.findIndex((o) => o.id === 'def-ligne')]).toBe(false);
+    expect(unguardedNodule(s)).toEqual({ x: 5, y: 5 });
+    addOrgan(s, 'epine', 8, 6);
+    expect(unguardedNodule(s)).toBeNull();
+    expect(evaluate(s).done[r.list.findIndex((o) => o.id === 'def-ligne')]).toBe(true);
+  });
+
+  it('leurs gestes suivent l’outil en main et restent courts', () => {
+    const s = createGame(7);
+    for (const id of ['def-epines', 'def-ligne']) {
+      const o = objectiveList(s).find((x) => x.id === id)!;
+      for (const tool of [{ kind: 'aucun' }, { kind: 'organe', organ: 'epine' }]) for (const touch of [true, false]) {
+        const t = nextStep(o, s, tool, touch)!;
+        expect(t, id).toBeTruthy();
+        expect(t.length, id).toBeLessThan(130);
+        expect(NO_DASH.test(t), id).toBe(false);
+      }
+      expect(NO_DASH.test(o.text)).toBe(false);
+    }
+    const e = objectiveList(s).find((x) => x.id === 'def-epines')!;
+    expect(nextStep(e, s, { kind: 'aucun' }, true)).toMatch(/Défense.*Épine/);
+    expect(nextStep(e, s, { kind: 'organe', organ: 'epine' }, true)).toMatch(/Sur la route.*Encore 3/);
+  });
+
+  it('un objectif facultatif ne bloque pas la suite', () => {
+    const s = createGame(7);
+    const r0 = evaluate(s);
+    const first = r0.list[r0.done.indexOf(false)];
+    expect(first.id).toBe('arbre');
+    // l'animal ne passe pas, mais le joueur atteint le fer : l'animal est tenu pour accompli
+    markDone(s, 'arbre'); markDone(s, 'nodule'); markDone(s, 'nodule-travaille');
+    s.stats.absorbed.minerai_fer = 5;
+    const r = evaluate(s);
+    expect(r.done[r.list.findIndex((o) => o.id === 'animal')]).toBe(true);
+    expect(r.done[r.list.findIndex((o) => o.id === 'fer')]).toBe(true);
+  });
+});
+
+describe('interface plus claire (recette ux-10)', () => {
+  it('les notifications et la bannière ne volent aucun toucher destiné à la carte', () => {
+    expect(css).toMatch(/\.vx-toast, \.vx-toast-go \{ pointer-events: none/);
+    expect(css).toMatch(/\.vx-toast-link \{ pointer-events: auto/);
+    expect(css).toMatch(/\.vx-banner\.vx-clickable\.vx-show \{ pointer-events: none/);
+    expect(css).toMatch(/\.vx-banner \.vx-banner-see \{ pointer-events: auto/);
+  });
+
+  it('l’étiquette En pause vit dans la colonne des messages, pas au centre de la carte', () => {
+    expect(hudSrc).toMatch(/h\('button', 'vx-paused', 'En pause, touche pour reprendre', this\.msgs\)/);
+    expect(css).toMatch(/\.vx-msgs \.vx-paused[^{]*\{ position: static/);
+  });
+
+  it('la barre d’outil dit « Coût », « par tuile », « Départ : automatique » et « Racines N sur M »', () => {
+    expect(hudSrc).toContain("'Coût'");
+    expect(hudSrc).toContain("'par tuile'");
+    expect(hudSrc).toContain("'automatique'");
+    expect(hudSrc).toContain("' sur '");
+    expect(hudSrc).not.toContain("'Rac. '");
+  });
+
+  it('la pastille Objectifs se range pendant un assaut hors tutoriel', () => {
+    expect(hudSrc).toContain("setClass(this.root, 'vx-attacking', attack && !tutorialActive(state))");
+    expect(css).toMatch(/\.vx-attacking \.vx-side > \.vx-obj \{ display: none !important/);
+  });
+
+  it('le texte de l’objectif n’est plus coupé à deux lignes en portrait', () => {
+    expect(css).toMatch(/\.vx-obj \.vx-obj-line, \.vx-obj\.vx-has-step \.vx-obj-line \{ display: block; -webkit-line-clamp: unset/);
+    expect(css).toMatch(/\.vx-toast-short \.vx-toast-text \{ display: -webkit-box; -webkit-line-clamp: 3/);
+  });
+
+  it('l’intro ne parle de molette qu’avec une souris', () => {
+    expect(hudSrc).toMatch(/isCoarse\(\) \? ' pour déplacer la vue, pince deux doigts pour zoomer\.' : ' pour déplacer la vue, molette pour zoomer\.'/);
+  });
+
+  it('la fiche d’un nodule vide explique la rétractation, et le message groupé existe', () => {
+    const app = readFileSync('src/ui/app.ts', 'utf8') as string;
+    expect(app).toContain('Plus aucune ressource dans son secteur');
+    expect(app).toContain('Il rétracte ses branches : il ne rapporte plus.');
+    expect(app).toContain("'nodule-vide'");
+    expect(NO_DASH.test(app.match(/Plus aucune ressource[\s\S]{0,200}/)![0])).toBe(false);
+  });
+
+  it('le journal des nouveautés annonce le guide de défense en tête', () => {
+    expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
+    expect(NOUVEAUTES[0].titre).toMatch(/guide de défense/i);
+    expect(NOUVEAUTES[0].date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(NO_DASH.test(JSON.stringify(NOUVEAUTES[0]))).toBe(false);
+  });
+});
