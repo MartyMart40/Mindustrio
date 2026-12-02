@@ -1,0 +1,105 @@
+/** Journal des nouveautés : une entrée par mise à jour publiée, la plus récente d'abord. */
+
+export interface Nouveaute {
+  /** Numéro croissant de la mise à jour. */
+  version: number;
+  titre: string;
+  /** Date ISO (AAAA-MM-JJ). */
+  date: string;
+  points: string[];
+}
+
+export const NOUVEAUTES: Nouveaute[] = [
+  {
+    version: 6,
+    titre: 'Sites à capturer et nouveaux humains',
+    date: '2026-11-28',
+    points: [
+      'Des sites à capturer apparaissent sur la carte : relique, couvain, cocon et antenne. Chacun donne un avantage tant que tu le tiens.',
+      'Les sites montent en palier quand tu les gardes longtemps. Un panneau récapitule leur état.',
+      'Quatre nouveaux humains arrivent : l’éclaireur, le sapeur, l’artilleur et la barge qui débarque des troupes.',
+      'Les assauts annoncent leur doctrine à l’avance, par exemple une attaque en tenaille.',
+      'Des incidents surprise peuvent survenir : commando, convoi, largage.',
+    ],
+  },
+  {
+    version: 5,
+    titre: 'Un terrain et un réseau plus vivants',
+    date: '2026-11-28',
+    points: [
+      'Le terrain change selon les biomes, avec des textures plus riches.',
+      'Ton réseau est plus lisible et plus vivant : les tentacules pulsent et on suit mieux ce qu’ils transportent.',
+      'Une grosse infestation reste claire à l’écran.',
+      'Le rendu est plus rapide, surtout sur téléphone.',
+    ],
+  },
+  {
+    version: 4,
+    titre: 'Une économie plus fine',
+    date: '2026-11-27',
+    points: [
+      'Une poche de réserve met de côté une partie de tes matières.',
+      'Le surrégime pousse tes organes plus fort avant un assaut ou pendant un siège.',
+      'L’offrande transforme le surplus en cadeau utile.',
+      'La conquête est plus exigeante : stades plus durs, bastions et forteresse plus solides.',
+    ],
+  },
+  {
+    version: 3,
+    titre: 'Sons, musique et mise en scène',
+    date: '2026-11-27',
+    points: [
+      'Une musique générée accompagne la partie, avec un volume séparé des bruitages.',
+      'Les sons sont plus variés et se placent à gauche ou à droite selon l’action.',
+      'Des vibrations soulignent les moments forts sur téléphone, avec un réglage dans le menu.',
+      'De nouveaux effets visuels animent les coups et les explosions.',
+      'La conquête, l’essaimage et la défaite ont leurs propres écrans.',
+    ],
+  },
+  {
+    version: 2,
+    titre: 'Débuts guidés et mode paysage',
+    date: '2026-11-27',
+    points: [
+      'Un guidage t’accompagne pas à pas pendant les premières minutes.',
+      'Le jeu s’adapte au téléphone tenu en paysage, avec une interface plus compacte.',
+      'Les dégâts subis sont signalés à l’écran et un préavis annonce l’assaut qui vient.',
+      'Le bilan d’assaut est plus lisible sur petit écran.',
+    ],
+  },
+  {
+    version: 1,
+    titre: 'Assauts lisibles et sauvegarde allégée',
+    date: '2026-11-25',
+    points: [
+      'La route de l’assaut est tracée sur la carte et des flèches de bord montrent d’où viennent les humains.',
+      'Les humains suivent des chemins à pied plus réalistes.',
+      'La sauvegarde est plus compacte et plus rapide.',
+    ],
+  },
+];
+
+export const NOUVEAUTES_KEY = 'voracine.nouveautesVue';
+
+/** Numéro de la dernière mise à jour du journal. */
+export function derniereVersion(): number { return NOUVEAUTES.length ? NOUVEAUTES[0].version : 0; }
+
+/** Date lisible : 28 novembre 2026. */
+export function dateFr(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  const mois = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const d = Number(m[3]);
+  return (d === 1 ? '1er' : String(d)) + ' ' + (mois[Number(m[2]) - 1] || m[2]) + ' ' + m[1];
+}
+
+/** Dernière version vue par le joueur (0 si jamais ou stockage indisponible). */
+export function versionVue(): number {
+  try { const v = Number(window.localStorage.getItem(NOUVEAUTES_KEY)); return Number.isFinite(v) ? v : 0; } catch { return 0; }
+}
+
+export function marquerVue(): void {
+  try { window.localStorage.setItem(NOUVEAUTES_KEY, String(derniereVersion())); } catch { /* stockage indisponible */ }
+}
+
+export function nouveauAVoir(): boolean { return versionVue() < derniereVersion(); }
