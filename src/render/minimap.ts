@@ -1,5 +1,5 @@
 /** Mini-carte : tapis, cerveau, nœuds connus, humains, avant-postes. */
-import { NODES, biomeOf } from '../content/content';
+import { CREATURE_RULES, NODES, biomeOf } from '../content/content';
 import { CHUNK, NodeKind, Terrain, tkeyX, tkeyY } from '../sim/types';
 import type { Chunk, GameState } from '../sim/types';
 import { brainR } from './brain';
@@ -176,6 +176,25 @@ export class Minimap {
     g.beginPath(); g.arc(S / 2, S / 2, br, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#ffd0e6';
     g.beginPath(); g.arc(S / 2 - br * 0.3, S / 2 - br * 0.3, br * 0.35, 0, Math.PI * 2); g.fill();
+    // alarme de la patrouille des lignes : anneau orange qui pulse et s'estompe, ramené au bord si hors carte
+    const al = state.alarm;
+    if (al) {
+      const age = state.tick - al.tick;
+      if (age >= 0 && age < CREATURE_RULES.alarmTicks) {
+        const fade = 1 - age / CREATURE_RULES.alarmTicks;
+        const ph = (performance.now() / 1000 * 0.8) % 1;
+        const ax = Math.max(7, Math.min(S - 7, X(al.x))), ay = Math.max(7, Math.min(S - 7, Y(al.y)));
+        g.save();
+        g.globalAlpha = 0.45 + 0.55 * fade;
+        g.strokeStyle = '#140a04'; g.lineWidth = 3.4;
+        g.beginPath(); g.arc(ax, ay, 4, 0, Math.PI * 2); g.stroke();
+        g.strokeStyle = '#ffb45c'; g.lineWidth = 1.8;
+        g.beginPath(); g.arc(ax, ay, 4, 0, Math.PI * 2); g.stroke();
+        g.globalAlpha = (0.45 + 0.55 * fade) * (1 - ph);
+        g.beginPath(); g.arc(ax, ay, 4 + ph * 6, 0, Math.PI * 2); g.stroke();
+        g.restore();
+      }
+    }
     // route de l'assaut annoncé
     if (this.showRoute) {
       let pts: { x: number; y: number }[] = [];
