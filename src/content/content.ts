@@ -83,6 +83,12 @@ export const BRAIN = {
    * même rasé, on peut toujours relancer un premier tentacule.
    */
   forage: { perSec: 1.5, below: 200 },
+  /**
+   * Filet de secours (économie faible) : quand les arbres autour des nodules sont épuisés, le
+   * revenu tombe près de 0 et le stock reste collé à zéro. Sous `below`, le cerveau puise `perSec`
+   * de plus, de quoi relancer des branches vers de nouveaux bosquets.
+   */
+  rescue: { perSec: 2, below: 60 },
   upkeep: { perSegment: 0.002, perOrgan: 0.02, perCreature: 0.04, famineDamagePerSec: 5 },
   /**
    * Pourrissement des réserves : au-delà de `above` de biomasse en stock, on perd `rate` de
@@ -155,6 +161,11 @@ export interface OrganDef {
   spawns?: CreatureId[];
 }
 
+/**
+ * Épines et aiguillons ne tirent pas si le stock de biomasse passerait sous cette réserve :
+ * sans cela, les tirs vident le stock et empêchent toute repousse après un épuisement des arbres.
+ */
+export const AMMO_BIO_RESERVE = 20;
 /** Un nodule ne lance pas de pousse qui ferait passer le stock de biomasse sous cette réserve. */
 export const NODULE_RESERVE = 30;
 /**

@@ -944,7 +944,13 @@ function ledgerLine(i: number): void {
 /** sim-02 : doctrines annoncées et incidents survenus (ligne DOCTRINES). */
 const raids = { doctrines: {} as Record<string, number>, incidents: {} as Record<string, number>, pille: 0 };
 const units = { planet: 0, maxId: 0, nextId: 0, n: {} as Record<string, number>, explosions: 0, drops: 0, dropped: 0 };
+/** --epuise=MIN : à la minute MIN, tous les arbres des morceaux chargés disparaissent (cas d'économie faible). */
+const epuise = Number(process.argv.find((a) => a.startsWith('--epuise='))?.split('=')[1] ?? -1);
+const epuiseTo = Number(process.argv.find((a) => a.startsWith('--epuise-jusqua='))?.split('=')[1] ?? -1);
 for (let i = 0; i < total && !s.gameOver; i++) {
+  if (epuise >= 0 && i % TPS === 0 && i >= epuise * 60 * TPS && (epuiseTo < 0 || i < epuiseTo * 60 * TPS)) {
+    for (const c of s.chunks.values()) for (let k = 0; k < c.nodeKind.length; k++) if (c.nodeKind[k] === NodeKind.Arbre) { c.nodeKind[k] = NodeKind.Aucun; c.nodeAmount[k] = 0; }
+  }
   const stage = s.evo.stage;
   const organs = s.organs.size;
   // --- avant le tic : de quoi reconnaître ce qui change
