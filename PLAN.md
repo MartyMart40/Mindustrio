@@ -208,6 +208,8 @@ niveaux de difficulté, optimisation pour les très grosses infestations.
 3. **Intégration (moi)** : fusion, essai du jeu réel dans un navigateur, revue de
    code, équilibrage, puis poussée sur GitHub.
 
+**Règle de publication :** à chaque mise à jour publiée, ajouter une entrée en tête de `src/ui/nouveautes.ts` (version croissante, titre, date, points en français clair) ; le jeu l'affiche seul à la première ouverture.
+
 ## 7. Mes suggestions pour que ça aille mieux
 
 1. **Le tentacule doit être un plaisir à tracer.** C'est le geste qu'on fait mille
