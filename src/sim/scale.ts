@@ -2,7 +2,8 @@
  * Échelle d'une planète : difficulté choisie × numéro de planète. Fichier léger (aucune
  * dépendance vers les autres systèmes) pour que combat.ts et waves.ts puissent le lire.
  */
-import { CONQUEST, DIFFICULTIES, PLANET_STEP } from '../content/content';
+import { CARACTERES, CONQUEST, DIFFICULTIES, PLANET_STEP, biomeOf } from '../content/content';
+import type { BiomeRules, CaractereDef } from '../content/content';
 import { hash2 } from './rng';
 import type { GameState } from './types';
 
@@ -22,6 +23,53 @@ export function planetScale(state: GameState): { enemy: number; budget: number; 
   };
 }
 
+// ================================================================ règles de biome et caractère (sim-08)
+const NO_RULES: BiomeRules = {};
+/** Règles du biome de la planète en cours (objet vide en prairie). Pur. */
+export function biomeRules(state: GameState): BiomeRules {
+  return biomeOf(state.planet ?? 1).regles ?? NO_RULES;
+}
+
+/** Graine de la planète suivante (essaimage depuis la planète `planet` de graine `seed`). */
+export function nextSeed(seed: number, planet: number): number {
+  let h = (seed ^ Math.imul(planet + 1, 0x9e3779b9)) | 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) | 0;
+}
+/** Inverse exact de nextSeed : graine de la planète `planet` d'où l'on a essaimé vers `seed`. */
+export function prevSeed(seed: number, planet: number): number {
+  let h = seed | 0;
+  h = h ^ (h >>> 16);
+  h = Math.imul(h, 0x7ed1b41d);
+  h = h ^ (h >>> 13) ^ (h >>> 26);
+  h = Math.imul(h, 0xa5cb9243);
+  h = h ^ (h >>> 16);
+  return (h ^ Math.imul(planet + 1, 0x9e3779b9)) | 0;
+}
+
+/**
+ * Index du caractère de la colonie de la planète `planet` pour la graine `seed` (-1 : planète 1, aucun).
+ * Jamais deux fois de suite le même le long d'une vraie chaîne d'essaimages : la planète
+ * précédente est retrouvée par prevSeed (sa graine est une fonction inversible de la nôtre).
+ */
+function traitIndex(seed: number, planet: number): number {
+  const p = Math.max(1, Math.floor(planet));
+  if (p < 2) return -1;
+  const n = CARACTERES.length;
+  let i = Math.floor(hash2(seed | 0, p, 77) * n) % n;
+  if (p > 2 && i === traitIndex(prevSeed(seed, p - 1), p - 1)) i = (i + 1 + Math.floor(hash2(seed | 0, p, 78) * (n - 1))) % n;
+  return i;
+}
+/** Caractère de la colonie (null sur la planète 1). Pur, recalculé : stocké nulle part. */
+export function planetTrait(seed: number, planet: number): CaractereDef | null {
+  const i = traitIndex(seed, planet);
+  return i < 0 ? null : CARACTERES[i];
+}
+/** Caractère de la planète en cours. */
+export const traitOf = (state: GameState): CaractereDef | null => planetTrait(state.seed, state.planet ?? 1);
+// ================================================================ fin sim-08
+
 export interface PlanetTarget { kind: 'bastion' | 'forteresse'; x: number; y: number; index: number }
 
 let targetsMemo: { seed: number; planet: number; list: PlanetTarget[] } | null = null;
@@ -35,7 +83,8 @@ let targetsMemo: { seed: number; planet: number; list: PlanetTarget[] } | null =
 export function rawTargets(seed: number, planet: number): PlanetTarget[] {
   if (targetsMemo !== null && targetsMemo.seed === seed && targetsMemo.planet === planet) return targetsMemo.list;
   const p = Math.max(1, Math.floor(planet));
-  const n = Math.min(CONQUEST.bastionsMax, CONQUEST.bastionsBase + CONQUEST.bastionsPerPlanet * (p - 1));
+  // sim-08 : la colonie fortifiée a un bastion de plus
+  const n = Math.min(CONQUEST.bastionsMax, CONQUEST.bastionsBase + CONQUEST.bastionsPerPlanet * (p - 1) + (planetTrait(seed, p)?.bastions ?? 0));
   const s = (seed ^ Math.imul(p, 0x51ed270b)) | 0;
   const a0 = hash2(s, 1, 90) * Math.PI * 2;
   const slice = (Math.PI * 2) / (n + 1);
@@ -87,7 +136,8 @@ export function garrisonMax(state: GameState, kind: 'bastion' | 'forteresse'): n
  * soit chargé : l'interface peut les montrer, les créatures s'y rendre.
  */
 export function seedTargets(state: GameState, targets: PlanetTarget[]): void {
-  const enemy = planetScale(state).enemy;
+  // sim-08 : roche vive (massif) et colonie fortifiée renforcent bastions et forteresse
+  const enemy = planetScale(state).enemy * (biomeRules(state).bastionHp ?? 1) * (traitOf(state)?.fortHp ?? 1);
   for (const t of targets) {
     const fortress = t.kind === 'forteresse';
     const def = fortress ? CONQUEST.fortress : CONQUEST.bastion;

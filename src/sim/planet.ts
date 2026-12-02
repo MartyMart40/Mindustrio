@@ -3,6 +3,8 @@
  */
 import { GENES, ITEMS, SWARM } from '../content/content';
 import { planetTargets } from './world';
+import { biomeOf, CARACTERES } from '../content/content';
+import { nextSeed, planetTrait, rawTargets } from './scale';
 import { canAfford, pay } from './stock';
 import { createGame } from './sim';
 import { forgetCombat } from './combat';
@@ -49,13 +51,6 @@ export function canSwarm(state: GameState): CmdResult {
   return { ok: true };
 }
 
-/** Graine de la planète suivante, dérivée de la graine et du numéro de planète. */
-function nextSeed(seed: number, planet: number): number {
-  let h = (seed ^ Math.imul(planet + 1, 0x9e3779b9)) | 0;
-  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  return (h ^ (h >>> 16)) | 0;
-}
 
 /** Trois gènes proposés pour le prochain essaimage : déterministes, jamais déjà acquis. */
 export function swarmOptions(state: GameState): string[] {

@@ -8,7 +8,7 @@
  */
 import { ANIMALS, BIOMES, CONQUEST, NODE_MIN_DIST, OUTPOST, biomeOf } from '../content/content';
 import type { Biome } from '../content/content';
-import { planetRichness, rawTargets } from './scale';
+import { biomeRules, planetRichness, rawTargets, traitOf } from './scale';
 import type { PlanetTarget } from './scale';
 import { hash2, rand } from './rng';
 import { deliver } from './stock';
@@ -191,7 +191,8 @@ function amountFor(kind: NodeKind, h: number, d: number): number {
     case NodeKind.GisementFer: return cap((150 + h * 200) * (1 + d / 200) * BIO.oreRich * RICH);
     case NodeKind.GisementOr: return cap((80 + h * 120) * (1 + d / 250) * BIO.oreRich * RICH);
     case NodeKind.EventMethane: return cap((800 + h * 800) * (1 + d / 300) * BIO.oreRich * RICH);
-    case NodeKind.VeineIchor: return Math.floor(Math.min(40, 15 + Math.floor(h * Math.min(26, 10 + d / 20))) * BIO.oreRich * RICH);
+    // (sim-08 : pluie de cendres, deux fois plus d'ichor ; les autres biomes gardent leur génération)
+    case NodeKind.VeineIchor: return Math.floor(Math.min(40, 15 + Math.floor(h * Math.min(26, 10 + d / 20))) * BIO.oreRich * RICH * (BIO.regles?.ichor ?? 1));
     default: return 0;
   }
 }
@@ -568,7 +569,7 @@ function populateChunk(state: GameState, c: Chunk): void {
   // avant-poste : au plus un par bloc de 3x3 morceaux
   const bx = Math.floor(c.cx / 3), by = Math.floor(c.cy / 3);
   const so = mix(seed, 80);
-  if (hash2(so, bx, by) < 0.4) {
+  if (hash2(so, bx, by) < 0.4 * (traitOf(state)?.outposts ?? 1)) { // sim-08 : colonie minière
     const pick = Math.floor(hash2(mix(so, 1), bx, by) * 9);
     if (bx * 3 + (pick % 3) === c.cx && by * 3 + Math.floor(pick / 3) === c.cy) {
       const px = 4 + Math.floor(hash2(mix(so, 2), bx, by) * 24);
@@ -612,7 +613,7 @@ function sortedChunks(state: GameState): Chunk[] {
 
 function repopulate(state: GameState): void {
   const n = state.chunks.size;
-  if (n === 0 || state.animals.size >= Math.floor(n * REPOP_PER_CHUNK)) return;
+  if (n === 0 || state.animals.size >= Math.floor(n * REPOP_PER_CHUNK * (biomeRules(state).fauna ?? 1))) return; // sim-08 : steppe
   // (morceaux rangés par coordonnées : le tirage ne dépend pas de l'ordre de chargement)
   const chunk: Chunk | undefined = sortedChunks(state)[Math.floor(rand(state) * n)];
   if (!chunk) return;
@@ -685,7 +686,8 @@ export function tickWorld(state: GameState): void {
 function regrow(state: GameState): void {
   const chunks = sortedChunks(state);
   if (chunks.length === 0) return;
-  for (let n = 0; n < 3; n++) {
+  const tries = Math.round(3 * (biomeRules(state).regrow ?? 1)); // sim-08 : forêt vorace
+  for (let n = 0; n < tries; n++) {
     const c = chunks[Math.floor(rand(state) * chunks.length)];
     const base = generateChunk(state.seed, c.cx, c.cy, state.planet);
     for (let t = 0; t < 10; t++) {

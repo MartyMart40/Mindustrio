@@ -3,7 +3,7 @@
  * Les durées sont en tics (TPS = 30 par seconde), les distances en tuiles.
  */
 import { NodeKind, TPS } from '../sim/types';
-import type { AnimalId, Cost, CreatureId, Difficulty, DoctrineId, IncidentId, HumanId, ItemId, OrganId, Mods, PostureId, SiteKind } from '../sim/types';
+import type { AnimalId, Cost, CreatureId, Difficulty, DoctrineId, IncidentId, HumanId, ItemId, MeteoId, OrganId, Mods, PostureId, SiteKind } from '../sim/types';
 
 export const GAME_NAME = 'Voracine';
 
@@ -461,6 +461,8 @@ export const WAVES = {
    */
   stayTicks: 150 * TPS, titanStayTicks: 300 * TPS,
   firstDelay: 180 * TPS,   // premier assaut après 3 min
+  /** sim-08 : premier assaut à partir de la planète 2 (le joueur sait jouer). */
+  firstDelayLater: 120 * TPS,
   calm: 110 * TPS,         // répit entre deux assauts
   spawnEvery: 12,          // tics entre deux apparitions pendant un assaut
   /** distance d'apparition au-delà du segment le plus éloigné dans la direction. */
@@ -659,7 +661,7 @@ export const DIFFICULTIES: Record<Difficulty, { name: string; desc: string; enem
   brutal:   { name: 'Brutal',   desc: 'Humains plus solides, assauts plus gros et plus rapprochés.', enemy: 1.35, budget: 1.4, calm: 0.8 },
 };
 /** Chaque planète après la première ajoute cette part à la force des humains, au budget des assauts et à la richesse du sol. */
-export const PLANET_STEP = { enemy: 0.3, budget: 0.4, richness: 0.25 };
+export const PLANET_STEP = { enemy: 0.25, budget: 0.35, richness: 0.25 };
 
 // ------------------------------------------------------------ gènes
 /**
@@ -714,27 +716,95 @@ export interface Biome {
   id: string; name: string; desc: string;
   palette: { sol: string; sol2: string; roche: string; eau: string; arbre: string };
   water: number; rock: number; forest: number; treeRich: number; oreRich: number; oreFreq: number; oreDist: number;
+  /** sim-08 : règle forte du biome (toutes optionnelles, neutres si absentes). */
+  regles?: BiomeRules;
+}
+/**
+ * sim-08 : règles d'un biome. nom : titre de la règle ; humanSpeed : vitesse des humains à pied ; growth : vitesse de pousse ;
+ * fungus : rendement des mycéliums ; fauna : faune (plafond du repeuplement) ; oreYield : minerai par paquet (1.3 = 30 %
+ * de chances d'un paquet de plus) ; bastionHp : vie des bastions et de la forteresse ; regrow : repousse de la forêt ;
+ * devour : la forêt ronge les branches de nodule inutiles (pv perdus toutes les 20 s) ; ichor : quantité des veines ;
+ * meteo : épisodes météo du biome.
+ */
+export interface BiomeRules {
+  nom?: string;
+  humanSpeed?: number; growth?: number; fungus?: number; fauna?: number; oreYield?: number;
+  bastionHp?: number; regrow?: number; devour?: number; ichor?: number; meteo?: MeteoId;
 }
 export const BIOMES: Biome[] = [
   { id: 'prairie', name: 'Prairie', desc: 'Plaines tempérées, bosquets et rivières. Le monde où tout commence.',
     palette: { sol: '#2e3a2a', sol2: '#34422f', roche: '#55585c', eau: '#27506b', arbre: '#3f8a3a' },
     water: 0, rock: 0, forest: 1, treeRich: 1, oreRich: 1, oreFreq: 1, oreDist: 1 },
-  { id: 'marais', name: 'Marais', desc: "De l'eau partout, des forêts touffues entre les bras morts. Les gisements se cachent derrière les étangs.",
+  { id: 'marais', name: 'Marais', desc: "De l'eau partout, des forêts touffues entre les bras morts. Sol spongieux : les humains à pied marchent 20 % moins vite, tes tentacules poussent 25 % moins vite, mais les mycéliums rendent 50 % de plus. Gare aux crues.",
     palette: { sol: '#2b3a33', sol2: '#31443a', roche: '#4d5650', eau: '#1f5a5a', arbre: '#4d9a52' },
-    water: -0.09, rock: 0.03, forest: 1.4, treeRich: 1.1, oreRich: 1.1, oreFreq: 0.9, oreDist: 1 },
-  { id: 'steppe', name: 'Steppe rouge', desc: 'Terre sèche et nue : peu de bois, mais des filons énormes, loin les uns des autres.',
+    water: -0.09, rock: 0.03, forest: 1.4, treeRich: 1.1, oreRich: 1.1, oreFreq: 0.9, oreDist: 1,
+    regles: { nom: 'Sol spongieux', humanSpeed: 0.8, growth: 0.75, fungus: 1.5, meteo: 'crue' } },
+  { id: 'steppe', name: 'Steppe rouge', desc: 'Terre sèche et nue : peu de bois, mais des filons énormes et une faune deux fois plus nombreuse. Vents de poussière : pendant les tempêtes, plus personne ne voit loin, et rien ne vole.',
     palette: { sol: '#4a3327', sol2: '#553a2b', roche: '#6b5a52', eau: '#3a5a6b', arbre: '#8a7a3a' },
-    water: 0.06, rock: 0, forest: 0.4, treeRich: 1.5, oreRich: 1.8, oreFreq: 0.8, oreDist: 1.3 },
-  { id: 'massif', name: 'Massif', desc: 'Des crêtes de roche barrent le chemin. Il faut contourner, ou percer.',
+    water: 0.06, rock: 0, forest: 0.4, treeRich: 1.5, oreRich: 1.8, oreFreq: 0.8, oreDist: 1.3,
+    regles: { nom: 'Vents de poussière', fauna: 2, meteo: 'poussiere' } },
+  { id: 'massif', name: 'Massif', desc: 'Des crêtes de roche barrent le chemin. Roche vive : les gisements rendent 30 % de minerai en plus, mais les bastions ont 20 % de vie en plus.',
     palette: { sol: '#33363d', sol2: '#3a3e46', roche: '#6a6f7a', eau: '#2a4a70', arbre: '#3a7a5a' },
-    water: 0.03, rock: -0.08, forest: 0.8, treeRich: 1.2, oreRich: 1.4, oreFreq: 1.3, oreDist: 1 },
-  { id: 'jungle', name: 'Jungle', desc: 'Une forêt sans fin, gorgée de biomasse. Le métal y est rare.',
+    water: 0.03, rock: -0.08, forest: 0.8, treeRich: 1.2, oreRich: 1.4, oreFreq: 1.3, oreDist: 1,
+    regles: { nom: 'Roche vive', oreYield: 1.3, bastionHp: 1.2 } },
+  { id: 'jungle', name: 'Jungle', desc: 'Une forêt sans fin, gorgée de biomasse, où le métal est rare. Forêt vorace : les arbres repoussent trois fois plus vite, et la jungle ronge les branches de nodule qui ne transportent rien.',
     palette: { sol: '#22381f', sol2: '#284224', roche: '#4a5346', eau: '#1f4f58', arbre: '#2f9a3a' },
-    water: -0.03, rock: 0.02, forest: 2.2, treeRich: 1.2, oreRich: 1, oreFreq: 0.6, oreDist: 1.15 },
-  { id: 'cendres', name: 'Terres de cendres', desc: "Le monde d'origine des humains approche : sol brûlé, forêts rares, veines d'ichor à fleur de roche.",
+    water: -0.03, rock: 0.02, forest: 2.2, treeRich: 1.2, oreRich: 1, oreFreq: 0.6, oreDist: 1.15,
+    regles: { nom: 'Forêt vorace', regrow: 3, devour: 10 } },
+  { id: 'cendres', name: 'Terres de cendres', desc: "Le monde d'origine des humains approche : sol brûlé, forêts rares, deux fois plus d'ichor dans les veines. Pluie de cendres : les mycéliums rendent 40 % de moins, et pendant la pluie tout pousse au ralenti mais les morts nourrissent double.",
     palette: { sol: '#2f2b2e', sol2: '#373236', roche: '#5c5560', eau: '#33405a', arbre: '#7a6a6a' },
-    water: 0.05, rock: -0.04, forest: 0.55, treeRich: 1.6, oreRich: 1.6, oreFreq: 1.2, oreDist: 0.9 },
+    water: 0.05, rock: -0.04, forest: 0.55, treeRich: 1.6, oreRich: 1.6, oreFreq: 1.2, oreDist: 0.9,
+    regles: { nom: 'Pluie de cendres', fungus: 0.6, ichor: 2, meteo: 'cendres' } },
 ];
+// ============================================================ météo et caractère des colonies (sim-08)
+/**
+ * Météo d'un biome : un épisode annoncé 20 s avant (METEO_WARN), qui dure `duree` tics, puis une pause tirée
+ * entre pause[0] et pause[1] tics. effets : multiplicateurs lus par weatherMult (absents = 1) :
+ * range (portée des organes de défense et des canons humains), vision (vision des humains), fly (0 : rien ne vole),
+ * absorb (absorption), growth (pousse), corpse (biomasse des dépouilles), humanSpeed (humains à pied), waterFlow
+ * (paquets sur les segments posés sur l'eau).
+ */
+export interface MeteoDef {
+  name: string; desc: string; duree: number; pause: [number, number];
+  effets: Partial<Record<'range' | 'vision' | 'fly' | 'absorb' | 'growth' | 'corpse' | 'humanSpeed' | 'waterFlow', number>>;
+}
+export const METEO_WARN = 20 * TPS;
+export const METEO: Record<MeteoId, MeteoDef> = {
+  poussiere: { name: 'Tempête de poussière', desc: 'Portée des défenses et des canons humains réduite de 40 %, les humains ne voient plus qu\'à 4 tuiles, et rien ne vole : tout se joue au corps à corps.',
+    duree: 45 * TPS, pause: [4 * 60 * TPS, 7 * 60 * TPS], effets: { range: 0.6, vision: 4 / 7, fly: 0 } },
+  cendres: { name: 'Pluie de cendres', desc: 'Absorption et pousse deux fois plus lentes, mais chaque humain tué rend le double de biomasse.',
+    duree: 60 * TPS, pause: [5 * 60 * TPS, 8 * 60 * TPS], effets: { absorb: 0.5, growth: 0.5, corpse: 2 } },
+  crue: { name: 'Crue', desc: 'Les humains à pied pataugent (encore plus lents), et tes tentacules posés sur l\'eau transportent deux fois plus vite.',
+    duree: 50 * TPS, pause: [6 * 60 * TPS, 9 * 60 * TPS], effets: { humanSpeed: 0.75, waterFlow: 2 } },
+};
+
+/**
+ * Caractère de la colonie humaine d'une planète (à partir de la 2). Tous les champs sont des multiplicateurs ou
+ * des ajouts, neutres si absents : bastions (bastions en plus), fortHp (vie des bastions et de la forteresse),
+ * budget (taille des assauts), weight (poids de tirage par type), fromWave (premier assaut d'un type), calm (répit),
+ * patrol (intervalle des patrouilles d'avant-postes), commando (poids de l'incident commando), outposts (probabilité
+ * d'un avant-poste ordinaire), loot (butin des avant-postes).
+ */
+export interface CaractereDef {
+  id: string; name: string; desc: string;
+  bastions?: number; fortHp?: number; budget?: number;
+  weight?: Partial<Record<HumanId, number>>; fromWave?: Partial<Record<HumanId, number>>;
+  calm?: number; patrol?: number; commando?: number; outposts?: number; loot?: number;
+}
+export const CARACTERES: CaractereDef[] = [
+  { id: 'forteresse', name: 'Colonie fortifiée', desc: 'Un bastion de plus, bastions et forteresse 20 % plus solides, mais des assauts 15 % plus petits.',
+    bastions: 1, fortHp: 1.2, budget: 0.85 },
+  { id: 'aviation', name: 'Base aérienne', desc: 'Drones et barges deux fois et demie plus fréquents, drones dès le troisième assaut.',
+    weight: { drone: 2.5, barge: 2.5 }, fromWave: { drone: 3 } },
+  { id: 'blindes', name: 'Division blindée', desc: 'Des marcheurs dès le quatrième assaut, deux fois plus nombreux, et moins de fantassins.',
+    weight: { marcheur: 2, soldat: 0.7 }, fromWave: { marcheur: 4 } },
+  { id: 'guerilla', name: 'Francs-tireurs', desc: 'Des assauts 25 % plus petits, mais des répits 25 % plus courts, des patrouilles deux fois plus fréquentes et des commandos.',
+    budget: 0.75, calm: 0.75, patrol: 0.5, commando: 2 },
+  { id: 'prospecteurs', name: 'Colonie minière', desc: 'Deux fois plus d\'avant-postes ordinaires, qui rendent le double de butin.',
+    outposts: 2, loot: 2 },
+];
+// ============================================================ fin météo et caractère (sim-08)
+
 /** Biome de la planète numéro `planet` (1 = prairie, puis les autres en boucle). */
 export function biomeOf(planet: number): Biome {
   const n = Math.max(1, Math.floor(planet));

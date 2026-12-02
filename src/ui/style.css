@@ -1176,3 +1176,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 @media (max-height: 520px) and (min-width: 600px) { .vx-undo { left: calc(134px + var(--sal)); transform: none; max-width: calc(100% - 200px); } }
 .vx-fiche-fresh { font-size: 13px; font-weight: 600; line-height: 1.25; color: #ffd98a; }
 .vx-fiche-fresh[hidden] { display: none; }
+
+/* recette ux-09 : avec un outil en main, l'étiquette « En pause » quitte le centre de l'écran.
+   Au centre, un toucher visant une tuile tombait sur elle et reprenait le jeu au lieu de proposer. */
+.vx-tooling .vx-paused { top: auto; bottom: 128px; transform: translateX(-50%); }
+@media (max-height: 520px) { .vx-tooling .vx-paused { bottom: 66px; } }

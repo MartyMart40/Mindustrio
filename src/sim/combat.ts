@@ -11,7 +11,8 @@ import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
 import { rand } from './rng';
 import { FAR, nearestFooting, nextStep, pathOpen, solid, stepX, stepY, walkDistance } from './path';
-import { fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, reprisalDamage } from './scale';
+import { biomeRules, fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, reprisalDamage, traitOf } from './scale';
+import { weatherMult } from './weather';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
 import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, PostureId, TargetRef } from './types';
@@ -151,7 +152,7 @@ function blockerAt(state: GameState, nx: number, ny: number, x: number, y: numbe
 // ---------------------------------------------------------------- organes de défense
 function tickDefense(state: GameState): void {
   const mult = state.evo.mods.organDamage;
-  const reach = state.evo.mods.organRange;
+  const reach = state.evo.mods.organRange * weatherMult(state, 'range'); // sim-08 : tempête de poussière
   const fireRate = state.evo.mods.fireRate ?? 1; // sim-03 : Citadelle
   // le cerveau-mère fouette lui-même ce qui s'approche (hors état de vol)
   const b = state.brain;
@@ -844,10 +845,15 @@ function tickHumans(state: GameState): void {
   // sim-03 : Ronces (thorns) et Tapis gluant (slow)
   const thorns = state.evo.mods.thorns ?? 0;
   const slow = state.evo.mods.slow ?? 0;
+  // sim-08 : sol spongieux (marais), crue, tempête de poussière (vision réduite, rien ne vole)
+  const footSpeed = (biomeRules(state).humanSpeed ?? 1) * weatherMult(state, 'humanSpeed');
+  const sight = weatherMult(state, 'vision');
+  const grounded = weatherMult(state, 'fly') === 0;
   const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
   const occ = new Map<number, Mobile>();
   for (const h of state.humans.values()) {
     if (h.hp <= 0) continue;
+    if (grounded && HUMANS[h.type].flying) { separate(occ, h, h.id, state, false); continue; } // il attend la fin de la tempête
     // repli : le temps de l'assaut écoulé, il s'en va (ni tué, ni dépouille)
     if (h.ttl === undefined) h.ttl = WAVES.stayTicks;
     if (--h.ttl <= 0) {
@@ -874,7 +880,7 @@ function tickHumans(state: GameState): void {
     if (h.target && !locate(state, h.target, h.x, h.y)) { h.target = null; h.retarget = 0; }
     if (--h.retarget <= 0) {
       h.retarget = RETARGET;
-      let vision = def.vision ?? VISION;
+      let vision = (def.vision ?? VISION) * sight;
       if (role === 'eclaireur' && h.goal !== -1) {
         let g = h.goal === undefined ? undefined : state.segments.get(h.goal);
         if (g === undefined || !g.connected) {
@@ -917,6 +923,7 @@ function tickHumans(state: GameState): void {
       }
     } else {
       let speed = def.speed / TPS;
+      if (footSpeed !== 1 && !def.flying) speed *= footSpeed;
       if (slow > 0 && !def.flying && state.tapis.has(tkey(Math.floor(h.x), Math.floor(h.y)))) speed *= Math.max(0, 1 - slow);
       if (h.dest !== undefined && !h.target) {
         // convoi : tout droit vers sa destination, sans s'occuper du joueur tant qu'on ne le gêne pas
@@ -1067,7 +1074,7 @@ function tickOutposts(state: GameState): void {
     if (p.hp <= 0) continue;
     const px = p.x + 0.5, py = p.y + 0.5;
     const big = p.kind === 'bastion' ? CONQUEST.bastion : p.kind === 'forteresse' ? CONQUEST.fortress : null;
-    const range = big ? big.range : OUTPOST.range;
+    const range = (big ? big.range : OUTPOST.range) * weatherMult(state, 'range');
     const damage = big ? big.damage * boost * enemy : OUTPOST.damage;
     const fortress = p.kind === 'forteresse';
 
@@ -1146,7 +1153,7 @@ function tickOutposts(state: GameState): void {
 
     if (p.special !== undefined) continue; // l'antenne ne patrouille pas
     if (--p.spawnTimer <= 0) {
-      p.spawnTimer = OUTPOST.patrolTicks;
+      p.spawnTimer = Math.round(OUTPOST.patrolTicks * (traitOf(state)?.patrol ?? 1)); // sim-08 : francs-tireurs
       if (state.waves.number >= OUTPOST.patrolFromWave && state.humans.size < PATROL_HUMAN_CAP && infestationNear(state, px, py, OUTPOST.patrolRange)) {
         const n = 2 + 2 * p.level;
         const burners = p.level >= 2 ? Math.min(n - 1, p.level - 1) : 0;
@@ -1236,7 +1243,7 @@ function cleanup(state: GameState): void {
     const onTapis = nearTapis(state, Math.floor(h.x), Math.floor(h.y));
     if (onTapis) {
       // sim-03 : Prédateur, Charognard (corpse plus grand), Symbiose (corpse à 0) ; Prédateur : le cerveau se nourrit (leech)
-      const corpse = Math.max(0, state.evo.mods.corpse ?? 1);
+      const corpse = Math.max(0, state.evo.mods.corpse ?? 1) * weatherMult(state, 'corpse'); // sim-08 : pluie de cendres
       if (corpse > 0) deliver(state, 'biomasse', HUMANS[h.type].cost * CORPSE_BIOMASS * corpse);
       const leech = state.evo.mods.leech ?? 0;
       if (leech > 0 && state.brain.hp > 0) state.brain.hp = Math.min(state.brain.maxHp, state.brain.hp + leech);
@@ -1272,7 +1279,7 @@ function cleanup(state: GameState): void {
       state.conquered = true;
       state.events.push({ type: 'planeteConquise', planet: state.planet });
     } else {
-      gain(state, OUTPOST.loot, p.level);
+      gain(state, OUTPOST.loot, p.level * (traitOf(state)?.loot ?? 1)); // sim-08 : colonie minière
       state.events.push({ type: 'avantPosteDetruit', x: p.x, y: p.y });
     }
   }

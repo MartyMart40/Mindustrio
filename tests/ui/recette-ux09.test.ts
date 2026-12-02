@@ -24,6 +24,11 @@ describe('recette ux-09 : défauts trouvés en jouant une partie neuve au doigt'
   it("l'attente de l'animal renvoie vers le fer au lieu de laisser le joueur sans piste", () => {
     expect(read('objectives.ts')).toMatch(/Ça viendra tout seul\. En attendant, pousse un tentacule vers le fer/);
   });
+  it("avec un outil en main, l'étiquette En pause quitte le centre (elle avalait les touchers visant une tuile)", () => {
+    const css = read('style.css');
+    expect(css).toMatch(/\.vx-tooling \.vx-paused \{ top: auto; bottom: 128px;/);
+    expect(css).toMatch(/@media \(max-height: 520px\) \{ \.vx-tooling \.vx-paused \{ bottom: 66px; \} \}/);
+  });
   it('aucun tiret long dans les fichiers touchés', () => {
     for (const f of ['style.css', 'hud.ts', 'app.ts', 'objectives.ts']) expect(TIRET.test(read(f))).toBe(false);
   });

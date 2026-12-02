@@ -8,6 +8,9 @@
  */
 import { ANNULATION, SCAR_MAX, BRAIN, HEALING, NODES, ORGANS, OVERDRIVE, TENTACLE } from '../content/content';
 import { invalidatePath } from './path';
+import { rand } from './rng';
+import { biomeRules } from './scale';
+import { weatherMult } from './weather';
 import { overdriveOn } from './evolution';
 import { canAfford, deliver, gain, pay } from './stock';
 import type { CmdResult, Cost, GameState, GrowthJob, GrowthPlan, ItemId, Organ, Pt, Segment } from './types';
@@ -829,7 +832,8 @@ function addSegment(state: GameState, cache: Cache, x: number, y: number, parent
 function tickGrowth(state: GameState, cache: Cache): boolean {
   let joined = false;
   const jobs = state.growth;
-  const speed = state.evo.mods.growthSpeed * (overdriveOn(state) ? OVERDRIVE.growth : 1);
+  const speed = state.evo.mods.growthSpeed * (overdriveOn(state) ? OVERDRIVE.growth : 1)
+    * (biomeRules(state).growth ?? 1) * weatherMult(state, 'growth'); // sim-08 : marais, pluie de cendres
   for (let j = 0; j < jobs.length; j++) {
     const job = jobs[j];
     job.progress += speed;
@@ -943,14 +947,39 @@ function absorb(state: GameState, s: Segment): void {
   if (got <= 0) { s.rooted = false; return; }
   s.item = def.item;
   s.progress = 0;
-  s.absorbTimer = def.absorbTicks / (state.evo.mods.absorbRate * (overdriveOn(state) ? OVERDRIVE.absorb : 1));
+  s.absorbTimer = def.absorbTicks / (state.evo.mods.absorbRate * (overdriveOn(state) ? OVERDRIVE.absorb : 1) * weatherMult(state, 'absorb'));
   if (node.amount - got <= 0 || nodeAt(state, s.x, s.y) === null) s.rooted = false;
+  // sim-08 : roche vive (massif), une chance de livrer un minerai de plus
+  const oy = biomeRules(state).oreYield ?? 1;
+  if (oy > 1 && def.item !== 'biomasse' && rand(state) < oy - 1) deliver(state, def.item);
   if ((state.tick + s.x * 7 + s.y * 13) % 8 === 0) {
     state.fx.push({
       kind: 'absorbe', x1: s.x + 0.5, y1: s.y + 0.5, x2: s.x + 0.5, y2: s.y + 0.5,
       ttl: 10, humain: false,
     });
   }
+}
+
+// ---------------------------------------------------------------- forêt vorace (sim-08)
+/** Tics entre deux morsures de la jungle sur une même branche. */
+const DEVOUR_EVERY = 20;
+/**
+ * Jungle : chaque seconde, un segment sur DEVOUR_EVERY (selon sa clé) est examiné ; une branche de nodule
+ * (auto) reliée, non enracinée, qui n'a jamais transporté de paquet, perd `devour` pv. Les lignes du joueur
+ * (sièges, sites, tapis pour bâtir) ne sont jamais rongées : seules les pousses automatiques inutiles le sont.
+ */
+function devour(state: GameState): void {
+  const dmg = biomeRules(state).devour ?? 0;
+  const turn = Math.floor(state.tick / TPS) % DEVOUR_EVERY;
+  const hit: number[] = [];
+  for (const [k, s] of state.segments) {
+    if (!s.auto || s.rooted || s.flowed !== 0 || !s.connected) continue;
+    if (((k % DEVOUR_EVERY) + DEVOUR_EVERY) % DEVOUR_EVERY !== turn) continue;
+    hit.push(k);
+  }
+  const alarm = state.alarm; // (la jungle n'est pas une attaque : pas d'alarme)
+  for (const k of hit) damageSegment(state, k, dmg);
+  state.alarm = alarm;
 }
 
 /** Pousse, absorption, circulation, grossissement, dépérissement des segments coupés. */
@@ -962,13 +991,17 @@ export function tickTentacles(state: GameState): void {
 
   const flow = state.evo.mods.flowSpeed;
   const regen = 1 / TPS;
+  // sim-08 : crue, les segments posés sur l'eau transportent plus vite ; forêt vorace
+  const wet = weatherMult(state, 'waterFlow');
+  const fl = (c: Segment): number => (wet !== 1 && terrainAt(state, c.x, c.y) === Terrain.Eau ? flow * wet : flow);
+  if (state.tick % TPS === 0 && (biomeRules(state).devour ?? 0) > 0) devour(state);
 
   // le cerveau avale tout ce qui arrive
   const roots = cache.roots;
   for (let i = 0; i < roots.length; i++) {
     const c = roots[i];
     if (c.item === null) continue;
-    advance(c, flow);
+    advance(c, fl(c));
     if (ready(c)) {
       deliver(state, c.item as ItemId);
       leave(state, c);
@@ -990,7 +1023,7 @@ export function tickTentacles(state: GameState): void {
       if (n === 1) {
         const c = ks[0];
         if (c.item !== null) {
-          advance(c, flow);
+          advance(c, fl(c));
           if (s.item === null && ready(c)) {
             s.item = c.item; s.progress = 0;
             leave(state, c);
@@ -998,7 +1031,7 @@ export function tickTentacles(state: GameState): void {
           }
         }
       } else {
-        for (let j = 0; j < n; j++) if (ks[j].item !== null) advance(ks[j], flow);
+        for (let j = 0; j < n; j++) if (ks[j].item !== null) advance(ks[j], fl(ks[j]));
         if (s.item === null) {
           const start = s.rr % n;
           for (let j = 0; j < n; j++) {

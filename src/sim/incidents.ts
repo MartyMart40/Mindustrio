@@ -5,6 +5,7 @@
 import { HUMANS, OUTPOST, WAVES } from '../content/content';
 import { spawnHuman } from './combat';
 import { rand } from './rng';
+import { traitOf } from './scale';
 import { terrainAt, nodeAt } from './world';
 import type { Cost, GameState, Human, IncidentId, ItemId, Outpost } from './types';
 import { NodeKind, Terrain, tkey } from './types';
@@ -54,10 +55,11 @@ export function scheduleIncident(state: GameState, n: number): void {
   const kinds = (Object.keys(R.kinds) as IncidentId[]).filter((k) => R.kinds[k].fromWave <= n && available(state, k));
   if (kinds.length === 0) return;
   let total = 0;
-  for (const k of kinds) total += R.kinds[k].weight;
+  const wt = (k: IncidentId): number => R.kinds[k].weight * (k === 'commando' ? traitOf(state)?.commando ?? 1 : 1); // sim-08 : francs-tireurs
+  for (const k of kinds) total += wt(k);
   let r = rand(state) * total;
   let kind = kinds[kinds.length - 1];
-  for (const k of kinds) { r -= R.kinds[k].weight; if (r < 0) { kind = k; break; } }
+  for (const k of kinds) { r -= wt(k); if (r < 0) { kind = k; break; } }
   w.incident = { kind, at: state.tick + Math.floor(w.timer / 2), x: 0, y: 0 };
 }
 

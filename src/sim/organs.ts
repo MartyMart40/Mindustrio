@@ -9,6 +9,7 @@ import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_B
 import { spawnCreature } from './combat';
 import { hatchOf } from './orders';
 import { invalidatePath } from './path';
+import { biomeRules } from './scale';
 import { canAfford, deliver, pay } from './stock';
 import { addScar, isBrainTile, planGrowth, retractSegment, startGrowth } from './tentacles';
 import type { CmdResult, CreatureId, GameState, ItemId, Organ, OrganId, Segment } from './types';
@@ -488,7 +489,7 @@ export function tickOrgans(state: GameState): void {
       if (state.humans.size === 0) n = fungi.length;
       else for (const o of fungi) if (!humanNear(state, o.x, o.y)) n++;
     }
-    const got = myceliumYield(n) * (state.evo.mods.fungus ?? 1); // sim-03 : Mycose
+    const got = myceliumYield(n) * (state.evo.mods.fungus ?? 1) * (biomeRules(state).fungus ?? 1); // sim-03 : Mycose ; sim-08 : marais, cendres
     if (got > 0) deliver(state, 'biomasse', got);
     state.brain.myc = got;
   }

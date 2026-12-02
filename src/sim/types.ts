@@ -252,6 +252,8 @@ export interface WaveState {
   hurry?: boolean;
 }
 
+/** sim-08 : épisodes météo des biomes. */
+export type MeteoId = 'poussiere' | 'cendres' | 'crue';
 export type DoctrineId = 'standard' | 'raid' | 'incendie' | 'aerien' | 'blindes' | 'siege' | 'tenaille';
 export type IncidentId = 'commando' | 'convoi' | 'largage';
 export interface Incident {
@@ -361,6 +363,10 @@ export type SimEvent =
   | { type: 'garnisonVide'; x: number; y: number }
   /** sim-07 : la forteresse ouverte passe en phase 2 (contre-attaque vers le camp) ou 3 (appel à l'aide). */
   | { type: 'forteressePhase'; phase: 2 | 3; x: number; y: number }
+  /** sim-08 : météo annoncée (20 s avant), commencée, finie. */
+  | { type: 'meteo'; kind: MeteoId; phase: 'annonce' | 'debut' | 'fin' }
+  /** sim-08 : une évolution héritée se réveille (gratuite ; un événement 'evolution' l'accompagne). */
+  | { type: 'heritage'; id: string }
   /**
    * droit à l'erreur : 'pousse' = pousse annulée (annulerPousse), 'organe' = organe frais retiré
    * à 100 %, 'segments' = tentacule retiré dont des segments jeunes ont été remboursés.
@@ -475,6 +481,12 @@ export interface GameState {
   paliers?: string[];
   /** multiplicateur du répit entre deux assauts (1.2 après la chute de l'antenne). */
   calmBonus?: number;
+  /** sim-08 : météo du biome : épisode en cours jusqu'au tic `until`, prochain épisode au tic `next`. Absent : pas encore tirée, ou biome sans météo. */
+  weather?: { kind: MeteoId; until: number; next: number };
+  /** sim-08 : évolutions héritées de la planète précédente, pas encore réveillées (elles le font au stade requis). */
+  legacy?: string[];
+  /** sim-08 : niveaux hérités des mutations répétables (déjà divisés par deux), réveillés au stade Cortex. */
+  legacyLevels?: Record<string, number>;
   /** sim-06 : dernier segment relié frappé (au plus une mise à jour par seconde) ; les créatures en 'escorte' y courent. */
   alarm?: { x: number; y: number; tick: number };
 
