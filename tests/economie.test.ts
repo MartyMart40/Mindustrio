@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
-import { BRAIN, ECONOMY, OVERDRIVE, ORGANS, ORGAN_ORDER, POCHE_SPILL } from '../src/content/content';
+import { ANNULATION, BRAIN, ECONOMY, OVERDRIVE, ORGANS, ORGAN_ORDER, POCHE_SPILL } from '../src/content/content';
 import { canOverdrive, evolutionCost, evolve, overdrive, overdriveOn, rotThreshold, tickBrain } from '../src/sim/evolution';
 import { damageOrgan, myceliumYield, placeOrgan, tickOrgans } from '../src/sim/organs';
 import { deserialize, serialize } from '../src/sim/save';
@@ -176,6 +176,7 @@ describe('poche de réserve', () => {
 
     const t = base(2);
     placeOrgan(t, 'poche', 8, 2);
+    t.tick += ANNULATION.windowTicks; // passé le droit à l'erreur
     const before = t.stock.biomasse;
     expect(removeAt(t, 8, 2).ok).toBe(true);
     expect(t.stock.biomasse).toBe(before + 75); // remboursée à moitié, comme tout organe
