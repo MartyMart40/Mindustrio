@@ -147,7 +147,8 @@ describe('pourrissement des réserves', () => {
 
 describe('poche de réserve', () => {
   it('stade 2, figure en fin de ORGAN_ORDER', () => {
-    expect(ORGAN_ORDER[ORGAN_ORDER.length - 1]).toBe('poche');
+    // (la bombarde de sim-07 vient après elle)
+    expect(ORGAN_ORDER.indexOf('poche')).toBe(ORGAN_ORDER.indexOf('vortex') + 1);
     expect(placeOrgan(base(1), 'poche', 8, 2).ok).toBe(false);
     const s = base(2);
     const bio = s.stock.biomasse, fer = s.stock.fer;
