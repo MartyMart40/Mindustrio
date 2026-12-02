@@ -38,6 +38,8 @@ function player(s: GameState, r: () => number): void {
   } else if (roll < 0.53 && segs.length > 0) {
     const g = segs[Math.floor(r() * segs.length)];
     applyCommand(s, { type: 'retirer', x: g.x, y: g.y });
+  } else if (roll < 0.545 && s.growth.length > 0) {
+    applyCommand(s, { type: 'annulerPousse', id: s.growth[Math.floor(r() * s.growth.length)].id });
   } else if (roll < 0.58) {
     const ids = ['stade2', 'stade3', 'sucs_gastriques', 'pousse_rapide', 'carapace'];
     applyCommand(s, { type: 'evoluer', id: ids[Math.floor(r() * ids.length)] });
