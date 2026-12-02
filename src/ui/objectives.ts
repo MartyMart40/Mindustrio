@@ -158,7 +158,7 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
     case 'arbre':
       if (growing) return 'Le tentacule pousse. Une fois dans les arbres, il les absorbe tout seul.';
       if (tool.kind !== 'tentacule') return tap + ' l’outil Tentacule' + k1 + '.';
-      return tap + ' un bosquet d’arbres : le cercle vert en montre un.';
+      return touch ? 'Touche un bosquet d’arbres (le cercle vert), puis Pousser.' : tap + ' un bosquet d’arbres : le cercle vert en montre un.';
     case 'nodule':
       if (!holds('nodule')) return 'Ouvre Récolte et choisis Nodule' + price('nodule' as OrganId) + key('nodule' as OrganId) + '.';
       return tap + ' le tentacule, près des arbres' + (touch ? ' : une fois pour viser, une fois pour poser.' : '.');
@@ -169,7 +169,7 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
     case 'fer':
       if (growing) return 'Le tentacule pousse vers sa cible.';
       if (tool.kind !== 'tentacule') return 'Le fer est plus loin : bouton Voir, puis outil Tentacule' + k1 + '.';
-      return tap + ' un gisement de fer. Chaque tuile poussée coûte ' + words(TENTACLE.cost) + '.';
+      return touch ? 'Touche un gisement de fer, puis Pousser.' : tap + ' un gisement de fer. Chaque tuile poussée coûte ' + words(TENTACLE.cost) + '.';
     case 'nodule-fer':
       if (!holds('nodule')) return 'Ouvre Récolte et choisis Nodule' + key('nodule' as OrganId) + '.';
       return tap + ' le tentacule tout près du fer.';
