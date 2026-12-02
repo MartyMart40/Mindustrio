@@ -930,3 +930,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-prop-ok:disabled { background: var(--panel-2); border-color: var(--edge); color: var(--ink-dim); }
 .vx-prop-ok.vx-danger { background: #6a2018; border-color: var(--danger); color: #ffe9e4; }
 .vx-prop-ok.vx-danger:hover { background: #7e281e; }
+.vx-mode-serie { flex: none; padding: 4px 10px; font-size: 13px; min-height: 44px; min-width: 44px; margin-left: auto; }
+.vx-mode-serie + .vx-mode-auto, .vx-mode-serie + .vx-mode-help { margin-left: 0; }
+.vx-mode-serie[aria-pressed='true'] { background: var(--flesh-deep); border-color: var(--flesh); color: #fff; }
+/* outil d'organe au doigt : « En série » s'ajoute aux boutons du bandeau, qui passent à la ligne s'ils manquent de place */
+.vx-mode:has(.vx-mode-serie:not([hidden])) { flex-wrap: wrap; row-gap: 3px; }
