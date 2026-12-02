@@ -861,7 +861,7 @@ export class Hud {
     this.modeSerie.addEventListener('click', () => { this.act.toggleSerie(); });
     this.modeRoute = h('button', 'vx-btn vx-mode-auto vx-mode-route', undefined, this.modeEl);
     h('span', 'vx-hide-phone', 'Sur la route', this.modeRoute);
-    h('span', 'vx-only-phone', 'Route', this.modeRoute);
+    h('span', 'vx-only-phone', 'Sur la route', this.modeRoute);
     this.modeRoute.setAttribute('aria-label', 'Sur la route');
     this.modeRoute.title = 'Centre la vue là où l’assaut annoncé croisera ton tapis';
     this.modeRoute.hidden = true;

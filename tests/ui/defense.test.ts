@@ -286,6 +286,7 @@ describe('interface plus claire (recette ux-10)', () => {
     expect(hudSrc).toContain("'automatique'");
     expect(hudSrc).toContain("' sur '");
     expect(hudSrc).not.toContain("'Rac. '");
+    expect(hudSrc).not.toContain("'vx-only-phone', 'Route'");
   });
 
   it('le geste du conseil de défense s’affiche même quand l’objet conseil est recalculé (comparaison par id)', () => {
