@@ -125,7 +125,7 @@ describe('consigne pour les autres', () => {
     const cmds = consignesAuxAutres(s.organs, a.id);
     expect(cmds.length).toBe(1);
     expect(cmds[0]).toMatchObject({ type: 'consigne', id: c.id, posture: 'garde' });
-    for (const cm of cmds) expect(canOrder(s, cm as never).ok).toBe(true);
+    for (const cm of cmds) { const k = cm as { id: number; hatch?: never; posture?: never }; expect(canOrder(s, k.id, k.hatch, k.posture).ok).toBe(true); }
     expect(b.id).not.toBe(c.id);
   });
   it('une épine : rien', () => {
