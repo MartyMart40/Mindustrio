@@ -903,3 +903,11 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-news-pop { max-height: 60%; }
 @media (max-height: 520px) { .vx-news-pop { max-height: 60%; } }
 @media (prefers-reduced-motion: reduce) { .vx-say.vx-show, .vx-bell.vx-beat { animation: none; } }
+
+/* ---------------------------------------------------------------- rythme au doigt */
+/* mention fixe à droite du nom de l'outil : le temps est ralenti ou arrêté pendant la pose */
+.vx-mode-id { display: flex; flex-direction: column; flex: none; line-height: 1.15; }
+.vx-mode-rhythm { white-space: nowrap; font-size: 12px; line-height: 1.1; color: var(--ink-dim); }
+.vx-mode-rhythm[hidden] { display: none; }
+/* la vitesse choisie reste affichée ; le contour discret dit que la vitesse effective est autre */
+.vx-speed-cycle.vx-slow { border-color: var(--ink-faint); box-shadow: inset 0 0 0 1px var(--ink-faint); }
