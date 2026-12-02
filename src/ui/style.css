@@ -1273,13 +1273,17 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-ord-btn { min-width: 0; min-height: 44px; padding: 4px 6px; overflow: hidden; font-size: 13px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; line-height: 1.15; }
 .vx-ord-post { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .vx-ord-btn { text-align: center; white-space: normal; }
-.vx-ord-btn small { font-size: 11px; color: var(--ink-dim); font-weight: 400; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vx-ord-btn small { font-size: 10.5px; color: var(--ink-dim); font-weight: 400; max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.1; }
+.vx-ord-btn b { font-size: 13px; max-width: 100%; overflow-wrap: anywhere; }
 .vx-ord-btn.vx-on small { color: #f3dff0; }
 .vx-ord-desc { margin: 2px 0 0; font-size: 12.5px; line-height: 1.35; color: var(--ink-dim); }
 @media (max-height: 520px) and (min-width: 600px) {
   .vx-fiche-ord { grid-column: 1; grid-row: 2; }
-  .vx-fiche-ordopen { max-height: 176px; }
-  .vx-ord-label, .vx-ord-desc, .vx-ord-btn small { display: none; }
+  /* paysage : on garde libellés, coûts et description, le panneau défile à l'intérieur */
+  .vx-fiche:has(.vx-fiche-ordopen) { max-height: calc(100% - 92px); grid-template-rows: auto minmax(0, 1fr); }
+  .vx-fiche-ordopen { max-height: none; }
+  .vx-ord-label { font-size: 10.5px; }
+  .vx-ord-desc { font-size: 12px; line-height: 1.3; }
   .vx-ord-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .vx-ord-post { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .vx-ord-btn { font-size: 12.5px; padding: 2px 4px; }
@@ -1293,3 +1297,14 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-veil { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 1.2s ease; }
 .vx-veil.vx-on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .vx-veil { transition: none; } }
+
+/* finitions tactiles : toute cible des panneaux fait 44 px au moins (le HUD serré de la vue paysage garde ses 38 à 40 px) */
+@media (pointer: coarse) {
+  .vx-btn-buy, .vx-stage-card .vx-btn-buy, .vx-tune-all, .vx-dom-target .vx-btn, .vx-prod-trow .vx-btn, .vx-cx-nav, .vx-news-btn, .vx-audio-block .vx-audio-btn, .vx-menu-row .vx-btn, .vx-menu .vx-btn, .vx-intro .vx-btn, .vx-news-pop .vx-btn { min-height: 44px; }
+  .vx-range { height: 44px; }
+  .vx-btn-sq { min-width: 44px; }
+}
+@media (pointer: coarse) and (min-height: 521px) {
+  .vx-btn, .vx-obj-go, .vx-wave-see, .vx-btn.vx-banner-see, .vx-controls .vx-btn, .vx-pill-head, .vx-dompill, .vx-mode-auto, .vx-mode-help { min-height: 44px; }
+  .vx-mode-help { width: 44px; height: 44px; }
+}
