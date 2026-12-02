@@ -1,0 +1,73 @@
+/**
+ * Préférences de confort du joueur : un seul endroit, section « Confort » du Menu.
+ * Valeurs gardées dans localStorage (clés voracine.confort.*), toujours dans un try.
+ * Les valeurs par défaut dépendent du pointeur : doigt (pointer: coarse) ou souris.
+ */
+import { h } from './dom';
+
+export interface PrefChoice { value: string; label: string }
+export interface PrefDef {
+  key: string;
+  label: string;
+  choices: PrefChoice[];
+  /** valeur par défaut au doigt */
+  defTouch: string;
+  /** valeur par défaut à la souris */
+  defMouse: string;
+}
+
+const PREFIX = 'voracine.confort.';
+
+/** Les préférences. Chaque spec de jouabilité y ajoute ses lignes. */
+export const PREFS: PrefDef[] = [
+  {
+    key: 'messages', label: 'Messages',
+    choices: [{ value: 'essentiels', label: 'Essentiels' }, { value: 'tous', label: 'Tous' }],
+    defTouch: 'essentiels', defMouse: 'essentiels',
+  },
+];
+
+/** Vrai si le pointeur principal est le doigt. */
+export function isCoarse(): boolean {
+  try { return typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches; } catch { return false; }
+}
+
+export function defaultPref(key: string, coarse = isCoarse()): string {
+  const d = PREFS.find((p) => p.key === key);
+  return d ? (coarse ? d.defTouch : d.defMouse) : '';
+}
+
+export function getPref(key: string): string {
+  const d = PREFS.find((p) => p.key === key);
+  try {
+    const v = window.localStorage.getItem(PREFIX + key);
+    if (v !== null && (!d || d.choices.some((c) => c.value === v))) return v;
+  } catch { /* stockage indisponible */ }
+  return defaultPref(key);
+}
+
+export function setPref(key: string, value: string): void {
+  try { window.localStorage.setItem(PREFIX + key, value); } catch { /* stockage indisponible */ }
+}
+
+/** Une ligne par préférence : libellé et boutons de choix de 44 px. */
+export function buildConfort(parent: HTMLElement, onChange: (key: string, value: string) => void): HTMLElement {
+  const box = h('div', 'vx-confort', undefined, parent);
+  const refresh = (): void => {
+    for (const b of Array.from(box.querySelectorAll('button[data-k]')) as HTMLElement[]) {
+      b.classList.toggle('vx-on', getPref(b.dataset.k || '') === b.dataset.v);
+    }
+  };
+  for (const p of PREFS) {
+    const row = h('div', 'vx-confort-row', undefined, box);
+    h('span', 'vx-confort-label', p.label, row);
+    const grp = h('div', 'vx-confort-choices', undefined, row);
+    for (const c of p.choices) {
+      const b = h('button', 'vx-btn vx-confort-btn', c.label, grp);
+      b.dataset.k = p.key; b.dataset.v = c.value;
+      b.addEventListener('click', () => { setPref(p.key, c.value); refresh(); onChange(p.key, c.value); });
+    }
+  }
+  refresh();
+  return box;
+}

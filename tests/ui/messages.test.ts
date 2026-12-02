@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BUDGET_PER_MIN, GROUP_LEVEL, GROUP_WINDOW_MS, JOURNAL_MAX, Journal, LIFE_MAX_MS, LIFE_MIN_MS, MIN_GAP_MS, Router,
+  TOAST_TEXT_MAX, levelOf, messageLife, waveShort,
+} from '../../src/ui/messages';
+import type { RouteCtx } from '../../src/ui/messages';
+import { PREFS, defaultPref } from '../../src/ui/confort';
+
+const TIRET = new RegExp(String.fromCharCode(8212) + '|' + String.fromCharCode(8211));
+
+const ctx = (o: Partial<RouteCtx> = {}): RouteCtx => ({ phone: true, banner: false, visible: 0, live: () => false, mode: 'essentiels', ...o });
+
+describe('niveaux', () => {
+  it('classe par groupe, avec suffixes', () => {
+    expect(levelOf('cerveau', 'bad')).toBe('critique');
+    expect(levelOf('cmd:Pas assez', 'bad')).toBe('geste');
+    expect(levelOf('depart-refus:x', 'info')).toBe('geste');
+    expect(levelOf('perte:epine', 'bad')).toBe('combat');
+    expect(levelOf('epuisenoeud', 'info')).toBe('combat');
+    expect(levelOf('coupe', 'bad')).toBe('combat');
+    expect(levelOf('palier', 'good')).toBe('info');
+    expect(levelOf('jonction', 'good')).toBe('geste');
+    expect(levelOf('jonction-ok', 'good')).toBe('combat');
+  });
+  it('sans groupe : un refus est un geste, le reste une info', () => {
+    expect(levelOf(undefined, 'bad')).toBe('geste');
+    expect(levelOf(undefined, 'good')).toBe('info');
+  });
+  it('la table ne contient que les quatre niveaux', () => {
+    for (const v of Object.values(GROUP_LEVEL)) expect(['critique', 'geste', 'combat', 'info']).toContain(v);
+  });
+});
+
+describe('durée', () => {
+  it('formule bornée', () => {
+    expect(messageLife(0)).toBe(LIFE_MIN_MS);
+    expect(messageLife(40)).toBe(3500 + 55 * 40);
+    expect(messageLife(1000)).toBe(LIFE_MAX_MS);
+  });
+});
+
+describe('budget et regroupement', () => {
+  it('le 5e message info de la minute va au journal seul', () => {
+    const r = new Router();
+    let now = 0;
+    for (let i = 0; i < BUDGET_PER_MIN; i++) {
+      expect(r.decide('info', 'g' + i, now, ctx()).to).toBe('toast');
+      now += MIN_GAP_MS + 100;
+    }
+    expect(r.decide('info', 'g9', now, ctx()).to).toBe('journal');
+    // la minute suivante, le budget revient
+    expect(r.decide('info', 'g10', 70000, ctx()).to).toBe('toast');
+  });
+  it('écart minimal entre deux infos', () => {
+    const r = new Router();
+    expect(r.decide('info', 'a', 0, ctx()).to).toBe('toast');
+    expect(r.decide('info', 'b', 1000, ctx()).to).toBe('journal');
+  });
+  it('téléphone : une info attend si une notification ou la bannière est là', () => {
+    expect(new Router().decide('info', 'a', 0, ctx({ visible: 1 })).to).toBe('journal');
+    expect(new Router().decide('info', 'a', 0, ctx({ banner: true })).to).toBe('journal');
+    expect(new Router().decide('info', 'a', 0, ctx({ phone: false, visible: 2 })).to).toBe('toast');
+  });
+  it('critique : toujours affiché, différé pendant la bannière sur téléphone', () => {
+    const r = new Router();
+    expect(r.decide('critique', 'cerveau', 0, ctx({ visible: 1 })).to).toBe('toast');
+    expect(new Router().decide('critique', 'x', 0, ctx({ banner: true })).to).toBe('defer');
+    expect(new Router().decide('critique', 'x', 0, ctx({ banner: true, phone: false })).to).toBe('toast');
+  });
+  it('combat : journal seul, sauf en mode Tous', () => {
+    expect(new Router().decide('combat', 'coupe', 0, ctx()).to).toBe('journal');
+    expect(new Router().decide('combat', 'coupe', 0, ctx({ mode: 'tous' })).to).toBe('toast');
+  });
+  it('même groupe encore affiché : mise à jour sur place avec compteur', () => {
+    const r = new Router();
+    expect(r.decide('critique', 'cerveau', 0, ctx()).to).toBe('toast');
+    const m = r.decide('critique', 'cerveau', 5000, ctx({ live: () => true }));
+    expect(m).toEqual({ to: 'toast', merge: true, n: 2, firstAt: 0 });
+    // hors fenêtre ou disparu : nouvelle notification
+    const n = r.decide('critique', 'cerveau', GROUP_WINDOW_MS + 6000, ctx({ live: () => true }));
+    expect(n).toEqual({ to: 'toast', merge: false });
+  });
+});
+
+describe('journal', () => {
+  const inp = (text: string, group?: string, level: 'info' | 'combat' | 'critique' = 'info', scope = 'A1') => ({ text, level, kind: 'info' as const, group, tick: 100, scope });
+  it('regroupe les pertes d\'un assaut avec un compteur', () => {
+    const j = new Journal();
+    for (let i = 0; i < 14; i++) j.add(inp('Tentacule coupé', 'coupe', 'combat'), i * 60000);
+    expect(j.entries.length).toBe(1);
+    expect(j.entries[0].n).toBe(14);
+    j.add(inp('Tentacule coupé', 'coupe', 'combat', 'A2'), 900000);
+    expect(j.entries.length).toBe(2);
+  });
+  it('info : regroupe dans la fenêtre, texte remplacé', () => {
+    const j = new Journal();
+    j.add(inp('Palier A', 'palier'), 0);
+    j.add(inp('Palier B', 'palier'), 1000);
+    expect(j.entries.length).toBe(1);
+    expect(j.entries[0].text).toBe('Palier B');
+    j.add(inp('Palier C', 'palier'), GROUP_WINDOW_MS + 5000);
+    expect(j.entries.length).toBe(2);
+  });
+  it('plafond, non lus, pastille rouge, filtres', () => {
+    const j = new Journal();
+    for (let i = 0; i < JOURNAL_MAX + 20; i++) j.add(inp('m' + i, 'g' + i), i);
+    expect(j.entries.length).toBe(JOURNAL_MAX);
+    expect(j.entries[0].text).toBe('m' + (JOURNAL_MAX + 19));
+    expect(j.unread()).toBe(JOURNAL_MAX);
+    expect(j.hasRed()).toBe(false);
+    j.add(inp('perte', 'perte:x', 'combat'), 999);
+    expect(j.hasRed()).toBe(true);
+    expect(j.filtered('pertes').length).toBe(1);
+    expect(j.filtered('bonnes').length).toBe(JOURNAL_MAX - 1);
+    j.markRead();
+    expect(j.unread()).toBe(0);
+  });
+});
+
+describe('textes', () => {
+  it('bilan court', () => {
+    expect(waveShort(21, { organs: 2, cuts: 14 })).toBe('Assaut 21 repoussé : 14 coupures, 2 organes perdus');
+    expect(waveShort(3, { organs: 0, cuts: 0 })).toBe('Assaut 3 repoussé sans perte');
+    expect(waveShort(3, { organs: 1, cuts: 1 })).toBe('Assaut 3 repoussé : 1 coupure, 1 organe perdu');
+    expect(waveShort(21, { organs: 2, cuts: 14 }).length).toBeLessThanOrEqual(TOAST_TEXT_MAX);
+  });
+  it('préférences : libellés sans tiret long, défauts valides', () => {
+    for (const p of PREFS) {
+      expect(TIRET.test(p.label + p.choices.map((c) => c.label).join(''))).toBe(false);
+      expect(p.choices.map((c) => c.value)).toContain(defaultPref(p.key, true));
+      expect(p.choices.map((c) => c.value)).toContain(defaultPref(p.key, false));
+    }
+    expect(TIRET.test(waveShort(5, { organs: 1, cuts: 2 }))).toBe(false);
+  });
+});
