@@ -11,6 +11,18 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 7,
+    titre: 'Siège de la forteresse et bombarde',
+    date: '2026-12-02',
+    points: [
+      'La bombarde, organe de siège du stade 3, lance de lourdes boules d’acide sur les bastions et la forteresse, de plus loin que leurs canons.',
+      'La forteresse ouverte se défend en trois temps : le siège, une contre-attaque vers ton camp, puis un appel à l’aide.',
+      'Les garnisons sont limitées : leur réserve d’hommes s’affiche sur la fiche des bastions et de la forteresse, et elle finit par s’épuiser.',
+      'La conquête de la première planète est plus fiable.',
+      'La poche de réserve et le surrégime sont visibles : poche dans le tiroir Digestion, bouton Surrégime avec sa jauge, alerte quand une poche est crevée.',
+    ],
+  },
+  {
     version: 6,
     titre: 'Sites à capturer et nouveaux humains',
     date: '2026-11-28',
@@ -65,16 +77,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Le jeu s’adapte au téléphone tenu en paysage, avec une interface plus compacte.',
       'Les dégâts subis sont signalés à l’écran et un préavis annonce l’assaut qui vient.',
       'Le bilan d’assaut est plus lisible sur petit écran.',
-    ],
-  },
-  {
-    version: 1,
-    titre: 'Assauts lisibles et sauvegarde allégée',
-    date: '2026-11-25',
-    points: [
-      'La route de l’assaut est tracée sur la carte et des flèches de bord montrent d’où viennent les humains.',
-      'Les humains suivent des chemins à pied plus réalistes.',
-      'La sauvegarde est plus compacte et plus rapide.',
     ],
   },
 ];
