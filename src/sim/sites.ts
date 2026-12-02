@@ -234,3 +234,25 @@ export function tickSites(state: GameState): void {
     state.events.push({ type: 'palier', id: p.id });
   }
 }
+
+/**
+ * Migration d'une sauvegarde d'avant les paliers, les reliques ou le répit d'antenne.
+ *  - paliers : ceux dont le seuil est DÉJÀ atteint sont marqués acquis SANS verser de récompense (le
+ *    joueur ne reçoit pas d'un coup un cadeau pour des exploits passés ; seuls les nouveaux paliers paient) ;
+ *  - reliques : les bienfaits des sites déjà capturés sont rétablis dans `boons` (leurs effets sont déjà
+ *    dans evo.mods, rien n'est appliqué une seconde fois) ;
+ *  - antenne détruite : le répit prolongé est rétabli.
+ * `had` dit quels champs la sauvegarde portait déjà. Sans effet sur un champ présent.
+ */
+export function migrateOldSave(state: GameState, had: { paliers: boolean; boons: boolean; calmBonus: boolean }): void {
+  if (!had.paliers) {
+    const got = state.paliers ?? (state.paliers = []);
+    for (const p of PALIERS) if (!got.includes(p.id) && palierValue(state, p.stat) >= p.want) got.push(p.id);
+  }
+  if (!had.boons) {
+    for (const site of state.sites ?? []) {
+      if (site.kind === 'relique' && site.done && site.boon !== undefined && !(state.boons ?? []).includes(site.boon)) (state.boons ??= []).push(site.boon);
+    }
+  }
+  if (!had.calmBonus && (state.sites ?? []).some((s) => s.kind === 'antenne' && s.done)) state.calmBonus = SITE_RULES.antenne.calm;
+}
