@@ -1,7 +1,7 @@
 /**
  * Rendu du monde sur le canvas principal. Lecture seule de l'état.
  */
-import { ANIMALS, BRAIN, CREATURES, HUMANS, ITEMS, ITEM_ORDER, ORGANS, TENTACLE } from '../content/content';
+import { ANIMALS, BRAIN, CREATURES, CREATURE_RULES, HUMANS, ITEMS, ITEM_ORDER, ORGANS, TENTACLE } from '../content/content';
 import { CHUNK, NodeKind, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Fx, GameState, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
 import { brainR, lashRange, organSector } from './brain';
@@ -144,6 +144,9 @@ function satColor(hex: string): string {
   satCache.set(hex, out);
   return out;
 }
+
+/** Durée en tics du crachat d'une cracheuse (combat.ts) : sert à le distinguer de l'éclaboussure d'un organe. */
+const CRACHAT_TTL = 8;
 
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
@@ -332,6 +335,7 @@ export class Renderer {
     if (!sk.has('seg')) this.drawFlow(state, x0, y0, x1, y1, time, lod);
     if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); }
     this.drawFx(state, x0, y0, x1, y1, time);
+    this.drawAlarm(state, x0, y0, x1, y1, time);
     if (ov.focus) this.drawFocus(state, x0, y0, x1, y1, time, ov);
     if (!this.skip.has('problemes')) this.drawProblems(state, x0, y0, x1, y1, cam);
     this.drawOverlay(state, ov, time);
@@ -1607,6 +1611,14 @@ export class Renderer {
       if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
       const [x, y, ang] = pos(c.id, c.x, c.y);
       drawCreature(g, c.type, x, y, 1, ang, time, CREATURES[c.type].color);
+      // sim-06 : repli vers le foyer, un anneau clair pointillé
+      if (c.retreat) {
+        g.save();
+        g.strokeStyle = '#8fe0ff'; g.globalAlpha = 0.85; g.lineWidth = Math.max(0.04, 1.2 / this.zoomNow);
+        g.setLineDash([0.12, 0.1]);
+        g.beginPath(); g.arc(x, y, c.type === 'colosse' ? 1.15 : 0.46, 0, TAU); g.stroke();
+        g.restore();
+      }
       if (c.hp < c.maxHp) this.bar(x, y - (c.type === 'colosse' ? 1.35 : 0.6), c.type === 'colosse' ? 2 : 0.7, c.hp / c.maxHp, false);
     }
     // humains : un socle clair sous chaque unité au sol les détache du terrain
@@ -1731,6 +1743,8 @@ export class Renderer {
         }
         case 'acide': {
           if (max >= 12) { this.drawAcidShell(f, a); break; }
+          // sim-06 : crachat d'une cracheuse (8 tics, côté créatures) : un filet et une petite tache, pas la grande éclaboussure d'organe
+          if (max === CRACHAT_TTL && !f.humain) { this.drawSpit(f, a); break; }
           g.globalAlpha = a * 0.7;
           g.strokeStyle = '#d6ff6a'; g.lineWidth = 0.08;
           g.beginPath(); g.moveTo(f.x1, f.y1); g.lineTo(f.x2, f.y2); g.stroke();
@@ -1809,6 +1823,38 @@ export class Renderer {
   }
 
   /** Obus d'artilleur : trajectoire en cloche du tireur vers l'impact, ombre au sol, éclat à l'arrivée. */
+  /** Crachat d'une cracheuse : goutte qui file vers la cible, puis une tache discrète. */
+  private drawSpit(f: Fx, a: number): void {
+    const g = this.g;
+    const p = 1 - a;
+    const dx = f.x2 - f.x1, dy = f.y2 - f.y1;
+    const q = Math.min(1, p / 0.6);
+    g.globalAlpha = 0.9 * (1 - Math.max(0, p - 0.6) / 0.4);
+    g.fillStyle = '#c8f56a'; g.strokeStyle = '#3d5a10'; g.lineWidth = 0.04;
+    if (p < 0.6) { g.beginPath(); g.arc(f.x1 + dx * q, f.y1 + dy * q, 0.13, 0, TAU); g.fill(); g.stroke(); }
+    else { g.globalAlpha = 0.6 * a / 0.4; g.beginPath(); g.arc(f.x2, f.y2, 0.28 + (p - 0.6) * 0.5, 0, TAU); g.fill(); }
+    g.globalAlpha = 1;
+  }
+
+  /** sim-06 : l'alarme de la posture « patrouille des lignes » (dernier tentacule attaqué), un anneau discret qui s'estompe. */
+  private drawAlarm(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number): void {
+    const al = state.alarm;
+    if (!al) return;
+    const age = state.tick - al.tick;
+    if (age < 0 || age >= CREATURE_RULES.alarmTicks) return;
+    if (al.x < x0 - 3 || al.x > x1 + 3 || al.y < y0 - 3 || al.y > y1 + 3) return;
+    const g = this.g;
+    const fade = 1 - age / CREATURE_RULES.alarmTicks;
+    const ph = (time * 0.8) % 1;
+    g.save();
+    g.strokeStyle = '#ffb45c'; g.lineWidth = Math.max(0.05, 1.5 / this.zoomNow);
+    g.globalAlpha = 0.65 * fade * (1 - ph);
+    g.beginPath(); g.arc(al.x + 0.5, al.y + 0.5, 0.6 + ph * 1.6, 0, TAU); g.stroke();
+    g.globalAlpha = 0.7 * fade;
+    g.beginPath(); g.arc(al.x + 0.5, al.y + 0.5, 0.4, 0, TAU); g.stroke();
+    g.restore();
+  }
+
   /** boule d'acide de la bombarde : retombe en cloche, puis éclaboussure large et gouttes (allégée en qualité réduite) */
   private drawAcidShell(f: Fx, a: number): void {
     const g = this.g;
