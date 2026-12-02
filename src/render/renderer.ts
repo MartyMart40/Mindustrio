@@ -44,6 +44,8 @@ export interface Overlay {
   removeOrgan: number;
   /** portée à montrer pour un organe survolé (id) */
   rangeOrgan: number;
+  /** ce que la fiche d'inspection montre : anneau clair fixe à quatre coins (centre en tuiles, rayon), ou null */
+  selected: { x: number; y: number; r: number } | null;
   /** interpolation des unités : positions avant le dernier tic et fraction 0..1 */
   prevX: Map<number, number>;
   prevY: Map<number, number>;
@@ -84,6 +86,9 @@ export interface Overlay {
 
 interface Stain { x: number; y: number; t: number; humain: boolean; big: boolean }
 const STAIN_LIFE = 9;
+
+/** épaisseur minimale, en pixels, de l'anneau de la chose choisie dans la fiche */
+const SELECT_RING_PX = 2;
 
 const SEG_W = [0, 0.27, 0.39, 0.52];
 const SEG_COL = ['', '#8d3b7c', '#a8407f', '#c2457f'];
@@ -1821,6 +1826,20 @@ export class Renderer {
         g.fillStyle = 'rgba(255,90,60,0.45)'; g.strokeStyle = '#ff6b4a'; g.lineWidth = 0.08;
         g.fillRect(o.x, o.y, 1, 1); g.strokeRect(o.x, o.y, 1, 1);
       }
+    }
+    if (ov.selected) {
+      // anneau clair fixe (pas de clignotement) : un trait d'au moins SELECT_RING_PX pixels, quatre coins sur son carré
+      const q = ov.selected, px = 1 / this.zoomNow, lw = Math.max(SELECT_RING_PX * px, 0.06), c = q.r + lw;
+      const ring = (): void => { g.beginPath(); g.arc(q.x, q.y, q.r, 0, Math.PI * 2); };
+      const corners = (): void => {
+        const a = c * 0.55;
+        g.beginPath();
+        for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+          g.moveTo(q.x + sx * c, q.y + sy * (c - a)); g.lineTo(q.x + sx * c, q.y + sy * c); g.lineTo(q.x + sx * (c - a), q.y + sy * c);
+        }
+      };
+      g.strokeStyle = 'rgba(10,4,10,0.65)'; g.lineWidth = lw * 2.2; ring(); g.stroke(); corners(); g.stroke();
+      g.strokeStyle = '#f4f8ff'; g.lineWidth = lw; ring(); g.stroke(); corners(); g.stroke();
     }
     if (ov.removeAt) {
       g.fillStyle = 'rgba(255,90,60,0.45)'; g.strokeStyle = '#ff6b4a'; g.lineWidth = 0.08;
