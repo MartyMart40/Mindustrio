@@ -911,3 +911,22 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-mode-rhythm[hidden] { display: none; }
 /* la vitesse choisie reste affichée ; le contour discret dit que la vitesse effective est autre */
 .vx-speed-cycle.vx-slow { border-color: var(--ink-faint); box-shadow: inset 0 0 0 1px var(--ink-faint); }
+
+/* ---------------------------------------------------------------- proposition (tentacule, pose, retrait) : une barre de confirmation dans le bandeau d'outil */
+.vx-mode-change { flex: none; padding: 4px 10px; font-size: 13px; min-height: 44px; min-width: 44px; margin-left: auto; }
+.vx-mode-change + .vx-mode-help { margin-left: 0; }
+.vx-mode-start.vx-picking { white-space: normal; flex: 1 1 auto; }
+.vx-mode-start.vx-picking b { color: var(--ink); font-size: 13px; white-space: normal; }
+.vx-prop { display: flex; flex: 1 1 100%; align-items: center; gap: 8px; min-width: 0; }
+.vx-prop[hidden] { display: none; }
+.vx-mode.vx-prop-on > *:not(.vx-prop) { display: none !important; }
+.vx-mode.vx-prop-on { flex-wrap: nowrap; padding: 3px 3px 3px 10px; }
+.vx-prop { gap: 6px; }
+.vx-prop-text { flex: 1 1 auto; min-width: 0; font-size: 13px; line-height: 1.25; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.vx-prop-text.vx-bad { color: #ff8f7a; font-weight: 600; }
+.vx-prop-cancel, .vx-prop-ok { flex: none; min-height: 44px; min-width: 44px; padding: 4px 8px; font-size: 13px; font-weight: 700; }
+.vx-prop-ok { background: #2f5a22; border-color: #8fd14f; color: #f1ffe6; min-width: 72px; }
+.vx-prop-ok:hover { background: #3a6c2a; border-color: #a9e86a; }
+.vx-prop-ok:disabled { background: var(--panel-2); border-color: var(--edge); color: var(--ink-dim); }
+.vx-prop-ok.vx-danger { background: #6a2018; border-color: var(--danger); color: #ffe9e4; }
+.vx-prop-ok.vx-danger:hover { background: #7e281e; }
