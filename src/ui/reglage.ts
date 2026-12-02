@@ -56,6 +56,9 @@ export class TuneSheet {
     this.el.hidden = true;
     const head = h('div', 'vx-tune-head', undefined, this.el);
     this.title = h('b', 'vx-tune-title', '', head);
+    // « Appliquer à toutes » dans la ligne de titre : la fiche gagne une rangée
+    this.all = h('button', 'vx-btn vx-tune-all', '', head);
+    this.all.addEventListener('click', () => this.applyAll());
     const x = h('button', 'vx-mode-x', undefined, head);
     x.setAttribute('aria-label', 'Fermer la fiche');
     x.addEventListener('click', () => this.close());
@@ -74,10 +77,10 @@ export class TuneSheet {
     this.range.addEventListener('input', () => this.setRate(Number(this.range.value)));
     btn('+', 'vx-tune-step', () => this.step(0.1));
     btn('Max', 'vx-tune-max', () => this.setRate(Number(this.range.max)));
-    this.value = h('div', 'vx-tune-value', '', this.el);
-    this.real = h('div', 'vx-tune-real', '', this.el);
-    this.all = h('button', 'vx-btn vx-tune-all', '', this.el);
-    this.all.addEventListener('click', () => this.applyAll());
+    // « Réglage » et « Débit réel » sur une seule ligne
+    const info = h('div', 'vx-tune-info', undefined, this.el);
+    this.value = h('span', 'vx-tune-value', '', info);
+    this.real = h('span', 'vx-tune-real', '', info);
   }
 
   get openId(): number { return this.el.hidden ? 0 : this.id; }
@@ -159,12 +162,13 @@ export class TuneSheet {
     else { chip(-1, 'Tout', 'tout minerai'); DIGESTS.forEach((d, i) => chip(i, ITEMS[d.out].name, 'seulement le ' + low(ITEMS[d.in].name))); }
     this.range.max = String(max);
     if (Number(this.range.value) !== rate) this.range.value = String(rate);
-    setText(this.value, rate <= 0 ? 'Réglage : à l’arrêt' : 'Réglage : ' + num(rate, 1) + ' par seconde (maximum ' + num(max, 1) + ')');
+    setText(this.value, rate <= 0 ? 'Réglage : à l’arrêt.' : 'Réglage : ' + num(rate, 1) + ' par seconde (maximum ' + num(max, 1) + ').');
     const why = idleReason(o);
     const slow = rate > 0 && actual < rate - 0.05;
     setText(this.real, 'Débit réel : ' + num(actual, 1) + ' par seconde' + (slow && why ? ' : ' + why + '.' : rate > 0 && !slow ? ', il suit le réglage.' : '.'));
     this.real.className = 'vx-tune-real' + (rate <= 0 ? ' vx-off' : slow ? ' vx-slow' : ' vx-ok');
     this.all.hidden = same < 2;
-    setText(this.all, 'Appliquer à ' + (o.type === 'glande' ? 'toutes les glandes' : 'tous les digesteurs') + ' (' + same + ')');
+    setText(this.all, 'Appliquer à toutes (' + same + ')');
+    this.all.title = 'Appliquer à ' + (o.type === 'glande' ? 'toutes les glandes' : 'tous les digesteurs') + ' (' + same + ')';
   }
 }

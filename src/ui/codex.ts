@@ -209,6 +209,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
   for (const id of ORGAN_ORDER) {
     const d = ORGANS[id];
     const e = entry(org, icon((g, x, y, u) => drawOrgan(g, id, x, y, u, 0, d.color), 96), d.name, 'Stade ' + d.stage + ', ' + STAGE_NAMES[d.stage]);
+    (e.parentElement as HTMLElement).dataset.organ = id;
     h('p', 'vx-cx-desc', d.desc, e);
     const cost = h('div', 'vx-cx-cost', undefined, e);
     h('span', 'vx-label', 'Coût', cost);
