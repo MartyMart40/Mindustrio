@@ -180,6 +180,8 @@ export interface Human {
   dest?: Pt;
   /** sim-07 : contre-attaque de la forteresse, id de l'organe du joueur sur lequel il marche. */
   hunt?: number;
+  /** sim-06 : vrai s'il est à plus de CREATURE_RULES.leash tuiles du tapis (les créatures en chasse ne le poursuivent pas) ; absent = à recalculer. */
+  far?: boolean;
 }
 
 /** Désigne une chose attaquable de l'infestation. */
