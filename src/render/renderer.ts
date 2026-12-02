@@ -34,6 +34,10 @@ export interface Overlay {
   planFinger: { x: number; y: number } | null;
   /** aperçu de pose d'un organe */
   organ: OrganId | null;
+  /** fantôme posé de l'organe en main (au doigt) : dessiné comme le survol, avec un anneau qui respire */
+  ghost: Pt | null;
+  /** tuile à surligner en rouge pour un retrait proposé qui n'est ni un organe ni un tentacule (cicatrice) */
+  removeAt: Pt | null;
   organCheck: CmdResult | null;
   /** surbrillance de retrait */
   removeKeys: number[] | null;
@@ -1818,6 +1822,10 @@ export class Renderer {
         g.fillRect(o.x, o.y, 1, 1); g.strokeRect(o.x, o.y, 1, 1);
       }
     }
+    if (ov.removeAt) {
+      g.fillStyle = 'rgba(255,90,60,0.45)'; g.strokeStyle = '#ff6b4a'; g.lineWidth = 0.08;
+      g.fillRect(ov.removeAt.x, ov.removeAt.y, 1, 1); g.strokeRect(ov.removeAt.x, ov.removeAt.y, 1, 1);
+    }
     const joinKey = ov.plan ? (ov.plan as { join?: number }).join : undefined;
     if (ov.plan && ov.planFrom && (ov.plan.path.length || joinKey !== undefined)) {
       const ok = ov.plan.ok;
@@ -1981,8 +1989,9 @@ export class Renderer {
       g.strokeStyle = '#ffd0ee'; g.lineWidth = 0.08;
       g.beginPath(); g.arc(ov.origin.x + 0.5, ov.origin.y + 0.5, r, 0, TAU); g.stroke();
     }
-    if (ov.hover) {
-      const h = ov.hover;
+    const hov = ov.ghost || ov.hover;
+    if (hov) {
+      const h = hov;
       if (ov.organ) {
         const ok = !!ov.organCheck && ov.organCheck.ok;
         const def = ORGANS[ov.organ];
@@ -1994,7 +2003,15 @@ export class Renderer {
         g.globalAlpha = 1;
         if (def.range) this.range(h.x + 0.5, h.y + 0.5, def.range * this.reachMod(state), ok ? def.color : '#ff6b4a');
         if (def.sector && organSector(state, ov.organ) > 0) this.zone(h.x + 0.5, h.y + 0.5, organSector(state, ov.organ), ok);
-      } else {
+        if (ov.ghost) {
+          // anneau qui respire autour de la tuile du fantôme (fixe en détail réduit)
+          const rr = 0.78 + (this.lowDetail ? 0 : Math.sin(time * 5) * 0.08);
+          g.strokeStyle = '#1a0b10'; g.lineWidth = 0.16;
+          g.beginPath(); g.arc(h.x + 0.5, h.y + 0.5, rr, 0, TAU); g.stroke();
+          g.strokeStyle = ok ? '#c8ffb0' : '#ff9a85'; g.lineWidth = 0.08;
+          g.beginPath(); g.arc(h.x + 0.5, h.y + 0.5, rr, 0, TAU); g.stroke();
+        }
+      } else if (!ov.ghost) {
         g.strokeStyle = 'rgba(255,230,245,0.35)'; g.lineWidth = 0.05;
         g.strokeRect(h.x + 0.04, h.y + 0.04, 0.92, 0.92);
       }
