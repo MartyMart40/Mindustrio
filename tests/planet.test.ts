@@ -307,13 +307,14 @@ describe('conquête : bastions et forteresse', () => {
     const before = size();
     b2.hp = 1000;
     const fHp = f.maxHp;
+    const k1 = 1 + CONQUEST.reprisal.hp, k2 = 1 + 2 * CONQUEST.reprisal.hp;
     raze(s, b1);
     expect(s.reprisal).toBe(1);
     expect(s.events).toContainEqual({ type: 'bastionDetruit', x: b1.x, y: b1.y, restants: 2 });
-    expect(b3.maxHp).toBe(Math.round(CONQUEST.bastion.hp * 1.25));
+    expect(b3.maxHp).toBe(Math.round(CONQUEST.bastion.hp * k1));
     expect(b3.hp).toBe(b3.maxHp);
-    expect(b2.hp).toBe(1250); // la vie courante monte aussi
-    expect(f.maxHp).toBe(Math.round(fHp * 1.25));
+    expect(b2.hp).toBe(Math.round(1000 * k1)); // la vie courante monte aussi
+    expect(f.maxHp).toBe(Math.round(fHp * k1));
     expect(f.shielded).toBe(true);
     expect(size()).toBeGreaterThan(before);
     // la colonne de représailles est sortie d'un bastion encore debout
@@ -327,7 +328,7 @@ describe('conquête : bastions et forteresse', () => {
     const c1 = calm();
     raze(s, b2);
     expect(s.humans.size).toBe(CONQUEST.column.base + CONQUEST.column.perStep);
-    expect(b3.maxHp).toBe(Math.round(Math.round(CONQUEST.bastion.hp * 1.25) * (1.5 / 1.25)));
+    expect(b3.maxHp).toBe(Math.round(Math.round(CONQUEST.bastion.hp * k1) * (k2 / k1)));
     expect(calm()).toBeLessThan(c1);
     // sauvegarde aller-retour en cours de conquête
     const t = deserialize(serialize(s));
@@ -407,6 +408,56 @@ describe('conquête : bastions et forteresse', () => {
     expect(b.hp).toBeLessThan(b.maxHp);
     expect(pack.some((c) => c.hp < 5000)).toBe(true);
     expect(s.humans.size + s.stats.humansKilled).toBeGreaterThanOrEqual(CONQUEST.bastion.garrison);
+  });
+
+  it('sim-07 : réserve de garnison dès le début, siège en cours sauvegardé à l\'identique, anciennes sauvegardes complétées', () => {
+    const s = createGame(21);
+    for (const b of posts(s, 'bastion')) expect(b.reserve).toBe(CONQUEST.garrisonPool.bastion);
+    const f = posts(s, 'forteresse')[0];
+    expect(f.reserve).toBe(CONQUEST.garrisonPool.fortress);
+    for (const b of posts(s, 'bastion')) raze(s, b);
+    expect(f.shielded).toBe(false);
+    // la vie de la forteresse suit les représailles ; la phase reste 1 tant qu'elle n'est pas entamée
+    expect(f.maxHp).toBe(Math.round(CONQUEST.fortress.hp * (1 + 3 * CONQUEST.reprisal.hp)));
+    run(s, 2);
+    expect(f.phase ?? 1).toBe(1);
+    // siège entamé : réserve en baisse, phase 2
+    f.reserve = 37;
+    f.hp = Math.round(f.maxHp * 0.5);
+    run(s, 2);
+    expect(f.phase).toBe(2);
+    expect(s.events.filter((e) => e.type === 'forteressePhase')).toHaveLength(1);
+    const t = deserialize(serialize(s));
+    const g = [...t.outposts.values()].find((o) => o.kind === 'forteresse')!;
+    expect(g).toEqual(f);
+    // ancienne sauvegarde : pas de réserve ni de phase
+    const raw = JSON.parse(serialize(s));
+    for (const [, o] of raw.outposts.v as [number, Record<string, unknown>][]) { delete o.reserve; delete o.phase; delete o.regen; }
+    const old = deserialize(JSON.stringify(raw));
+    const h = [...old.outposts.values()].find((o) => o.kind === 'forteresse')!;
+    expect(h.reserve).toBe(CONQUEST.garrisonPool.fortress);
+    expect(h.phase).toBe(2); // déduite de sa vie : aucun événement rejoué
+    old.events.length = 0;
+    tick(old);
+    expect(old.events.filter((e) => e.type === 'forteressePhase')).toEqual([]);
+  });
+
+  it('sim-07 : appel à l\'aide pendant un assaut, le répit suivant est divisé par 2 une seule fois', () => {
+    const s = createGame(21);
+    for (const b of posts(s, 'bastion')) raze(s, b);
+    const f = posts(s, 'forteresse')[0];
+    const calm = (): number => { s.waves.phase = 'assaut'; s.waves.queue = []; s.waves.spawnTimer = -1e9; s.humans.clear(); tick(s); return s.waves.timer; };
+    const c0 = calm();
+    s.waves.phase = 'assaut';
+    f.hp = Math.round(f.maxHp * 0.2);
+    tick(s);
+    expect(f.phase).toBe(3);
+    expect(s.waves.hurry).toBe(true);
+    const c1 = calm();
+    expect(c1).toBe(Math.max(1, Math.floor(c0 * CONQUEST.fortressPhases.calmCut)));
+    expect(calm()).toBe(c0);
+    // l'assaut suivant sort de la forteresse elle-même
+    expect(s.waves.src).toBe(f.id);
   });
 });
 
