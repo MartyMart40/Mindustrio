@@ -3,10 +3,11 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { ECONOMY, OVERDRIVE, POCHE_SPILL } from '../content/content';
+import { CREATURES, ECONOMY, OVERDRIVE, POCHE_SPILL } from '../content/content';
 import { overdriveOn } from './evolution';
 import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
+import { hatchOf } from './orders';
 import { invalidatePath } from './path';
 import { canAfford, deliver, pay } from './stock';
 import { addScar, isBrainTile, planGrowth, retractSegment, startGrowth } from './tentacles';
@@ -61,7 +62,7 @@ export function placeOrgan(state: GameState, organ: OrganId, x: number, y: numbe
   const maxHp = def.hp * state.evo.mods.organHp * (def.blocks ? state.evo.mods.wallHp ?? 1 : 1);
   const o: Organ = {
     id: state.nextId++, type: organ, x, y,
-    hp: maxHp, maxHp, connected: true, cooldown: 0, building: def.buildTicks,
+    hp: maxHp, maxHp, connected: true, cooldown: 0, building: def.buildTicks, born: state.tick,
   };
   state.organs.set(o.id, o);
   const k = tkey(x, y);
@@ -504,14 +505,16 @@ export function tickOrgans(state: GameState): void {
   for (const o of broods) {
     if (o.cooldown > 0) continue;
     const def = ORGANS[o.type];
-    const t = def.spawn as CreatureId;
+    // sim-06 : la consigne choisit la créature (Organ.hatch) ; une autre que celle par défaut a son propre prix
+    const t = hatchOf(o) as CreatureId;
     const n = alive.get(o.id) ?? 0;
     if (n >= Math.floor((def.brood ?? 0) * mult + 1e-9)) continue;
-    if (def.spawnCost) {
+    const price = t === def.spawn ? def.spawnCost : CREATURES[t].cost ?? def.spawnCost;
+    if (price) {
       // sim-03 : Essaim, éclosions moins chères (hatchCost)
       const cm = Math.max(0, state.evo.mods.hatchCost ?? 1);
-      if (state.stock.biomasse - (def.spawnCost.biomasse ?? 0) * cm < BROOD_RESERVE) continue;
-      if (!pay(state, def.spawnCost, cm)) continue;
+      if (state.stock.biomasse - (price.biomasse ?? 0) * cm < BROOD_RESERVE) continue;
+      if (!pay(state, price, cm)) continue;
     }
     spawnCreature(state, t, o.x + 0.5, o.y + 0.5).home = o.id;
     alive.set(o.id, n + 1);
