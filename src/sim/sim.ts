@@ -10,12 +10,13 @@ import { emptyStock, gain } from './stock';
 import type { Career, CmdResult, Command, Difficulty, GameState, Mods } from './types';
 import { TPS } from './types';
 import { ensureArea, planetTargets, tickWorld } from './world';
-import { rebuildDerived, removeAt, startGrowth, tickTentacles } from './tentacles';
+import { cancelGrowth, rebuildDerived, removeAt, startGrowth, tickTentacles } from './tentacles';
 import { placeOrgan, tickOrgans, tuneOrgan } from './organs';
 import { evolve, overdrive, tickBrain } from './evolution';
 import { tickCombat } from './combat';
 import { tickWaves } from './waves';
 import { seedSites, tickSites } from './sites';
+import { setOrders } from './orders';
 import { WAVES } from '../content/content';
 
 /** Mods de départ d'une planète : la base, plus les gènes acquis. */
@@ -92,6 +93,8 @@ export function applyCommand(state: GameState, cmd: Command): CmdResult {
     case 'essaimer': return swarm(state, cmd.gene);
     case 'regler': return tuneOrgan(state, cmd.id, cmd.rate, cmd.recipe);
     case 'surregime': return overdrive(state);
+    case 'consigne': return setOrders(state, cmd.id, cmd.hatch, cmd.posture); // sim-06
+    case 'annulerPousse': return cancelGrowth(state, cmd.id, cmd.x, cmd.y);
   }
 }
 
