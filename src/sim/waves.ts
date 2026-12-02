@@ -318,6 +318,8 @@ export function tickWaves(state: GameState): void {
   state.events.push({ type: 'assautFin', number: w.number });
   w.phase = 'calme';
   w.timer = Math.round(WAVES.calm * (DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal).calm * Math.pow(CONQUEST.reprisal.calm, state.reprisal ?? 0) * (state.calmBonus ?? 1));
+  // sim-07 : la forteresse a appelé à l'aide pendant l'assaut : ce répit-ci est raccourci
+  if (w.hurry) { w.timer = Math.max(1, Math.floor(w.timer * CONQUEST.fortressPhases.calmCut)); w.hurry = undefined; }
   w.number++;
   w.dir = rand(state) * Math.PI * 2; // repli si aucun site n'existe
   announce(state);
