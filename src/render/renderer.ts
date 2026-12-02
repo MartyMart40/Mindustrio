@@ -83,10 +83,10 @@ const SEG_TP = 24;
  */
 const CAT_COL = { recolte: '#9be564', digestion: '#ffb347', defense: '#45dcd0', attaque: '#c77dff' };
 const ORGAN_CAT: Record<string, string> = {
-  nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, vortex: CAT_COL.recolte, poche: CAT_COL.recolte,
+  nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, vortex: CAT_COL.recolte, poche: CAT_COL.digestion,
   digesteur: CAT_COL.digestion, glande: CAT_COL.digestion,
   epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, nid: CAT_COL.defense,
-  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque,
+  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque,
 };
 /** onde du réseau : vitesse (tuiles par seconde) et épaisseur de la fenêtre (tuiles de réseau) */
 const PULSE_SPEED = 9;
@@ -1257,7 +1257,7 @@ export class Renderer {
           if (ov.rangeOrgan === o.id) this.zone(x, y, sector, true);
           else { if (!sectors) sectors = new Path2D(); sectors.moveTo(x + sector, y); sectors.arc(x, y, sector, 0, TAU); }
         }
-        if (ov.rangeOrgan === o.id && def.range) this.range(x, y, def.range, def.color);
+        if (ov.rangeOrgan === o.id && def.range) this.range(x, y, def.range * this.reachMod(state), def.color);
       }
       const lw = Math.max(0.12, 1.6 / this.zoomNow);
       g.strokeStyle = OUTLINE; g.lineWidth = lw * 1.6; g.stroke(all);
@@ -1304,7 +1304,10 @@ export class Renderer {
         const cd = def.lash ? def.lash.cooldown : def.range ? def.cooldown || 0 : 0;
         const kick = cd > 4 && !this.lowDetail && o.cooldown > cd - 4 ? (o.cooldown - (cd - 4)) / 4 : 0;
         const sc = 1 - kick * 0.14;
-        if (sp && sp.get(o.type, def.color, tk + o.id, ta)) {
+        if (o.type === 'bombarde' && kick > 0) {
+          // recul du canon : dessiné en direct pendant les quatre tics qui suivent le tir
+          drawOrgan(g, o.type, x, y, 1, tk + o.id, def.color, kick);
+        } else if (sp && sp.get(o.type, def.color, tk + o.id, ta)) {
           // lutin pré-rendu, posé sur le pixel (voir OrganSprites)
           const S = sp.size;
           if (kick > 0) g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, x - (S / ta) * sc / 2, y - (S / ta) * sc / 2, (S / ta) * sc, (S / ta) * sc);
@@ -1329,7 +1332,7 @@ export class Renderer {
         g.fill(); g.stroke();
       }
       if (o.hp < o.maxHp) this.bar(x, y - 0.62, 0.9, o.hp / o.maxHp, false);
-      if (ov.rangeOrgan === o.id && def.range) this.range(x, y, def.range, def.color);
+      if (ov.rangeOrgan === o.id && def.range) this.range(x, y, def.range * this.reachMod(state), def.color);
       const sector = def.sector ? organSector(state, o.type) : 0;
       if (sector > 0) {
         if (ov.rangeOrgan === o.id) this.zone(x, y, sector, true);
@@ -1355,6 +1358,12 @@ export class Renderer {
     g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
     g.strokeStyle = ok ? 'rgba(255,190,225,0.75)' : 'rgba(255,120,90,0.75)'; g.lineWidth = 0.07;
     g.stroke();
+  }
+
+  /** multiplicateur de portée des organes (évolutions) */
+  private reachMod(state: GameState): number {
+    const m = state.evo && state.evo.mods ? (state.evo.mods as { organRange?: number }).organRange : 1;
+    return typeof m === 'number' && m > 0 ? m : 1;
   }
 
   private range(x: number, y: number, r: number, col: string): void {
@@ -1414,6 +1423,7 @@ export class Renderer {
         if (o.hp < o.maxHp) this.bar(ox, oy - 1.75, 2.2, o.hp / o.maxHp, true);
       }
     }
+    this.drawHunts(state, x0, y0, x1, y1);
     if (this.zoomNow < 15 || (this.lowDetail && state.humans.size + state.creatures.size > 120 && this.zoomNow < 26)) { this.drawUnitsFar(state, x0, y0, x1, y1, ov); return; }
     for (const an of state.animals.values()) {
       if (an.x < x0 - 1 || an.x > x1 + 1 || an.y < y0 - 1 || an.y > y1 + 1) continue;
@@ -1448,6 +1458,34 @@ export class Renderer {
       if (h.type === 'titan') this.bar(x, y - 1.85, 2.8, h.hp / h.maxHp, true);
       else if (h.hp < h.maxHp) { const big = h.type === 'marcheur' || h.type === 'barge'; this.bar(x, y - (big ? 0.95 : 0.55), big ? 1.2 : 0.6, h.hp / h.maxHp, true); }
     }
+  }
+
+  /** Contre-attaque de la forteresse : fine flèche pointillée de chaque chasseur vers l'organe visé. */
+  private drawHunts(state: GameState, x0: number, y0: number, x1: number, y1: number): void {
+    let p: Path2D | null = null, heads: Path2D | null = null;
+    for (const h of state.humans.values()) {
+      if (h.hunt === undefined) continue;
+      const o = state.organs.get(h.hunt);
+      if (!o) continue;
+      const tx = o.x + 0.5, ty = o.y + 0.5;
+      if ((h.x < x0 - 4 && tx < x0 - 4) || (h.x > x1 + 4 && tx > x1 + 4) || (h.y < y0 - 4 && ty < y0 - 4) || (h.y > y1 + 4 && ty > y1 + 4)) continue;
+      const dx = tx - h.x, dy = ty - h.y, d = Math.hypot(dx, dy);
+      if (d < 1.2) continue;
+      if (!p) { p = new Path2D(); heads = new Path2D(); }
+      const ux = dx / d, uy = dy / d, ex = tx - ux * 0.55, ey = ty - uy * 0.55;
+      p.moveTo(h.x + ux * 0.5, h.y + uy * 0.5); p.lineTo(ex, ey);
+      heads!.moveTo(ex + ux * 0.2, ey + uy * 0.2);
+      heads!.lineTo(ex - uy * 0.14, ey + ux * 0.14); heads!.lineTo(ex + uy * 0.14, ey - ux * 0.14); heads!.closePath();
+    }
+    if (!p) return;
+    const g = this.g;
+    g.globalAlpha = 0.5; g.strokeStyle = '#ffb45c'; g.fillStyle = '#ffb45c';
+    g.lineWidth = Math.max(0.035, 1 / this.zoomNow);
+    g.setLineDash([0.3, 0.25]);
+    g.stroke(p);
+    g.setLineDash([]);
+    g.fill(heads!);
+    g.globalAlpha = 1;
   }
 
   /** Vue éloignée : une forme simple par unité, regroupées par couleur. */
@@ -1520,6 +1558,7 @@ export class Renderer {
           break;
         }
         case 'acide': {
+          if (max >= 12) { this.drawAcidShell(f, a); break; }
           g.globalAlpha = a * 0.7;
           g.strokeStyle = '#d6ff6a'; g.lineWidth = 0.08;
           g.beginPath(); g.moveTo(f.x1, f.y1); g.lineTo(f.x2, f.y2); g.stroke();
@@ -1598,6 +1637,49 @@ export class Renderer {
   }
 
   /** Obus d'artilleur : trajectoire en cloche du tireur vers l'impact, ombre au sol, éclat à l'arrivée. */
+  /** boule d'acide de la bombarde : retombe en cloche, puis éclaboussure large et gouttes (allégée en qualité réduite) */
+  private drawAcidShell(f: Fx, a: number): void {
+    const g = this.g;
+    const p = 1 - a;
+    const dx = f.x2 - f.x1, dy = f.y2 - f.y1;
+    const d = Math.hypot(dx, dy);
+    const fly = 0.72;
+    if (p < fly) {
+      const q = p / fly;
+      const lift = Math.sin(q * Math.PI) * Math.min(3.4, 0.3 * d + 0.6);
+      const x = f.x1 + dx * q, y = f.y1 + dy * q;
+      g.globalAlpha = 0.25; g.fillStyle = '#000';
+      g.beginPath(); g.ellipse(x, y, 0.26, 0.15, 0, 0, TAU); g.fill();
+      if (!this.lowDetail) {
+        for (let i = 3; i >= 1; i--) {
+          const qq = Math.max(0, q - i * 0.05);
+          const l2 = Math.sin(qq * Math.PI) * Math.min(3.4, 0.3 * d + 0.6);
+          g.globalAlpha = 0.16 * (4 - i); g.fillStyle = '#b4e83a';
+          g.beginPath(); g.arc(f.x1 + dx * qq, f.y1 + dy * qq - l2, 0.2 - i * 0.025, 0, TAU); g.fill();
+        }
+      }
+      g.globalAlpha = 1;
+      g.fillStyle = '#d6ff6a'; g.strokeStyle = '#3d5a10'; g.lineWidth = 0.06;
+      g.beginPath(); g.arc(x, y - lift, 0.27, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = '#f4ffd0';
+      g.beginPath(); g.arc(x - 0.08, y - lift - 0.08, 0.08, 0, TAU); g.fill();
+    } else {
+      const k = (p - fly) / (1 - fly);
+      g.globalAlpha = (1 - k) * 0.65; g.fillStyle = '#b4e83a';
+      g.beginPath(); g.arc(f.x2, f.y2, 0.9 + k * 1.5, 0, TAU); g.fill();
+      g.globalAlpha = 1 - k; g.strokeStyle = '#e9ffb0'; g.lineWidth = 0.09;
+      g.beginPath(); g.arc(f.x2, f.y2, 0.7 + k * 2.1, 0, TAU); g.stroke();
+      if (!this.lowDetail) {
+        g.fillStyle = '#d6ff6a';
+        for (let i = 0; i < 7; i++) {
+          const ang = i * 0.9 + 0.3, rr = 0.5 + k * (1.2 + (i % 3) * 0.35);
+          g.beginPath(); g.arc(f.x2 + Math.cos(ang) * rr, f.y2 + Math.sin(ang) * rr - Math.sin(k * Math.PI) * 0.5, 0.12 * (1 - k) + 0.03, 0, TAU); g.fill();
+        }
+      }
+    }
+    g.globalAlpha = 1;
+  }
+
   private drawShell(f: Fx, a: number): void {
     const g = this.g;
     const p = 1 - a;
@@ -1825,7 +1907,7 @@ export class Renderer {
         g.globalAlpha = ok ? 0.8 : 0.45;
         drawOrgan(g, ov.organ, h.x + 0.5, h.y + 0.5, 1, time, def.color);
         g.globalAlpha = 1;
-        if (def.range) this.range(h.x + 0.5, h.y + 0.5, def.range, ok ? def.color : '#ff6b4a');
+        if (def.range) this.range(h.x + 0.5, h.y + 0.5, def.range * this.reachMod(state), ok ? def.color : '#ff6b4a');
         if (def.sector && organSector(state, ov.organ) > 0) this.zone(h.x + 0.5, h.y + 0.5, organSector(state, ov.organ), ok);
       } else {
         g.strokeStyle = 'rgba(255,230,245,0.35)'; g.lineWidth = 0.05;
