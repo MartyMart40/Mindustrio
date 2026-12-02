@@ -7,6 +7,7 @@ import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Command, Difficulty, Fx, GameState, GrowthPlan, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
 import { planetName, targetList } from './planet';
+import { organFacts } from './codex';
 import { TuneSheet, idleReason, organRate, tunable, tuneSummary } from './reglage';
 import { markDone, tutorialActive, uiState } from './objectives';
 import { Losses, waveSummary } from './pertes';
@@ -14,9 +15,11 @@ import { waveShort } from './messages';
 import { getPref } from './confort';
 import { LINE_SNAP_TILES, countSubtree, isGhostConfirm, pickRemovable, poseText, removalText, snapFree } from './pose';
 import type { Retrait } from './pose';
+import { FICHE_REFRESH_FRAMES, INSPECT_SNAP_PX, MAP_HOLD_MS, nextInList, nextLabel, pickOrgan, sameType, splitLines } from './fiche';
+import type { FicheModel } from './fiche';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, proposalText } from './pousse';
 import type { Proposition } from './pousse';
-import { ASSAULT_MAX_SPEED, SPEEDS, TIP_PIN_HOLD_MS, TIP_PIN_TOUCH_MS, effectiveSpeed, glideAt, nextSpeed, shakeScale } from './rythme';
+import { ASSAULT_MAX_SPEED, SPEEDS, effectiveSpeed, glideAt, nextSpeed, shakeScale } from './rythme';
 import type { Glide, PosePref } from './rythme';
 import { CHUNK, NodeKind } from '../sim/types';
 import { applyCommand, createGame, tick } from '../sim/sim';
@@ -88,7 +91,7 @@ export function mount(root: HTMLElement): void {
 
   const overlay: Overlay = {
     hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFixed: false, planFinger: null, organ: null, ghost: null, removeAt: null, organCheck: null,
-    removeKeys: null, removeOrgan: 0, rangeOrgan: 0,
+    removeKeys: null, removeOrgan: 0, rangeOrgan: 0, selected: null,
     prevX: new Map(), prevY: new Map(), alpha: 1, waveLabel: '',
     origin: null, originBrain: false, brainRange: false, rangeAt: null, goal: null, alertAt: null, armed: null, safeTop: 70, safeBottom: 80, sideW: 0, sideBottom: 70, cornerH: 0, showRoute: false, routeHints: false, showWave: false, free: null,
   };
@@ -164,7 +167,7 @@ export function mount(root: HTMLElement): void {
     overlay.plan = null; overlay.planFrom = null; overlay.removeKeys = null; overlay.removeOrgan = 0;
     overlay.origin = null; overlay.originBrain = false;
     previewKey = '';
-    down = null; tipPin = null;
+    down = null; sel = null; overlay.selected = null; hud.hideFiche();
     proposal = null; picking = false; propKey = '';
     lastR = brainR(state);
     losses.reset(state); warnedWave = 0;
@@ -328,7 +331,7 @@ export function mount(root: HTMLElement): void {
     if (t.kind !== 'aucun') tune.close();
     hud.dismissIntro();
     overlay.origin = null; overlay.originBrain = false;
-    tipPin = null;
+    sel = null; overlay.selected = null; hud.hideFiche();
     previewKey = '';
     canvas.dataset.tool = t.kind;
   }
@@ -346,6 +349,8 @@ export function mount(root: HTMLElement): void {
 
   const hud = new Hud(wrap, {
     setSpeed, selectTool, goto,
+    closeInspect, ficheNext, ficheRemove,
+    ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
     newGame: (d) => newGame(undefined, d),
     swarm,
@@ -453,8 +458,9 @@ export function mount(root: HTMLElement): void {
   let mouse: { x: number; y: number } | null = null;
   let pinch: { d: number } | null = null;
   let down: Down | null = null;
-  /** infobulle épinglée par un toucher */
-  let tipPin: { x: number; y: number; until: number } | null = null;
+  /** ce que la fiche d'inspection montre : un organe (id), ou ce qui se trouve en un point de la carte */
+  interface Sel { organ: number; tx: number; ty: number; wx: number; wy: number; /** réglage ouvert à la place de la fiche */ tuning: boolean; /** vue à recadrer au prochain affichage */ fresh: boolean }
+  let sel: Sel | null = null;
   /** jonctions lancées, en attente d'aboutir : pour l'effet et le son au moment de la soudure */
   type JoinPlan = GrowthPlan & { join?: number; joinKind?: string };
   /** dernier contact tactile : les faux mouvements de souris qui le suivent sont ignorés */
@@ -598,8 +604,6 @@ export function mount(root: HTMLElement): void {
   let goalKey = '';
   let goalAt = -1e9;
 
-  let tipPinAt = 0;
-  function pinTip(x: number, y: number, ms: number): void { tipPinAt = performance.now(); tipPin = { x, y, until: tipPinAt + ms }; }
 
   /** Lance une pousse. Si elle vise un segment existant, c'est une jonction : on la suit jusqu'à la soudure. */
   function grow(from: Pt, to: Pt): CmdResult {
@@ -724,9 +728,10 @@ export function mount(root: HTMLElement): void {
       // un organe de traitement : sa fiche de réglage plutôt que l'infobulle
       const oid = game.organAt.get(k);
       const org = oid ? game.organs.get(oid) : undefined;
-      if (org && tunable(org.type)) { tipPin = null; tune.open(org, { x: cam.sx(org.x + 0.5), y: cam.sy(org.y + 0.5) }); tune.update(game); return; }
+      // à la souris, un organe réglable ouvre directement sa fiche de réglage ; au doigt, la fiche d'inspection propose « Régler »
+      if (org && tunable(org.type) && !touch) { openTune(org); return; }
       tune.close();
-      pinTip(p.x, p.y, touch ? TIP_PIN_TOUCH_MS : 2500);
+      selectAt(t0, p, touch);
       return;
     }
     if (tool.kind === 'tentacule') {
@@ -794,6 +799,108 @@ export function mount(root: HTMLElement): void {
     }
   }
 
+  // ---- fiche d'inspection fixe (ux-05)
+  /** Ferme la fiche d'inspection et la fiche de réglage. */
+  function closeInspect(): void { sel = null; overlay.selected = null; hud.hideFiche(); tune.close(); }
+  function openTune(org: { id: number; x: number; y: number; type: string }): void {
+    const o = game.organs.get(org.id);
+    if (!o) return;
+    sel = { organ: o.id, tx: o.x, ty: o.y, wx: o.x + 0.5, wy: o.y + 0.5, tuning: true, fresh: false };
+    hud.hideFiche();
+    tune.open(o, { x: cam.sx(o.x + 0.5), y: cam.sy(o.y + 0.5) });
+    tune.update(game);
+  }
+  /** Choisit ce qu'on touche : l'organe le plus proche du doigt, sinon ce qui est sous lui ; du sol nu ferme la fiche. */
+  function selectAt(t0: Pt, p: { x: number; y: number }, touch: boolean): void {
+    const wx = cam.wx(p.x), wy = cam.wy(p.y);
+    let id = game.organAt.get(tkey(t0.x, t0.y)) || 0;
+    if (!id && touch) id = pickOrgan(game.organs.values(), wx, wy, INSPECT_SNAP_PX / cam.zoom);
+    if (id) {
+      const o = game.organs.get(id);
+      if (o) { sel = { organ: id, tx: o.x, ty: o.y, wx: o.x + 0.5, wy: o.y + 0.5, tuning: false, fresh: true }; return; }
+    }
+    const lines = buildTip(t0, wx, wy, true);
+    if (!lines.length) { closeInspect(); overlay.rangeOrgan = 0; overlay.brainRange = false; overlay.rangeAt = null; return; }
+    sel = { organ: 0, tx: t0.x, ty: t0.y, wx, wy, tuning: false, fresh: true };
+  }
+  /** Place un point du monde au centre de la zone libre, si l'interface le cache ou s'il est hors de la vue. */
+  function ensureVisible(wx: number, wy: number, force: boolean): void {
+    try { refreshInsets(); } catch { /* interface pas prête */ }
+    const f = freeArea();
+    const x = cam.sx(wx), y = cam.sy(wy), m = 30;
+    if (!force && x >= f.l + m && x <= f.r - m && y >= f.t + m && y <= f.b - m) return;
+    const fx = (f.l + f.r) / 2, fy = (f.t + f.b) / 2;
+    glide(wx - (fx - cam.w / 2) / cam.zoom, wy - (fy - cam.h / 2) / cam.zoom);
+  }
+  /** Les lignes de la chose choisie ; règle aussi la portée et l'anneau. null (et la fiche se ferme) si elle a disparu. */
+  function selLinesNow(): TipLine[] | null {
+    const s = sel;
+    if (!s) return null;
+    let lines: TipLine[];
+    if (s.organ) {
+      const o = game.organs.get(s.organ);
+      if (!o) return null;
+      s.tx = o.x; s.ty = o.y; s.wx = o.x + 0.5; s.wy = o.y + 0.5;
+    }
+    lines = buildTip({ x: s.tx, y: s.ty }, s.wx, s.wy, true);
+    overlay.selected = { x: s.organ ? s.wx : s.tx + 0.5, y: s.organ ? s.wy : s.ty + 0.5, r: 0.62 };
+    return lines.length || s.organ ? lines : null;
+  }
+  function ficheModel(lines: TipLine[]): FicheModel {
+    const s = sel!;
+    const sp = splitLines(lines);
+    const o = s.organ ? game.organs.get(s.organ) : undefined;
+    if (o) {
+      const def = ORGANS[o.type];
+      const more = sp.body.map((l) => l.t);
+      let rows: [string, string][] = [];
+      try { rows = organFacts(o.type, ((game.evo.mods as { organRange?: number }).organRange) || 1); } catch { rows = []; }
+      for (const [k, v] of rows) more.push(k + ' : ' + v + '.');
+      const ids = sameType(game.organs.values(), o.type);
+      return {
+        subject: 'o' + o.id, organ: o.type, title: def.name, hp: { cur: Math.ceil(o.hp), max: o.maxHp }, status: sp.status,
+        desc: def.desc, more, next: nextLabel(ids, o.id), tune: tunable(o.type), codex: true, remove: true,
+      };
+    }
+    const k = tkey(s.tx, s.ty);
+    return {
+      subject: 'p' + s.tx + ',' + s.ty, organ: null, title: sp.title || 'Ici', hp: sp.hp, status: sp.status,
+      desc: sp.body.slice(0, 2).map((l) => l.t).join('\n'), more: sp.body.slice(2).map((l) => l.t), next: null, tune: false, codex: false, remove: game.segments.has(k),
+    };
+  }
+  /** Chaque image : portée et anneau de la chose choisie ; la fiche se rafraîchit toutes les FICHE_REFRESH_FRAMES images. */
+  function refreshSel(n: number): TipLine[] | null {
+    const s = sel;
+    if (!s || game.gameOver) { if (s) closeInspect(); return null; }
+    const lines = selLinesNow();
+    if (!lines) { closeInspect(); return null; }
+    if (s.tuning) { if (!tune.openId) { sel = null; overlay.selected = null; } return lines; }
+    if (s.fresh || n % FICHE_REFRESH_FRAMES === 0) {
+      hud.showFiche(ficheModel(lines));
+      if (s.fresh) { s.fresh = false; ensureVisible(s.organ ? s.wx : s.tx + 0.5, s.organ ? s.wy : s.ty + 0.5, false); }
+    }
+    return lines;
+  }
+  function ficheNext(): void {
+    const s = sel;
+    if (!s || !s.organ) return;
+    const o = game.organs.get(s.organ);
+    if (!o) return;
+    const nx = nextInList(sameType(game.organs.values(), o.type), o.id);
+    const n = game.organs.get(nx.id);
+    if (!n) return;
+    sel = { organ: n.id, tx: n.x, ty: n.y, wx: n.x + 0.5, wy: n.y + 0.5, tuning: false, fresh: false };
+    ensureVisible(n.x + 0.5, n.y + 0.5, true);
+  }
+  function ficheRemove(): void {
+    const s = sel;
+    if (!s) return;
+    const rm = describeRemoval(tkey(s.tx, s.ty));
+    if (!rm) return;
+    selectTool({ kind: 'retirer' });
+    removal = rm; remKey = ''; previewKey = '';
+  }
+
   /** Retire ce que la proposition montre, puis dit ce qui est revenu. */
   function confirmRemoval(): void {
     const rm = removal;
@@ -831,7 +938,6 @@ export function mount(root: HTMLElement): void {
     pointers.set(e.pointerId, { x: p.x, y: p.y, type: e.pointerType });
     try { canvas.setPointerCapture(e.pointerId); } catch { /* rien */ }
     if (touch) { lastTouch = performance.now(); mouse = null; seenMouse = null; } else mouse = p;
-    tipPin = null;
     if (touch && pointers.size >= 2) {
       // deuxième doigt : pincement, on abandonne le geste en cours
       clearDown();
@@ -862,10 +968,10 @@ export function mount(root: HTMLElement): void {
         if (down === d && !d.moved) { d.armed = true; overlay.armed = d.from; }
       }, 250);
     } else if (touch) {
-      // appui prolongé : infobulle de ce qui est sous le doigt
+      // appui prolongé : la fiche de ce qui est sous le doigt, sans agir (même avec un outil en main)
       d.timer = window.setTimeout(() => {
-        if (down === d && !d.moved) { d.consumed = true; pinTip(d.x0, d.y0, Math.max(TIP_PIN_HOLD_MS, d.type === 'touch' ? TIP_PIN_TOUCH_MS : 0)); }
-      }, 480);
+        if (down === d && !d.moved) { d.consumed = true; selectAt(tileAt(d.x0, d.y0), { x: d.x0, y: d.y0 }, true); }
+      }, MAP_HOLD_MS);
     }
     down = d;
   });
@@ -891,7 +997,7 @@ export function mount(root: HTMLElement): void {
         if (d.mode === 'attente') d.mode = d.from && !d.consumed && (d.type !== 'touch' || d.armed) ? 'trace' : 'vue';
         if (d.mode !== 'trace') overlay.armed = null;
         if (d.mode === 'serie') d.moved = true;
-        if (d.mode === 'vue') { tipPin = null; hud.dismissIntro(); canvas.dataset.pan = '1'; }
+        if (d.mode === 'vue') { hud.dismissIntro(); canvas.dataset.pan = '1'; }
       }
       if (d.moved && d.mode === 'vue') {
         cam.x -= (p.x - prev.x) / cam.zoom; cam.y -= (p.y - prev.y) / cam.zoom;
@@ -982,6 +1088,7 @@ export function mount(root: HTMLElement): void {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === 'Escape') {
       if (hud.close()) return;
+      if (sel || tune.openId) { closeInspect(); return; }
       // d'abord la proposition ou le choix du départ, puis l'outil
       if (proposal || picking || ghost || removal) { clearPending(); return; }
       selectTool({ kind: 'aucun' });
@@ -1332,7 +1439,7 @@ export function mount(root: HTMLElement): void {
     }
   }
 
-  function buildTip(hover: Pt, wx: number, wy: number): TipLine[] {
+  function buildTip(hover: Pt, wx: number, wy: number, noTool = false): TipLine[] {
     const lines: TipLine[] = [];
     const head = (t: string): void => { lines.push({ t, cls: 'vx-tip-h' }); };
     const dim = (t: string): void => { lines.push({ t, cls: 'vx-tip-dim' }); };
@@ -1491,7 +1598,7 @@ export function mount(root: HTMLElement): void {
       else if (t === Terrain.Roche) dim(game.evo.crossRock ? 'Roche' : 'Roche : infranchissable pour l’instant');
     }
     // ligne de l'outil
-    if (tool.kind === 'aucun' && !lines.length && tipPin) dim('Sol nu, rien à signaler');
+    if (noTool) return lines;
     if (tool.kind === 'tentacule' && overlay.plan) {
       const p = overlay.plan;
       const jp = p as JoinPlan;
@@ -1566,7 +1673,7 @@ export function mount(root: HTMLElement): void {
     // simulation à pas fixe : la vitesse effective ralentit ou arrête le temps pendant la pose
     const eff = effectiveSpeed(speed, {
       tool: tool.kind !== 'aucun',
-      pending: !!proposal || !!ghost || !!removal,
+      pending: !!proposal || !!ghost || !!removal || tune.openId !== 0,
       tracing: !!down && down.mode === 'trace',
       pref: getPref('pose') as PosePref,
     });
@@ -1603,8 +1710,6 @@ export function mount(root: HTMLElement): void {
     if (!game.gameOver && now - lastAutosave > AUTOSAVE_MS) writeSave();
 
     // survol à la souris, tracé en cours, ou infobulle épinglée par un toucher
-    if (tipPin && now > tipPin.until) tipPin = null;
-    if (tipPin && hud.badAt > tipPin.until - 60000 && hud.badAt > tipPinAt) tipPin = null; // un refus s'affiche : l'infobulle lui laisse la place
     if (overlay.alertAt && now > overlay.alertAt.until) overlay.alertAt = null;
     if (frameNo % 40 === 5) { try { updateGoal(now); } catch { overlay.goal = null; } }
     if (frameNo % 6 === 2 && !game.gameOver) {
@@ -1657,16 +1762,18 @@ export function mount(root: HTMLElement): void {
       }
     }
     const panning = !!down && down.mode === 'vue' && down.moved;
-    const at = hud.open !== 'aucun' || panning || pinch ? null : tipPin || mouse;
+    const at = hud.open !== 'aucun' || panning || pinch ? null : mouse;
     const hover = at ? snapLine(tileAt(at.x, at.y), cam.wx(at.x), cam.wy(at.y)) : null;
     updatePreview(hover);
     // pendant un tracé au doigt ou une proposition, l'étiquette du dessin et la barre suffisent : pas d'infobulle
     const noTip = !!proposal || !!ghost || !!removal || (!!down && down.mode === 'trace' && down.type === 'touch');
+    // la fiche d'inspection : portée de ce qui est choisi, anneau sur la carte, contenu rafraîchi à son rythme
+    const selLines = sel ? refreshSel(frameNo) : null;
     if (hover && at && !game.gameOver && noTip) hud.tip(null);
     else if (hover && at && !game.gameOver) {
       const lines = buildTip(hover, cam.wx(at.x), cam.wy(at.y));
-      hud.tip(lines, at.x, at.y, !!tipPin || (!!down && down.type === 'touch'));
-    } else { overlay.rangeOrgan = 0; overlay.brainRange = false; overlay.rangeAt = null; hud.tip(null); }
+      hud.tip(lines, at.x, at.y, !!down && down.type === 'touch');
+    } else { if (!selLines) { overlay.rangeOrgan = 0; overlay.brainRange = false; overlay.rangeAt = null; } hud.tip(null); }
     // le départ choisi disparaît avec son segment
     if (overlay.origin && !overlay.originBrain && !isOrigin(overlay.origin.x, overlay.origin.y)) overlay.origin = null;
     if (tool.kind !== 'tentacule') { overlay.origin = null; overlay.originBrain = false; }

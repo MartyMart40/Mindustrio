@@ -629,8 +629,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-tog.vx-alert { color: #ff9a80; border-color: var(--danger); }
 
 /* Organes par catégorie : tiroir au-dessus de la barre d'outils */
-.vx-tray { position: absolute; left: 50%; transform: translateX(-50%); display: none; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 6px; max-width: calc(100% - 12px - var(--sal) - var(--sar)); z-index: 6; }
-.vx-tray.vx-show { display: flex; }
+/* tiroir d'organes en cartes (voir le bloc « cartes du tiroir » en fin de fichier) */
 .vx-tray-hint { margin: 6px 10px; color: var(--ink-dim); font-size: 13px; }
 .vx-cat-ico { display: flex; align-items: center; justify-content: center; font-size: 20px; line-height: 1; color: var(--flesh-hi); }
 .vx-cat.vx-open { background: #331c3a; border-color: var(--flesh-hi); }
@@ -676,8 +675,6 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-mode { left: calc(134px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); }
   .vx-mode-x { width: 38px; height: 38px; }
   .vx-mode-x::before, .vx-mode-x::after { left: 10px; right: 10px; top: 18px; }
-  .vx-tray { left: calc(134px + var(--sal)); transform: none; justify-content: flex-start; max-width: calc(100% - 188px - var(--sal) - var(--sar)); }
-  .vx-tray .vx-tool { height: 52px; }
   .vx-tune { left: calc(134px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); }
   .vx-paused { top: 50%; }
   .vx-intro { left: calc(50% + 34px); }
@@ -935,3 +932,101 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-mode-serie[aria-pressed='true'] { background: var(--flesh-deep); border-color: var(--flesh); color: #fff; }
 /* outil d'organe au doigt : « En série » s'ajoute aux boutons du bandeau, qui passent à la ligne s'ils manquent de place */
 .vx-mode:has(.vx-mode-serie:not([hidden])) { flex-wrap: wrap; row-gap: 3px; }
+
+/* ---- cartes du tiroir d'organes (ux-05) : nom entier, coût, description ---- */
+.vx-tray { position: absolute; left: calc(6px + var(--sal)); right: calc(6px + var(--sar)); display: none; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 5px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; z-index: 6; align-content: start; }
+.vx-tray.vx-show { display: grid; }
+.vx-tray-hint { grid-column: 1 / -1; }
+.vx-tool.vx-oc { width: auto; height: auto; min-height: 56px; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; padding: 7px 9px; text-align: left; }
+.vx-oc .vx-icon { width: 36px; height: 36px; flex: none; }
+.vx-oc .vx-key { top: 3px; left: auto; right: 5px; }
+.vx-oc-body { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.vx-oc-name { font-size: 14px; font-weight: 700; line-height: 1.2; color: var(--ink); }
+.vx-oc-cost { display: flex; flex-wrap: wrap; gap: 2px 9px; font-size: 12px; }
+.vx-oc-cost .vx-cost-name { font-size: 12px; }
+.vx-oc-lock { font-size: 12.5px; font-weight: 700; color: var(--warn); }
+.vx-oc-desc { font-size: 12.5px; line-height: 1.3; color: var(--ink-dim); display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; font-weight: 400; }
+.vx-tool.vx-oc.vx-locked::after { content: none; }
+.vx-tool.vx-oc.vx-locked .vx-oc-name, .vx-tool.vx-oc.vx-locked .vx-oc-desc { color: var(--ink-faint); }
+.vx-tool.vx-oc.vx-poor .vx-oc-name { color: var(--ink-dim); }
+@media (min-width: 900px) {
+  .vx-tray { left: 50%; right: auto; transform: translateX(-50%); width: min(calc(100% - 12px), 900px); grid-template-columns: repeat(auto-fill, 280px); justify-content: center; }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  .vx-tray { left: calc(134px + var(--sal)); right: calc(56px + var(--sar)); transform: none; width: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: stretch; }
+}
+@media (prefers-reduced-motion: reduce) { .vx-tray.vx-show { animation: none; } }
+
+/* ---- fiche d'inspection fixe (ux-05) ---- */
+.vx-fiche { position: absolute; left: calc(6px + var(--sal)); right: calc(6px + var(--sar)); bottom: calc(76px + var(--sab)); max-height: 30%; z-index: 6; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 7px; border-color: var(--flesh-hi); background: rgba(30, 14, 30, 0.97); overflow: hidden; }
+.vx-fiche[hidden] { display: none; }
+.vx-fiche-head { display: flex; align-items: center; gap: 9px; flex: none; }
+.vx-fiche-ico { display: flex; flex: none; width: 36px; height: 36px; }
+.vx-fiche-ico .vx-icon { width: 36px; height: 36px; }
+.vx-fiche-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.vx-fiche-title { font-size: 15px; font-weight: 700; line-height: 1.15; color: var(--flesh-hi); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vx-fiche-hptxt { white-space: nowrap; }
+.vx-fiche-hp { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-dim); }
+.vx-fiche-bar { flex: 0 1 90px; height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.45); overflow: hidden; }
+.vx-fiche-bar i { display: block; height: 100%; background: var(--ok); }
+.vx-fiche-hp.vx-low .vx-fiche-bar i { background: var(--danger); }
+.vx-fiche-x { width: 44px; height: 44px; margin-left: 0; flex: none; }
+.vx-fiche-x::before, .vx-fiche-x::after { left: 14px; right: 14px; top: 21px; }
+.vx-fiche-main { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 3px; }
+.vx-fiche-status { font-size: 13px; font-weight: 700; line-height: 1.25; }
+.vx-fiche-status.vx-bad { color: #ff8f7a; }
+.vx-fiche-status.vx-ok { color: var(--ok); }
+.vx-fiche-desc { margin: 0; font-size: 13px; line-height: 1.3; color: var(--ink); white-space: pre-line; }
+.vx-fiche-desc.vx-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.vx-fiche-plus { min-height: 44px; min-width: 56px; padding: 4px 10px; font-size: 13px; flex: none; }
+.vx-fiche-plus[hidden] { display: none; }
+.vx-fiche-more { font-size: 12.5px; line-height: 1.3; color: var(--ink-dim); display: flex; flex-direction: column; gap: 2px; }
+.vx-fiche-acts { display: flex; flex-wrap: wrap; gap: 5px; flex: none; }
+.vx-fiche-btn { min-height: 44px; min-width: 44px; padding: 4px 12px; font-size: 13px; flex: 1 1 auto; }
+.vx-fiche-btn[hidden] { display: none; }
+.vx-fiche-open { max-height: 52%; }
+.vx-fiche .vx-danger { border-color: var(--danger); color: #ff9a80; }
+.vx-cx-flash { animation: vx-cx-flash 2s ease-out; }
+@keyframes vx-cx-flash { 0%, 70% { border-color: var(--flesh-hi); box-shadow: 0 0 0 2px var(--flesh-hi); } 100% { box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { .vx-cx-flash { animation: none; border-color: var(--flesh-hi); box-shadow: 0 0 0 2px var(--flesh-hi); } }
+@media (min-width: 900px) {
+  .vx-fiche { right: auto; width: 360px; max-height: 46%; }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  .vx-fiche { left: calc(134px + var(--sal)); right: calc(56px + var(--sar)); max-height: 110px; width: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); column-gap: 8px; row-gap: 2px; padding: 3px 6px 3px 8px; }
+  .vx-fiche-head { grid-column: 1; grid-row: 1; }
+  .vx-fiche-main { grid-column: 1; grid-row: 2; }
+  .vx-fiche-acts { grid-column: 2; grid-row: 1 / 3; flex-direction: row; flex-wrap: wrap; align-content: center; width: 236px; gap: 4px; }
+  .vx-fiche-ico { display: none; }
+  .vx-fiche-hptxt { white-space: nowrap; }
+  .vx-fiche-bar { flex: 0 1 60px; }
+  .vx-fiche-open { max-height: 110px; }
+  .vx-fiche-desc { font-size: 12.5px; line-height: 1.25; }
+}
+
+/* ---- fiche de réglage compacte (ux-05) : au plus 36 % de la hauteur en portrait ---- */
+.vx-tune { padding: 6px 9px 8px; gap: 5px; max-height: 36%; overflow-y: auto; }
+.vx-tune-head { gap: 6px; }
+.vx-tune-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
+.vx-tune .vx-tune-all { min-height: 44px; flex: none; align-self: auto; padding: 4px 10px; font-size: 13px; }
+.vx-tune .vx-tune-all[hidden] { display: none; }
+.vx-tune .vx-mode-x { margin-left: 0; width: 44px; height: 44px; }
+.vx-tune .vx-mode-x::before, .vx-tune .vx-mode-x::after { left: 14px; right: 14px; top: 21px; }
+.vx-tune-what { font-size: 13px; line-height: 1.25; }
+.vx-tune-chip { min-height: 44px; padding: 3px 9px; }
+.vx-tune-info { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
+.vx-tune-value, .vx-tune-real { font-size: 12.5px; line-height: 1.3; }
+.vx-tune-value { font-weight: 700; }
+@media (max-height: 520px) and (min-width: 600px) {
+  .vx-tune { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 8px; row-gap: 3px; max-height: 180px; padding: 4px 9px 5px; }
+  .vx-tune[hidden] { display: none; }
+  .vx-tune-head, .vx-tune-info { grid-column: 1 / -1; }
+  .vx-tune-what { display: none; }
+  .vx-tune-title { font-size: 15px; }
+  .vx-tune-chip { min-height: 44px; }
+  .vx-tune-rate .vx-btn { min-height: 44px; }
+  .vx-tune-range { height: 44px; }
+  .vx-tune .vx-tune-all { min-height: 44px; }
+  .vx-tune .vx-mode-x { width: 44px; height: 44px; }
+  .vx-tune .vx-mode-x::before, .vx-tune .vx-mode-x::after { left: 14px; right: 14px; top: 21px; }
+}

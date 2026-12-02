@@ -29,6 +29,8 @@ import type { JournalFilter, Kind, Level } from './messages';
 import { buildConfort, getPref, isCoarse } from './confort';
 import { PICK_TEXT } from './pousse';
 import { SPEED_LONG_PRESS_MS, rhythmNote, speedLabel } from './rythme';
+import { CODEX_FLASH_MS, Fiche, TOOL_HOLD_MS, TRAY_DESC_LINES } from './fiche';
+import type { FicheModel } from './fiche';
 
 export type Tool =
   | { kind: 'aucun' }
@@ -78,6 +80,12 @@ export interface HudActions {
   resume(): void;
   /** lance le surrégime (la raison d'un refus est déjà montrée par l'interface) */
   overdrive(): CmdResult;
+  /** ferme la fiche d'inspection et la fiche de réglage */
+  closeInspect(): void;
+  /** actions de la fiche d'inspection */
+  ficheTune(): void;
+  ficheNext(): void;
+  ficheRemove(): void;
 }
 
 export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes' | 'journal';
@@ -128,7 +136,6 @@ const MAP_KEY = 'voracine.carte';
 const OBJ_KEY = 'voracine.voirObjectifs';
 /** La fenêtre Nouveautés ne s'ouvre pas dans les N secondes qui précèdent un assaut. */
 const NEWS_BEFORE_ASSAULT_S = 60;
-const SEEN_TOOLS_KEY = 'voracine.outils';
 const USEFUL: ItemId[] = ITEM_ORDER.filter((id) => !DIGEST[id]);
 
 const SOUND_ON = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M12.5 7a4 4 0 0 1 0 6M14.6 4.8a7 7 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
@@ -141,7 +148,7 @@ interface EvoCard {
   btn: HTMLButtonElement; costKey: string;
 }
 
-interface ToolBtn { tool: Tool; btn: HTMLButtonElement; note: HTMLElement; chips: Map<ItemId, HTMLElement> | null; organ: OrganId | null; name: string; desc: string; cost: Cost | null }
+interface ToolBtn { tool: Tool; btn: HTMLButtonElement; note: HTMLElement; chips: Map<ItemId, HTMLElement> | null; organ: OrganId | null; name: string; desc: string; cost: Cost | null; costEl?: HTMLElement; lockEl?: HTMLElement }
 
 interface ProdRow { row: HTMLElement; stock: HTMLElement; rate: HTMLElement; total: HTMLElement }
 
@@ -211,7 +218,7 @@ export class Hud {
   private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeChange!: HTMLButtonElement; private modeSerie!: HTMLButtonElement; private modeDescTimer = 0;
   private propBox!: HTMLElement; private propText!: HTMLElement; private propOkBtn!: HTMLButtonElement; private propKey = '';
   private propOk: () => void = () => { /* rien */ }; private propCancel: () => void = () => { /* rien */ };
-  private seenTools = new Set<string>(); private rootsKey = '';
+  private rootsKey = '';
   private prodRoots = '';
   private pauseBtn!: HTMLButtonElement; private speedBtn!: HTMLButtonElement;
   private freeBtn!: HTMLButtonElement;
@@ -249,6 +256,14 @@ export class Hud {
     this.buildSide();
     this.buildToolbar();
     this.buildCorner(minimap);
+    this.fiche = new Fiche(root, {
+      close: () => this.act.closeInspect(),
+      tune: () => this.act.ficheTune(),
+      next: () => this.act.ficheNext(),
+      codex: () => { if (this.ficheOrgan) this.openCodex(this.ficheOrgan); },
+      remove: () => this.act.ficheRemove(),
+      icon: (organ) => icon((g, x, y, u) => drawOrgan(g, organ, x, y, u, 0, ORGANS[organ].color)),
+    });
     // une seule colonne de messages sous les pastilles : la bannière d'assaut d'abord, les notifications ensuite
     this.msgs = h('div', 'vx-msgs', undefined, this.under);
     this.bannerEl = h('div', 'vx-banner', undefined, this.msgs);
@@ -552,6 +567,7 @@ export class Hud {
     const tb = seen(this.toolbar);
     if (tb && col) fl = tb.right - rr.left; else if (tb) fb = Math.min(fb, tb.top - rr.top);
     const md = seen(this.modeEl.classList.contains('vx-show') ? this.modeEl : null); if (md) fb = Math.min(fb, md.top - rr.top);
+    const fi = seen(this.fiche && this.fiche.shown ? this.fiche.el : null); if (fi) fb = Math.min(fb, fi.top - rr.top);
     const co = seen(this.corner); if (co) fr = Math.min(fr, co.left - rr.left);
     const free = { l: fl + 14, t: ft + 14, r: fr - 10, b: fb - 14 };
     return {
@@ -585,6 +601,31 @@ export class Hud {
   }
 
   private tray!: HTMLElement; private trayHint!: HTMLElement;
+  private fiche!: Fiche; private ficheOrgan: OrganId | null = null;
+
+  /** Fiche d'inspection : toujours au même endroit, au-dessus de la barre d'outils (et du bandeau d'outil s'il est affiché). */
+  showFiche(m: FicheModel): void {
+    this.ficheOrgan = m.organ;
+    this.fiche.show(m);
+    const mode = this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0;
+    const b = 'calc(' + ((this.sideBar() ? 6 : this.toolbar.offsetHeight + 12) + mode) + 'px + var(--sab))';
+    if (this.fiche.el.style.bottom !== b) this.fiche.el.style.bottom = b;
+  }
+  hideFiche(): void { if (this.fiche && this.fiche.shown) this.fiche.hide(); this.ficheOrgan = null; }
+  ficheShown(): boolean { return this.fiche.shown; }
+
+  /** Ouvre le codex sur l'entrée de cet organe, mise en valeur un instant. */
+  openCodex(id: OrganId): void {
+    this.act.closeInspect();
+    if (this.open !== 'codex') this.toggle('codex');
+    const entry = this.codexBody.querySelector('[data-organ="' + id + '"]') as HTMLElement | null;
+    if (!entry) return;
+    const go = (): void => { const d = entry.getBoundingClientRect().top - this.codexBody.getBoundingClientRect().top - 8; this.codexBody.scrollTop = Math.max(0, this.codexBody.scrollTop + d); };
+    go();
+    window.setTimeout(go, 60);
+    entry.classList.add('vx-cx-flash');
+    window.setTimeout(() => entry.classList.remove('vx-cx-flash'), CODEX_FLASH_MS);
+  }
   private cat = ''; private catBtns = new Map<string, HTMLButtonElement>();
 
   private usage(): Record<string, number> {
@@ -617,6 +658,17 @@ export class Hud {
     // barre en colonne (téléphone en paysage) : le tiroir s'ouvre à côté d'elle, en bas
     this.tray.style.bottom = 'calc(' + ((this.sideBar() ? 6 : this.toolbar.offsetHeight + 12) + mode) + 'px + var(--sab))';
     this.tray.classList.toggle('vx-show', id !== '');
+    if (id) {
+      // le tiroir ne couvre ni le haut de l'écran ni la barre d'outils : il défile s'il dépasse. Il ferme les fiches ouvertes.
+      this.act.closeInspect();
+      try {
+        const rh = this.root.clientHeight;
+        const bottom = (this.sideBar() ? 6 : this.toolbar.offsetHeight + 12) + mode;
+        const top = Math.max(0, this.insets().free.t - 14);
+        this.tray.style.maxHeight = Math.max(150, rh - bottom - top - 8) + 'px';
+      } catch { this.tray.style.maxHeight = ''; }
+      this.tray.scrollTop = 0;
+    }
     for (const [k, b] of this.catBtns) b.classList.toggle('vx-open', k === id);
   }
 
@@ -636,19 +688,42 @@ export class Hud {
     this.tray = tray;
     this.trayHint = h('p', 'vx-tray-hint', '', tray);
     const add = (tool: Tool, key: string, name: string, full: string, desc: string, ic: HTMLCanvasElement, cost: Cost | null, organ: OrganId | null): void => {
-      const b = h('button', 'vx-tool', undefined, organ ? tray : bar);
+      const b = h('button', organ ? 'vx-tool vx-oc' : 'vx-tool', undefined, organ ? tray : bar);
       if (organ) b.addEventListener('click', () => { this.bumpUsage(organ); this.openCat(''); });
       b.title = full + ' : ' + desc + (key ? ' (touche ' + key + ')' : '');
       if (key) h('span', 'vx-key', key, b);
       b.appendChild(ic);
-      h('span', 'vx-tool-name', name, b);
+      let chips: Map<ItemId, HTMLElement> | null = null, costEl: HTMLElement | undefined, lockEl: HTMLElement | undefined;
+      if (organ) {
+        // carte du tiroir : nom entier, coût, description (la description tient TRAY_DESC_LINES lignes)
+        const body = h('span', 'vx-oc-body', undefined, b);
+        h('b', 'vx-oc-name', full, body);
+        costEl = h('span', 'vx-oc-cost', undefined, body);
+        if (cost) chips = costChips(costEl, cost);
+        lockEl = h('span', 'vx-oc-lock', '', body);
+        lockEl.hidden = true;
+        const dd = h('span', 'vx-oc-desc', ORGANS[organ].desc, body);
+        dd.style.webkitLineClamp = String(TRAY_DESC_LINES);
+      } else h('span', 'vx-tool-name', name, b);
+      // appui prolongé (au doigt) sur Tentacule ou Retirer : leur description sur la ligne d'outil, sans les prendre
+      let hold = 0, held = false;
+      if (!organ) {
+        const stop = (): void => window.clearTimeout(hold);
+        b.addEventListener('pointerdown', (e) => {
+          held = false; stop();
+          if (e.pointerType !== 'touch') return;
+          hold = window.setTimeout(() => { held = true; this.say(full + ' : ' + desc, 'info', 'outil-desc'); }, TOOL_HOLD_MS);
+        });
+        for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
+      }
       b.addEventListener('click', () => {
+        if (held) { held = false; return; }
         // un outil de la barre (Tentacule, Retirer) referme le tiroir ouvert, qui cacherait la carte
         if (!organ) this.openCat('');
         // retoucher l'outil actif le range
         this.act.selectTool(b.classList.contains('vx-on') ? { kind: 'aucun' } : tool);
       });
-      this.tools.push({ tool, btn: b, note: b, chips: null, organ, name: full, desc, cost });
+      this.tools.push({ tool, btn: b, note: b, chips, organ, name: full, desc, cost, costEl, lockEl });
     };
     add({ kind: 'tentacule' }, TOOL_KEYS[0], 'Tentacule', 'Tentacule', 'touche une cible pour y pousser. Pour une nouvelle branche, touche d’abord le cerveau ou un tentacule : il devient le départ. Coût par tuile.',
       icon(drawTentacleIcon), TENTACLE.cost, null);
@@ -672,7 +747,6 @@ export class Hud {
 
 
     // bandeau du mode courant : une seule ligne (outil, coût, départ, croix)
-    try { for (const k of JSON.parse(window.localStorage.getItem(SEEN_TOOLS_KEY) || '[]') as string[]) this.seenTools.add(k); } catch { /* rien */ }
     this.modeEl = h('div', 'vx-mode', undefined, this.root);
     h('span', 'vx-label vx-hide-phone', 'Outil', this.modeEl);
     // le nom de l'outil et, dessous, la mention de rythme : le bandeau garde sa hauteur et presque sa largeur
@@ -772,15 +846,7 @@ export class Hud {
     this.modeSerie.hidden = !(tool.kind === 'organe' && isCoarse());
     this.modeSerie.classList.remove('vx-on');
     // l'explication longue : seulement la première fois, le Codex garde le reste
-    const key = tool.kind + (tool.kind === 'organe' ? tool.organ : '');
-    // (pas en paysage sur téléphone : la place manque, le bouton « ? » la donne à la demande)
-    if (!this.seenTools.has(key) && !this.sideBar()) {
-      this.seenTools.add(key);
-      try { window.localStorage.setItem(SEEN_TOOLS_KEY, JSON.stringify([...this.seenTools])); } catch { /* rien */ }
-      this.modeDesc.textContent = t.desc.charAt(0).toUpperCase() + t.desc.slice(1);
-      this.modeDesc.hidden = false;
-      this.modeDescTimer = window.setTimeout(() => { this.modeDesc.hidden = true; }, 9000);
-    }
+    // (la description se lit dans les cartes du tiroir ; le bouton « ? » la redonne ici)
     this.modeTool = t;
     this.modeEl.classList.add('vx-show');
   }
@@ -1153,6 +1219,7 @@ export class Hud {
     if (this.open === which) { this.close(); return; }
     if (this.open === 'accueil' && this.firstStart) return;
     this.open = which;
+    this.act.closeInspect();
     if (which === 'domination') this.domPanel.opened();
     if (which === 'nouveautes') { this.hideNewsPop(); marquerVue(); this.refreshNewsDots(); }
     if (which === 'journal') { this.renderJournal(); this.journal.markRead(); this.refreshBell(1); }
@@ -1665,6 +1732,11 @@ export class Hud {
         locked = state.evo.stage < ORGANS[t.organ].stage;
         const lock = locked ? 'Stade ' + ORGANS[t.organ].stage : '';
         if ((t.btn.dataset.lock || '') !== lock) t.btn.dataset.lock = lock;
+        if (t.lockEl && t.costEl) {
+          if (t.lockEl.hidden !== !locked) { t.lockEl.hidden = !locked; t.costEl.hidden = locked; }
+          if (locked) setText(t.lockEl, 'Stade ' + ORGANS[t.organ].stage + ' requis (' + (STAGE_NAMES[ORGANS[t.organ].stage] || '') + ')');
+        }
+        if (t.chips && t.cost) for (const [id, el] of t.chips) setClass(el, 'vx-lack', state.stock[id] < (t.cost[id] || 0));
       }
       if (t.cost && !locked) for (const id of ITEM_ORDER) { const n = t.cost[id]; if (n && state.stock[id] < n) poor = true; }
       setClass(t.btn, 'vx-locked', locked);
