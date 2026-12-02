@@ -4,6 +4,7 @@ import { TPS } from '../sim/types';
 import type { GameState } from '../sim/types';
 import { fmt, fmtDuration } from './dom';
 import { planetName } from './planet';
+import { heritageVue, listeCourte } from './regles';
 
 export interface BilanLigne {
   k: string;
@@ -39,6 +40,10 @@ export function planetReport(state: GameState): Bilan {
   num('Animaux dévorés', state.stats.animalsEaten);
   num('Segments poussés', state.stats.segmentsGrown);
   num('Matière absorbée', absorbed);
+
+  // sim-08 : ce que l'essaimage emporte
+  const her = heritageVue(state).emporte;
+  if (her.length) lignes.push({ k: 'Héritage emporté', v: listeCourte(her, 2) });
 
   const medailles: string[] = [];
   if (state.tick > 0 && sec < MEDAILLES.eclairSecondes) medailles.push('Éclair');
