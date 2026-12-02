@@ -7,7 +7,7 @@ import {
 } from '../content/content';
 import type { EvolutionDef } from '../content/content';
 import { NodeKind, TPS } from '../sim/types';
-import type { CmdResult, Cost, CreatureId, Difficulty, GameState, HumanId, ItemId, OrganId } from '../sim/types';
+import type { CmdResult, Cost, CreatureId, Difficulty, GameState, HumanId, ItemId, OrganId, PostureId } from '../sim/types';
 import { canEvolve, evolutionCost } from '../sim/evolution';
 import { previewWave } from '../sim/waves';
 import { drawOrgan, drawRemoveIcon, drawTentacleIcon } from '../render/shapes';
@@ -34,6 +34,8 @@ import { SPEED_LONG_PRESS_MS, rhythmNote, speedLabel } from './rythme';
 import { ORGAN_CATS, Trouver } from './trouver';
 import { CODEX_FLASH_MS, Fiche, TOOL_HOLD_MS, TRAY_DESC_LINES } from './fiche';
 import type { FicheModel } from './fiche';
+import { VOIE_IDS, raisonExclue, voiesStatiques, voiesVue } from './voies';
+import { VOILE, meteoBadge } from './regles';
 
 export type Tool =
   | { kind: 'aucun' }
@@ -89,6 +91,8 @@ export interface HudActions {
   ficheTune(): void;
   ficheNext(): void;
   ficheRemove(): void;
+  /** consigne d'une couveuse ou d'une matrice (éclosion et / ou posture) */
+  ficheOrder(hatch?: CreatureId, posture?: PostureId): void;
   /** « Montrer » : fait ressortir ces types d'organes ; « Voir » : mène la vue au prochain organe du type ; « Masquer » */
   showTypes(types: string[], label: string): void;
   seeType(type: string): void;
@@ -163,6 +167,7 @@ interface EvoCard {
   def: EvolutionDef; root: HTMLElement; name: HTMLElement; costBox: HTMLElement; status: HTMLElement;
   btn: HTMLButtonElement; costKey: string;
 }
+interface VoieBox { voie: string; head: HTMLElement; note: HTMLElement }
 
 interface ToolBtn { tool: Tool; btn: HTMLButtonElement; note: HTMLElement; chips: Map<ItemId, HTMLElement> | null; organ: OrganId | null; name: string; desc: string; cost: Cost | null; costEl?: HTMLElement; lockEl?: HTMLElement }
 
@@ -221,7 +226,8 @@ export class Hud {
   private hurtEl!: HTMLElement; private hurtAt = 0;
   private tipEl!: HTMLElement;
   private modal!: HTMLElement;
-  private evoPanel!: HTMLElement; private evoCards: EvoCard[] = []; private evoStage!: HTMLElement;
+  private evoPanel!: HTMLElement; private evoCards: EvoCard[] = []; private evoStage!: HTMLElement; private voieBoxes: VoieBox[] = [];
+  private meteoEl!: HTMLElement; private veilEl!: HTMLElement; private meteoKey = '';
   private menuPanel!: HTMLElement; private menuStatus!: HTMLElement; private menuText!: HTMLTextAreaElement;
   private confirmBox!: HTMLElement;
   private defeatPanel!: HTMLElement; private defeatStats!: HTMLElement; private defeatReload!: HTMLButtonElement;
@@ -291,6 +297,7 @@ export class Hud {
       next: () => this.act.ficheNext(),
       codex: () => { if (this.ficheOrgan) this.openCodex(this.ficheOrgan); },
       remove: () => this.act.ficheRemove(),
+      order: (hatch, posture) => this.act.ficheOrder(hatch, posture),
       icon: (organ) => icon((g, x, y, u) => drawOrgan(g, organ, x, y, u, 0, ORGANS[organ].color)),
     });
     // une seule colonne de messages sous les pastilles : la bannière d'assaut d'abord, les notifications ensuite
@@ -303,6 +310,7 @@ export class Hud {
     this.fadeEl = h('div', 'vx-toolfade', undefined, root);
     this.fadeEl.addEventListener('click', () => { this.toolbar.scrollBy({ left: 180, behavior: 'smooth' }); });
 
+    this.veilEl = h('div', 'vx-veil', undefined, root);
     this.hurtEl = h('div', 'vx-hurt', undefined, root);
     this.tipEl = h('div', 'vx-tip', undefined, root);
     this.sayEl = h('div', 'vx-say', undefined, root);
@@ -337,6 +345,10 @@ export class Hud {
     al.title = "Niveau d'alerte des humains : plus tu t'étends, plus les assauts sont lourds";
     h('span', 'vx-label', 'Alerte', al);
     this.alerte = h('b', undefined, '0', al);
+    // météo : badge discret, visible seulement pendant ou juste avant un épisode
+    this.meteoEl = h('span', 'vx-meteo', '', status);
+    this.meteoEl.hidden = true;
+    this.meteoEl.addEventListener('click', () => { if (this.meteoEl.title) this.say(this.meteoEl.title, 'info', 'meteo'); });
 
     // seules les matières utiles : les minerais bruts sont dans le panneau Production
     const stock = h('div', 'vx-stock vx-panel', undefined, top);
@@ -1052,9 +1064,29 @@ export class Hud {
       const sg = h('div', 'vx-stages', undefined, this.evoPanel);
       for (const def of stages) mkCard(sg, def, true);
     }
+    // les voies exclusives : une paire de cartes par stade, avec son état (prise, fermée)
+    {
+      const groups = voiesStatiques();
+      if (groups.length) {
+        h('h3', 'vx-stages-title vx-voies-title', 'Voies : un choix par stade', this.evoPanel);
+        h('p', 'vx-hint', 'À chaque stade, deux voies s’excluent : choisis-en une seule. L’autre se ferme sur cette planète. Les voies ne se transmettent pas à l’essaimage.', this.evoPanel);
+        for (const g of groups) {
+          const box = h('section', 'vx-voie', undefined, this.evoPanel);
+          const head = h('div', 'vx-voie-head', g.titre, box);
+          const note = h('p', 'vx-voie-note', 'Un seul choix. Il ferme l’autre voie sur cette planète.', box);
+          this.voieBoxes.push({ voie: g.voie, head, note });
+          const pair = h('div', 'vx-voie-pair', undefined, box);
+          g.ids.forEach((id, i) => {
+            if (i > 0) h('span', 'vx-voie-or', 'ou', pair);
+            const def = EVOLUTIONS.find((e) => e.id === id);
+            if (def) mkCard(pair, def, false);
+          });
+        }
+      }
+    }
     const grid = h('div', 'vx-evo-grid', undefined, this.evoPanel);
     for (const br of BRANCHES) {
-      const defs = EVOLUTIONS.filter((e) => e.branch === br.id && !e.toStage);
+      const defs = EVOLUTIONS.filter((e) => e.branch === br.id && !e.toStage && !VOIE_IDS.has(e.id));
       if (!defs.length) continue;
       const col = h('section', 'vx-evo-col', undefined, grid);
       h('h3', undefined, br.name, col);
@@ -1808,6 +1840,7 @@ export class Hud {
       }
     }
     this.lastState = state;
+    this.updateMeteo(state);
     this.placeSay();
     this.maybeNewsPop(state);
     this.updateBiomass(state);
@@ -2200,6 +2233,13 @@ export class Hud {
 
   private updateEvolution(state: GameState): void {
     { const R = brainR(state); setText(this.evoStage, 'Stade ' + state.evo.stage + ', ' + (STAGE_NAMES[state.evo.stage] || '') + '. Cerveau ' + (2 * R + 1) + ' x ' + (2 * R + 1) + ', racines ' + this.prodRoots); }
+    const voieEtat = new Map<string, string>();
+    const vue = voiesVue(state);
+    for (const g of vue) {
+      for (const o of g.options) voieEtat.set(o.id, o.etat);
+      const bx = this.voieBoxes.find((x) => x.voie === g.voie);
+      if (bx) setText(bx.note, g.note);
+    }
     for (const c of this.evoCards) {
       const def = c.def;
       const done = !def.repeatable && state.evo.done.includes(def.id);
@@ -2217,7 +2257,9 @@ export class Hud {
       chips = c.costBox.querySelectorAll<HTMLElement>('.vx-cost');
       let st = '', cls = '';
       let can = false;
+      const closed = !done && voieEtat.get(def.id) === 'exclue';
       if (done) { st = 'Acquise'; cls = 'vx-st-done'; }
+      else if (closed) { st = raisonExclue(state, def.id); cls = 'vx-st-lock'; }
       else {
         const stageLow = state.evo.stage < def.stage;
         const reqMiss = (def.requires || []).filter((r) => !state.evo.done.includes(r));
@@ -2252,10 +2294,29 @@ export class Hud {
       if (c.status.className !== 'vx-card-status ' + cls) c.status.className = 'vx-card-status ' + cls;
       setClass(c.root, 'vx-card-done', done);
       setClass(c.root, 'vx-card-ok', can);
-      setClass(c.root, 'vx-card-lock', cls === 'vx-st-lock');
+      setClass(c.root, 'vx-card-lock', cls === 'vx-st-lock' && !closed);
+      setClass(c.root, 'vx-card-excl', closed);
       if (c.btn.hidden !== done) c.btn.hidden = done;
       if (c.btn.disabled !== !can) c.btn.disabled = !can;
     }
+  }
+
+  /** Badge météo du bandeau et voile de rendu : ne touche au DOM que si l'état change. */
+  private updateMeteo(state: GameState): void {
+    const b = meteoBadge(state);
+    const key = b ? b.etat + b.text : '';
+    if (key === this.meteoKey) return;
+    this.meteoKey = key;
+    this.meteoEl.hidden = !b;
+    if (b) {
+      setText(this.meteoEl, b.text);
+      this.meteoEl.title = b.title;
+      this.meteoEl.className = 'vx-meteo vx-' + b.etat;
+      this.meteoEl.setAttribute('aria-label', b.title);
+    }
+    const veil = b && b.etat === 'actif';
+    if (veil && b) this.veilEl.style.background = VOILE[b.kind];
+    setClass(this.veilEl, 'vx-on', !!veil);
   }
 
   /** Force une mise à jour immédiate du panneau Évolution (après un achat). */
