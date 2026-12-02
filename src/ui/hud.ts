@@ -98,6 +98,12 @@ export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'dominatio
 export interface TipLine { t: string; cls?: string }
 
 /** Noms courts pour la barre d'outils. */
+/** Libellés courts de la barre d'outils en portrait étroit (8 boutons de 44 px sur 390 px : sept lettres au plus à 11 px). */
+const TOOL_SHORT: Record<string, string> = { Tentacule: 'Tentac.', Digestion: 'Digest.', 'Vue libre': 'Vue' };
+/** Écart de défilement (px) sous lequel on ne scrolle pas la bande de stock avant le tremblement d'une matière. */
+const STOCK_SCROLL_MARGIN = 8;
+/** Déplacement du doigt (px) au-delà duquel un geste sur la bande de stock est un glissé, pas un toucher. */
+const STOCK_DRAG_PX = 8;
 const SHORT: Record<string, string> = {
   nodule: 'Nodule', nid: 'Nid', mycelium: 'Mycélium', epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
   cracheur: 'Cracheur', aiguillon: 'Aiguillon', matrice: 'Matrice', vortex: 'Vortex', poche: 'Poche', bombarde: 'Bombarde',
@@ -130,6 +136,7 @@ const KEYS: [string, string][] = [
   ['M', 'menu'],
   ['J', 'journal des messages'],
   ['O', 'liste de tes organes (Voir, Montrer)'],
+  ['Entrée', 'confirmer la proposition en cours (Poser, Pousser, Retirer)'],
   ['Au doigt', 'glisser pour déplacer, pincer pour zoomer, toucher pour agir, appui prolongé pour l’infobulle'],
 ];
 
@@ -178,7 +185,7 @@ export class Hud {
   private seen = new Set<ItemId>();
   private stockEls = new Map<ItemId, { chip: HTMLElement; num: HTMLElement }>();
   private stage!: HTMLElement;
-  private hpFill!: HTMLElement; private hpNum!: HTMLElement; private hpBox!: HTMLElement;
+  private hpFill!: HTMLElement; private hpNum!: HTMLElement; private hpBox!: HTMLElement; private stockEl!: HTMLElement; private hpLine = '';
   private alerte!: HTMLElement;
   private evoBtn!: HTMLButtonElement;
   private tools: ToolBtn[] = [];
@@ -218,7 +225,7 @@ export class Hud {
   private famineEl!: HTMLElement; private famineText!: HTMLElement; private famineKey = '';
   private soundBtn!: HTMLButtonElement; private prodBtn!: HTMLButtonElement; private codexBtn!: HTMLButtonElement;
   private toolKey = '?';
-  private modeEl!: HTMLElement; private modeRhythm!: HTMLElement; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
+  private modeEl!: HTMLElement; private modeRhythm!: HTMLElement; private modeRhythmLong!: HTMLElement; private modeRhythmShort!: HTMLElement; private modeH = 0; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
   private modeChips: Map<ItemId, HTMLElement> | null = null; private modeCostDef: Cost | null = null;
   private modeTool: ToolBtn | null = null;
   private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeChange!: HTMLButtonElement; private modeSerie!: HTMLButtonElement; private modeDescTimer = 0;
@@ -313,6 +320,8 @@ export class Hud {
     const bar = h('span', 'vx-bar', undefined, this.hpBox);
     this.hpFill = h('i', undefined, undefined, bar);
     this.hpNum = h('b', undefined, '', this.hpBox);
+    // un toucher sur l'état dit la vie exacte du cerveau-mère, sur la ligne d'outil
+    status.addEventListener('click', () => { const st = this.lastState; if (st) this.say('Vie du cerveau-mère : ' + fmt(Math.ceil(st.brain.hp)) + ' / ' + fmt(st.brain.maxHp), 'info', 'vie'); });
     const al = h('div', 'vx-alerte vx-hide-narrow', undefined, status);
     al.title = "Niveau d'alerte des humains : plus tu t'étends, plus les assauts sont lourds";
     h('span', 'vx-label', 'Alerte', al);
@@ -320,8 +329,12 @@ export class Hud {
 
     // seules les matières utiles : les minerais bruts sont dans le panneau Production
     const stock = h('div', 'vx-stock vx-panel', undefined, top);
+    this.stockEl = stock;
     stock.title = 'Stock : toucher pour le détail (panneau Production)';
-    stock.addEventListener('click', () => this.toggle('production'));
+    // bande défilante : un glissé horizontal ne doit pas ouvrir Production à son arrivée
+    let sx = 0, sl = 0;
+    stock.addEventListener('pointerdown', (e) => { sx = e.clientX; sl = stock.scrollLeft; });
+    stock.addEventListener('click', (e) => { if (Math.abs(e.clientX - sx) > STOCK_DRAG_PX || Math.abs(stock.scrollLeft - sl) > STOCK_DRAG_PX) return; this.toggle('production'); });
     for (const id of USEFUL) {
       const chip = h('span', 'vx-chip', undefined, stock);
       chip.title = ITEMS[id].name + ' : ' + ITEMS[id].desc;
@@ -441,7 +454,7 @@ export class Hud {
     // Objectifs : sans choix du joueur, la pastille guide les premières minutes puis s'efface
     this.sideEl = side;
     try { const v = window.localStorage.getItem(OBJ_KEY); this.objPref = v === '1' || v === '0' ? v : ''; } catch { this.objPref = ''; }
-    this.objTog = h('button', 'vx-dompill vx-panel vx-tog', 'Objectifs', side) as HTMLButtonElement;
+    this.objTog = h('button', 'vx-dompill vx-panel vx-tog vx-obj-tog', 'Objectifs', side) as HTMLButtonElement;
     this.objTog.title = "Afficher ou masquer l'objectif en cours et le guidage";
     this.objTog.addEventListener('click', () => {
       this.objPref = this.objShown ? '0' : '1';
@@ -478,13 +491,17 @@ export class Hud {
       b.addEventListener('click', fn);
       return b;
     };
-    btn('+', 'Zoomer', () => this.act.zoom(1.35));
-    btn('<span style="margin-top:-3px">-</span>', 'Dézoomer', () => this.act.zoom(1 / 1.35));
+    btn('+', 'Zoomer', () => this.act.zoom(1.35)).classList.add('vx-cam-x');
+    btn('<span style="margin-top:-3px">-</span>', 'Dézoomer', () => this.act.zoom(1 / 1.35)).classList.add('vx-cam-x');
     btn(ICON_TARGET, 'Recentrer sur le cerveau (C)', () => this.act.recenter());
     const mine = btn(ICON_LIST, 'Mes organes (O)', () => this.toggle('organes'));
     mine.classList.add('vx-cam-organes');
-    btn('<span style="font-size:17px;line-height:1">⛶</span>', 'Plein écran', () => { void this.toggleFullscreen(); });
-    const more = btn('<span style="letter-spacing:1px;margin-top:-6px">...</span>', 'Afficher les boutons de vue', () => { this.cornerOpen = true; this.corner.classList.remove('vx-compact'); });
+    btn('<span style="font-size:17px;line-height:1">⛶</span>', 'Plein écran', () => { void this.toggleFullscreen(); }).classList.add('vx-cam-x');
+    const more = btn('<span style="letter-spacing:1px;margin-top:-6px">...</span>', 'Afficher les boutons de vue', () => {
+      // outil en main : la colonne repliée se rouvre ; au doigt, « ... » déplie ou replie Zoomer, Dézoomer, Plein écran
+      if (this.corner.classList.contains('vx-compact')) { this.cornerOpen = true; this.corner.classList.remove('vx-compact'); return; }
+      this.corner.classList.toggle('vx-expand');
+    });
     more.classList.add('vx-cam-more');
     let open = (this.root.clientWidth || window.innerWidth) >= 900;
     try { const v = window.localStorage.getItem(MAP_KEY); if (v === '1') open = true; else if (v === '0') open = false; } catch { /* stockage indisponible */ }
@@ -520,9 +537,9 @@ export class Hud {
     const ul = h('ul', undefined, undefined, el);
     const li = (b: string, t: string): void => { const x = h('li', undefined, undefined, ul); h('b', undefined, b, x); h('span', undefined, t, x); };
     li('Glisse', ' pour déplacer la vue, pince ou molette pour zoomer.');
-    li('Suis le guide', ' en haut : il dit le geste suivant, et Voir montre la cible.');
-    li('Touche ou clique', ' n’importe quoi pour l’examiner.');
-    li('Trop de texte ?', ' Le bouton Objectifs masque le guide.');
+    li('Touche une cible', ' : le jeu propose, tu confirmes.');
+    li('Touche n’importe quoi', ' pour ouvrir sa fiche.');
+    li('Le temps ralentit', ' quand tu tiens un outil.');
     h('p', 'vx-intro-pause', 'Le jeu est en pause.', el);
     const ok = h('button', 'vx-btn vx-btn-evo', 'Compris', el);
     ok.addEventListener('click', () => this.dismissIntro());
@@ -708,6 +725,7 @@ export class Hud {
     fi.innerHTML = ICON_HAND;
     fi.style.display = 'flex'; fi.style.alignItems = 'center'; fi.style.justifyContent = 'center';
     h('span', 'vx-tool-name', 'Vue libre', this.freeBtn);
+    h('span', 'vx-tool-short', TOOL_SHORT['Vue libre'], this.freeBtn);
     this.freeBtn.addEventListener('click', () => { this.openCat(''); this.act.selectTool({ kind: 'aucun' }); });
     // les organes vivent dans un tiroir ouvert par catégorie, pour ne pas noyer la barre
     const tray = h('div', 'vx-tray vx-panel', undefined, this.root);
@@ -730,7 +748,7 @@ export class Hud {
         lockEl.hidden = true;
         const dd = h('span', 'vx-oc-desc', ORGANS[organ].desc, body);
         dd.style.webkitLineClamp = String(TRAY_DESC_LINES);
-      } else h('span', 'vx-tool-name', name, b);
+      } else { h('span', 'vx-tool-name', name, b); const sh = TOOL_SHORT[name]; if (sh) h('span', 'vx-tool-short', sh, b); }
       // appui prolongé (au doigt) sur Tentacule ou Retirer : leur description sur la ligne d'outil, sans les prendre
       let hold = 0, held = false;
       if (!organ) {
@@ -764,9 +782,11 @@ export class Hud {
     for (const c of TOOL_CATS) {
       const b = h('button', 'vx-tool vx-cat', undefined, bar);
       b.style.order = '2'; // après Vue libre, Tentacule et Retirer
+      b.dataset.cat = c.id;
       b.title = c.title;
       h('span', 'vx-icon vx-cat-ico', c.icon, b);
       h('span', 'vx-tool-name', c.name, b);
+      const csh = TOOL_SHORT[c.name]; if (csh) h('span', 'vx-tool-short', csh, b);
       b.addEventListener('click', () => this.openCat(this.cat === c.id ? '' : c.id));
       this.catBtns.set(c.id, b);
     }
@@ -775,12 +795,15 @@ export class Hud {
     // bandeau du mode courant : une seule ligne (outil, coût, départ, croix)
     this.modeEl = h('div', 'vx-mode', undefined, this.root);
     h('span', 'vx-label vx-hide-phone', 'Outil', this.modeEl);
-    // le nom de l'outil et, dessous, la mention de rythme : le bandeau garde sa hauteur et presque sa largeur
+    // le nom de l'outil et, dessous, son coût puis la mention de rythme : le bandeau tient sur une ligne de 44 px
     const modeId = h('span', 'vx-mode-id', undefined, this.modeEl);
     this.modeName = h('span', 'vx-mode-name', '', modeId);
-    this.modeRhythm = h('span', 'vx-mode-rhythm', '', modeId);
+    const modeSub = h('span', 'vx-mode-sub', undefined, modeId);
+    this.modeCost = h('span', 'vx-mode-cost', undefined, modeSub);
+    this.modeRhythm = h('span', 'vx-mode-rhythm', undefined, modeSub);
+    this.modeRhythmLong = h('span', 'vx-rh-long', '', this.modeRhythm);
+    this.modeRhythmShort = h('span', 'vx-rh-short', '', this.modeRhythm);
     this.modeRhythm.hidden = true;
-    this.modeCost = h('span', 'vx-mode-cost', undefined, this.modeEl);
     this.modeStart = h('span', 'vx-mode-start', '', this.modeEl);
     this.modeAuto = h('button', 'vx-btn vx-mode-auto', undefined, this.modeEl);
     h('span', 'vx-hide-phone', 'Départ auto', this.modeAuto);
@@ -794,11 +817,17 @@ export class Hud {
     this.modeChange.hidden = true;
     this.modeChange.addEventListener('click', () => this.act.pickOrigin());
     // « En série » : au doigt, chaque toucher sur une tuile valide pose tout de suite (murs, rangées d'épines)
-    this.modeSerie = h('button', 'vx-btn vx-mode-serie', 'En série', this.modeEl);
+    this.modeSerie = h('button', 'vx-btn vx-mode-serie', undefined, this.modeEl);
+    h('span', 'vx-hide-phone', 'En série', this.modeSerie);
+    h('span', 'vx-only-phone', 'Série', this.modeSerie);
+    this.modeSerie.setAttribute('aria-label', 'En série');
     this.modeSerie.title = 'Poser à chaque toucher, sans confirmer : murs de parois, rangées d’épines';
     this.modeSerie.hidden = true;
     this.modeSerie.addEventListener('click', () => { this.act.toggleSerie(); });
-    this.modeRoute = h('button', 'vx-btn vx-mode-auto vx-mode-route', 'Sur la route', this.modeEl);
+    this.modeRoute = h('button', 'vx-btn vx-mode-auto vx-mode-route', undefined, this.modeEl);
+    h('span', 'vx-hide-phone', 'Sur la route', this.modeRoute);
+    h('span', 'vx-only-phone', 'Route', this.modeRoute);
+    this.modeRoute.setAttribute('aria-label', 'Sur la route');
     this.modeRoute.title = 'Centre la vue là où l’assaut annoncé croisera ton tapis';
     this.modeRoute.hidden = true;
     this.modeRoute.addEventListener('click', () => this.act.seeRoute());
@@ -1608,6 +1637,13 @@ export class Hud {
   flashStock(id: ItemId): void {
     const els = this.stockEls.get(id);
     if (!els || els.chip.hidden) return;
+    // la bande de stock défile : la matière refusée doit être en vue avant l'effet
+    const sb = this.stockEl;
+    if (sb && sb.scrollWidth > sb.clientWidth) {
+      const l = els.chip.offsetLeft, r = l + els.chip.offsetWidth;
+      if (l < sb.scrollLeft + STOCK_SCROLL_MARGIN) sb.scrollLeft = Math.max(0, l - STOCK_SCROLL_MARGIN * 2);
+      else if (r > sb.scrollLeft + sb.clientWidth - STOCK_SCROLL_MARGIN) sb.scrollLeft = r - sb.clientWidth + STOCK_SCROLL_MARGIN * 2;
+    }
     els.chip.classList.remove('vx-deny'); void els.chip.offsetWidth; els.chip.classList.add('vx-deny');
     window.setTimeout(() => els.chip.classList.remove('vx-deny'), 320);
   }
@@ -1737,6 +1773,8 @@ export class Hud {
     if (tk !== this.toolKey) { this.toolKey = tk; this.showMode(tool); }
     if (this.modeChips && this.modeCostDef) for (const [id, el] of this.modeChips) setClass(el, 'vx-lack', state.stock[id] < (this.modeCostDef[id] || 0));
     setClass(this.freeBtn, 'vx-on', tool.kind === 'aucun');
+    // outil en main : au téléphone, seules les pastilles utiles restent (voir style.css, ux-07)
+    setClass(this.root, 'vx-tooling', tool.kind !== 'aucun');
     if (tool.kind !== this.cornerKey) { this.cornerKey = tool.kind; this.cornerOpen = false; }
     setClass(this.corner, 'vx-compact', tool.kind !== 'aucun' && !this.cornerOpen);
     if (speed > 0) this.lastSpeed = speed;
@@ -1751,13 +1789,18 @@ export class Hud {
     this.hpFill.style.width = (f * 100).toFixed(1) + '%';
     setText(this.hpNum, fmt(Math.ceil(b.hp)));
     setClass(this.hpBox, 'vx-low', f < 0.35);
+    setClass(this.hpBox, 'vx-full', f >= 0.9995);
+    // la colonne de vue se pose au-dessus du bandeau d'outil quand celui-ci est affiché
+    const mh = this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0;
+    if (mh !== this.modeH) { this.modeH = mh; this.root.style.setProperty('--modeoff', mh + 'px'); }
     setText(this.alerte, fmt(state.waves.alerte));
     setText(this.pauseBtn, speed === 0 ? '▶' : 'II');
     setClass(this.pauseBtn, 'vx-on', speed === 0);
     if (speed > 0) setText(this.speedBtn, speedLabel(speed));
     // vitesse effective différente de la vitesse choisie : mention fixe dans le bandeau d'outil, contour discret au bouton
     const note = rhythmNote(speed, eff);
-    setText(this.modeRhythm, note);
+    setText(this.modeRhythmLong, note);
+    setText(this.modeRhythmShort, note.replace(/^temps /, ''));
     this.modeRhythm.hidden = !note;
     setClass(this.speedBtn, 'vx-slow', !!note);
 
