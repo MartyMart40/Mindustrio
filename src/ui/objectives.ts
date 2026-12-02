@@ -161,7 +161,7 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
       return touch ? 'Touche un bosquet d’arbres (le cercle vert), puis Pousser.' : tap + ' un bosquet d’arbres : le cercle vert en montre un.';
     case 'nodule':
       if (!holds('nodule')) return 'Ouvre Récolte et choisis Nodule' + price('nodule' as OrganId) + key('nodule' as OrganId) + '.';
-      return tap + ' le tentacule, près des arbres' + (touch ? ' : une fois pour viser, une fois pour poser.' : '.');
+      return touch ? 'Touche le tentacule près des arbres, puis Poser.' : tap + ' le tentacule, près des arbres.';
     case 'nodule-travaille':
       return 'Rien à faire : il pousse seul vers les arbres de son secteur.';
     case 'animal':
@@ -172,10 +172,10 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
       return touch ? 'Touche un gisement de fer, puis Pousser.' : tap + ' un gisement de fer. Chaque tuile poussée coûte ' + words(TENTACLE.cost) + '.';
     case 'nodule-fer':
       if (!holds('nodule')) return 'Ouvre Récolte et choisis Nodule' + key('nodule' as OrganId) + '.';
-      return tap + ' le tentacule tout près du fer.';
+      return touch ? 'Touche le tentacule tout près du fer, puis Poser.' : tap + ' le tentacule tout près du fer.';
     case 'epine':
       if (!holds('epine')) return 'Ouvre Défense et choisis Épine' + price('epine') + key('epine') + '.';
-      return tap + ' le sol rose (le tapis vivant), du côté d’où viendra l’assaut.';
+      return touch ? 'Touche le sol rose du côté d’où viendra l’assaut, puis Poser.' : tap + ' le sol rose (le tapis vivant), du côté d’où viendra l’assaut.';
     case 'racine': {
       const def = EVOLUTIONS.find((e) => e.toStage === 2);
       const miss = def ? ITEM_ORDER.filter((id) => (def.cost[id] || 0) > s.stock[id]) : [];
