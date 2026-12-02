@@ -605,6 +605,9 @@ export class Hud {
       const r = seen(c.classList.contains('vx-pill') ? c.querySelector('.vx-pill-head') : c);
       if (r) ft = Math.max(ft, r.bottom - rr.top);
     }
+    // l'étiquette « En pause » est dans la colonne des messages : la vue ne cadre jamais une cible dessous
+    const pz = seen(this.pausedEl.classList.contains('vx-show') ? this.pausedEl : null);
+    if (pz) ft = Math.max(ft, pz.bottom - rr.top);
     const tb = seen(this.toolbar);
     if (tb && col) fl = tb.right - rr.left; else if (tb) fb = Math.min(fb, tb.top - rr.top);
     const md = seen(this.modeEl.classList.contains('vx-show') ? this.modeEl : null); if (md) fb = Math.min(fb, md.top - rr.top);
@@ -934,6 +937,7 @@ export class Hud {
       this.modeChips = costChips(this.modeCost, t.cost); this.modeCostDef = t.cost;
       if (isT) h('span', 'vx-cost-post', 'par tuile', this.modeCost);
     }
+    this.modeEl.classList.toggle('vx-tool-t', isT);
     this.modeStart.hidden = !isT;
     if (!isT) { this.modeAuto.hidden = true; this.modeChange.hidden = true; }
     this.modeSerie.hidden = !(tool.kind === 'organe' && isCoarse());
@@ -2122,7 +2126,7 @@ export class Hud {
     // le conseil de défense passe avant la liste : recalculé deux fois par seconde de jeu au plus
     if (Math.abs(state.tick - this.adviceTick) >= 15) {
       this.adviceTick = state.tick;
-      try { this.advice = defenseAdvice(state, { net: this.net, empty: this.emptyNodules }); } catch { this.advice = null; }
+      try { this.advice = defenseAdvice(state, { net: this.net, empty: this.emptyNodules, wasLow: !!this.advice && this.advice.id === 'def-revenu' }); } catch { this.advice = null; }
     }
     const adv = this.advice;
     const key = (state.planet || 1) + ':' + done.map((d) => (d ? '1' : '0')).join('') + (adv ? '|' + adv.id + '|' + adv.text : '');

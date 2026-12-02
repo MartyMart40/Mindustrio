@@ -1701,8 +1701,8 @@ export function mount(root: HTMLElement): void {
           else if (growing) lines.push({ t: 'Pousse en cours', cls: 'vx-tip-ok' });
           else if (!left) {
             // l'explication complète : sans elle, un revenu à 0 par seconde reste incompréhensible
-            lines.push({ t: 'Plus aucune ressource dans son secteur', cls: 'vx-tip-bad' });
-            dim('Il rétracte ses branches : il ne rapporte plus.');
+            lines.push({ t: 'Secteur vide : il ne rapporte plus rien', cls: 'vx-tip-bad' });
+            dim('Plus d’arbre ni de gisement : il rétracte ses branches.');
             dim('Retire-le, puis pose-en un près d’autres arbres.');
           }
           else if (game.stock.biomasse < NODULE_RESERVE + (TENTACLE.cost.biomasse || 0)) lines.push({ t: 'En attente de biomasse (il garde ' + NODULE_RESERVE + ' en réserve)', cls: 'vx-tip-bad' });

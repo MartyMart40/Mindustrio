@@ -136,6 +136,15 @@ describe('conseils de défense', () => {
     expect(defenseAdvice(t, { net: 3 })!.id).toBe('def-renforcer');
   });
 
+  it('le conseil de revenu ne clignote pas : il tient jusqu’à un revenu nettement remonté', () => {
+    const s = game(5, 0);
+    for (let i = 0; i < 40; i++) addOrgan(s, 'epine', 12 + (i % 5), Math.floor(i / 5));
+    addOrgan(s, 'nodule', 3, 3);
+    expect(defenseAdvice(s, { net: 0.6 })).toBeNull();
+    expect(defenseAdvice(s, { net: 0.6, wasLow: true })!.id).toBe('def-revenu');
+    expect(defenseAdvice(s, { net: 1.5, wasLow: true })).toBeNull();
+  });
+
   it('des nodules sans arbre : le revenu bas renvoie vers un nouveau bosquet', () => {
     const s = game(5, 0);
     for (let i = 0; i < 40; i++) addOrgan(s, 'epine', 12 + (i % 5), Math.floor(i / 5));
@@ -280,10 +289,10 @@ describe('interface plus claire (recette ux-10)', () => {
 
   it('la fiche d’un nodule vide explique la rétractation, et le message groupé existe', () => {
     const app = readFileSync('src/ui/app.ts', 'utf8') as string;
-    expect(app).toContain('Plus aucune ressource dans son secteur');
-    expect(app).toContain('Il rétracte ses branches : il ne rapporte plus.');
+    expect(app).toContain('Secteur vide : il ne rapporte plus rien');
+    expect(app).toContain('Plus d’arbre ni de gisement : il rétracte ses branches.');
     expect(app).toContain("'nodule-vide'");
-    expect(NO_DASH.test(app.match(/Plus aucune ressource[\s\S]{0,200}/)![0])).toBe(false);
+    expect(NO_DASH.test(app.match(/Secteur vide : il ne rapporte[\s\S]{0,200}/)![0])).toBe(false);
   });
 
   it('le journal des nouveautés annonce le guide de défense en tête', () => {

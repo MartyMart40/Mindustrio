@@ -1219,3 +1219,13 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-toast-short::before { margin-top: 3px; }
 /* recette ux-10 : pendant un assaut (hors tutoriel) la pastille Objectifs se range, le bandeau du haut perd une rangée */
 .vx-attacking .vx-side > .vx-obj { display: none !important; }
+/* portrait, outil Tentacule : deux rangées (nom, coût, aide et fermeture ; puis départ, racines et Changer), rien n'est tronqué */
+@media (max-width: 899px) and (min-height: 521px) {
+  .vx-mode.vx-tool-t:not(.vx-prop-on) { flex-wrap: wrap; row-gap: 2px; padding-right: 3px; }
+  .vx-mode.vx-tool-t .vx-mode-id { order: 1; flex: 1 1 calc(100% - 110px); }
+  .vx-mode.vx-tool-t .vx-mode-help { order: 2; }
+  .vx-mode.vx-tool-t .vx-mode-x { order: 3; }
+  .vx-mode.vx-tool-t .vx-mode-start:not(.vx-picking) { order: 4; flex: 1 1 calc(100% - 100px); flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 10px; white-space: normal; }
+  .vx-mode.vx-tool-t .vx-mode-start:not(.vx-picking) .vx-mode-dep { white-space: nowrap; }
+  .vx-mode.vx-tool-t .vx-mode-auto, .vx-mode.vx-tool-t .vx-mode-change { order: 5; margin-left: 0; }
+}
