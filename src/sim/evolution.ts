@@ -18,7 +18,12 @@ const lastHitEvent = new WeakMap<GameState, number>();
 export function evolutionCost(state: GameState, id: string): Cost {
   const def = BY_ID.get(id);
   if (!def) return {};
-  if (!def.repeatable) return { ...def.cost };
+  if (!def.repeatable) {
+    const c: Cost = { ...def.cost };
+    // sim-08 : le premier stade coûte moitié prix sur les planètes suivantes
+    if (id === 'stade2' && (state.planet ?? 1) > 1) for (const k in c) c[k as ItemId] = Math.ceil((c[k as ItemId] as number) * LATER_STADE2);
+    return c;
+  }
   const mult = Math.pow(def.costGrowth ?? 1, state.evo.levels[id] ?? 0);
   const cost: Cost = {};
   for (const k in def.cost) {
@@ -85,6 +90,13 @@ export function evolve(state: GameState, id: string): CmdResult {
   if (!check.ok) return check;
   const def = BY_ID.get(id) as EvolutionDef;
   if (!pay(state, evolutionCost(state, id))) return { ok: false, reason: 'Ressources insuffisantes.' };
+  applyEvolution(state, def);
+  if (def.toStage !== undefined) awakenLegacy(state); // sim-08 : l'héritage attend parfois un stade
+  return { ok: true };
+}
+
+/** Effets d'une évolution, sans payer : ceux d'un achat (evolve) comme d'un héritage (sim-08). */
+function applyEvolution(state: GameState, def: EvolutionDef): void {
   const evo = state.evo;
   if (def.mods) {
     for (const k in def.mods) evo.mods[k as keyof Mods] += def.mods[k as keyof Mods] as number;
@@ -94,16 +106,78 @@ export function evolve(state: GameState, id: string): CmdResult {
     if (def.mods.brainHp) rescaleBrain(state);
   }
   if (def.flag) evo[def.flag] = true;
-  if (def.repeatable) evo.levels[id] = (evo.levels[id] ?? 0) + 1;
-  else evo.done.push(id);
+  if (def.repeatable) evo.levels[def.id] = (evo.levels[def.id] ?? 0) + 1;
+  else evo.done.push(def.id);
   if (def.toStage !== undefined && def.toStage > evo.stage) {
     evo.stage = def.toStage;
     growBrain(state);
     state.events.push({ type: 'stade', stage: evo.stage });
   }
-  state.events.push({ type: 'evolution', id });
-  return { ok: true };
+  state.events.push({ type: 'evolution', id: def.id });
 }
+
+// ================================================================ héritage (sim-08)
+/** Coût du stade Racine sur les planètes suivantes. */
+export const LATER_STADE2 = 0.5;
+/** Stade où se réveillent les mutations répétables héritées (Cortex). */
+export const LEGACY_LEVELS_STAGE = 4;
+
+/**
+ * Réveille gratuitement les évolutions héritées dont le stade est atteint (et les prérequis
+ * acquis), par le même code qu'un achat : événements 'evolution' puis 'heritage'. Les niveaux
+ * répétables hérités se réveillent ensemble au stade Cortex. Appelé à la création de la
+ * planète, à chaque passage de stade, et une fois par seconde par sûreté.
+ */
+export function awakenLegacy(state: GameState): void {
+  const evo = state.evo;
+  let left = state.legacy;
+  for (let progress = true; left !== undefined && left.length > 0 && progress;) {
+    progress = false;
+    const keep: string[] = [];
+    for (const id of left) {
+      const def = BY_ID.get(id);
+      if (!def || def.repeatable || def.toStage !== undefined || evo.done.includes(id)) { progress = true; continue; }
+      if ((def.excludes ?? []).some((x) => evo.done.includes(x))) { progress = true; continue; }
+      const ready = evo.stage >= def.stage && (def.requires ?? []).every((r) => evo.done.includes(r) || evo.levels[r] > 0);
+      if (!ready) { keep.push(id); continue; }
+      if (def.flag && evo[def.flag]) evo.done.push(id); // déjà donné par un gène : rien à appliquer
+      else applyEvolution(state, def);
+      state.events.push({ type: 'heritage', id });
+      progress = true;
+    }
+    left = keep;
+  }
+  state.legacy = left !== undefined && left.length > 0 ? left : undefined;
+  const lv = state.legacyLevels;
+  if (lv !== undefined && evo.stage >= LEGACY_LEVELS_STAGE) {
+    for (const id of Object.keys(lv).sort()) {
+      const def = BY_ID.get(id);
+      if (!def || !def.repeatable) continue;
+      for (let i = 0; i < lv[id]; i++) applyEvolution(state, def);
+      if (lv[id] > 0) state.events.push({ type: 'heritage', id });
+    }
+    state.legacyLevels = undefined;
+  }
+}
+
+/** Ce que l'essaimage emporte : évolutions non répétables hors stades et voies, et moitié des niveaux. */
+export function legacyOf(state: GameState): { legacy: string[]; legacyLevels: Record<string, number> } {
+  const legacy: string[] = [];
+  for (const id of [...state.evo.done, ...(state.legacy ?? [])]) {
+    const def = BY_ID.get(id);
+    if (!def || def.repeatable || def.toStage !== undefined || def.voie !== undefined || legacy.includes(id)) continue;
+    legacy.push(id);
+  }
+  const legacyLevels: Record<string, number> = {};
+  const levels: Record<string, number> = { ...state.evo.levels };
+  for (const id in state.legacyLevels ?? {}) levels[id] = Math.max(levels[id] ?? 0, 2 * (state.legacyLevels?.[id] ?? 0));
+  for (const id of Object.keys(levels).sort()) {
+    const half = Math.floor((levels[id] ?? 0) / 2);
+    if (half > 0 && BY_ID.get(id)?.repeatable) legacyLevels[id] = half;
+  }
+  return { legacy, legacyLevels };
+}
+// ================================================================ fin héritage (sim-08)
 
 // ================================================================ voies (sim-03)
 /** État d'une option de voie : 'prise' (acquise), 'exclue' (l'autre l'est), 'libre'. */

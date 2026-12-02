@@ -3,7 +3,8 @@
  */
 import { GENES, ITEMS, SWARM } from '../content/content';
 import { planetTargets } from './world';
-import { biomeOf, CARACTERES } from '../content/content';
+import { biomeOf } from '../content/content';
+import { legacyOf } from './evolution';
 import { nextSeed, planetTrait, rawTargets } from './scale';
 import { canAfford, pay } from './stock';
 import { createGame } from './sim';
@@ -84,7 +85,7 @@ export function swarm(state: GameState, gene: string): CmdResult {
   career.animalsEaten += state.stats.animalsEaten;
   career.segmentsGrown += state.stats.segmentsGrown;
   career.ticks += state.tick;
-  const fresh = createGame(nextSeed(state.seed, state.planet), { difficulty: state.difficulty, planet: state.planet + 1, genes });
+  const fresh = createGame(nextSeed(state.seed, state.planet), { difficulty: state.difficulty, planet: state.planet + 1, genes, ...legacyOf(state) }); // sim-08 : héritage
   fresh.career = career;
   fresh.events.push({ type: 'essaimage', planet: fresh.planet });
   Object.assign(state, fresh);
@@ -94,4 +95,20 @@ export function swarm(state: GameState, gene: string): CmdResult {
   state.dirty = true;
   rebuildDerived(state);
   return { ok: true };
+}
+
+// ================================================================ aperçu (sim-08)
+/** La planète suivante, pour l'écran d'essaimage : biome, caractère de la colonie, bastions. Pur. */
+export function swarmPreview(state: GameState): { planet: number; biome: { id: string; name: string; desc: string };
+  trait: { id: string; name: string; desc: string } | null; bastions: number } {
+  const planet = state.planet + 1;
+  const seed = nextSeed(state.seed, state.planet);
+  const b = biomeOf(planet);
+  const t = planetTrait(seed, planet);
+  return {
+    planet,
+    biome: { id: b.id, name: b.name, desc: b.desc },
+    trait: t ? { id: t.id, name: t.name, desc: t.desc } : null,
+    bastions: rawTargets(seed, planet).filter((x) => x.kind === 'bastion').length,
+  };
 }
