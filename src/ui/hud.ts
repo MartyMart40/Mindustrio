@@ -26,7 +26,7 @@ import { NOUVEAUTES, dateFr, marquerVue, nouveauAVoir, type Nouveaute } from './
 import { costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
 import { Journal, LIFE_MAX_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, levelOf, messageLife } from './messages';
 import type { JournalFilter, Kind, Level } from './messages';
-import { buildConfort, getPref } from './confort';
+import { buildConfort, getPref, isCoarse } from './confort';
 import { PICK_TEXT } from './pousse';
 import { SPEED_LONG_PRESS_MS, rhythmNote, speedLabel } from './rythme';
 
@@ -61,6 +61,8 @@ export interface HudActions {
   zoom(factor: number): void;
   /** revient au départ automatique des tentacules */
   autoOrigin(): void;
+  /** bascule « En série » (organes posés au premier toucher) ; renvoie le nouvel état */
+  toggleSerie(): boolean;
   /** ouvre le choix du départ : le prochain toucher sur la carte prend le tentacule ou le cerveau le plus proche */
   pickOrigin(): void;
   recenter(): void;
@@ -206,7 +208,7 @@ export class Hud {
   private modeEl!: HTMLElement; private modeRhythm!: HTMLElement; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
   private modeChips: Map<ItemId, HTMLElement> | null = null; private modeCostDef: Cost | null = null;
   private modeTool: ToolBtn | null = null;
-  private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeChange!: HTMLButtonElement; private modeDescTimer = 0;
+  private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeChange!: HTMLButtonElement; private modeSerie!: HTMLButtonElement; private modeDescTimer = 0;
   private propBox!: HTMLElement; private propText!: HTMLElement; private propOkBtn!: HTMLButtonElement; private propKey = '';
   private propOk: () => void = () => { /* rien */ }; private propCancel: () => void = () => { /* rien */ };
   private seenTools = new Set<string>(); private rootsKey = '';
@@ -691,6 +693,11 @@ export class Hud {
     this.modeChange.title = 'Choisir d’où part le prochain tentacule';
     this.modeChange.hidden = true;
     this.modeChange.addEventListener('click', () => this.act.pickOrigin());
+    // « En série » : au doigt, chaque toucher sur une tuile valide pose tout de suite (murs, rangées d'épines)
+    this.modeSerie = h('button', 'vx-btn vx-mode-serie', 'En série', this.modeEl);
+    this.modeSerie.title = 'Poser à chaque toucher, sans confirmer : murs de parois, rangées d’épines';
+    this.modeSerie.hidden = true;
+    this.modeSerie.addEventListener('click', () => { this.act.toggleSerie(); });
     this.modeRoute = h('button', 'vx-btn vx-mode-auto vx-mode-route', 'Sur la route', this.modeEl);
     this.modeRoute.title = 'Centre la vue là où l’assaut annoncé croisera ton tapis';
     this.modeRoute.hidden = true;
@@ -741,6 +748,9 @@ export class Hud {
     this.modeEl.classList.add('vx-prop-on');
   }
 
+  /** Reflète l'état de la bascule « En série ». */
+  setSerie(on: boolean): void { if (this.modeSerie.classList.contains('vx-on') !== on) { this.modeSerie.classList.toggle('vx-on', on); this.modeSerie.setAttribute('aria-pressed', on ? 'true' : 'false'); } }
+
   /** Vrai quand la barre de proposition est affichée. */
   proposing(): boolean { return !this.propBox.hidden; }
 
@@ -759,6 +769,8 @@ export class Hud {
     const isT = tool.kind === 'tentacule';
     this.modeStart.hidden = !isT;
     if (!isT) { this.modeAuto.hidden = true; this.modeChange.hidden = true; }
+    this.modeSerie.hidden = !(tool.kind === 'organe' && isCoarse());
+    this.modeSerie.classList.remove('vx-on');
     // l'explication longue : seulement la première fois, le Codex garde le reste
     const key = tool.kind + (tool.kind === 'organe' ? tool.organ : '');
     // (pas en paysage sur téléphone : la place manque, le bouton « ? » la donne à la demande)
@@ -823,7 +835,7 @@ export class Hud {
     h('span', undefined, r, rc);
     rc.title = 'Tentacules partant du cerveau. Le maximum augmente quand le cerveau grandit, à chaque stade.';
     this.modeAuto.hidden = depart === 'auto';
-    this.modeChange.hidden = false;
+    this.modeChange.hidden = this.modeStart.hidden; // seulement pour l'outil Tentacule
   }
 
   private buildModals(): void {
