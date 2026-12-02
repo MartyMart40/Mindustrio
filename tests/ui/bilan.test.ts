@@ -52,4 +52,13 @@ describe('bilan de planète', () => {
     s.stats.animalsEaten = MEDAILLES.glouton + 1;
     expect(planetReport(s).medailles).toContain('Glouton');
   });
+
+  it('l’héritage emporté apparaît en une ligne courte, sans tiret long', () => {
+    const s = createGame(1);
+    s.evo.done.push('sucs_gastriques', 'metabolisme', 'regeneration');
+    const l = planetReport(s).lignes.find((x) => x.k === 'Héritage emporté');
+    expect(l?.v).toBe('Sucs gastriques, Métabolisme économe et 1 autre');
+    expect(l?.v).not.toMatch(NO_DASH);
+    expect(planetReport(createGame(1)).lignes.some((x) => x.k === 'Héritage emporté')).toBe(false);
+  });
 });
