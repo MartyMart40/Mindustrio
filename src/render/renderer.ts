@@ -1677,6 +1677,7 @@ export class Renderer {
     const g = this.g, a = ov.alpha;
     const batch = new Map<string, Path2D>();
     const get = (col: string): Path2D => { let p = batch.get(col); if (!p) { p = new Path2D(); batch.set(col, p); } return p; };
+    const retreatRings: [number, number, number][] = [];
     const lerp = (id: number, x: number, y: number): [number, number] => {
       const px = ov.prevX.get(id), py = ov.prevY.get(id);
       if (px === undefined || py === undefined || Math.abs(x - px) > 2 || Math.abs(y - py) > 2) return [x, y];
@@ -1693,6 +1694,8 @@ export class Renderer {
       const r = c.type === 'colosse' ? 1.1 : c.type === 'broyeur' ? 0.5 : 0.3;
       const p = get(CREATURES[c.type].color);
       p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
+      // repli vers le foyer : anneau clair, lisible aussi en vue éloignée
+      if (c.retreat) { const q = get('#8fe0ff'); const rr = r + 0.35; q.moveTo(x + rr, y); q.arc(x, y, rr, 0, TAU); retreatRings.push([x, y, rr]); }
     }
     for (const h of state.humans.values()) {
       if (h.x < x0 - 2 || h.x > x1 + 2 || h.y < y0 - 2 || h.y > y1 + 2) continue;
@@ -1704,7 +1707,16 @@ export class Renderer {
       if (titan) { const q = get('#ff7a3c'); q.moveTo(x + 0.5, y); q.arc(x, y, 0.5, 0, TAU); }
     }
     g.strokeStyle = '#0a0a10'; g.lineWidth = 0.09;
-    for (const [col, p] of batch) { g.fillStyle = col; g.stroke(p); g.fill(p); }
+    for (const [col, p] of batch) { if (col === '#8fe0ff') continue; g.fillStyle = col; g.stroke(p); g.fill(p); }
+    if (retreatRings.length) {
+      g.save();
+      g.strokeStyle = '#8fe0ff'; g.globalAlpha = 0.9; g.lineWidth = Math.max(0.12, 1.6 / this.zoomNow);
+      g.setLineDash([0.3, 0.2]);
+      g.beginPath();
+      for (const [x, y, r] of retreatRings) { g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); }
+      g.stroke();
+      g.restore();
+    }
   }
 
   // ------------------------------------------------------------ effets
