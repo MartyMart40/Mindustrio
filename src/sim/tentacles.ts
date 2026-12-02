@@ -6,11 +6,11 @@
  * l'ordre de parcours « parent avant enfant » des segments reliés ; il est
  * complété au fil de la pousse et reconstruit après une coupe ou un retrait.
  */
-import { SCAR_MAX, BRAIN, HEALING, NODES, ORGANS, OVERDRIVE, TENTACLE } from '../content/content';
+import { ANNULATION, SCAR_MAX, BRAIN, HEALING, NODES, ORGANS, OVERDRIVE, TENTACLE } from '../content/content';
 import { invalidatePath } from './path';
 import { overdriveOn } from './evolution';
 import { canAfford, deliver, gain, pay } from './stock';
-import type { CmdResult, GameState, GrowthPlan, ItemId, Organ, Pt, Segment } from './types';
+import type { CmdResult, Cost, GameState, GrowthJob, GrowthPlan, ItemId, Organ, Pt, Segment } from './types';
 import { NodeKind, Terrain, TPS, tkey, tkeyX, tkeyY } from './types';
 import { ensureArea, nodeAt, takeFromNode, terrainAt } from './world';
 
@@ -432,6 +432,7 @@ export function startGrowth(state: GameState, from: Pt, to: Pt, owner?: number, 
   if (plan.join !== undefined) job.join = plan.join;
   if (owner !== undefined) job.owner = owner;
   if (auto) job.auto = true;
+  job.mult = state.evo.mods.growthCost; // droit à l'erreur : ce qui a été payé par tuile
   return { ok: true };
 }
 
@@ -493,7 +494,10 @@ export function removeAt(state: GameState, x: number, y: number): CmdResult {
   }
   const organ = oid !== undefined ? state.organs.get(oid) : undefined;
   if (organ) {
-    gain(state, ORGANS[organ.type].cost, 0.5);
+    // droit à l'erreur : un organe frais rend tout son coût
+    const fresh = organFresh(state, organ) > 0;
+    gain(state, ORGANS[organ.type].cost, fresh ? 1 : ANNULATION.removeShare);
+    if (fresh) state.events.push({ type: 'annule', kind: 'organe', x, y, rendu: { ...ORGANS[organ.type].cost }, segments: 0 });
     dropOrgan(state, organ);
     if (ORGANS[organ.type].blocks) state.dirty = true;
     return { ok: true };
@@ -504,7 +508,9 @@ export function removeAt(state: GameState, x: number, y: number): CmdResult {
   const seg = state.segments.get(k);
   if (!seg) return { ok: false, reason: 'Rien à retirer ici.' };
   const subtree = descendants(state, k);
-  dropSegment(state, k, seg);
+  subtree.push(seg);
+  const rendu = refundYoung(state, subtree);
+  if (rendu > 0) state.events.push({ type: 'annule', kind: 'segments', x, y, rendu: { biomasse: rendu }, segments: subtree.length });
   for (const s of subtree) dropSegment(state, tkey(s.x, s.y), s);
   state.dirty = true;
   rebuildDerived(state);
@@ -845,6 +851,7 @@ function tickGrowth(state: GameState, cache: Cache): boolean {
       job.progress -= TENTACLE.growTicks;
       const last = job.index === job.path.length - 1;
       addSegment(state, cache, p.x, p.y, prevKey, last || job.index % 8 === 0, job.auto === true, last);
+      (state.young ??= new Map()).set(tkey(p.x, p.y), [state.tick, job.mult ?? state.evo.mods.growthCost, job.id]);
       job.index++;
     }
     let healed = false;
@@ -946,6 +953,8 @@ function absorb(state: GameState, s: Segment): void {
 export function tickTentacles(state: GameState): void {
   let cache = freshCache(state);
   if (state.growth.length > 0 && tickGrowth(state, cache)) cache = freshCache(state);
+
+  if (state.young !== undefined && state.tick % TPS === 5) pruneYoung(state);
 
   const flow = state.evo.mods.flowSpeed;
   const regen = 1 / TPS;
@@ -1074,4 +1083,215 @@ function healCuts(state: GameState, orphans: Segment[]): void {
     if (!plan.ok || plan.joinKind !== 'reconnecte' || plan.path.length > r) continue;
     if (startGrowth(state, from, s, undefined, false).ok) done++;
   }
+}
+
+// ---------------------------------------------------------------- droit à l'erreur (annulation)
+/*
+ * Un geste raté se rattrape pendant ANNULATION.windowTicks : une pousse en cours ou récente
+ * s'annule (annulerPousse) et rend tout ce qu'elle a coûté ; un organe frais retiré rend 100 %
+ * de son coût ; un segment jeune retiré rend son prix de pousse. state.young garde, pour chaque
+ * segment récent, son tic de naissance, le prix payé et l'id de sa pousse : on ne rend jamais
+ * plus que ce qui a été payé, une seule fois.
+ */
+const NO_RECENT = 'Aucune pousse récente ici.';
+const TOO_LATE = `Trop tard : cette pousse a plus de ${Math.round(ANNULATION.windowTicks / TPS)} secondes. Retire-la plutôt.`;
+
+/** Tics pendant lesquels l'organe rend encore tout son coût s'il est retiré (0 : plus frais). */
+function organFresh(state: GameState, o: Organ): number {
+  if (o.born === undefined) return 0;
+  return Math.max(0, ANNULATION.windowTicks - (state.tick - o.born));
+}
+
+/** Rembourse les segments encore jeunes de la liste (prix payé pour chacun) et oublie leur jeunesse. Renvoie la biomasse rendue. */
+function refundYoung(state: GameState, segs: Segment[]): number {
+  const young = state.young;
+  if (young === undefined) return 0;
+  let mult = 0;
+  for (const s of segs) {
+    const k = tkey(s.x, s.y);
+    const y = young.get(k);
+    if (y === undefined) continue;
+    young.delete(k);
+    if (state.segments.get(k) === s && state.tick - y[0] < ANNULATION.windowTicks) mult += y[1];
+  }
+  if (mult > 0) gain(state, TENTACLE.cost, mult);
+  return mult * (TENTACLE.cost.biomasse ?? 0);
+}
+
+/** Oublie les segments qui ne sont plus jeunes (ou plus là), sauf ceux d'une pousse encore en cours. */
+function pruneYoung(state: GameState): void {
+  const young = state.young as Map<number, [number, number, number]>;
+  let active: Set<number> | null = null;
+  for (const [k, y] of young) {
+    if (state.tick - y[0] < ANNULATION.windowTicks && state.segments.has(k)) continue;
+    if (state.segments.has(k)) {
+      active ??= new Set(state.growth.map((j) => j.id));
+      if (active.has(y[2])) continue;
+    }
+    young.delete(k);
+  }
+}
+
+/** Id de la pousse qui a créé le segment de la tuile, ou qui doit encore la faire pousser. */
+function jobAt(state: GameState, x: number, y: number): number | undefined {
+  const k = tkey(x, y);
+  const yv = state.young?.get(k);
+  if (yv !== undefined && state.segments.has(k)) return yv[2];
+  for (const job of state.growth) {
+    for (let i = job.index; i < job.path.length; i++) if (job.path[i].x === x && job.path[i].y === y) return job.id;
+  }
+  return undefined;
+}
+
+interface CancelPlan {
+  ok: boolean; reason?: string;
+  /** tics restants pour annuler. */
+  left: number;
+  job?: GrowthJob;
+  /** segments à retirer : ceux de la pousse et les jeunes branches qui en partent. */
+  segs: Segment[];
+  /** multiplicateur de TENTACLE.cost rendu. */
+  mult: number;
+  x: number; y: number;
+}
+
+/** Ce que ferait l'annulation de la pousse `id` (PUR). */
+function planCancel(state: GameState, id: number): CancelPlan {
+  const fail = (reason: string, left = 0): CancelPlan => ({ ok: false, reason, left, segs: [], mult: 0, x: 0, y: 0 });
+  const job = state.growth.find((j) => j.id === id);
+  if (job !== undefined && job.owner !== undefined) return fail('Cette pousse est conduite par un organe (nodule ou nid) : elle ne s\'annule pas.');
+  const young = state.young;
+  const own: Segment[] = [];
+  let newest = -Infinity;
+  if (young !== undefined) {
+    for (const [k, y] of young) {
+      if (y[2] !== id) continue;
+      const s = state.segments.get(k);
+      if (s === undefined) continue;
+      if (s.auto === true) return fail('Cette pousse est conduite par un nodule : elle ne s\'annule pas.');
+      own.push(s);
+      if (y[0] > newest) newest = y[0];
+    }
+  }
+  if (job === undefined && own.length === 0) return fail(NO_RECENT);
+  const left = job !== undefined ? ANNULATION.windowTicks : ANNULATION.windowTicks - (state.tick - newest);
+  if (left <= 0) return fail(TOO_LATE);
+
+  // tout ce qui pend sous la pousse part avec elle : seulement des jeunes branches, sans organe greffé
+  const byParent = new Map<number, Segment[]>();
+  for (const s of state.segments.values()) {
+    if (s.parent === -1) continue;
+    const list = byParent.get(s.parent);
+    if (list) list.push(s); else byParent.set(s.parent, [s]);
+  }
+  const ownKeys = new Set<number>();
+  for (const s of own) ownKeys.add(tkey(s.x, s.y));
+  const segs = own.slice();
+  const seen = new Set(ownKeys);
+  for (let i = 0; i < segs.length; i++) {
+    const ks = byParent.get(tkey(segs[i].x, segs[i].y));
+    if (ks === undefined) continue;
+    for (const c of ks) {
+      const ck = tkey(c.x, c.y);
+      if (seen.has(ck)) continue;
+      seen.add(ck);
+      segs.push(c);
+    }
+  }
+  let mult = 0;
+  for (const s of segs) {
+    if (s.organ !== 0) return fail('Un organe est greffé sur cette pousse : retire-le d\'abord.', left);
+    const k = tkey(s.x, s.y);
+    const y = (young as Map<number, [number, number, number]>).get(k);
+    if (!ownKeys.has(k) && (y === undefined || state.tick - y[0] >= ANNULATION.windowTicks)) {
+      return fail('Une branche plus ancienne tient à cette pousse : retire-la plutôt.', left);
+    }
+    mult += (y as [number, number, number])[1];
+  }
+  if (job !== undefined) mult += (job.path.length - job.index) * (job.mult ?? state.evo.mods.growthCost);
+  // tuile repère : le bout de la pousse
+  let x = 0, y = 0;
+  if (job !== undefined) {
+    const p = job.path[Math.max(0, Math.min(job.index, job.path.length) - 1)];
+    if (p !== undefined) { x = p.x; y = p.y; }
+  } else {
+    for (const s of own) if ((young as Map<number, [number, number, number]>).get(tkey(s.x, s.y))?.[0] === newest) { x = s.x; y = s.y; }
+  }
+  return { ok: true, left, job, segs, mult, x, y };
+}
+
+/** Ce que l'interface désigne : une pousse (id), un organe (id), ou une tuile. */
+export type CibleAnnulation = { pousse: number } | { organe: number } | { x: number; y: number };
+
+export interface ApercuAnnulation extends CmdResult {
+  /** secondes restantes pour annuler sans perte (0 si impossible). */
+  secondes: number;
+  /** ce qui reviendrait au stock. */
+  rendu: Cost;
+  /** 'pousse' : annulerPousse ; 'organe' : retirer rend 100 %. */
+  kind?: 'pousse' | 'organe';
+}
+
+/** Aperçu PUR de l'annulation de la cible : possible ou non (avec la raison), temps restant, ce qui serait rendu. */
+export function apercuAnnulation(state: GameState, cible: CibleAnnulation): ApercuAnnulation {
+  const none = (reason: string): ApercuAnnulation => ({ ok: false, reason, secondes: 0, rendu: {} });
+  let organ: Organ | undefined;
+  let id: number | undefined;
+  if ('organe' in cible) {
+    organ = state.organs.get(cible.organe);
+    if (organ === undefined) return none('Organe introuvable.');
+  } else if ('pousse' in cible) {
+    id = cible.pousse;
+  } else {
+    const oid = state.organAt.get(tkey(cible.x, cible.y));
+    organ = oid !== undefined ? state.organs.get(oid) : undefined;
+    if (organ === undefined) id = jobAt(state, cible.x, cible.y);
+    if (organ === undefined && id === undefined) return none(NO_RECENT);
+  }
+  if (organ !== undefined) {
+    const left = organFresh(state, organ);
+    if (left <= 0) return { ...none('Cet organe n\'est plus tout frais : le retirer ne rend que la moitié de son coût.'), kind: 'organe' };
+    return { ok: true, secondes: left / TPS, rendu: { ...ORGANS[organ.type].cost }, kind: 'organe' };
+  }
+  const plan = planCancel(state, id as number);
+  if (!plan.ok) return { ok: false, reason: plan.reason, secondes: 0, rendu: {}, kind: 'pousse' };
+  const rendu: Cost = {};
+  for (const k in TENTACLE.cost) rendu[k as ItemId] = (TENTACLE.cost[k as ItemId] as number) * plan.mult;
+  return { ok: true, secondes: plan.left / TPS, rendu, kind: 'pousse' };
+}
+
+/** Secondes restantes pour annuler la cible sans perte (0 : plus annulable). */
+export function annulable(state: GameState, cible: CibleAnnulation): number {
+  return apercuAnnulation(state, cible).secondes;
+}
+
+/** Commande annulerPousse : retire la pousse (et ses jeunes branches) et rend tout ce qu'elle a coûté. */
+export function cancelGrowth(state: GameState, id?: number, x?: number, y?: number): CmdResult {
+  let jid = id;
+  if (jid === undefined && Number.isFinite(x) && Number.isFinite(y)) jid = jobAt(state, Math.floor(x as number), Math.floor(y as number));
+  if (jid === undefined) return { ok: false, reason: NO_RECENT };
+  const plan = planCancel(state, jid);
+  if (!plan.ok) return { ok: false, reason: plan.reason };
+  if (plan.job !== undefined) state.growth.splice(state.growth.indexOf(plan.job), 1);
+  const gone = new Set<number>();
+  for (const s of plan.segs) {
+    const k = tkey(s.x, s.y);
+    gone.add(k);
+    state.young?.delete(k);
+    s.item = null; // le paquet en transit est perdu, comme pour un retrait
+    dropSegment(state, k, s);
+  }
+  // les cicatrices d'organes en ligne sur ces tuiles n'ont plus de support
+  for (let i = state.scars.length - 1; i >= 0; i--) {
+    const c = state.scars[i];
+    if (gone.has(tkey(c.x, c.y)) && ORGANS[c.type].place === 'ligne') state.scars.splice(i, 1);
+  }
+  gain(state, TENTACLE.cost, plan.mult);
+  state.events.push({
+    type: 'annule', kind: 'pousse', x: plan.x, y: plan.y,
+    rendu: { biomasse: plan.mult * (TENTACLE.cost.biomasse ?? 0) }, segments: plan.segs.length,
+  });
+  state.dirty = true;
+  rebuildDerived(state);
+  return { ok: true };
 }
