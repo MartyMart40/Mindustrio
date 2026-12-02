@@ -67,6 +67,13 @@ export const reprisalBoost = (state: GameState): number => 1 + CONQUEST.reprisal
 /** sim-07 : multiplicateur de dégâts des bastions restants et de la forteresse, selon les représailles. */
 export const reprisalDamage = (state: GameState): number => 1 + CONQUEST.reprisal.damage * (state.reprisal ?? 0);
 
+/** Phase d'une forteresse ouverte selon sa part de vie (1, 2 ou 3). */
+export function fortressPhaseOf(hp: number, maxHp: number): 1 | 2 | 3 {
+  const F = CONQUEST.fortressPhases;
+  const r = maxHp > 0 ? hp / maxHp : 1;
+  return r < F.p3 ? 3 : r < F.p2 ? 2 : 1;
+}
+
 /** sim-07 : réserve pleine de la garnison d'un bastion ou de la forteresse sur la planète en cours. */
 export function garrisonMax(state: GameState, kind: 'bastion' | 'forteresse'): number {
   const G = CONQUEST.garrisonPool;
