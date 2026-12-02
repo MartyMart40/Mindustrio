@@ -667,7 +667,7 @@ export const DIFFICULTIES: Record<Difficulty, { name: string; desc: string; enem
   brutal:   { name: 'Brutal',   desc: 'Humains plus solides, assauts plus gros et plus rapprochés.', enemy: 1.35, budget: 1.4, calm: 0.8 },
 };
 /** Chaque planète après la première ajoute cette part à la force des humains, au budget des assauts et à la richesse du sol. */
-export const PLANET_STEP = { enemy: 0.25, budget: 0.35, richness: 0.25 };
+export const PLANET_STEP = { enemy: 0.15, budget: 0.2, richness: 0.25 };
 
 // ------------------------------------------------------------ gènes
 /**
@@ -756,7 +756,7 @@ export const BIOMES: Biome[] = [
   { id: 'jungle', name: 'Jungle', desc: 'Une forêt sans fin, gorgée de biomasse, où le métal est rare. Forêt vorace : les arbres repoussent trois fois plus vite, et la jungle ronge les branches de nodule qui ne transportent rien.',
     palette: { sol: '#22381f', sol2: '#284224', roche: '#4a5346', eau: '#1f4f58', arbre: '#2f9a3a' },
     water: -0.03, rock: 0.02, forest: 2.2, treeRich: 1.2, oreRich: 1, oreFreq: 0.6, oreDist: 1.15,
-    regles: { nom: 'Forêt vorace', regrow: 3, devour: 6 } },
+    regles: { nom: 'Forêt vorace', regrow: 3, devour: 5.5 } },
   { id: 'cendres', name: 'Terres de cendres', desc: "Le monde d'origine des humains approche : sol brûlé, forêts rares, deux fois plus d'ichor dans les veines. Pluie de cendres : les mycéliums rendent 40 % de moins, et pendant la pluie tout pousse au ralenti mais les morts nourrissent double.",
     palette: { sol: '#2f2b2e', sol2: '#373236', roche: '#5c5560', eau: '#33405a', arbre: '#7a6a6a' },
     water: 0.05, rock: -0.04, forest: 0.55, treeRich: 1.6, oreRich: 1.6, oreFreq: 1.2, oreDist: 0.9,
