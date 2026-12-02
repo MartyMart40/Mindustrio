@@ -384,7 +384,9 @@ function tickCreatures(state: GameState): void {
 
     // sim-06 : repli vers le foyer sous 30 % de vie (sauf en pleine charge de siège), retour au combat à 80 %
     if (c.retreat && home === undefined) c.retreat = undefined;
-    if (home !== undefined && c.type !== 'colosse' && (c.retreat === true || (c.hp < c.maxHp * R.retreat.below && !charging(state, c)))) {
+    // (en assaut, ou près d'une cible de conquête assiégée, elle ne recule pas : la meute frappe ensemble)
+    if (home !== undefined && c.type !== 'colosse' && (c.retreat === true || (c.hp < c.maxHp * R.retreat.below && posture !== 'siege'
+      && !charging(state, c) && nearestSiege(state, c) === undefined))) {
       c.retreat = true;
       c.target = 0;
       const hx = home.x + 0.5 + Math.cos(a) * 1.2, hy = home.y + 0.5 + Math.sin(a) * 1.2;
