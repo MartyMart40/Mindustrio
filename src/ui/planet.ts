@@ -9,6 +9,7 @@ import { canSwarm, conquestStatus, dominationProgress, planetTargets, swarmOptio
 import { paliersStatus } from '../sim/sites';
 import { compass, fmt, fmtDuration, h } from './dom';
 import { costWords, num } from './widgets';
+import { apercuEssaimage, caractereActuel, heritageVue, reglesDuBiome } from './regles';
 
 export interface PlanetActions {
   goto(x: number, y: number): void;
@@ -70,7 +71,7 @@ export class DominationPanel {
     const options = swarmOptions(state);
     const key = [state.planet, state.seed, c.bastions, c.fortressOpen, c.conquered, c.reprisal, can.ok, this.choosing, this.picked,
       targets.map((t) => (t.alive ? 1 : 0) + ':' + Math.ceil((t.hp / t.maxHp) * 20)).join(','), prog.map((p) => p.have + '/' + p.want).join(','),
-      state.genes.join(','), (state.boons ?? []).join(','), paliersStatus(state).map((p) => (p.done ? 'o' : Math.min(p.have, p.want))).join(','),
+      state.genes.join(','), (state.legacy ?? []).join(','), state.evo.done.length, (state.boons ?? []).join(','), paliersStatus(state).map((p) => (p.done ? 'o' : Math.min(p.have, p.want))).join(','),
       (state.sites ?? []).map((q) => (q.done ? 1 : Math.floor(q.progress / 300))).join(''), Math.floor(state.tick / (TPS * 10))].join('|');
     if (key === this.key) return;
     this.key = key;
@@ -84,6 +85,18 @@ export class DominationPanel {
     const pl = h('div', 'vx-dom-planet', undefined, b);
     h('div', 'vx-dom-name', 'Planète ' + (state.planet || 1) + ' : ' + biome.name, pl);
     h('p', 'vx-hint', biome.desc, pl);
+    const rb = reglesDuBiome(state);
+    if (rb.nom) {
+      h('div', 'vx-regle-nom', 'Règle du biome : ' + rb.nom, pl);
+      const ul = h('ul', 'vx-regles', undefined, pl);
+      for (const t of rb.lignes) h('li', undefined, t, ul);
+    }
+    const tr = caractereActuel(state);
+    if (tr) {
+      const bx = h('div', 'vx-trait', undefined, pl);
+      h('b', undefined, 'Colonie humaine : ' + tr.nom + '. ', bx);
+      h('span', undefined, tr.desc, bx);
+    }
     const d = DIFFICULTIES[state.difficulty] || DIFFICULTIES.normal;
     h('p', 'vx-dom-diff', 'Difficulté : ' + d.name + '. ' + d.desc, pl);
 
@@ -130,6 +143,7 @@ export class DominationPanel {
     }
     const sw = h('div', 'vx-dom-swarm', undefined, b);
     if (can.ok) {
+      appendApercu(sw, state);
       h('p', undefined, 'Une portion du cerveau-mère peut s’élancer vers la planète suivante. Tu y repars de zéro, plus fort d’un gène, face à des humains plus coriaces.', sw);
       const go = h('button', 'vx-btn vx-btn-swarm', 'Essaimer vers la planète ' + ((state.planet || 1) + 1), sw);
       go.addEventListener('click', () => { this.choosing = true; this.picked = ''; this.key = ''; this.update(state); });
@@ -148,9 +162,11 @@ export class DominationPanel {
         const g = GENES.find((x) => x.id === id);
         const card = h('div', 'vx-dom-gene', undefined, gl);
         h('b', undefined, g ? g.name : id, card);
+        if (g && g.regle) h('span', 'vx-gene-regle', g.regle, card);
         h('span', undefined, g ? g.desc : '', card);
       }
     } else h('p', 'vx-hint', 'Aucun pour l’instant : chaque essaimage en apporte un, gardé pour toujours.', b);
+    this.buildHeritage(state, b);
     h('h3', undefined, 'Carrière', b);
     const dl = h('dl', 'vx-stats', undefined, b);
     const cr = state.career;
@@ -212,17 +228,36 @@ export class DominationPanel {
     }
   }
 
+  /** Héritage : ce qui est déjà réveillé n'y figure pas ; on voit ce qui attend un stade et ce que l'essaimage emporterait. */
+  private buildHeritage(state: GameState, parent: HTMLElement): void {
+    const v = heritageVue(state);
+    if (!v.attente.length && !v.emporte.length) return;
+    h('h3', undefined, 'Héritage', parent);
+    if (v.attente.length) {
+      const p = h('p', 'vx-heritage', undefined, parent);
+      h('b', undefined, 'Reçu des planètes précédentes, en attente d’un stade : ', p);
+      h('span', undefined, v.attente.join(', ') + '.', p);
+    }
+    if (v.emporte.length) {
+      const p = h('p', 'vx-heritage', undefined, parent);
+      h('b', undefined, 'Emporté à l’essaimage : ', p);
+      h('span', undefined, v.emporte.join(', ') + '.', p);
+    }
+  }
+
   /** Choix d'un gène parmi les trois proposés, puis confirmation. */
   private buildChoice(state: GameState, options: string[]): void {
     const b = this.body;
     h('h3', undefined, 'Choisis un gène pour la suite', b);
     h('p', 'vx-hint', 'Il est acquis pour toujours et s’ajoute à ceux que tu portes déjà. L’essaimage abandonne cette planète : tu repars avec le stock de départ sur la planète ' + ((state.planet || 1) + 1) + '.', b);
+    appendApercu(b, state);
     const gl = h('div', 'vx-dom-genes vx-dom-pick', undefined, b);
     if (!options.length) h('p', 'vx-hint', 'Tu portes déjà tous les gènes connus : l’essaimage se fera sans nouveau gène.', b);
     for (const id of options) {
       const g = GENES.find((x) => x.id === id);
       const card = h('button', 'vx-dom-gene' + (this.picked === id ? ' vx-on' : ''), undefined, gl);
       h('b', undefined, g ? g.name : id, card);
+      if (g && g.regle) h('span', 'vx-gene-regle', g.regle, card);
       h('span', undefined, g ? g.desc : '', card);
       card.addEventListener('click', () => { this.picked = id; this.key = ''; this.update(state); });
     }
@@ -298,4 +333,23 @@ export class StartScreen {
     this.go.classList.toggle('vx-btn-swarm', !resume);
     this.pick(current && DIFFICULTIES[current] ? current : 'normal');
   }
+}
+
+/** Aperçu de la planète suivante : biome et sa règle, caractère de la colonie, nombre de bastions. */
+function appendApercu(parent: HTMLElement, state: GameState): void {
+  const a = apercuEssaimage(state);
+  const box = h('div', 'vx-preview', undefined, parent);
+  h('h4', undefined, 'Planète ' + a.planete + ' : ' + a.biome.nom, box);
+  h('p', undefined, a.biome.desc, box);
+  if (a.biome.regle) {
+    h('div', 'vx-regle-nom', 'Règle du biome : ' + a.biome.regle, box);
+    const ul = h('ul', 'vx-regles', undefined, box);
+    for (const t of a.biome.lignes) h('li', undefined, t, ul);
+  }
+  if (a.caractere) {
+    const bx = h('div', 'vx-trait', undefined, box);
+    h('b', undefined, 'Colonie humaine : ' + a.caractere.nom + '. ', bx);
+    h('span', undefined, a.caractere.desc, bx);
+  }
+  h('p', undefined, a.bastions + (a.bastions > 1 ? ' bastions' : ' bastion') + ' à détruire avant la forteresse.', box);
 }
