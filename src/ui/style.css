@@ -1229,3 +1229,67 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-mode.vx-tool-t .vx-mode-start:not(.vx-picking) .vx-mode-dep { white-space: nowrap; }
   .vx-mode.vx-tool-t .vx-mode-auto, .vx-mode.vx-tool-t .vx-mode-change { order: 5; margin-left: 0; }
 }
+
+/* ---------------------------------------------------------------- sim-03, sim-06, sim-08 : voies, consignes, météo */
+/* voies d'évolution : une paire de cartes par stade */
+.vx-voies-title { margin-bottom: 2px; }
+.vx-voie { margin: 0 0 12px; padding: 8px 9px 2px; border: 1px solid var(--edge-soft); border-radius: 10px; background: rgba(138, 79, 192, 0.07); }
+.vx-voie-head { font-size: 13.5px; font-weight: 700; color: var(--flesh-hi); }
+.vx-voie-note { margin: 2px 0 7px; font-size: 12px; line-height: 1.35; color: var(--ink-dim); }
+.vx-voie-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0 6px; align-items: stretch; }
+.vx-voie-or { align-self: center; font-size: 12px; font-weight: 700; color: var(--ink-faint); text-transform: uppercase; letter-spacing: 0.08em; }
+.vx-voie-pair .vx-card { margin-bottom: 7px; }
+.vx-card-excl { opacity: 0.5; border-left-color: var(--ink-faint); filter: grayscale(0.7); }
+.vx-card-excl .vx-card-status { color: #ff9a80; }
+.vx-voie-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 11px; font-weight: 700; background: var(--flesh-deep); color: #fff; }
+@media (max-width: 560px) {
+  .vx-voie-pair { grid-template-columns: minmax(0, 1fr); }
+  .vx-voie-or { justify-self: center; margin: -2px 0 3px; }
+}
+
+/* gènes : la règle changée, une phrase */
+.vx-gene-regle { color: var(--ok); font-weight: 600; font-size: 13px; }
+.vx-dom-gene .vx-gene-regle { margin-top: 1px; }
+
+/* règles du biome, caractère, aperçu de la planète suivante */
+.vx-regles { margin: 6px 0 0; padding: 0 0 0 16px; font-size: 12.5px; line-height: 1.4; color: var(--ink-dim); }
+.vx-regle-nom { font-weight: 700; color: var(--flesh-hi); font-size: 13px; margin-top: 8px; }
+.vx-trait { margin: 8px 0 0; padding: 7px 10px; font-size: 12.5px; line-height: 1.35; color: var(--ink-dim); background: var(--panel-2); border: 1px solid var(--edge-soft); border-left: 3px solid var(--warn); border-radius: 8px; }
+.vx-trait b { color: var(--ink); }
+.vx-preview { margin: 8px 0 10px; padding: 9px 11px; background: var(--panel-2); border: 1px solid var(--edge-soft); border-left: 3px solid var(--human); border-radius: 8px; }
+.vx-preview h4 { margin: 0 0 3px; font-size: 14px; color: var(--ink); }
+.vx-preview p { margin: 2px 0; font-size: 12.5px; line-height: 1.35; color: var(--ink-dim); }
+.vx-heritage { margin: 4px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--ink-dim); }
+.vx-heritage b { color: var(--ink); }
+
+/* fiche : consigne des couveuses et matrices */
+.vx-fiche-sum { font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--flesh-hi); }
+.vx-fiche-sum[hidden], .vx-fiche-ord[hidden] { display: none; }
+.vx-fiche-ord { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 4px; }
+.vx-fiche-ordopen { max-height: 48%; }
+.vx-fiche-ordopen .vx-fiche-main { display: none; }
+.vx-ord-label { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint); }
+.vx-ord-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 5px; }
+.vx-ord-btn { min-width: 0; min-height: 44px; padding: 4px 6px; overflow: hidden; font-size: 13px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; line-height: 1.15; }
+.vx-ord-post { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vx-ord-btn { text-align: center; white-space: normal; }
+.vx-ord-btn small { font-size: 11px; color: var(--ink-dim); font-weight: 400; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vx-ord-btn.vx-on small { color: #f3dff0; }
+.vx-ord-desc { margin: 2px 0 0; font-size: 12.5px; line-height: 1.35; color: var(--ink-dim); }
+@media (max-height: 520px) and (min-width: 600px) {
+  .vx-fiche-ord { grid-column: 1; grid-row: 2; }
+  .vx-fiche-ordopen { max-height: 176px; }
+  .vx-ord-label, .vx-ord-desc, .vx-ord-btn small { display: none; }
+  .vx-ord-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .vx-ord-post { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .vx-ord-btn { font-size: 12.5px; padding: 2px 4px; }
+}
+
+/* météo : badge du HUD et voile de rendu très léger */
+.vx-meteo { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 700; white-space: nowrap; color: var(--ink); background: rgba(138, 79, 192, 0.25); border: 1px solid var(--edge); }
+.vx-meteo[hidden] { display: none; }
+.vx-meteo.vx-annonce { color: var(--warn); border-color: var(--warn); }
+.vx-meteo.vx-actif { border-color: var(--human); }
+.vx-veil { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 1.2s ease; }
+.vx-veil.vx-on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .vx-veil { transition: none; } }
