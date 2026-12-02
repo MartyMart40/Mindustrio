@@ -4,6 +4,7 @@ import { CHUNK, NodeKind, Terrain, tkeyX, tkeyY } from '../sim/types';
 import type { Chunk, GameState } from '../sim/types';
 import { brainR } from './brain';
 import { assaultRoute } from '../sim/path';
+import { terrainAt } from '../sim/world';
 import { Camera } from './camera';
 
 interface Summary { cells: Uint8Array; nodes: number[] }
@@ -85,7 +86,12 @@ export class Minimap {
     // tapis vivant
     g.fillStyle = '#7a2f72';
     const ts = Math.max(1, sc + 0.3);
-    for (const k of state.tapis) g.fillRect(X(tkeyX(k)), Y(tkeyY(k)), ts, ts);
+    for (const k of state.tapis) {
+      const tx = tkeyX(k), ty = tkeyY(k), t = terrainAt(state, tx, ty);
+      if (t === Terrain.Roche) continue;
+      g.fillStyle = t === Terrain.Eau ? '#4d7391' : '#7a2f72';
+      g.fillRect(X(tx), Y(ty), ts, ts);
+    }
     // nœuds connus
     const showTrees = sc >= 0.75;
     for (const c of state.chunks.values()) {

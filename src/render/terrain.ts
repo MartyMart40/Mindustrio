@@ -738,7 +738,7 @@ export class ChunkCache {
     // présence du tapis sur le morceau et trois tuiles autour (bord et coeur)
     const W = CHUNK + 6;
     const has = tapisHas;
-    for (let ly = -3; ly < CHUNK + 3; ly++) for (let lx = -3; lx < CHUNK + 3; lx++) has[(ly + 3) * W + lx + 3] = tp.has(tkey(ox + lx, oy + ly)) ? 1 : 0;
+    for (let ly = -3; ly < CHUNK + 3; ly++) for (let lx = -3; lx < CHUNK + 3; lx++) has[(ly + 3) * W + lx + 3] = tp.has(tkey(ox + lx, oy + ly)) && this.terrainAt(state, ox + lx, oy + ly) !== Terrain.Roche ? 1 : 0;
     const at = (lx: number, ly: number): number => has[(ly + 3) * W + lx + 3];
     const tiles: number[] = [];
     for (let ly = -1; ly <= CHUNK; ly++) for (let lx = -1; lx <= CHUNK; lx++) if (at(lx, ly)) tiles.push(lx, ly);
@@ -824,6 +824,27 @@ export class ChunkCache {
     g.lineCap = 'butt';
     g.fillStyle = 'rgba(140,58,118,0.3)'; g.fill(pust);
     g.fillStyle = 'rgba(10,4,12,0.4)'; g.fill(pores);
+    // la roche n'est jamais couverte (les disques débordent sur les tuiles voisines) ; l'eau reste couverte
+    // mais teintée de bleu-gris à rayures : même règle que la pose (seul le sol se construit)
+    const rock = new Path2D(), water = new Path2D();
+    let anyRock = false, anyWater = false;
+    for (let ly = -1; ly <= CHUNK; ly++) for (let lx = -1; lx <= CHUNK; lx++) {
+      const t = this.terrainAt(state, ox + lx, oy + ly);
+      if (t === Terrain.Roche) { rock.rect(lx * TP, ly * TP, TP, TP); anyRock = true; }
+      else if (t === Terrain.Eau) { water.rect(lx * TP, ly * TP, TP, TP); anyWater = true; }
+    }
+    if (anyRock) { g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.fill(rock); }
+    if (anyWater) {
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = 'rgba(70,120,160,0.62)'; g.fill(water);
+      g.save(); g.clip(water);
+      g.strokeStyle = 'rgba(190,220,235,0.4)'; g.lineWidth = 1.2;
+      g.beginPath();
+      for (let d = -SIZE; d < SIZE * 2; d += 7) { g.moveTo(d, 0); g.lineTo(d + SIZE, SIZE); }
+      g.stroke();
+      g.restore();
+    }
+    g.globalCompositeOperation = 'source-over';
     return canvas;
   }
 }

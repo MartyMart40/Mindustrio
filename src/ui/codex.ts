@@ -174,7 +174,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
   rule('Les glandes fusionnent deux matières.',
     'Une glande posée sur le tapis vivant puise ses ingrédients dans le stock et y dépose le produit, selon la recette choisie sur sa fiche (' + RECIPES.map((r) => costWords(r.in) + ' = ' + low(ITEMS[r.out].name)).join(' ; ') + '). Son débit se règle, et elle laisse toujours ' + GLAND_RESERVE + ' de biomasse au stock.');
   rule('Le tapis vivant porte les organes.',
-    'Il s’étend à ' + TENTACLE.tapisRadius + ' tuiles autour de chaque tentacule relié et à ' + TENTACLE.brainTapisRadius + ' tuiles autour du cerveau. Presque tous les organes se posent dessus. Seuls le nodule et le vortex se greffent sur un tentacule.');
+    'Il s’étend à ' + TENTACLE.tapisRadius + ' tuiles autour de chaque tentacule relié et à ' + TENTACLE.brainTapisRadius + ' tuiles autour du cerveau. Presque tous les organes se posent dessus. Seuls le nodule et le vortex se greffent sur un tentacule. Il ne couvre pas la roche ; sur l’eau il vire au bleu-gris rayé : on n’y construit pas.');
   rule('Les défenses puisent dans ton stock.',
     'Chaque tir consomme un peu de matière. Pas de stock, pas de tir. Le cerveau fouette aussi seul ce qui approche à moins de ' + BRAIN.lash.range + ' tuiles.');
   rule('L’alerte monte quand tu absorbes des gisements.',
