@@ -4,7 +4,7 @@
  */
 import {
   ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BRAIN, CONQUEST, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  BOONS, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES,
+  BOONS, CARACTERES, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import type { AnimalId, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
@@ -13,6 +13,8 @@ import { drawCreature, drawHuman, drawOrgan } from '../render/shapes';
 import { drawSiteIcon } from '../render/sites';
 import { h } from './dom';
 import { costChips, costWords, icon, num } from './widgets';
+import { regleLignes } from './regles';
+import { voiesStatiques } from './voies';
 
 const sec = (ticks: number): string => num(ticks / TPS, 1) + ' s';
 const low = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
@@ -113,6 +115,9 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
   { const yl = (d as { yield?: number }).yield; if (yl) rows.push(['Production', '+' + num(yl) + ' de biomasse par seconde, en continu, tant qu’il est relié']); }
   if (d.spawn) {
     rows.push(['Éclosion', 'un ' + low(CREATURES[d.spawn].name) + ' toutes les ' + sec(d.spawnTicks || 0) + (d.spawnCost ? ' pour ' + costWords(d.spawnCost) : '') + ', ' + (d.brood || 0) + ' créatures entretenues par organe']);
+  }
+  if (d.spawns && d.spawns.length > 1) {
+    rows.push(['Consigne', 'sur sa fiche, tu choisis ce qui éclot (' + d.spawns.map((c) => low(CREATURES[c].name)).join(', ') + ') et la posture des créatures']);
   }
   return rows;
 }
@@ -293,16 +298,48 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
   const cr = section(body, nav, body, 'Tes créatures');
   for (const id of Object.keys(CREATURES) as CreatureId[]) {
     const d = CREATURES[id];
-    const from = ORGAN_ORDER.find((o) => ORGANS[o].spawn === id);
+    const from = ORGAN_ORDER.find((o) => ORGANS[o].spawn === id || (ORGANS[o].spawns ?? []).includes(id));
     const e = entry(cr, icon((g, x, y, u) => drawCreature(g, id, x, y, u * (id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : 1.1), -0.5, 0, d.color), 96), d.name,
       from ? 'Éclot dans : ' + low(ORGANS[from].name) : id === 'colosse' ? 'Naît d’un cocon capturé' : undefined);
+    if (d.desc) h('p', 'vx-cx-desc', d.desc, e);
     facts(e, [
       ['Vie', String(d.hp)],
-      ['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', au contact'],
+      ['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + (d.ranged ? ', à ' + num(d.range) + ' tuiles' + (d.hitsAir ? ', touche aussi ce qui vole' : '') : ', au contact')],
       ['Déplacement', num(d.speed) + ' tuile par seconde, part seule vers les humains à moins de ' + d.aggro + ' tuiles'],
       ['Entretien', num(up.perCreature) + ' de biomasse par seconde'],
     ]);
   }
+
+  // ------------------------------------------------------------ voies d'évolution
+  const vo = section(body, nav, body, 'Voies d’évolution');
+  h('p', 'vx-cx-desc', 'À chaque stade à partir de Racine, deux voies s’excluent : on en prend une, l’autre se ferme sur cette planète. Les voies ne se transmettent pas à l’essaimage, les autres évolutions oui (la moitié des niveaux des mutations répétables).', vo);
+  for (const g of voiesStatiques()) {
+    const e = entry(vo, null, g.titre);
+    facts(e, g.ids.map((id): [string, string] => { const ev = EVOLUTIONS.find((x) => x.id === id); return [ev ? ev.name : id, ev ? ev.desc : '']; }));
+  }
+
+  // ------------------------------------------------------------ postures des créatures
+  const po = section(body, nav, body, 'Postures et éclosions');
+  h('p', 'vx-cx-desc', 'Touche une couveuse ou une matrice, puis Consigne : tu choisis ce qui éclot et la posture de ses créatures. Le changement agit tout de suite sur la meute vivante. Une créature blessée sous ' + Math.round(CREATURE_RULES.retreat.below * 100) + ' % de sa vie rentre à son foyer, soigne, et repart au-dessus de ' + Math.round(CREATURE_RULES.retreat.above * 100) + ' % (un anneau pointillé clair l’entoure).', po);
+  facts(po, POSTURE_ORDER.map((id): [string, string] => [POSTURES[id].name, POSTURES[id].desc]));
+
+  // ------------------------------------------------------------ météo, biomes et colonies
+  const me = section(body, nav, body, 'Météo, biomes et colonies');
+  h('p', 'vx-cx-desc', 'Certains biomes connaissent des épisodes de météo, annoncés ' + Math.round(METEO_WARN / TPS) + ' s avant. Un badge dans le bandeau du haut donne le temps restant, les messages vont au journal.', me);
+  for (const id of Object.keys(METEO) as (keyof typeof METEO)[]) {
+    const d = METEO[id];
+    const e = entry(me, null, d.name, 'Dure ' + Math.round(d.duree / TPS) + ' s');
+    h('p', 'vx-cx-desc', d.desc, e);
+  }
+  for (const b of BIOMES) {
+    if (!b.regles || !b.regles.nom) continue;
+    const e = entry(me, dotIcon(b.palette.sol2), b.name, b.regles.nom);
+    facts(e, [['Règles', regleLignes(b.regles).join(' ')]]);
+  }
+  const ec = entry(me, null, 'Colonies humaines', 'À partir de la planète 2');
+  facts(ec, CARACTERES.map((c): [string, string] => [c.name, c.desc]));
+  const eg = entry(me, null, 'Gènes qui changent une règle', 'Un par essaimage, gardés pour toujours');
+  facts(eg, GENES.filter((g) => g.regle).map((g): [string, string] => [g.name, (g.regle || '') + ' ' + g.desc]));
 
   // ------------------------------------------------------------ sites de la carte
   const si = section(body, nav, body, 'Sites de la carte');
