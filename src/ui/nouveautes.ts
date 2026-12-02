@@ -11,6 +11,18 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 9,
+    titre: 'Un écran plus dégagé au téléphone',
+    date: '2026-12-02',
+    points: [
+      'Le bandeau du haut est plus compact : l’état, le stock sur une ligne qui défile, puis les pastilles.',
+      'La barre d’outils montre ses huit boutons d’un coup, sans défiler, avec des cibles de 44 pixels.',
+      'Quand tu tiens un outil, seules les pastilles utiles restent, et le bandeau d’outil tient sur une ligne.',
+      'La colonne de droite se réduit à Recentrer, Mes organes et Mini-carte ; les points de suspension donnent le zoom.',
+      'Quand des organes sont serrés, retoucher au même endroit passe à l’organe voisin.',
+    ],
+  },
+  {
     version: 8,
     titre: 'Une interface plus calme et plus lisible',
     date: '2026-12-02',
@@ -66,18 +78,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Le surrégime pousse tes organes plus fort avant un assaut ou pendant un siège.',
       'L’offrande transforme le surplus en cadeau utile.',
       'La conquête est plus exigeante : stades plus durs, bastions et forteresse plus solides.',
-    ],
-  },
-  {
-    version: 3,
-    titre: 'Sons, musique et mise en scène',
-    date: '2026-11-27',
-    points: [
-      'Une musique générée accompagne la partie, avec un volume séparé des bruitages.',
-      'Les sons sont plus variés et se placent à gauche ou à droite selon l’action.',
-      'Des vibrations soulignent les moments forts sur téléphone, avec un réglage dans le menu.',
-      'De nouveaux effets visuels animent les coups et les explosions.',
-      'La conquête, l’essaimage et la défaite ont leurs propres écrans.',
     ],
   },
 ];
