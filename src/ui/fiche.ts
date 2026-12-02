@@ -99,8 +99,8 @@ export function splitLines(lines: FLine[]): Split {
   const body: FLine[] = [];
   for (const l of lines) {
     if (!title && l.cls === 'vx-tip-h') { title = l.t; continue; }
-    const p = !hp ? parseHp(l.t) : null;
-    if (p) { hp = p; continue; }
+    const q: Hp | null = !hp ? parseHp(l.t) : null;
+    if (q) { hp = q; continue; }
     if (l === status || HINT.test(l.t)) continue;
     body.push(l);
   }
@@ -142,7 +142,7 @@ export class Fiche {
   private ico: HTMLElement; private title: HTMLElement; private hpBox: HTMLElement; private hpTxt: HTMLElement; private hpFill: HTMLElement;
   private status: HTMLElement; private desc: HTMLElement; private moreBox: HTMLElement; private moreBtn: HTMLButtonElement;
   private bTune: HTMLButtonElement; private bNext: HTMLButtonElement; private bCodex: HTMLButtonElement; private bRemove: HTMLButtonElement;
-  private subject = ''; private key = ''; private expanded = false;
+  private subject = ''; private key = ''; private expanded = false; private isOrgan = false;
 
   constructor(parent: HTMLElement, act: FicheActions) {
     this.act = act;
@@ -156,6 +156,8 @@ export class Fiche {
     this.hpTxt = h('span', 'vx-fiche-hptxt', '', this.hpBox);
     const bar = h('span', 'vx-fiche-bar', undefined, this.hpBox);
     this.hpFill = h('i', undefined, undefined, bar);
+    this.moreBtn = h('button', 'vx-btn vx-fiche-plus', 'Plus', head);
+    this.moreBtn.addEventListener('click', () => { this.expanded = !this.expanded; this.applyMore(); });
     const x = h('button', 'vx-mode-x vx-fiche-x', undefined, head);
     x.setAttribute('aria-label', 'Fermer la fiche');
     x.title = 'Fermer la fiche';
@@ -171,7 +173,6 @@ export class Fiche {
       b.addEventListener('click', fn);
       return b;
     };
-    this.moreBtn = btn('Plus', () => { this.expanded = !this.expanded; this.applyMore(); });
     this.bTune = btn('Régler', () => this.act.tune());
     this.bNext = btn('Suivant', () => this.act.next());
     this.bCodex = btn('Codex', () => this.act.codex());
@@ -189,6 +190,7 @@ export class Fiche {
     this.moreBox.hidden = !has || !this.expanded;
     this.moreBtn.textContent = this.expanded ? 'Moins' : 'Plus';
     this.el.classList.toggle('vx-fiche-open', has && this.expanded);
+    this.desc.classList.toggle('vx-clamp', this.isOrgan && !(has && this.expanded));
   }
 
   /** Affiche ou rafraîchit la fiche ; le DOM n'est reconstruit que si le texte a changé. */
@@ -199,6 +201,7 @@ export class Fiche {
     const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove].join('|');
     if (key === this.key) return;
     this.key = key;
+    this.isOrgan = !!m.organ;
     setText(this.title, m.title);
     this.hpBox.hidden = !m.hp;
     if (m.hp) {
