@@ -2068,6 +2068,8 @@ export class Hud {
     const w = state.waves;
     { const hu = !!w.hurry && w.phase !== 'assaut'; if (this.waveHurry.hidden === hu) this.waveHurry.hidden = !hu; }
     const attack = w.phase === 'assaut';
+    // pendant un assaut, la pastille Objectifs se range : la bannière et l'état d'assaut suffisent (hors tutoriel)
+    setClass(this.root, 'vx-attacking', attack && !tutorialActive(state));
     setClass(this.wavePanel, 'vx-attack', attack);
     setClass(this.waveTog, 'vx-alert', attack);
     // replié, le bouton Assaut porte quand même le compte à rebours

@@ -1217,3 +1217,5 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-toast-short .vx-toast-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: normal; text-overflow: clip; }
 .vx-toast-short { align-items: flex-start; }
 .vx-toast-short::before { margin-top: 3px; }
+/* recette ux-10 : pendant un assaut (hors tutoriel) la pastille Objectifs se range, le bandeau du haut perd une rangée */
+.vx-attacking .vx-side > .vx-obj { display: none !important; }
