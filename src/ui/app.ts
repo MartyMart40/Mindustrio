@@ -16,7 +16,8 @@ import { waveShort } from './messages';
 import { getPref } from './confort';
 import { LINE_SNAP_TILES, countSubtree, isGhostConfirm, pickRemovable, poseText, removalText, snapFree } from './pose';
 import type { Retrait } from './pose';
-import { FICHE_REFRESH_FRAMES, INSPECT_SNAP_PX, MAP_HOLD_MS, nextInList, nextLabel, pickOrgan, splitLines } from './fiche';
+import { FICHE_REFRESH_FRAMES, INSPECT_SNAP_PX, MAP_HOLD_MS, nextInList, nextLabel, pickTouch, splitLines } from './fiche';
+import type { TouchMemory } from './fiche';
 import type { FicheModel } from './fiche';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, proposalText } from './pousse';
 import type { Proposition } from './pousse';
@@ -471,6 +472,7 @@ export function mount(root: HTMLElement): void {
   /** ce que la fiche d'inspection montre : un organe (id), ou ce qui se trouve en un point de la carte */
   interface Sel { organ: number; tx: number; ty: number; wx: number; wy: number; /** réglage ouvert à la place de la fiche */ tuning: boolean; /** vue à recadrer au prochain affichage */ fresh: boolean; /** recadrer même si l'organe est déjà visible */ force?: boolean }
   let sel: Sel | null = null;
+  let inspectTouch: TouchMemory | null = null;
   /** jonctions lancées, en attente d'aboutir : pour l'effet et le son au moment de la soudure */
   type JoinPlan = GrowthPlan & { join?: number; joinKind?: string };
   /** dernier contact tactile : les faux mouvements de souris qui le suivent sont ignorés */
@@ -823,8 +825,12 @@ export function mount(root: HTMLElement): void {
   /** Choisit ce qu'on touche : l'organe le plus proche du doigt, sinon ce qui est sous lui ; du sol nu ferme la fiche. */
   function selectAt(t0: Pt, p: { x: number; y: number }, touch: boolean): void {
     const wx = cam.wx(p.x), wy = cam.wy(p.y);
-    let id = game.organAt.get(tkey(t0.x, t0.y)) || 0;
-    if (!id && touch) id = pickOrgan(game.organs.values(), wx, wy, INSPECT_SNAP_PX / cam.zoom);
+    let id = 0;
+    if (touch) {
+      // doigt : le plus proche du point touché ; un second toucher au même endroit passe au voisin suivant
+      const r = pickTouch(game.organs.values(), wx, wy, cam.zoom, INSPECT_SNAP_PX, p.x, p.y, performance.now(), inspectTouch);
+      inspectTouch = r.mem; id = r.id;
+    } else id = game.organAt.get(tkey(t0.x, t0.y)) || 0;
     if (id) {
       const o = game.organs.get(id);
       if (o) { sel = { organ: id, tx: o.x, ty: o.y, wx: o.x + 0.5, wy: o.y + 0.5, tuning: false, fresh: true }; return; }
