@@ -923,6 +923,8 @@ export class Hud {
     if (!p) {
       this.propBox.hidden = true;
       this.modeEl.classList.remove('vx-prop-on');
+      // sans outil en main (geste « Fais-le »), la barre se referme avec la proposition
+      this.modeEl.classList.toggle('vx-show', !!this.modeTool);
       return;
     }
     this.propText.textContent = p.text;
@@ -932,7 +934,7 @@ export class Hud {
     this.propOkBtn.disabled = !p.ok;
     this.propOkBtn.classList.toggle('vx-danger', !!p.danger);
     this.propBox.hidden = false;
-    this.modeEl.classList.add('vx-prop-on');
+    this.modeEl.classList.add('vx-prop-on', 'vx-show');
   }
 
   /** Reflète l'état de la bascule « En série ». */
