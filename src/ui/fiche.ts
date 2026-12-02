@@ -43,6 +43,49 @@ export function pickOrgan(organes: Iterable<Pos>, wx: number, wy: number, rayonT
   return best;
 }
 
+/** Second toucher au même endroit (rayon en px écran) : au lieu de redonner le même organe, on passe au voisin suivant. */
+export const INSPECT_CYCLE_PX = 8;
+/** Délai maximal (ms) entre deux touchers pour que le second compte comme « au même endroit ». */
+export const INSPECT_CYCLE_MS = 2500;
+/** Un toucher à moins de ce rayon (px) du centre d'un organe est sans ambiguïté : il ne fait jamais passer au voisin. */
+export const INSPECT_CENTER_PX = 7;
+/** Rayon minimal de l'aimant, en tuiles : toute la tuile touchée compte, même à fort zoom. */
+export const INSPECT_MIN_TILES = 0.75;
+
+/** Les organes à portée du point (wx, wy), du plus proche au plus loin (à égalité : plus petit identifiant). */
+export function rankOrgans(organes: Iterable<Pos>, wx: number, wy: number, rayonTuiles: number): { id: number; d: number }[] {
+  const out: { id: number; d: number }[] = [];
+  const r2 = rayonTuiles * rayonTuiles;
+  for (const o of organes) {
+    const d2 = (o.x + 0.5 - wx) * (o.x + 0.5 - wx) + (o.y + 0.5 - wy) * (o.y + 0.5 - wy);
+    if (d2 <= r2 + 1e-12) out.push({ id: o.id, d: Math.sqrt(d2) });
+  }
+  out.sort((a, b) => (Math.abs(a.d - b.d) <= 1e-9 ? a.id - b.id : a.d - b.d));
+  return out;
+}
+
+/** Le dernier toucher : position écran (px), instant (ms), rang choisi parmi les voisins, et le plus proche à ce moment. */
+export interface TouchMemory { x: number; y: number; t: number; k: number; base: number }
+
+/**
+ * Choisit l'organe touché : le plus proche du doigt (rayon `snapPx` ou toute la tuile touchée). Un second toucher
+ * au même endroit (INSPECT_CYCLE_PX, INSPECT_CYCLE_MS) quand le premier n'était pas au centre de l'organe
+ * (INSPECT_CENTER_PX) passe au voisin suivant, du plus proche au plus loin, puis reboucle.
+ * Retourne l'identifiant (0 : aucun) et la nouvelle mémoire du toucher.
+ */
+export function pickTouch(
+  organes: Iterable<Pos>, wx: number, wy: number, zoom: number, snapPx: number,
+  px: number, py: number, now: number, prev: TouchMemory | null,
+): { id: number; mem: TouchMemory } {
+  const ranked = rankOrgans(organes, wx, wy, Math.max(snapPx / zoom, INSPECT_MIN_TILES));
+  let k = 0;
+  const base = ranked.length ? ranked[0].id : 0;
+  // « au même endroit » : même doigt qui retouche (peu de déplacement), même voisin en tête ; un doigt qui glisse vers un autre organe le choisit tout de suite
+  const same = !!prev && now - prev.t <= INSPECT_CYCLE_MS && Math.hypot(px - prev.x, py - prev.y) <= INSPECT_CYCLE_PX && prev.base === base;
+  if (ranked.length > 1 && same && ranked[0].d * zoom > INSPECT_CENTER_PX) k = (prev!.k + 1) % ranked.length;
+  return { id: ranked.length ? ranked[k].id : 0, mem: { x: px, y: py, t: now, k, base } };
+}
+
 /** Les organes du même type, dans l'ordre des identifiants. */
 export function sameType(organes: Iterable<{ id: number; type: string }>, type: string): number[] {
   const ids: number[] = [];
