@@ -238,10 +238,11 @@ body { overscroll-behavior: none; }
 @keyframes vx-in { from { opacity: 0; transform: translateX(14px); } }
 
 /* bannière d'assaut : premier enfant de la colonne de messages, donc jamais sur les pastilles ni sur les notifications */
-.vx-banner { display: none; flex-direction: row; align-items: center; justify-content: center; gap: 10px; align-self: center; width: max-content; max-width: 100%; padding: 8px 8px 8px 14px; border-radius: 10px; background: rgba(60, 14, 12, 0.94); border: 1px solid var(--danger); color: #ffe4dc; font: 700 15px/1.2 var(--display); text-align: left; pointer-events: none; box-shadow: 0 0 28px rgba(255, 107, 74, 0.3); }
+.vx-banner { display: none; flex-direction: row; align-items: center; justify-content: center; gap: 10px; align-self: center; width: max-content; max-width: 100%; padding: 3px 5px 3px 12px; border-radius: 10px; background: rgba(60, 14, 12, 0.94); border: 1px solid var(--danger); color: #ffe4dc; font: 700 14px/1.2 var(--display); text-align: left; pointer-events: none; box-shadow: 0 0 28px rgba(255, 107, 74, 0.3); }
 .vx-banner.vx-show { display: flex; animation: vx-banner-in 0.35s ease-out; }
 .vx-banner.vx-clickable.vx-show { pointer-events: auto; }
-.vx-banner-see { font: 600 13px/1 var(--font); min-height: 38px; min-width: 64px; flex: none; }
+.vx-banner-see { font: 600 13px/1 var(--font); min-height: 38px; min-width: 64px; flex: none; position: relative; }
+.vx-banner-see::after { content: ''; position: absolute; inset: -4px -2px; }
 @keyframes vx-banner-in { from { opacity: 0; } }
 
 .vx-tip { position: absolute; left: 0; top: 0; max-width: 260px; padding: 6px 9px; border-radius: 7px; background: rgba(14, 8, 14, 0.94); border: 1px solid var(--edge); font-size: 12px; line-height: 1.35; pointer-events: none; opacity: 0; z-index: 7; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }
@@ -369,7 +370,7 @@ body { overscroll-behavior: none; }
   .vx-msgs { align-self: stretch; width: auto; margin-left: 0; align-items: flex-end; }
   .vx-toasts { width: 250px; max-width: 100%; }
   /* bannière affichée : un seul message à la fois pour ne pas descendre au centre de la carte */
-  .vx-msgs:has(.vx-banner.vx-show) .vx-toast:not(:last-child) { display: none; }
+  .vx-msgs:has(.vx-banner.vx-show) .vx-toast { display: none; }
   .vx-minimap-canvas { width: 104px; height: 104px; }
   .vx-btn { min-height: 40px; }
   .vx-controls .vx-btn { min-height: 40px; min-width: 40px; }
@@ -851,3 +852,54 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-over[data-k='refus'] { opacity: 0.8; }
 .vx-wave-hurry { font-size: 11px; font-weight: 600; color: var(--warn); white-space: nowrap; }
 .vx-over[hidden], .vx-wave-hurry[hidden] { display: none; }
+
+/* ---------------------------------------------------------------- messages calmes : ligne d'outil, journal, cloche */
+/* ligne d'outil : message de geste, au même endroit que le bandeau d'outil (une ligne seule quand aucun outil n'est en main) */
+.vx-mode-msg { flex: 1 1 100%; order: 8; padding: 0 8px 4px 0; font-size: 13px; line-height: 1.3; color: var(--ink); overflow-wrap: anywhere; }
+.vx-mode-msg.vx-bad { color: #ff8f7a; font-weight: 600; }
+.vx-mode:has(.vx-mode-msg:not([hidden])) { flex-wrap: wrap; }
+.vx-say { position: absolute; left: 50%; bottom: calc(76px + var(--sab)); transform: translateX(-50%); display: none; max-width: min(560px, calc(100% - 120px)); padding: 6px 12px; border-radius: 10px; background: rgba(40, 14, 38, 0.95); border: 1px solid var(--flesh-hi); font-size: 13px; line-height: 1.3; color: var(--ink); z-index: 12; pointer-events: none; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); overflow-wrap: anywhere; }
+.vx-say.vx-show { display: block; animation: vx-rise 0.18s ease-out; }
+.vx-say.vx-bad { border-color: var(--danger); background: rgba(60, 14, 12, 0.95); color: #ffd9cf; font-weight: 600; }
+@media (max-width: 899px) {
+  .vx-say { left: calc(6px + var(--sal)); right: calc(58px + var(--sar)); transform: none; max-width: none; }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  .vx-say { left: calc(134px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); }
+}
+/* notification : un toucher ouvre le journal, « Voir » a sa propre cible de 44 px */
+.vx-toast { cursor: pointer; }
+.vx-toast-link { display: flex; align-items: center; min-height: 44px; margin: -8px -10px -8px 0; padding: 0 12px; }
+.vx-toast-short .vx-toast-link { margin: -8px -10px -8px auto; }
+/* cloche */
+.vx-bell { min-height: 44px; position: relative; }
+@media (max-width: 899px) { .vx-bell { min-height: 40px; } .vx-bell::after { content: ''; position: absolute; inset: -2px 0; } }
+.vx-bell-n { min-width: 20px; padding: 1px 6px; border-radius: 10px; background: var(--ok); color: #0c1a06; font-size: 12px; line-height: 1.4; text-align: center; }
+.vx-bell.vx-red .vx-bell-n { background: var(--danger); color: #fff; }
+.vx-bell.vx-beat { animation: vx-bell-beat 0.5s ease-out 1; }
+@keyframes vx-bell-beat { 40% { transform: scale(1.1); } }
+/* journal */
+.vx-dialog.vx-journal { width: min(100%, 560px); }
+.vx-j-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.vx-j-filter { min-height: 44px; }
+.vx-j-filter.vx-on { border-color: var(--flesh-hi); background: var(--flesh-deep); color: #fff; }
+.vx-j-list { display: flex; flex-direction: column; gap: 6px; }
+.vx-j-entry { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--edge-soft); border-left: 4px solid var(--ok); font-size: 13px; line-height: 1.35; }
+.vx-j-critique { border-left-color: var(--danger); }
+.vx-j-combat { border-left-color: #ff9a3c; }
+.vx-j-time { flex: none; color: var(--ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.vx-j-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.vx-j-n { flex: none; color: var(--flesh-hi); font-size: 12.5px; }
+.vx-j-see { flex: none; min-height: 44px; min-width: 56px; }
+/* section Confort du Menu */
+.vx-confort { display: flex; flex-direction: column; gap: 6px; }
+.vx-confort-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.vx-confort-label { font-size: 13px; color: var(--ink); }
+.vx-confort-choices { display: flex; gap: 6px; }
+.vx-confort-btn { min-height: 44px; min-width: 64px; }
+.vx-confort-btn.vx-on { border-color: var(--flesh-hi); background: var(--flesh-deep); color: #fff; }
+.vx-news-pause { margin: 6px 0 0; }
+/* Nouveautés : au plus 60 % de l'écran */
+.vx-news-pop { max-height: 60%; }
+@media (max-height: 520px) { .vx-news-pop { max-height: 60%; } }
+@media (prefers-reduced-motion: reduce) { .vx-say.vx-show, .vx-bell.vx-beat { animation: none; } }

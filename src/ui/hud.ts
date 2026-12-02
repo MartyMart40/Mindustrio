@@ -23,7 +23,10 @@ import { conquestStatus } from '../sim/planet';
 import { marchSeconds } from '../sim/path';
 import { History, Meter } from './stats';
 import { NOUVEAUTES, dateFr, marquerVue, nouveauAVoir, type Nouveaute } from './nouveautes';
-import { costChips, fmtK, icon, neg, num, refusedMatters, toastLife } from './widgets';
+import { costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
+import { Journal, LIFE_MAX_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, levelOf, messageLife } from './messages';
+import type { JournalFilter, Kind, Level } from './messages';
+import { buildConfort, getPref } from './confort';
 
 export type Tool =
   | { kind: 'aucun' }
@@ -71,7 +74,7 @@ export interface HudActions {
   overdrive(): CmdResult;
 }
 
-export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes';
+export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes' | 'journal';
 
 export interface TipLine { t: string; cls?: string }
 
@@ -106,6 +109,7 @@ const KEYS: [string, string][] = [
   ['H', 'codex (aide)'],
   ['C ou Origine', 'recentrer sur le cerveau'],
   ['M', 'menu'],
+  ['J', 'journal des messages'],
   ['Au doigt', 'glisser pour déplacer, pincer pour zoomer, toucher pour agir, appui prolongé pour l’infobulle'],
 ];
 
@@ -116,6 +120,8 @@ const ICON_MAP = svg('<path d="M3 5l4.5-2 5 2L17 3v12l-4.5 2-5-2L3 17zM7.5 3v12M
 const INTRO_KEY = 'voracine.intro';
 const MAP_KEY = 'voracine.carte';
 const OBJ_KEY = 'voracine.voirObjectifs';
+/** La fenêtre Nouveautés ne s'ouvre pas dans les N secondes qui précèdent un assaut. */
+const NEWS_BEFORE_ASSAULT_S = 60;
 const SEEN_TOOLS_KEY = 'voracine.outils';
 const USEFUL: ItemId[] = ITEM_ORDER.filter((id) => !DIGEST[id]);
 
@@ -215,7 +221,18 @@ export class Hud {
   private defeatWave!: HTMLButtonElement; private defeatChart!: HTMLCanvasElement; private defeatRecord!: HTMLElement;
   /** dernier taux net de biomasse par seconde (revenu récent moins métabolisme) */
   net = 0;
-  private lastToast = new Map<string, { el: HTMLElement; at: number; n: number; base: string }>();
+  private lastToast = new Map<string, { el: HTMLElement; firstAt: number }>();
+  /** aiguille les messages : budget, regroupement, journal (voir messages.ts) */
+  private router = new Router();
+  private journal = new Journal();
+  private journalFilter: JournalFilter = 'tout';
+  private journalPanel!: HTMLElement; private journalList!: HTMLElement; private bellBtn!: HTMLButtonElement; private bellNum!: HTMLElement;
+  private journalFilters: Partial<Record<JournalFilter, HTMLButtonElement>> = {};
+  private refreshGuideBtns: () => void = () => { /* construit avec le menu */ };
+  /** notifications critiques en attente de la fin de la bannière (téléphone) */
+  private deferred: { text: string; kind: Kind; goto?: { x: number; y: number }; group?: string; short: boolean }[] = [];
+  /** ligne d'outil : messages de geste, au-dessus de la barre d'outils */
+  private sayEl!: HTMLElement; private sayMsg!: HTMLElement; private sayTimer = 0; private sayGroup = ''; private sayText = ''; private sayKind: Kind = 'info';
   open: 'aucun' | PanelId | 'defaite' = 'aucun';
 
   constructor(root: HTMLElement, actions: HudActions, minimap: HTMLCanvasElement) {
@@ -236,6 +253,7 @@ export class Hud {
 
     this.hurtEl = h('div', 'vx-hurt', undefined, root);
     this.tipEl = h('div', 'vx-tip', undefined, root);
+    this.sayEl = h('div', 'vx-say', undefined, root);
     this.buildModals();
     this.refreshNewsDots();
     this.errorEl = h('div', 'vx-error', undefined, root);
@@ -350,6 +368,13 @@ export class Hud {
     h('i', 'vx-dom-ico', undefined, this.domBtn);
     this.domLine = h('span', undefined, '', this.domBtn);
     this.domBtn.addEventListener('click', () => this.toggle('domination'));
+    // journal des messages : pastille de compte des entrées non lues (rouge si pertes, verte sinon)
+    this.bellBtn = h('button', 'vx-dompill vx-panel vx-bell', undefined, side) as HTMLButtonElement;
+    this.bellBtn.title = 'Journal des messages (J)';
+    h('span', undefined, 'Journal', this.bellBtn);
+    this.bellNum = h('b', 'vx-bell-n', '', this.bellBtn);
+    this.bellNum.hidden = true;
+    this.bellBtn.addEventListener('click', () => this.toggle('journal'));
     // Assaut et Objectifs : masqués par défaut, affichés seulement si le joueur le demande
     const pref = (key: string): boolean => { try { return window.localStorage.getItem(key) === '1'; } catch { return false; } };
     const mkToggle = (label: string, title: string, key: string, hideCls: string): HTMLButtonElement => {
@@ -436,6 +461,7 @@ export class Hud {
     this.sideEl.classList.toggle('vx-no-obj', !on);
     this.objTog.classList.toggle('vx-on', on);
     if (!on) this.objPanel?.classList.remove('vx-unfolded');
+    this.refreshGuideBtns();
   }
   /** Vrai quand la pastille Objectifs (et donc le guidage) est affichée. */
   guideOn(): boolean { return this.objShown; }
@@ -538,7 +564,7 @@ export class Hud {
         try { await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'); } catch { /* non permis */ }
       }
     } catch {
-      this.toast('Plein écran refusé par ce navigateur. Sur iPhone, ajoute la page à l’écran d’accueil ; sinon tourne simplement le téléphone en paysage, le jeu s’adapte.', 'info', undefined, 'cmd:plein');
+      this.toast('Plein écran refusé. Ajoute la page à l’écran d’accueil.', 'info', undefined, 'cmd:plein');
     }
   }
 
@@ -656,6 +682,8 @@ export class Hud {
     x.addEventListener('click', () => this.act.selectTool({ kind: 'aucun' }));
     this.modeDesc = h('span', 'vx-mode-desc', '', this.modeEl);
     this.modeDesc.hidden = true;
+    this.sayMsg = h('span', 'vx-mode-msg', '', this.modeEl);
+    this.sayMsg.hidden = true;
   }
 
   /** Bandeau « Outil : ... » : dit dans quel mode on est et comment en sortir. */
@@ -850,6 +878,20 @@ export class Hud {
     this.newsPop = h('div', 'vx-news-pop', undefined, this.root);
     this.newsPop.hidden = true;
 
+    // ---- journal
+    this.journalPanel = h('div', 'vx-dialog vx-journal', undefined, this.modal);
+    const jh = h('div', 'vx-dialog-head', undefined, this.journalPanel);
+    h('h2', undefined, 'Journal', jh);
+    const jx = h('button', 'vx-btn vx-close', 'Fermer', jh);
+    jx.addEventListener('click', () => this.close());
+    const jf = h('div', 'vx-j-filters', undefined, this.journalPanel);
+    for (const [f, label] of [['tout', 'Tout'], ['pertes', 'Pertes'], ['bonnes', 'Bonnes nouvelles']] as const) {
+      const b = h('button', 'vx-btn vx-j-filter', label, jf);
+      b.addEventListener('click', () => { this.journalFilter = f; this.renderJournal(); });
+      this.journalFilters[f] = b;
+    }
+    this.journalList = h('div', 'vx-j-list', undefined, this.journalPanel);
+
     // ---- menu
     this.menuPanel = h('div', 'vx-dialog vx-menu', undefined, this.modal);
     const mh = h('div', 'vx-dialog-head', undefined, this.menuPanel);
@@ -888,6 +930,24 @@ export class Hud {
       refreshVib();
       vib.addEventListener('click', () => { setVibrations(!getVibrations()); refreshVib(); });
     }
+    h('h3', undefined, 'Confort', this.menuPanel);
+    const confort = buildConfort(this.menuPanel, () => { /* lues à chaque message */ });
+    const guide = h('div', 'vx-confort-row', undefined, confort);
+    h('span', 'vx-confort-label', 'Guide des objectifs', guide);
+    const gc = h('div', 'vx-confort-choices', undefined, guide);
+    const gBtns = [['Affiché', true], ['Masqué', false]] as const;
+    const gEls = gBtns.map(([label, on]) => {
+      const b = h('button', 'vx-btn vx-confort-btn', label, gc);
+      b.addEventListener('click', () => {
+        this.objPref = on ? '1' : '0';
+        try { window.localStorage.setItem(OBJ_KEY, this.objPref); } catch { /* stockage indisponible */ }
+        this.applyObjShown(on);
+        for (let i = 0; i < gEls.length; i++) gEls[i].classList.toggle('vx-on', gBtns[i][1] === this.objShown);
+      });
+      return b;
+    });
+    this.refreshGuideBtns = () => { for (let i = 0; i < gEls.length; i++) gEls[i].classList.toggle('vx-on', gBtns[i][1] === this.objShown); };
+    this.refreshGuideBtns();
     h('h3', undefined, 'Partie', this.menuPanel);
     this.menuPlanet = h('p', 'vx-hint', '', this.menuPanel);
     const row = h('div', 'vx-menu-row', undefined, this.menuPanel);
@@ -989,6 +1049,8 @@ export class Hud {
   private maybeNewsPop(state: GameState): void {
     if (this.newsPopShown || !nouveauAVoir() || !NOUVEAUTES.length) return;
     if (this.open !== 'aucun' || this.introEl || state.gameOver || state.waves.phase === 'assaut') return;
+    // jamais dans les 60 s qui précèdent un assaut
+    if (state.waves.timer < NEWS_BEFORE_ASSAULT_S * TPS) return;
     this.newsPopShown = true;
     const pop = this.newsPop;
     pop.textContent = '';
@@ -996,6 +1058,7 @@ export class Hud {
     h('div', 'vx-news-pop-title', 'Nouveautés : ' + n.titre, pop);
     const ul = h('ul', 'vx-news-list', undefined, pop);
     for (const p of n.points) h('li', undefined, p, ul);
+    h('p', 'vx-hint vx-news-pause', 'Le jeu est en pause.', pop);
     const row = h('div', 'vx-menu-row vx-news-pop-row', undefined, pop);
     const ok = h('button', 'vx-btn vx-news-ok', 'Compris', row);
     ok.addEventListener('click', () => { marquerVue(); this.newsPop.hidden = true; this.refreshNewsDots(); });
@@ -1014,6 +1077,7 @@ export class Hud {
     this.open = which;
     if (which === 'domination') this.domPanel.opened();
     if (which === 'nouveautes') { this.hideNewsPop(); marquerVue(); this.refreshNewsDots(); }
+    if (which === 'journal') { this.renderJournal(); this.journal.markRead(); this.refreshBell(1); }
     if (which === 'codex' && !this.codexBuilt) {
       this.codexBuilt = true;
       try { buildCodex(this.codexNav, this.codexBody); } catch (e) { console.error(e); h('p', 'vx-hint', 'Le codex n’a pas pu être généré.', this.codexBody); }
@@ -1030,6 +1094,8 @@ export class Hud {
   /** Vrai quand l'interface cache le jeu ou demande de lire : la simulation attend. */
   blocking(): boolean {
     if (this.introEl) return true;
+    // la fenêtre Nouveautés (non bloquante avant) arrête le jeu tant qu'elle est affichée
+    if (!this.newsPop.hidden) return true;
     const o = this.open;
     if (o === 'menu' || o === 'codex' || o === 'nouveautes' || o === 'accueil' || o === 'defaite') return true;
     return o !== 'aucun' && this.small();
@@ -1102,6 +1168,7 @@ export class Hud {
     this.startScreen.el.hidden = this.open !== 'accueil';
     this.codexPanel.hidden = this.open !== 'codex';
     this.newsPanel.hidden = this.open !== 'nouveautes';
+    this.journalPanel.hidden = this.open !== 'journal';
   }
 
   showDefeat(state: GameState): void {
@@ -1186,6 +1253,12 @@ export class Hud {
     this.objective = null;
     this.toasts.textContent = '';
     this.lastToast.clear();
+    this.router.reset();
+    this.journal.clear();
+    this.deferred = [];
+    this.clearSay();
+    this.refreshBell(0);
+    if (this.open === 'journal') this.renderJournal();
     this.flashRef.clear();
     this.meter.reset();
     this.history.reset();
@@ -1203,54 +1276,146 @@ export class Hud {
   }
 
   // ------------------------------------------------------------ messages
-  toast(text: string, kind: 'info' | 'bad' | 'good' = 'info', goto?: { x: number; y: number }, group?: string, short = false): void {
+  /**
+   * Un message. Le niveau se déduit du groupe (messages.ts) : les réponses à un geste vont sur la ligne d'outil,
+   * les pertes au journal seul, les bonnes nouvelles en notification si le budget le permet.
+   * journalText : texte plus long gardé au journal à la place du texte court affiché.
+   */
+  toast(text: string, kind: Kind = 'info', goto?: { x: number; y: number }, group?: string, short = false, level?: Level, journalText?: string): void {
     const now = performance.now();
-    if (group) {
-      const last = this.lastToast.get(group);
-      if (last && now - last.at < 5000 && last.el.isConnected) {
-        last.n++; last.at = now;
-        const label = last.el.querySelector('.vx-toast-text') as HTMLElement;
-        label.textContent = last.base + ' (x' + last.n + ')';
-        if (goto) (last.el as HTMLElement & { _goto?: { x: number; y: number } })._goto = goto;
-        this.scheduleToast(last.el as ToastEl, toastLife(kind, !!goto));
+    const lv = level || levelOf(group, kind);
+    if (kind === 'bad') { this.badAt = now; this.flashLacking(text); }
+    if (lv === 'geste') { this.say(text, kind, group); return; }
+    const before = this.journal.unread();
+    this.journal.add({ text: journalText || text, level: lv, kind, group, goto, tick: this.lastState ? this.lastState.tick : 0, scope: this.journalScope() }, now);
+    this.refreshBell(before);
+    if (this.open === 'journal') this.renderJournal();
+    const route = this.router.decide(lv, group, now, {
+      phone: this.toastPhone(), banner: this.bannerEl.classList.contains('vx-show'), visible: this.liveToasts().length,
+      live: (g) => { const l = this.lastToast.get(g); return !!l && l.el.isConnected && !l.el.classList.contains('vx-out'); },
+      mode: getPref('messages'),
+    });
+    if (route.to === 'journal') return;
+    if (route.to === 'defer') {
+      this.deferred = this.deferred.filter((d) => !group || d.group !== group).slice(-1);
+      this.deferred.push({ text, kind, goto, group, short });
+      return;
+    }
+    if (route.merge) {
+      const last = group ? this.lastToast.get(group) : undefined;
+      if (last) {
+        const el = last.el as ToastEl;
+        // le NOUVEAU texte s'affiche, avec le compteur, sans relancer l'animation d'entrée ni prolonger la durée
+        (el.querySelector('.vx-toast-text') as HTMLElement).textContent = text + ' (x' + route.n + ')';
+        el.title = text;
+        if (goto) el._goto = goto;
+        this.scheduleToast(el, Math.max(400, Math.min(messageLife(text.length), last.firstAt + LIFE_MAX_MS - now)));
         return;
       }
     }
-    if (kind === 'bad') {
-      // un refus remplace le refus précédent
-      this.badAt = now;
-      for (const old of Array.from(this.toasts.querySelectorAll('.vx-toast-bad:not(.vx-toast-go)'))) old.remove();
-      this.flashLacking(text);
-    }
+    this.showToast(text, kind, goto, group, short);
+  }
+
+  private liveToasts(): HTMLElement[] { return Array.from(this.toasts.children).filter((c) => !c.classList.contains('vx-out')) as HTMLElement[]; }
+
+  private showToast(text: string, kind: Kind, goto: { x: number; y: number } | undefined, group: string | undefined, short: boolean): void {
+    const now = performance.now();
     const el = h('div', 'vx-toast vx-toast-' + kind + (short ? ' vx-toast-short' : '')) as ToastEl;
     h('span', 'vx-toast-text', text, el);
     el.title = text;
     if (goto) {
       el._goto = goto;
       el.classList.add('vx-toast-go');
-      h('span', 'vx-toast-link', 'Voir', el);
-      el.addEventListener('click', () => { if (el._goto) this.act.goto(el._goto.x, el._goto.y); });
-    } else if (!short) {
-      // un toucher déplie le message entier et lui laisse le temps d'être lu
-      el.addEventListener('click', () => { el.classList.toggle('vx-open'); this.scheduleToast(el, toastLife(kind, false)); });
+      const link = h('span', 'vx-toast-link', 'Voir', el);
+      link.addEventListener('click', (e) => { e.stopPropagation(); if (el._goto) this.act.goto(el._goto.x, el._goto.y); });
     }
+    // un toucher ailleurs que sur « Voir » ouvre le journal
+    el.addEventListener('click', () => this.toggle('journal'));
     this.toasts.appendChild(el);
-    // au plus 2 messages sur téléphone (3 sur ordinateur) : le plus ancien s'efface quand un autre arrive
     const max = this.toastMax();
-    const live = (): HTMLElement[] => Array.from(this.toasts.children).filter((c) => !c.classList.contains('vx-out')) as HTMLElement[];
-    for (let l = live(); l.length > max; l = live()) l[0].remove();
-    if (group) this.lastToast.set(group, { el, at: now, n: 1, base: text });
-    this.scheduleToast(el, toastLife(kind, !!goto));
+    for (let l = this.liveToasts(); l.length > max; l = this.liveToasts()) l[0].remove();
+    if (group) { this.lastToast.set(group, { el, firstAt: now }); this.router.noteShown(group, now); }
+    this.scheduleToast(el, messageLife(text.length));
   }
 
+  /** Téléphone : largeur sous 900 px ou hauteur sous 520 px. */
+  private toastPhone(): boolean { return !(this.root.clientWidth >= 900 && this.root.clientHeight > 520); }
+
   /** Nombre de notifications visibles en même temps. */
-  private toastMax(): number { return this.root.clientWidth >= 900 && this.root.clientHeight > 520 ? 3 : 2; }
+  private toastMax(): number { return this.toastPhone() ? TOAST_MAX_PHONE : TOAST_MAX_DESKTOP; }
 
   private scheduleToast(el: ToastEl, life: number): void {
     window.clearTimeout(el._t1); window.clearTimeout(el._t2);
     el.classList.remove('vx-out');
     el._t1 = window.setTimeout(() => el.classList.add('vx-out'), life);
     el._t2 = window.setTimeout(() => el.remove(), life + 400);
+  }
+
+  private journalScope(): string {
+    const w = this.lastState ? this.lastState.waves : null;
+    return w ? (w.phase === 'assaut' ? 'A' : 'C') + w.number : '';
+  }
+
+  // ------------------------------------------------------------ ligne d'outil
+  /** Message de geste (refus, confirmation, départ choisi) : sur la ligne d'outil, là où se trouvent le doigt et les yeux. */
+  say(text: string, kind: Kind = 'info', group?: string): void {
+    this.sayText = text; this.sayKind = kind; this.sayGroup = group || '';
+    window.clearTimeout(this.sayTimer);
+    this.sayTimer = window.setTimeout(() => this.clearSay(), messageLife(text.length));
+    this.placeSay(true);
+  }
+
+  private clearSay(): void {
+    window.clearTimeout(this.sayTimer);
+    this.sayText = ''; this.sayGroup = '';
+    this.sayEl.classList.remove('vx-show');
+    this.sayMsg.hidden = true;
+    this.sayMsg.textContent = '';
+  }
+
+  /** Place le message dans le bandeau d'outil s'il est affiché, sinon sur une ligne seule au même endroit. */
+  private placeSay(restart = false): void {
+    if (!this.sayText) return;
+    const inMode = this.modeEl.classList.contains('vx-show') && this.open === 'aucun';
+    const on = inMode ? this.sayMsg : this.sayEl;
+    const off = inMode ? this.sayEl : this.sayMsg;
+    if (off === this.sayEl) this.sayEl.classList.remove('vx-show'); else { this.sayMsg.hidden = true; this.sayMsg.textContent = ''; }
+    if (on.textContent !== this.sayText) on.textContent = this.sayText;
+    on.classList.toggle('vx-bad', this.sayKind === 'bad');
+    if (on === this.sayEl) {
+      if (restart || !on.classList.contains('vx-show')) { on.classList.remove('vx-show'); void on.offsetWidth; }
+      on.classList.add('vx-show');
+    } else this.sayMsg.hidden = false;
+  }
+
+  /** Pastille du bouton Journal : nombre d'entrées non lues, rouge s'il y a des pertes. before : compte avant le changement. */
+  private refreshBell(before: number): void {
+    const n = this.journal.unread();
+    this.bellNum.hidden = n === 0;
+    setText(this.bellNum, String(n));
+    this.bellBtn.classList.toggle('vx-red', this.journal.hasRed());
+    // bat une seule fois quand le compte passe de 0 à 1
+    if (before === 0 && n > 0) { this.bellBtn.classList.remove('vx-beat'); void this.bellBtn.offsetWidth; this.bellBtn.classList.add('vx-beat'); }
+  }
+
+  /** Dessine le panneau Journal : heure de jeu, liseré du niveau, texte entier, compteur, bouton Voir. */
+  private renderJournal(): void {
+    for (const [f, b] of Object.entries(this.journalFilters)) if (b) b.classList.toggle('vx-on', f === this.journalFilter);
+    const list = this.journalList;
+    list.textContent = '';
+    const entries = this.journal.filtered(this.journalFilter);
+    if (!entries.length) { h('p', 'vx-hint', 'Rien à signaler pour l’instant.', list); return; }
+    for (const e of entries) {
+      const row = h('div', 'vx-j-entry vx-j-' + e.level, undefined, list);
+      h('span', 'vx-j-time', fmtDuration(e.tick / TPS), row);
+      h('span', 'vx-j-text', e.text, row);
+      if (e.n > 1) h('b', 'vx-j-n', 'x' + e.n, row);
+      if (e.goto) {
+        const g = e.goto;
+        const b = h('button', 'vx-btn vx-j-see', 'Voir', row);
+        b.addEventListener('click', () => { this.close(); this.act.goto(g.x, g.y); });
+      }
+    }
   }
 
   /** Le compteur d'une matière tremble et rougit : une dépense vient d'être refusée faute de cette matière. */
@@ -1270,13 +1435,15 @@ export class Hud {
     if (st && this.modeCostDef) for (const id of ITEM_ORDER) if (st.stock[id] < (this.modeCostDef[id] || 0)) this.flashStock(id);
   }
 
-  /** Retire tout de suite un message de ce groupe (confirmation devenue sans objet). */
+  /** Retire tout de suite un message de ce groupe (confirmation devenue sans objet), y compris sur la ligne d'outil. */
   dropToast(group: string): void {
     for (const [k, v] of Array.from(this.lastToast)) {
       if (k !== group && !k.startsWith(group + ':')) continue;
       if (v.el.isConnected) v.el.remove();
       this.lastToast.delete(k);
+      this.router.forget(k);
     }
+    if (this.sayGroup && (this.sayGroup === group || this.sayGroup.startsWith(group + ':'))) this.clearSay();
   }
 
   /** vrai si le joueur a choisi d'afficher le suivi des assauts. */
@@ -1296,21 +1463,38 @@ export class Hud {
     for (const el of [this.hurtEl, this.hpBox]) { el.classList.remove('vx-hit'); void el.offsetWidth; el.classList.add('vx-hit'); }
   }
 
-  banner(text: string, see = false): void {
+  /** Bannière d'assaut ou d'étape. journal : la garder aussi au journal (niveau critique). */
+  banner(text: string, see = false, journal = true): void {
+    if (journal) {
+      const before = this.journal.unread();
+      this.journal.add({ text, level: 'critique', kind: 'bad', tick: this.lastState ? this.lastState.tick : 0, scope: this.journalScope() }, performance.now());
+      this.refreshBell(before);
+      if (this.open === 'journal') this.renderJournal();
+    }
     this.bannerEl.textContent = '';
     h('span', undefined, text, this.bannerEl);
     if (see) {
       const b = h('button', 'vx-btn vx-banner-see', 'Voir', this.bannerEl);
       // la bannière surgit sur la carte : un toucher déjà parti (pose d'organe en cours) ne doit pas emmener la vue ailleurs
       const shownAt = performance.now();
-      b.addEventListener('click', () => { if (performance.now() - shownAt < 700) return; this.act.seeAttack(); this.bannerEl.classList.remove('vx-show'); });
+      b.addEventListener('click', () => { if (performance.now() - shownAt < 700) return; this.act.seeAttack(); this.hideBanner(); });
     }
     setClass(this.bannerEl, 'vx-clickable', see);
+    // téléphone : la bannière est le message en cours, aucune notification en même temps
+    if (this.toastPhone()) { this.toasts.textContent = ''; this.lastToast.clear(); }
     this.bannerEl.classList.remove('vx-show');
     void this.bannerEl.offsetWidth;
     this.bannerEl.classList.add('vx-show');
     window.clearTimeout(this.bannerTimer);
-    this.bannerTimer = window.setTimeout(() => this.bannerEl.classList.remove('vx-show'), 5200);
+    this.bannerTimer = window.setTimeout(() => this.hideBanner(), 5200);
+  }
+
+  private hideBanner(): void {
+    window.clearTimeout(this.bannerTimer);
+    this.bannerEl.classList.remove('vx-show');
+    // les notifications critiques qui attendaient la fin de la bannière
+    const d = this.deferred.splice(0, this.deferred.length);
+    for (const m of d) this.showToast(m.text, m.kind, m.goto, m.group, m.short);
   }
 
     tip(lines: TipLine[] | null, x = 0, y = 0, above = false): void {
@@ -1360,6 +1544,7 @@ export class Hud {
       }
     }
     this.lastState = state;
+    this.placeSay();
     this.maybeNewsPop(state);
     this.updateBiomass(state);
     const tk = tool.kind + (tool.kind === 'organe' ? tool.organ : '');
@@ -1663,7 +1848,7 @@ export class Hud {
     this.objective = next >= 0 ? list[next] : null;
     setText(this.objLine, next >= 0 ? list[next].text : 'Tout est accompli. La planète est à toi.');
     this.objGo.hidden = !(this.objective && this.objective.cible);
-    if (!first) for (const o of fresh) this.toast(o.text, 'good', undefined, undefined, true);
+    if (!first) for (const o of fresh) this.toast(o.text, 'good', undefined, 'objectif:' + o.text, true);
     this.objList.textContent = '';
     // la dernière accomplie, puis les trois suivantes
     const lastDone = done.lastIndexOf(true);
