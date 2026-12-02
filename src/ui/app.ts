@@ -12,9 +12,11 @@ import { markDone, tutorialActive, uiState } from './objectives';
 import { Losses, waveSummary } from './pertes';
 import { waveShort } from './messages';
 import { getPref } from './confort';
+import { LINE_SNAP_TILES, countSubtree, isGhostConfirm, pickRemovable, poseText, removalText, snapFree } from './pose';
+import type { Retrait } from './pose';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, proposalText } from './pousse';
 import type { Proposition } from './pousse';
-import { ASSAULT_MAX_SPEED, CONFIRM_MS, SPEEDS, TIP_PIN_HOLD_MS, TIP_PIN_TOUCH_MS, effectiveSpeed, glideAt, nextSpeed, shakeScale } from './rythme';
+import { ASSAULT_MAX_SPEED, SPEEDS, TIP_PIN_HOLD_MS, TIP_PIN_TOUCH_MS, effectiveSpeed, glideAt, nextSpeed, shakeScale } from './rythme';
 import type { Glide, PosePref } from './rythme';
 import { CHUNK, NodeKind } from '../sim/types';
 import { applyCommand, createGame, tick } from '../sim/sim';
@@ -85,7 +87,7 @@ export function mount(root: HTMLElement): void {
   let warnedWave = 0;
 
   const overlay: Overlay = {
-    hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFixed: false, planFinger: null, organ: null, organCheck: null,
+    hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFixed: false, planFinger: null, organ: null, ghost: null, removeAt: null, organCheck: null,
     removeKeys: null, removeOrgan: 0, rangeOrgan: 0,
     prevX: new Map(), prevY: new Map(), alpha: 1, waveLabel: '',
     origin: null, originBrain: false, brainRange: false, rangeAt: null, goal: null, alertAt: null, armed: null, safeTop: 70, safeBottom: 80, sideW: 0, sideBottom: 70, cornerH: 0, showRoute: false, routeHints: false, showWave: false, free: null,
@@ -176,7 +178,7 @@ export function mount(root: HTMLElement): void {
     hud.resetGame();
     lastAutosave = performance.now();
     if (speed === 0) speed = lastSpeed || 1;
-    goal = null; goalKey = ''; pendingPlace = null; pendingRemove = -1;
+    goal = null; goalKey = ''; ghost = null; removal = null; remKey = '';
     tune.close();
     overlay.goal = null; overlay.alertAt = null; overlay.armed = null;
     const v = uiState(state).view as { x?: number; y?: number; z?: number; v?: number } | undefined;
@@ -320,7 +322,7 @@ export function mount(root: HTMLElement): void {
     }
     tool = t;
     down = null;
-    pendingRemove = -1; pendingPlace = null;
+    ghost = null; removal = null; remKey = ''; serie = false;
     proposal = null; picking = false; propKey = '';
     hud.dropToast('cmd:retirer'); hud.dropToast('depart'); hud.dropToast('depart-refus');
     if (t.kind !== 'aucun') tune.close();
@@ -372,6 +374,7 @@ export function mount(root: HTMLElement): void {
     cycleSpeed: () => { setSpeed(nextSpeed(speed || lastSpeed || 1)); },
     zoom: (f) => { cam.zoomAt(cam.w / 2, cam.h / 2, f); hud.dismissIntro(); },
     autoOrigin: () => { overlay.origin = null; overlay.originBrain = false; previewKey = ''; picking = false; },
+    toggleSerie: () => { serie = !serie; ghost = null; previewKey = ''; return serie; },
     pickOrigin: () => { if (tool.kind === 'tentacule' && !game.gameOver) { picking = !picking; } },
     recenter,
   }, minimap.canvas);
@@ -527,7 +530,7 @@ export function mount(root: HTMLElement): void {
     if (tool.kind !== 'organe' || ORGANS[tool.organ].place !== 'ligne') return t;
     const here = game.segments.get(tkey(t.x, t.y));
     if (here && here.connected && here.organ === 0) return t;
-    let best: Pt | null = null, bd = 1.5 * 1.5;
+    let best: Pt | null = null, bd = LINE_SNAP_TILES * LINE_SNAP_TILES;
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       const s = game.segments.get(tkey(t.x + dx, t.y + dy));
       if (!s || !s.connected || s.organ !== 0) continue;
@@ -552,13 +555,44 @@ export function mount(root: HTMLElement): void {
     return n;
   }
 
-  /** segment dont le retrait attend une seconde touche, ou -1. */
-  let pendingRemove = -1;
   /** le dernier pointeur posé sur la carte était un doigt (règle l'échelle des secousses) */
   let lastPtrTouch = false;
-  let pendingRemoveAt = 0;
-  /** pose d'organe montrée au doigt, en attente du second toucher */
-  let pendingPlace: { key: number; until: number } | null = null;
+  // ---- pose et retrait en deux temps (ux-04) : un fantôme ou un retrait proposé attend « Poser » ou « Retirer »
+  /** tuile du fantôme de l'organe en main, ou null */
+  let ghost: Pt | null = null;
+  /** « En série » : au doigt, chaque toucher sur une tuile valide pose tout de suite */
+  let serie = false;
+  /** retrait proposé : ce qui est surligné en rouge, et ses comptes */
+  interface Removal { key: number; keys: number[]; organId: number; r: Retrait }
+  let removal: Removal | null = null;
+  let remKey = '';
+  const scarAt = (kk: number): boolean => { for (const sc of game.scars || []) if (tkey(sc.x, sc.y) === kk) return true; return false; };
+  function ghostCheck(q: Pt): CmdResult {
+    if (tool.kind !== 'organe') return { ok: false };
+    try { return canPlaceOrgan(game, tool.organ, q.x, q.y); } catch { return { ok: false }; }
+  }
+  function confirmGhost(): void {
+    if (!ghost || tool.kind !== 'organe' || game.gameOver) return;
+    const r = command({ type: 'organe', organ: tool.organ, x: ghost.x, y: ghost.y });
+    if (r.ok) ghost = null;
+    previewKey = '';
+  }
+  function describeRemoval(rk: number): Removal | null {
+    const oid = game.organAt.get(rk);
+    if (oid) {
+      const o = game.organs.get(oid);
+      return o ? { key: rk, keys: [], organId: oid, r: { kind: 'organe', name: ORGANS[o.type].name, segments: 0, organs: 0 } } : null;
+    }
+    if (game.segments.has(rk)) {
+      const keys = subtree(rk);
+      const c = countSubtree(game.segments, keys);
+      return { key: rk, keys, organId: 0, r: { kind: 'segments', name: '', segments: c.segments, organs: c.organs } };
+    }
+    if (scarAt(rk)) return { key: rk, keys: [], organId: 0, r: { kind: 'cicatrice', name: '', segments: 0, organs: 0 } };
+    return null;
+  }
+  /** Efface toute proposition en attente (tentacule, fantôme, retrait) : rien n'est dépensé. */
+  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; };
   /** cible de l'objectif courant (flèche, halo, bouton « Montre-moi ») */
   let goal: Pt | null = null;
   let goalKey = '';
@@ -737,63 +771,44 @@ export function mount(root: HTMLElement): void {
       }
       previewKey = '';
     } else if (tool.kind === 'organe') {
-      const def = ORGANS[tool.organ];
-      let target = t;
-      let moved = t.x !== t0.x || t.y !== t0.y;
-      const can = (q: Pt): boolean => { try { return canPlaceOrgan(game, tool.kind === 'organe' ? tool.organ : 'epine', q.x, q.y).ok; } catch { return false; } };
-      if (touch && def.place !== 'ligne' && !can(t0)) {
-        // tuile touchée invalide : on propose la tuile libre voisine la plus proche du doigt
-        const wx = cam.wx(p.x), wy = cam.wy(p.y);
-        let bd = 1.6 * 1.6;
-        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-          const q = { x: t0.x + dx, y: t0.y + dy };
-          const dd = (q.x + 0.5 - wx) ** 2 + (q.y + 0.5 - wy) ** 2;
-          if (dd < bd && can(q)) { bd = dd; target = q; moved = true; }
-        }
-      }
-      const tk = tkey(target.x, target.y);
-      if (touch && (def.place === 'ligne' || moved) && can(target) && !(pendingPlace && pendingPlace.key === tk && performance.now() < pendingPlace.until)) {
-        // premier toucher : on MONTRE la tuile retenue ; un second toucher au même endroit confirme
-        pendingPlace = { key: tk, until: performance.now() + CONFIRM_MS };
-        pinTip(cam.sx(target.x + 0.5), cam.sy(target.y + 0.5), CONFIRM_MS);
-        return;
-      }
-      pendingPlace = null;
-      command({ type: 'organe', organ: tool.organ, x: target.x, y: target.y });
+      const wx = cam.wx(p.x), wy = cam.wy(p.y);
+      const organ = tool.organ;
+      if (!touch) { command({ type: 'organe', organ, x: t.x, y: t.y }); return; } // souris : un clic pose
+      // doigt : le premier toucher montre un fantôme, « Poser » (ou un toucher sur le fantôme) confirme
+      const can = (q: Pt): boolean => ghostCheck(q).ok;
+      if (!serie && ghost && isGhostConfirm(ghost, wx, wy) && can(ghost)) { confirmGhost(); return; }
+      const target = ORGANS[organ].place === 'ligne' ? t : snapFree(t0, wx, wy, can);
+      if (serie && can(target)) { command({ type: 'organe', organ, x: target.x, y: target.y }); ghost = null; previewKey = ''; return; }
+      ghost = target; // en série, un toucher invalide ne fait qu'afficher sa raison dans la barre
+      previewKey = '';
     } else if (tool.kind === 'retirer') {
-      // au doigt, on vise large : la chose retirable la plus proche à moins de 1,5 tuile
-      const scarAt = (kk: number): boolean => { for (const sc of game.scars || []) if (tkey(sc.x, sc.y) === kk) return true; return false; };
-      let rk = game.organAt.has(k) || game.segments.has(k) || scarAt(k) ? k : -1;
-      if (rk < 0) {
-        const wx = cam.wx(p.x), wy = cam.wy(p.y);
-        let bd = 1.5 * 1.5;
-        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-          const kk = tkey(t0.x + dx, t0.y + dy);
-          if (!game.organAt.has(kk) && !game.segments.has(kk) && !scarAt(kk)) continue;
-          const d = (t0.x + dx + 0.5 - wx) ** 2 + (t0.y + dy + 0.5 - wy) ** 2;
-          if (d < bd) { bd = d; rk = kk; }
-        }
-      }
-      if (rk < 0) { hud.toast('Rien à retirer ici. Touche un tentacule ou un organe.', 'info', undefined, 'cmd:retirer'); pendingRemove = -1; return; }
-      const n = game.organAt.has(rk) || !game.segments.has(rk) ? 1 : subtree(rk).length;
-      if (n > 1 && pendingRemove !== rk) {
-        // retirer un tentacule emporte tout ce qui est derrière : on demande une seconde touche
-        pendingRemove = rk; pendingRemoveAt = performance.now();
-        hud.toast('Retirer ' + n + ' segments ? Touche encore pour confirmer.', 'bad', undefined, 'cmd:retirer');
-        return;
-      }
-      pendingRemove = -1;
-      const oid = game.organAt.get(rk);
-      const organ = oid ? game.organs.get(oid) : undefined;
-      const before = { ...game.stock };
-      const r = command({ type: 'retirer', x: tkeyX(rk), y: tkeyY(rk) });
-      if (r.ok) {
-        if (organ) {
-          const back: string[] = [];
-          for (const id of ITEM_ORDER) { const d = Math.floor(game.stock[id] - before[id] + 0.01); if (d > 0) back.push(d + ' de ' + ITEMS[id].name.toLowerCase()); }
-          hud.toast('Organe retiré' + (back.length ? ', ' + back.join(' et ') + (back.length > 1 ? ' rendus' : ' rendue') : '') + '.', 'info', undefined, 'retire');
-        } else if (n > 1) hud.toast(n + ' segments retirés.', 'info', undefined, 'retire');
-      }
+      // on vise large : la chose retirable la plus proche à moins de REMOVE_SNAP_TILES
+      const rt = pickRemovable((x, y) => { const kk = tkey(x, y); return game.organAt.has(kk) || game.segments.has(kk) || scarAt(kk); }, t0, cam.wx(p.x), cam.wy(p.y));
+      if (!rt) { removal = null; hud.say('Rien à retirer ici.', 'info', 'cmd:retirer'); return; }
+      const rm = describeRemoval(tkey(rt.x, rt.y));
+      if (!rm) { removal = null; return; }
+      // au doigt tout retrait se confirme ; à la souris, seulement un tentacule de plusieurs segments
+      if (touch || rm.r.segments > 1) { removal = rm; remKey = ''; previewKey = ''; return; }
+      removal = rm;
+      confirmRemoval();
+    }
+  }
+
+  /** Retire ce que la proposition montre, puis dit ce qui est revenu. */
+  function confirmRemoval(): void {
+    const rm = removal;
+    removal = null; remKey = ''; previewKey = '';
+    if (!rm || game.gameOver) return;
+    const oid = game.organAt.get(rm.key);
+    const organ = oid ? game.organs.get(oid) : undefined;
+    const before = { ...game.stock };
+    const r = command({ type: 'retirer', x: tkeyX(rm.key), y: tkeyY(rm.key) });
+    if (r.ok) {
+      if (organ) {
+        const back: string[] = [];
+        for (const id of ITEM_ORDER) { const d = Math.floor(game.stock[id] - before[id] + 0.01); if (d > 0) back.push(d + ' de ' + ITEMS[id].name.toLowerCase()); }
+        hud.toast('Organe retiré' + (back.length ? ', ' + back.join(' et ') + (back.length > 1 ? ' rendus' : ' rendue') : '') + '.', 'info', undefined, 'retire');
+      } else if (rm.r.segments > 1) hud.toast(rm.r.segments + ' segments retirés.', 'info', undefined, 'retire');
     }
   }
 
@@ -968,11 +983,15 @@ export function mount(root: HTMLElement): void {
     if (k === 'Escape') {
       if (hud.close()) return;
       // d'abord la proposition ou le choix du départ, puis l'outil
-      if (proposal || picking) { clearProposal(); return; }
+      if (proposal || picking || ghost || removal) { clearPending(); return; }
       selectTool({ kind: 'aucun' });
       return;
     }
-    if (k === 'Enter' && proposal && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmProposal(); return; }
+    if (k === 'Enter' && (proposal || ghost || removal) && !(tg && tg.tagName === 'BUTTON')) {
+      e.preventDefault();
+      if (proposal) confirmProposal(); else if (ghost) confirmGhost(); else confirmRemoval();
+      return;
+    }
     if (!game) return;
     if (k === ' ' || e.code === 'Space') {
       e.preventDefault();
@@ -1249,6 +1268,24 @@ export function mount(root: HTMLElement): void {
 
   function updatePreview(hover: Pt | null): void {
     overlay.planFinger = down && down.mode === 'trace' && down.type === 'touch' && mouse ? { x: mouse.x, y: mouse.y } : null;
+    overlay.ghost = null; overlay.removeAt = null;
+    if (ghost && tool.kind === 'organe') {
+      // un fantôme posé : silhouette, portée et couverture comme au survol, plus l'anneau qui respire
+      overlay.hover = null; overlay.organ = tool.organ; overlay.organCheck = ghostCheck(ghost); overlay.ghost = ghost;
+      overlay.plan = null; overlay.planFrom = null; overlay.planTo = null; overlay.planLabel = ''; overlay.planFixed = false;
+      overlay.removeKeys = null; overlay.removeOrgan = 0;
+      previewKey = '';
+      return;
+    }
+    if (removal && tool.kind === 'retirer') {
+      // un retrait proposé : surbrillance rouge fixe (organe, sous-arbre du tentacule, cicatrice)
+      overlay.hover = null; overlay.organ = null; overlay.organCheck = null;
+      overlay.plan = null; overlay.planFrom = null; overlay.planTo = null; overlay.planLabel = ''; overlay.planFixed = false;
+      overlay.removeKeys = removal.keys.length ? removal.keys : null; overlay.removeOrgan = removal.organId;
+      overlay.removeAt = removal.r.kind === 'cicatrice' ? { x: tkeyX(removal.key), y: tkeyY(removal.key) } : null;
+      previewKey = '';
+      return;
+    }
     if (proposal && tool.kind === 'tentacule') {
       // une proposition posée alimente seule l'aperçu : tracé, départ, étiquette, anneau qui respire
       overlay.hover = null; overlay.organ = null; overlay.organCheck = null; overlay.removeKeys = null; overlay.removeOrgan = 0;
@@ -1268,8 +1305,6 @@ export function mount(root: HTMLElement): void {
       previewKey = '';
       overlay.plan = null; overlay.planFrom = null; overlay.planTo = null; overlay.planLabel = ''; overlay.organCheck = null;
       overlay.removeKeys = null; overlay.removeOrgan = 0;
-      // retrait en attente de confirmation (tactile) : on garde la surbrillance
-      if (tool.kind === 'retirer' && pendingRemove >= 0 && game.segments.has(pendingRemove)) overlay.removeKeys = subtree(pendingRemove);
       return;
     }
     if (key === previewKey) return;
@@ -1468,8 +1503,7 @@ export function mount(root: HTMLElement): void {
       else lines.unshift({ t: p.reason || 'Tracé impossible', cls: 'vx-tip-bad' });
     } else if (tool.kind === 'organe') {
       const c = overlay.organCheck;
-      if (c && c.ok && pendingPlace && pendingPlace.key === tkey(hover.x, hover.y)) lines.push({ t: 'Touche encore ici pour poser : ' + ORGANS[tool.organ].name + ' (' + costWords(ORGANS[tool.organ].cost) + ')', cls: 'vx-tip-ok' });
-      else if (c && c.ok) lines.push({ t: 'Poser : ' + ORGANS[tool.organ].name, cls: 'vx-tip-ok' });
+      if (c && c.ok) lines.push({ t: 'Poser : ' + ORGANS[tool.organ].name, cls: 'vx-tip-ok' });
       else lines.push({ t: (c && c.reason) || 'Pose impossible ici', cls: 'vx-tip-bad' });
     } else if (tool.kind === 'retirer') {
       if (overlay.removeOrgan) lines.push({ t: "Retirer l'organe", cls: 'vx-tip-bad' });
@@ -1532,7 +1566,7 @@ export function mount(root: HTMLElement): void {
     // simulation à pas fixe : la vitesse effective ralentit ou arrête le temps pendant la pose
     const eff = effectiveSpeed(speed, {
       tool: tool.kind !== 'aucun',
-      pending: !!pendingPlace || pendingRemove >= 0 || !!proposal,
+      pending: !!proposal || !!ghost || !!removal,
       tracing: !!down && down.mode === 'trace',
       pref: getPref('pose') as PosePref,
     });
@@ -1571,8 +1605,6 @@ export function mount(root: HTMLElement): void {
     // survol à la souris, tracé en cours, ou infobulle épinglée par un toucher
     if (tipPin && now > tipPin.until) tipPin = null;
     if (tipPin && hud.badAt > tipPin.until - 60000 && hud.badAt > tipPinAt) tipPin = null; // un refus s'affiche : l'infobulle lui laisse la place
-    if (pendingRemove >= 0 && now - pendingRemoveAt > CONFIRM_MS) { pendingRemove = -1; previewKey = ''; }
-    if (pendingPlace && now > pendingPlace.until) pendingPlace = null;
     if (overlay.alertAt && now > overlay.alertAt.until) overlay.alertAt = null;
     if (frameNo % 40 === 5) { try { updateGoal(now); } catch { overlay.goal = null; } }
     if (frameNo % 6 === 2 && !game.gameOver) {
@@ -1611,12 +1643,25 @@ export function mount(root: HTMLElement): void {
       }
     }
     if (picking && (tool.kind !== 'tentacule' || game.gameOver)) picking = false;
+    if (ghost && (tool.kind !== 'organe' || game.gameOver)) ghost = null;
+    if (removal) {
+      // le retrait proposé suit l'état : comptes recalculés, effacé si la chose a disparu
+      if (tool.kind !== 'retirer' || game.gameOver) { removal = null; remKey = ''; }
+      else {
+        const rk = version + ':' + Math.floor(game.tick / 10) + ':' + game.segments.size + ':' + game.organs.size;
+        if (rk !== remKey) {
+          remKey = rk;
+          const nd = describeRemoval(removal.key);
+          if (nd && nd.r.kind === removal.r.kind) removal = nd; else { removal = null; remKey = ''; }
+        }
+      }
+    }
     const panning = !!down && down.mode === 'vue' && down.moved;
     const at = hud.open !== 'aucun' || panning || pinch ? null : tipPin || mouse;
     const hover = at ? snapLine(tileAt(at.x, at.y), cam.wx(at.x), cam.wy(at.y)) : null;
     updatePreview(hover);
     // pendant un tracé au doigt ou une proposition, l'étiquette du dessin et la barre suffisent : pas d'infobulle
-    const noTip = !!proposal || (!!down && down.mode === 'trace' && down.type === 'touch');
+    const noTip = !!proposal || !!ghost || !!removal || (!!down && down.mode === 'trace' && down.type === 'touch');
     if (hover && at && !game.gameOver && noTip) hud.tip(null);
     else if (hover && at && !game.gameOver) {
       const lines = buildTip(hover, cam.wx(at.x), cam.wy(at.y));
@@ -1626,7 +1671,18 @@ export function mount(root: HTMLElement): void {
     if (overlay.origin && !overlay.originBrain && !isOrigin(overlay.origin.x, overlay.origin.y)) overlay.origin = null;
     if (tool.kind !== 'tentacule') { overlay.origin = null; overlay.originBrain = false; }
     hud.setRoots(overlay.origin ? (overlay.originBrain ? 'cerveau' : 'tentacule') : 'auto', rootCount(game), maxRoots(game), picking);
-    hud.propose(proposal && tool.kind === 'tentacule' && !game.gameOver ? proposalText(proposal.plan, game.stock.biomasse) : null, confirmProposal, clearProposal);
+    {
+      // une seule barre de confirmation pour les trois propositions : tracé, pose, retrait
+      let bar: { text: string; ok: boolean; action: string; danger?: boolean } | null = null;
+      let onOk: () => void = confirmProposal, onNo: () => void = clearProposal;
+      if (!game.gameOver) {
+        if (proposal && tool.kind === 'tentacule') bar = proposalText(proposal.plan, game.stock.biomasse);
+        else if (ghost && tool.kind === 'organe') { bar = poseText(ORGANS[tool.organ].name, ORGANS[tool.organ].cost, ghostCheck(ghost), game.stock); onOk = confirmGhost; onNo = clearPending; }
+        else if (removal && tool.kind === 'retirer') { bar = removalText(removal.r); onOk = confirmRemoval; onNo = clearPending; }
+      }
+      hud.propose(bar, onOk, onNo);
+      hud.setSerie(serie);
+    }
     if (frameNo % 10 === 4) tune.update(game);
     {
       // route de l'assaut : visible si le suivi d'assaut est affiché, ou pendant un assaut tant que le joueur ne l'a pas masqué
