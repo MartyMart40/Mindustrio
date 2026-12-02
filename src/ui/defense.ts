@@ -31,6 +31,8 @@ export const DEFENSE = {
   margin: 1.15,
   /** revenu net de biomasse (par seconde) sous lequel le guide demande de le relever */
   incomeMin: 0.4,
+  /** réserve de biomasse sous laquelle le guide passe le revenu avant les épines (un tentacule et un nodule restent payables) */
+  reserve: 100,
   /** nombre de tentacules coupés qui déclenche « Rebranche » */
   cutMin: 3,
 };
@@ -145,7 +147,7 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
   for (const g of state.segments.values()) if (!g.connected) cut++;
   for (const o of state.organs.values()) if (!o.connected) cutOrgans++;
   const epineCost = ORGANS.epine.cost.biomasse || 25;
-  const broke = state.stock.biomasse < epineCost * 2;
+  const broke = state.stock.biomasse < Math.max(DEFENSE.reserve, epineCost * 2);
   const rep = defenseReport(state);
 
   // 1. rebrancher ce qui est coupé : un organe coupé du réseau ne sert plus à rien
