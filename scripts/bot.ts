@@ -484,6 +484,9 @@ function campFor(target: Outpost): Pt {
   return best;
 }
 let fortressPush = false;
+/** tic d'ouverture de la forteresse ; au stade 3, on l'assiège quand même passé ce délai. */
+let fortressOpenAt = Infinity;
+const FORTRESS_WAIT = 20 * 60 * TPS;
 /** camps des sièges terminés : leurs couveuses, matrices et bombardes sont retirées (elles serviraient pour rien). */
 const dismantle: Pt[] = [];
 function dismantleCamps(): void {
@@ -514,7 +517,8 @@ function siege(net: Net, reserve: Cost): void {
   if (target === null || s.evo.stage < 3 || s.tick < siegePause || process.argv.includes('--sans-siege')) return;
   const fortress = target.kind === 'forteresse';
   // un joueur correct atteint le stade Cortex avant de s'attaquer à la forteresse
-  if (fortress && s.evo.stage < 4) return;
+  // (...sauf s'il y reste bloqué : passé FORTRESS_WAIT après l'ouverture, on assiège au stade 3)
+  if (fortress && s.evo.stage < 4 && s.tick - fortressOpenAt < FORTRESS_WAIT) return;
   const big = fortress ? CONQUEST.fortress : CONQUEST.bastion;
   // la forteresse se prépare : grosse réserve, pas en plein assaut (une fois lancé, le siège tient jusqu'au bout)
   if (fortress && !fortressPush) {
@@ -758,7 +762,9 @@ function think(i: number): void {
   if (free() && (stage >= 2 || ferTotal >= 25) && live(T.GisementOr) < goldWant && bio > 140) {
     if (orTotal < Math.max(400, (reserve.or ?? 0) + 150) || wantGel) grow(net, T.GisementOr, scanned, 0, 0, 50, BIT.biomasse);
   }
-  if (free() && stage >= 3 && live(T.EventMethane) < 2 && st.methane < 600 && bio > 150) grow(net, T.EventMethane, scanned, 0, 0, 30, BIT.biomasse);
+  // (méthane à sec au stade 3 : le stade Cortex et les bombardes l'attendent, on ouvre plus d'évents)
+  const ch4Short = stage === 3 && st.methane < 100 && bio > 2000;
+  if (free() && stage >= 3 && live(T.EventMethane) < (ch4Short ? 4 : 2) && st.methane < 600 && bio > 150) grow(net, T.EventMethane, scanned, 0, 0, 30, BIT.biomasse);
   // ichor : juste ce que demande le stade Cortex (la forteresse en rend assez pour essaimer)
   // (une expédition à la fois, et pas plus de 600 de biomasse par tranche de 10 minutes : les bastions en rendent aussi)
   if (free() && stage === 3 && live(T.VeineIchor) < 1 && st.ichor < (reserve.ichor ?? 0) && bio > 300 && recentSpend('k5') < 600) grow(net, T.VeineIchor, scanned, 0, 0, 30, BIT.biomasse);
@@ -784,7 +790,7 @@ function think(i: number): void {
   // planète conquise : on essaime vers la suivante avec le premier gène proposé
   if (canSwarm(s).ok) {
     applyCommand(s, { type: 'essaimer', gene: swarmOptions(s)[0] ?? '' });
-    scanned = 0; spots.clear(); groves.clear(); aimed.clear(); failures.clear(); relay.clear(); deadSince.clear(); siegeJob = -1; siegePause = 0; spentOn.clear(); campMemo = null; fortressPush = false; bannedCamps.clear(); campBest = Infinity; spendLog.length = 0; dismantle.length = 0;
+    scanned = 0; spots.clear(); groves.clear(); aimed.clear(); failures.clear(); relay.clear(); deadSince.clear(); siegeJob = -1; siegePause = 0; spentOn.clear(); campMemo = null; fortressPush = false; fortressOpenAt = Infinity; bannedCamps.clear(); campBest = Infinity; spendLog.length = 0; dismantle.length = 0;
   }
 }
 
@@ -957,7 +963,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   for (const e of s.events) {
     if (e.type === 'coupe') stats.cuts++;
     else if (e.type === 'bastionDetruit') { journal.push(`P${s.planet} bastion ${now(i)}`); siegePause = s.tick + 4 * 60 * TPS; dismantle.push({ x: e.x, y: e.y }); }
-    else if (e.type === 'forteresseOuverte') journal.push(`P${s.planet} ouverte ${now(i)}`);
+    else if (e.type === 'forteresseOuverte') { journal.push(`P${s.planet} ouverte ${now(i)}`); fortressOpenAt = s.tick; }
     else if (e.type === 'planeteConquise') journal.push(`P${s.planet} conquise ${now(i)}`);
     else if (e.type === 'essaimage') journal.push(`essaimage vers P${e.planet} ${now(i)}`);
     else if (e.type === 'stade') journal.push(`P${s.planet} stade${e.stage} ${now(i)}`);
