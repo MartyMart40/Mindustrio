@@ -36,6 +36,11 @@ export const PREFS: PrefDef[] = [
     defTouch: 'oui', defMouse: 'non',
   },
   {
+    key: 'pousse', label: 'Tentacule au doigt',
+    choices: [{ value: 'propose', label: 'Proposer puis confirmer' }, { value: 'direct', label: 'Pousser au premier toucher' }],
+    defTouch: 'propose', defMouse: 'propose',
+  },
+  {
     key: 'secousses', label: 'Secousses d’écran',
     choices: [{ value: 'oui', label: 'Oui' }, { value: 'non', label: 'Non' }],
     defTouch: 'oui', defMouse: 'oui',
