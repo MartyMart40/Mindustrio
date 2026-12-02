@@ -165,7 +165,7 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
     case 'nodule-travaille':
       return 'Rien à faire : il pousse seul vers les arbres de son secteur.';
     case 'animal':
-      return 'Ça viendra tout seul. En attendant, étends tes tentacules vers d’autres bosquets.';
+      return 'Ça viendra tout seul. En attendant, pousse un tentacule vers le fer (gisements bruns).';
     case 'fer':
       if (growing) return 'Le tentacule pousse vers sa cible.';
       if (tool.kind !== 'tentacule') return 'Le fer est plus loin : bouton Voir, puis outil Tentacule' + k1 + '.';
