@@ -4,7 +4,7 @@
  */
 import { BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
-import type { CmdResult, Command, Cost, Difficulty, Fx, GameState, GrowthPlan, Pt } from '../sim/types';
+import type { CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, PostureId, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
 import { planetName, targetList } from './planet';
 import { organFacts } from './codex';
@@ -17,6 +17,8 @@ import { GROUPE_ANNULE, waveShort } from './messages';
 import { getPref } from './confort';
 import { LINE_SNAP_TILES, countSubtree, isGhostConfirm, pickRemovable, poseText, removalText, snapFree } from './pose';
 import type { Retrait } from './pose';
+import { commandeConsigne, consigneModel } from './consignes';
+import { heritageMessage, meteoMessage } from './regles';
 import { FICHE_REFRESH_FRAMES, INSPECT_SNAP_PX, MAP_HOLD_MS, nextInList, nextLabel, pickTouch, splitLines } from './fiche';
 import type { TouchMemory } from './fiche';
 import type { FicheModel } from './fiche';
@@ -366,7 +368,7 @@ export function mount(root: HTMLElement): void {
 
   const hud = new Hud(wrap, {
     setSpeed, selectTool, goto, showTypes, seeType, clearFocus,
-    closeInspect, ficheNext, ficheRemove,
+    closeInspect, ficheNext, ficheRemove, ficheOrder,
     ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
     newGame: (d) => newGame(undefined, d),
@@ -945,7 +947,7 @@ export function mount(root: HTMLElement): void {
       return {
         subject: 'o' + o.id, organ: o.type, title: def.name, hp: { cur: Math.ceil(o.hp), max: o.maxHp }, status: sp.status,
         desc: def.desc, more, next: nextLabel(ids, o.id), tune: tunable(o.type), codex: true, remove: true,
-        annulable: ficheFraiche(o.id),
+        annulable: ficheFraiche(o.id), orders: consigneModel(o),
       };
     }
     const k = tkey(s.tx, s.ty);
@@ -1000,6 +1002,16 @@ export function mount(root: HTMLElement): void {
     if (!n) return;
     sel = { organ: n.id, tx: n.x, ty: n.y, wx: n.x + 0.5, wy: n.y + 0.5, tuning: false, fresh: false };
     ensureVisible(n.x + 0.5, n.y + 0.5, true);
+  }
+  /** Boutons de consigne de la fiche : une commande, puis la fiche se rafraîchit tout de suite. */
+  function ficheOrder(hatch?: CreatureId, posture?: PostureId): void {
+    const s = sel;
+    if (!s || !s.organ) return;
+    const r = command(commandeConsigne(s.organ, hatch, posture));
+    if (!r.ok) return;
+    sfx.play('ui');
+    const lines = selLinesNow();
+    if (lines) hud.showFiche(ficheModel(lines));
   }
   function ficheRemove(): void {
     const s = sel;
@@ -1264,6 +1276,9 @@ export function mount(root: HTMLElement): void {
   function processEvents(now: number): void {
     if (!game.events.length) return;
     const evs = game.events.splice(0, game.events.length);
+    // sim-08 : l'héritage réveille des évolutions d'un coup ; un seul message pour tout le lot, et pas un par évolution
+    const herites: string[] = [];
+    for (const ev of evs) if (ev.type === 'heritage') herites.push(ev.id);
     for (const ev of evs) {
       juice.onEvent(ev, game);
       switch (ev.type) {
@@ -1295,9 +1310,13 @@ export function mount(root: HTMLElement): void {
           break;
         case 'evolution': {
           const def = EVOLUTIONS.find((d) => d.id === ev.id);
-          if (def && !def.toStage) { hud.toast('Évolution acquise : ' + def.name + '.', 'good', undefined, 'evolution'); sfx.play('evolution'); }
+          if (def && !def.toStage && !herites.includes(ev.id)) { hud.toast('Évolution acquise : ' + def.name + '.', 'good', undefined, 'evolution'); sfx.play('evolution'); }
           break;
         }
+        case 'meteo':
+          // niveau bas : le badge du bandeau dit l'essentiel, le message va au journal (budget respecté)
+          hud.toast(meteoMessage(ev.kind, ev.phase), 'info', undefined, 'meteo:' + ev.phase);
+          break;
         case 'cerveauTouche':
           hud.toast('Le cerveau-mère est attaqué !', 'bad', { x: game.brain.x, y: game.brain.y }, 'cerveau');
           sfx.play('cerveau');
@@ -1364,6 +1383,12 @@ export function mount(root: HTMLElement): void {
           hud.toast(ev.on ? 'Surrégime : le cerveau tourne à plein régime.' : 'Fin du surrégime : le cerveau récupère.', ev.on ? 'good' : 'info', undefined, 'surregime');
           if (ev.on) sfx.play('evolution');
           break;
+        case 'heritage': {
+          if (ev !== evs.find((e) => e.type === 'heritage')) break; // un seul message par lot
+          const m = heritageMessage(herites);
+          if (m) hud.toast(m.court, 'good', undefined, 'heritage', false, undefined, m.long);
+          break;
+        }
         case 'planeteConquise':
           sfx.play('conquete');
           hud.toast('La planète est à toi. Ouvre Domination pour essaimer.', 'good', undefined, 'conquise');
