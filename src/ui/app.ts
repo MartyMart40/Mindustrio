@@ -12,6 +12,8 @@ import { markDone, tutorialActive, uiState } from './objectives';
 import { Losses, waveSummary } from './pertes';
 import { waveShort } from './messages';
 import { getPref } from './confort';
+import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, proposalText } from './pousse';
+import type { Proposition } from './pousse';
 import { ASSAULT_MAX_SPEED, CONFIRM_MS, SPEEDS, TIP_PIN_HOLD_MS, TIP_PIN_TOUCH_MS, effectiveSpeed, glideAt, nextSpeed, shakeScale } from './rythme';
 import type { Glide, PosePref } from './rythme';
 import { CHUNK, NodeKind } from '../sim/types';
@@ -45,7 +47,7 @@ const MAX_TICKS_PER_FRAME = 12;
 /** en départ automatique, le cerveau est préféré s'il ne coûte pas plus que ce nombre de tuiles en plus */
 const BRAIN_BONUS = 4;
 
-interface TestHook { readonly state: GameState; readonly cam: Camera; readonly tool: Tool; readonly renderer: Renderer; readonly juice: Juice; readonly cine: { readonly busy: boolean; readonly rafs: number; readonly gray: boolean; readonly started: number }; readonly quality: number; readonly perf: { draw: number; draws: number; tick: number; ticks: number; frame: number; frames: number }; setSpeed(n: number): void; newGame(seed?: number): void }
+interface TestHook { readonly proposal: Proposition | null; readonly overlay: Overlay; readonly state: GameState; readonly cam: Camera; readonly tool: Tool; readonly renderer: Renderer; readonly juice: Juice; readonly cine: { readonly busy: boolean; readonly rafs: number; readonly gray: boolean; readonly started: number }; readonly quality: number; readonly perf: { draw: number; draws: number; tick: number; ticks: number; frame: number; frames: number }; setSpeed(n: number): void; newGame(seed?: number): void }
 /** données conservées par le rechargement à chaud de la page publiée */
 interface HotData { save?: string; speed?: number }
 interface HotApi { snapshot?(fn: () => HotData): void; ready?(fn: (data?: HotData | null) => void): void; data?: HotData | null }
@@ -83,7 +85,7 @@ export function mount(root: HTMLElement): void {
   let warnedWave = 0;
 
   const overlay: Overlay = {
-    hover: null, plan: null, planFrom: null, organ: null, organCheck: null,
+    hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFixed: false, planFinger: null, organ: null, organCheck: null,
     removeKeys: null, removeOrgan: 0, rangeOrgan: 0,
     prevX: new Map(), prevY: new Map(), alpha: 1, waveLabel: '',
     origin: null, originBrain: false, brainRange: false, rangeAt: null, goal: null, alertAt: null, armed: null, safeTop: 70, safeBottom: 80, sideW: 0, sideBottom: 70, cornerH: 0, showRoute: false, routeHints: false, showWave: false, free: null,
@@ -161,6 +163,7 @@ export function mount(root: HTMLElement): void {
     overlay.origin = null; overlay.originBrain = false;
     previewKey = '';
     down = null; tipPin = null;
+    proposal = null; picking = false; propKey = '';
     lastR = brainR(state);
     losses.reset(state); warnedWave = 0;
     // on repart toujours en vue libre : construire est un choix explicite
@@ -318,6 +321,7 @@ export function mount(root: HTMLElement): void {
     tool = t;
     down = null;
     pendingRemove = -1; pendingPlace = null;
+    proposal = null; picking = false; propKey = '';
     hud.dropToast('cmd:retirer'); hud.dropToast('depart'); hud.dropToast('depart-refus');
     if (t.kind !== 'aucun') tune.close();
     hud.dismissIntro();
@@ -367,7 +371,8 @@ export function mount(root: HTMLElement): void {
     togglePause: () => { if (game && !game.gameOver) setSpeed(speed === 0 ? lastSpeed || 1 : 0); },
     cycleSpeed: () => { setSpeed(nextSpeed(speed || lastSpeed || 1)); },
     zoom: (f) => { cam.zoomAt(cam.w / 2, cam.h / 2, f); hud.dismissIntro(); },
-    autoOrigin: () => { overlay.origin = null; overlay.originBrain = false; previewKey = ''; },
+    autoOrigin: () => { overlay.origin = null; overlay.originBrain = false; previewKey = ''; picking = false; },
+    pickOrigin: () => { if (tool.kind === 'tentacule' && !game.gameOver) { picking = !picking; } },
     recenter,
   }, minimap.canvas);
   // en développement : tout organe du contenu doit avoir une forme, sinon on le signale (il reçoit la pastille de repli)
@@ -574,6 +579,108 @@ export function mount(root: HTMLElement): void {
     return r;
   }
 
+  // ---- tentacule proposé au doigt : premier toucher = proposition, rien n'est dépensé, puis « Pousser »
+  /** la proposition affichée (tracé, départ, cible), ou null */
+  let proposal: Proposition | null = null;
+  /** « Changer » a été touché : le prochain toucher choisit le départ */
+  let picking = false;
+  /** clé de la dernière version de l'état pour laquelle la proposition a été calculée */
+  let propKey = '';
+  const clearProposal = (): void => { proposal = null; picking = false; propKey = ''; previewKey = ''; };
+  function planFor(from: Pt, to: Pt): GrowthPlan | null { try { return planGrowth(game, from, to); } catch { return null; } }
+  /** Calcule une proposition vers `to` : depuis `fixedFrom` s'il est donné, sinon le départ choisi, sinon le meilleur point relié. */
+  function makeProposal(to: Pt, fixedFrom?: Pt): Proposition | null {
+    const o = fixedFrom || overlay.origin;
+    if (o) { const plan = planFor(o, to); return plan ? { from: o, to, plan, auto: false } : null; }
+    const bp = bestPlan(to);
+    return bp ? { from: bp.from, to, plan: bp.plan, auto: true } : null;
+  }
+  /** Proposition vers une tuile touchée : une branche grise se rebranche depuis le départ choisi si cela marche, sinon du meilleur point. */
+  function proposeAt(t: Pt, fixedFrom?: Pt): Proposition | null {
+    const seg = game.segments.get(tkey(t.x, t.y));
+    if (seg && !seg.connected) {
+      const o = fixedFrom || overlay.origin;
+      if (o) { const plan = planFor(o, t); if (plan && plan.ok) return { from: o, to: t, plan, auto: false }; }
+      const bp = bestPlan(t);
+      return bp ? { from: bp.from, to: t, plan: bp.plan, auto: true } : null;
+    }
+    return makeProposal(t, fixedFrom);
+  }
+  /** Confirme la proposition affichée : la pousse part, la proposition s'efface. */
+  function confirmProposal(): void {
+    const pr = proposal;
+    if (!pr || !pr.plan.ok || game.gameOver) return;
+    const r = grow(pr.from, pr.to);
+    if (r.ok) {
+      // le cerveau reste choisi ; un tentacule choisi rend la main au départ automatique
+      if (overlay.origin && !overlay.originBrain && overlay.origin.x === pr.from.x && overlay.origin.y === pr.from.y) overlay.origin = null;
+      clearProposal();
+    } else { propKey = ''; }
+    previewKey = '';
+  }
+  /** Choix du départ au toucher : le tentacule relié ou la tuile du cerveau le plus proche du doigt. */
+  function pickOriginAt(p: { x: number; y: number }): void {
+    picking = false;
+    const wx = cam.wx(p.x), wy = cam.wy(p.y);
+    const cx = Math.floor(wx), cy = Math.floor(wy);
+    const cands: Pt[] = [];
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const x = cx + dx, y = cy + dy;
+      if (isBrainTile(game, x, y)) { cands.push({ x, y }); continue; }
+      const sg = game.segments.get(tkey(x, y));
+      if (sg && sg.connected) cands.push({ x, y });
+    }
+    const pk = pickOrigin(cands, wx, wy);
+    if (!pk) { hud.say(PICK_FAIL, 'bad', 'cmd:depart'); sfx.play('refus'); return; }
+    if (isBrainTile(game, pk.x, pk.y)) { overlay.origin = { x: game.brain.x, y: game.brain.y }; overlay.originBrain = true; }
+    else { overlay.origin = pk; overlay.originBrain = false; }
+    if (proposal) { const np = makeProposal(proposal.to); if (np) proposal = np; propKey = ''; }
+    previewKey = '';
+  }
+  /** Un toucher sur la carte, outil Tentacule en main, mode « proposer puis confirmer ». */
+  function actTentacleTouch(t: Pt, p: { x: number; y: number }): void {
+    const wx = cam.wx(p.x), wy = cam.wy(p.y);
+    const seg = game.segments.get(tkey(t.x, t.y));
+    const brainTile = isBrainTile(game, t.x, t.y);
+    const connected = !!seg && seg.connected;
+    if (proposal) {
+      if (isConfirmTap(proposal, wx, wy)) { confirmProposal(); return; }
+      if (brainTile || connected) {
+        // un autre départ, la même cible
+        if (brainTile) { overlay.origin = { x: game.brain.x, y: game.brain.y }; overlay.originBrain = true; }
+        else { overlay.origin = t; overlay.originBrain = false; }
+        const np = makeProposal(proposal.to);
+        if (np) proposal = np;
+      } else {
+        // une autre cible, le même départ
+        const np = proposeAt(t, proposal.auto ? undefined : proposal.from);
+        if (np) proposal = np; else hud.say('Aucun point relié d’où pousser.', 'bad', 'cmd:depart');
+      }
+      propKey = ''; previewKey = '';
+      return;
+    }
+    if (brainTile) { overlay.origin = { x: game.brain.x, y: game.brain.y }; overlay.originBrain = true; return; }
+    if (connected) {
+      const o = overlay.origin;
+      if (o && !overlay.originBrain && o.x === t.x && o.y === t.y) overlay.origin = null; // retoucher le départ l'annule
+      else if (o && !overlay.originBrain) {
+        // un tentacule est déjà le départ : toucher un autre segment propose de les joindre
+        const plan = planFor(o, t);
+        if (plan && plan.ok) { proposal = { from: o, to: t, plan, auto: false }; propKey = ''; }
+        else {
+          overlay.origin = t; overlay.originBrain = false;
+          hud.say((plan && plan.reason ? plan.reason + ' ' : '') + 'Ce tentacule devient le départ.', 'info', 'depart-refus:' + (plan && plan.reason ? plan.reason : ''));
+        }
+      } else { overlay.origin = t; overlay.originBrain = false; }
+      previewKey = '';
+      return;
+    }
+    const np = proposeAt(t);
+    if (np) { proposal = np; propKey = ''; }
+    else hud.say(seg ? 'Aucun point relié d’où rebrancher cette branche.' : 'Aucun point relié d’où pousser.', 'bad', 'cmd:depart');
+    previewKey = '';
+  }
+
   /** Clic ou toucher court sur la tuile t. */
   function act(t0: Pt, p: { x: number; y: number }, touch: boolean): void {
     if (game.gameOver) return;
@@ -589,12 +696,13 @@ export function mount(root: HTMLElement): void {
       return;
     }
     if (tool.kind === 'tentacule') {
+      if (picking) { pickOriginAt(p); return; }
+      if (touch && getPref('pousse') === 'propose') { actTentacleTouch(t, p); return; }
       const o = overlay.origin;
       const seg = game.segments.get(k);
       if (isBrainTile(game, t.x, t.y)) {
         // le cerveau devient le départ, et le reste jusqu'à nouvel ordre
         overlay.origin = { x: game.brain.x, y: game.brain.y }; overlay.originBrain = true;
-        hud.toast('Départ : cerveau, touche une cible.', 'info', undefined, 'depart');
       } else if (seg && !seg.connected) {
         // branche coupée : on la rebranche, depuis le départ choisi ou le point relié le plus proche
         let from: Pt | null = null;
@@ -606,7 +714,6 @@ export function mount(root: HTMLElement): void {
         if (o && !overlay.originBrain && o.x === t.x && o.y === t.y) overlay.origin = null; // retoucher le départ l'annule
         else if (o && overlay.originBrain) {
           overlay.origin = t; overlay.originBrain = false;
-          hud.toast('Départ : ce tentacule.', 'info', undefined, 'depart');
         } else if (o) {
           // un départ est choisi : toucher un autre segment les joint, si cela raccourcit quelque chose
           let plan: JoinPlan | null = null;
@@ -614,12 +721,11 @@ export function mount(root: HTMLElement): void {
           if (plan && plan.ok) grow(o, t);
           else {
             overlay.origin = t; overlay.originBrain = false;
-            hud.toast((plan && plan.reason ? plan.reason + ' ' : '') + 'Ce tentacule devient le départ.', 'info', undefined, 'depart-refus:' + (plan && plan.reason ? plan.reason : ''));
+            hud.say((plan && plan.reason ? plan.reason + ' ' : '') + 'Ce tentacule devient le départ.', 'info', 'depart-refus:' + (plan && plan.reason ? plan.reason : ''));
           }
         }
         else {
           overlay.origin = t; overlay.originBrain = false;
-          hud.toast('Départ : ce tentacule. Cible, ou autre tentacule à joindre.', 'info', undefined, 'depart');
         }
       } else if (o) {
         // une pousse réussie depuis un tentacule rend la main au départ automatique ; le cerveau, lui, reste choisi
@@ -805,7 +911,14 @@ export function mount(root: HTMLElement): void {
       if (!cancel && had && game && !game.gameOver) {
         const t = tileAt(p.x, p.y);
         if (d.mode === 'trace' && d.from) {
-          if (d.from.x !== t.x || d.from.y !== t.y) grow(d.from, t);
+          if (d.from.x !== t.x || d.from.y !== t.y) {
+            if (d.type === 'touch' && getPref('pousse') === 'propose') {
+              // au doigt, le tracé maintenu devient une proposition : rien n'est dépensé avant « Pousser »
+              const from = isBrainTile(game, d.from.x, d.from.y) ? { x: game.brain.x, y: game.brain.y } : d.from;
+              const plan = planFor(from, t);
+              if (plan) { proposal = { from, to: t, plan, auto: false }; picking = false; propKey = ''; }
+            } else grow(d.from, t);
+          }
           previewKey = '';
         } else if (d.mode === 'attente' && !d.consumed) {
           // une flèche de bastion au bord de l'écran : on y va
@@ -853,9 +966,13 @@ export function mount(root: HTMLElement): void {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === 'Escape') {
-      if (!hud.close()) selectTool({ kind: 'aucun' });
+      if (hud.close()) return;
+      // d'abord la proposition ou le choix du départ, puis l'outil
+      if (proposal || picking) { clearProposal(); return; }
+      selectTool({ kind: 'aucun' });
       return;
     }
+    if (k === 'Enter' && proposal && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmProposal(); return; }
     if (!game) return;
     if (k === ' ' || e.code === 'Space') {
       e.preventDefault();
@@ -1131,6 +1248,16 @@ export function mount(root: HTMLElement): void {
   }
 
   function updatePreview(hover: Pt | null): void {
+    overlay.planFinger = down && down.mode === 'trace' && down.type === 'touch' && mouse ? { x: mouse.x, y: mouse.y } : null;
+    if (proposal && tool.kind === 'tentacule') {
+      // une proposition posée alimente seule l'aperçu : tracé, départ, étiquette, anneau qui respire
+      overlay.hover = null; overlay.organ = null; overlay.organCheck = null; overlay.removeKeys = null; overlay.removeOrgan = 0;
+      overlay.plan = proposal.plan; overlay.planFrom = proposal.from; overlay.planTo = proposal.to;
+      overlay.planLabel = planLabelText(proposal.plan); overlay.planFixed = true; overlay.planFinger = null;
+      previewKey = '';
+      return;
+    }
+    overlay.planFixed = false;
     overlay.hover = hover;
     overlay.organ = tool.kind === 'organe' ? tool.organ : null;
     const planFrom = down && down.mode !== 'vue' && down.from ? down.from : overlay.origin;
@@ -1139,7 +1266,7 @@ export function mount(root: HTMLElement): void {
     if (!hover) {
       // plus de survol : aucun aperçu ne doit traîner
       previewKey = '';
-      overlay.plan = null; overlay.planFrom = null; overlay.organCheck = null;
+      overlay.plan = null; overlay.planFrom = null; overlay.planTo = null; overlay.planLabel = ''; overlay.organCheck = null;
       overlay.removeKeys = null; overlay.removeOrgan = 0;
       // retrait en attente de confirmation (tactile) : on garde la surbrillance
       if (tool.kind === 'retirer' && pendingRemove >= 0 && game.segments.has(pendingRemove)) overlay.removeKeys = subtree(pendingRemove);
@@ -1147,7 +1274,7 @@ export function mount(root: HTMLElement): void {
     }
     if (key === previewKey) return;
     previewKey = key;
-    overlay.plan = null; overlay.planFrom = null; overlay.organCheck = null;
+    overlay.plan = null; overlay.planFrom = null; overlay.planTo = null; overlay.planLabel = ''; overlay.organCheck = null;
     overlay.removeKeys = null; overlay.removeOrgan = 0;
     if (!hover || game.gameOver) return;
     if (tool.kind === 'tentacule') {
@@ -1159,6 +1286,7 @@ export function mount(root: HTMLElement): void {
         const bp = bestPlan(hover);
         if (bp) { overlay.plan = bp.plan; overlay.planFrom = bp.from; }
       }
+      if (overlay.plan) { overlay.planLabel = planLabelText(overlay.plan); overlay.planTo = hover; }
     } else if (tool.kind === 'organe') {
       try { overlay.organCheck = canPlaceOrgan(game, tool.organ, hover.x, hover.y); } catch { overlay.organCheck = { ok: false }; }
     } else if (tool.kind === 'retirer') {
@@ -1332,11 +1460,12 @@ export function mount(root: HTMLElement): void {
     if (tool.kind === 'tentacule' && overlay.plan) {
       const p = overlay.plan;
       const jp = p as JoinPlan;
+      // la ligne d'outil passe en première ligne : le coût se lit avant les détails du segment
       if (jp.join !== undefined && p.ok) {
         const cost = p.path.length ? fmt(Math.ceil(p.cost)) + ' de biomasse' : 'gratuit, ils se touchent déjà';
-        lines.push({ t: (jp.joinKind === 'reconnecte' ? 'Reconnecter cette branche : ' : 'Joindre : chemin plus court, ') + cost, cls: 'vx-tip-ok' });
-      } else if (p.ok) lines.push({ t: 'Pousser ' + p.path.length + (p.path.length > 1 ? ' tuiles' : ' tuile') + ' : ' + fmt(Math.ceil(p.cost)) + ' de biomasse', cls: 'vx-tip-ok' });
-      else lines.push({ t: p.reason || 'Tracé impossible', cls: 'vx-tip-bad' });
+        lines.unshift({ t: (jp.joinKind === 'reconnecte' ? 'Reconnecter cette branche : ' : 'Joindre : chemin plus court, ') + cost, cls: 'vx-tip-ok' });
+      } else if (p.ok) lines.unshift({ t: 'Pousser ' + p.path.length + (p.path.length > 1 ? ' tuiles' : ' tuile') + ' : ' + fmt(Math.ceil(p.cost)) + ' de biomasse', cls: 'vx-tip-ok' });
+      else lines.unshift({ t: p.reason || 'Tracé impossible', cls: 'vx-tip-bad' });
     } else if (tool.kind === 'organe') {
       const c = overlay.organCheck;
       if (c && c.ok && pendingPlace && pendingPlace.key === tkey(hover.x, hover.y)) lines.push({ t: 'Touche encore ici pour poser : ' + ORGANS[tool.organ].name + ' (' + costWords(ORGANS[tool.organ].cost) + ')', cls: 'vx-tip-ok' });
@@ -1403,7 +1532,7 @@ export function mount(root: HTMLElement): void {
     // simulation à pas fixe : la vitesse effective ralentit ou arrête le temps pendant la pose
     const eff = effectiveSpeed(speed, {
       tool: tool.kind !== 'aucun',
-      pending: !!pendingPlace || pendingRemove >= 0,
+      pending: !!pendingPlace || pendingRemove >= 0 || !!proposal,
       tracing: !!down && down.mode === 'trace',
       pref: getPref('pose') as PosePref,
     });
@@ -1468,18 +1597,36 @@ export function mount(root: HTMLElement): void {
         sfx.play('cerveau', 0.5);
       }
     }
+    // proposition de tentacule : recalculée quand l'état change, effacée si son départ disparaît ou l'outil change
+    if (proposal) {
+      if (tool.kind !== 'tentacule' || game.gameOver) clearProposal();
+      else if (!proposal.auto && !isOrigin(proposal.from.x, proposal.from.y)) clearProposal();
+      else {
+        const pk = version + ':' + Math.floor(game.tick / 10) + ':' + game.segments.size;
+        if (pk !== propKey) {
+          propKey = pk;
+          const np = makeProposal(proposal.to, proposal.auto ? undefined : proposal.from);
+          if (np) proposal = np; else clearProposal();
+        }
+      }
+    }
+    if (picking && (tool.kind !== 'tentacule' || game.gameOver)) picking = false;
     const panning = !!down && down.mode === 'vue' && down.moved;
     const at = hud.open !== 'aucun' || panning || pinch ? null : tipPin || mouse;
     const hover = at ? snapLine(tileAt(at.x, at.y), cam.wx(at.x), cam.wy(at.y)) : null;
     updatePreview(hover);
-    if (hover && at && !game.gameOver) {
+    // pendant un tracé au doigt ou une proposition, l'étiquette du dessin et la barre suffisent : pas d'infobulle
+    const noTip = !!proposal || (!!down && down.mode === 'trace' && down.type === 'touch');
+    if (hover && at && !game.gameOver && noTip) hud.tip(null);
+    else if (hover && at && !game.gameOver) {
       const lines = buildTip(hover, cam.wx(at.x), cam.wy(at.y));
       hud.tip(lines, at.x, at.y, !!tipPin || (!!down && down.type === 'touch'));
     } else { overlay.rangeOrgan = 0; overlay.brainRange = false; overlay.rangeAt = null; hud.tip(null); }
     // le départ choisi disparaît avec son segment
     if (overlay.origin && !overlay.originBrain && !isOrigin(overlay.origin.x, overlay.origin.y)) overlay.origin = null;
     if (tool.kind !== 'tentacule') { overlay.origin = null; overlay.originBrain = false; }
-    hud.setRoots(overlay.origin ? (overlay.originBrain ? 'cerveau' : 'tentacule') : 'auto', rootCount(game), maxRoots(game));
+    hud.setRoots(overlay.origin ? (overlay.originBrain ? 'cerveau' : 'tentacule') : 'auto', rootCount(game), maxRoots(game), picking);
+    hud.propose(proposal && tool.kind === 'tentacule' && !game.gameOver ? proposalText(proposal.plan, game.stock.biomasse) : null, confirmProposal, clearProposal);
     if (frameNo % 10 === 4) tune.update(game);
     {
       // route de l'assaut : visible si le suivi d'assaut est affiché, ou pendant un assaut tant que le joueur ne l'a pas masqué
@@ -1532,6 +1679,8 @@ export function mount(root: HTMLElement): void {
   if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
 
   window.__voracine = {
+    get proposal() { return proposal; },
+    get overlay() { return overlay; },
     get state() { return game; },
     get cam() { return cam; },
     get tool() { return tool; },
