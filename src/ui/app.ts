@@ -12,7 +12,7 @@ import { FOCUS_MS, comfortZoom, focusText, nextOrgan, orderedOrgans } from './tr
 import { TuneSheet, idleReason, organRate, tunable, tuneSummary } from './reglage';
 import { markDone, tutorialActive, uiState } from './objectives';
 import { Losses, waveSummary } from './pertes';
-import { waveShort } from './messages';
+import { GROUPE_ANNULE, waveShort } from './messages';
 import { getPref } from './confort';
 import { LINE_SNAP_TILES, countSubtree, isGhostConfirm, pickRemovable, poseText, removalText, snapFree } from './pose';
 import type { Retrait } from './pose';
@@ -1260,7 +1260,7 @@ export function mount(root: HTMLElement): void {
           sfx.play('cerveau');
           break;
         case 'annule':
-          hud.toast(messageAnnule(ev), 'info', undefined, 'annule');
+          hud.toast(messageAnnule(ev), 'info', undefined, GROUPE_ANNULE + ':' + ev.kind);
           break;
         case 'coupe':
           hud.toast('Tentacule coupé : rebranche la branche grise.', 'bad', { x: ev.x, y: ev.y }, 'coupe');
