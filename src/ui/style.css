@@ -838,3 +838,16 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-news-pop { bottom: auto; top: 54px; left: auto; right: 12px; transform: none; width: min(340px, 52%); max-height: calc(100% - 66px); }
 }
 @media (prefers-reduced-motion: reduce) { .vx-news-pop { animation: none; } }
+
+/* ---------------------------------------------------------------- surrégime, répit écourté */
+.vx-over { position: relative; overflow: hidden; display: inline-flex; align-items: center; padding: 4px 10px 7px; min-height: 34px; flex: none; }
+.vx-over-label { position: relative; white-space: nowrap; }
+.vx-over-bar { position: absolute; left: 0; bottom: 0; height: 4px; width: var(--g, 0%); background: var(--ink-dim); opacity: 0.7; }
+.vx-over[data-k='pret'] { color: var(--ink); border-color: var(--ok); }
+.vx-over[data-k='pret'] .vx-over-bar { background: var(--ok); opacity: 1; }
+.vx-over[data-k='actif'] { color: #ffe08a; border-color: #ffb45c; background: rgba(70, 40, 8, 0.95); }
+.vx-over[data-k='actif'] .vx-over-bar { background: #ffb45c; opacity: 1; }
+.vx-over[data-k='recupere'] .vx-over-bar { background: #8a7a86; }
+.vx-over[data-k='refus'] { opacity: 0.8; }
+.vx-wave-hurry { font-size: 11px; font-weight: 600; color: var(--warn); white-space: nowrap; }
+.vx-over[hidden], .vx-wave-hurry[hidden] { display: none; }
