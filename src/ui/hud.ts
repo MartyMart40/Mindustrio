@@ -16,7 +16,7 @@ import { brainR, brainSize } from '../render/brain';
 import { getMusicVolume, getVibrations, peutVibrer, setMusicVolume, setVibrations } from './audio';
 import { buildCodex, organFacts } from './codex';
 import { etatSurregime } from './siege';
-import { evaluate, markDone, nextStep, objectiveList, tutorialActive } from './objectives';
+import { currentIndex, evaluate, markDone, nextStep, objectiveList, tutorialActive } from './objectives';
 import type { Objective } from './objectives';
 import { defenseAdvice } from './defense';
 import type { DefenseAdvice } from './defense';
@@ -2134,7 +2134,7 @@ export class Hud {
     const first = this.objKey === '';
     this.objKey = key;
     setText(this.objCount, n + '/' + list.length);
-    const next = done.indexOf(false);
+    const next = currentIndex(list, done);
     this.objective = adv || (next >= 0 ? list[next] : null);
     setText(this.objLine, adv ? adv.text : next >= 0 ? list[next].text : 'Tout est accompli. La planète est à toi.');
     this.objGo.hidden = !(this.objective && this.objective.cible);

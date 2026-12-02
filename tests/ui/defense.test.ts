@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createGame } from '../../src/sim/sim';
 import type { GameState, Organ, OrganId, Segment } from '../../src/sim/types';
 import { DEFENSE, defenseAdvice, defenseReport, organKill, warning } from '../../src/ui/defense';
-import { evaluate, markDone, nextStep, objectiveList, unguardedNodule } from '../../src/ui/objectives';
+import { currentIndex, evaluate, markDone, nextStep, objectiveList, unguardedNodule } from '../../src/ui/objectives';
 import { NOUVEAUTES } from '../../src/ui/nouveautes';
 
 const NO_DASH = new RegExp('[' + String.fromCharCode(8212) + String.fromCharCode(8211) + ']');
@@ -236,6 +236,15 @@ describe('objectifs de défense', () => {
     const e = objectiveList(s).find((x) => x.id === 'def-epines')!;
     expect(nextStep(e, s, { kind: 'aucun' }, true)).toMatch(/Défense.*Épine/);
     expect(nextStep(e, s, { kind: 'organe', organ: 'epine' }, true)).toMatch(/Sur la route.*Encore 3/);
+  });
+
+  it('la jonction n’est jamais l’objectif courant : le guide passe au digesteur', () => {
+    const s = createGame(7);
+    for (const id of ['arbre', 'nodule', 'nodule-travaille', 'animal', 'fer', 'nodule-fer', 'epine', 'racine', 'assaut1', 'def-epines', 'def-ligne']) markDone(s, id);
+    const r = evaluate(s);
+    const cur = r.list[currentIndex(r.list, r.done)];
+    expect(r.done[r.list.findIndex((o) => o.id === 'jonction')]).toBe(false);
+    expect(cur.id).toBe('digesteur');
   });
 
   it('un objectif facultatif ne bloque pas la suite', () => {

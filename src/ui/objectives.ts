@@ -18,6 +18,8 @@ export interface Objective {
   base?: boolean;
   /** jalon : quand il est accompli, tout ce qui le précède est tenu pour accompli (devenu sans objet) */
   jalon?: boolean;
+  /** jamais l'objectif courant du guide : il reste dans la liste, mais ne bloque pas la suite (la jonction demande un geste avancé) */
+  sauter?: boolean;
   /** facultatif : un objectif qui dépend d'un hasard ou d'un geste avancé ; dès qu'un objectif plus loin est accompli, il est tenu pour accompli (le guide ne reste pas bloqué dessus) */
   facultatif?: boolean;
   /** ce que l'objectif demande d'atteindre, pour la flèche et le bouton « Montre-moi » */
@@ -89,7 +91,7 @@ const ALL: Objective[] = [
   { id: 'assaut1', text: 'Survis au premier assaut', test: (s) => survived(s, 1) },
   { id: 'def-epines', base: true, cible: 'route', outil: 'epine', text: 'Pose trois épines du côté de l’assaut : bouton Sur la route', test: (s) => countOrgan(s, 'epine') >= 3 },
   { id: 'def-ligne', base: true, cible: 'ligne', outil: 'epine', text: 'Protège le début de ta ligne : une épine près de chaque nodule', test: (s) => unguardedNodule(s) === null && countOrgan(s, 'nodule') > 0 },
-  { id: 'jonction', base: true, facultatif: true, text: 'Joins deux tentacules : choisis un départ, puis touche un autre tentacule (ou une branche grise coupée)', test: () => false },
+  { id: 'jonction', base: true, facultatif: true, sauter: true, text: 'Joins deux tentacules : choisis un départ, puis touche un autre tentacule (ou une branche grise coupée)', test: () => false },
   { id: 'digesteur', base: true, outil: 'digesteur', text: 'Pose un digesteur sur le tapis : il digère le minerai du stock', test: (s) => hasOrgan(s, 'digesteur') },
   { id: 'glande', base: true, outil: 'glande', text: 'Pose une glande de synthèse sur le tapis : elle fabrique la chitine', test: (s) => hasOrgan(s, 'glande') || made(s, 'chitine') },
   { id: 'chitine', text: 'Produis de la chitine', test: (s) => made(s, 'chitine') },
@@ -116,6 +118,12 @@ const ALL: Objective[] = [
 /** La liste de la planète courante : le tutoriel de base ne sert que sur la première. */
 export function objectiveList(s: GameState): Objective[] {
   return (s.planet || 1) > 1 ? ALL.filter((o) => !o.base) : ALL;
+}
+
+/** Indice de l'objectif courant du guide : le premier non accompli, sans compter ceux qu'on saute. -1 si tout est fait. */
+export function currentIndex(list: Objective[], done: boolean[]): number {
+  for (let i = 0; i < list.length; i++) if (!done[i] && !list[i].sauter) return i;
+  return done.indexOf(false);
 }
 
 export function markDone(s: GameState, id: string): void {
