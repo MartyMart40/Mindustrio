@@ -27,6 +27,7 @@ import { costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
 import { Journal, LIFE_MAX_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, levelOf, messageLife } from './messages';
 import type { JournalFilter, Kind, Level } from './messages';
 import { buildConfort, getPref } from './confort';
+import { PICK_TEXT } from './pousse';
 import { SPEED_LONG_PRESS_MS, rhythmNote, speedLabel } from './rythme';
 
 export type Tool =
@@ -60,6 +61,8 @@ export interface HudActions {
   zoom(factor: number): void;
   /** revient au départ automatique des tentacules */
   autoOrigin(): void;
+  /** ouvre le choix du départ : le prochain toucher sur la carte prend le tentacule ou le cerveau le plus proche */
+  pickOrigin(): void;
   recenter(): void;
   /** amène la vue sur la cible de l'objectif courant */
   showGoal(): void;
@@ -203,7 +206,9 @@ export class Hud {
   private modeEl!: HTMLElement; private modeRhythm!: HTMLElement; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
   private modeChips: Map<ItemId, HTMLElement> | null = null; private modeCostDef: Cost | null = null;
   private modeTool: ToolBtn | null = null;
-  private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeDescTimer = 0;
+  private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeChange!: HTMLButtonElement; private modeDescTimer = 0;
+  private propBox!: HTMLElement; private propText!: HTMLElement; private propOkBtn!: HTMLButtonElement; private propKey = '';
+  private propOk: () => void = () => { /* rien */ }; private propCancel: () => void = () => { /* rien */ };
   private seenTools = new Set<string>(); private rootsKey = '';
   private prodRoots = '';
   private pauseBtn!: HTMLButtonElement; private speedBtn!: HTMLButtonElement;
@@ -681,6 +686,11 @@ export class Hud {
     this.modeAuto.title = 'Revenir au départ automatique : le point relié le plus avantageux';
     this.modeAuto.hidden = true;
     this.modeAuto.addEventListener('click', () => this.act.autoOrigin());
+    // « Changer » : choisir le départ du prochain tentacule (le bouton « Auto » y revient)
+    this.modeChange = h('button', 'vx-btn vx-mode-change', 'Changer', this.modeEl);
+    this.modeChange.title = 'Choisir d’où part le prochain tentacule';
+    this.modeChange.hidden = true;
+    this.modeChange.addEventListener('click', () => this.act.pickOrigin());
     this.modeRoute = h('button', 'vx-btn vx-mode-auto vx-mode-route', 'Sur la route', this.modeEl);
     this.modeRoute.title = 'Centre la vue là où l’assaut annoncé croisera ton tapis';
     this.modeRoute.hidden = true;
@@ -697,7 +707,42 @@ export class Hud {
     this.modeDesc.hidden = true;
     this.sayMsg = h('span', 'vx-mode-msg', '', this.modeEl);
     this.sayMsg.hidden = true;
+    // barre de proposition : remplace toute la ligne (texte, « Annuler », bouton d'action)
+    this.propBox = h('span', 'vx-prop', undefined, this.modeEl);
+    this.propBox.hidden = true;
+    this.propText = h('span', 'vx-prop-text', '', this.propBox);
+    const cancel = h('button', 'vx-btn vx-prop-cancel', 'Annuler', this.propBox);
+    cancel.addEventListener('click', () => this.propCancel());
+    this.propOkBtn = h('button', 'vx-btn vx-prop-ok', 'Poser', this.propBox);
+    this.propOkBtn.addEventListener('click', () => { if (!this.propOkBtn.disabled) this.propOk(); });
   }
+
+  /**
+   * Barre de proposition du bandeau d'outil (tentacule, pose, retrait) : texte sur une ou deux lignes, « Annuler »,
+   * puis le bouton d'action à droite. null : la barre disparaît et le bandeau retrouve sa ligne d'outil.
+   * `danger` : bouton d'action rouge (retrait). Appelable à chaque image : sans changement, ne touche pas au DOM.
+   */
+  propose(p: { text: string; ok: boolean; action: string; danger?: boolean } | null, onOk: () => void, onCancel: () => void): void {
+    this.propOk = onOk; this.propCancel = onCancel;
+    const key = p ? p.text + '|' + p.ok + '|' + p.action + '|' + !!p.danger : '';
+    if (key === this.propKey) return;
+    this.propKey = key;
+    if (!p) {
+      this.propBox.hidden = true;
+      this.modeEl.classList.remove('vx-prop-on');
+      return;
+    }
+    this.propText.textContent = p.text;
+    this.propText.classList.toggle('vx-bad', !p.ok);
+    this.propOkBtn.textContent = p.action;
+    this.propOkBtn.disabled = !p.ok;
+    this.propOkBtn.classList.toggle('vx-danger', !!p.danger);
+    this.propBox.hidden = false;
+    this.modeEl.classList.add('vx-prop-on');
+  }
+
+  /** Vrai quand la barre de proposition est affichée. */
+  proposing(): boolean { return !this.propBox.hidden; }
 
   /** Bandeau « Outil : ... » : dit dans quel mode on est et comment en sortir. */
   private showMode(tool: Tool): void {
@@ -713,7 +758,7 @@ export class Hud {
     if (t.cost) { this.modeChips = costChips(this.modeCost, t.cost); this.modeCostDef = t.cost; }
     const isT = tool.kind === 'tentacule';
     this.modeStart.hidden = !isT;
-    if (!isT) this.modeAuto.hidden = true;
+    if (!isT) { this.modeAuto.hidden = true; this.modeChange.hidden = true; }
     // l'explication longue : seulement la première fois, le Codex garde le reste
     const key = tool.kind + (tool.kind === 'organe' ? tool.organ : '');
     // (pas en paysage sur téléphone : la place manque, le bouton « ? » la donne à la demande)
@@ -753,14 +798,21 @@ export class Hud {
   setRouteHint(on: boolean): void { if (this.modeRoute.hidden === on) this.modeRoute.hidden = !on; }
 
   /** Départ du prochain tentacule et racines du cerveau, pour le bandeau de l'outil. */
-  setRoots(depart: 'auto' | 'cerveau' | 'tentacule', roots: number, max: number): void {
+  setRoots(depart: 'auto' | 'cerveau' | 'tentacule', roots: number, max: number, picking = false): void {
     const r = isFinite(max) ? roots + '/' + max : String(roots);
     this.prodRoots = isFinite(max) ? roots + ' sur ' + max : String(roots);
-    const key = depart + r;
+    const key = depart + r + (picking ? 'P' : '');
     if (key === this.rootsKey) return;
     this.rootsKey = key;
     const full = isFinite(max) && roots >= max;
     this.modeStart.textContent = '';
+    this.modeStart.classList.toggle('vx-picking', picking);
+    if (picking) {
+      h('b', undefined, PICK_TEXT, this.modeStart);
+      this.modeChange.hidden = true;
+      this.modeAuto.hidden = true;
+      return;
+    }
     h('span', 'vx-hide-phone', 'Départ : ', this.modeStart);
     if (depart === 'tentacule') h('b', 'vx-hide-phone', 'ce ', this.modeStart);
     h('b', undefined, depart === 'auto' ? 'auto' : depart === 'cerveau' ? 'cerveau' : 'tentacule', this.modeStart);
@@ -771,6 +823,7 @@ export class Hud {
     h('span', undefined, r, rc);
     rc.title = 'Tentacules partant du cerveau. Le maximum augmente quand le cerveau grandit, à chaque stade.';
     this.modeAuto.hidden = depart === 'auto';
+    this.modeChange.hidden = false;
   }
 
   private buildModals(): void {
