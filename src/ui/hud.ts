@@ -2109,7 +2109,11 @@ export class Hud {
    */
   private updateGuide(state: GameState, tool: Tool): void {
     if (this.objPref === '') {
-      const auto = tutorialActive(state) && !state.gameOver;
+      // sur petit écran la bascule Objectifs est cachée (elle vit dans le Menu) : sans elle, le guide
+      // resterait masqué pour toujours après le tutoriel, et le joueur n'aurait plus aucune direction
+      let toggleHidden = false;
+      try { toggleHidden = getComputedStyle(this.objTog).display === 'none'; } catch { toggleHidden = false; }
+      const auto = (tutorialActive(state) || toggleHidden) && !state.gameOver;
       if (auto !== this.objShown) this.applyObjShown(auto);
     }
     const ob = this.objShown && !state.gameOver ? this.objective : null;

@@ -639,6 +639,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-toolbar { width: calc(100% - 12px - var(--sal) - var(--sar)); gap: 2px; padding: 3px; }
   .vx-toolbar > .vx-tool { flex: 1 0 auto; width: auto; min-width: 50px; margin-right: 0; padding-left: 5px; padding-right: 5px; }
   .vx-toolbar .vx-tool-name { font-weight: 600; letter-spacing: -0.1px; }
+  /* l'encart d'accueil se pose sous le bandeau et la barre d'objectifs, pas dessous (recette ux-09) */
+  .vx-intro { top: 208px; transform: translateX(-50%); }
 }
 
 /* encart d'accueil en paysage bas : deux colonnes compactes, il ne doit pas remplir l'écran */

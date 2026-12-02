@@ -1360,12 +1360,15 @@ export function mount(root: HTMLElement): void {
       const R = ob.cible === 'arbre' ? 1 : ob.cible === 'fer' ? 2 : ob.cible === 'or' ? 3 : 5;
       const bcx = Math.floor(b.x / CHUNK), bcy = Math.floor(b.y / CHUNK);
       let bd = Infinity;
+      // second nodule près du fer : le gisement que le tentacule a atteint, pas le plus proche du cerveau
+      const reached = ob.id === 'nodule-fer' ? [...game.segments.values()].filter((g) => g.connected) : [];
       for (let cy = bcy - R; cy <= bcy + R; cy++) for (let cx = bcx - R; cx <= bcx + R; cx++) {
         const c = renderer.chunks.chunk(game, cx, cy);
         for (let i = 0; i < c.nodeKind.length; i++) {
           if (c.nodeKind[i] !== kind || c.nodeAmount[i] <= 0) continue;
           const x = cx * CHUNK + (i % CHUNK), y = cy * CHUNK + Math.floor(i / CHUNK);
-          const d = (x - b.x) * (x - b.x) + (y - b.y) * (y - b.y);
+          let d = (x - b.x) * (x - b.x) + (y - b.y) * (y - b.y);
+          if (reached.length) { d = Infinity; for (const g of reached) d = Math.min(d, (x - g.x) ** 2 + (y - g.y) ** 2); if (d < bd) { bd = d; goal = { x, y }; } continue; }
           if (d < bd && d > 6) { bd = d; goal = { x, y }; }
         }
       }

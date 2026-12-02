@@ -522,6 +522,10 @@ export function damageSegment(state: GameState, key: number, dmg: number): void 
   const seg = state.segments.get(key);
   if (!seg) return;
   seg.hp -= dmg;
+  // sim-06 : alarme pour les créatures en 'escorte' (au plus une mise à jour par seconde)
+  if (seg.connected && (state.alarm === undefined || state.tick - state.alarm.tick >= TPS || state.tick < state.alarm.tick)) {
+    state.alarm = { x: seg.x, y: seg.y, tick: state.tick };
+  }
   if (seg.hp > 0) return;
   state.events.push({ type: 'coupe', x: seg.x, y: seg.y });
   if (seg.organ !== 0) {
