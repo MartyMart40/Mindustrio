@@ -11,6 +11,7 @@ import { maxRoots, planGrowth, rootCount } from '../src/sim/tentacles';
 import { CHUNK, NodeKind, TPS, Terrain, tkey } from '../src/sim/types';
 import type { Cost, Difficulty, ItemId, Organ, OrganId, Outpost, Pt, Segment, Site } from '../src/sim/types';
 import { canSwarm, swarmOptions } from '../src/sim/planet';
+import { garrisonMax } from '../src/sim/scale';
 import { assaultRoute } from '../src/sim/path';
 import { ECONOMY, OVERDRIVE } from '../src/content/content';
 import { BRAIN, CONQUEST, CORPSE_BIOMASS, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
@@ -444,72 +445,67 @@ function siegeTarget(): Outpost | null {
   }
   return best;
 }
-/** Pose un organe de tapis au plus près du camp, hors de portée de tir de la cible. */
-function placeAt(type: OrganId, cx: number, cy: number, target: Outpost, safe: number): boolean {
-  let bx = 0, by = 0, bs = Infinity;
-  for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) {
-    const x = cx + dx, y = cy + dy;
-    if (Math.hypot(x - target.x, y - target.y) < safe) continue;
-    const sc = dx * dx + dy * dy;
-    if (sc >= bs || !canPlaceOrgan(s, type, x, y).ok) continue;
-    bs = sc; bx = x; by = y;
-  }
-  return bs !== Infinity && applyCommand(s, { type: 'organe', organ: type, x: bx, y: by }).ok;
-}
 /**
- * Siège : étendre le réseau jusqu'à un camp à distance de tir prudente de la cible, y
- * poser couveuses et matrices (les créatures partent seules à l'assaut), un nid pour
- * réparer, et tenir jusqu'à ce que la structure tombe.
+ * Siège (sim-07) : une ligne jusqu'à un camp à 12 tuiles de la cible. Le camp a deux rangs :
+ * devant, des bombardes (hors de portée des canons, la cible à portée des leurs) couvertes par
+ * des épines et des nids ; derrière, couveuses et matrices dont la meute part à l'assaut.
  */
 let campMemo: { id: number; x: number; y: number } | null = null;
 /** camps qu'on n'a pas su atteindre ; progrès de la ligne vers le camp courant. */
 const bannedCamps = new Set<number>();
 let campBest = Infinity, campSince = 0;
+/** distance du camp (bout de ligne) à la cible : les bombardes s'y posent à portée. */
+const CAMP_DIST = 12;
+/** méthane gardé pour les tirs des bombardes, et seuil avant d'en poser. */
+const SIEGE_METHANE = 200, SIEGE_METHANE_START = 150;
 /**
- * Camp de siège : à portée des créatures, mais hors du rayon où la garnison sort. Pour la
- * forteresse, du côté opposé au tracé des assauts (qui partent d'elle et suivent le chemin) :
- * la ligne de siège ne doit pas longer la route des humains.
+ * Camp de siège : à CAMP_DIST de la cible, du côté du cerveau. Pour la forteresse, du côté
+ * opposé au tracé des assauts (qui partent d'elle et suivent le chemin) : la ligne de siège ne
+ * doit pas longer la route des humains.
  */
 function campFor(target: Outpost): Pt {
   if (campMemo !== null && campMemo.id === target.id) return campMemo;
-  const big = target.kind === 'forteresse' ? CONQUEST.fortress : CONQUEST.bastion;
   const d = Math.hypot(target.x, target.y);
-  let best: Pt = { x: Math.round(target.x - (target.x / d) * (big.range + 6)), y: Math.round(target.y - (target.y / d) * (big.range + 6)) };
-  if (target.kind === 'forteresse') {
-    const route = assaultRoute(s);
-    const back = big.garrisonRange + 4; // hors du rayon de sortie de la garnison, à portée de siège
-    let bs = -Infinity;
-    for (let k = 0; k < 24; k++) {
-      const a = (k / 24) * Math.PI * 2;
-      const x = Math.round(target.x + Math.cos(a) * back), y = Math.round(target.y + Math.sin(a) * back);
-      if (terrainAt(s, x, y) !== Terrain.Sol || bannedCamps.has(tkey(x, y))) continue;
-      let away = Infinity;
-      for (const p of route) away = Math.min(away, Math.hypot(p.x - x, p.y - y));
-      // loin de la route, mais pas au bout du monde
-      const sc = Math.min(away, 40) - 0.35 * Math.hypot(x, y);
-      if (sc > bs) { bs = sc; best = { x, y }; }
-    }
+  let best: Pt = { x: Math.round(target.x - (target.x / d) * CAMP_DIST), y: Math.round(target.y - (target.y / d) * CAMP_DIST) };
+  let bs = -Infinity;
+  const route = target.kind === 'forteresse' ? assaultRoute(s) : [];
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2;
+    const x = Math.round(target.x + Math.cos(a) * CAMP_DIST), y = Math.round(target.y + Math.sin(a) * CAMP_DIST);
+    if (terrainAt(s, x, y) !== Terrain.Sol || bannedCamps.has(tkey(x, y))) continue;
+    let away = 40;
+    for (const p of route) away = Math.min(away, Math.hypot(p.x - x, p.y - y));
+    // loin de la route (forteresse), mais pas au bout du monde
+    const sc = away - (target.kind === 'forteresse' ? 0.35 : 1) * Math.hypot(x, y);
+    if (sc > bs) { bs = sc; best = { x, y }; }
   }
   campMemo = { id: target.id, x: best.x, y: best.y };
   campBest = Infinity; campSince = s.tick;
   return best;
 }
 let fortressPush = false;
-let siegeHp = Infinity, siegeHpAt = 0;
-/**
- * Siège : étendre le réseau jusqu'à un camp proche de la cible, y poser couveuses et
- * matrices (les créatures partent seules à l'assaut), des nids pour réparer, et tenir
- * jusqu'à ce que la structure tombe. La ligne est jalonnée de nids et de nodules.
- */
-/** camps des sièges terminés : leurs couveuses et matrices sont retirées (elles écloraient pour rien). */
+/** camps des sièges terminés : leurs couveuses, matrices et bombardes sont retirées (elles serviraient pour rien). */
 const dismantle: Pt[] = [];
 function dismantleCamps(): void {
   const site = dismantle.shift();
   if (site === undefined) return;
   for (const o of [...s.organs.values()]) {
-    if (ORGANS[o.type].spawn === undefined || (o.x - site.x) ** 2 + (o.y - site.y) ** 2 > 40 * 40) continue;
+    if ((ORGANS[o.type].spawn === undefined && o.type !== 'bombarde') || (o.x - site.x) ** 2 + (o.y - site.y) ** 2 > 40 * 40) continue;
     applyCommand(s, { type: 'retirer', x: o.x, y: o.y });
   }
+}
+/** Pose un organe de tapis près de (cx,cy), à une distance de la cible comprise entre rmin et rmax. */
+function placeRing(type: OrganId, cx: number, cy: number, target: Outpost, rmin: number, rmax: number): boolean {
+  let bx = 0, by = 0, bs = Infinity;
+  for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) {
+    const x = cx + dx, y = cy + dy;
+    const r = Math.hypot(x - target.x, y - target.y);
+    if (r < rmin || r > rmax) continue;
+    const sc = dx * dx + dy * dy;
+    if (sc >= bs || !canPlaceOrgan(s, type, x, y).ok) continue;
+    bs = sc; bx = x; by = y;
+  }
+  return bs !== Infinity && applyCommand(s, { type: 'organe', organ: type, x: bx, y: by }).ok;
 }
 function siege(net: Net, reserve: Cost): void {
   dismantleCamps();
@@ -520,21 +516,10 @@ function siege(net: Net, reserve: Cost): void {
   // un joueur correct atteint le stade Cortex avant de s'attaquer à la forteresse
   if (fortress && s.evo.stage < 4) return;
   const big = fortress ? CONQUEST.fortress : CONQUEST.bastion;
-  // la forteresse se prépare : grosse réserve, pas en plein assaut
+  // la forteresse se prépare : grosse réserve, pas en plein assaut (une fois lancé, le siège tient jusqu'au bout)
   if (fortress && !fortressPush) {
     if (s.stock.biomasse < 1200 || s.waves.phase !== 'calme') return;
-    fortressPush = true; siegeHp = target.hp; siegeHpAt = s.tick;
-  }
-  // un siège de forteresse qui n'entame plus rien depuis longtemps : on lève le camp et on refait ses forces
-  if (fortress) {
-    if (target.hp < siegeHp - 1) { siegeHp = target.hp; siegeHpAt = s.tick; }
-    else if (s.tick - siegeHpAt > 15 * 60 * TPS && target.hp > 0.3 * target.maxHp) {
-      const c = campFor(target);
-      dismantle.push({ x: c.x, y: c.y });
-      fortressPush = false; siegeHp = Infinity; siegeHpAt = s.tick;
-      siegePause = s.tick + 5 * 60 * TPS;
-      return;
-    }
+    fortressPush = true;
   }
   const { x: cx, y: cy } = campFor(target);
   const near = nearestFrom(net, { x: cx, y: cy }, 0, 0);
@@ -545,7 +530,7 @@ function siege(net: Net, reserve: Cost): void {
     return;
   }
   const bio = s.stock.biomasse;
-  const safe0 = big.range + 2;
+  const safe = big.range + 1.5;
   // la ligne : nids et nodules tous les quelques pas
   const tip = near.from;
   if (tip.x * tip.x + tip.y * tip.y > 30 * 30) {
@@ -555,11 +540,11 @@ function siege(net: Net, reserve: Cost): void {
       if (o.type === 'nid' && d2 < 12 * 12) nid = true;
       if (o.type === 'nodule' && d2 < 10 * 10) nod = true;
     }
-    if (!nid && bio > 150 && canAffordCost(ORGANS.nid.cost) && placeAt('nid', tip.x, tip.y, target, safe0)) return;
+    if (!nid && bio > 150 && canAffordCost(ORGANS.nid.cost) && placeRing('nid', tip.x, tip.y, target, safe, Infinity)) return;
     // (un nodule sans rien à prendre serait retiré aussitôt par manageNodules : on ne le pose que sur un secteur riche)
     if (!nod && bio > 120 && canPlaceOrgan(s, 'nodule', tip.x, tip.y).ok && sectorValue(tip.x, tip.y, sectorRadius(s)) > 80) { applyCommand(s, { type: 'organe', organ: 'nodule', x: tip.x, y: tip.y }); return; }
   }
-  if (near.d2 > 36) {
+  if (near.d2 > 4) {
     // contre la forteresse, la ligne est longue et souvent coupée : on ne la refait pas à crédit,
     // sinon le stock reste collé au plancher et plus rien n'éclôt au camp
     if (!s.growth.some((j) => j.id === siegeJob) && bio >= (fortress ? 600 : 220) && !(fortress && recentSpend('siege') > 2500 + bio / 2)) {
@@ -569,23 +554,25 @@ function siege(net: Net, reserve: Cost): void {
     // le réseau touche presque le camp (le point visé peut être inaccessible) : on bâtit déjà
     if (near.d2 > 12 * 12) return;
   }
-  let hatch = 0, wombs = 0, nests = 0, guns = 0, air = 0;
+  let hatch = 0, wombs = 0, nests = 0, guns = 0, air = 0, bombs = 0;
   for (const o of s.organs.values()) {
     if ((o.x - cx) ** 2 + (o.y - cy) ** 2 > 14 * 14) continue;
-    if (o.type === 'couveuse') hatch++; else if (o.type === 'matrice') wombs++; else if (o.type === 'nid') nests++; else if (o.type === 'epine') guns++; else if (o.type === 'aiguillon') air++;
+    if (o.type === 'couveuse') hatch++; else if (o.type === 'matrice') wombs++; else if (o.type === 'nid') nests++; else if (o.type === 'epine') guns++; else if (o.type === 'aiguillon') air++; else if (o.type === 'bombarde') bombs++;
   }
-  const safe = big.range + 2;
+  const bombRange = (ORGANS.bombarde.range as number) * s.evo.mods.organRange - 0.3;
   // les réserves dorment : on grossit le camp
   const extra = Math.min(2, Math.floor(bio / 4000));
   // contre la forteresse (tir de zone), des broyeurs plutôt qu'une nuée de rampants
-  const want = fortress ? { hatch: 1 + (extra >> 1), nests: 2, wombs: 4 + extra, guns: 10, air: 2 } : { hatch: 4, nests: 1, wombs: 2, guns: 6, air: 0 };
-  // le camp passe avant le confort : sans couveuses sur place, aucune créature ne part à l'assaut
-  if (fortress && wombs < want.wombs && hatch >= 1 && bio > 300 && canAffordCost(ORGANS.matrice.cost)) placeAt('matrice', cx, cy, target, safe);
-  else if (hatch < want.hatch && bio > 110 && canAffordCost(ORGANS.couveuse.cost)) placeAt('couveuse', cx, cy, target, safe);
-  else if (nests < want.nests && bio > 140 && canAffordCost(ORGANS.nid.cost)) placeAt('nid', cx, cy, target, safe);
-  else if (wombs < want.wombs && bio > 300 && canAffordCost(ORGANS.matrice.cost, reserve)) placeAt('matrice', cx, cy, target, safe);
-  else if (guns < want.guns && bio > 150) placeAt('epine', cx, cy, target, safe);
-  else if (air < want.air && bio > 150 && canAffordCost(ORGANS.aiguillon.cost)) placeAt('aiguillon', cx, cy, target, safe);
+  const want = fortress ? { bombs: 5, hatch: 1 + (extra >> 1), nests: 2, wombs: 3 + extra, guns: 6, air: 2 } : { bombs: 3, hatch: 3, nests: 2, wombs: 1, guns: 6, air: 0 };
+  const back = big.range + 4;
+  // premier rang : les nids (réparations), puis les bombardes dès qu'il y a du méthane pour tirer, et les épines qui les couvrent
+  if (nests < want.nests && bio > 140 && canAffordCost(ORGANS.nid.cost)) placeRing('nid', cx, cy, target, safe, bombRange);
+  else if (bombs < want.bombs && s.stock.methane > SIEGE_METHANE_START && bio > 200 && canAffordCost(ORGANS.bombarde.cost, reserve)) placeRing('bombarde', cx, cy, target, safe, bombRange);
+  else if (guns < want.guns && bio > 150) placeRing('epine', cx, cy, target, safe, safe + 4);
+  // second rang : la meute
+  else if (hatch < want.hatch && bio > 110 && canAffordCost(ORGANS.couveuse.cost)) placeRing('couveuse', cx, cy, target, back, Infinity);
+  else if (wombs < want.wombs && bio > 300 && canAffordCost(ORGANS.matrice.cost, reserve)) placeRing('matrice', cx, cy, target, back, Infinity);
+  else if (air < want.air && bio > 150 && canAffordCost(ORGANS.aiguillon.cost)) placeRing('aiguillon', cx, cy, target, safe, Infinity);
 }
 
 // ------------------------------------------------------------ dépenses
@@ -677,6 +664,8 @@ function think(i: number): void {
   reserve.ichor = Math.max(reserve.ichor ?? 0, SWARM.cost.ichor ?? 0);
   // la forteresse ouverte : la chitine va aux matrices et aux broyeurs, pas aux mutations
   if (stage >= 3 && siegeTarget()?.kind === 'forteresse') reserve.chitine = Math.max(reserve.chitine ?? 0, 200);
+  // sim-07 : du méthane de côté pour les tirs des bombardes
+  if (stage >= 3 && siegeTarget() !== null) reserve.methane = Math.max(reserve.methane ?? 0, SIEGE_METHANE);
   // tout est réuni sauf la biomasse : on met de côté au lieu de la dépenser en confort
   const stageBio = next ? (evolutionCost(s, next).biomasse ?? 0) + 150 : 0;
   // un joueur correct économise pour le stade suivant au lieu de tout convertir en épines
@@ -746,7 +735,7 @@ function think(i: number): void {
   if (stage >= 3) {
     if (nearBrain('couveuse') < 3 && bio > 400 && canAffordCost(ORGANS.couveuse.cost, reserve)) placeNear('couveuse', 1.2);
     if (nearBrain('matrice') < 1 && bio > 600 && canAffordCost(ORGANS.matrice.cost, reserve)) placeNear('matrice', 1.2);
-    if (count('cracheur') < Math.min(10, Math.floor(wave / 3)) && st.methane > 30 && bio > spare && canAffordCost(ORGANS.cracheur.cost, reserve)) placeNear('cracheur', 0.8);
+    if (count('cracheur') < Math.min(10, Math.floor(wave / 3)) && st.methane > 30 + (reserve.methane ?? 0) && bio > spare && canAffordCost(ORGANS.cracheur.cost, reserve)) placeNear('cracheur', 0.8);
   }
   }
 
@@ -784,7 +773,10 @@ function think(i: number): void {
       const cc = campMemo !== null && campMemo.id === t.id ? campMemo : t;
       for (const o of s.organs.values()) if ((o.x - cc.x) ** 2 + (o.y - cc.y) ** 2 < 14 * 14) camp += o.type[0];
       for (const c of s.creatures.values()) if ((c.x - t.x) ** 2 + (c.y - t.y) ** 2 < 30 * 30) cre++;
-      console.log(`SIEGE ${min.toFixed(0)} min ${t.kind} d${Math.hypot(t.x, t.y).toFixed(0)} hp ${t.hp | 0}/${t.maxHp} | réseau à ${Math.sqrt(near.d2).toFixed(0)} | camp ${camp} | créatures proches ${cre}/${s.creatures.size} | bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} | humains ${s.humans.size}`);
+      let bombs = 0;
+      for (const o of s.organs.values()) if (o.type === 'bombarde' && (o.x - t.x) ** 2 + (o.y - t.y) ** 2 < 16 * 16) bombs++;
+      const pool = garrisonMax(s, t.kind === 'forteresse' ? 'forteresse' : 'bastion');
+      console.log(`SIEGE ${min.toFixed(0)} min ${t.kind} d${Math.hypot(t.x, t.y).toFixed(0)} hp ${t.hp | 0}/${t.maxHp} | réseau à ${Math.sqrt(near.d2).toFixed(0)} | camp ${camp} | créatures proches ${cre}/${s.creatures.size} | garnison ${t.reserve ?? pool}/${pool} phase ${t.phase ?? 1} bombardes ${bombs} | bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} | humains ${s.humans.size}`);
     }
   }
   if (i % 90 === 0) prune(net);
