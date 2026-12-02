@@ -1,0 +1,151 @@
+/**
+ * Textes des règles de la simulation (sim-03, sim-06, sim-08) : biome, caractère de la colonie,
+ * météo, héritage. Logique pure, sans DOM : le HUD, le panneau Domination, le bilan et le codex
+ * s'en servent. Tout est en français, sans tiret long.
+ */
+import { EVOLUTIONS, METEO, METEO_WARN, biomeOf } from '../content/content';
+import type { BiomeRules, CaractereDef } from '../content/content';
+import { legacyOf } from '../sim/evolution';
+import { biomeRules, traitOf } from '../sim/scale';
+import { swarmPreview } from '../sim/planet';
+import { TPS } from '../sim/types';
+import type { GameState, MeteoId } from '../sim/types';
+
+const pct = (m: number): number => Math.round(Math.abs(m - 1) * 100);
+const fois = (m: number): string => (Number.isInteger(m) ? String(m) : String(m).replace('.', ','));
+
+/** Les règles d'un biome en phrases courtes, une par effet. */
+export function regleLignes(r: BiomeRules | undefined): string[] {
+  const out: string[] = [];
+  if (!r) return out;
+  if (r.humanSpeed !== undefined && r.humanSpeed !== 1) out.push('Humains à pied ' + pct(r.humanSpeed) + ' % ' + (r.humanSpeed < 1 ? 'plus lents.' : 'plus rapides.'));
+  if (r.growth !== undefined && r.growth !== 1) out.push('Tes tentacules poussent ' + pct(r.growth) + ' % ' + (r.growth < 1 ? 'moins vite.' : 'plus vite.'));
+  if (r.fungus !== undefined && r.fungus !== 1) out.push('Mycéliums : ' + pct(r.fungus) + ' % ' + (r.fungus < 1 ? 'de moins.' : 'de plus.'));
+  if (r.fauna !== undefined && r.fauna !== 1) out.push('Faune ' + fois(r.fauna) + ' fois ' + (r.fauna > 1 ? 'plus nombreuse.' : 'moins nombreuse.'));
+  if (r.oreYield !== undefined && r.oreYield !== 1) out.push('Gisements : ' + pct(r.oreYield) + ' % de minerai ' + (r.oreYield > 1 ? 'en plus.' : 'en moins.'));
+  if (r.bastionHp !== undefined && r.bastionHp !== 1) out.push('Bastions : ' + pct(r.bastionHp) + ' % de vie ' + (r.bastionHp > 1 ? 'en plus.' : 'en moins.'));
+  if (r.regrow !== undefined && r.regrow !== 1) out.push('Les arbres repoussent ' + fois(r.regrow) + ' fois plus vite.');
+  if (r.devour !== undefined && r.devour > 0) out.push('La forêt ronge les branches de nodule qui ne transportent rien.');
+  if (r.ichor !== undefined && r.ichor !== 1) out.push('Veines d’ichor ' + fois(r.ichor) + ' fois plus riches.');
+  if (r.meteo !== undefined) out.push('Météo : ' + METEO[r.meteo].name + '.');
+  return out;
+}
+
+/** Règle forte du biome de la planète en cours : titre et phrases (titre vide : prairie, aucune règle). */
+export function reglesDuBiome(state: GameState): { nom: string; lignes: string[] } {
+  const r = biomeRules(state);
+  return { nom: r.nom ?? '', lignes: regleLignes(r) };
+}
+
+/** Caractère de la colonie de la planète en cours (null planète 1) : nom et description. */
+export function caractereActuel(state: GameState): { nom: string; desc: string } | null {
+  const t = traitOf(state);
+  return t ? { nom: t.name, desc: t.desc } : null;
+}
+
+export interface Apercu {
+  planete: number;
+  biome: { nom: string; desc: string; regle: string; lignes: string[] };
+  caractere: { nom: string; desc: string } | null;
+  bastions: number;
+}
+
+/** Aperçu de la planète suivante pour l'écran d'essaimage (biome, règle, caractère, bastions). */
+export function apercuEssaimage(state: GameState): Apercu {
+  const p = swarmPreview(state);
+  const b = biomeOf(p.planet);
+  return {
+    planete: p.planet,
+    biome: { nom: p.biome.name, desc: premierePhrase(p.biome.desc), regle: b.regles?.nom ?? '', lignes: regleLignes(b.regles) },
+    caractere: p.trait ? { nom: p.trait.name, desc: p.trait.desc } : null,
+    bastions: p.bastions,
+  };
+}
+
+/** La première phrase d'un texte (les règles du biome sont détaillées à part, en liste). */
+export function premierePhrase(t: string): string {
+  const m = /^.*?[.!?](?=\s|$)/.exec(t.trim());
+  return m ? m[0] : t;
+}
+
+/** Une ligne par caractère possible (codex). */
+export const caracteresTexte = (cs: CaractereDef[]): [string, string][] => cs.map((c): [string, string] => [c.name, c.desc]);
+
+// ------------------------------------------------------------ météo
+const COURT: Record<MeteoId, string> = { poussiere: 'Poussière', cendres: 'Cendres', crue: 'Crue' };
+const EFFET: Record<MeteoId, string> = {
+  poussiere: 'portées réduites, rien ne vole.',
+  cendres: 'tout pousse au ralenti, les morts rendent double.',
+  crue: 'les humains pataugent, l’eau porte plus vite.',
+};
+
+export interface MeteoBadge { etat: 'annonce' | 'actif'; kind: MeteoId; text: string; title: string }
+
+/** Le badge du HUD : un épisode en cours (« Poussière 38 s ») ou annoncé (« Poussière dans 12 s »), sinon null. */
+export function meteoBadge(state: GameState): MeteoBadge | null {
+  const w = state.weather;
+  if (w === undefined) return null;
+  const def = METEO[w.kind];
+  if (def === undefined) return null;
+  if (state.tick < w.until) {
+    const s = Math.max(1, Math.ceil((w.until - state.tick) / TPS));
+    return { etat: 'actif', kind: w.kind, text: COURT[w.kind] + ' ' + s + ' s', title: def.name + ' en cours. ' + def.desc };
+  }
+  if (w.next > state.tick && w.next - state.tick <= METEO_WARN) {
+    const s = Math.max(1, Math.ceil((w.next - state.tick) / TPS));
+    return { etat: 'annonce', kind: w.kind, text: COURT[w.kind] + ' dans ' + s + ' s', title: def.name + ' annoncée. ' + def.desc };
+  }
+  return null;
+}
+
+/** Message de niveau bas pour un événement météo (annonce, début, fin) : court, une phrase. */
+export function meteoMessage(kind: MeteoId, phase: 'annonce' | 'debut' | 'fin'): string {
+  const def = METEO[kind];
+  const nom = def ? def.name : String(kind);
+  if (phase === 'annonce') return nom + ' dans ' + Math.round(METEO_WARN / TPS) + ' s.';
+  if (phase === 'debut') return nom + ' : ' + (EFFET[kind] ?? '');
+  return nom + ' terminée.';
+}
+
+/** Couleur du voile de rendu d'un épisode (très léger). */
+export const VOILE: Record<MeteoId, string> = {
+  poussiere: 'rgba(196, 146, 84, 0.13)',
+  cendres: 'rgba(130, 120, 136, 0.15)',
+  crue: 'rgba(70, 130, 180, 0.10)',
+};
+
+// ------------------------------------------------------------ héritage
+const nomEvo = (id: string): string => EVOLUTIONS.find((e) => e.id === id)?.name ?? id;
+
+/** Message d'un lot d'évolutions héritées réveillées : un seul pour tout le lot. */
+export function heritageMessage(ids: string[]): { court: string; long: string } | null {
+  const u = [...new Set(ids)];
+  if (!u.length) return null;
+  const noms = u.map(nomEvo);
+  return {
+    court: u.length === 1 ? 'Héritage réveillé : ' + noms[0] + '.' : 'Héritage réveillé : ' + u.length + ' évolutions.',
+    long: 'Héritage réveillé : ' + noms.join(', ') + '.',
+  };
+}
+
+export interface HeritageVue {
+  /** héritées mais pas encore réveillées (il manque un stade ou un prérequis) */
+  attente: string[];
+  /** ce que l'essaimage emporterait maintenant : évolutions, puis niveaux répétables */
+  emporte: string[];
+}
+
+/** L'héritage de la planète en cours, pour Domination et le bilan. */
+export function heritageVue(state: GameState): HeritageVue {
+  const l = legacyOf(state);
+  const emporte = l.legacy.map(nomEvo);
+  for (const id of Object.keys(l.legacyLevels)) emporte.push(nomEvo(id) + ' (niveau ' + l.legacyLevels[id] + ')');
+  return { attente: (state.legacy ?? []).map(nomEvo), emporte };
+}
+
+/** « A, B et 2 autres » : liste courte pour une ligne de bilan. */
+export function listeCourte(noms: string[], max = 3): string {
+  if (noms.length <= max) return noms.join(', ');
+  const n = noms.length - max;
+  return noms.slice(0, max).join(', ') + ' et ' + n + (n > 1 ? ' autres' : ' autre');
+}
