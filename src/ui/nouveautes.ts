@@ -11,6 +11,18 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 12,
+    titre: 'Voies d’évolution, postures et météo',
+    date: '2026-12-02',
+    points: [
+      'Six voies d’évolution, deux par stade : on en prend une, l’autre se ferme. Le panneau Évolution les groupe par paire et dit pourquoi une voie est fermée.',
+      'Sept nouveaux gènes à l’essaimage, chacun avec sa règle en une phrase. L’écran d’essaimage montre aussi la planète suivante : biome, règle, colonie humaine et bastions.',
+      'Deux nouvelles créatures : la cracheuse, qui crache de l’acide à distance, et le veilleur, qui traque les humains dangereux.',
+      'Touche une couveuse ou une matrice, puis Consigne : choisis ce qui éclot et la posture (Chasse, Garde, Patrouille des lignes, Assaut). Une créature blessée rentre se soigner.',
+      'Des épisodes de météo frappent certains biomes : un badge en haut donne le temps restant. Ton héritage d’une planète à l’autre apparaît dans Domination et dans le bilan.',
+    ],
+  },
+  {
     version: 11,
     titre: 'Un guide de défense et une interface plus claire',
     date: '2026-12-02',
@@ -67,18 +79,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Les garnisons sont limitées : leur réserve d’hommes s’affiche sur la fiche des bastions et de la forteresse, et elle finit par s’épuiser.',
       'La conquête de la première planète est plus fiable.',
       'La poche de réserve et le surrégime sont visibles : poche dans le tiroir Digestion, bouton Surrégime avec sa jauge, alerte quand une poche est crevée.',
-    ],
-  },
-  {
-    version: 6,
-    titre: 'Sites à capturer et nouveaux humains',
-    date: '2026-11-28',
-    points: [
-      'Des sites à capturer apparaissent sur la carte : relique, couvain, cocon et antenne. Chacun donne un avantage tant que tu le tiens.',
-      'Les sites montent en palier quand tu les gardes longtemps. Un panneau récapitule leur état.',
-      'Quatre nouveaux humains arrivent : l’éclaireur, le sapeur, l’artilleur et la barge qui débarque des troupes.',
-      'Les assauts annoncent leur doctrine à l’avance, par exemple une attaque en tenaille.',
-      'Des incidents surprise peuvent survenir : commando, convoi, largage.',
     ],
   },
 ];
