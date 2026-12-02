@@ -4,6 +4,8 @@
  * endroit, qui reste tant qu'on ne la ferme pas.
  */
 import type { OrganId } from '../sim/types';
+import type { CreatureId, PostureId } from '../sim/types';
+import type { ConsigneModel } from './consignes';
 import { h, setText } from './dom';
 
 /** Ligne de l'infobulle ou de la fiche : texte et classe (vx-tip-h titre, vx-tip-ok, vx-tip-bad, vx-tip-dim). */
@@ -168,6 +170,8 @@ export interface FicheModel {
   remove: boolean;
   /** droit à l'erreur : « Annulable encore 14 s » pour un organe frais */
   annulable?: string;
+  /** couveuse ou matrice : éclosion et posture (sim-06) */
+  orders?: ConsigneModel | null;
 }
 
 export interface FicheActions {
@@ -176,6 +180,8 @@ export interface FicheActions {
   next(): void;
   codex(): void;
   remove(): void;
+  /** consigne d'une couveuse ou d'une matrice : ce qui éclot et / ou la posture */
+  order(hatch?: CreatureId, posture?: PostureId): void;
   /** crée l'icône d'un organe (canvas de 72 px) */
   icon(organ: OrganId): HTMLElement;
 }
@@ -188,6 +194,8 @@ export class Fiche {
   private status: HTMLElement; private fresh: HTMLElement; private desc: HTMLElement; private moreBox: HTMLElement; private moreBtn: HTMLButtonElement;
   private bTune: HTMLButtonElement; private bNext: HTMLButtonElement; private bCodex: HTMLButtonElement; private bRemove: HTMLButtonElement;
   private subject = ''; private key = ''; private expanded = false; private isOrgan = false;
+  private sum: HTMLElement; private ordBox: HTMLElement; private bOrd: HTMLButtonElement;
+  private ordOpen = false; private hasOrd = false;
 
   constructor(parent: HTMLElement, act: FicheActions) {
     this.act = act;
@@ -212,8 +220,12 @@ export class Fiche {
     this.fresh = h('div', 'vx-fiche-fresh', '', main);
     this.fresh.hidden = true;
     this.desc = h('p', 'vx-fiche-desc', '', main);
+    this.sum = h('div', 'vx-fiche-sum', '', main);
+    this.sum.hidden = true;
     this.moreBox = h('div', 'vx-fiche-more', undefined, main);
     this.moreBox.hidden = true;
+    this.ordBox = h('div', 'vx-fiche-ord', undefined, this.el);
+    this.ordBox.hidden = true;
     const acts = h('div', 'vx-fiche-acts', undefined, this.el);
     const btn = (label: string, fn: () => void): HTMLButtonElement => {
       const b = h('button', 'vx-btn vx-fiche-btn', label, acts);
@@ -221,6 +233,7 @@ export class Fiche {
       return b;
     };
     this.bTune = btn('Régler', () => this.act.tune());
+    this.bOrd = btn('Consigne', () => { this.ordOpen = !this.ordOpen; this.applyOrd(); });
     this.bNext = btn('Suivant', () => this.act.next());
     this.bCodex = btn('Codex', () => this.act.codex());
     this.bRemove = btn('Retirer', () => this.act.remove());
@@ -229,7 +242,44 @@ export class Fiche {
 
   get shown(): boolean { return !this.el.hidden; }
 
-  hide(): void { this.el.hidden = true; this.subject = ''; this.key = ''; this.expanded = false; }
+  hide(): void { this.el.hidden = true; this.subject = ''; this.key = ''; this.expanded = false; this.ordOpen = false; }
+
+  /** Le panneau de consigne remplace le texte de la fiche tant qu'il est ouvert. */
+  private applyOrd(): void {
+    const open = this.hasOrd && this.ordOpen;
+    this.ordBox.hidden = !open;
+    this.el.classList.toggle('vx-fiche-ordopen', open);
+    this.bOrd.textContent = open ? 'Retour' : 'Consigne';
+    this.bOrd.classList.toggle('vx-on', open);
+  }
+
+  /** Reconstruit les boutons d'éclosion et de posture (largeur pleine, 44 px au moins). */
+  private buildOrders(c: ConsigneModel): void {
+    const b = this.ordBox;
+    b.textContent = '';
+    const row = (label: string, parent: HTMLElement, cls = ''): HTMLElement => {
+      h('div', 'vx-ord-label', label, parent);
+      return h('div', 'vx-ord-row' + cls, undefined, parent);
+    };
+    if (c.eclosion.length > 1) {
+      const r = row('Éclosion', b);
+      for (const e of c.eclosion) {
+        const bt = h('button', 'vx-btn vx-ord-btn' + (e.actif ? ' vx-on' : ''), undefined, r);
+        h('b', undefined, e.name, bt);
+        if (e.cout) h('small', undefined, e.cout, bt);
+        bt.setAttribute('aria-pressed', e.actif ? 'true' : 'false');
+        bt.title = e.name + (e.cout ? ' : ' + e.cout : '');
+        bt.addEventListener('click', () => this.act.order(e.id, undefined));
+      }
+    }
+    const r2 = row('Posture', b, ' vx-ord-post');
+    for (const p of c.postures) {
+      const bt = h('button', 'vx-btn vx-ord-btn' + (p.actif ? ' vx-on' : ''), p.name, r2);
+      bt.setAttribute('aria-pressed', p.actif ? 'true' : 'false');
+      bt.addEventListener('click', () => this.act.order(undefined, p.id));
+    }
+    h('p', 'vx-ord-desc', c.desc, b);
+  }
 
   private applyMore(): void {
     const has = this.moreBox.childElementCount > 0;
@@ -245,7 +295,7 @@ export class Fiche {
     const fresh = this.el.hidden || m.subject !== this.subject;
     if (fresh) { this.subject = m.subject; this.expanded = false; this.key = ''; this.ico.textContent = ''; if (m.organ) this.ico.appendChild(this.act.icon(m.organ)); this.ico.hidden = !m.organ; }
     this.el.hidden = false;
-    const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove, m.annulable || ''].join('|');
+    const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove, m.annulable || '', m.orders ? m.orders.resume + m.orders.postures.map((p) => p.id + p.actif).join() + m.orders.eclosion.map((e) => e.id + e.actif).join() : ''].join('|');
     if (key === this.key) return;
     this.key = key;
     this.isOrgan = !!m.organ;
@@ -270,5 +320,11 @@ export class Fiche {
     if (m.next) setText(this.bNext, m.next);
     this.bCodex.hidden = !m.codex;
     this.bRemove.hidden = !m.remove;
+    // consigne : résumé toujours visible, boutons dans un panneau qu'on ouvre
+    this.hasOrd = !!m.orders;
+    this.bOrd.hidden = !m.orders;
+    this.sum.hidden = !m.orders;
+    if (m.orders) { setText(this.sum, m.orders.resume); this.buildOrders(m.orders); } else { this.ordBox.textContent = ''; this.ordOpen = false; }
+    this.applyOrd();
   }
 }
