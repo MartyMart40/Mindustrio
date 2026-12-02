@@ -12,6 +12,7 @@ import { SegIndex, segChunkKey } from './segindex';
 import { DecorCache, addTrees, decorStep, fillTrees } from './decor';
 import { OrganSprites, SHADOW } from './sprites';
 import { canAfford } from '../sim/stock';
+import { LABEL_PX, PLAN_MIN_PX, PLAN_W } from '../ui/pousse';
 import { drawAntenne, drawSiteArrow, drawSites } from './sites';
 import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
 
@@ -23,6 +24,14 @@ export interface Overlay {
   /** aperçu d'un tracé de tentacule */
   plan: GrowthPlan | null;
   planFrom: Pt | null;
+  /** cible visée par l'aperçu (sert quand le tracé est vide), ou null */
+  planTo: Pt | null;
+  /** texte court posé près du bout du tracé (« 12 tuiles, 24 »), vide si aucun */
+  planLabel: string;
+  /** vrai pour une proposition posée, faux pour un survol à la souris ou un glissé en cours */
+  planFixed: boolean;
+  /** position écran du doigt pendant un tracé maintenu : l'étiquette se place au-dessus, ou null */
+  planFinger: { x: number; y: number } | null;
   /** aperçu de pose d'un organe */
   organ: OrganId | null;
   organCheck: CmdResult | null;
@@ -301,9 +310,61 @@ export class Renderer {
     // ---- repère écran
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.tNow = time;
+    this.drawPlanLabels(cam, ov);
     this.drawTargetArrows(state, cam, ov);
     const sa = drawSiteArrow(g, state, cam, this.freeRect(cam, ov), this.arrowHits, !!ov.hideTargets);
     if (sa) this.arrowHits.push(sa);
+  }
+
+  /**
+   * Repère écran de l'aperçu d'un tracé : étiquette (nombre de tuiles et coût) au-dessus du bout, ou au-dessus du doigt
+   * pendant un glissé, et pastille « départ » sous l'anneau de départ d'une proposition posée.
+   */
+  private drawPlanLabels(cam: Camera, ov: Overlay): void {
+    if (!ov.plan || !ov.planFrom) return;
+    const g = this.g;
+    const z = cam.zoom;
+    const jk = (ov.plan as { join?: number }).join;
+    const endT = jk !== undefined ? { x: tkeyX(jk), y: tkeyY(jk) }
+      : ov.plan.path.length ? ov.plan.path[ov.plan.path.length - 1] : ov.planTo;
+    const free = this.freeRect(cam, ov);
+    g.save();
+    g.lineJoin = 'round';
+    const rrect = (x: number, y: number, w: number, h: number, r: number): void => {
+      g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+    };
+    if (ov.planFixed) {
+      // pastille « départ » : sous l'anneau de départ
+      const px = cam.sx(ov.planFrom.x + 0.5), py = cam.sy(ov.planFrom.y + 0.5) + z * 0.42 + 4;
+      g.font = '600 12px system-ui, -apple-system, sans-serif';
+      const w = g.measureText('départ').width + 12;
+      g.fillStyle = 'rgba(30,10,28,0.88)'; rrect(px - w / 2, py, w, 17, 8); g.fill();
+      g.fillStyle = '#ffd0ee'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('départ', px, py + 9);
+    }
+    if (ov.planLabel && endT) {
+      g.font = '700 ' + LABEL_PX + 'px system-ui, -apple-system, sans-serif';
+      const tw = g.measureText(ov.planLabel).width;
+      const w = tw + 16, h = LABEL_PX + 10;
+      let cx: number, top: number;
+      if (ov.planFinger) {
+        cx = ov.planFinger.x; top = ov.planFinger.y - 56 - h / 2;
+      } else {
+        cx = cam.sx(endT.x + 0.5);
+        const sy = cam.sy(endT.y + 0.5);
+        top = sy - z * 0.7 - h - 4;
+        if (top < free.t) top = sy + z * 0.7 + 4;
+      }
+      cx = Math.max(free.l + w / 2, Math.min(free.r - w / 2, cx));
+      top = Math.max(free.t, Math.min(free.b - h, top));
+      const bad = !ov.plan.ok;
+      g.fillStyle = bad ? 'rgba(70,14,10,0.92)' : 'rgba(30,10,28,0.92)';
+      rrect(cx - w / 2, top, w, h, 8); g.fill();
+      g.strokeStyle = bad ? '#ff6b4a' : '#ffb0dc'; g.lineWidth = 1.2; g.stroke();
+      g.fillStyle = bad ? '#ffd9cf' : '#fff0f8'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(ov.planLabel, cx, top + h / 2 + 0.5);
+    }
+    g.restore();
   }
 
   /** Le décor : tout ce qui ne change pas d'une image à l'autre, ou lentement. */
@@ -1768,10 +1829,12 @@ export class Renderer {
         for (const p of path) g.lineTo(p.x + 0.5, p.y + 0.5);
         if (joinKey !== undefined) g.lineTo(jx, jy);
       };
-      g.strokeStyle = 'rgba(10,4,10,0.6)'; g.lineWidth = 0.36; trace(); g.stroke();
-      g.strokeStyle = ok ? 'rgba(255,150,200,0.9)' : 'rgba(255,90,60,0.9)';
-      g.lineWidth = 0.2;
-      g.setLineDash([0.34, 0.3]); g.lineDashOffset = -time * 1.6;
+      // trait épais : PLAN_W tuile, jamais moins de PLAN_MIN_PX pixels à l'écran
+      const pw = Math.max(PLAN_W, PLAN_MIN_PX / this.zoomNow);
+      g.strokeStyle = 'rgba(10,4,10,0.6)'; g.lineWidth = pw * 1.7; trace(); g.stroke();
+      g.strokeStyle = ok ? 'rgba(255,150,200,0.92)' : 'rgba(255,90,60,0.92)';
+      g.lineWidth = pw;
+      g.setLineDash([pw * 1.6, pw * 1.3]); g.lineDashOffset = this.lowDetail ? 0 : -time * 1.6;
       trace(); g.stroke();
       g.setLineDash([]); g.lineDashOffset = 0;
       const col = ok ? '#ffd0ee' : '#ff6b4a';
@@ -1793,12 +1856,34 @@ export class Renderer {
         if (ok) { g.strokeStyle = '#eaffe0'; }
         g.stroke();
       } else {
+        // bout du tracé : disque plein, et anneau qui respire quand la proposition est posée
         const e = path[path.length - 1];
+        g.fillStyle = '#1a0b10';
+        g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, 0.36, 0, TAU); g.fill();
         g.fillStyle = col;
-        g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, 0.2, 0, TAU); g.fill();
+        g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, 0.3, 0, TAU); g.fill();
+        if (ov.planFixed) {
+          const rr = 0.6 + (this.lowDetail ? 0 : Math.sin(time * 5) * 0.07);
+          g.strokeStyle = '#1a0b10'; g.lineWidth = 0.16;
+          g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, rr, 0, TAU); g.stroke();
+          g.strokeStyle = col; g.lineWidth = 0.08;
+          g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, rr, 0, TAU); g.stroke();
+        }
       }
-      g.strokeStyle = col; g.lineWidth = 0.06;
+      g.strokeStyle = col; g.lineWidth = 0.07;
       g.beginPath(); g.arc(ov.planFrom.x + 0.5, ov.planFrom.y + 0.5, 0.42, 0, TAU); g.stroke();
+    } else if (ov.plan && ov.planFrom && ov.planTo && !ov.plan.ok) {
+      // tracé impossible et vide : un trait fin vers la cible et une croix rouge, pour que la raison ait un endroit
+      const fx = ov.planFrom.x + 0.5, fy = ov.planFrom.y + 0.5, tx = ov.planTo.x + 0.5, ty = ov.planTo.y + 0.5;
+      g.setLineDash([0.2, 0.25]); g.strokeStyle = 'rgba(255,90,60,0.75)'; g.lineWidth = Math.max(0.1, 2 / this.zoomNow);
+      g.beginPath(); g.moveTo(fx, fy); g.lineTo(tx, ty); g.stroke();
+      g.setLineDash([]);
+      g.strokeStyle = '#1a0b10'; g.lineWidth = 0.22;
+      g.beginPath(); g.moveTo(tx - 0.3, ty - 0.3); g.lineTo(tx + 0.3, ty + 0.3); g.moveTo(tx + 0.3, ty - 0.3); g.lineTo(tx - 0.3, ty + 0.3); g.stroke();
+      g.strokeStyle = '#ff6b4a'; g.lineWidth = 0.11;
+      g.beginPath(); g.moveTo(tx - 0.3, ty - 0.3); g.lineTo(tx + 0.3, ty + 0.3); g.moveTo(tx + 0.3, ty - 0.3); g.lineTo(tx - 0.3, ty + 0.3); g.stroke();
+      g.strokeStyle = '#ff6b4a'; g.lineWidth = 0.07;
+      g.beginPath(); g.arc(fx, fy, 0.42, 0, TAU); g.stroke();
     }
     if (this.joins.length) {
       // soudure réussie : éclat vert qui s'ouvre
