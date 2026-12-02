@@ -1,5 +1,5 @@
 import { BASE_MODS, DIFFICULTIES, WAVES } from '../content/content';
-import { seedTargets } from './scale';
+import { fortressPhaseOf, garrisonMax, seedTargets } from './scale';
 import { emptyStock } from './stock';
 import type { Chunk, GameState, ItemId, Segment } from './types';
 import { tkey } from './types';
@@ -109,6 +109,12 @@ export function deserialize(text: string): GameState {
   state.creatures = map(raw.creatures);
   state.humans = map(raw.humans);
   state.outposts = map(raw.outposts);
+  // sim-07 : une sauvegarde d'avant la garnison finie reçoit une réserve pleine, et la forteresse ouverte la phase de sa vie
+  for (const p of state.outposts.values()) {
+    if (p.kind !== 'bastion' && p.kind !== 'forteresse') continue;
+    if (!Number.isFinite(p.reserve)) p.reserve = garrisonMax(raw as GameState, p.kind);
+    if (p.kind === 'forteresse' && p.phase === undefined && !p.shielded) p.phase = fortressPhaseOf(p.hp, p.maxHp);
+  }
   state.growth = Array.isArray(raw.growth) ? raw.growth : [];
   state.tick = Number.isFinite(raw.tick) ? raw.tick : 0;
   state.rng = Number.isFinite(raw.rng) ? raw.rng : raw.seed | 0;
