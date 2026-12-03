@@ -28,6 +28,8 @@ const TWO_PI = Math.PI * 2;
 const REPOP_TICKS = 25 * TPS;
 /** intervalle de repousse de la forêt hors tapis. */
 const REGROW_TICKS = 4 * TPS;
+/** multiplicateur d'essais de repousse dans un morceau dont la forêt est épuisée. */
+const REGROW_DEPLETED = 6;
 const REPOP_PER_CHUNK = 1.5;
 const REPOP_TAPIS_DIST = 14;
 
@@ -690,7 +692,14 @@ function regrow(state: GameState): void {
   for (let n = 0; n < tries; n++) {
     const c = chunks[Math.floor(rand(state) * chunks.length)];
     const base = generateChunk(state.seed, c.cx, c.cy, state.planet);
-    for (let t = 0; t < 10; t++) {
+    // forêt épuisée (moins du quart des arbres d'origine) : la repousse y est multipliée
+    let nb = 0, nc = 0;
+    for (let i = 0; i < CHUNK * CHUNK; i++) {
+      if (base.nodeKind[i] !== NodeKind.Arbre) continue;
+      nb++;
+      if (c.nodeKind[i] === NodeKind.Arbre) nc++;
+    }
+    for (let t = 0; t < (nc * 4 < nb ? 10 * REGROW_DEPLETED : 10); t++) {
       const i = Math.floor(rand(state) * CHUNK * CHUNK);
       if (base.nodeKind[i] !== NodeKind.Arbre || c.nodeKind[i] !== NodeKind.Aucun) continue;
       const x = c.cx * CHUNK + (i % CHUNK), y = c.cy * CHUNK + Math.floor(i / CHUNK);
