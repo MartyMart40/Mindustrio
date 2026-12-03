@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 16,
+    titre: 'Le réseau au doigt',
+    date: '2026-12-03',
+    points: [
+      'Outil Tentacule : le bouton Gisement propose un tracé vers le gisement libre le plus proche de ce que tu regardes. Autre passe au suivant, Pousser confirme, au prix normal.',
+      'Sans outil, touche un gisement ou un coin de sol : la fiche gagne Pousser ici, qui prépare le tracé depuis ton réseau.',
+      'Une pastille Soucis compte tes organes coupés, à sec ou blessés. Un toucher mène au suivant.',
+    ],
+  },
+  {
     version: 15,
     titre: 'Ralenti de pose au doigt',
     date: '2026-12-03',
@@ -63,17 +73,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Les messages et la bannière ne couvrent plus la carte : un toucher passe à travers, sauf sur Voir.',
       'La barre d’objectifs se lit en entier, le bandeau d’outil dit Coût, Départ et Racines en clair, et l’étiquette En pause quitte le centre.',
       'Un nodule dont le secteur est vide explique pourquoi son revenu tombe à zéro.',
-    ],
-  },
-  {
-    version: 10,
-    titre: 'Droit à l’erreur',
-    date: '2026-12-02',
-    points: [
-      'Droit à l’erreur : annuler une pousse ou un organe récent, remboursé.',
-      'Après Pousser, un bouton « Annuler la pousse » rend tout pendant 20 secondes.',
-      'Retirer un organe posé depuis moins de 20 secondes rend 100 % de son coût ; sinon la barre indique la part rendue.',
-      'La fiche d’un organe frais dit combien de secondes il reste pour l’annuler.',
     ],
   },
 ];
