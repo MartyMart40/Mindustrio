@@ -28,7 +28,7 @@ describe('pointeurs fantômes (toucher sans pointerup)', () => {
     expect(app).toMatch(/stalePointerIds\(pointers, nowPd\)/);
   });
   it('Entrée ne confirme pas une proposition cachée sous un panneau ouvert', () => {
-    expect(app).toMatch(/k === 'Enter' && hud\.open === 'aucun' && \(proposal \|\| ghost \|\| removal \|\| geste\)/);
+    expect(app).toMatch(/k === 'Enter' && hud\.open === 'aucun' && \(proposal \|\| ghost \|\| removal \|\| geste(?: \|\| colle)?\)/);
   });
   it('setGame remet la caméra douce à zéro', () => {
     const i = app.indexOf('function setGame(');
