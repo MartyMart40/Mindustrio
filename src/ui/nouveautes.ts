@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 15,
+    titre: 'Ralenti de pose au doigt',
+    date: '2026-12-03',
+    points: [
+      'Un bouton Lent apparaît dans le bandeau de l’outil : un toucher coupe ou remet le ralenti de pose, sans passer par le Menu.',
+      'Menu, Confort, Pendant la pose : nouveau choix Doux. Il divise ta vitesse par quatre au lieu de la plafonner : x4 devient x1, x1 devient x0,25.',
+      'Le bandeau affiche la vitesse réelle, par exemple temps x0,25, pour comprendre pourquoi x4 n’accélère pas pendant la pose.',
+    ],
+  },
+  {
     version: 14,
     titre: 'Plans à coller',
     date: '2026-12-03',
@@ -64,18 +74,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Après Pousser, un bouton « Annuler la pousse » rend tout pendant 20 secondes.',
       'Retirer un organe posé depuis moins de 20 secondes rend 100 % de son coût ; sinon la barre indique la part rendue.',
       'La fiche d’un organe frais dit combien de secondes il reste pour l’annuler.',
-    ],
-  },
-  {
-    version: 9,
-    titre: 'Un écran plus dégagé au téléphone',
-    date: '2026-12-02',
-    points: [
-      'Le bandeau du haut est plus compact : l’état, le stock sur une ligne qui défile, puis les pastilles.',
-      'La barre d’outils montre ses huit boutons d’un coup, sans défiler, avec des cibles de 44 pixels.',
-      'Quand tu tiens un outil, seules les pastilles utiles restent, et le bandeau d’outil tient sur une ligne.',
-      'La colonne de droite se réduit à Recentrer, Mes organes et Mini-carte ; les points de suspension donnent le zoom.',
-      'Quand des organes sont serrés, retoucher au même endroit passe à l’organe voisin.',
     ],
   },
 ];
