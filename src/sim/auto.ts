@@ -49,7 +49,7 @@ const ANNEAU: { dx: number; dy: number }[] = (() => {
 function vide(): AutoPlan { return { poses: [], cout: {}, valides: 0 }; }
 
 /** Budget : copie du stock, la réserve ne protège que la biomasse. */
-class Budget {
+export class Budget {
   private readonly stock: Record<string, number>;
   constructor(state: GameState, private readonly reserve: number) { this.stock = { ...state.stock } as Record<string, number>; }
   payable(cost: Cost): boolean {
