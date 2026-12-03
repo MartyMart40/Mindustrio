@@ -3,6 +3,7 @@
  * choix de la ligne d'état, découpage des lignes de l'infobulle) et le panneau DOM `Fiche`, toujours au même
  * endroit, qui reste tant qu'on ne la ferme pas.
  */
+import { LIBELLE_POUSSER_ICI } from './gisements';
 import type { OrganId } from '../sim/types';
 import type { CreatureId, PostureId } from '../sim/types';
 import type { ConsigneModel } from './consignes';
@@ -180,6 +181,8 @@ export interface FicheModel {
   coller?: string;
   /** « Autre plan » : plusieurs plans gardés */
   autrePlan?: boolean;
+  /** « Pousser ici » : prépare un tracé vers cette tuile */
+  pousser?: boolean;
 }
 
 export interface FicheActions {
@@ -194,6 +197,8 @@ export interface FicheActions {
   orderAll(): void;
   /** plans à coller : outil du même organe, copie du groupe, collage, plan suivant */
   same(): void;
+  /** « Pousser ici » : prépare un tracé vers la tuile */
+  push(): void;
   copyPlan(): void;
   pastePlan(): void;
   nextPlan(): void;
@@ -208,7 +213,7 @@ export class Fiche {
   private ico: HTMLElement; private title: HTMLElement; private hpBox: HTMLElement; private hpTxt: HTMLElement; private hpFill: HTMLElement;
   private status: HTMLElement; private fresh: HTMLElement; private desc: HTMLElement; private moreBox: HTMLElement; private moreBtn: HTMLButtonElement;
   private bTune: HTMLButtonElement; private bNext: HTMLButtonElement; private bCodex: HTMLButtonElement; private bRemove: HTMLButtonElement;
-  private bSame: HTMLButtonElement; private bCopy: HTMLButtonElement; private bPaste: HTMLButtonElement; private bOther: HTMLButtonElement;
+  private bPush: HTMLButtonElement; private bSame: HTMLButtonElement; private bCopy: HTMLButtonElement; private bPaste: HTMLButtonElement; private bOther: HTMLButtonElement;
   private subject = ''; private key = ''; private expanded = false; private isOrgan = false;
   private sum: HTMLElement; private ordBox: HTMLElement; private bOrd: HTMLButtonElement;
   private ordOpen = false; private hasOrd = false;
@@ -248,6 +253,7 @@ export class Fiche {
       b.addEventListener('click', fn);
       return b;
     };
+    this.bPush = btn(LIBELLE_POUSSER_ICI, () => this.act.push());
     this.bTune = btn('Régler', () => this.act.tune());
     this.bOrd = btn('Consigne', () => { this.ordOpen = !this.ordOpen; this.applyOrd(); });
     this.bNext = btn('Suivant', () => this.act.next());
@@ -319,7 +325,7 @@ export class Fiche {
     const fresh = this.el.hidden || m.subject !== this.subject;
     if (fresh) { this.subject = m.subject; this.expanded = false; this.key = ''; this.ico.textContent = ''; if (m.organ) this.ico.appendChild(this.act.icon(m.organ)); this.ico.hidden = !m.organ; }
     this.el.hidden = false;
-    const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove, m.annulable || '', m.same ? 's' : '', m.copier || '', m.coller || '', m.autrePlan ? 'a' : '', m.orders ? m.orders.resume + m.orders.autres + m.orders.postures.map((p) => p.id + p.actif).join() + m.orders.eclosion.map((e) => e.id + e.actif).join() : ''].join('|');
+    const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove, m.annulable || '', m.same ? 's' : '', m.copier || '', m.coller || '', m.autrePlan ? 'a' : '', m.pousser ? 'p' : '', m.orders ? m.orders.resume + m.orders.autres + m.orders.postures.map((p) => p.id + p.actif).join() + m.orders.eclosion.map((e) => e.id + e.actif).join() : ''].join('|');
     if (key === this.key) return;
     this.key = key;
     this.isOrgan = !!m.organ;
@@ -339,6 +345,7 @@ export class Fiche {
     this.moreBox.textContent = '';
     for (const t of m.more) h('div', undefined, t, this.moreBox);
     this.applyMore();
+    this.bPush.hidden = !m.pousser;
     this.bTune.hidden = !m.tune;
     this.bNext.hidden = !m.next;
     if (m.next) setText(this.bNext, m.next);
