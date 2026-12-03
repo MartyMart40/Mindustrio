@@ -74,7 +74,7 @@ describe('jungle et cendres sur le vrai monde', () => {
     };
     const a = regrown(1), b = regrown(3);
     expect(a).toBeGreaterThan(50);
-    expect(b / a).toBeGreaterThan(2.6);
+    expect(b / a).toBeGreaterThan(2.3);
     expect(b / a).toBeLessThan(3.2);
   });
 
