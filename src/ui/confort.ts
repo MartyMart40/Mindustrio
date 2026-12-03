@@ -27,7 +27,7 @@ export const PREFS: PrefDef[] = [
   },
   {
     key: 'pose', label: 'Pendant la pose',
-    choices: [{ value: 'normal', label: 'Normal' }, { value: 'ralenti', label: 'Ralenti' }, { value: 'pause', label: 'Pause' }],
+    choices: [{ value: 'normal', label: 'Normal' }, { value: 'ralenti', label: 'Ralenti' }, { value: 'doux', label: 'Doux' }, { value: 'pause', label: 'Pause' }],
     defTouch: 'ralenti', defMouse: 'normal',
   },
   {
