@@ -156,8 +156,9 @@ describe('textes', () => {
 });
 
 describe('nouveautés et sources (lot 2)', () => {
-  it('la version 14 est en tête, 6 entrées au plus', () => {
-    expect(NOUVEAUTES[0].version).toBe(14);
+  it('la version 15 est en tête, 14 reste, 6 entrées au plus', () => {
+    expect(NOUVEAUTES[0].version).toBe(15);
+    expect(NOUVEAUTES.some((n) => n.version === 14)).toBe(true);
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
   });
   it('lecture de source', () => {
