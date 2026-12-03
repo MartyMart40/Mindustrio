@@ -22,13 +22,13 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce le ralenti de pose au doigt, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(15);
-    expect(NOUVEAUTES[0].titre).toBe('Ralenti de pose au doigt');
-    expect(NOUVEAUTES[1].titre).toBe('Plans à coller');
-    expect(NOUVEAUTES[2].titre).toBe('Moins de touchers');
-    expect(NOUVEAUTES[3].titre).toMatch(/Voies/);
-    expect(NOUVEAUTES[4].titre).toMatch(/guide de défense/);
-    expect(NOUVEAUTES[5].titre).toBe('Droit à l’erreur');
+    expect(NOUVEAUTES[0].version).toBe(16);
+    expect(NOUVEAUTES[0].titre).toBe('Le réseau au doigt');
+    expect(NOUVEAUTES[1].titre).toBe('Ralenti de pose au doigt');
+    expect(NOUVEAUTES[2].titre).toBe('Plans à coller');
+    expect(NOUVEAUTES[3].titre).toBe('Moins de touchers');
+    expect(NOUVEAUTES[4].titre).toMatch(/Voies/);
+    expect(NOUVEAUTES[5].titre).toMatch(/guide de défense/);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
