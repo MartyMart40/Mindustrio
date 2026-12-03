@@ -8,7 +8,10 @@ import type { CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, G
 import { canSwarm } from '../sim/planet';
 import { planetName, targetList } from './planet';
 import { organFacts } from './codex';
-import { FOCUS_MS, comfortZoom, focusText, nextOrgan, orderedOrgans } from './trouver';
+import { FOCUS_MS, comfortZoom, focusText, nextOrgan, orderedOrgans, soucis, souciSuivant } from './trouver';
+import { AUCUN_GISEMENT, LIBELLE_AUTRE, estGisement, gisementSuivant, texteGisement } from './gisements';
+import { gisementsLibres } from '../sim/gisements';
+import type { Gisement } from '../sim/gisements';
 import { TuneSheet, idleReason, organRate, tunable, tuneSummary } from './reglage';
 import { markDone, tutorialActive, uiState, unguardedNodule } from './objectives';
 import { warning } from './defense';
@@ -183,7 +186,7 @@ export function mount(root: HTMLElement): void {
     previewKey = '';
     down = null; sel = null; overlay.selected = null; hud.hideFiche();
     glideSt = null;
-    proposal = null; picking = false; propKey = '';
+    proposal = null; picking = false; propKey = ''; gis = null; dernierSouci = 0;
     lastR = brainR(state);
     losses.reset(state); warnedWave = 0;
     // on repart toujours en vue libre : construire est un choix explicite
@@ -343,6 +346,7 @@ export function mount(root: HTMLElement): void {
     down = null;
     ghost = null; removal = null; remKey = ''; serie = false; geste = null; colle = null;
     proposal = null; picking = false; propKey = '';
+    if (t.kind !== 'tentacule') gis = null;
     hud.dropToast('cmd:retirer'); hud.dropToast('depart'); hud.dropToast('depart-refus');
     if (t.kind !== 'aucun') tune.close();
     hud.dismissIntro();
@@ -374,7 +378,7 @@ export function mount(root: HTMLElement): void {
 
   const hud = new Hud(wrap, {
     setSpeed, selectTool, goto, showTypes, seeType, clearFocus,
-    closeInspect, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal, ficheSame, ficheCopyPlan, fichePastePlan, ficheNextPlan,
+    closeInspect, fichePush, nextDeposit, nextTrouble, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal, ficheSame, ficheCopyPlan, fichePastePlan, ficheNextPlan,
     ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
     newGame: (d) => newGame(undefined, d),
@@ -672,6 +676,16 @@ export function mount(root: HTMLElement): void {
     clearPending();
     colle = { items, at, plan: null, key: '' };
   }
+  /** « Pousser ici » : l'outil Tentacule en main et la proposition vers la tuile de la fiche. */
+  function fichePush(): void {
+    const s = sel;
+    if (!s || game.gameOver) return;
+    const t = { x: s.tx, y: s.ty };
+    selectTool({ kind: 'tentacule' });
+    const np = proposeAt(t);
+    if (np) { proposal = np; propKey = ''; previewKey = ''; }
+    else hud.say('Aucun point relié d’où pousser.', 'bad', 'cmd:depart');
+  }
   function ficheSame(): void {
     const s = sel;
     const o = s && s.organ ? game.organs.get(s.organ) : undefined;
@@ -794,6 +808,34 @@ export function mount(root: HTMLElement): void {
   /** clé de la dernière version de l'état pour laquelle la proposition a été calculée */
   let propKey = '';
   const clearProposal = (): void => { proposal = null; picking = false; propKey = ''; previewKey = ''; };
+  /** Gisements libres proposés par le bouton Gisement : la liste reste la même pendant qu'on fait défiler avec « Autre ». */
+  let gis: { liste: Gisement[] } | null = null;
+  function nextDeposit(): void {
+    if (game.gameOver) return;
+    if (tool.kind !== 'tentacule') selectTool({ kind: 'tentacule' });
+    const cur = proposal ? proposal.to : null;
+    if (!gis || !estGisement(gis.liste, cur)) {
+      const f = freeArea();
+      const centre = { x: Math.floor(cam.wx((f.l + f.r) / 2)), y: Math.floor(cam.wy((f.t + f.b) / 2)) };
+      let liste: Gisement[] = [];
+      try { liste = gisementsLibres(game, centre); } catch { liste = []; }
+      gis = { liste };
+    }
+    let from: Pt | null = estGisement(gis.liste, cur) ? cur : null;
+    for (let i = 0; i < gis.liste.length; i++) {
+      const g = gisementSuivant(gis.liste, from);
+      if (!g) break;
+      from = { x: g.x, y: g.y };
+      const np = proposeAt(from);
+      if (np && (np.plan.ok || np.plan.reason === 'Pas assez de biomasse.')) {
+        proposal = np; picking = false; propKey = ''; previewKey = '';
+        ensureVisible(g.x + 0.5, g.y + 0.5, false);
+        return;
+      }
+    }
+    gis = null;
+    hud.say(AUCUN_GISEMENT, 'info', 'cmd:gisement');
+  }
   function planFor(from: Pt, to: Pt): GrowthPlan | null { try { return planGrowth(game, from, to); } catch { return null; } }
   /** Calcule une proposition vers `to` : depuis `fixedFrom` s'il est donné, sinon le départ choisi, sinon le meilleur point relié. */
   function makeProposal(to: Pt, fixedFrom?: Pt): Proposition | null {
@@ -1051,6 +1093,7 @@ export function mount(root: HTMLElement): void {
       subject: 'p' + s.tx + ',' + s.ty, organ: null, title: sp.title || 'Ici', hp: sp.hp, status: sp.status,
       desc: sp.body.slice(0, 2).map((l) => l.t).join('\n'), more: sp.body.slice(2).map((l) => l.t), next: null, tune: false, codex: false, remove: game.segments.has(k),
       coller: libelleColler(carnet) || undefined, autrePlan: carnet.plans.length > 1,
+      pousser: !game.gameOver && !isBrainTile(game, s.tx, s.ty) && !(game.segments.get(k)?.connected),
     };
   }
   /** Chaque image : portée et anneau de la chose choisie ; la fiche se rafraîchit toutes les FICHE_REFRESH_FRAMES images. */
@@ -1085,6 +1128,17 @@ export function mount(root: HTMLElement): void {
     const o = game.organs.get(id);
     if (!o) return;
     seenLast.set(type, id);
+    hud.close();
+    sel = { organ: id, tx: o.x, ty: o.y, wx: o.x + 0.5, wy: o.y + 0.5, tuning: false, fresh: true, force: true };
+    tune.close();
+  }
+  /** Pastille Soucis : mène au prochain organe coupé, à sec ou blessé et ouvre sa fiche. */
+  let dernierSouci = 0;
+  function nextTrouble(): void {
+    const id = souciSuivant(soucis(game), dernierSouci);
+    const o = game.organs.get(id);
+    if (!o) return;
+    dernierSouci = id;
     hud.close();
     sel = { organ: id, tx: o.x, ty: o.y, wx: o.x + 0.5, wy: o.y + 0.5, tuning: false, fresh: true, force: true };
     tune.close();
@@ -2122,16 +2176,20 @@ export function mount(root: HTMLElement): void {
     hud.setRoots(overlay.origin ? (overlay.originBrain ? 'cerveau' : 'tentacule') : 'auto', rootCount(game), maxRoots(game), picking);
     {
       // une seule barre de confirmation pour les trois propositions : tracé, pose, retrait
-      let bar: { text: string; ok: boolean; action: string; danger?: boolean } | null = null;
-      let onOk: () => void = confirmProposal, onNo: () => void = clearProposal;
+      let bar: { text: string; ok: boolean; action: string; danger?: boolean; alt?: string } | null = null;
+      let onOk: () => void = confirmProposal, onNo: () => void = clearProposal, onAlt: (() => void) | undefined;
       if (!game.gameOver) {
         if (colle) { bar = texteColle(colle.at ? colle.plan : null); onOk = confirmColle; onNo = clearPending; }
         else if (geste) { bar = texteGeste(geste); onOk = confirmGeste; onNo = clearPending; }
-        else if (proposal && tool.kind === 'tentacule') bar = proposalText(proposal.plan, game.stock.biomasse);
+        else if (proposal && tool.kind === 'tentacule') {
+          const g = gis && gis.liste.find((q) => q.x === proposal!.to.x && q.y === proposal!.to.y);
+          if (g && gis) { bar = texteGisement(g, proposal.plan, game.stock.biomasse); if (gis.liste.length > 1) bar.alt = LIBELLE_AUTRE; onAlt = nextDeposit; }
+          else bar = proposalText(proposal.plan, game.stock.biomasse);
+        }
         else if (ghost && tool.kind === 'organe') { bar = poseText(ORGANS[tool.organ].name, ORGANS[tool.organ].cost, ghostCheck(ghost), game.stock); onOk = confirmGhost; onNo = clearPending; }
         else if (removal && tool.kind === 'retirer') { bar = removalText(removal.r); onOk = confirmRemoval; onNo = clearPending; }
       }
-      hud.propose(bar, onOk, onNo);
+      hud.propose(bar, onOk, onNo, onAlt);
       hud.setSerie(serie);
       // « Annuler la pousse » : seulement hors proposition et hors fiche ; la fenêtre se mesure en tics de jeu (le temps arrêté la fige)
       if (undo && (game.gameOver || bar || picking)) undo = null;
