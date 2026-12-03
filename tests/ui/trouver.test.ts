@@ -1,7 +1,7 @@
 /** Retrouver ses organes : inventaire, ordre de visite, textes. */
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../src/sim/sim';
-import { COMFORT_MIN, COMFORT_ZOOM, comfortZoom, focusText, inventory, nextOrgan, orderedOrgans, problemText } from '../../src/ui/trouver';
+import { COMFORT_MIN, COMFORT_ZOOM, comfortZoom, focusText, inventory, nextOrgan, orderedOrgans, problemText, souciSuivant, soucis, soucisTexte } from '../../src/ui/trouver';
 import type { GameState, Organ, OrganId } from '../../src/sim/types';
 
 const NO_DASH = new RegExp('[' + String.fromCharCode(8212) + String.fromCharCode(8211) + ']');
@@ -73,5 +73,48 @@ describe('textes et zoom de confort', () => {
     expect(comfortZoom(12)).toBe(COMFORT_ZOOM);
     expect(comfortZoom(COMFORT_MIN)).toBeNull();
     expect(comfortZoom(30)).toBeNull();
+  });
+});
+
+describe('soucis', () => {
+  it('aucun organe : rien', () => {
+    const s = createGame(5);
+    s.organs.clear();
+    const r = soucis(s);
+    expect(r.total).toBe(0);
+    expect(r.ids).toEqual([]);
+    expect(soucisTexte(r)).toBe('');
+    expect(souciSuivant(r, 0)).toBe(0);
+  });
+  it('coupé et blessé compte une fois ; la croissance est ignorée', () => {
+    const s = createGame(5);
+    s.organs.clear();
+    put(s, 'epine', 3, 0, { connected: false, hp: 10 });
+    put(s, 'epine', 4, 0, { connected: false, building: 40 });
+    const r = soucis(s);
+    expect(r).toMatchObject({ total: 1, cut: 1, dry: 0, hurt: 0 });
+  });
+  it('ordre : coupés, à sec, blessés, le plus proche d’abord', () => {
+    const s = createGame(5);
+    s.organs.clear();
+    for (const k of Object.keys(s.stock)) (s.stock as unknown as Record<string, number>)[k] = 0;
+    const blesse = put(s, 'nodule', 2, 0, { hp: 10 });
+    const sec = put(s, 'cracheur', 5, 0);
+    const coupeLoin = put(s, 'nodule', 9, 0, { connected: false });
+    const coupePres = put(s, 'nodule', 7, 0, { connected: false });
+    const r = soucis(s);
+    expect(r.ids).toEqual([coupePres.id, coupeLoin.id, sec.id, blesse.id]);
+    expect(r).toMatchObject({ total: 4, cut: 2, dry: 1, hurt: 1 });
+  });
+  it('textes et suivant', () => {
+    expect(soucisTexte({ total: 1, cut: 0, dry: 0, hurt: 1, ids: [4] })).toBe('1 souci : 1 blessé');
+    const t = soucisTexte({ total: 3, cut: 2, dry: 1, hurt: 0, ids: [1, 2, 3] });
+    expect(t).toBe('3 soucis : 2 coupés, 1 à sec');
+    expect(t).not.toMatch(NO_DASH);
+    const r = { total: 3, cut: 2, dry: 1, hurt: 0, ids: [7, 8, 9] };
+    expect(souciSuivant(r, 0)).toBe(7);
+    expect(souciSuivant(r, 7)).toBe(8);
+    expect(souciSuivant(r, 9)).toBe(7);
+    expect(souciSuivant(r, 55)).toBe(7);
   });
 });
