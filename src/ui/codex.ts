@@ -381,7 +381,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     ['Fiche', 'sans outil, toucher un organe (même un peu à côté) ouvre sa fiche, toujours au même endroit. Retoucher au même endroit passe à l’organe voisin. Suivant fait le tour des organes du même type.'],
     ['Mes organes', 'la liste du bouton de la colonne de droite : trouver un organe, le montrer, voir ceux qui ont un problème.'],
     ['Journal', 'les messages gardés, sous le bouton Journal. Les notifications ne parlent que du monde, les gestes répondent sur la ligne du bas.'],
-    ['Temps ralenti', 'le jeu ralentit quand tu tiens un outil et s’arrête pendant une proposition. Espace ou Pause l’arrête toujours.'],
+    ['Temps ralenti', 'le jeu ralentit quand tu tiens un outil (bouton Lent du bandeau, ou Menu, Confort : Ralenti ou Doux) et s’arrête pendant une proposition. Espace ou Pause l’arrête toujours.'],
     ['Confort', 'dans le Menu : messages, ralenti de pose, secousses, rapprochement de la vue, guide des objectifs.'],
   ]);
 }
