@@ -1312,3 +1312,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 /* automatisation au doigt : Fais-le et consigne pour toutes */
 .vx-btn.vx-obj-do { background: #3a2a12; border-color: #e8b04a; color: #fff0c8; }
 .vx-ord-all { width: 100%; min-height: 44px; flex-direction: row; background: #3a2a12; border-color: #e8b04a; color: #fff0c8; }
+
+/* bascule du ralenti de pose dans le bandeau d'outil : touche de 44 px, allumée quand le ralenti est actif */
+.vx-mode-pose { flex: none; min-width: 44px; min-height: 44px; height: 44px; padding: 4px 8px; font-size: 12px; margin-left: 0; }
+.vx-mode-pose.vx-on { border-color: var(--flesh-hi); box-shadow: inset 0 0 0 1px var(--flesh-hi); }
