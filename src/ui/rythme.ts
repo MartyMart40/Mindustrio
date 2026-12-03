@@ -8,6 +8,8 @@
 export const SPEEDS = [0.5, 1, 2, 4];
 /** Vitesse maximale du jeu avec un outil de construction en main (ralenti de pose). */
 export const TOOL_SPEED = 0.25;
+/** Ralenti « Doux » : la vitesse choisie est multipliée par ce facteur, sans plafond fixe (x4 devient x1). */
+export const SOFT_FACTOR = 0.25;
 /**
  * Règle du temps pendant une proposition en attente (retrait, pose montrée au doigt, réglage ouvert) :
  * hors assaut, le temps reste arrêté aussi longtemps que le joueur réfléchit. Pendant un assaut, un
@@ -31,7 +33,7 @@ export const ASSAULT_MAX_SPEED = 1;
 /** Appui long sur le bouton de vitesse : retour à x1, en ms. */
 export const SPEED_LONG_PRESS_MS = 500;
 
-export type PosePref = 'normal' | 'ralenti' | 'pause';
+export type PosePref = 'normal' | 'ralenti' | 'doux' | 'pause';
 
 export interface SpeedCtx {
   /** un outil de construction est en main (tentacule, organe, retirer) */
@@ -56,7 +58,10 @@ export function effectiveSpeed(base: number, ctx: SpeedCtx): number {
     if (ctx.pending && !ctx.tracing && ctx.assault && (ctx.idleMs ?? 0) >= PENDING_IDLE_MS) return Math.min(base, ASSAULT_IDLE_SPEED);
     return 0;
   }
-  if (ctx.tool) return ctx.pref === 'pause' ? 0 : Math.min(base, TOOL_SPEED);
+  if (ctx.tool) {
+    if (ctx.pref === 'pause') return 0;
+    return ctx.pref === 'doux' ? base * SOFT_FACTOR : Math.min(base, TOOL_SPEED);
+  }
   return base;
 }
 
@@ -72,10 +77,16 @@ export function speedLabel(v: number): string {
   return 'x' + String(v).replace('.', ',');
 }
 
-/** Mention du bandeau d'outil quand la vitesse effective diffère de la vitesse choisie, sinon une chaîne vide. */
+/** Mention du bandeau d'outil (« temps x0,25 ») quand la vitesse effective diffère de la vitesse choisie, sinon une chaîne vide. */
 export function rhythmNote(base: number, eff: number): string {
   if (base <= 0 || Math.abs(eff - base) < 1e-9) return '';
-  return eff <= 0 ? 'temps arrêté' : 'temps ralenti';
+  return eff <= 0 ? 'temps arrêté' : 'temps ' + speedLabel(Math.round(eff * 1000) / 1000);
+}
+
+/** Bascule du bouton de pose : de « normal » vers le dernier ralenti choisi (ralenti par défaut), sinon vers « normal ». */
+export function togglePosePref(cur: string, last: string): PosePref {
+  if (cur === 'normal') return last === 'doux' || last === 'pause' ? last : 'ralenti';
+  return 'normal';
 }
 
 /** Interpolation douce : 1 - (1 - t)^3. */
