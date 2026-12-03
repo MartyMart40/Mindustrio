@@ -31,7 +31,8 @@ import type { JournalFilter, Kind, Level } from './messages';
 import { buildConfort, getPref, isCoarse, setPref } from './confort';
 import { PICK_TEXT } from './pousse';
 import { SPEED_LONG_PRESS_MS, rhythmNote, speedLabel, togglePosePref } from './rythme';
-import { ORGAN_CATS, Trouver } from './trouver';
+import { ORGAN_CATS, Trouver, soucis, soucisTexte } from './trouver';
+import { LIBELLE_GISEMENT } from './gisements';
 import { CODEX_FLASH_MS, Fiche, TOOL_HOLD_MS, TRAY_DESC_LINES } from './fiche';
 import type { FicheModel } from './fiche';
 import { VOIE_IDS, raisonExclue, voiesStatiques, voiesVue } from './voies';
@@ -96,6 +97,12 @@ export interface HudActions {
   ficheOrderAll(): void;
   /** plans à coller */
   ficheSame(): void;
+  /** « Pousser ici » de la fiche d'une tuile */
+  fichePush(): void;
+  /** bouton Gisement et « Autre » : propose un tracé vers le gisement libre suivant */
+  nextDeposit(): void;
+  /** pastille Soucis : mène au prochain organe coupé, à sec ou blessé */
+  nextTrouble(): void;
   ficheCopyPlan(): void;
   fichePastePlan(): void;
   ficheNextPlan(): void;
@@ -249,8 +256,10 @@ export class Hud {
   private modeEl!: HTMLElement; private modeRhythm!: HTMLElement; private modeRhythmLong!: HTMLElement; private modeRhythmShort!: HTMLElement; private modeH = 0; private modePose!: HTMLButtonElement; private lastSlow = 'ralenti'; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
   private modeChips: Map<ItemId, HTMLElement> | null = null; private modeCostDef: Cost | null = null;
   private modeTool: ToolBtn | null = null;
-  private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeChange!: HTMLButtonElement; private modeSerie!: HTMLButtonElement; private modeDescTimer = 0;
-  private propBox!: HTMLElement; private propText!: HTMLElement; private propOkBtn!: HTMLButtonElement; private propCancelBtn!: HTMLButtonElement; private propKey = '';
+  private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeChange!: HTMLButtonElement; private modeDeposit!: HTMLButtonElement; private modeSerie!: HTMLButtonElement; private modeDescTimer = 0;
+  private propBox!: HTMLElement; private propText!: HTMLElement; private propOkBtn!: HTMLButtonElement; private propCancelBtn!: HTMLButtonElement; private propAltBtn!: HTMLButtonElement; private propKey = '';
+  private propAlt: () => void = () => { /* rien */ };
+  private soucisBtn!: HTMLButtonElement; private soucisNum!: HTMLElement; private soucisTick = -1; private soucisKey = '';
   private propOk: () => void = () => { /* rien */ }; private propCancel: () => void = () => { /* rien */ };
   private rootsKey = '';
   private prodRoots = '';
@@ -309,6 +318,7 @@ export class Hud {
       order: (hatch, posture) => this.act.ficheOrder(hatch, posture),
       orderAll: () => this.act.ficheOrderAll(),
       same: () => this.act.ficheSame(),
+      push: () => this.act.fichePush(),
       copyPlan: () => this.act.ficheCopyPlan(),
       pastePlan: () => this.act.fichePastePlan(),
       nextPlan: () => this.act.ficheNextPlan(),
@@ -467,6 +477,12 @@ export class Hud {
     this.bellNum = h('b', 'vx-bell-n', '', this.bellBtn);
     this.bellNum.hidden = true;
     this.bellBtn.addEventListener('click', () => this.toggle('journal'));
+    // soucis : organes coupés, à sec ou blessés ; un toucher mène au suivant
+    this.soucisBtn = h('button', 'vx-dompill vx-panel vx-bell vx-red vx-soucis', undefined, side) as HTMLButtonElement;
+    h('span', undefined, 'Soucis', this.soucisBtn);
+    this.soucisNum = h('b', 'vx-bell-n', '', this.soucisBtn);
+    this.soucisBtn.hidden = true;
+    this.soucisBtn.addEventListener('click', () => this.act.nextTrouble());
     // Assaut et Objectifs : masqués par défaut, affichés seulement si le joueur le demande
     const pref = (key: string): boolean => { try { return window.localStorage.getItem(key) === '1'; } catch { return false; } };
     const mkToggle = (label: string, title: string, key: string, hideCls: string): HTMLButtonElement => {
@@ -892,6 +908,11 @@ export class Hud {
     this.modeChange.title = 'Choisir d’où part le prochain tentacule';
     this.modeChange.hidden = true;
     this.modeChange.addEventListener('click', () => this.act.pickOrigin());
+    // « Gisement » : propose un tracé vers le gisement libre le plus proche
+    this.modeDeposit = h('button', 'vx-btn vx-mode-gis', LIBELLE_GISEMENT, this.modeEl);
+    this.modeDeposit.title = 'Propose un tracé vers le gisement libre le plus proche';
+    this.modeDeposit.hidden = true;
+    this.modeDeposit.addEventListener('click', () => this.act.nextDeposit());
     // « En série » : au doigt, chaque toucher sur une tuile valide pose tout de suite (murs, rangées d'épines)
     this.modeSerie = h('button', 'vx-btn vx-mode-serie', undefined, this.modeEl);
     h('span', 'vx-hide-phone', 'En série', this.modeSerie);
@@ -923,6 +944,9 @@ export class Hud {
     this.propBox = h('span', 'vx-prop', undefined, this.modeEl);
     this.propBox.hidden = true;
     this.propText = h('span', 'vx-prop-text', '', this.propBox);
+    this.propAltBtn = h('button', 'vx-btn vx-prop-alt', 'Autre', this.propBox);
+    this.propAltBtn.hidden = true;
+    this.propAltBtn.addEventListener('click', () => this.propAlt());
     this.propCancelBtn = h('button', 'vx-btn vx-prop-cancel', 'Annuler', this.propBox);
     this.propCancelBtn.addEventListener('click', () => this.propCancel());
     this.propOkBtn = h('button', 'vx-btn vx-prop-ok', 'Poser', this.propBox);
@@ -934,9 +958,9 @@ export class Hud {
    * puis le bouton d'action à droite. null : la barre disparaît et le bandeau retrouve sa ligne d'outil.
    * `danger` : bouton d'action rouge (retrait). Appelable à chaque image : sans changement, ne touche pas au DOM.
    */
-  propose(p: { text: string; ok: boolean; action: string; danger?: boolean; cancel?: string } | null, onOk: () => void, onCancel: () => void): void {
-    this.propOk = onOk; this.propCancel = onCancel;
-    const key = p ? p.text + '|' + p.ok + '|' + p.action + '|' + !!p.danger + '|' + (p.cancel || '') : '';
+  propose(p: { text: string; ok: boolean; action: string; danger?: boolean; cancel?: string; alt?: string } | null, onOk: () => void, onCancel: () => void, onAlt?: () => void): void {
+    this.propOk = onOk; this.propCancel = onCancel; this.propAlt = onAlt || (() => { /* rien */ });
+    const key = p ? p.text + '|' + p.ok + '|' + p.action + '|' + !!p.danger + '|' + (p.cancel || '') + '|' + (p.alt || '') : '';
     if (key === this.propKey) return;
     this.propKey = key;
     if (!p) {
@@ -949,6 +973,8 @@ export class Hud {
     this.propText.textContent = p.text;
     this.propText.classList.toggle('vx-bad', !p.ok);
     this.propOkBtn.textContent = p.action;
+    this.propAltBtn.hidden = !p.alt;
+    if (p.alt) this.propAltBtn.textContent = p.alt;
     this.propCancelBtn.textContent = p.cancel || 'Annuler';
     this.propOkBtn.disabled = !p.ok;
     this.propOkBtn.classList.toggle('vx-danger', !!p.danger);
@@ -982,7 +1008,7 @@ export class Hud {
     }
     this.modeEl.classList.toggle('vx-tool-t', isT);
     this.modeStart.hidden = !isT;
-    if (!isT) { this.modeAuto.hidden = true; this.modeChange.hidden = true; }
+    if (!isT) { this.modeAuto.hidden = true; this.modeChange.hidden = true; this.modeDeposit.hidden = true; }
     this.modeSerie.hidden = !(tool.kind === 'organe' && isCoarse());
     this.modeSerie.classList.remove('vx-on');
     // l'explication longue : seulement la première fois, le Codex garde le reste
@@ -1032,6 +1058,7 @@ export class Hud {
     if (picking) {
       h('b', undefined, PICK_TEXT, this.modeStart);
       this.modeChange.hidden = true;
+      this.modeDeposit.hidden = true;
       this.modeAuto.hidden = true;
       return;
     }
@@ -1046,6 +1073,7 @@ export class Hud {
     rc.title = 'Tentacules partant du cerveau. Le maximum augmente quand le cerveau grandit, à chaque stade.';
     this.modeAuto.hidden = depart === 'auto';
     this.modeChange.hidden = this.modeStart.hidden; // seulement pour l'outil Tentacule
+    this.modeDeposit.hidden = this.modeStart.hidden;
   }
 
   private buildModals(): void {
@@ -1712,6 +1740,21 @@ export class Hud {
     } else this.sayMsg.hidden = false;
   }
 
+  /** Pastille Soucis : recalculée une fois par seconde de jeu, le DOM change seulement si le texte change. */
+  private updateSoucis(state: GameState): void {
+    const t = Math.floor(state.tick / 30);
+    if (t === this.soucisTick) return;
+    this.soucisTick = t;
+    let txt = '', n = 0;
+    if (!state.gameOver) { const s = soucis(state); txt = soucisTexte(s); n = s.total; }
+    if (txt === this.soucisKey) return;
+    this.soucisKey = txt;
+    this.soucisBtn.hidden = n === 0;
+    setText(this.soucisNum, String(n));
+    this.soucisBtn.title = txt;
+    this.soucisBtn.setAttribute('aria-label', txt);
+  }
+
   /** Pastille du bouton Journal : nombre d'entrées non lues, rouge s'il y a des pertes. before : compte avant le changement. */
   private refreshBell(before: number): void {
     const n = this.journal.unread();
@@ -1876,6 +1919,7 @@ export class Hud {
     }
     this.lastState = state;
     this.updateMeteo(state);
+    this.updateSoucis(state);
     this.placeSay();
     this.maybeNewsPop(state);
     this.updateBiomass(state);
