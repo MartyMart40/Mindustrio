@@ -115,6 +115,40 @@ export function focusText(label: string, n: number): string { return 'Montre : '
 /** Zoom de confort : le zoom visé, ou null quand la vue est déjà assez proche. */
 export function comfortZoom(zoom: number): number | null { return zoom < COMFORT_MIN ? COMFORT_ZOOM : null; }
 
+/** Organes posés qui ont un problème, chacun compté une seule fois (coupé avant à sec avant blessé). */
+export interface Soucis { total: number; cut: number; dry: number; hurt: number; ids: number[] }
+
+export function soucis(state: GameState): Soucis {
+  const dryCache = new Map<string, boolean>();
+  const bx = state.brain.x, by = state.brain.y;
+  const g: { id: number; d: number }[][] = [[], [], []];
+  for (const o of state.organs.values()) {
+    if (o.building > 0) continue;
+    const p = problemOf(state, o, dryCache);
+    const k = p.cut ? 0 : p.dry ? 1 : p.hurt ? 2 : -1;
+    if (k >= 0) g[k].push({ id: o.id, d: Math.hypot(o.x - bx, o.y - by) });
+  }
+  for (const l of g) l.sort((a, b) => a.d - b.d || a.id - b.id);
+  return {
+    total: g[0].length + g[1].length + g[2].length,
+    cut: g[0].length, dry: g[1].length, hurt: g[2].length,
+    ids: g.flatMap((l) => l.map((q) => q.id)),
+  };
+}
+
+/** '' si tout va bien ; sinon « 3 soucis : 2 coupés, 1 à sec » (« 1 souci : 1 blessé »). */
+export function soucisTexte(s: Soucis): string {
+  if (s.total <= 0) return '';
+  return s.total + (s.total > 1 ? ' soucis : ' : ' souci : ') + problemText(s);
+}
+
+/** L'organe à visiter après `apres` (0 pour commencer) ; boucle ; 0 s'il n'y en a aucun. */
+export function souciSuivant(s: Soucis, apres: number): number {
+  if (!s.ids.length) return 0;
+  const i = s.ids.indexOf(apres);
+  return s.ids[i < 0 ? 0 : (i + 1) % s.ids.length];
+}
+
 export interface TrouverActions {
   /** ferme le panneau et mène la vue au prochain organe du type */
   see(type: OrganId): void;
