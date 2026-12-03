@@ -94,6 +94,11 @@ export interface HudActions {
   /** consigne d'une couveuse ou d'une matrice (éclosion et / ou posture) */
   ficheOrder(hatch?: CreatureId, posture?: PostureId): void;
   ficheOrderAll(): void;
+  /** plans à coller */
+  ficheSame(): void;
+  ficheCopyPlan(): void;
+  fichePastePlan(): void;
+  ficheNextPlan(): void;
   /** « Fais-le » du guide de défense : pose ce que le conseil demande, après confirmation */
   doGoal(): void;
   /** « Montrer » : fait ressortir ces types d'organes ; « Voir » : mène la vue au prochain organe du type ; « Masquer » */
@@ -303,6 +308,10 @@ export class Hud {
       remove: () => this.act.ficheRemove(),
       order: (hatch, posture) => this.act.ficheOrder(hatch, posture),
       orderAll: () => this.act.ficheOrderAll(),
+      same: () => this.act.ficheSame(),
+      copyPlan: () => this.act.ficheCopyPlan(),
+      pastePlan: () => this.act.fichePastePlan(),
+      nextPlan: () => this.act.ficheNextPlan(),
       icon: (organ) => icon((g, x, y, u) => drawOrgan(g, organ, x, y, u, 0, ORGANS[organ].color)),
     });
     // une seule colonne de messages sous les pastilles : la bannière d'assaut d'abord, les notifications ensuite

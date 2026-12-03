@@ -20,13 +20,14 @@ describe('journal des nouveautés', () => {
     }
   });
 
-  it('la mise à jour la plus récente annonce moins de touchers, et il reste 6 entrées au plus', () => {
+  it('la mise à jour la plus récente annonce les plans à coller, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(13);
-    expect(NOUVEAUTES[0].titre).toBe('Moins de touchers');
-    expect(NOUVEAUTES[1].titre).toMatch(/Voies/);
-    expect(NOUVEAUTES[2].titre).toMatch(/guide de défense/);
-    expect(NOUVEAUTES[3].titre).toBe('Droit à l’erreur');
+    expect(NOUVEAUTES[0].version).toBe(14);
+    expect(NOUVEAUTES[0].titre).toBe('Plans à coller');
+    expect(NOUVEAUTES[1].titre).toBe('Moins de touchers');
+    expect(NOUVEAUTES[2].titre).toMatch(/Voies/);
+    expect(NOUVEAUTES[3].titre).toMatch(/guide de défense/);
+    expect(NOUVEAUTES[4].titre).toBe('Droit à l’erreur');
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {

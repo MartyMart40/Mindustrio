@@ -37,6 +37,8 @@ export interface Overlay {
   organ: OrganId | null;
   /** fantôme posé de l'organe en main (au doigt) : dessiné comme le survol, avec un anneau qui respire */
   ghost: Pt | null;
+  /** plan en train d'être collé : un fantôme par organe, vert si l'emplacement est valide, rouge sinon */
+  colle: { organ: OrganId; x: number; y: number; ok: boolean }[] | null;
   /** tuile à surligner en rouge pour un retrait proposé qui n'est ni un organe ni un tentacule (cicatrice) */
   removeAt: Pt | null;
   organCheck: CmdResult | null;
@@ -2167,6 +2169,16 @@ export class Renderer {
       g.beginPath(); g.arc(ov.origin.x + 0.5, ov.origin.y + 0.5, r, 0, TAU); g.stroke();
       g.strokeStyle = '#ffd0ee'; g.lineWidth = 0.08;
       g.beginPath(); g.arc(ov.origin.x + 0.5, ov.origin.y + 0.5, r, 0, TAU); g.stroke();
+    }
+    if (ov.colle) {
+      for (const c of ov.colle) {
+        g.fillStyle = c.ok ? 'rgba(143,209,79,0.22)' : 'rgba(255,90,60,0.25)';
+        g.strokeStyle = c.ok ? '#8fd14f' : '#ff6b4a'; g.lineWidth = 0.07;
+        g.fillRect(c.x, c.y, 1, 1); g.strokeRect(c.x, c.y, 1, 1);
+        g.globalAlpha = c.ok ? 0.8 : 0.45;
+        drawOrgan(g, c.organ, c.x + 0.5, c.y + 0.5, 1, time, ORGANS[c.organ].color);
+        g.globalAlpha = 1;
+      }
     }
     const hov = ov.ghost || ov.hover;
     if (hov) {

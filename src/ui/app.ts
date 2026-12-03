@@ -21,6 +21,9 @@ import { commandeConsigne, consigneModel, consignesAuxAutres } from './consignes
 import { AUTO, planRemplacer } from '../sim/auto';
 import { bilanGeste, gesteDuGuide, messageRegle, texteGeste } from './auto';
 import type { Geste } from './auto';
+import { capturerPlan, planColler, reglagesDuPlan } from '../sim/plans';
+import type { CollePlan, PlanItem } from '../sim/plans';
+import { ajouterPlan, bilanColle, ecrireCarnet, libelleColler, libelleCopier, lireCarnet, planCourant, planSuivant, resumePlan, texteColle } from './plans';
 import { heritageMessage, meteoMessage } from './regles';
 import { FICHE_REFRESH_FRAMES, INSPECT_SNAP_PX, MAP_HOLD_MS, nextInList, nextLabel, pickTouch, splitLines } from './fiche';
 import type { TouchMemory } from './fiche';
@@ -100,7 +103,7 @@ export function mount(root: HTMLElement): void {
   let warnedWave = 0;
 
   const overlay: Overlay = {
-    hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFixed: false, planFinger: null, organ: null, ghost: null, removeAt: null, organCheck: null,
+    hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFixed: false, planFinger: null, organ: null, ghost: null, colle: null, removeAt: null, organCheck: null,
     removeKeys: null, removeOrgan: 0, rangeOrgan: 0, selected: null, focus: null,
     prevX: new Map(), prevY: new Map(), alpha: 1, waveLabel: '',
     origin: null, originBrain: false, brainRange: false, rangeAt: null, goal: null, alertAt: null, armed: null, safeTop: 70, safeBottom: 80, sideW: 0, sideBottom: 70, cornerH: 0, showRoute: false, routeHints: false, showWave: false, free: null,
@@ -193,7 +196,7 @@ export function mount(root: HTMLElement): void {
     hud.resetGame();
     lastAutosave = performance.now();
     if (speed === 0) speed = lastSpeed || 1;
-    goal = null; goalKey = ''; ghost = null; removal = null; remKey = ''; undo = null; geste = null; gesteRepos = 0; dernierAuto = 0;
+    goal = null; goalKey = ''; ghost = null; removal = null; remKey = ''; undo = null; geste = null; colle = null; gesteRepos = 0; dernierAuto = 0;
     tune.close();
     overlay.goal = null; overlay.alertAt = null; overlay.armed = null;
     const v = uiState(state).view as { x?: number; y?: number; z?: number; v?: number } | undefined;
@@ -338,7 +341,7 @@ export function mount(root: HTMLElement): void {
     }
     tool = t;
     down = null;
-    ghost = null; removal = null; remKey = ''; serie = false; geste = null;
+    ghost = null; removal = null; remKey = ''; serie = false; geste = null; colle = null;
     proposal = null; picking = false; propKey = '';
     hud.dropToast('cmd:retirer'); hud.dropToast('depart'); hud.dropToast('depart-refus');
     if (t.kind !== 'aucun') tune.close();
@@ -371,7 +374,7 @@ export function mount(root: HTMLElement): void {
 
   const hud = new Hud(wrap, {
     setSpeed, selectTool, goto, showTypes, seeType, clearFocus,
-    closeInspect, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal,
+    closeInspect, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal, ficheSame, ficheCopyPlan, fichePastePlan, ficheNextPlan,
     ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
     newGame: (d) => newGame(undefined, d),
@@ -658,7 +661,57 @@ export function mount(root: HTMLElement): void {
   let geste: Geste | null = null;
   let gesteRepos = 0;
   let dernierAuto = 0;
-  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; };
+  // plans à coller : le carnet (localStorage) et le plan en main
+  let carnet = lireCarnet();
+  let colle: { items: PlanItem[]; at: Pt | null; plan: CollePlan | null; key: string } | null = null;
+  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; colle = null; };
+  function prendrePlan(items: PlanItem[] | null, at: Pt | null): void {
+    if (!items || !items.length) return;
+    closeInspect();
+    selectTool({ kind: 'aucun' });
+    clearPending();
+    colle = { items, at, plan: null, key: '' };
+  }
+  function ficheSame(): void {
+    const s = sel;
+    const o = s && s.organ ? game.organs.get(s.organ) : undefined;
+    if (!o) return;
+    const organ = o.type;
+    closeInspect();
+    selectTool({ kind: 'organe', organ });
+  }
+  function ficheCopyPlan(): void {
+    const s = sel;
+    if (!s || !s.organ) return;
+    let items: PlanItem[] = [];
+    try { items = capturerPlan(game, s.organ); } catch { items = []; }
+    if (items.length < 2) return;
+    carnet = ajouterPlan(carnet, items);
+    ecrireCarnet(carnet);
+    sfx.play('ui');
+    prendrePlan(items, null);
+    hud.toast('Plan copié : ' + resumePlan(items) + '. Touche où le coller.', 'good', undefined, 'plan');
+  }
+  function ficheNextPlan(): void {
+    carnet = planSuivant(carnet);
+    ecrireCarnet(carnet);
+    const lines = selLinesNow();
+    if (lines) hud.showFiche(ficheModel(lines));
+  }
+  function fichePastePlan(): void {
+    const s = sel;
+    if (!s) return;
+    prendrePlan(planCourant(carnet), { x: s.tx, y: s.ty });
+  }
+  function confirmColle(): void {
+    if (!colle || !colle.at) return;
+    let plan: CollePlan;
+    try { plan = planColler(game, colle.items, colle.at.x, colle.at.y); } catch { return; }
+    const n = poserPlan(plan.poses, true);
+    try { for (const c of reglagesDuPlan(game, plan.poses)) command(c, true); } catch { /* réglage refusé : la pose reste */ }
+    hud.toast(bilanColle(n, plan.total), n ? 'good' : 'bad', plan.poses[0], 'plan');
+    colle.at = null; colle.plan = null; colle.key = '';
+  }
   function doGoal(): void {
     const g = gesteDuGuide(game, hud.adviceId);
     if (!g) { hud.toast('Rien à poser pour ce conseil.', 'info', undefined, 'geste'); return; }
@@ -838,6 +891,7 @@ export function mount(root: HTMLElement): void {
   /** Clic ou toucher court sur la tuile t. */
   function act(t0: Pt, p: { x: number; y: number }, touch: boolean): void {
     if (game.gameOver) return;
+    if (colle) { colle.at = { x: t0.x, y: t0.y }; colle.key = ''; return; }
     const t = snapLine(t0, cam.wx(p.x), cam.wy(p.y));
     const k = tkey(t.x, t.y);
     if (tool.kind === 'aucun') {
@@ -971,6 +1025,9 @@ export function mount(root: HTMLElement): void {
     const ap = apercuAnnulation(game, { organe: id });
     return ap.ok ? ligneFiche(ap.secondes) : undefined;
   }
+  function copierLabel(id: number): string | undefined {
+    try { const n = capturerPlan(game, id).length; return n >= 2 ? libelleCopier(n) : undefined; } catch { return undefined; }
+  }
   function ficheModel(lines: TipLine[]): FicheModel {
     const s = sel!;
     const sp = splitLines(lines);
@@ -986,12 +1043,14 @@ export function mount(root: HTMLElement): void {
         subject: 'o' + o.id, organ: o.type, title: def.name, hp: { cur: Math.ceil(o.hp), max: o.maxHp }, status: sp.status,
         desc: def.desc, more, next: nextLabel(ids, o.id), tune: tunable(o.type), codex: true, remove: true,
         annulable: ficheFraiche(o.id), orders: consigneModel(o, consignesAuxAutres(game.organs, o.id).length),
+        same: true, copier: copierLabel(o.id),
       };
     }
     const k = tkey(s.tx, s.ty);
     return {
       subject: 'p' + s.tx + ',' + s.ty, organ: null, title: sp.title || 'Ici', hp: sp.hp, status: sp.status,
       desc: sp.body.slice(0, 2).map((l) => l.t).join('\n'), more: sp.body.slice(2).map((l) => l.t), next: null, tune: false, codex: false, remove: game.segments.has(k),
+      coller: libelleColler(carnet) || undefined, autrePlan: carnet.plans.length > 1,
     };
   }
   /** Chaque image : portée et anneau de la chose choisie ; la fiche se rafraîchit toutes les FICHE_REFRESH_FRAMES images. */
@@ -1279,13 +1338,13 @@ export function mount(root: HTMLElement): void {
       if (hud.close()) return;
       if (sel || tune.openId) { closeInspect(); return; }
       // d'abord la proposition ou le choix du départ, puis l'outil
-      if (proposal || picking || ghost || removal || geste) { clearPending(); return; }
+      if (proposal || picking || ghost || removal || geste || colle) { clearPending(); return; }
       selectTool({ kind: 'aucun' });
       return;
     }
-    if (k === 'Enter' && hud.open === 'aucun' && (proposal || ghost || removal || geste) && !(tg && tg.tagName === 'BUTTON')) {
+    if (k === 'Enter' && hud.open === 'aucun' && (proposal || ghost || removal || geste || colle) && !(tg && tg.tagName === 'BUTTON')) {
       e.preventDefault();
-      if (proposal) confirmProposal(); else if (geste) confirmGeste(); else if (ghost) confirmGhost(); else confirmRemoval();
+      if (colle) confirmColle(); else if (proposal) confirmProposal(); else if (geste) confirmGeste(); else if (ghost) confirmGhost(); else confirmRemoval();
       return;
     }
     if (!game) return;
@@ -1923,7 +1982,7 @@ export function mount(root: HTMLElement): void {
     // simulation à pas fixe : la vitesse effective ralentit ou arrête le temps pendant la pose
     const eff = effectiveSpeed(speed, {
       tool: tool.kind !== 'aucun',
-      pending: !!proposal || !!ghost || !!removal || !!geste || tune.openId !== 0,
+      pending: !!proposal || !!ghost || !!removal || !!geste || !!colle || tune.openId !== 0,
       tracing: !!down && down.mode === 'trace',
       pref: getPref('pose') as PosePref,
       assault: game.waves.phase === 'assaut',
@@ -2018,6 +2077,17 @@ export function mount(root: HTMLElement): void {
     if (picking && (tool.kind !== 'tentacule' || game.gameOver)) picking = false;
     if (ghost && (tool.kind !== 'organe' || game.gameOver)) ghost = null;
     if (geste && (game.gameOver || game.waves.phase === 'assaut')) geste = null;
+    if (colle && game.gameOver) colle = null;
+    if (colle && colle.at) {
+      const ck = version + ':' + Math.floor(game.tick / 10) + ':' + colle.at.x + ',' + colle.at.y;
+      if (ck !== colle.key) {
+        colle.key = ck;
+        try { colle.plan = planColler(game, colle.items, colle.at.x, colle.at.y); } catch { colle.plan = null; }
+      }
+    }
+    overlay.colle = colle && colle.at && colle.plan
+      ? [...colle.plan.poses.map((p) => ({ organ: p.organ, x: p.x, y: p.y, ok: true })), ...colle.plan.refus.map((p) => ({ organ: p.organ, x: p.x, y: p.y, ok: false }))]
+      : null;
     if (removal) {
       // le retrait proposé suit l'état : comptes recalculés, effacé si la chose a disparu
       if (tool.kind !== 'retirer' || game.gameOver) { removal = null; remKey = ''; }
@@ -2035,7 +2105,7 @@ export function mount(root: HTMLElement): void {
     const hover = at ? snapLine(tileAt(at.x, at.y), cam.wx(at.x), cam.wy(at.y)) : null;
     updatePreview(hover);
     // pendant un tracé au doigt ou une proposition, l'étiquette du dessin et la barre suffisent : pas d'infobulle
-    const noTip = !!proposal || !!ghost || !!removal || !!geste || (!!down && down.mode === 'trace' && down.type === 'touch');
+    const noTip = !!proposal || !!ghost || !!removal || !!geste || !!colle || (!!down && down.mode === 'trace' && down.type === 'touch');
     // « Montrer » : la pastille suit, et le voile s'efface après FOCUS_MS (temps réel)
     if (overlay.focus && now > overlay.focus.until) clearFocus();
     hud.showFocus(overlay.focus ? focusInfo : '');
@@ -2055,7 +2125,8 @@ export function mount(root: HTMLElement): void {
       let bar: { text: string; ok: boolean; action: string; danger?: boolean } | null = null;
       let onOk: () => void = confirmProposal, onNo: () => void = clearProposal;
       if (!game.gameOver) {
-        if (geste) { bar = texteGeste(geste); onOk = confirmGeste; onNo = clearPending; }
+        if (colle) { bar = texteColle(colle.at ? colle.plan : null); onOk = confirmColle; onNo = clearPending; }
+        else if (geste) { bar = texteGeste(geste); onOk = confirmGeste; onNo = clearPending; }
         else if (proposal && tool.kind === 'tentacule') bar = proposalText(proposal.plan, game.stock.biomasse);
         else if (ghost && tool.kind === 'organe') { bar = poseText(ORGANS[tool.organ].name, ORGANS[tool.organ].cost, ghostCheck(ghost), game.stock); onOk = confirmGhost; onNo = clearPending; }
         else if (removal && tool.kind === 'retirer') { bar = removalText(removal.r); onOk = confirmRemoval; onNo = clearPending; }

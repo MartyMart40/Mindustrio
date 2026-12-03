@@ -98,7 +98,7 @@ describe('textes du geste', () => {
     }
     expect(messageRegle(1, { biomasse: 25 })).not.toMatch(NO_DASH);
     expect(PREFS.find((p) => p.key === 'autoRemplace')!.label).not.toMatch(NO_DASH);
-    expect(JSON.stringify(NOUVEAUTES[0])).not.toMatch(NO_DASH);
+    expect(JSON.stringify(NOUVEAUTES.find((n) => n.version === 13))).not.toMatch(NO_DASH);
   });
   it('les messages restent courts', () => {
     expect(messageRegle(2, { biomasse: 50 }).length).toBeLessThanOrEqual(60);
@@ -145,8 +145,9 @@ describe('consigne pour les autres', () => {
 });
 
 describe('nouveautés et sources', () => {
-  it('la version 13 est en tête, 12 et 11 restent', () => {
-    expect(NOUVEAUTES[0].version).toBe(13);
+  it('la version 14 est en tête, 13, 12 et 11 restent', () => {
+    expect(NOUVEAUTES[0].version).toBe(14);
+    expect(NOUVEAUTES.some((n) => n.version === 13)).toBe(true);
     expect(NOUVEAUTES.some((n) => n.version === 12)).toBe(true);
     expect(NOUVEAUTES.some((n) => n.version === 11)).toBe(true);
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);

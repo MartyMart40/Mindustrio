@@ -11,6 +11,17 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 14,
+    titre: 'Plans à coller',
+    date: '2026-12-03',
+    points: [
+      'Touche un organe, puis Copier le groupe : tous les organes voisins sont gardés en plan, avec leurs réglages et leurs consignes.',
+      'Touche ensuite un endroit du tapis : le plan s’affiche avec son coût, Poser colle tout d’un coup, au prix normal. Le plan reste en main pour le coller encore.',
+      'Trois plans sont gardés d’une partie à l’autre : touche une tuile libre, puis Coller ou Autre plan.',
+      'Sur la fiche d’un organe, Le même reprend son outil en un toucher.',
+    ],
+  },
+  {
     version: 13,
     titre: 'Moins de touchers',
     date: '2026-12-02',
@@ -65,18 +76,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Quand tu tiens un outil, seules les pastilles utiles restent, et le bandeau d’outil tient sur une ligne.',
       'La colonne de droite se réduit à Recentrer, Mes organes et Mini-carte ; les points de suspension donnent le zoom.',
       'Quand des organes sont serrés, retoucher au même endroit passe à l’organe voisin.',
-    ],
-  },
-  {
-    version: 8,
-    titre: 'Une interface plus calme et plus lisible',
-    date: '2026-12-02',
-    points: [
-      'Les messages sont plus calmes et un journal garde ce que tu as manqué.',
-      'Le jeu ralentit ou s’arrête quand tu règles, poses ou inspectes quelque chose.',
-      'Le tentacule et la pose des organes se font en deux temps, avec Annuler et Pousser.',
-      'La fiche d’inspection est fixe : elle reste en place, avec Suivant, Régler, Codex et Retirer.',
-      'Les organes sont plus visibles (socles de couleur, marqueurs de problème) et la liste « Mes organes » permet de les trouver et de les montrer.',
     ],
   },
 ];
