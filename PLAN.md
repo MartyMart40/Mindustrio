@@ -205,7 +205,8 @@ Ajouté depuis :
   (annuler une pousse pendant 20 secondes, retrait d'un organe frais remboursé),
   guide de défense (épines sur la route, revenu, préavis d'assaut avec le compte),
   automatisation au doigt (bouton Fais-le du guide, remplacement seul, consigne pour toutes),
-  plans à coller (copier un groupe d'organes, le coller ailleurs, Le même).
+  plans à coller (copier un groupe d'organes, le coller ailleurs, Le même),
+  réseau au doigt (bouton Gisement, Pousser ici, pastille Soucis).
 
 Reste à faire : équilibrer les planètes 3 à 5 (échelle adoucie en cours).
 
