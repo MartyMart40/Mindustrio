@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TPS } from '../../src/sim/types';
 import {
   ASSAULT_IDLE_SPEED, ASSAULT_MAX_SPEED, PENDING_IDLE_MS, GLIDE_MS, SHAKE_TOUCH, SPEEDS, TIP_PIN_TOUCH_MS, TOOL_SPEED,
-  easeOut, effectiveSpeed, glideAt, nextSpeed, rhythmNote, shakeScale, speedLabel,
+  easeOut, effectiveSpeed, glideAt, nextSpeed, rhythmNote, shakeScale, speedLabel, togglePosePref,
 } from '../../src/ui/rythme';
 import type { SpeedCtx } from '../../src/ui/rythme';
 import { PREFS, defaultPref } from '../../src/ui/confort';
@@ -11,6 +11,22 @@ const TIRET = new RegExp(String.fromCharCode(8212) + '|' + String.fromCharCode(8
 const ctx = (o: Partial<SpeedCtx> = {}): SpeedCtx => ({ tool: false, pending: false, tracing: false, pref: 'ralenti', ...o });
 
 describe('vitesse effective', () => {
+  it('Doux : la vitesse choisie est multipliée par 0,25, sans plafond', () => {
+    expect(effectiveSpeed(4, ctx({ tool: true, pref: 'doux' }))).toBe(1);
+    expect(effectiveSpeed(1, ctx({ tool: true, pref: 'doux' }))).toBe(0.25);
+    expect(effectiveSpeed(2, ctx({ tool: true, pref: 'doux' }))).toBe(0.5);
+    expect(effectiveSpeed(4, ctx({ pref: 'doux' }))).toBe(4);
+    expect(effectiveSpeed(1, ctx({ tool: true, pref: 'doux', pending: true }))).toBe(0);
+    expect(rhythmNote(4, 1)).toBe('temps x1');
+    expect(PREFS.find((p) => p.key === 'pose')!.choices.map((c) => c.value)).toContain('doux');
+    expect(PREFS.find((p) => p.key === 'pose')!.defTouch).toBe('ralenti');
+  });
+  it('bascule de pose : normal vers le dernier ralenti, sinon normal', () => {
+    expect(togglePosePref('ralenti', 'ralenti')).toBe('normal');
+    expect(togglePosePref('normal', 'ralenti')).toBe('ralenti');
+    expect(togglePosePref('normal', 'doux')).toBe('doux');
+    expect(togglePosePref('doux', 'doux')).toBe('normal');
+  });
   it('la pause du joueur gagne toujours', () => {
     for (const pref of ['normal', 'ralenti', 'pause'] as const) expect(effectiveSpeed(0, ctx({ pref, tool: true }))).toBe(0);
   });
@@ -63,7 +79,7 @@ describe('boutons et libellés', () => {
   it('mention de rythme', () => {
     expect(rhythmNote(1, 1)).toBe('');
     expect(rhythmNote(0, 0)).toBe('');
-    expect(rhythmNote(1, 0.25)).toBe('temps ralenti');
+    expect(rhythmNote(1, 0.25)).toBe('temps x0,25');
     expect(rhythmNote(4, 0)).toBe('temps arrêté');
   });
 });
