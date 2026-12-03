@@ -145,11 +145,11 @@ describe('consigne pour les autres', () => {
 });
 
 describe('nouveautés et sources', () => {
-  it('la version 14 est en tête, 13, 12 et 11 restent', () => {
-    expect(NOUVEAUTES[0].version).toBe(14);
+  it('la version 15 est en tête, 14, 13 et 12 restent', () => {
+    expect(NOUVEAUTES[0].version).toBe(15);
+    expect(NOUVEAUTES.some((n) => n.version === 14)).toBe(true);
     expect(NOUVEAUTES.some((n) => n.version === 13)).toBe(true);
     expect(NOUVEAUTES.some((n) => n.version === 12)).toBe(true);
-    expect(NOUVEAUTES.some((n) => n.version === 11)).toBe(true);
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
   });
   it('le bouton Fais-le est dans le HUD et la feuille de style', () => {
