@@ -28,9 +28,9 @@ import { NOUVEAUTES, dateFr, marquerVue, nouveauAVoir, type Nouveaute } from './
 import { costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
 import { Journal, LIFE_MAX_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, levelOf, messageLife } from './messages';
 import type { JournalFilter, Kind, Level } from './messages';
-import { buildConfort, getPref, isCoarse } from './confort';
+import { buildConfort, getPref, isCoarse, setPref } from './confort';
 import { PICK_TEXT } from './pousse';
-import { SPEED_LONG_PRESS_MS, rhythmNote, speedLabel } from './rythme';
+import { SPEED_LONG_PRESS_MS, rhythmNote, speedLabel, togglePosePref } from './rythme';
 import { ORGAN_CATS, Trouver } from './trouver';
 import { CODEX_FLASH_MS, Fiche, TOOL_HOLD_MS, TRAY_DESC_LINES } from './fiche';
 import type { FicheModel } from './fiche';
@@ -246,7 +246,7 @@ export class Hud {
   private famineEl!: HTMLElement; private famineText!: HTMLElement; private famineKey = '';
   private soundBtn!: HTMLButtonElement; private prodBtn!: HTMLButtonElement; private codexBtn!: HTMLButtonElement;
   private toolKey = '?';
-  private modeEl!: HTMLElement; private modeRhythm!: HTMLElement; private modeRhythmLong!: HTMLElement; private modeRhythmShort!: HTMLElement; private modeH = 0; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
+  private modeEl!: HTMLElement; private modeRhythm!: HTMLElement; private modeRhythmLong!: HTMLElement; private modeRhythmShort!: HTMLElement; private modeH = 0; private modePose!: HTMLButtonElement; private lastSlow = 'ralenti'; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
   private modeChips: Map<ItemId, HTMLElement> | null = null; private modeCostDef: Cost | null = null;
   private modeTool: ToolBtn | null = null;
   private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeChange!: HTMLButtonElement; private modeSerie!: HTMLButtonElement; private modeDescTimer = 0;
@@ -870,6 +870,16 @@ export class Hud {
     this.modeRhythmLong = h('span', 'vx-rh-long', '', this.modeRhythm);
     this.modeRhythmShort = h('span', 'vx-rh-short', '', this.modeRhythm);
     this.modeRhythm.hidden = true;
+    // bouton de bascule du ralenti de pose : met à jour la préférence Confort « Pendant la pose » sans passer par le Menu
+    this.modePose = h('button', 'vx-btn vx-mode-pose', 'Lent', this.modeEl);
+    this.modePose.title = 'Ralenti de pose : bascule entre temps ralenti et temps normal pendant que tu tiens un outil';
+    this.modePose.addEventListener('click', () => {
+      const cur = getPref('pose');
+      if (cur !== 'normal') this.lastSlow = cur;
+      const next = togglePosePref(cur, this.lastSlow);
+      setPref('pose', next);
+      this.toast(next === 'normal' ? 'Temps normal pendant la pose.' : 'Temps ralenti pendant la pose.', 'info', undefined, 'pose');
+    });
     this.modeStart = h('span', 'vx-mode-start', '', this.modeEl);
     this.modeAuto = h('button', 'vx-btn vx-mode-auto', undefined, this.modeEl);
     h('span', 'vx-hide-phone', 'Départ auto', this.modeAuto);
@@ -1903,6 +1913,7 @@ export class Hud {
     setText(this.modeRhythmShort, note);
     this.modeRhythm.hidden = !note;
     setClass(this.speedBtn, 'vx-slow', !!note);
+    { const slow = getPref('pose') !== 'normal'; setClass(this.modePose, 'vx-on', slow); this.modePose.setAttribute('aria-pressed', slow ? 'true' : 'false'); this.modePose.setAttribute('aria-label', slow ? 'Ralenti de pose actif, toucher pour le couper' : 'Ralenti de pose coupé, toucher pour l’activer'); }
 
     // outils
     for (const [k, b] of this.catBtns) {
