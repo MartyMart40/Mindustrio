@@ -208,7 +208,7 @@ export function mount(root: HTMLElement): void {
     hud.resetGame();
     lastAutosave = performance.now();
     if (speed === 0) speed = lastSpeed || 1;
-    goal = null; goalKey = ''; ghost = null; removal = null; remKey = ''; undo = null; undoOrg = null; geste = null; colle = null; gesteRepos = 0; dernierAuto = 0;
+    goal = null; goalKey = ''; ghost = null; removal = null; remKey = ''; undo = null; undoOrg = null; undoRet = null; geste = null; colle = null; gesteRepos = 0; dernierAuto = 0;
     tune.close();
     overlay.goal = null; overlay.alertAt = null; overlay.armed = null;
     const v = uiState(state).view as { x?: number; y?: number; z?: number; v?: number } | undefined;
@@ -333,7 +333,7 @@ export function mount(root: HTMLElement): void {
     let r: CmdResult;
     try { r = applyCommand(game, cmd); } catch (e) { r = { ok: false, reason: e instanceof Error ? e.message : 'Erreur.' }; }
     version++;
-    if (r.ok) { undo = null; undoOrg = null; } // une autre action commence : le bouton « Annuler la pousse » s'efface (grow() le rearme)
+    if (r.ok) { undo = null; undoOrg = null; undoRet = null; } // une autre action commence : le bouton « Annuler la pousse » s'efface (grow() le rearme)
     if (!r.ok && !quiet) { hud.toast(r.reason || 'Action impossible.', 'bad', undefined, 'cmd:' + (r.reason || '')); sfx.play('refus'); }
     else if (r.ok && cmd.type === 'organe') { sfx.play('organe'); juice.placed(cmd.x, cmd.y, cmd.organ); }
     // un retrait voulu n'est pas une perte
@@ -818,6 +818,16 @@ export function mount(root: HTMLElement): void {
     lot.forEach((q, i) => { command({ type: 'retirer', x: q.x, y: q.y }, i > 0); });
     previewKey = '';
   }
+  /** Retrait direct : l'organe retiré peut être reposé (coût normal) pendant RETRAIT_ANNULE_S secondes de jeu. */
+  let undoRet: { organ: OrganId; x: number; y: number; nom: string; until: number } | null = null;
+  function undoRetrait(): void {
+    const u = undoRet;
+    if (!u || game.gameOver) return;
+    undoRet = null;
+    const r = command({ type: 'organe', organ: u.organ, x: u.x, y: u.y });
+    if (!r.ok) hud.toast(r.reason || 'Impossible de remettre l’organe.', 'bad', undefined, 'retrait-annule');
+    previewKey = '';
+  }
   function undoPush(): void {
     const u = undo;
     if (!u || game.gameOver) return;
@@ -1068,7 +1078,8 @@ export function mount(root: HTMLElement): void {
       const rm = describeRemoval(tkey(rt.x, rt.y));
       if (!rm) { removal = null; return; }
       // au doigt tout retrait se confirme ; à la souris, seulement un tentacule de plusieurs segments
-      if (touch || rm.r.segments > 1 || (rm.r.annul && rm.r.annul.genre === 'pousse')) { removal = rm; remKey = ''; previewKey = ''; return; }
+      // (un organe seul part tout de suite, avec un bouton Annuler pendant quelques secondes)
+      if (!retraitDirect(rm.r) && (touch || rm.r.segments > 1 || (rm.r.annul && rm.r.annul.genre === 'pousse'))) { removal = rm; remKey = ''; previewKey = ''; return; }
       removal = rm;
       confirmRemoval();
     }
@@ -1246,6 +1257,7 @@ export function mount(root: HTMLElement): void {
     if (!rm) return;
     selectTool({ kind: 'retirer' });
     removal = rm; remKey = ''; previewKey = '';
+    if (retraitDirect(rm.r)) { closeInspect(); confirmRemoval(); selectTool({ kind: 'aucun' }); }
   }
 
   /** Retire ce que la proposition montre, puis dit ce qui est revenu. */
@@ -1259,6 +1271,7 @@ export function mount(root: HTMLElement): void {
     // une pousse jeune proposée : on l'annule en entier (rendu intégral), l'événement `annule` le dit
     if (rm.r.annul && rm.r.annul.genre === 'pousse') { command({ type: 'annulerPousse', x: tkeyX(rm.key), y: tkeyY(rm.key) }); return; }
     const r = command({ type: 'retirer', x: tkeyX(rm.key), y: tkeyY(rm.key) });
+    if (r.ok && organ) undoRet = { organ: organ.type, x: organ.x, y: organ.y, nom: ORGANS[organ.type].name, until: game.tick + RETRAIT_ANNULE_S * TPS };
     // un remboursement intégral est déjà dit par l'événement `annule` : pas de second message
     const dit = game.events.some((e) => e.type === 'annule');
     if (r.ok && !dit) {
@@ -1521,7 +1534,7 @@ export function mount(root: HTMLElement): void {
   window.addEventListener('keydown', (e) => {
     const tg = e.target as HTMLElement | null;
     if (tg && (tg.tagName === 'TEXTAREA' || tg.tagName === 'INPUT')) { if (e.key === 'Escape') tg.blur(); return; }
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && (undo || undoOrg)) { e.preventDefault(); if (undo) undoPush(); else undoOrgane(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && (undo || undoOrg || undoRet)) { e.preventDefault(); if (undo) undoPush(); else if (undoRet) undoRetrait(); else undoOrgane(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === 'Escape') {
@@ -2368,10 +2381,12 @@ export function mount(root: HTMLElement): void {
       if (undo && (game.gameOver || bar || picking)) undo = null;
       if (undo && frameNo % UNDO_REFRESH_FRAMES === 0) undoNow();
       if (undo && game.tick >= undo.until) undo = null;
+      if (undoRet && (game.gameOver || game.tick >= undoRet.until)) undoRet = null;
       if (undoOrg && game.gameOver) undoOrg = null;
       if (undoOrg && frameNo % UNDO_REFRESH_FRAMES === 0) undoOrgNow();
       if (undoOrg && game.tick >= undoOrg.until) undoOrg = null;
       if (undo) hud.setUndo(!hud.ficheShown() ? { text: boutonAnnuler(undo.rendu), secs: compteARebours(Math.max(0, undo.until - game.tick) / TPS) } : null, undoPush);
+      else if (undoRet) hud.setUndo(!bar && !picking && !hud.ficheShown() ? { text: boutonAnnulerRetrait(undoRet.nom), secs: compteARebours(Math.max(0, undoRet.until - game.tick) / TPS) } : null, undoRetrait);
       else if (undoOrg) hud.setUndo(!bar && !picking && !hud.ficheShown() ? { text: undoOrg.lot && undoOrg.lot.length > 1 ? boutonAnnulerLot(undoOrg.nom, undoOrg.lot.length) : boutonAnnulerOrgane(undoOrg.nom), secs: compteARebours(Math.max(0, undoOrg.until - game.tick) / TPS) } : null, undoOrgane);
       else hud.setUndo(null, undoPush);
     }

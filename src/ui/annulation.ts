@@ -63,3 +63,14 @@ export function messageAnnule(ev: { kind: 'pousse' | 'organe' | 'segments'; rend
   if (ev.kind === 'organe') return 'Organe retiré' + montant;
   return 'Pousse récente retirée' + montant;
 }
+
+/** Fenêtre (secondes de jeu) pour annuler un retrait direct : l'organe est reposé au coût normal. */
+export const RETRAIT_ANNULE_S = 5;
+
+/** Bouton qui remet l'organe qu'on vient de retirer : « Annuler le retrait : Épine ». */
+export function boutonAnnulerRetrait(nom: string): string { return 'Annuler le retrait : ' + nom; }
+
+/** Vrai si le retrait part tout de suite au doigt, sans barre de confirmation (un seul organe, ni tentacule ni pousse). */
+export function retraitDirect(r: { kind: string; segments: number; annul?: { genre: string } }): boolean {
+  return r.kind === 'organe' && r.segments === 0 && !(r.annul && r.annul.genre === 'pousse');
+}
