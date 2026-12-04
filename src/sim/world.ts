@@ -257,6 +257,7 @@ function cellCluster(seed: number, rule: ClusterRule, gx: number, gy: number): n
 // ------------------------------------------------------------ garanties de départ
 interface Guaranteed {
   seed: number;
+  planet: number;
   /** nœuds garantis, à plat : x, y, kind. */
   nodes: number[];
   /** centres des bosquets garantis près de l'origine : x, y. */
@@ -268,8 +269,8 @@ let guaranteedMemo: Guaranteed | null = null;
 const GROVE_R2 = 2.3 * 2.3;
 
 /** Garanties d'une graine. Pur ; mémorisé pour la dernière graine demandée. */
-function guaranteed(seed: number): Guaranteed {
-  if (guaranteedMemo && guaranteedMemo.seed === seed) return guaranteedMemo;
+function guaranteed(seed: number, planet = 1): Guaranteed {
+  if (guaranteedMemo && guaranteedMemo.seed === seed && guaranteedMemo.planet === planet) return guaranteedMemo;
   const s = mix(seed, 60);
   const h = (i: number): number => hash2(s, i, 7);
   const nodes: number[] = [];
@@ -287,6 +288,11 @@ function guaranteed(seed: number): Guaranteed {
   addCluster(NodeKind.GisementOr, h(7) * TWO_PI, 52 + h(8) * 16, 8 + Math.floor(h(9) * 6), 45, 75, 3);
   addCluster(NodeKind.EventMethane, h(10) * TWO_PI, 78 + h(11) * 16, 1, 0, 0, 4);
   addCluster(NodeKind.VeineIchor, h(12) * TWO_PI, 106 + h(13) * 28, 1, 0, 0, 5);
+  // planètes 2 et plus : deux évents de méthane de plus, bien plus près du cerveau (la planète 1 reste inchangée)
+  if (planet >= 2) {
+    addCluster(NodeKind.EventMethane, h(17) * TWO_PI, 38 + h(18) * 10, 1, 0, 0, 6);
+    addCluster(NodeKind.EventMethane, h(19) * TWO_PI, 46 + h(20) * 10, 1, 0, 0, 7);
+  }
 
   // deux bosquets opposés, juste au bord de la zone dégagée
   const g = h(14) * TWO_PI;
@@ -307,7 +313,7 @@ function guaranteed(seed: number): Guaranteed {
       if (baseTerrain(seed, x, y) === Terrain.Sol) { deerX = x; deerY = y; break search; }
     }
   }
-  guaranteedMemo = { seed, nodes, groves, deerX, deerY };
+  guaranteedMemo = { seed, planet, nodes, groves, deerX, deerY };
   return guaranteedMemo;
 }
 
@@ -324,7 +330,7 @@ export function generateChunk(seed: number, cx: number, cy: number, planet = 1):
   const nodeKind = new Uint8Array(CHUNK * CHUNK);
   const nodeAmount = new Uint16Array(CHUNK * CHUNK);
   const x0 = cx * CHUNK, y0 = cy * CHUNK;
-  const G = guaranteed(seed);
+  const G = guaranteed(seed, planet);
 
   // pose un nœud (en forçant du Sol dessous) si la tuile est dans ce morceau
   const put = (x: number, y: number, kind: NodeKind, salt: number): void => {
@@ -561,7 +567,7 @@ function populateChunk(state: GameState, c: Chunk): void {
     }
   }
   // harde garantie entre 8 et 20 tuiles de l'origine
-  const G = guaranteed(seed);
+  const G = guaranteed(seed, state.planet);
   if (G.deerX >> 5 === c.cx && G.deerY >> 5 === c.cy) {
     for (let k = 0; k < 3; k++) {
       addAnimal(state, 'chevreuil', G.deerX + 0.3 + r() * 0.4, G.deerY + 0.3 + r() * 0.4, Math.floor(r() * 90));
