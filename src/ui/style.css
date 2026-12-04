@@ -371,6 +371,8 @@ body { overscroll-behavior: none; }
   .vx-toasts { width: 250px; max-width: 100%; }
   /* bannière affichée : un seul message à la fois pour ne pas descendre au centre de la carte */
   .vx-msgs:has(.vx-banner.vx-show) .vx-toast { display: none; }
+  /* tiroir de catégorie ouvert : les notifications ne le masquent pas (elles restent au journal) */
+  .vx-root:has(.vx-tray.vx-show) .vx-toasts { display: none; }
   .vx-minimap-canvas { width: 104px; height: 104px; }
   .vx-btn { min-height: 40px; }
   .vx-controls .vx-btn { min-height: 40px; min-width: 40px; }
