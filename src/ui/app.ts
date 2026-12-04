@@ -136,13 +136,16 @@ export function mount(root: HTMLElement): void {
     try { const t = window.localStorage.getItem(key); if (t) return t; } catch { /* stockage indisponible */ }
     return mem[key] || null;
   }
+  let onSaved: (() => void) | null = null;
   function writeSave(): boolean {
     if (!game || game.gameOver || fatal) return false;
     let text: string;
     try { saveView(); text = serialize(game); } catch { return false; }
     memSave = text;
     lastAutosave = performance.now();
-    return store(SAVE_KEY, text);
+    const ok = store(SAVE_KEY, text);
+    if (ok && onSaved) onSaved();
+    return ok;
   }
   const gameTag = (st: GameState): string => st.seed + '|' + (st.planet || 1);
   /** Au début d'un assaut : l'instantané précédent recule d'un cran, le nouveau prend sa place. */
@@ -387,7 +390,7 @@ export function mount(root: HTMLElement): void {
     closeInspect, fichePush, nextDeposit, nextTrouble, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal, ficheSame, ficheCopyPlan, fichePastePlan, ficheNextPlan,
     ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
-    newGame: (d) => newGame(undefined, d),
+    newGame: (d, seed) => newGame(seed, d),
     swarm,
     adapter: (id) => command({ type: 'adapter', id }, true),
     overdrive: () => command({ type: 'surregime' }),
@@ -430,6 +433,7 @@ export function mount(root: HTMLElement): void {
     command: (cmd) => command(cmd, true),
     goto,
   });
+  onSaved = () => hud.flashSaved();
   // le son ne peut démarrer qu'après un geste du joueur
   const unlock = (): void => sfx.unlock();
   window.addEventListener('pointerdown', unlock, true);
@@ -462,7 +466,7 @@ export function mount(root: HTMLElement): void {
       if (!ok) { newGame(); hud.showStart(true); }
       else if (!hot) {
         // une partie existe : l'accueil propose de la continuer
-        hud.showStart(false, game.difficulty, planetName(game) + '. Stade ' + (STAGE_NAMES[game.evo.stage] || game.evo.stage) + '. ' + fmtDuration(game.tick / TPS) + ' de jeu.');
+        hud.showStart(false, game.difficulty, planetName(game) + '\nStade ' + (STAGE_NAMES[game.evo.stage] || game.evo.stage) + '\n' + fmtDuration(game.tick / TPS) + ' de jeu, ' + (game.waves.number - 1) + ' assaut(s) survécu(s)\nGraine ' + game.seed);
       }
       if (data && typeof data.speed === 'number' && (data.speed === 0 || SPEEDS.includes(data.speed))) setSpeed(data.speed);
     } catch (e) {
