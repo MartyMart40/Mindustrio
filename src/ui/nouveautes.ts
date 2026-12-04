@@ -17,6 +17,7 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Nouvel organe, le spawner de tapis (catégorie Récolte, stade 2) : posé sur le tapis vivant, il étale le sien sur 4 tuiles autour de lui. La zone constructible grandit sans pousser de tentacule.',
       'Un spawner peut en nourrir un autre, plus loin. Coupé du tapis, il s’éteint et son tapis recule.',
+      'Les tentacules qui se touchent forment un réseau maillé : les paquets prennent toujours la route la plus courte vers le cerveau, et couper un maillon ne coupe plus ce qu’une autre branche relie.',
     ],
   },
   {

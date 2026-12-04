@@ -117,6 +117,7 @@ export function deserialize(text: string): GameState {
   }
   state.growth = Array.isArray(raw.growth) ? raw.growth : [];
   // droit à l'erreur : absent des anciennes sauvegardes (rien n'y est plus annulable)
+  if (!Number.isFinite(raw.intake)) delete state.intake;
   if (raw.young instanceof Map) state.young = raw.young; else delete state.young;
   state.tick = Number.isFinite(raw.tick) ? raw.tick : 0;
   state.rng = Number.isFinite(raw.rng) ? raw.rng : raw.seed | 0;

@@ -292,6 +292,7 @@ export interface Mods {
   lash: number;          // multiplicateur des dégâts du fouet du cerveau
   roots: number;         // tentacules en plus que le cerveau peut porter (0 de base)
   plantRate: number;     // vitesse des digesteurs et des glandes (1 de base)
+  intake: number;        // multiplicateur du débit du cerveau (BRAIN.sizes intake), 1 de base
   // ---- sim-03 : voies d'évolution et gènes qui changent une règle
   // additifs (base 0) :
   thorns: number;        // dégâts rendus à un humain au sol qui frappe un segment de près (Ronces)
@@ -500,6 +501,8 @@ export interface GameState {
   legacyLevels?: Record<string, number>;
   /** sim-06 : dernier segment relié frappé (au plus une mise à jour par seconde) ; les créatures en 'escorte' y courent. */
   alarm?: { x: number; y: number; tick: number };
+  /** débit du cerveau : crédit de paquets avalables (absent tant que le plafond est neutre). */
+  intake?: number;
 
   stats: {
     absorbed: Stock;          // total absorbé depuis le début

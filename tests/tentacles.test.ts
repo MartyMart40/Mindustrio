@@ -824,21 +824,44 @@ describe('jonctions', () => {
     expect(depth(s, 10, 0)).toBe(9);
   });
 
-  it('tracé vide entre deux segments voisins : jonction immédiate et gratuite', () => {
+  it('maillage : deux branches qui se touchent se secourent, sans geste du joueur', () => {
     const s = makeState(5000);
     rebuildDerived(s);
     grow(s, { x: 0, y: 0 }, { x: 10, y: 0 });
     grow(s, { x: 4, y: 0 }, { x: 4, y: 1 });
     grow(s, { x: 4, y: 1 }, { x: 8, y: 1 });
+    seg(s, 10, 0)!.item = 'ichor';
     damageSegment(s, key(5, 0), 1e9);
     run(s, 5);
-    const bio = s.stock.biomasse;
-    const plan = planGrowth(s, { x: 7, y: 1 }, { x: 7, y: 0 });
-    expect(plan).toMatchObject({ ok: true, path: [], cost: 0, join: key(7, 0), joinKind: 'reconnecte' });
-    expect(startGrowth(s, { x: 7, y: 1 }, { x: 7, y: 0 }).ok).toBe(true);
-    expect(s.growth.length).toBe(0);
-    expect(s.stock.biomasse).toBe(bio);
-    expect(seg(s, 7, 0)!.parent).toBe(key(7, 1));
+    // la fin de la branche coupée touche l'autre branche : elle est reliée tout de suite
+    expect(seg(s, 7, 0)!.connected).toBe(true);
+    expect(seg(s, 6, 0)!.connected).toBe(true);
+    expect(seg(s, 6, 0)!.parent).toBe(key(6, 1));
+    expect(seg(s, 7, 0)!.parent).toBe(key(6, 0));
+    expectTree(s);
+    run(s, 600);
+    expect(s.stock.ichor).toBe(1);
+  });
+
+  it('maillage : une pousse qui touche une autre branche raccourcit le chemin des deux côtés', () => {
+    const s = loop();
+    // (8,0) est à 19 segments ; une branche qui part du tronc et le touche le ramène tout près
+    grow(s, { x: 3, y: 0 }, { x: 7, y: 0 });
+    expect(depth(s, 8, 0)).toBeLessThan(19);
+    expect(depth(s, 8, 0)).toBe(7);
+    expectTree(s);
+  });
+
+  it('maillage : la coupe d\'un maillon ne coupe pas ce qu\'une autre route relie', () => {
+    const s = makeState(5000);
+    rebuildDerived(s);
+    grow(s, { x: 0, y: 0 }, { x: 10, y: 0 });
+    grow(s, { x: 4, y: 0 }, { x: 4, y: 1 });
+    grow(s, { x: 4, y: 1 }, { x: 8, y: 1 });
+    // retirer (5,0) à la main : (6,0)..(10,0) restent, portés par la branche voisine
+    expect(removeAt(s, 5, 0).ok).toBe(true);
+    expect(seg(s, 10, 0)).toBeDefined();
+    expect(seg(s, 6, 0)).toBeDefined();
     expectTree(s);
   });
 
@@ -853,8 +876,8 @@ describe('jonctions', () => {
     expect(s.events).toContainEqual({ type: 'jonction', x: 8, y: 0, kind: 'raccourci' });
     expect(seg(s, 8, 0)!.parent).toBe(key(7, 0));
     expect(depth(s, 8, 0)).toBe(7);
-    // l'ancien tronçon amont reste en place et coule toujours vers le cerveau
-    expect(seg(s, 8, 1)!.parent).toBe(key(8, 2));
+    // maillage : l'ancien tronçon amont coule lui aussi par le nouveau chemin, plus court
+    expect(seg(s, 8, 1)!.parent).toBe(key(8, 0));
     expectTree(s);
     run(s, 400);
     expect(s.stock.ichor).toBe(1);
@@ -873,8 +896,8 @@ describe('jonctions', () => {
     expect(seg(s, 8, 0)!.parent).toBe(key(7, 0));
     expect(depth(s, 8, 0)).toBe(7);
     expectTree(s);
-    // le reste de la boucle se partage : chacun garde son chemin d'origine
-    expect(seg(s, 8, 1)!.parent).toBe(key(8, 2));
+    // maillage : le reste de la boucle suit le chemin le plus court
+    expect(seg(s, 8, 1)!.parent).toBe(key(8, 0));
     seg(s, 8, 0)!.item = 'ichor';
     run(s, 8 * 7 + 4);
     expect(s.stock.ichor).toBe(1);

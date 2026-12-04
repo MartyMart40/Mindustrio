@@ -68,6 +68,12 @@ export const ANIMALS: Record<AnimalId, { name: string; biomasse: number; speed: 
 export const ANIMAL_GRAB_RANGE = 1.6;
 
 // ------------------------------------------------------------ cerveau et tentacules
+/**
+ * Débit du cerveau (plafond de matériaux avalés par minute, par stade ; multiplié par Mods.intake que les
+ * évolutions relèvent). NEUTRE (infini) : non mesuré au bot, voir PLAN.md pour les valeurs proposées.
+ */
+export const INTAKE_NEUTRAL = Infinity;
+
 export const BRAIN = {
   hp: 2500,
   regenPerSec: 2,
@@ -101,14 +107,15 @@ export const BRAIN = {
   /**
    * Le cerveau grandit avec les stades (index = stade, 0 inutilisé) : r = rayon en tuiles
    * (1 = 3x3), roots = nombre maximal de tentacules qui partent directement du cerveau,
-   * hp = points de vie max, tapis = rayon du tapis autour du cerveau, lash = portée du fouet.
+   * hp = points de vie max, tapis = rayon du tapis autour du cerveau, lash = portée du fouet,
+   * intake = débit du cerveau : matériaux par minute qu'il peut avaler (voir INTAKE_NEUTRAL).
    */
   sizes: [
-    { r: 1, roots: 3,  hp: 2500,  tapis: 4,  lash: 7 },
-    { r: 1, roots: 3,  hp: 2500,  tapis: 4,  lash: 7 },
-    { r: 2, roots: 6,  hp: 4000,  tapis: 6,  lash: 8.5 },
-    { r: 3, roots: 10, hp: 6500,  tapis: 8,  lash: 9.5 },
-    { r: 4, roots: 16, hp: 10000, tapis: 10, lash: 10.5 },
+    { r: 1, roots: 3,  hp: 2500,  tapis: 4,  lash: 7,    intake: INTAKE_NEUTRAL },
+    { r: 1, roots: 3,  hp: 2500,  tapis: 4,  lash: 7,    intake: INTAKE_NEUTRAL },
+    { r: 2, roots: 6,  hp: 4000,  tapis: 6,  lash: 8.5,  intake: INTAKE_NEUTRAL },
+    { r: 3, roots: 10, hp: 6500,  tapis: 8,  lash: 9.5,  intake: INTAKE_NEUTRAL },
+    { r: 4, roots: 16, hp: 10000, tapis: 10, lash: 10.5, intake: INTAKE_NEUTRAL },
   ],
 };
 
@@ -559,7 +566,7 @@ export const BASE_MODS: Mods = {
   growthSpeed: 1, flowSpeed: 1, absorbRate: 1, organDamage: 1, organHp: 1,
   creatureHp: 1, creatureDamage: 1, growthCost: 1,
   upkeep: 1, organRange: 1, brood: 1, brainRegen: 1, brainDigest: 1, sector: 1,
-  brainHp: 1, lash: 1, roots: 0, plantRate: 1,
+  brainHp: 1, lash: 1, roots: 0, plantRate: 1, intake: 1,
   // sim-03 : additifs à 0, multiplicatifs à 1 (voir Mods)
   thorns: 0, tapisRadius: 0, leech: 0, deathBurst: 0, slow: 0,
   fungus: 1, hatch: 1, hatchCost: 1, fireRate: 1, wallHp: 1, corpse: 1, corpseReach: 1, stealth: 1, nidHeal: 1, calm: 1,

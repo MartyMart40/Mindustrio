@@ -61,6 +61,20 @@ function tapisOffsets(state: GameState): number[] {
 }
 const BRAIN_OFFSETS = BRAIN.sizes.map((z) => disc(z.tapis));
 
+/** Plafond du débit du cerveau en paquets par minute (infini tant que BRAIN.sizes[].intake est neutre). */
+export function intakeCap(state: GameState): number {
+  const cap = brainSize(state).intake * Math.max(0, state.evo.mods.intake ?? 1);
+  return cap;
+}
+/** Le cerveau peut-il avaler un paquet de plus ? Sans plafond : toujours, sans rien compter. */
+function takeIntake(state: GameState, cap: number): boolean {
+  if (cap === Infinity) return true;
+  const credit = state.intake ?? 0;
+  if (credit < 1) return false;
+  state.intake = credit - 1;
+  return true;
+}
+
 /** Taille du cerveau à son stade courant (voir BRAIN.sizes). */
 function brainSize(state: GameState): (typeof BRAIN.sizes)[number] {
   return BRAIN.sizes[state.evo.stage] ?? BRAIN.sizes[1];
@@ -511,7 +525,14 @@ export function removeAt(state: GameState, x: number, y: number): CmdResult {
   if (scar >= 0) { state.scars.splice(scar, 1); return { ok: true }; }
   const seg = state.segments.get(k);
   if (!seg) return { ok: false, reason: 'Rien à retirer ici.' };
-  const subtree = descendants(state, k);
+  let subtree = descendants(state, k);
+  if (subtree.length > 0 && seg.connected) {
+    // maillage : les descendants que d'autres tentacules gardent reliés restent
+    const gone = new Set<number>([k]);
+    for (const m of subtree) gone.add(tkey(m.x, m.y));
+    const saved = meshSaved(state, subtree, gone, k);
+    if (saved !== null) subtree = subtree.filter((m) => !saved.has(tkey(m.x, m.y)));
+  }
   subtree.push(seg);
   const rendu = refundYoung(state, subtree);
   if (rendu > 0) state.events.push({ type: 'annule', kind: 'segments', x, y, rendu: { biomasse: rendu }, segments: subtree.length });
@@ -545,6 +566,22 @@ export function retractSegment(state: GameState, key: number): void {
   if (seg) cutSegment(state, key, seg);
 }
 
+/** Vrai si la coupe de ce segment relié laisserait des descendants que le maillage garde reliés (voie lente : reconstruction). */
+function cutMeshed(state: GameState, cache: Cache, key: number): boolean {
+  const i = cache.index.get(key);
+  if (i === undefined || cache.kids[i] === null) return false;
+  const members: Segment[] = [];
+  const gone = new Set<number>([key]);
+  const first = cache.kids[i] as Segment[];
+  for (const c of first) members.push(c);
+  for (let j = 0; j < members.length; j++) {
+    gone.add(tkey(members[j].x, members[j].y));
+    const ks = cache.kids[cache.index.get(tkey(members[j].x, members[j].y)) as number];
+    if (ks) for (const c of ks) members.push(c);
+  }
+  return meshSaved(state, members, gone, key) !== null;
+}
+
 /** Retire le segment et note la perte de son sous-arbre. */
 function cutSegment(state: GameState, key: number, seg: Segment): void {
   const wasConnected = seg.connected;
@@ -554,7 +591,7 @@ function cutSegment(state: GameState, key: number, seg: Segment): void {
   const cache = caches.get(state);
   const i = cache !== undefined ? cache.index.get(key) : undefined;
   if (cache !== undefined && cache.n === state.segments.size && (!state.dirty || cache.lost.length > 0)
-    && !hasSpawner(state)
+    && !hasSpawner(state) && !(wasConnected && cutMeshed(state, cache, key))
     && (!wasConnected || (i !== undefined && cache.order[i] === seg))) {
     dropSegment(state, key, seg);
     cache.n = state.segments.size;
@@ -681,6 +718,77 @@ function spreadSpawners(state: GameState, cover: Map<number, number>): void {
   }
 }
 
+// ---------------------------------------------------------------- maillage
+/**
+ * Les tentacules qui se touchent forment un réseau maillé : le flux suit un arbre de plus court
+ * chemin (BFS depuis les racines, voisins dans l'ordre fixe de DIRS) sur les segments voisins.
+ * Un parent déjà au bon rang est gardé ; sinon le segment prend le premier voisin au rang inférieur.
+ * Les branches coupées qui touchent le réseau y sont rebranchées. Renvoie vrai si un parent a changé.
+ */
+function meshParents(segs: Map<number, Segment>, roots: Segment[]): boolean {
+  const dist = new Map<number, number>();
+  const queue: Segment[] = [];
+  for (const r of roots) { dist.set(tkey(r.x, r.y), 0); queue.push(r); }
+  for (let i = 0; i < queue.length; i++) {
+    const s = queue[i];
+    const d = (dist.get(tkey(s.x, s.y)) as number) + 1;
+    for (let q = 0; q < 8; q += 2) {
+      const nk = tkey(s.x + DIRS[q], s.y + DIRS[q + 1]);
+      if (dist.has(nk)) continue;
+      const n = segs.get(nk);
+      if (n === undefined) continue;
+      dist.set(nk, d);
+      queue.push(n);
+    }
+  }
+  let changed = false;
+  for (let i = roots.length; i < queue.length; i++) {
+    const s = queue[i];
+    const d = dist.get(tkey(s.x, s.y)) as number;
+    if (dist.get(s.parent) === d - 1) continue;
+    for (let q = 0; q < 8; q += 2) {
+      const nk = tkey(s.x + DIRS[q], s.y + DIRS[q + 1]);
+      if (dist.get(nk) !== d - 1) continue;
+      s.parent = nk;
+      s.rr = 0;
+      changed = true;
+      break;
+    }
+  }
+  return changed;
+}
+
+/**
+ * Parmi `members` (sous-arbre qu'une coupe allait perdre, `gone` : tuiles retirées), ceux que le
+ * maillage garde reliés : ils touchent un segment relié hors du sous-arbre, directement ou de proche en proche.
+ */
+function meshSaved(state: GameState, members: Segment[], gone: Set<number>, cutKey: number): Set<number> | null {
+  let saved: Set<number> | null = null;
+  const stack: Segment[] = [];
+  const segs = state.segments;
+  for (const m of members) {
+    const mk = tkey(m.x, m.y);
+    for (let q = 0; q < 8; q += 2) {
+      const nk = tkey(m.x + DIRS[q], m.y + DIRS[q + 1]);
+      if (gone.has(nk)) continue;
+      const n = segs.get(nk);
+      if (n !== undefined && n.connected) { (saved ??= new Set()).add(mk); stack.push(m); break; }
+    }
+  }
+  while (stack.length > 0) {
+    const m = stack.pop() as Segment;
+    for (let q = 0; q < 8; q += 2) {
+      const nk = tkey(m.x + DIRS[q], m.y + DIRS[q + 1]);
+      if (nk === cutKey || !gone.has(nk) || (saved as Set<number>).has(nk)) continue;
+      const n = segs.get(nk);
+      if (n === undefined) continue;
+      (saved as Set<number>).add(nk);
+      stack.push(n);
+    }
+  }
+  return saved;
+}
+
 // ---------------------------------------------------------------- dérivés
 /**
  * Recalcule tout ce qui est dérivé : Segment.connected, state.tapis,
@@ -697,6 +805,17 @@ export function rebuildDerived(state: GameState): void {
     else {
       const list = byParent.get(s.parent);
       if (list) list.push(s); else byParent.set(s.parent, [s]);
+    }
+  }
+  if (roots.length > 0 && segs.size > roots.length) {
+    // maillage : l'arbre est un arbre de plus court chemin du graphe d'adjacence ; on change les parents, jamais les segments
+    if (meshParents(segs, roots)) {
+      byParent.clear();
+      for (const s of segs.values()) {
+        if (s.parent === -1) continue;
+        const list = byParent.get(s.parent);
+        if (list) list.push(s); else byParent.set(s.parent, [s]);
+      }
     }
   }
   const order: Segment[] = roots.slice();
@@ -838,9 +957,18 @@ function addSegment(state: GameState, cache: Cache, x: number, y: number, parent
   // repousser sur la tuile d'un segment détruit répare la coupure : ses enfants orphelins (qui
   // désignent toujours cette tuile comme parent) sont rebranchés tout de suite, comme le ferait
   // un rechargement de la partie (rebuildDerived)
+  // maillage : toucher un segment coupé, ou un segment relié dont le chemin est plus court d'au moins 2 de
+  // ce côté (ou plus long), change l'arbre de plus court chemin : reconstruction en fin de pousse
+  let dSelf = -1;
   for (let d = 0; d < 8; d += 2) {
-    const c = state.segments.get(tkey(x + DIRS[d], y + DIRS[d + 1]));
-    if (c !== undefined && c.parent === k && !c.connected) { cache.reattach = true; break; }
+    const nk = tkey(x + DIRS[d], y + DIRS[d + 1]);
+    const c = state.segments.get(nk);
+    if (c === undefined || nk === parent) continue;
+    if (!c.connected) { cache.reattach = true; break; }
+    if (cache.reattach === true) break;
+    if (dSelf < 0) dSelf = depthOf(state, k);
+    const dc = depthOf(state, nk);
+    if (dc >= 0 && Math.abs(dc - dSelf) >= 2) { cache.reattach = true; break; }
   }
   state.stats.segmentsGrown++;
   if (seg.rooted && node !== null && node.kind === NodeKind.VeineIchor) {
@@ -911,6 +1039,8 @@ function tickGrowth(state: GameState, cache: Cache): boolean {
       job.index++;
     }
     let healed = false;
+    const tgt0 = cache.reattach === true && job.join !== undefined ? state.segments.get(job.join) : undefined;
+    const wasCut = tgt0 !== undefined && !tgt0.connected;
     if (cache.reattach === true) {
       cache.reattach = false;
       state.dirty = true;
@@ -924,7 +1054,7 @@ function tickGrowth(state: GameState, cache: Cache): boolean {
       const target = job.join !== undefined ? state.segments.get(job.join) : undefined;
       if (healed && target !== undefined && target.connected && job.index >= job.path.length) {
         // le tracé a repris la tuile perdue : la branche visée est déjà rebranchée
-        state.events.push({ type: 'jonction', x: target.x, y: target.y, kind: 'reconnecte' });
+        state.events.push({ type: 'jonction', x: target.x, y: target.y, kind: wasCut ? 'reconnecte' : 'raccourci' });
       } else if (job.join !== undefined && job.index >= job.path.length) {
         if (applyJoin(state, job.fromKey, job.path, job.join)) {
           joined = true;
@@ -940,6 +1070,8 @@ function tickGrowth(state: GameState, cache: Cache): boolean {
 
 // ---------------------------------------------------------------- circulation
 const VORTEX_AMMO = ORGANS.vortex.ammo ?? {};
+/** plafond de débit du tic en cours (posé par tickTentacles pour le vortex). */
+let intakeNow = Infinity;
 
 /**
  * Un paquet vient d'arriver sur un segment qui porte un vortex actif : il est livré tout
@@ -949,6 +1081,7 @@ function arrive(state: GameState, s: Segment): void {
   const o = state.organs.get(s.organ);
   if (o === undefined || o.type !== 'vortex' || !o.connected || o.building > 0) return;
   const item = s.item as ItemId;
+  if (intakeNow !== Infinity && !takeIntake(state, intakeNow)) return; // débit du cerveau atteint : le paquet suit la route normale
   if (!pay(state, VORTEX_AMMO)) return;
   deliver(state, item);
   s.item = null;
@@ -1044,13 +1177,21 @@ export function tickTentacles(state: GameState): void {
   const fl = (c: Segment): number => (wet !== 1 && terrainAt(state, c.x, c.y) === Terrain.Eau ? flow * wet : flow);
   if (state.tick % TPS === 0 && (biomeRules(state).devour ?? 0) > 0) devour(state);
 
-  // le cerveau avale tout ce qui arrive
+  // débit du cerveau : le crédit de paquets se recharge à chaque tic (réserve d'au plus 10 s de débit)
+  const cap = intakeCap(state);
+  if (cap !== Infinity) {
+    const per = cap / (60 * TPS);
+    state.intake = Math.min((state.intake ?? 0) + per, Math.max(1, per * TPS * 10));
+  } else if (state.intake !== undefined) delete state.intake;
+  intakeNow = cap;
+
+  // le cerveau avale tout ce qui arrive (au plus le débit du cerveau : un paquet refusé attend sur la racine)
   const roots = cache.roots;
   for (let i = 0; i < roots.length; i++) {
     const c = roots[i];
     if (c.item === null) continue;
     advance(c, fl(c));
-    if (ready(c)) {
+    if (ready(c) && takeIntake(state, cap)) {
       deliver(state, c.item as ItemId);
       leave(state, c);
     }
