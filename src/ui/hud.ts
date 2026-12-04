@@ -1024,7 +1024,7 @@ export class Hud {
     this.modeEl.classList.toggle('vx-tool-t', isT);
     this.modeStart.hidden = !isT;
     if (!isT) { this.modeAuto.hidden = true; this.modeChange.hidden = true; this.modeDeposit.hidden = true; }
-    this.modeSerie.hidden = !(tool.kind === 'organe' && isCoarse());
+    this.modeSerie.hidden = !(tool.kind === 'organe' && isCoarse() && getPref('doigt') === 'confirmer');
     this.modeSerie.classList.remove('vx-on');
     // l'explication longue : seulement la première fois, le Codex garde le reste
     // (la description se lit dans les cartes du tiroir ; le bouton « ? » la redonne ici)
