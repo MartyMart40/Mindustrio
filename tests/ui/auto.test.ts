@@ -98,7 +98,7 @@ describe('textes du geste', () => {
     }
     expect(messageRegle(1, { biomasse: 25 })).not.toMatch(NO_DASH);
     expect(PREFS.find((p) => p.key === 'autoRemplace')!.label).not.toMatch(NO_DASH);
-    expect(JSON.stringify(NOUVEAUTES.find((n) => n.version === 14))).not.toMatch(NO_DASH);
+    expect(JSON.stringify(NOUVEAUTES.find((n) => n.version === 15))).not.toMatch(NO_DASH);
   });
   it('les messages restent courts', () => {
     expect(messageRegle(2, { biomasse: 50 }).length).toBeLessThanOrEqual(60);
@@ -145,9 +145,9 @@ describe('consigne pour les autres', () => {
 });
 
 describe('nouveautés et sources', () => {
-  it('la version 16 ou plus est en tête, 14 reste', () => {
+  it('la version 16 ou plus est en tête, 15 reste', () => {
     expect(NOUVEAUTES[0].version).toBeGreaterThanOrEqual(16);
-    expect(NOUVEAUTES.some((n) => n.version === 14)).toBe(true);
+    expect(NOUVEAUTES.some((n) => n.version === 15)).toBe(true);
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
   });
   it('le bouton Fais-le est dans le HUD et la feuille de style', () => {
