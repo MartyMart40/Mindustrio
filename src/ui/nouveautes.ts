@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 19,
+    titre: 'Coût réel du stade 4',
+    date: '2026-12-04',
+    points: [
+      'Le stade Cortex coûte du méthane en direct, mais aussi celui que les glandes brûlent pour fabriquer son neurogel : environ 3700 en tout.',
+      'Le panneau Évolution affiche ce total, ce qu’il t’en manque, et quoi faire : ouvrir plus d’évents de méthane ou couper une glande de neurogel.',
+      'Au stade 3, un conseil te prévient une fois si le méthane est ce qui te retient.',
+    ],
+  },
+  {
     version: 18,
     titre: 'Vif au doigt',
     date: '2026-12-04',
@@ -61,16 +71,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Touche ensuite un endroit du tapis : le plan s’affiche avec son coût, Poser colle tout d’un coup, au prix normal. Le plan reste en main pour le coller encore.',
       'Trois plans sont gardés d’une partie à l’autre : touche une tuile libre, puis Coller ou Autre plan.',
       'Sur la fiche d’un organe, Le même reprend son outil en un toucher.',
-    ],
-  },
-  {
-    version: 13,
-    titre: 'Moins de touchers',
-    date: '2026-12-02',
-    points: [
-      'Le guide de défense gagne un bouton Fais-le : il pose les épines qui manquent sur la route de l’assaut, ou remplace tes organes détruits, après confirmation et au prix normal.',
-      'Menu, Confort : Remplacer seul les organes détruits. Pendant le répit, le jeu les repose pour toi en gardant 120 de biomasse.',
-      'Consigne d’une couveuse ou d’une matrice : un bouton l’applique à toutes les autres d’un coup.',
     ],
   },
 ];
