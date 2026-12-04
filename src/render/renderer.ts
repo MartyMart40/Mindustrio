@@ -33,6 +33,8 @@ export interface Overlay {
   planFixed: boolean;
   /** position écran du doigt pendant un tracé maintenu : l'étiquette se place au-dessus, ou null */
   planFinger: { x: number; y: number } | null;
+  /** étiquette posée près du doigt pendant un glisser depuis un bouton ou une peinture en série (position écran), ou null */
+  dragLabel: { text: string; x: number; y: number; bad: boolean } | null;
   /** aperçu de pose d'un organe */
   organ: OrganId | null;
   /** fantôme posé de l'organe en main (au doigt) : dessiné comme le survol, avec un anneau qui respire */
@@ -346,6 +348,7 @@ export class Renderer {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.tNow = time;
     this.drawPlanLabels(cam, ov);
+    this.drawDragLabel(cam, ov);
     this.drawTargetArrows(state, cam, ov);
     const sa = drawSiteArrow(g, state, cam, this.freeRect(cam, ov), this.arrowHits, !!ov.hideTargets);
     if (sa) this.arrowHits.push(sa);
@@ -355,6 +358,25 @@ export class Renderer {
    * Repère écran de l'aperçu d'un tracé : étiquette (nombre de tuiles et coût) au-dessus du bout, ou au-dessus du doigt
    * pendant un glissé, et pastille « départ » sous l'anneau de départ d'une proposition posée.
    */
+  /** Pastille de coût ou de compte près du doigt (glisser depuis la barre rapide, peinture en série). */
+  private drawDragLabel(cam: Camera, ov: Overlay): void {
+    const d = ov.dragLabel;
+    if (!d) return;
+    const g = this.g, free = this.freeRect(cam, ov);
+    g.save();
+    g.font = '700 ' + LABEL_PX + 'px system-ui, -apple-system, sans-serif';
+    const w = g.measureText(d.text).width + 16, h = LABEL_PX + 10;
+    const cx = Math.max(free.l + w / 2, Math.min(free.r - w / 2, d.x));
+    const top = Math.max(free.t, Math.min(free.b - h, d.y - h / 2));
+    g.fillStyle = d.bad ? 'rgba(70,14,10,0.92)' : 'rgba(30,10,28,0.92)';
+    const x = cx - w / 2, r = 8;
+    g.beginPath(); g.moveTo(x + r, top); g.arcTo(x + w, top, x + w, top + h, r); g.arcTo(x + w, top + h, x, top + h, r); g.arcTo(x, top + h, x, top, r); g.arcTo(x, top, x + w, top, r); g.closePath(); g.fill();
+    g.strokeStyle = d.bad ? '#ff6b4a' : '#ffb0dc'; g.lineWidth = 1.2; g.stroke();
+    g.fillStyle = d.bad ? '#ffd9cf' : '#fff0f8'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(d.text, cx, top + h / 2 + 0.5);
+    g.restore();
+  }
+
   private drawPlanLabels(cam: Camera, ov: Overlay): void {
     if (!ov.plan || !ov.planFrom) return;
     const g = this.g;
