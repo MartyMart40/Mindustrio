@@ -11,7 +11,7 @@ import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
 import { rand } from './rng';
 import { FAR, nearestFooting, nextStep, pathOpen, solid, stepX, stepY, walkDistance } from './path';
-import { biomeRules, fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, reprisalDamage, traitOf } from './scale';
+import { biomeRules, fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, reprisalDamage, reprisalLevel, traitOf } from './scale';
 import { weatherMult } from './weather';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
@@ -1130,7 +1130,7 @@ function tickOutposts(state: GameState): void {
         if ((p.reserve ?? 1) > 0 && state.humans.size < PATROL_HUMAN_CAP
           && (nearest(cGrid, px, py, big.garrisonRange) !== null || infestationNear(state, px, py, big.garrisonRange))) {
           p.sorties = (p.sorties ?? 0) + 1;
-          const n = big.garrison + (state.reprisal ?? 0);
+          const n = big.garrison + reprisalLevel(state);
           garrisonSortie(state, p, n, Math.floor(n / 4), fortress ? Math.floor(n / 2) : Math.floor(n / 5),
             fortress && p.sorties % CONQUEST.fortress.titanEvery === 0);
         } else p.spawnTimer = 5 * TPS; // personne : on regarde de nouveau bientôt
@@ -1150,7 +1150,7 @@ function tickOutposts(state: GameState): void {
         p.patrolTimer = big.patrolTicks;
         // les patrouilles ne commencent qu'après le premier bastion détruit : c'est une représaille
         if (!p.shielded && (state.reprisal ?? 0) >= 1 && state.waves.number >= big.patrolFromWave && state.humans.size < PATROL_HUMAN_CAP) {
-          sortie(state, p, big.patrol + (state.reprisal ?? 0), 1, fortress ? 2 : 0, false);
+          sortie(state, p, big.patrol + reprisalLevel(state), 1, fortress ? 2 : 0, false);
         }
       }
       continue;
@@ -1220,7 +1220,7 @@ function bastionFell(state: GameState, fallen: Outpost): void {
     state.events.push({ type: 'forteresseOuverte', x: fortress.x, y: fortress.y });
   }
   if (nearestPost !== null && state.humans.size < PATROL_HUMAN_CAP) {
-    const n = CONQUEST.column.base + CONQUEST.column.perStep * (state.reprisal - 1);
+    const n = CONQUEST.column.base + CONQUEST.column.perStep * (reprisalLevel(state) - 1);
     sortie(state, nearestPost, n, Math.floor(n / 4), state.reprisal >= 2 ? Math.floor(n / 5) : 0, false);
   }
 }

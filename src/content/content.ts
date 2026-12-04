@@ -879,6 +879,10 @@ export const CONQUEST = {
   },
   /** par bastion détruit : vie et dégâts des bastions restants et de la forteresse, budget des assauts, durée du répit. */
   reprisal: { hp: 0.15, damage: 0.2, budget: 0.12, calm: 0.96 },
+  /** plafond du niveau de représailles qui compte pour les effets (le compteur de bastions détruits, lui, continue). */
+  reprisalCap: 4,
+  /** forteresse : vie réduite (part) à partir de cette planète. */
+  fortressHpLate: { from: 4, mult: 0.8 },
   /** colonne de représailles : base + perStep par bastion déjà détruit. */
   column: { base: 8, perStep: 4 },
   /** les créatures n'assiègent une cible que si elle est à moins de cette distance d'un segment relié ou d'une couveuse. */

@@ -28,7 +28,7 @@ import { LINE_SNAP_TILES, countSubtree, isGhostConfirm, pickRemovable, poseText,
 import type { Retrait } from './pose';
 import { commandeConsigne, consigneModel, consignesAuxAutres } from './consignes';
 import { AUTO, planRemplacer } from '../sim/auto';
-import { bilanGeste, gesteDuGuide, messageRegle, texteGeste } from './auto';
+import { LIBELLE_POUSSER_PLUTOT, bilanGeste, gesteDuGuide, gesteSpawner, messageRegle, texteGeste } from './auto';
 import type { Geste } from './auto';
 import { capturerPlan, planColler, reglagesDuPlan } from '../sim/plans';
 import type { CollePlan, PlanItem } from '../sim/plans';
@@ -37,7 +37,7 @@ import { heritageMessage, meteoMessage } from './regles';
 import { FICHE_REFRESH_FRAMES, INSPECT_SNAP_PX, MAP_HOLD_MS, nextInList, nextLabel, pickTouch, splitLines } from './fiche';
 import type { TouchMemory } from './fiche';
 import type { FicheModel } from './fiche';
-import { UNDO_REFRESH_FRAMES, boutonAnnuler, compteARebours, ligneFiche, messageAnnule } from './annulation';
+import { RETRAIT_ANNULE_S, UNDO_REFRESH_FRAMES, boutonAnnuler, boutonAnnulerRetrait, retraitDirect, compteARebours, ligneFiche, messageAnnule } from './annulation';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, proposalText } from './pousse';
 import type { Proposition } from './pousse';
 import { stalePointerIds } from './pointeurs';
@@ -767,6 +767,14 @@ export function mount(root: HTMLElement): void {
     const vu = geste;
     geste = null;
     if (!vu) return;
+    if (vu.genre === 'spawner') {
+      const sg = vu.cible ? gesteSpawner(game, vu.cible, 0) : null;
+      if (!sg) { hud.toast(bilanGeste(vu, 0), 'bad', undefined, 'geste'); return; }
+      const n = poserPlan(sg.plan.poses, true);
+      if (n) clearProposal();
+      hud.toast(bilanGeste(sg, n), n ? 'good' : 'bad', sg.plan.poses[0], 'geste');
+      return;
+    }
     const g = gesteDuGuide(game, vu.genre === 'remplacer' ? 'def-remplacer' : 'def-renforcer');
     if (!g) { hud.toast(bilanGeste(vu, 0), 'bad', undefined, 'geste'); return; }
     const n = poserPlan(g.plan.poses, true);
@@ -863,6 +871,7 @@ export function mount(root: HTMLElement): void {
   function nextDeposit(): void {
     if (game.gameOver) return;
     if (tool.kind !== 'tentacule') selectTool({ kind: 'tentacule' });
+    if (geste && geste.genre === 'spawner') geste = null;
     const cur = proposal ? proposal.to : null;
     if (!gis || !estGisement(gis.liste, cur)) {
       const f = freeArea();
@@ -879,6 +888,8 @@ export function mount(root: HTMLElement): void {
       const np = proposeAt(from);
       if (np && (np.plan.ok || np.plan.reason === 'Pas assez de biomasse.')) {
         proposal = np; picking = false; propKey = ''; previewKey = '';
+        // gisement hors du tapis : un spawner en un toucher d'abord (le joueur peut préférer pousser)
+        geste = getPref('suggSpawner') === 'oui' ? gesteSpawner(game, from, g.kind) : null;
         ensureVisible(g.x + 0.5, g.y + 0.5, false);
         return;
       }
@@ -2366,7 +2377,10 @@ export function mount(root: HTMLElement): void {
       let onOk: () => void = confirmProposal, onNo: () => void = clearProposal, onAlt: (() => void) | undefined;
       if (!game.gameOver) {
         if (colle) { bar = texteColle(colle.at ? colle.plan : null); onOk = confirmColle; onNo = clearPending; }
-        else if (geste) { bar = texteGeste(geste); onOk = confirmGeste; onNo = clearPending; }
+        else if (geste) {
+          bar = texteGeste(geste); onOk = confirmGeste; onNo = clearPending;
+          if (geste.genre === 'spawner' && proposal) { bar.alt = LIBELLE_POUSSER_PLUTOT; onAlt = () => { geste = null; }; }
+        }
         else if (proposal && tool.kind === 'tentacule') {
           const g = gis && gis.liste.find((q) => q.x === proposal!.to.x && q.y === proposal!.to.y);
           if (g && gis) { bar = texteGisement(g, proposal.plan, game.stock.biomasse); if (gis.liste.length > 1) bar.alt = LIBELLE_AUTRE; onAlt = nextDeposit; }

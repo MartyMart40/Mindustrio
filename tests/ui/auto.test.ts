@@ -98,7 +98,7 @@ describe('textes du geste', () => {
     }
     expect(messageRegle(1, { biomasse: 25 })).not.toMatch(NO_DASH);
     expect(PREFS.find((p) => p.key === 'autoRemplace')!.label).not.toMatch(NO_DASH);
-    expect(JSON.stringify(NOUVEAUTES.find((n) => n.version === 18))).not.toMatch(NO_DASH);
+    expect(JSON.stringify(NOUVEAUTES.find((n) => n.version === 24))).not.toMatch(NO_DASH);
   });
   it('les messages restent courts', () => {
     expect(messageRegle(2, { biomasse: 50 }).length).toBeLessThanOrEqual(60);
@@ -155,5 +155,41 @@ describe('nouveautés et sources', () => {
     expect(hudSrc).toContain('vx-obj-do');
     expect(css).toContain('.vx-obj-do');
     expect(css).toContain('.vx-ord-all');
+  });
+});
+
+describe('spawner suggéré pour un gisement hors du tapis', () => {
+  it('null si la cible est sur le tapis, plan d’un spawner au bord sinon, sans toucher à l’état', async () => {
+    const { planSpawner } = await import('../../src/sim/auto');
+    const { gesteSpawner } = await import('../../src/ui/auto');
+    const { tkey } = await import('../../src/sim/types');
+    const s = game(1);
+    s.evo.stage = 2;
+    s.stock.fer = 100;
+    const sur = [...s.tapis][0];
+    const x0 = Math.floor(sur / 65536) - 32768, y0 = (sur % 65536) - 32768;
+    expect(planSpawner(s, { x: x0, y: y0 }).poses.length).toBe(0);
+    let cible = { x: 0, y: 0 };
+    let maxX = -1e9;
+    for (const k of s.tapis) { const x = Math.floor(k / 65536) - 32768; if (x > maxX) { maxX = x; cible = { x: x + 6, y: (k % 65536) - 32768 }; } }
+    expect(s.tapis.has(tkey(cible.x, cible.y))).toBe(false);
+    const avant = s.tapis.size;
+    const p = planSpawner(s, cible);
+    const p2 = planSpawner(s, cible);
+    expect(p).toEqual(p2);
+    expect(s.tapis.size).toBe(avant);
+    if (p.poses.length) {
+      expect(p.poses[0].organ).toBe('spawner');
+      const g = gesteSpawner(s, cible, 2);
+      expect(g).not.toBeNull();
+      const t = texteGeste(g as Geste);
+      expect(t.action).toBe('Poser');
+      expect(NO_DASH.test(t.text + bilanGeste(g as Geste, 1))).toBe(false);
+    }
+    s.stock.biomasse = 0;
+    expect(planSpawner(s, cible).poses.length).toBe(0);
+  });
+  it('la préférence existe et la suggestion est offerte par défaut au doigt', () => {
+    expect(defaultPref('suggSpawner', true)).toBe('oui');
   });
 });

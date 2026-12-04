@@ -56,6 +56,11 @@ export const PREFS: PrefDef[] = [
     defTouch: 'oui', defMouse: 'oui',
   },
   {
+    key: 'suggSpawner', label: 'Proposer un spawner pour un gisement hors du tapis',
+    choices: [{ value: 'oui', label: 'Oui' }, { value: 'non', label: 'Non' }],
+    defTouch: 'oui', defMouse: 'non',
+  },
+  {
     key: 'autoRemplace', label: 'Remplacer seul les organes détruits',
     choices: [{ value: 'non', label: 'Non' }, { value: 'oui', label: 'Oui' }],
     defTouch: 'oui', defMouse: 'non',

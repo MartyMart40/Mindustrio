@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 24,
+    titre: 'Moins de gestes',
+    date: '2026-12-04',
+    points: [
+      'Gisement hors du tapis : la barre propose d’abord un spawner de tapis au bord du tapis, un toucher pour le poser. Pousser garde le tentacule classique. Rien n’est posé sans ton accord.',
+      'Retirer un organe est direct : le bouton Retirer de sa fiche (appui long sur l’organe) ou l’outil Retirer le retire aussitôt. Annuler le retrait le remet pendant 5 secondes, au coût normal.',
+      'Menu, Confort : tu peux couper la proposition de spawner.',
+    ],
+  },
+  {
     version: 23,
     titre: 'Spawner de tapis',
     date: '2026-12-04',
@@ -61,17 +71,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Le stade Cortex coûte du méthane en direct, mais aussi celui que les glandes brûlent pour fabriquer son neurogel : environ 3700 en tout.',
       'Le panneau Évolution affiche ce total, ce qu’il t’en manque, et quoi faire : ouvrir plus d’évents de méthane ou couper une glande de neurogel.',
       'Au stade 3, un conseil te prévient une fois si le méthane est ce qui te retient.',
-    ],
-  },
-  {
-    version: 18,
-    titre: 'Vif au doigt',
-    date: '2026-12-04',
-    points: [
-      'Pose directe : au doigt, un toucher pousse ou pose tout de suite. Un bouton Annuler reste offert 20 secondes et rend tout.',
-      'Outil Tentacule : glisse le doigt depuis ton réseau, le tracé et son prix te suivent, lâche pour pousser. Glisser depuis le vide déplace la vue.',
-      'Le temps ne ralentit plus quand tu prends un outil. Le bouton Lent du bandeau remet le ralenti.',
-      'Tu préfères l’ancien geste ? Menu, Confort, Au doigt : Confirmer.',
     ],
   },
 ];

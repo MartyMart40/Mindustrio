@@ -8,7 +8,8 @@ import { canPlaceOrgan } from './organs';
 import { assaultRoute } from './path';
 import { brainRadius } from './tentacles';
 import type { Cost, GameState, OrganId } from './types';
-import { TPS, tkey } from './types';
+import type { Pt } from './types';
+import { TPS, tkey, tkeyX, tkeyY } from './types';
 
 export const AUTO = {
   /** organes posés au plus par un geste « Fais-le » */
@@ -140,5 +141,34 @@ export function planRenfort(state: GameState, organ: OrganId, n: number, opts: A
       break;
     }
   }
+  return plan;
+}
+
+/**
+ * Spawner de tapis pour atteindre une cible hors du tapis : la tuile de tapis valide la plus proche de la cible
+ * (égalité : y puis x les plus petits). Plan vide si la cible est déjà sur le tapis, si aucune tuile ne convient
+ * ou si elle reste hors de portée (plus de deux fois le rayon du tapis du spawner). Lecture seule.
+ */
+export function planSpawner(state: GameState, cible: Pt, opts: AutoOpts = {}): AutoPlan {
+  const plan = vide();
+  const def = ORGANS.spawner;
+  if (!def || state.tapis.has(tkey(cible.x, cible.y))) return plan;
+  const portee = 2 * (def.tapisRadius ?? 4);
+  let best: Pt | null = null;
+  let bestD = Infinity;
+  for (const k of state.tapis) {
+    const x = tkeyX(k), y = tkeyY(k);
+    const d = (x - cible.x) ** 2 + (y - cible.y) ** 2;
+    if (d > portee * portee || d > bestD) continue;
+    if (d === bestD && best && (y > best.y || (y === best.y && x > best.x))) continue;
+    let ok = false;
+    try { ok = canPlaceOrgan(state, 'spawner', x, y, true).ok; } catch { ok = false; }
+    if (!ok) continue;
+    best = { x, y }; bestD = d;
+  }
+  if (!best) return plan;
+  plan.valides = 1;
+  const budget = new Budget(state, opts.reserve ?? 0);
+  if (budget.payable(def.cost)) { budget.retirer(def.cost, plan.cout); plan.poses.push({ organ: 'spawner', x: best.x, y: best.y }); }
   return plan;
 }

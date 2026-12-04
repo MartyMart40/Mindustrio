@@ -112,9 +112,10 @@ export function rawTargets(seed: number, planet: number): PlanetTarget[] {
 }
 
 /** Multiplicateur de vie des bastions restants et de la forteresse, selon les représailles. */
-export const reprisalBoost = (state: GameState): number => 1 + CONQUEST.reprisal.hp * (state.reprisal ?? 0);
+export const reprisalLevel = (state: GameState): number => Math.min(CONQUEST.reprisalCap, state.reprisal ?? 0);
+export const reprisalBoost = (state: GameState): number => 1 + CONQUEST.reprisal.hp * reprisalLevel(state);
 /** sim-07 : multiplicateur de dégâts des bastions restants et de la forteresse, selon les représailles. */
-export const reprisalDamage = (state: GameState): number => 1 + CONQUEST.reprisal.damage * (state.reprisal ?? 0);
+export const reprisalDamage = (state: GameState): number => 1 + CONQUEST.reprisal.damage * reprisalLevel(state);
 
 /** Phase d'une forteresse ouverte selon sa part de vie (1, 2 ou 3). */
 export function fortressPhaseOf(hp: number, maxHp: number): 1 | 2 | 3 {
@@ -141,7 +142,8 @@ export function seedTargets(state: GameState, targets: PlanetTarget[]): void {
   for (const t of targets) {
     const fortress = t.kind === 'forteresse';
     const def = fortress ? CONQUEST.fortress : CONQUEST.bastion;
-    const hp = Math.round(def.hp * enemy);
+    const late = fortress && (state.planet ?? 1) >= CONQUEST.fortressHpLate.from ? CONQUEST.fortressHpLate.mult : 1;
+    const hp = Math.round(def.hp * enemy * late);
     const id = state.nextId++;
     state.outposts.set(id, {
       id, x: t.x, y: t.y, hp, maxHp: hp, cooldown: 0, spawnTimer: def.garrisonTicks, level: 1 + t.index,

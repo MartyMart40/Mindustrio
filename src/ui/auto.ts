@@ -4,14 +4,15 @@
  * planificateurs de la simulation, puis envoient des commandes ordinaires.
  */
 import { ORGANS } from '../content/content';
-import { planRemplacer, planRenfort } from '../sim/auto';
+import { planRemplacer, planRenfort, planSpawner } from '../sim/auto';
 import type { AutoPlan } from '../sim/auto';
-import type { Cost, GameState, OrganId } from '../sim/types';
+import type { Cost, GameState, OrganId, Pt } from '../sim/types';
+import { nomGisement } from './gisements';
 import { defenseReport } from './defense';
 import { costText } from './pose';
 
-export type GenreGeste = 'remplacer' | 'renforcer';
-export interface Geste { genre: GenreGeste; plan: AutoPlan; organ?: OrganId; /** manque annoncé par le guide (renforcer) */ manque?: number }
+export type GenreGeste = 'remplacer' | 'renforcer' | 'spawner';
+export interface Geste { genre: GenreGeste; plan: AutoPlan; organ?: OrganId; /** manque annoncé par le guide (renforcer) */ manque?: number; /** spawner : le gisement visé et son nom */ cible?: Pt; nomCible?: string }
 
 /** Le geste que « Fais-le » ferait pour ce conseil, ou null (conseil sans geste, ou rien de payable). */
 export function gesteDuGuide(state: GameState, adviceId: string | undefined): Geste | null {
@@ -31,6 +32,15 @@ export function gesteDuGuide(state: GameState, adviceId: string | undefined): Ge
   return g;
 }
 
+/** Suggestion en un toucher : un spawner de tapis au bord du tapis pour un gisement qui en est hors. Jamais posé seul. */
+export function gesteSpawner(state: GameState, cible: Pt, kind: number): Geste | null {
+  if (state.gameOver || state.waves.phase === 'assaut') return null;
+  const plan = planSpawner(state, cible);
+  if (plan.poses.length === 0) return null;
+  return { genre: 'spawner', plan, organ: 'spawner', cible, nomCible: nomGisement(kind) };
+}
+export const LIBELLE_POUSSER_PLUTOT = 'Pousser';
+
 function nomOrgane(organ: OrganId, n: number): string {
   const nom = ORGANS[organ].name.toLowerCase();
   return n > 1 ? nom + 's' : nom;
@@ -38,6 +48,7 @@ function nomOrgane(organ: OrganId, n: number): string {
 
 function compte(g: Geste, n: number): string {
   if (g.genre === 'remplacer') return n + (n > 1 ? ' organes' : ' organe');
+  if (g.genre === 'spawner') return 'Spawner de tapis';
   return n + ' ' + nomOrgane(g.organ as OrganId, n);
 }
 
@@ -47,6 +58,9 @@ export function texteGeste(g: Geste): { text: string; ok: boolean; action: strin
   const cout = costText(g.plan.cout);
   let text: string;
   let partiel = '';
+  if (g.genre === 'spawner') {
+    return { text: 'Spawner de tapis près de ' + (g.nomCible || 'ce gisement').toLowerCase() + ' : ' + cout, ok: true, action: 'Poser' };
+  }
   if (g.genre === 'remplacer') {
     text = 'Remplacer ' + compte(g, n) + ' : ' + cout;
     if (n < g.plan.valides) partiel = ' (' + n + ' sur ' + g.plan.valides + ')';
@@ -61,6 +75,7 @@ export function texteGeste(g: Geste): { text: string; ok: boolean; action: strin
 /** Message après le geste (n = poses réussies). */
 export function bilanGeste(g: Geste, n: number): string {
   if (n <= 0) return 'Rien n’a pu être posé.';
+  if (g.genre === 'spawner') return 'Spawner posé : le tapis va s’étendre vers le gisement.';
   if (g.genre === 'remplacer') return n + (n > 1 ? ' organes remplacés.' : ' organe remplacé.');
   return n + ' ' + nomOrgane(g.organ as OrganId, n) + (n > 1 ? ' posées' : ' posée') + ' sur la route.';
 }

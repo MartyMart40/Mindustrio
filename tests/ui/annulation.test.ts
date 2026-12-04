@@ -90,3 +90,14 @@ describe('aiguillage du message annule', () => {
     expect(new Router().decide('info', GROUPE_ANNULE, 1000, ctx({ banner: true })).to).toBe('journal');
   });
 });
+
+import { RETRAIT_ANNULE_S, boutonAnnulerRetrait, retraitDirect } from '../../src/ui/annulation';
+describe('retrait direct', () => {
+  it('seul un organe seul part tout de suite', () => {
+    expect(retraitDirect({ kind: 'organe', segments: 0 })).toBe(true);
+    expect(retraitDirect({ kind: 'segments', segments: 3 })).toBe(false);
+    expect(retraitDirect({ kind: 'organe', segments: 0, annul: { genre: 'pousse' } })).toBe(false);
+    expect(RETRAIT_ANNULE_S).toBe(5);
+    expect(boutonAnnulerRetrait('Épine')).toBe('Annuler le retrait : Épine');
+  });
+});

@@ -3,7 +3,7 @@
  */
 import { CONQUEST, DIFFICULTIES, DOCTRINES, DOCTRINE_ORDER, HUMANS, ORGANS, WAVES } from '../content/content';
 import { adaptBudget } from './milieu';
-import { planetScale, traitOf } from './scale';
+import { planetScale, reprisalLevel, traitOf } from './scale';
 import { spawnHuman } from './combat';
 import { marchSeconds } from './path';
 import { rand } from './rng';
@@ -96,7 +96,7 @@ function weights(state: GameState, budget: number, doctrine: DoctrineId): Record
 
 /** Dépense le budget de l'assaut n en unités (plus les titans d'un assaut de boss). rnd renvoie [0,1). */
 function compose(state: GameState, n: number, alerte: number, rnd: () => number, doctrine: DoctrineId = 'standard'): HumanId[] {
-  let budget = Math.floor(budgetFor(n, alerte) * planetScale(state).budget * (1 + CONQUEST.reprisal.budget * (state.reprisal ?? 0)) * (DOCTRINES[doctrine].budget ?? 1) * (traitOf(state)?.budget ?? 1) * adaptBudget(state)); // sim-08 : caractère ; contenu-01 : adaptations
+  let budget = Math.floor(budgetFor(n, alerte) * planetScale(state).budget * (1 + CONQUEST.reprisal.budget * reprisalLevel(state)) * (DOCTRINES[doctrine].budget ?? 1) * (traitOf(state)?.budget ?? 1) * adaptBudget(state)); // sim-08 : caractère ; contenu-01 : adaptations
   const w = weights(state, budget, doctrine);
   const early = traitOf(state)?.fromWave ?? {};
   const avail = TYPES.filter((t) => Math.min(HUMANS[t].fromWave, early[t] ?? Infinity) <= n);
@@ -323,7 +323,7 @@ export function tickWaves(state: GameState): void {
 
   state.events.push({ type: 'assautFin', number: w.number });
   w.phase = 'calme';
-  w.timer = Math.round(WAVES.calm * (DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal).calm * Math.pow(CONQUEST.reprisal.calm, state.reprisal ?? 0) * (state.calmBonus ?? 1) * (state.evo.mods.calm ?? 1) * (traitOf(state)?.calm ?? 1)); // sim-03 : Nerf veilleur (calm) ; sim-08 : caractère
+  w.timer = Math.round(WAVES.calm * (DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal).calm * Math.pow(CONQUEST.reprisal.calm, reprisalLevel(state)) * (state.calmBonus ?? 1) * (state.evo.mods.calm ?? 1) * (traitOf(state)?.calm ?? 1)); // sim-03 : Nerf veilleur (calm) ; sim-08 : caractère
   // sim-07 : la forteresse a appelé à l'aide pendant l'assaut : ce répit-ci est raccourci
   if (w.hurry) { w.timer = Math.max(1, Math.floor(w.timer * CONQUEST.fortressPhases.calmCut)); w.hurry = undefined; }
   w.number++;

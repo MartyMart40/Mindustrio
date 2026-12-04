@@ -20,15 +20,15 @@ describe('journal des nouveautés', () => {
     }
   });
 
-  it('la mise à jour la plus récente annonce Spawner de tapis, et il reste 6 entrées au plus', () => {
+  it('la mise à jour la plus récente annonce Moins de gestes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(23);
-    expect(NOUVEAUTES[0].titre).toBe('Spawner de tapis');
-    expect(NOUVEAUTES[1].titre).toBe('Accueil et fin de partie');
-    expect(NOUVEAUTES[2].titre).toBe('Aide au doigt');
-    expect(NOUVEAUTES[3].titre).toBe('Barre rapide');
-    expect(NOUVEAUTES[4].titre).toBe('Coût réel du stade 4');
-    expect(NOUVEAUTES[5].titre).toBe('Vif au doigt');
+    expect(NOUVEAUTES[0].version).toBe(24);
+    expect(NOUVEAUTES[0].titre).toBe('Moins de gestes');
+    expect(NOUVEAUTES[1].titre).toBe('Spawner de tapis');
+    expect(NOUVEAUTES[2].titre).toBe('Accueil et fin de partie');
+    expect(NOUVEAUTES[3].titre).toBe('Aide au doigt');
+    expect(NOUVEAUTES[4].titre).toBe('Barre rapide');
+    expect(NOUVEAUTES[5].titre).toBe('Coût réel du stade 4');
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
