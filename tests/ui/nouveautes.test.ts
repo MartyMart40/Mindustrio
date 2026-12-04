@@ -20,15 +20,15 @@ describe('journal des nouveautés', () => {
     }
   });
 
-  it('la mise à jour la plus récente annonce Vif au doigt, et il reste 6 entrées au plus', () => {
+  it('la mise à jour la plus récente annonce Coût réel du stade 4, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(18);
-    expect(NOUVEAUTES[0].titre).toBe('Vif au doigt');
-    expect(NOUVEAUTES[1].titre).toBe('Adaptations et pulsions');
-    expect(NOUVEAUTES[2].titre).toBe('Le réseau au doigt');
-    expect(NOUVEAUTES[3].titre).toBe('Ralenti de pose au doigt');
-    expect(NOUVEAUTES[4].titre).toBe('Plans à coller');
-    expect(NOUVEAUTES[5].titre).toBe('Moins de touchers');
+    expect(NOUVEAUTES[0].version).toBe(19);
+    expect(NOUVEAUTES[0].titre).toBe('Coût réel du stade 4');
+    expect(NOUVEAUTES[1].titre).toBe('Vif au doigt');
+    expect(NOUVEAUTES[2].titre).toBe('Adaptations et pulsions');
+    expect(NOUVEAUTES[3].titre).toBe('Le réseau au doigt');
+    expect(NOUVEAUTES[4].titre).toBe('Ralenti de pose au doigt');
+    expect(NOUVEAUTES[5].titre).toBe('Plans à coller');
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
