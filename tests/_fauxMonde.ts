@@ -2,7 +2,7 @@
  * Faux monde et faux combat pour les tests des tentacules, organes et évolutions :
  * terrain et nœuds en mémoire, état construit à la main.
  */
-import { BASE_MODS, BRAIN } from '../src/content/content';
+import { BASE_MODS, BRAIN, PALIERS_V } from '../src/content/content';
 import { emptyStock } from '../src/sim/stock';
 import type { Creature, CreatureId, GameState } from '../src/sim/types';
 import { NodeKind, Terrain, tkey } from '../src/sim/types';
@@ -65,7 +65,7 @@ export function makeState(biomasse = 1000): GameState {
     waves: { number: 1, phase: 'calme', timer: 99999, dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
     evo: { stage: 1, done: [], levels: {}, mods: { ...BASE_MODS }, crossWater: false, crossRock: false },
     stats: { absorbed: emptyStock(), produced: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
-    sites: [], boons: [], paliers: [], calmBonus: 1,
+    sites: [], boons: [], paliers: [], calmBonus: 1, paliersV: PALIERS_V,
     events: [], fx: [], gameOver: false,
   };
   state.stock.biomasse = biomasse;
