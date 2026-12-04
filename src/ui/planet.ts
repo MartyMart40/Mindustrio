@@ -11,13 +11,16 @@ import { adaptPrises, adaptVue, paliersProches } from './milieu';
 import { compass, fmt, fmtDuration, h } from './dom';
 import { costWords, num } from './widgets';
 import { apercuEssaimage, caractereActuel, heritageVue, reglesDuBiome } from './regles';
+import { lireGraine } from './fin';
 
 export interface PlanetActions {
   goto(x: number, y: number): void;
   close(): void;
   swarm(gene: string): CmdResult;
   adapter(id: string): CmdResult;
-  start(difficulty: Difficulty): void;
+  start(difficulty: Difficulty, seed?: number): void;
+  /** ouvre un panneau (Nouveautés, Confort, Aide) depuis l'accueil */
+  openPanel(which: 'nouveautes' | 'confort' | 'codex'): void;
   toast(text: string): void;
 }
 
@@ -316,7 +319,7 @@ export class StartScreen {
   readonly el: HTMLElement;
   private cancel: HTMLButtonElement;
   private resumeBox: HTMLElement; private resumeText: HTMLElement; private newTitle: HTMLElement; private go: HTMLButtonElement;
-  private warn: HTMLElement;
+  private warn: HTMLElement; private seedIn!: HTMLInputElement; private seedErr!: HTMLElement;
   private cards: { id: Difficulty; el: HTMLButtonElement }[] = [];
   private picked: Difficulty = 'normal';
 
@@ -325,7 +328,7 @@ export class StartScreen {
     h('div', 'vx-start-title', title, this.el);
     h('p', 'vx-start-lead', 'Un cerveau-mère tombe du ciel sur une colonie humaine. Étends tes tentacules, dévore ce monde, brise ses bastions, puis essaime vers le suivant.', this.el);
     this.resumeBox = h('div', 'vx-start-resume', undefined, this.el);
-    h('span', 'vx-label', 'Partie en cours', this.resumeBox);
+    h('span', 'vx-label', 'Partie sauvegardée', this.resumeBox);
     this.resumeText = h('p', undefined, '', this.resumeBox);
     const cont = h('button', 'vx-btn vx-btn-swarm', 'Continuer', this.resumeBox);
     cont.addEventListener('click', () => act.close());
@@ -342,12 +345,29 @@ export class StartScreen {
       card.addEventListener('click', () => this.pick(id));
       this.cards.push({ id, el: card });
     }
+    const sl = h('label', 'vx-start-seed', undefined, this.el);
+    h('span', undefined, 'Graine (facultatif)', sl);
+    this.seedIn = h('input', 'vx-start-seedin', undefined, sl);
+    this.seedIn.type = 'text'; this.seedIn.inputMode = 'text'; this.seedIn.maxLength = 24; this.seedIn.autocomplete = 'off';
+    this.seedIn.placeholder = 'vide = au hasard';
+    this.seedErr = h('p', 'vx-start-warn', 'Graine invalide : un nombre positif ou un mot de 24 signes au plus.', this.el);
+    this.seedErr.hidden = true;
     const row = h('div', 'vx-menu-row vx-start-go', undefined, this.el);
     const go = h('button', 'vx-btn vx-btn-swarm', 'Lancer la partie', row);
     this.go = go;
-    go.addEventListener('click', () => act.start(this.picked));
+    go.addEventListener('click', () => {
+      const g = lireGraine(this.seedIn.value);
+      if (g === undefined) { this.seedErr.hidden = false; this.seedIn.focus(); return; }
+      this.seedErr.hidden = true;
+      act.start(this.picked, g === null ? undefined : g);
+    });
     this.cancel = h('button', 'vx-btn', 'Annuler', row);
     this.cancel.addEventListener('click', () => act.close());
+    const quick = h('div', 'vx-start-quick', undefined, this.el);
+    for (const [label, id] of [['Nouveautés', 'nouveautes'], ['Confort', 'confort'], ['Aide', 'codex']] as const) {
+      const b = h('button', 'vx-btn', label, quick);
+      b.addEventListener('click', () => act.openPanel(id));
+    }
     this.pick('normal');
   }
 
@@ -362,6 +382,7 @@ export class StartScreen {
    */
   show(first: boolean, current?: Difficulty, resume?: string): void {
     this.resumeBox.hidden = !resume;
+    this.seedIn.value = ''; this.seedErr.hidden = true;
     this.resumeText.textContent = resume || '';
     this.newTitle.hidden = !resume;
     this.cancel.hidden = first || !!resume;
