@@ -2,7 +2,7 @@
  * ÉVOLUTION et CERVEAU : achats dans l'arbre, stades, digestion lente du cerveau,
  * régénération, dégâts au cerveau.
  */
-import { BRAIN, DIGEST, EVOLUTIONS, ORGANS, OVERDRIVE, STAGE_NAMES, TENTACLE } from '../content/content';
+import { BRAIN, DIGEST, EVOLUTIONS, ORGANS, OVERDRIVE, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import type { EvolutionDef } from '../content/content';
 import { canAfford, pay } from './stock';
 import { growBrain, rebuildDerived } from './tentacles';
@@ -30,6 +30,21 @@ export function evolutionCost(state: GameState, id: string): Cost {
     cost[k as ItemId] = Math.ceil((def.cost[k as ItemId] as number) * mult - 1e-9);
   }
   return cost;
+}
+
+/**
+ * Méthane réellement nécessaire pour payer une évolution : son coût direct, plus celui du
+ * neurogel qui manque encore (la glande le fabrique à partir de méthane, recette de RECIPES).
+ * Le stock de méthane peut rester à zéro tant que les glandes le transforment : lire `manque`
+ * pour savoir combien il reste à absorber avant que l'évolution soit payable.
+ */
+export function methaneBudget(state: GameState, id: string): { direct: number; viaGel: number; besoin: number; stock: number; manque: number } {
+  const cost = evolutionCost(state, id);
+  const direct = cost.methane ?? 0;
+  const perGel = RECIPES.find((r) => r.out === 'neurogel')?.in.methane ?? 0;
+  const viaGel = perGel * Math.max(0, (cost.neurogel ?? 0) - state.stock.neurogel);
+  const besoin = direct + viaGel;
+  return { direct, viaGel, besoin, stock: state.stock.methane, manque: Math.max(0, besoin - state.stock.methane) };
 }
 
 export function canEvolve(state: GameState, id: string): CmdResult {

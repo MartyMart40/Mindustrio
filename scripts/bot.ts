@@ -723,7 +723,7 @@ function think(i: number): void {
   const wave = s.waves.number;
   const bio = st.biomasse;
   const wantChitine = (reserve.chitine ?? 0) + (stage === 2 ? 10 : 300);
-  const wantGel = stage >= 3 && st.neurogel < (reserve.neurogel ?? 0) + 120;
+  const wantGel = stage >= 3 && st.neurogel < (reserve.neurogel ?? 0) + (st.methane >= (reserve.methane ?? 0) ? 120 : 0);
   if (i % 60 === 0) managePlants(wantChitine, wantGel);
 
   // --- disette : on abat les épines perdues au loin, leur entretien n'est plus payé
@@ -787,11 +787,15 @@ function think(i: number): void {
     if (orTotal < Math.max(400, (reserve.or ?? 0) + 150) || wantGel) grow(net, T.GisementOr, scanned, 0, 0, 50, BIT.biomasse);
   }
   // (méthane à sec au stade 3 : le stade Cortex et les bombardes l'attendent, on ouvre plus d'évents)
+  // le neurogel du Cortex se fait à 2 méthane l'unité : le besoin réel est 2 x gel manquant + méthane du stade
+  const ch4Need = stage === 3 ? 2 * Math.max(0, (reserve.neurogel ?? 0) - st.neurogel) + (reserve.methane ?? 0) : 0;
   const ch4Short = stage === 3 && st.methane < 100 && bio > 2000;
-  if (free() && stage >= 3 && live(T.EventMethane) < (ch4Short ? 4 : 2) && st.methane < 600 && bio > 150) grow(net, T.EventMethane, scanned, 0, 0, 30, BIT.biomasse);
+  const ch4Events = ch4Short ? Math.min(8, 4 + Math.floor(ch4Need / 800)) : 2;
   // ichor : juste ce que demande le stade Cortex (la forteresse en rend assez pour essaimer)
   // (une expédition à la fois, et pas plus de 600 de biomasse par tranche de 10 minutes : les bastions en rendent aussi)
   if (free() && stage === 3 && live(T.VeineIchor) < 1 && st.ichor < (reserve.ichor ?? 0) && bio > 300 && recentSpend('k5') < 600) grow(net, T.VeineIchor, scanned, 0, 0, 30, BIT.biomasse);
+  // (les évents passent après l'ichor : un stade 3 qui attend l'ichor ne doit pas céder la pousse aux évents)
+  if (free() && stage >= 3 && live(T.EventMethane) < ch4Events && st.methane < 600 && bio > 150) grow(net, T.EventMethane, scanned, 0, 0, 30, BIT.biomasse);
 
   if (i % 60 === 0) reachSites(net);
   if (i % 60 === 0) setPostures();
@@ -1087,4 +1091,3 @@ console.log(`JOURNAL graine ${seed} | ${journal.join(' | ')}`);
 console.log(`UNITES graine ${seed} | ${Object.keys(HUMANS).map((t) => `${t} ${units.n[t] ?? 0}`).join(' ')} | explosions ${units.explosions} | débarquements ${units.drops} (${units.dropped} humains)`);
 console.log(`DOCTRINES graine ${seed} | ${Object.entries(raids.doctrines).map(([k, v]) => `${k} ${v}`).join(' ')} | incidents ${Object.entries(raids.incidents).map(([k, v]) => `${k} ${v}`).join(' ') || 'aucun'} | convois pillés ${raids.pille}`);
 console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives} | voies ${s.evo.done.filter((d) => d.startsWith('voie_')).join(',') || 'aucune'} | créatures perdues ${creaturesLost} | adaptations ${s.adapt?.taken.join(',') || 'aucune'} | pulsions ${s.pulsions?.done ?? 0}/${s.pulsions?.n ?? 0} | carrière adaptations ${carriere.adapt} pulsions ${carriere.reussies}/${carriere.tirees}`);
-console.log(`CH4 absorbed ${s.stats.absorbed.methane|0} gel produced ${s.stats.produced.neurogel} (=${2*s.stats.produced.neurogel} ch4) chit ${s.stats.produced.chitine} stock ${s.stock.methane|0} gel ${s.stock.neurogel|0} evos ${s.evo.done.join(",")} cracheurs ${count("cracheur")} bomb ${count("bombarde")} glandes ${count("glande")}`);

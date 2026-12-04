@@ -4,7 +4,7 @@ vi.mock('../src/sim/world', async () => await import('./_fauxMonde'));
 vi.mock('../src/sim/combat', async () => await import('./_fauxMonde'));
 
 import { BASE_MODS, BRAIN, EVOLUTIONS, TENTACLE } from '../src/content/content';
-import { canEvolve, damageBrain, evolutionCost, evolve, tickBrain } from '../src/sim/evolution';
+import { canEvolve, damageBrain, evolutionCost, evolve, methaneBudget, tickBrain } from '../src/sim/evolution';
 import { placeOrgan } from '../src/sim/organs';
 import { deserialize, serialize } from '../src/sim/save';
 import { rebuildDerived, startGrowth, tickTentacles } from '../src/sim/tentacles';
@@ -260,5 +260,17 @@ describe('nouvelles matières et nouvelles évolutions', () => {
     for (let i = 0; i < TPS * 3; i++) { t.tick++; tickTentacles(t); tickBrain(t); }
     expect(Number.isFinite(t.stock.biomasse)).toBe(true);
     expect(Number.isFinite(t.brain.hp)).toBe(true);
+  });
+});
+
+describe('budget de méthane', () => {
+  it('compte le méthane du neurogel manquant en plus du coût direct', () => {
+    const s = makeState(100000);
+    s.stock.neurogel = 1000; s.stock.methane = 100;
+    const b = methaneBudget(s, 'stade4');
+    expect(b.direct).toBe(700);
+    expect(b.viaGel).toBe(1000);
+    expect(b.besoin).toBe(1700);
+    expect(b.manque).toBe(1600);
   });
 });
