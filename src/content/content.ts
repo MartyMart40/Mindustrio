@@ -1029,9 +1029,9 @@ export const PULSION_RULES = {
 };
 export const PULSIONS: PulsionDef[] = [
   { id: 'u_chasse',  name: 'Faim de chair',      desc: 'Dévorer 8 animaux.',        stat: 'animalsEaten', want: 8, ticks: 5 * 60 * TPS, minStage: 1, maxStage: 2, reward: { fer: 80 } },
-  { id: 'u_pousse',  name: "Envie d'espace",     desc: 'Pousser 120 tuiles de tentacule.', stat: 'segmentsGrown', want: 120, ticks: 5 * 60 * TPS, minStage: 1, maxStage: 3, reward: { fer: 100 } },
-  { id: 'u_fer',     name: 'Soif de fer',        desc: 'Absorber 300 minerai de fer.', stat: 'absorbed.minerai_fer', want: 300, ticks: 6 * 60 * TPS, minStage: 2, maxStage: 3, reward: { or: 60 } },
-  { id: 'u_sang',    name: 'Soif de sang',       desc: 'Tuer 30 humains.',          stat: 'humansKilled', want: 30, ticks: 6 * 60 * TPS, minStage: 2, maxStage: 3, reward: { chitine: 60 } },
+  { id: 'u_pousse',  name: "Envie d'espace",     desc: 'Pousser 150 tuiles de tentacule.', stat: 'segmentsGrown', want: 150, ticks: 5 * 60 * TPS, minStage: 1, maxStage: 3, reward: { fer: 100 } },
+  { id: 'u_fer',     name: 'Soif de fer',        desc: 'Absorber 375 minerai de fer.', stat: 'absorbed.minerai_fer', want: 375, ticks: 6 * 60 * TPS, minStage: 2, maxStage: 3, reward: { or: 60 } },
+  { id: 'u_sang',    name: 'Soif de sang',       desc: 'Tuer 38 humains.',          stat: 'humansKilled', want: 38, ticks: 6 * 60 * TPS, minStage: 2, maxStage: 3, reward: { chitine: 60 } },
   { id: 'u_chitine', name: 'Envie de carapace',  desc: 'Fabriquer 150 chitine.',    stat: 'produced.chitine', want: 150, ticks: 6 * 60 * TPS, minStage: 2, maxStage: 3, reward: { or: 80 } },
   { id: 'u_site',    name: 'Appel des reliques', desc: 'Capturer un site de la carte.', stat: 'sitesCaptured', want: 1, ticks: 8 * 60 * TPS, minStage: 2, reward: { ichor: 3 } },
   { id: 'u_poste',   name: 'Rage de conquête',   desc: 'Détruire un avant-poste.',  stat: 'outpostsDestroyed', want: 1, ticks: 8 * 60 * TPS, minStage: 3, reward: { neurogel: 30 } },
