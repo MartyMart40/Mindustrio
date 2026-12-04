@@ -31,6 +31,9 @@ import { costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
 import { Journal, LIFE_MAX_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, levelOf, messageLife } from './messages';
 import type { JournalFilter, Kind, Level } from './messages';
 import { buildConfort, getPref, isCoarse, setPref } from './confort';
+import { GLISSE_BOUTON_PX, RAPIDE_KEY, boutonsRapides, lireRecents, noterRecent, rapideVisible } from './rapide';
+import type { CleRapide } from './rapide';
+import { modeDoigt } from './tactile';
 import { PICK_TEXT } from './pousse';
 import { SPEED_LONG_PRESS_MS, rhythmNote, speedLabel, togglePosePref } from './rythme';
 import { adaptVue, pulsionVue } from './milieu';
@@ -50,6 +53,8 @@ export type Tool =
 export interface HudActions {
   setSpeed(n: number): void;
   selectTool(t: Tool): void;
+  /** glisser depuis un bouton de la barre rapide : début, mouvement, fin (pose à l'endroit du lâcher) ou annulation ; positions écran */
+  glisserOutil(phase: 'debut' | 'bouge' | 'fin' | 'annule', t: Tool, clientX: number, clientY: number): void;
   buy(id: string): CmdResult;
   goto(x: number, y: number): void;
   newGame(difficulty?: Difficulty): void;
@@ -304,6 +309,9 @@ export class Hud {
     this.buildTop();
     this.buildSide();
     this.buildToolbar();
+    this.rapideEl = h('div', 'vx-rapide', undefined, root);
+    this.rapideEl.hidden = true;
+    try { this.rapideRecents = lireRecents(window.localStorage.getItem(RAPIDE_KEY)); } catch { this.rapideRecents = []; }
     this.buildCorner(minimap);
     this.undoEl = h('button', 'vx-btn vx-undo', undefined, root);
     this.undoEl.hidden = true;
@@ -767,6 +775,62 @@ export class Hud {
     entry.classList.add('vx-cx-flash');
     window.setTimeout(() => entry.classList.remove('vx-cx-flash'), CODEX_FLASH_MS);
   }
+  // ---- barre rapide : les derniers outils, en colonne au bord du pouce ; un toucher prend l'outil, glisser vers la carte pose
+  private rapideEl!: HTMLElement; private rapideRecents: CleRapide[] = []; private rapideKey = ''; private rapideDragAt = -1e9;
+  private rapideBtns = new Map<string, HTMLButtonElement>();
+  private noteRapide(tool: Tool): void {
+    const cle = tool.kind === 'tentacule' ? 'tentacule' : tool.kind === 'organe' ? tool.organ : '';
+    if (!cle || this.rapideKey.split(',').includes(cle)) return; // déjà visible : les boutons ne bougent pas sous le pouce
+    this.rapideRecents = noterRecent(this.rapideRecents, cle);
+    try { window.localStorage.setItem(RAPIDE_KEY, JSON.stringify(this.rapideRecents)); } catch { /* stockage indisponible */ }
+  }
+  private syncRapide(state: GameState, tool: Tool): void {
+    const on = rapideVisible(getPref('rapide'), modeDoigt(getPref('doigt'))) && !state.gameOver && this.open === 'aucun';
+    if (this.rapideEl.hidden === on) this.rapideEl.hidden = !on;
+    if (!on) return;
+    const list = boutonsRapides(this.rapideRecents, (c) => c === 'tentacule' || (c in ORGANS && ORGANS[c as OrganId].stage <= state.evo.stage));
+    const key = list.join(',');
+    if (key !== this.rapideKey) {
+      this.rapideKey = key;
+      this.rapideEl.textContent = '';
+      this.rapideBtns.clear();
+      for (const c of list) {
+        const t: Tool = c === 'tentacule' ? { kind: 'tentacule' } : { kind: 'organe', organ: c as OrganId };
+        const nom = c === 'tentacule' ? 'Tentacule' : ORGANS[c as OrganId].name;
+        const b = h('button', 'vx-tool vx-rapide-btn', undefined, this.rapideEl);
+        b.title = nom + ' : toucher pour prendre, glisser vers la carte pour poser';
+        b.setAttribute('aria-label', nom);
+        b.appendChild(c === 'tentacule' ? icon(drawTentacleIcon) : icon((g, x, y, u) => drawOrgan(g, c as OrganId, x, y, u, 0, ORGANS[c as OrganId].color)));
+        let st: { id: number; x: number; y: number; drag: boolean } | null = null;
+        b.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          st = { id: e.pointerId, x: e.clientX, y: e.clientY, drag: false };
+          try { b.setPointerCapture(e.pointerId); } catch { /* rien */ }
+        });
+        b.addEventListener('pointermove', (e) => {
+          if (!st || st.id !== e.pointerId) return;
+          if (!st.drag && Math.hypot(e.clientX - st.x, e.clientY - st.y) > GLISSE_BOUTON_PX) { st.drag = true; this.openCat(''); this.act.glisserOutil('debut', t, e.clientX, e.clientY); }
+          if (st.drag) this.act.glisserOutil('bouge', t, e.clientX, e.clientY);
+        });
+        const fin = (e: PointerEvent, annule: boolean): void => {
+          if (!st || st.id !== e.pointerId) return;
+          const drag = st.drag; st = null;
+          if (drag) { this.rapideDragAt = performance.now(); this.act.glisserOutil(annule ? 'annule' : 'fin', t, e.clientX, e.clientY); }
+        };
+        b.addEventListener('pointerup', (e) => fin(e, false));
+        b.addEventListener('pointercancel', (e) => fin(e, true));
+        b.addEventListener('click', () => {
+          if (performance.now() - this.rapideDragAt < 500) return; // le lâcher d'un glisser n'est pas un toucher
+          this.openCat('');
+          this.act.selectTool(b.classList.contains('vx-on') ? { kind: 'aucun' } : t);
+        });
+        this.rapideBtns.set(c, b);
+      }
+    }
+    const actif = tool.kind === 'tentacule' ? 'tentacule' : tool.kind === 'organe' ? tool.organ : '';
+    for (const [c, b] of this.rapideBtns) b.classList.toggle('vx-on', c === actif);
+  }
+
   private cat = ''; private catBtns = new Map<string, HTMLButtonElement>();
 
   private usage(): Record<string, number> {
@@ -1976,7 +2040,8 @@ export class Hud {
     this.maybeNewsPop(state);
     this.updateBiomass(state);
     const tk = tool.kind + (tool.kind === 'organe' ? tool.organ : '');
-    if (tk !== this.toolKey) { this.toolKey = tk; this.showMode(tool); }
+    if (tk !== this.toolKey) { this.toolKey = tk; this.showMode(tool); this.noteRapide(tool); }
+    this.syncRapide(state, tool);
     if (this.modeChips && this.modeCostDef) for (const [id, el] of this.modeChips) setClass(el, 'vx-lack', state.stock[id] < (this.modeCostDef[id] || 0));
     setClass(this.freeBtn, 'vx-on', tool.kind === 'aucun');
     // outil en main : au téléphone, seules les pastilles utiles restent (voir style.css, ux-07)
