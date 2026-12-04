@@ -1339,3 +1339,20 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-rapide-btn .vx-icon { width: 32px; height: 32px; pointer-events: none; }
 .vx-rapide-btn.vx-on { background: rgba(120, 40, 100, 0.95); border-color: #ffb0dc; }
 @media (max-height: 520px) and (min-width: 600px) { .vx-rapide { bottom: calc(60px + var(--sab)); gap: 5px; } }
+
+/* ---------------------------------------------------------------- accueil et fin de partie (v22) */
+.vx-saved { position: absolute; top: calc(var(--sat) + 3px); left: 50%; transform: translateX(-50%); z-index: 4; padding: 1px 9px; border-radius: 9px; font-size: 11px; font-weight: 600; color: var(--ink-dim); background: rgba(14, 8, 14, 0.7); opacity: 0; pointer-events: none; transition: opacity 0.4s ease; }
+.vx-saved.vx-show { opacity: 0.85; }
+.vx-start-resume p { white-space: pre-line; line-height: 1.5; }
+.vx-start-resume .vx-btn, .vx-start-go .vx-btn, .vx-defeat-main .vx-btn { min-height: 48px; font-size: 15px; }
+.vx-start-resume .vx-btn { width: 100%; }
+.vx-start-seed { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; font-size: 13px; color: var(--ink-dim); }
+.vx-start-seedin { min-height: 44px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--edge); background: var(--panel-2); color: var(--ink); font: inherit; font-size: 16px; }
+.vx-start-quick { display: flex; gap: 8px; margin-top: 12px; }
+.vx-start-quick .vx-btn { flex: 1; min-height: 44px; }
+.vx-start-go .vx-btn { flex: 1; }
+.vx-defeat-h { margin: 12px 0 6px; font-size: 14px; }
+.vx-defeat-causes { margin: 0 0 12px; padding-left: 18px; font-size: 14px; line-height: 1.45; }
+.vx-defeat-main { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.vx-defeat .vx-menu-row .vx-btn { min-height: 44px; white-space: normal; }
+@media (prefers-reduced-motion: reduce) { .vx-saved { transition: none; } }
