@@ -18,6 +18,9 @@ import { warning } from './defense';
 import { Losses, waveSummary } from './pertes';
 import { GROUPE_ANNULE, waveShort } from './messages';
 import { getPref } from './confort';
+import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_TRACE, boutonAnnulerOrgane, departGlisser, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
+import type { ModeDoigt } from './tactile';
+import { vibre } from './vibre';
 import { LINE_SNAP_TILES, countSubtree, isGhostConfirm, pickRemovable, poseText, removalText, snapFree } from './pose';
 import type { Retrait } from './pose';
 import { commandeConsigne, consigneModel, consignesAuxAutres } from './consignes';
@@ -199,7 +202,7 @@ export function mount(root: HTMLElement): void {
     hud.resetGame();
     lastAutosave = performance.now();
     if (speed === 0) speed = lastSpeed || 1;
-    goal = null; goalKey = ''; ghost = null; removal = null; remKey = ''; undo = null; geste = null; colle = null; gesteRepos = 0; dernierAuto = 0;
+    goal = null; goalKey = ''; ghost = null; removal = null; remKey = ''; undo = null; undoOrg = null; geste = null; colle = null; gesteRepos = 0; dernierAuto = 0;
     tune.close();
     overlay.goal = null; overlay.alertAt = null; overlay.armed = null;
     const v = uiState(state).view as { x?: number; y?: number; z?: number; v?: number } | undefined;
@@ -324,7 +327,7 @@ export function mount(root: HTMLElement): void {
     let r: CmdResult;
     try { r = applyCommand(game, cmd); } catch (e) { r = { ok: false, reason: e instanceof Error ? e.message : 'Erreur.' }; }
     version++;
-    if (r.ok) undo = null; // une autre action commence : le bouton « Annuler la pousse » s'efface (grow() le rearme)
+    if (r.ok) { undo = null; undoOrg = null; } // une autre action commence : le bouton « Annuler la pousse » s'efface (grow() le rearme)
     if (!r.ok && !quiet) { hud.toast(r.reason || 'Action impossible.', 'bad', undefined, 'cmd:' + (r.reason || '')); sfx.play('refus'); }
     else if (r.ok && cmd.type === 'organe') { sfx.play('organe'); juice.placed(cmd.x, cmd.y, cmd.organ); }
     // un retrait voulu n'est pas une perte
@@ -517,6 +520,7 @@ export function mount(root: HTMLElement): void {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   const tileAt = (sx: number, sy: number): Pt => ({ x: Math.floor(cam.wx(sx)), y: Math.floor(cam.wy(sy)) });
+  const doigt = (): ModeDoigt => modeDoigt(getPref('doigt'));
   const isOrigin = (x: number, y: number): boolean => {
     if (isBrainTile(game, x, y)) return true;
     const s = game.segments.get(tkey(x, y));
@@ -780,6 +784,27 @@ export function mount(root: HTMLElement): void {
     undo.until = game.tick + Math.round(ap.secondes * TPS);
     undo.rendu = ap.rendu;
   }
+  /** le dernier organe posé en pose directe : retrait rendu à 100 % par la simulation tant que la fenêtre est ouverte */
+  let undoOrg: { id: number; x: number; y: number; nom: string; until: number } | null = null;
+  function noteOrgane(t: Pt, organ: OrganId): void {
+    const id = game.organAt.get(tkey(t.x, t.y));
+    if (!id) return;
+    undoOrg = { id, x: t.x, y: t.y, nom: ORGANS[organ].name, until: game.tick };
+    undoOrgNow();
+  }
+  function undoOrgNow(): void {
+    if (!undoOrg) return;
+    const ap = apercuAnnulation(game, { organe: undoOrg.id });
+    if (!ap.ok) { undoOrg = null; return; }
+    undoOrg.until = game.tick + Math.round(ap.secondes * TPS);
+  }
+  function undoOrgane(): void {
+    const u = undoOrg;
+    if (!u || game.gameOver) return;
+    undoOrg = null;
+    command({ type: 'retirer', x: u.x, y: u.y });
+    previewKey = '';
+  }
   function undoPush(): void {
     const u = undo;
     if (!u || game.gameOver) return;
@@ -931,6 +956,15 @@ export function mount(root: HTMLElement): void {
     previewKey = '';
   }
 
+  /** Première pose ou pousse directe au doigt : une explication, une seule fois. */
+  function bienvenueDirect(): void {
+    try {
+      if (window.localStorage.getItem(DIRECT_VU_KEY)) return;
+      window.localStorage.setItem(DIRECT_VU_KEY, '1');
+    } catch { return; }
+    hud.toast(DIRECT_BIENVENUE, 'info', undefined, 'direct');
+  }
+
   /** Clic ou toucher court sur la tuile t. */
   function act(t0: Pt, p: { x: number; y: number }, touch: boolean): void {
     if (game.gameOver) return;
@@ -949,7 +983,8 @@ export function mount(root: HTMLElement): void {
     }
     if (tool.kind === 'tentacule') {
       if (picking) { pickOriginAt(p); return; }
-      if (touch && getPref('pousse') === 'propose') { actTentacleTouch(t, p); return; }
+      if (touch && doigt() === 'confirmer') { actTentacleTouch(t, p); return; }
+      if (touch) bienvenueDirect();
       const o = overlay.origin;
       const seg = game.segments.get(k);
       if (isBrainTile(game, t.x, t.y)) {
@@ -992,11 +1027,16 @@ export function mount(root: HTMLElement): void {
       const wx = cam.wx(p.x), wy = cam.wy(p.y);
       const organ = tool.organ;
       if (!touch) { command({ type: 'organe', organ, x: t.x, y: t.y }); return; } // souris : un clic pose
+      const direct = poseDirecte(touch, doigt(), serie);
       // doigt : le premier toucher montre un fantôme, « Poser » (ou un toucher sur le fantôme) confirme
       const can = (q: Pt): boolean => ghostCheck(q).ok;
-      if (!serie && ghost && isGhostConfirm(ghost, wx, wy) && can(ghost)) { confirmGhost(); return; }
+      if (!direct && ghost && isGhostConfirm(ghost, wx, wy) && can(ghost)) { confirmGhost(); return; }
       const target = ORGANS[organ].place === 'ligne' ? t : snapFree(t0, wx, wy, can);
-      if (serie && can(target)) { command({ type: 'organe', organ, x: target.x, y: target.y }); ghost = null; previewKey = ''; return; }
+      if (direct && can(target)) {
+        const r = command({ type: 'organe', organ, x: target.x, y: target.y });
+        if (r.ok) { noteOrgane(target, organ); bienvenueDirect(); }
+        ghost = null; previewKey = ''; return;
+      }
       ghost = target; // en série, un toucher invalide ne fait qu'afficher sa raison dans la barre
       previewKey = '';
     } else if (tool.kind === 'retirer') {
@@ -1254,13 +1294,22 @@ export function mount(root: HTMLElement): void {
       mode: e.button === 0 ? 'attente' : 'vue', last: -1, moved: false, consumed: false, timer: 0, t0: performance.now(), armed: false,
       from: e.button === 0 && tool.kind === 'tentacule' && !game.gameOver && isOrigin(t.x, t.y) ? t : null,
     };
+    if (touch && e.button === 0 && tool.kind === 'tentacule' && !game.gameOver && doigt() === 'direct') {
+      const wx = cam.wx(p.x), wy = cam.wy(p.y);
+      const cands: Pt[] = [];
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const x = t.x + dx, y = t.y + dy;
+        if (isOrigin(x, y)) cands.push({ x, y });
+      }
+      d.from = departGlisser(cands, wx, wy);
+    }
     if (e.button !== 0) e.preventDefault();
     if (e.button === 0 && e.shiftKey && !touch && tool.kind === 'organe' && !game.gameOver) {
       // Maj + glisser : pose en série (murs de parois, rangées d'épines)
       d.mode = 'serie'; d.last = tkey(t.x, t.y);
       command({ type: 'organe', organ: tool.organ, x: t.x, y: t.y });
     }
-    if (touch && d.from) {
+    if (touch && d.from && doigt() === 'confirmer') {
       // au doigt, tracer depuis un point demande un court appui maintenu : sinon, glisser déplace la vue
       d.timer = window.setTimeout(() => {
         if (down === d && !d.moved) { d.armed = true; overlay.armed = d.from; }
@@ -1293,7 +1342,10 @@ export function mount(root: HTMLElement): void {
       if (!d.moved && Math.hypot(p.x - d.x0, p.y - d.y0) > (d.type === 'touch' ? 9 : 5)) {
         d.moved = true;
         window.clearTimeout(d.timer);
-        if (d.mode === 'attente') d.mode = d.from && !d.consumed && (d.type !== 'touch' || d.armed) ? 'trace' : 'vue';
+        if (d.mode === 'attente') {
+          d.mode = gesteAuMouvement({ touch: d.type === 'touch', mode: doigt(), from: !!d.from, armed: d.armed, consumed: d.consumed });
+          if (d.mode === 'trace' && d.type === 'touch') { overlay.armed = d.from; vibre(VIBRE_TRACE); }
+        }
         if (d.mode !== 'trace') overlay.armed = null;
         if (d.mode === 'serie') d.moved = true;
         if (d.mode === 'vue') { hud.dismissIntro(); canvas.dataset.pan = '1'; }
@@ -1332,7 +1384,7 @@ export function mount(root: HTMLElement): void {
         const t = tileAt(p.x, p.y);
         if (d.mode === 'trace' && d.from) {
           if (d.from.x !== t.x || d.from.y !== t.y) {
-            if (d.type === 'touch' && getPref('pousse') === 'propose') {
+            if (d.type === 'touch' && doigt() === 'confirmer') {
               // au doigt, le tracé maintenu devient une proposition : rien n'est dépensé avant « Pousser »
               const from = isBrainTile(game, d.from.x, d.from.y) ? { x: game.brain.x, y: game.brain.y } : d.from;
               const plan = planFor(from, t);
@@ -1386,7 +1438,7 @@ export function mount(root: HTMLElement): void {
   window.addEventListener('keydown', (e) => {
     const tg = e.target as HTMLElement | null;
     if (tg && (tg.tagName === 'TEXTAREA' || tg.tagName === 'INPUT')) { if (e.key === 'Escape') tg.blur(); return; }
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && undo) { e.preventDefault(); undoPush(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && (undo || undoOrg)) { e.preventDefault(); if (undo) undoPush(); else undoOrgane(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (k === 'Escape') {
@@ -2213,7 +2265,12 @@ export function mount(root: HTMLElement): void {
       if (undo && (game.gameOver || bar || picking)) undo = null;
       if (undo && frameNo % UNDO_REFRESH_FRAMES === 0) undoNow();
       if (undo && game.tick >= undo.until) undo = null;
-      hud.setUndo(undo && !hud.ficheShown() ? { text: boutonAnnuler(undo.rendu), secs: compteARebours(Math.max(0, undo.until - game.tick) / TPS) } : null, undoPush);
+      if (undoOrg && game.gameOver) undoOrg = null;
+      if (undoOrg && frameNo % UNDO_REFRESH_FRAMES === 0) undoOrgNow();
+      if (undoOrg && game.tick >= undoOrg.until) undoOrg = null;
+      if (undo) hud.setUndo(!hud.ficheShown() ? { text: boutonAnnuler(undo.rendu), secs: compteARebours(Math.max(0, undo.until - game.tick) / TPS) } : null, undoPush);
+      else if (undoOrg) hud.setUndo(!bar && !picking && !hud.ficheShown() ? { text: boutonAnnulerOrgane(undoOrg.nom), secs: compteARebours(Math.max(0, undoOrg.until - game.tick) / TPS) } : null, undoOrgane);
+      else hud.setUndo(null, undoPush);
     }
     if (frameNo % 10 === 4) tune.update(game);
     {
