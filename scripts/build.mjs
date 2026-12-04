@@ -13,11 +13,17 @@ for (const f of out.outputFiles) {
   if (f.path.endsWith('.css')) css = f.text;
 }
 const fonts = (readFileSync('index.html', 'utf8').match(/<link[^>]+fonts\.googleapis\.com[^>]*>/g) || []).join('\n');
-const html = `<title>Voracine</title>
+// metas, icône et manifeste : repris tels quels de index.html (viewport, theme-color, safe-area, installation)
+const head = (readFileSync('index.html', 'utf8').match(/<(meta|link)\b(?![^>]*fonts\.g)[^>]*>/g) || []).filter((t) => !/rel="preconnect"/.test(t)).join('\n');
+const html = `<!doctype html>
+<html lang="fr"><head>
+${head}
+<title>Voracine</title>
 ${fonts}
 <style>${css}</style>
 <div id="app"></div>
 <script>${js.replace(/<\/script/g, '<\\/script')}</script>
+</html>
 `;
 writeFileSync('dist/voracine.html', html);
 console.log('dist/voracine.html', (html.length / 1024).toFixed(0) + ' Ko');
