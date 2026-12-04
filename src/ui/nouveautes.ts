@@ -15,7 +15,7 @@ export const NOUVEAUTES: Nouveaute[] = [
     titre: 'Adaptations et pulsions',
     date: '2026-12-04',
     points: [
-      'Tous les 4 assauts repoussés, ton essaim s’adapte : choisis une adaptation parmi deux, valable toute la planète. L’autre est perdue, et les humains grossissent un peu leurs assauts.',
+      'Tous les 4 assauts repoussés, ton essaim s’adapte : choisis une adaptation parmi deux, valable toute la planète. L’autre est perdue.',
       'Le cerveau a des pulsions : un objectif chronométré de temps en temps (tuer, absorber, capturer). Réussi, il paie en matières rares, et une série de réussites paie plus. Raté, rien ne se passe.',
       'Douze nouveaux paliers pour le milieu et la fin de partie. Le panneau Domination montre les trois paliers les plus proches.',
       'Le bilan de planète te donne un titre selon ta façon de jouer, et trois nouvelles médailles : Ascète, Sans relâche, Collectionneur.',
