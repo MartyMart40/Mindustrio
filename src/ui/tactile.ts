@@ -7,6 +7,17 @@ export type ModeDoigt = 'direct' | 'confirmer';
 export const TRACE_PICK_TILES = 1.3;
 /** Vibration (ms) quand le tracé accroche. */
 export const VIBRE_TRACE = 6;
+/** Vibration (ms) d'une pousse directe, d'une annulation de pousse, d'un plan copié (courtes, comme sfx organe et retire). */
+export const VIBRE_POUSSE = 8;
+export const VIBRE_ANNULE = 8;
+export const VIBRE_PLAN = 6;
+/** Fin d'une peinture en série : deux brèves impulsions. */
+export const VIBRE_LOT: number[] = [8, 30, 8];
+/** Astuces tactiles contextuelles : une fois chacune (identifiants du carnet des conseils). */
+export const ASTUCE_GLISSE_ID = 'astuce-glisse';
+export const ASTUCE_PEINDRE_ID = 'astuce-peindre';
+export const ASTUCE_GLISSE = 'Glisse depuis le réseau pour tracer, ou depuis un bouton pour poser ailleurs.';
+export const ASTUCE_PEINDRE = 'Appuie puis glisse pour peindre plusieurs épines d’un coup.';
 /** Clé localStorage : l'explication du mode Direct a été montrée une fois. */
 export const DIRECT_VU_KEY = 'voracine.tactile.directVu';
 export const DIRECT_BIENVENUE = 'Pose directe : un toucher agit. Annuler reste offert 20 s. Menu, Confort pour revenir à Confirmer.';
@@ -37,4 +48,11 @@ export function poseDirecte(touch: boolean, mode: ModeDoigt, serie: boolean): bo
 /** Libellé du bouton d'annulation du dernier organe. */
 export function boutonAnnulerOrgane(nom: string): string {
   return 'Annuler : ' + nom + ' (rend tout)';
+}
+
+/** L'astuce à montrer après une pose au doigt, ou null : la peinture d'abord si on pose une épine ou une paroi. */
+export function astuceApresPose(dejaVues: string[], peignable: boolean): { id: string; texte: string } | null {
+  if (peignable && !dejaVues.includes(ASTUCE_PEINDRE_ID)) return { id: ASTUCE_PEINDRE_ID, texte: ASTUCE_PEINDRE };
+  if (!dejaVues.includes(ASTUCE_GLISSE_ID)) return { id: ASTUCE_GLISSE_ID, texte: ASTUCE_GLISSE };
+  return null;
 }
