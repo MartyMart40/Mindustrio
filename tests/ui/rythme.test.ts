@@ -19,7 +19,7 @@ describe('vitesse effective', () => {
     expect(effectiveSpeed(1, ctx({ tool: true, pref: 'doux', pending: true }))).toBe(0);
     expect(rhythmNote(4, 1)).toBe('temps x1');
     expect(PREFS.find((p) => p.key === 'pose')!.choices.map((c) => c.value)).toContain('doux');
-    expect(PREFS.find((p) => p.key === 'pose')!.defTouch).toBe('ralenti');
+    expect(PREFS.find((p) => p.key === 'pose')!.defTouch).toBe('normal');
   });
   it('bascule de pose : normal vers le dernier ralenti, sinon normal', () => {
     expect(togglePosePref('ralenti', 'ralenti')).toBe('normal');
@@ -116,7 +116,7 @@ describe('réglages et textes', () => {
     expect(ASSAULT_MAX_SPEED).toBe(1);
   });
   it('préférences de rythme : défauts doigt et souris', () => {
-    expect(defaultPref('pose', true)).toBe('ralenti');
+    expect(defaultPref('pose', true)).toBe('normal');
     expect(defaultPref('pose', false)).toBe('normal');
     expect(defaultPref('assautLent', true)).toBe('oui');
     expect(defaultPref('assautLent', false)).toBe('non');
