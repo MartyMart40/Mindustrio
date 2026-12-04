@@ -963,7 +963,6 @@ function absorb(state: GameState, s: Segment): void {
 // ---------------------------------------------------------------- forêt vorace (sim-08)
 /** Secondes entre deux morsures de la jungle sur un même segment. */
 const DEVOUR_EVERY = 5;
-const DEVOUR_SPARE = 0;
 /**
  * Jungle : chaque seconde, un segment sur DEVOUR_EVERY (selon sa clé) est examiné ; une branche de nodule
  * (auto) reliée, non enracinée, qui n'a jamais transporté de paquet, perd `devour` pv. Les lignes du joueur
@@ -973,12 +972,8 @@ function devour(state: GameState): void {
   const dmg = biomeRules(state).devour ?? 0;
   const turn = Math.floor(state.tick / TPS) % DEVOUR_EVERY;
   const hit: number[] = [];
-  const near = DEVOUR_SPARE;
-  const nods: Organ[] = [];
-  if (near > 0) for (const o of state.organs.values()) if (o.type === 'nodule' && o.building === 0) nods.push(o);
   for (const [k, s] of state.segments) {
     if (!s.auto || s.rooted || s.flowed !== 0 || !s.connected) continue;
-    if (nods.length > 0 && nods.some((o) => Math.abs(o.x - s.x) <= near && Math.abs(o.y - s.y) <= near)) continue;
     if (((k % DEVOUR_EVERY) + DEVOUR_EVERY) % DEVOUR_EVERY !== turn) continue;
     hit.push(k);
   }
