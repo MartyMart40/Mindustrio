@@ -148,7 +148,7 @@ describe('textes', () => {
   it('aucun tiret long dans les textes, les nouveautés 14 ni les sources du lot 1', () => {
     expect(textes.length).toBeGreaterThan(8);
     for (const t of textes) expect(t).not.toMatch(NO_DASH);
-    const n14 = NOUVEAUTES.find((n) => n.version === 16);
+    const n14 = NOUVEAUTES.find((n) => n.version === 17);
     expect(JSON.stringify(n14 ?? {})).not.toMatch(NO_DASH);
     expect(src('src/sim/plans.ts')).not.toMatch(NO_DASH);
     expect(src('src/ui/plans.ts')).not.toMatch(NO_DASH);
@@ -156,9 +156,9 @@ describe('textes', () => {
 });
 
 describe('nouveautés et sources (lot 2)', () => {
-  it('la version 16 ou plus est en tête, 16 reste, 6 entrées au plus', () => {
+  it('la version 16 ou plus est en tête, 17 reste, 6 entrées au plus', () => {
     expect(NOUVEAUTES[0].version).toBeGreaterThanOrEqual(16);
-    expect(NOUVEAUTES.some((n) => n.version === 16)).toBe(true);
+    expect(NOUVEAUTES.some((n) => n.version === 17)).toBe(true);
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
   });
   it('lecture de source', () => {
