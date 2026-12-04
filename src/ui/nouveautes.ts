@@ -11,6 +11,17 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 22,
+    titre: 'Accueil et fin de partie',
+    date: '2026-12-04',
+    points: [
+      'L’accueil résume ta partie sauvegardée (planète, stade, durée, graine) et son bouton Continuer est large. Nouvelle partie accepte une graine facultative.',
+      'Nouveautés, Confort et Aide sont à un toucher depuis l’accueil, et fermer l’un d’eux te ramène à l’accueil.',
+      'Après une défaite, l’écran dit ce qui a tué le cerveau et la dernière vague. Réessayer relance la même graine, Nouvelle partie rouvre l’accueil.',
+      'Un petit Sauvegardé s’affiche brièvement à chaque sauvegarde, et la partie est aussi gardée quand tu quittes l’onglet. L’appli s’installe mieux sur le téléphone.',
+    ],
+  },
+  {
     version: 21,
     titre: 'Aide au doigt',
     date: '2026-12-04',
@@ -62,16 +73,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Le cerveau a des pulsions : un objectif chronométré de temps en temps (tuer, absorber, capturer). Réussi, il paie en matières rares, et une série de réussites paie plus. Raté, rien ne se passe.',
       'Douze nouveaux paliers pour le milieu et la fin de partie. Le panneau Domination montre les trois paliers les plus proches.',
       'Le bilan de planète te donne un titre selon ta façon de jouer, et trois nouvelles médailles : Ascète, Sans relâche, Collectionneur.',
-    ],
-  },
-  {
-    version: 16,
-    titre: 'Le réseau au doigt',
-    date: '2026-12-03',
-    points: [
-      'Outil Tentacule : le bouton Gisement propose un tracé vers le gisement libre le plus proche de ce que tu regardes. Autre passe au suivant, Pousser confirme, au prix normal.',
-      'Sans outil, touche un gisement ou un coin de sol : la fiche gagne Pousser ici, qui prépare le tracé depuis ton réseau.',
-      'Une pastille Soucis compte tes organes coupés, à sec ou blessés. Un toucher mène au suivant.',
     ],
   },
 ];
