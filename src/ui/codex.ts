@@ -373,15 +373,22 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
   ]);
   // ------------------------------------------------------------ gestes au téléphone
   const ge = section(body, nav, body, 'Gestes au téléphone');
+  h('p', 'vx-hint', 'Au doigt, le jeu agit tout de suite : un toucher pose ou pousse, sans confirmer. Tout se rattrape avec Annuler.', ge);
   facts(ge, [
     ['Glisser, pincer', 'déplacer la vue, zoomer.'],
-    ['Proposer, confirmer', 'avec un outil en main, toucher une cible ne dépense rien : la barre du bas propose (coût et tracé visibles). Touche Pousser ou Poser pour confirmer, Annuler pour renoncer.'],
-    ['Changer le départ', 'pour un tentacule, « Changer » puis touche le cerveau ou un segment : il devient le départ. « Auto » revient au choix automatique.'],
-    ['En série', 'pour une rangée de parois ou d’épines, « Série » pose à chaque toucher, sans confirmer.'],
-    ['Fiche', 'sans outil, toucher un organe (même un peu à côté) ouvre sa fiche, toujours au même endroit. Retoucher au même endroit passe à l’organe voisin. Suivant fait le tour des organes du même type.'],
+    ['Pose directe', 'avec un outil en main, un toucher pose ou pousse tout de suite. Le bouton Annuler rend tout pendant 20 s.'],
+    ['Glisser depuis le réseau', 'outil Tentacule : pose le doigt sur ton réseau et glisse, le tracé et son prix te suivent. Lâche pour pousser. Glisser depuis le vide déplace la vue.'],
+    ['Barre rapide', 'quatre boutons au bord de l’écran gardent tes derniers outils. Un toucher prend l’outil. Glisse depuis un bouton jusqu’à la carte, lâche pour poser à cet endroit.'],
+    ['Peinture en série', 'épine ou paroi : appuie 250 ms puis glisse, jusqu’à 8 organes sont posés le long du trajet. Un seul Annuler les rend tous.'],
+    ['Fiche', 'sans outil, toucher un organe (même un peu à côté) ouvre sa fiche. Retoucher au même endroit passe à l’organe voisin. Suivant fait le tour des organes du même type.'],
+    ['Copier le groupe, Le même', 'sur la fiche d’un organe : Le même reprend son outil. Copier le groupe garde le plan du groupe, puis touche où le coller (Autre plan en garde plusieurs).'],
+    ['Fais-le', 'quand le guide d’un conseil de défense a un geste à proposer, ce bouton le prépare : confirme dans la barre et les organes sont posés.'],
+    ['Soucis', 'la pastille compte tes organes coupés, à sec ou blessés. Un toucher mène au suivant.'],
+    ['Gisement', 'outil Tentacule : le bouton propose un tracé vers le gisement libre le plus proche, Autre passe au suivant, Pousser confirme.'],
     ['Mes organes', 'la liste du bouton de la colonne de droite : trouver un organe, le montrer, voir ceux qui ont un problème.'],
     ['Journal', 'les messages gardés, sous le bouton Journal. Les notifications ne parlent que du monde, les gestes répondent sur la ligne du bas.'],
-    ['Temps ralenti', 'le jeu ralentit quand tu tiens un outil (bouton Lent du bandeau, ou Menu, Confort : Ralenti ou Doux) et s’arrête pendant une proposition. Espace ou Pause l’arrête toujours.'],
-    ['Confort', 'dans le Menu : messages, ralenti de pose, secousses, rapprochement de la vue, guide des objectifs.'],
+    ['Confirmer', 'tu préfères proposer puis confirmer ? Menu, Confort, Au doigt : Confirmer. La barre du bas propose alors le coût et le tracé : Pousser ou Poser confirme, Annuler renonce. « Changer » choisit le départ, « Série » pose à chaque toucher.'],
+    ['Temps', 'le ralenti de pose est coupé par défaut : le bouton Lent du bandeau ou Menu, Confort le remet. Espace ou Pause arrête toujours le jeu.'],
+    ['Confort', 'dans le Menu : messages, ralenti de pose, secousses, rapprochement de la vue, barre rapide, guide des objectifs. Les vibrations se coupent dans le Menu.'],
   ]);
 }
