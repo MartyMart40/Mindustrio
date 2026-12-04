@@ -5,7 +5,7 @@ import type { Chunk, GameState, ItemId, Segment } from './types';
 import { tkey } from './types';
 import { growBrain, rebuildDerived } from './tentacles';
 import { generateChunk, planetTargets } from './world';
-import { migrateOldSave, seedSites } from './sites';
+import { migrateOldSave, migratePaliersV, seedSites } from './sites';
 
 /**
  * Version du format. 2 : segments compactés (voir packSegments). Les sauvegardes de version 1
@@ -161,6 +161,7 @@ export function deserialize(text: string): GameState {
   if (raw.reprisal === undefined) { state.reprisal = 0; seedTargets(state, planetTargets(state.seed, state.planet)); }
   // sauvegarde d'avant les sites : la planète reçoit les siens (ceux de sa graine)
   // (raw et state sont le même objet : relever les champs présents AVANT de les remplir)
+  const pv = Number.isFinite(raw.paliersV) ? raw.paliersV : 1;
   const had = { paliers: Array.isArray(raw.paliers), boons: Array.isArray(raw.boons), calmBonus: Number.isFinite(raw.calmBonus) };
   state.boons = Array.isArray(raw.boons) ? raw.boons : [];
   state.paliers = Array.isArray(raw.paliers) ? raw.paliers : [];
@@ -179,6 +180,10 @@ export function deserialize(text: string): GameState {
   rebuildDerived(state);
   // sauvegarde d'avant les paliers et les reliques : acquis marqués sans versement (voir sites.ts)
   migrateOldSave(state, had);
+  if (pv < PALIERS_V) migratePaliersV(state, pv);
+  else state.paliersV = pv;
+  if (state.adapt !== undefined && !(Array.isArray(state.adapt.taken) && Number.isFinite(state.adapt.offers))) delete state.adapt;
+  if (state.pulsions !== undefined && !Number.isFinite(state.pulsions.next)) delete state.pulsions;
   // sauvegarde d'avant la croissance du cerveau : il prend la taille de son stade
   if (raw.brain.r === undefined) {
     state.brain.r = 1;

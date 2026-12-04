@@ -95,7 +95,7 @@ function weights(state: GameState, budget: number, doctrine: DoctrineId): Record
 
 /** Dépense le budget de l'assaut n en unités (plus les titans d'un assaut de boss). rnd renvoie [0,1). */
 function compose(state: GameState, n: number, alerte: number, rnd: () => number, doctrine: DoctrineId = 'standard'): HumanId[] {
-  let budget = Math.floor(budgetFor(n, alerte) * planetScale(state).budget * (1 + CONQUEST.reprisal.budget * (state.reprisal ?? 0)) * (DOCTRINES[doctrine].budget ?? 1) * (traitOf(state)?.budget ?? 1)); // sim-08 : caractère
+  let budget = Math.floor(budgetFor(n, alerte) * planetScale(state).budget * (1 + CONQUEST.reprisal.budget * (state.reprisal ?? 0)) * (DOCTRINES[doctrine].budget ?? 1) * (traitOf(state)?.budget ?? 1) * adaptBudget(state)); // sim-08 : caractère ; contenu-01 : adaptations
   const w = weights(state, budget, doctrine);
   const early = traitOf(state)?.fromWave ?? {};
   const avail = TYPES.filter((t) => Math.min(HUMANS[t].fromWave, early[t] ?? Infinity) <= n);

@@ -5,7 +5,7 @@
  * Le placement est pur (graine + planète) et ne charge aucun morceau de l'état. Le reste
  * vit dans GameState (sites, boons, paliers, calmBonus) et se sérialise tel quel.
  */
-import { BOONS, BOON_ORDER, OUTPOST, PALIERS, SITES, SITE_RULES } from '../content/content';
+import { BOONS, BOON_ORDER, MILIEU, OUTPOST, PALIERS, PALIERS_V, SITES, SITE_RULES } from '../content/content';
 import type { PalierStat } from '../content/content';
 import { spawnCreature } from './combat';
 import { rescaleHp } from './evolution';
@@ -212,6 +212,12 @@ export function palierValue(state: GameState, stat: PalierStat): number {
     case 'bastions': return state.reprisal ?? 0;
     case 'absorbed.minerai_fer': return state.stats.absorbed.minerai_fer;
     case 'produced.chitine': return state.stats.produced.chitine;
+    case 'produced.neurogel': return state.stats.produced.neurogel;
+    case 'absorbed.methane': return state.stats.absorbed.methane;
+    case 'absorbed.ichor': return state.stats.absorbed.ichor;
+    case 'evolutions': return state.evo.done.length;
+    case 'adaptations': return state.adapt?.taken.length ?? 0;
+    case 'pulsions': return state.pulsions?.done ?? 0;
   }
 }
 
@@ -228,6 +234,7 @@ export function tickSites(state: GameState): void {
   if (state.sites !== undefined) for (const site of state.sites) tickSite(state, site);
   const got = state.paliers ?? (state.paliers = []);
   for (const p of PALIERS) {
+    if (p.v === 2 && !MILIEU.paliers2) continue;
     if (got.includes(p.id) || palierValue(state, p.stat) < p.want) continue;
     got.push(p.id);
     gain(state, p.reward);
@@ -255,4 +262,13 @@ export function migrateOldSave(state: GameState, had: { paliers: boolean; boons:
     }
   }
   if (!had.calmBonus && (state.sites ?? []).some((s) => s.kind === 'antenne' && s.done)) state.calmBonus = SITE_RULES.antenne.calm;
+}
+
+/** Sauvegarde d'avant une génération de paliers : les nouveaux déjà atteints sont acquis SANS versement. */
+export function migratePaliersV(state: GameState, from: number): void {
+  const got = state.paliers ?? (state.paliers = []);
+  for (const p of PALIERS) {
+    if ((p.v ?? 1) > from && !got.includes(p.id) && palierValue(state, p.stat) >= p.want) got.push(p.id);
+  }
+  state.paliersV = PALIERS_V;
 }

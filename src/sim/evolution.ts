@@ -95,16 +95,20 @@ export function evolve(state: GameState, id: string): CmdResult {
   return { ok: true };
 }
 
+/** Ajoute des mods à l'état et recalcule ce qui en dépend (vie des organes, tapis, cerveau). */
+export function applyMods(state: GameState, mods: Partial<Mods>): void {
+  const evo = state.evo;
+  for (const k in mods) evo.mods[k as keyof Mods] += mods[k as keyof Mods] as number;
+  if (mods.organHp || mods.wallHp) rescaleHp(state);
+  // sim-03 : le tapis change de largeur, tout ce qui en dépend est recalculé
+  if (mods.tapisRadius) { state.dirty = true; rebuildDerived(state); }
+  if (mods.brainHp) rescaleBrain(state);
+}
+
 /** Effets d'une évolution, sans payer : ceux d'un achat (evolve) comme d'un héritage (sim-08). */
 function applyEvolution(state: GameState, def: EvolutionDef): void {
   const evo = state.evo;
-  if (def.mods) {
-    for (const k in def.mods) evo.mods[k as keyof Mods] += def.mods[k as keyof Mods] as number;
-    if (def.mods.organHp || def.mods.wallHp) rescaleHp(state);
-    // sim-03 : le tapis change de largeur, tout ce qui en dépend est recalculé
-    if (def.mods.tapisRadius) { state.dirty = true; rebuildDerived(state); }
-    if (def.mods.brainHp) rescaleBrain(state);
-  }
+  if (def.mods) applyMods(state, def.mods);
   if (def.flag) evo[def.flag] = true;
   if (def.repeatable) evo.levels[def.id] = (evo.levels[def.id] ?? 0) + 1;
   else evo.done.push(def.id);

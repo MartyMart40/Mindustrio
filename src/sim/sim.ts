@@ -17,6 +17,7 @@ import { tickWeather } from './weather';
 import { tickCombat } from './combat';
 import { tickWaves } from './waves';
 import { seedSites, tickSites } from './sites';
+import { adapter, tickMilieu } from './milieu';
 import { setOrders } from './orders';
 import { WAVES } from '../content/content';
 
@@ -51,11 +52,11 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
     waves: { number: 1, phase: 'calme', timer: Math.round((Math.floor(opts.planet ?? 1) > 1 ? WAVES.firstDelayLater : WAVES.firstDelay) * DIFFICULTIES[difficulty].calm), dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
     evo: { stage: 1, done: [], levels: {}, mods, crossWater: false, crossRock: false },
     stats: { absorbed: emptyStock(), produced: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
-    sites: [], boons: [], paliers: [], calmBonus: 1,
+    sites: [], boons: [], paliers: [], calmBonus: 1, paliersV: PALIERS_V,
     events: [], fx: [], gameOver: false,
     // sim-08 : champs optionnels propres à une planète, posés explicitement (l'essaimage
     // recopie cet état sur l'ancien : rien de la planète précédente ne doit survivre)
-    young: undefined, weather: undefined, alarm: undefined,
+    young: undefined, weather: undefined, alarm: undefined, adapt: undefined, pulsions: undefined,
     legacy: opts.legacy && opts.legacy.length > 0 ? [...opts.legacy] : undefined,
     legacyLevels: opts.legacyLevels && Object.keys(opts.legacyLevels).length > 0 ? { ...opts.legacyLevels } : undefined,
   };
@@ -79,6 +80,7 @@ export function tick(state: GameState): void {
   tickTentacles(state);
   tickOrgans(state);
   tickSites(state);
+  tickMilieu(state);
   tickBrain(state);
   tickCombat(state);
   tickWaves(state);
@@ -99,6 +101,7 @@ export function applyCommand(state: GameState, cmd: Command): CmdResult {
     case 'organe': return placeOrgan(state, cmd.organ, cmd.x, cmd.y);
     case 'retirer': return removeAt(state, cmd.x, cmd.y);
     case 'evoluer': return evolve(state, cmd.id);
+    case 'adapter': return adapter(state, cmd.id);
     case 'essaimer': return swarm(state, cmd.gene);
     case 'regler': return tuneOrgan(state, cmd.id, cmd.rate, cmd.recipe);
     case 'surregime': return overdrive(state);

@@ -327,6 +327,9 @@ export interface EvolutionState {
 // ---------------------------------------------------------------- événements / effets
 /** Message de la simulation vers l'interface. Vidé par l'interface. */
 export type SimEvent =
+  | { type: 'adaptOffre'; a: string; b: string }
+  | { type: 'adaptPrise'; id: string }
+  | { type: 'pulsion'; etat: 'debut' | 'reussie' | 'ratee'; id: string; gain?: Cost }
   | { type: 'assautDebut'; number: number; doctrine?: DoctrineId }
   // sim-02 : doctrine tirée pour l'assaut à venir ; incident surprise ; premier butin d'un convoi
   | { type: 'assautAnnonce'; number: number; doctrine: DoctrineId; src: number; src2?: number }
@@ -481,6 +484,12 @@ export interface GameState {
   paliers?: string[];
   /** multiplicateur du répit entre deux assauts (1.2 après la chute de l'antenne). */
   calmBonus?: number;
+  /** contenu-01 : adaptations. offers = offres ouvertes depuis le début de la planète ; en attente = offers - taken.length. */
+  adapt?: { taken: string[]; offers: number };
+  /** contenu-01 : pulsions. cur = pulsion en cours (base = valeur de la statistique au départ). */
+  pulsions?: { cur?: { id: string; base: number; until: number }; last?: string; next: number; n: number; done: number; failed: number; serie: number };
+  /** contenu-01 : génération des paliers connue de cette sauvegarde (absent = 1). */
+  paliersV?: number;
   /** sim-08 : météo du biome : épisode en cours jusqu'au tic `until`, prochain épisode au tic `next`. Absent : pas encore tirée, ou biome sans météo. */
   weather?: { kind: MeteoId; until: number; next: number };
   /** sim-08 : évolutions héritées de la planète précédente, pas encore réveillées (elles le font au stade requis). */
@@ -516,6 +525,7 @@ export type Command =
   | { type: 'organe'; organ: OrganId; x: number; y: number }
   | { type: 'retirer'; x: number; y: number }
   | { type: 'evoluer'; id: string }
+  | { type: 'adapter'; id: string }
   | { type: 'essaimer'; gene: string }
   /** règle le débit (unités par seconde) et / ou la recette d'un digesteur ou d'une glande. */
   | { type: 'regler'; id: number; rate?: number; recipe?: number }

@@ -949,8 +949,11 @@ export const BOON_ORDER = Object.keys(BOONS);
 /** Statistiques lisibles par les paliers (voir palierValue dans sites.ts). */
 export type PalierStat =
   | 'humansKilled' | 'animalsEaten' | 'segmentsGrown' | 'outpostsDestroyed' | 'sitesCaptured'
-  | 'wavesSurvived' | 'stage' | 'bastions' | 'absorbed.minerai_fer' | 'produced.chitine';
-export interface PalierDef { id: string; name: string; desc: string; stat: PalierStat; want: number; reward: Cost }
+  | 'wavesSurvived' | 'stage' | 'bastions' | 'absorbed.minerai_fer' | 'produced.chitine'
+  | 'produced.neurogel' | 'absorbed.methane' | 'absorbed.ichor' | 'evolutions' | 'adaptations' | 'pulsions';
+/** v : génération du palier (absent = 1). */
+export interface PalierDef { id: string; name: string; desc: string; stat: PalierStat; want: number; reward: Cost; v?: number }
+export const PALIERS_V = 2;
 export const PALIERS: PalierDef[] = [
   { id: 'p_mange10', name: 'Premier repas', desc: 'Dévorer 10 animaux.', stat: 'animalsEaten', want: 10, reward: { biomasse: 60 } },
   { id: 'p_site1', name: 'Première conquête', desc: 'Capturer un site de la carte.', stat: 'sitesCaptured', want: 1, reward: { biomasse: 200 } },
@@ -968,4 +971,71 @@ export const PALIERS: PalierDef[] = [
   { id: 'p_bastion3', name: 'Siège mené', desc: 'Détruire 3 bastions.', stat: 'bastions', want: 3, reward: { neurogel: 40 } },
   { id: 'p_tues1000', name: 'Extermination', desc: 'Tuer 1000 humains.', stat: 'humansKilled', want: 1000, reward: { ichor: 10 } },
   { id: 'p_assaut30', name: 'Inébranlable', desc: 'Survivre à 30 assauts.', stat: 'wavesSurvived', want: 30, reward: { neurogel: 80 } },
+  // contenu-01 : milieu et fin de partie (v: 2). Aucune récompense en biomasse.
+  { id: 'p_pousse1500', v: 2, name: 'Toile vivante', desc: 'Faire pousser 1500 tuiles de tentacule.', stat: 'segmentsGrown', want: 1500, reward: { fer: 200 } },
+  { id: 'p_evo12', v: 2, name: 'Lignée riche', desc: 'Acquérir 12 évolutions.', stat: 'evolutions', want: 12, reward: { or: 120 } },
+  { id: 'p_tues500', v: 2, name: 'Hécatombe', desc: 'Tuer 500 humains.', stat: 'humansKilled', want: 500, reward: { or: 150 } },
+  { id: 'p_methane500', v: 2, name: 'Souffle lourd', desc: 'Absorber 500 méthane.', stat: 'absorbed.methane', want: 500, reward: { chitine: 120 } },
+  { id: 'p_gel300', v: 2, name: 'Neurochimiste', desc: 'Fabriquer 300 neurogel.', stat: 'produced.neurogel', want: 300, reward: { or: 150 } },
+  { id: 'p_adapt3', v: 2, name: 'Chair changeante', desc: 'Prendre 3 adaptations.', stat: 'adaptations', want: 3, reward: { neurogel: 40 } },
+  { id: 'p_puls3', v: 2, name: 'Instinct sûr', desc: 'Assouvir 3 pulsions.', stat: 'pulsions', want: 3, reward: { chitine: 100 } },
+  { id: 'p_poste12', v: 2, name: 'Terre brûlée', desc: 'Détruire 12 avant-postes.', stat: 'outpostsDestroyed', want: 12, reward: { chitine: 150 } },
+  { id: 'p_assaut20', v: 2, name: 'Vétéran', desc: 'Survivre à 20 assauts.', stat: 'wavesSurvived', want: 20, reward: { chitine: 150 } },
+  { id: 'p_stade4', v: 2, name: 'Cortex', desc: 'Atteindre le stade Cortex.', stat: 'stage', want: 4, reward: { ichor: 4 } },
+  { id: 'p_ichor30', v: 2, name: 'Sang des mondes', desc: "Absorber 30 ichor par tes tentacules.", stat: 'absorbed.ichor', want: 30, reward: { neurogel: 60 } },
+  { id: 'p_puls7', v: 2, name: 'Sans relâche', desc: 'Assouvir 7 pulsions.', stat: 'pulsions', want: 7, reward: { ichor: 4 } },
+];
+
+// ============================================================ milieu de partie (contenu-01)
+/** Interrupteurs de mesure : le bot les coupe avec --sans-milieu. Toujours vrais en jeu. */
+export const MILIEU = { adaptations: true, pulsions: true, paliers2: true };
+
+export interface AdaptDef { name: string; desc: string; mods: Partial<Mods> }
+export const ADAPT_RULES = {
+  /** première offre quand `fromWave` assauts sont survécus, puis une tous les `every`, au plus `max` par planète. */
+  fromWave: 4, every: 4, max: 5,
+  /** chaque adaptation prise grossit le budget des assauts de cette part (les humains s'adaptent aussi). */
+  budgetPer: 0.02,
+};
+export const ADAPTS: Record<string, AdaptDef> = {
+  a_griffes: { name: 'Griffes longues', desc: 'Tes créatures frappent 15 % plus fort.', mods: { creatureDamage: 0.15 } },
+  a_cuir:    { name: 'Cuir épais', desc: 'Tes créatures ont 15 % de vie en plus.', mods: { creatureHp: 0.15 } },
+  a_dards:   { name: 'Dards nerveux', desc: 'Épines, cracheurs et aiguillons tirent 12 % plus vite.', mods: { fireRate: 0.12 } },
+  a_oeil:    { name: 'Œil profond', desc: 'Tes organes de défense portent 10 % plus loin.', mods: { organRange: 0.1 } },
+  a_ecorce:  { name: 'Écorce dense', desc: 'Organes et tentacules ont 15 % de vie en plus.', mods: { organHp: 0.15 } },
+  a_veines:  { name: 'Veines souples', desc: 'Les paquets circulent 15 % plus vite.', mods: { flowSpeed: 0.15 } },
+  a_bouches: { name: 'Bouches avides', desc: 'Arbres et gisements sont absorbés 15 % plus vite.', mods: { absorbRate: 0.15 } },
+  a_sobre:   { name: 'Chair sobre', desc: "L'infestation brûle 12 % de biomasse en moins.", mods: { upkeep: -0.12 } },
+  a_ponte:   { name: 'Ponte hâtive', desc: 'Couveuses et matrices incubent 20 % plus vite.', mods: { hatch: 0.2 } },
+  a_glandes: { name: 'Glandes vives', desc: 'Digesteurs et glandes travaillent 20 % plus vite.', mods: { plantRate: 0.2 } },
+  a_terne:   { name: 'Peau terne', desc: "La colonie te remarque moins : l'alerte baisse de 8 %.", mods: { stealth: -0.08 } },
+  a_fouet:   { name: 'Fouet nerveux', desc: 'Le fouet du cerveau frappe 30 % plus fort et le cerveau se régénère 50 % plus vite.', mods: { lash: 0.3, brainRegen: 0.5 } },
+};
+export const ADAPT_ORDER = Object.keys(ADAPTS);
+
+export interface PulsionDef {
+  id: string; name: string; desc: string;
+  stat: PalierStat; want: number; ticks: number;
+  minStage: number; maxStage?: number;
+  reward: Cost;
+}
+export const PULSION_RULES = {
+  /** pas de pulsion avant ce numéro d'assaut (waves.number). */
+  fromWave: 3,
+  /** repos entre deux pulsions ; nouvel essai si aucune n'est possible. */
+  rest: 150 * TPS, retry: 60 * TPS,
+  /** série : chaque réussite d'affilée ajoute serieBonus à la récompense, jusqu'à serieMax réussites comptées. */
+  serieBonus: 0.1, serieMax: 5,
+};
+export const PULSIONS: PulsionDef[] = [
+  { id: 'u_chasse',  name: 'Faim de chair',      desc: 'Dévorer 8 animaux.',        stat: 'animalsEaten', want: 8, ticks: 5 * 60 * TPS, minStage: 1, maxStage: 2, reward: { fer: 80 } },
+  { id: 'u_pousse',  name: "Envie d'espace",     desc: 'Pousser 120 tuiles de tentacule.', stat: 'segmentsGrown', want: 120, ticks: 5 * 60 * TPS, minStage: 1, maxStage: 3, reward: { fer: 100 } },
+  { id: 'u_fer',     name: 'Soif de fer',        desc: 'Absorber 300 minerai de fer.', stat: 'absorbed.minerai_fer', want: 300, ticks: 6 * 60 * TPS, minStage: 2, maxStage: 3, reward: { or: 60 } },
+  { id: 'u_sang',    name: 'Soif de sang',       desc: 'Tuer 30 humains.',          stat: 'humansKilled', want: 30, ticks: 6 * 60 * TPS, minStage: 2, maxStage: 3, reward: { chitine: 60 } },
+  { id: 'u_chitine', name: 'Envie de carapace',  desc: 'Fabriquer 150 chitine.',    stat: 'produced.chitine', want: 150, ticks: 6 * 60 * TPS, minStage: 2, maxStage: 3, reward: { or: 80 } },
+  { id: 'u_site',    name: 'Appel des reliques', desc: 'Capturer un site de la carte.', stat: 'sitesCaptured', want: 1, ticks: 8 * 60 * TPS, minStage: 2, reward: { ichor: 3 } },
+  { id: 'u_poste',   name: 'Rage de conquête',   desc: 'Détruire un avant-poste.',  stat: 'outpostsDestroyed', want: 1, ticks: 8 * 60 * TPS, minStage: 3, reward: { neurogel: 30 } },
+  { id: 'u_gel',     name: 'Fièvre nerveuse',    desc: 'Fabriquer 120 neurogel.',   stat: 'produced.neurogel', want: 120, ticks: 6 * 60 * TPS, minStage: 3, reward: { ichor: 2 } },
+  { id: 'u_methane', name: 'Souffle chaud',      desc: 'Absorber 200 méthane.',     stat: 'absorbed.methane', want: 200, ticks: 6 * 60 * TPS, minStage: 3, reward: { chitine: 80 } },
+  { id: 'u_carnage', name: 'Frénésie',           desc: 'Tuer 80 humains.',          stat: 'humansKilled', want: 80, ticks: 6 * 60 * TPS, minStage: 4, reward: { ichor: 3 } },
 ];
