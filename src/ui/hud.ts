@@ -30,6 +30,7 @@ import { NOUVEAUTES, dateFr, marquerVue, nouveauAVoir, type Nouveaute } from './
 import { costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
 import { Journal, LIFE_MAX_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, levelOf, messageLife } from './messages';
 import type { JournalFilter, Kind, Level } from './messages';
+import { causesDefaite } from './fin';
 import { buildConfort, getPref, isCoarse, setPref } from './confort';
 import { GLISSE_BOUTON_PX, RAPIDE_KEY, boutonsRapides, lireRecents, noterRecent, rapideVisible } from './rapide';
 import type { CleRapide } from './rapide';
@@ -57,7 +58,7 @@ export interface HudActions {
   glisserOutil(phase: 'debut' | 'bouge' | 'fin' | 'annule', t: Tool, clientX: number, clientY: number): void;
   buy(id: string): CmdResult;
   goto(x: number, y: number): void;
-  newGame(difficulty?: Difficulty): void;
+  newGame(difficulty?: Difficulty, seed?: number): void;
   swarm(gene: string): CmdResult;
   adapter(id: string): CmdResult;
   saveNow(): boolean;
@@ -285,7 +286,7 @@ export class Hud {
   private codexPanel!: HTMLElement; private codexBuilt = false; private codexNav!: HTMLElement; private codexBody!: HTMLElement;
   readonly meter = new Meter();
   readonly history = new History();
-  private domPanel!: DominationPanel; private startScreen!: StartScreen; private domBtn!: HTMLButtonElement; private domLine!: HTMLElement;
+  private domPanel!: DominationPanel; private startScreen!: StartScreen; private confortHead!: HTMLElement; private backToStart = false; private savedEl!: HTMLElement; private savedTimer = 0; private defeatCauses!: HTMLElement; private defeatRetry!: HTMLButtonElement; private defeatSeed: { d: Difficulty; seed: number } = { d: 'normal', seed: 1 }; private domBtn!: HTMLButtonElement; private domLine!: HTMLElement;
   private warpEl!: HTMLElement; private menuPlanet!: HTMLElement; private firstStart = false;
   private defeatWave!: HTMLButtonElement; private defeatChart!: HTMLCanvasElement; private defeatRecord!: HTMLElement;
   /** dernier taux net de biomasse par seconde (revenu récent moins métabolisme) */
@@ -1251,12 +1252,19 @@ export class Hud {
       close: (): void => { if (!this.firstStart || this.open !== 'accueil') this.close(); },
       swarm: (gene: string): CmdResult => this.act.swarm(gene),
       adapter: (id: string): CmdResult => this.act.adapter(id),
-      start: (d: Difficulty): void => { this.firstStart = false; this.open = 'aucun'; this.applyOpen(); this.act.newGame(d); },
+      start: (d: Difficulty, seed?: number): void => { this.firstStart = false; this.backToStart = false; this.open = 'aucun'; this.applyOpen(); this.act.newGame(d, seed); },
+      openPanel: (which: 'nouveautes' | 'confort' | 'codex'): void => {
+        this.backToStart = true; this.open = 'aucun';
+        if (which === 'confort') { this.toggle('menu'); try { this.confortHead.scrollIntoView({ block: 'start' }); } catch { /* rien */ } }
+        else this.toggle(which);
+      },
       toast: (t: string): void => this.toast(t, 'bad'),
     };
     this.domPanel = new DominationPanel(this.modal, pa);
     this.startScreen = new StartScreen(this.modal, GAME_NAME, pa);
     this.warpEl = h('div', 'vx-warp', undefined, this.root);
+    this.savedEl = h('div', 'vx-saved', 'Sauvegardé', this.root);
+    this.savedEl.setAttribute('aria-hidden', 'true');
 
     // ---- production
     this.prodPanel = h('div', 'vx-dialog vx-prod', undefined, this.modal);
@@ -1369,7 +1377,7 @@ export class Hud {
       refreshVib();
       vib.addEventListener('click', () => { setVibrations(!getVibrations()); refreshVib(); });
     }
-    h('h3', undefined, 'Confort', this.menuPanel);
+    this.confortHead = h('h3', undefined, 'Confort', this.menuPanel);
     const confort = buildConfort(this.menuPanel, () => { /* lues à chaque message */ });
     const guide = h('div', 'vx-confort-row', undefined, confort);
     h('span', 'vx-confort-label', 'Guide des objectifs', guide);
@@ -1447,6 +1455,13 @@ export class Hud {
     h('div', 'vx-defeat-kicker', 'Défaite', this.defeatPanel);
     h('h2', undefined, 'Le cerveau-mère est détruit', this.defeatPanel);
     h('p', 'vx-hint', "Les humains ont repris la colonie. L'infestation se dessèche.", this.defeatPanel);
+    h('h3', 'vx-defeat-h', 'Ce qui s’est passé', this.defeatPanel);
+    this.defeatCauses = h('ul', 'vx-defeat-causes', undefined, this.defeatPanel);
+    const dr0 = h('div', 'vx-defeat-main', undefined, this.defeatPanel);
+    this.defeatRetry = h('button', 'vx-btn vx-btn-swarm', 'Réessayer, même graine', dr0);
+    this.defeatRetry.addEventListener('click', () => { const s = this.defeatSeed; this.close(true); this.act.newGame(s.d, s.seed); });
+    const dn0 = h('button', 'vx-btn', 'Nouvelle partie', dr0);
+    dn0.addEventListener('click', () => { this.close(true); this.showStart(false); });
     this.defeatRecord = h('p', 'vx-record', '', this.defeatPanel);
     this.defeatChart = h('canvas', 'vx-chart', undefined, this.defeatPanel);
     this.defeatChart.width = 1040; this.defeatChart.height = 320;
@@ -1464,8 +1479,6 @@ export class Hud {
       if (this.act.loadLast()) this.close(true);
       else this.toast('Aucune sauvegarde à recharger.', 'bad');
     });
-    const dn = h('button', 'vx-btn', 'Nouvelle partie', dr);
-    dn.addEventListener('click', () => { this.close(true); this.showStart(false); });
   }
 
   private newsEntry(parent: HTMLElement, n: Nouveaute, latest: boolean): void {
@@ -1569,9 +1582,19 @@ export class Hud {
     }, 1500);
   }
 
+  /** Indicateur discret « Sauvegardé » : un fondu bref, sans message ni son. */
+  flashSaved(): void {
+    if (document.hidden) return;
+    this.savedEl.classList.add('vx-show');
+    window.clearTimeout(this.savedTimer);
+    this.savedTimer = window.setTimeout(() => this.savedEl.classList.remove('vx-show'), 1400);
+  }
+
   /** Ferme le panneau ouvert. Renvoie vrai si quelque chose était ouvert. */
   close(force = false): boolean {
     if (this.open === 'aucun') return false;
+    if (this.backToStart && this.open !== 'accueil' && !force) { this.backToStart = false; this.open = 'accueil'; this.applyOpen(); return true; }
+    this.backToStart = false;
     if (this.open === 'accueil' && this.firstStart && !force) return false;
     if (this.open === 'defaite' && !force) return false;
     this.open = 'aucun';
@@ -1616,6 +1639,9 @@ export class Hud {
   showDefeat(state: GameState): void {
     this.open = 'defaite';
     this.defeatStats.textContent = '';
+    this.defeatSeed = { d: state.difficulty, seed: state.seed };
+    this.defeatCauses.textContent = '';
+    try { for (const c of causesDefaite(state)) h('li', undefined, c, this.defeatCauses); } catch { /* sans cause */ }
     const add = (k: string, v: string): void => { h('dt', undefined, k, this.defeatStats); h('dd', undefined, v, this.defeatStats); };
     add('Durée', fmtDuration(state.tick / TPS));
     const survived = Math.max(0, state.waves.number - 1 - (state.waves.phase === 'assaut' && state.waves.number > 1 ? 0 : 0));
