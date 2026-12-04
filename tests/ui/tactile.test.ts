@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PREFS, defaultPref } from '../../src/ui/confort';
 import {
-  DIRECT_BIENVENUE, TRACE_PICK_TILES, boutonAnnulerOrgane, departGlisser, gesteAuMouvement, modeDoigt, poseDirecte,
+  ASTUCE_GLISSE, ASTUCE_GLISSE_ID, ASTUCE_PEINDRE, ASTUCE_PEINDRE_ID, DIRECT_BIENVENUE, TRACE_PICK_TILES, astuceApresPose, boutonAnnulerOrgane, departGlisser, gesteAuMouvement, modeDoigt, poseDirecte,
 } from '../../src/ui/tactile';
 
 const TIRET = new RegExp(String.fromCharCode(8212) + '|' + String.fromCharCode(8211));
@@ -64,5 +64,22 @@ describe('textes et préférences', () => {
     expect(defaultPref('doigt', true)).toBe('direct');
     expect(defaultPref('doigt', false)).toBe('direct');
     expect(PREFS.some((p) => p.key === 'pousse')).toBe(false);
+  });
+});
+
+describe('astuces tactiles contextuelles', () => {
+  it('la première pose montre l’astuce du glisser, une seule fois', () => {
+    expect(astuceApresPose([], false)?.id).toBe(ASTUCE_GLISSE_ID);
+    expect(astuceApresPose([ASTUCE_GLISSE_ID], false)).toBeNull();
+  });
+  it('une épine ou une paroi montre d’abord l’astuce de la peinture', () => {
+    expect(astuceApresPose([], true)?.id).toBe(ASTUCE_PEINDRE_ID);
+    expect(astuceApresPose([ASTUCE_PEINDRE_ID], true)?.id).toBe(ASTUCE_GLISSE_ID);
+    expect(astuceApresPose([ASTUCE_PEINDRE_ID, ASTUCE_GLISSE_ID], true)).toBeNull();
+  });
+  it('les textes sont ceux demandés, sans tiret long', () => {
+    expect(ASTUCE_GLISSE).toBe('Glisse depuis le réseau pour tracer, ou depuis un bouton pour poser ailleurs.');
+    expect(ASTUCE_PEINDRE).toBe('Appuie puis glisse pour peindre plusieurs épines d’un coup.');
+    expect(TIRET.test(ASTUCE_GLISSE + ASTUCE_PEINDRE)).toBe(false);
   });
 });
