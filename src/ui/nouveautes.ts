@@ -11,6 +11,17 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 21,
+    titre: 'Aide au doigt',
+    date: '2026-12-04',
+    points: [
+      'Le codex, section Gestes au téléphone, décrit maintenant tous les gestes : pose directe, glisser, barre rapide, peinture en série, plans, Fais-le, Soucis, Gisement.',
+      'L’encart de départ parle de la pose directe et du glisser depuis le réseau.',
+      'Deux astuces courtes apparaissent une seule fois : la première pose, puis la première épine ou paroi.',
+      'Pose directe, Annuler, peinture en série, Fais-le et collage de plan ont chacun leur son bref et leur vibration.',
+    ],
+  },
+  {
     version: 20,
     titre: 'Barre rapide',
     date: '2026-12-04',
@@ -61,16 +72,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Outil Tentacule : le bouton Gisement propose un tracé vers le gisement libre le plus proche de ce que tu regardes. Autre passe au suivant, Pousser confirme, au prix normal.',
       'Sans outil, touche un gisement ou un coin de sol : la fiche gagne Pousser ici, qui prépare le tracé depuis ton réseau.',
       'Une pastille Soucis compte tes organes coupés, à sec ou blessés. Un toucher mène au suivant.',
-    ],
-  },
-  {
-    version: 15,
-    titre: 'Ralenti de pose au doigt',
-    date: '2026-12-03',
-    points: [
-      'Un bouton Lent apparaît dans le bandeau de l’outil : un toucher coupe ou remet le ralenti de pose, sans passer par le Menu.',
-      'Menu, Confort, Pendant la pose : nouveau choix Doux. Il divise ta vitesse par quatre au lieu de la plafonner : x4 devient x1, x1 devient x0,25.',
-      'Le bandeau affiche la vitesse réelle, par exemple temps x0,25, pour comprendre pourquoi x4 n’accélère pas pendant la pose.',
     ],
   },
 ];
