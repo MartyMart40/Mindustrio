@@ -8,7 +8,9 @@ import {
 import type { EvolutionDef } from '../content/content';
 import { NodeKind, TPS } from '../sim/types';
 import type { CmdResult, Cost, CreatureId, Difficulty, GameState, HumanId, ItemId, OrganId, PostureId } from '../sim/types';
-import { canEvolve, evolutionCost } from '../sim/evolution';
+import { canEvolve, evolutionCost, methaneBudget } from '../sim/evolution';
+import { ligneMethane } from './methane';
+import type { LigneMethane } from './methane';
 import { previewWave } from '../sim/waves';
 import { drawOrgan, drawRemoveIcon, drawTentacleIcon } from '../render/shapes';
 import { compass, fmt, fmtDuration, fmtTime, h, pluriel, setClass, setText } from './dom';
@@ -182,7 +184,7 @@ type ToastEl = HTMLDivElement & { _goto?: { x: number; y: number }; _t1?: number
 
 interface EvoCard {
   def: EvolutionDef; root: HTMLElement; name: HTMLElement; costBox: HTMLElement; status: HTMLElement;
-  btn: HTMLButtonElement; costKey: string;
+  btn: HTMLButtonElement; costKey: string; meth: HTMLElement;
 }
 interface VoieBox { voie: string; head: HTMLElement; note: HTMLElement }
 
@@ -1124,6 +1126,8 @@ export class Hud {
         const evos = EVOLUTIONS.filter((e) => e.stage === n && !e.toStage).map((e) => e.name);
         if (evos.length) row('Évolutions', evos.length + ' : ' + evos.join(', '));
       }
+      const meth = h('div', 'vx-card-meth', undefined, card);
+      meth.hidden = true;
       const foot = h('div', 'vx-card-foot', undefined, card);
       const costBox = h('span', 'vx-card-cost', undefined, foot);
       const status = h('span', 'vx-card-status', '', foot);
@@ -1132,7 +1136,7 @@ export class Hud {
         const r = this.act.buy(def.id);
         if (!r.ok) this.toast(r.reason || 'Évolution impossible.', 'bad');
       });
-      this.evoCards.push({ def, root: card, name, costBox, status, btn, costKey: '' });
+      this.evoCards.push({ def, root: card, name, costBox, status, btn, costKey: '', meth });
     };
     // la progression principale : les stades, en grand
     const stages = EVOLUTIONS.filter((e) => e.toStage).sort((a, b) => (a.toStage || 0) - (b.toStage || 0));
@@ -2417,6 +2421,20 @@ export class Hud {
           st = 'Requiert : ' + names.join(', '); cls = 'vx-st-lock';
         } else if (lack) { st = 'Trop cher'; cls = 'vx-st-poor'; }
         else { st = r.reason || 'Indisponible'; cls = 'vx-st-lock'; }
+      }
+      {
+        let lm: LigneMethane | null = null;
+        if (!done && !closed) { try { lm = ligneMethane(methaneBudget(state, def.id)); } catch { /* rien */ } }
+        if (c.meth.hidden !== !lm) c.meth.hidden = !lm;
+        if (lm) {
+          const k = lm.texte + '|' + lm.conseil;
+          if (c.meth.dataset.k !== k) {
+            c.meth.dataset.k = k;
+            c.meth.textContent = '';
+            h('div', 'vx-meth-txt', lm.texte, c.meth);
+            h('div', 'vx-meth-tip', lm.conseil, c.meth);
+          }
+        }
       }
       setText(c.status, st);
       if (c.status.className !== 'vx-card-status ' + cls) c.status.className = 'vx-card-status ' + cls;
