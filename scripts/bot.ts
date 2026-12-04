@@ -13,7 +13,8 @@ import type { Cost, Difficulty, ItemId, Organ, OrganId, Outpost, Pt, Segment, Si
 import { canSwarm, swarmOptions } from '../src/sim/planet';
 import { garrisonMax } from '../src/sim/scale';
 import { assaultRoute } from '../src/sim/path';
-import { ECONOMY, OVERDRIVE } from '../src/content/content';
+import { ECONOMY, MILIEU, OVERDRIVE } from '../src/content/content';
+import { adaptOffer, adaptPending } from '../src/sim/milieu';
 import { BRAIN, CONQUEST, CORPSE_BIOMASS, CREATURES, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
 import type { CreatureId, PostureId } from '../src/sim/types';
 
@@ -26,6 +27,10 @@ const difficulty = (process.argv.find((a) => a.startsWith('--difficulte='))?.spl
 const planet0 = Number(process.argv.find((a) => a.startsWith('--planete='))?.split('=')[1] ?? 1);
 /** sim-03 : --genes=a,b : gènes de départ forcés (pour essayer un gène sur une planète). */
 const genes0 = (process.argv.find((a) => a.startsWith('--genes='))?.split('=')[1] ?? '').split(',').filter((g) => g !== '');
+/** contenu-01 : --sans-milieu coupe adaptations, pulsions et paliers v2 ; --sans-adaptations : le bot ne répond jamais aux offres. */
+if (process.argv.includes('--sans-milieu')) MILIEU.adaptations = MILIEU.pulsions = MILIEU.paliers2 = false;
+const sansAdaptations = process.argv.includes('--sans-adaptations');
+const carriere = { adapt: 0, tirees: 0, reussies: 0 };
 const s = createGame(seed, { difficulty, planet: planet0, genes: genes0 });
 /** sim-03 : dans chaque paire de voies exclusives, le bot prend l'option d'index seed % 2 (les graines couvrent les deux côtés). */
 const VOIE_PICK = ((seed % 2) + 2) % 2;
@@ -600,6 +605,10 @@ function canAffordCost(cost: Cost, reserve: Cost = {}): boolean {
 const NEXT_STAGE = ['', 'stade2', 'stade3', 'stade4'];
 
 function evolveStep(reserve: Cost, saving: boolean): void {
+  if (!sansAdaptations && adaptPending(s) > 0) {
+    const o = adaptOffer(s.seed, s.planet, s.adapt!.taken.length);
+    if (o) applyCommand(s, { type: 'adapter', id: o[VOIE_PICK] });
+  }
   const next = NEXT_STAGE[s.evo.stage];
   if (next && canEvolve(s, next).ok) {
     // pas en plein assaut, et sans vider la réserve de biomasse qui paie la défense
@@ -1014,6 +1023,9 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'essaimage') journal.push(`essaimage vers P${e.planet} ${now(i)}`);
     else if (e.type === 'stade') journal.push(`P${s.planet} stade${e.stage} ${now(i)}`);
     else if (e.type === 'evolution' && e.id.startsWith('voie_')) journal.push(`P${s.planet} ${e.id} ${now(i)}`);
+    else if (e.type === 'adaptPrise') { journal.push(`P${s.planet} adaptation ${e.id} ${now(i)}`); carriere.adapt++; }
+    else if (e.type === 'pulsion' && e.etat !== 'debut') { journal.push(`P${s.planet} pulsion ${e.id} ${e.etat === 'reussie' ? 'ok' : 'ratée'} ${now(i)}`); if (e.etat === 'reussie') carriere.reussies++; }
+    else if (e.type === 'pulsion') carriere.tirees++;
     else if (e.type === 'siteCapture') { journal.push(`P${s.planet} site ${e.kind} ${now(i)}`); siteCaptures++; }
   }
   if (check && i % 300 === 0) verify(i);
@@ -1070,4 +1082,4 @@ if (!quiet) console.log(s.gameOver ? `DÉFAITE à ${(s.tick / TPS / 60).toFixed(
 console.log(`JOURNAL graine ${seed} | ${journal.join(' | ')}`);
 console.log(`UNITES graine ${seed} | ${Object.keys(HUMANS).map((t) => `${t} ${units.n[t] ?? 0}`).join(' ')} | explosions ${units.explosions} | débarquements ${units.drops} (${units.dropped} humains)`);
 console.log(`DOCTRINES graine ${seed} | ${Object.entries(raids.doctrines).map(([k, v]) => `${k} ${v}`).join(' ')} | incidents ${Object.entries(raids.incidents).map(([k, v]) => `${k} ${v}`).join(' ') || 'aucun'} | convois pillés ${raids.pille}`);
-console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives} | voies ${s.evo.done.filter((d) => d.startsWith('voie_')).join(',') || 'aucune'} | créatures perdues ${creaturesLost}`);
+console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives} | voies ${s.evo.done.filter((d) => d.startsWith('voie_')).join(',') || 'aucune'} | créatures perdues ${creaturesLost} | adaptations ${s.adapt?.taken.join(',') || 'aucune'} | pulsions ${s.pulsions?.done ?? 0}/${s.pulsions?.n ?? 0} | carrière adaptations ${carriere.adapt} pulsions ${carriere.reussies}/${carriere.tirees}`);
