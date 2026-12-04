@@ -1,4 +1,4 @@
-import { BASE_MODS, DIFFICULTIES, WAVES } from '../content/content';
+import { BASE_MODS, DIFFICULTIES, PALIERS_V, WAVES } from '../content/content';
 import { fortressPhaseOf, garrisonMax, seedTargets } from './scale';
 import { emptyStock } from './stock';
 import type { Chunk, GameState, ItemId, Segment } from './types';
