@@ -22,6 +22,7 @@ import { conseilStade3 } from './methane';
 import { getPref } from './confort';
 import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_TRACE, boutonAnnulerOrgane, departGlisser, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
 import type { ModeDoigt } from './tactile';
+import { DECALE_VISEE_PX, PEINTURE_ARME_MS, PEINTURE_MAX, boutonAnnulerLot, defilementBord, etiquetteGlisse, lotPeinture, messageLot, peintureArmable, tuilesEntre } from './rapide';
 import { vibre } from './vibre';
 import { LINE_SNAP_TILES, countSubtree, isGhostConfirm, pickRemovable, poseText, removalText, snapFree } from './pose';
 import type { Retrait } from './pose';
@@ -111,7 +112,7 @@ export function mount(root: HTMLElement): void {
   let warnedWave = 0;
 
   const overlay: Overlay = {
-    hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFixed: false, planFinger: null, organ: null, ghost: null, colle: null, removeAt: null, organCheck: null,
+    hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFixed: false, planFinger: null, dragLabel: null, organ: null, ghost: null, colle: null, removeAt: null, organCheck: null,
     removeKeys: null, removeOrgan: 0, rangeOrgan: 0, selected: null, focus: null,
     prevX: new Map(), prevY: new Map(), alpha: 1, waveLabel: '',
     origin: null, originBrain: false, brainRange: false, rangeAt: null, goal: null, alertAt: null, armed: null, safeTop: 70, safeBottom: 80, sideW: 0, sideBottom: 70, cornerH: 0, showRoute: false, routeHints: false, showWave: false, free: null,
@@ -342,7 +343,7 @@ export function mount(root: HTMLElement): void {
     speed = n;
     if (n > 0) lastSpeed = n;
   }
-  function selectTool(t: Tool): void {
+  function selectTool(t: Tool, sansZoom = false): void {
     if (t.kind === 'organe' && game.evo.stage < ORGANS[t.organ].stage) {
       hud.toast('Stade ' + ORGANS[t.organ].stage + ' requis (' + STAGE_NAMES[ORGANS[t.organ].stage] + ').', 'bad', undefined, 'outil');
       return;
@@ -361,7 +362,7 @@ export function mount(root: HTMLElement): void {
     previewKey = '';
     canvas.dataset.tool = t.kind;
     // zoom de confort : au doigt, prendre un outil de construction rapproche la vue (une tuile fait alors COMFORT_ZOOM px)
-    if ((t.kind === 'tentacule' || t.kind === 'organe') && getPref('zoomPose') === 'oui') {
+    if (!sansZoom && (t.kind === 'tentacule' || t.kind === 'organe') && getPref('zoomPose') === 'oui') {
       const z1 = comfortZoom(cam.zoom);
       if (z1 !== null) {
         const f = freeArea(), fx = (f.l + f.r) / 2, fy = (f.t + f.b) / 2;
@@ -414,6 +415,7 @@ export function mount(root: HTMLElement): void {
     cycleSpeed: () => { setSpeed(nextSpeed(speed || lastSpeed || 1)); },
     zoom: (f) => { cam.zoomAt(cam.w / 2, cam.h / 2, f); hud.dismissIntro(); },
     autoOrigin: () => { overlay.origin = null; overlay.originBrain = false; previewKey = ''; picking = false; },
+    glisserOutil: (phase, t, cx, cy) => glisserOutil(phase, t, cx, cy),
     toggleSerie: () => { serie = !serie; ghost = null; previewKey = ''; return serie; },
     pickOrigin: () => { if (tool.kind === 'tentacule' && !game.gameOver) { picking = !picking; } },
     recenter,
@@ -490,9 +492,11 @@ export function mount(root: HTMLElement): void {
   interface Ptr { x: number; y: number; type: string; /** dernier appui ou mouvement */ t: number }
   interface Down {
     id: number; x0: number; y0: number; type: string; button: number;
-    mode: 'attente' | 'vue' | 'trace' | 'serie'; last: number; moved: boolean; from: Pt | null; timer: number; consumed: boolean;
+    mode: 'attente' | 'vue' | 'trace' | 'serie' | 'peinture'; last: number; moved: boolean; from: Pt | null; timer: number; consumed: boolean;
     /** instant de l'appui, et vrai quand un appui maintenu a armé le tracé au doigt */
     t0: number; armed: boolean;
+    /** peinture en série au doigt : organes déjà posés par ce geste, et dernière tuile traitée */
+    lot: Pt[]; lastT: Pt | null;
   }
   const pointers = new Map<number, Ptr>();
   /** position de la souris sur le canvas (survol), ou du doigt pendant un tracé */
@@ -787,7 +791,7 @@ export function mount(root: HTMLElement): void {
     undo.rendu = ap.rendu;
   }
   /** le dernier organe posé en pose directe : retrait rendu à 100 % par la simulation tant que la fenêtre est ouverte */
-  let undoOrg: { id: number; x: number; y: number; nom: string; until: number } | null = null;
+  let undoOrg: { id: number; x: number; y: number; nom: string; until: number; /** peinture en série : tout le lot, dans l'ordre de pose */ lot?: Pt[] } | null = null;
   function noteOrgane(t: Pt, organ: OrganId): void {
     const id = game.organAt.get(tkey(t.x, t.y));
     if (!id) return;
@@ -804,7 +808,9 @@ export function mount(root: HTMLElement): void {
     const u = undoOrg;
     if (!u || game.gameOver) return;
     undoOrg = null;
-    command({ type: 'retirer', x: u.x, y: u.y });
+    // un lot de peinture rend tout, organe par organe, par la commande ordinaire
+    const lot = u.lot && u.lot.length > 1 ? u.lot : [{ x: u.x, y: u.y }];
+    lot.forEach((q, i) => { command({ type: 'retirer', x: q.x, y: q.y }, i > 0); });
     previewKey = '';
   }
   function undoPush(): void {
@@ -1250,6 +1256,52 @@ export function mount(root: HTMLElement): void {
     }
   }
 
+  // ---- peinture en série au doigt : maintenir puis glisser pose les organes valides le long du trajet (PEINTURE_MAX au plus)
+  function peindre(d: Down, p: { x: number; y: number }): void {
+    if (tool.kind !== 'organe' || game.gameOver) return;
+    const organ = tool.organ;
+    const t = tileAt(p.x, p.y);
+    const chemin = d.lastT ? tuilesEntre(d.lastT, t) : [tileAt(d.x0, d.y0), ...tuilesEntre(tileAt(d.x0, d.y0), t)];
+    d.lastT = t;
+    if (!chemin.length) return;
+    const valide = (q: Pt): boolean => { try { return canPlaceOrgan(game, organ, q.x, q.y).ok; } catch { return false; } };
+    for (const q of lotPeinture(chemin, valide, d.lot.length)) {
+      if (!command({ type: 'organe', organ, x: q.x, y: q.y }, true).ok) break; // stock épuisé : on s'arrête
+      d.lot.push(q);
+    }
+  }
+  /** Fin de la peinture : un seul message groupé, un seul bouton Annuler pour tout le lot. */
+  function finPeinture(d: Down): void {
+    if (tool.kind !== 'organe') return;
+    const organ = tool.organ, n = d.lot.length;
+    previewKey = '';
+    if (n === 0) { hud.say(messageLot('', 0, {}), 'info', 'peinture'); return; }
+    hud.toast(messageLot(ORGANS[organ].name, n, ORGANS[organ].cost), 'good', undefined, 'peinture');
+    const first = d.lot[0];
+    const id = game.organAt.get(tkey(first.x, first.y));
+    if (!id) return;
+    undoOrg = { id, x: first.x, y: first.y, nom: ORGANS[organ].name, until: game.tick, lot: d.lot.slice() };
+    undoOrgNow();
+    bienvenueDirect();
+  }
+  // ---- glisser depuis un bouton de la barre rapide : la visée est décalée au-dessus du doigt, lâcher sur la carte pose
+  let btnDrag = false;
+  const memeOutil = (a: Tool, b: Tool): boolean => a.kind === b.kind && (a.kind !== 'organe' || (b.kind === 'organe' && a.organ === b.organ));
+  function glisserOutil(phase: 'debut' | 'bouge' | 'fin' | 'annule', t: Tool, cx: number, cy: number): void {
+    if (!game || game.gameOver) { btnDrag = false; mouse = null; return; }
+    const r = canvas.getBoundingClientRect();
+    const p = { x: cx - r.left, y: cy - r.top - DECALE_VISEE_PX };
+    if (phase === 'debut') {
+      if (!memeOutil(tool, t)) selectTool(t, true);
+      if (!memeOutil(tool, t)) { btnDrag = false; return; } // outil refusé (stade trop bas)
+      btnDrag = true; hud.dismissIntro(); clearDown();
+    }
+    if (!btnDrag) return;
+    if (phase === 'debut' || phase === 'bouge') { mouse = p; return; }
+    btnDrag = false; mouse = null; previewKey = '';
+    const sur = document.elementFromPoint(cx, cy) === canvas;
+    if (phase === 'fin' && sur && memeOutil(tool, t)) { lastPtrTouch = true; renderer.touchView = true; act(tileAt(p.x, p.y), p, true); }
+  }
   const clearDown = (): void => { if (down) window.clearTimeout(down.timer); down = null; };
   /** abandonne tout geste en cours : pointeurs, pincement, appui */
   const dropGestures = (): void => {
@@ -1293,7 +1345,7 @@ export function mount(root: HTMLElement): void {
     const t = tileAt(p.x, p.y);
     const d: Down = {
       id: e.pointerId, x0: p.x, y0: p.y, type: e.pointerType, button: e.button,
-      mode: e.button === 0 ? 'attente' : 'vue', last: -1, moved: false, consumed: false, timer: 0, t0: performance.now(), armed: false,
+      mode: e.button === 0 ? 'attente' : 'vue', last: -1, moved: false, consumed: false, timer: 0, t0: performance.now(), armed: false, lot: [], lastT: null,
       from: e.button === 0 && tool.kind === 'tentacule' && !game.gameOver && isOrigin(t.x, t.y) ? t : null,
     };
     if (touch && e.button === 0 && tool.kind === 'tentacule' && !game.gameOver && doigt() === 'direct') {
@@ -1316,6 +1368,15 @@ export function mount(root: HTMLElement): void {
       d.timer = window.setTimeout(() => {
         if (down === d && !d.moved) { d.armed = true; overlay.armed = d.from; }
       }, 250);
+    } else if (touch && peintureArmable(touch, doigt(), tool.kind === 'organe' && !game.gameOver ? tool.organ : null)) {
+      // organe en ligne ou mur : un court appui maintenu arme la peinture en série ; plus long, la fiche comme d'habitude
+      d.timer = window.setTimeout(() => {
+        if (down !== d || d.moved) return;
+        d.armed = true; vibre(VIBRE_TRACE);
+        d.timer = window.setTimeout(() => {
+          if (down === d && !d.moved) { d.consumed = true; selectAt(tileAt(d.x0, d.y0), { x: d.x0, y: d.y0 }, true); }
+        }, Math.max(0, MAP_HOLD_MS - PEINTURE_ARME_MS));
+      }, PEINTURE_ARME_MS);
     } else if (touch) {
       // appui prolongé : la fiche de ce qui est sous le doigt, sans agir (même avec un outil en main)
       d.timer = window.setTimeout(() => {
@@ -1344,7 +1405,9 @@ export function mount(root: HTMLElement): void {
       if (!d.moved && Math.hypot(p.x - d.x0, p.y - d.y0) > (d.type === 'touch' ? 9 : 5)) {
         d.moved = true;
         window.clearTimeout(d.timer);
-        if (d.mode === 'attente') {
+        if (d.mode === 'attente' && d.armed && !d.from && tool.kind === 'organe' && peintureArmable(d.type === 'touch', doigt(), tool.organ)) {
+          d.mode = 'peinture';
+        } else if (d.mode === 'attente') {
           d.mode = gesteAuMouvement({ touch: d.type === 'touch', mode: doigt(), from: !!d.from, armed: d.armed, consumed: d.consumed });
           if (d.mode === 'trace' && d.type === 'touch') { overlay.armed = d.from; vibre(VIBRE_TRACE); }
         }
@@ -1355,6 +1418,7 @@ export function mount(root: HTMLElement): void {
       if (d.moved && d.mode === 'vue') {
         cam.x -= (p.x - prev.x) / cam.zoom; cam.y -= (p.y - prev.y) / cam.zoom;
       } else if (d.mode === 'trace') mouse = p;
+      else if (d.mode === 'peinture') { mouse = p; peindre(d, p); }
       else if (d.mode === 'serie' && tool.kind === 'organe') {
         const t = tileAt(p.x, p.y), tk = tkey(t.x, t.y);
         if (tk !== d.last) {
@@ -1374,7 +1438,7 @@ export function mount(root: HTMLElement): void {
       pinch = null;
       // le doigt restant continue en déplacement de vue
       const rest = [...pointers.entries()][0];
-      if (rest) down = { id: rest[0], x0: rest[1].x, y0: rest[1].y, type: 'touch', button: 0, mode: 'vue', last: -1, moved: true, from: null, timer: 0, consumed: true, t0: 0, armed: false };
+      if (rest) down = { id: rest[0], x0: rest[1].x, y0: rest[1].y, type: 'touch', button: 0, mode: 'vue', last: -1, moved: true, from: null, timer: 0, consumed: true, t0: 0, armed: false, lot: [], lastT: null };
     }
     const d = down;
     if (d && d.id === e.pointerId) {
@@ -1384,7 +1448,9 @@ export function mount(root: HTMLElement): void {
       delete canvas.dataset.pan;
       if (!cancel && had && game && !game.gameOver) {
         const t = tileAt(p.x, p.y);
-        if (d.mode === 'trace' && d.from) {
+        if (d.mode === 'peinture') {
+          peindre(d, p); finPeinture(d);
+        } else if (d.mode === 'trace' && d.from) {
           if (d.from.x !== t.x || d.from.y !== t.y) {
             if (d.type === 'touch' && doigt() === 'confirmer') {
               // au doigt, le tracé maintenu devient une proposition : rien n'est dépensé avant « Pousser »
@@ -1805,7 +1871,7 @@ export function mount(root: HTMLElement): void {
   }
 
   function updatePreview(hover: Pt | null): void {
-    overlay.planFinger = down && down.mode === 'trace' && down.type === 'touch' && mouse ? { x: mouse.x, y: mouse.y } : null;
+    overlay.planFinger = (btnDrag || (down && down.mode === 'trace' && down.type === 'touch')) && mouse ? { x: mouse.x, y: mouse.y } : null;
     overlay.ghost = null; overlay.removeAt = null;
     if (ghost && tool.kind === 'organe') {
       // un fantôme posé : silhouette, portée et couverture comme au survol, plus l'anneau qui respire
@@ -2231,8 +2297,27 @@ export function mount(root: HTMLElement): void {
     const at = hud.open !== 'aucun' || panning || pinch ? null : mouse;
     const hover = at ? snapLine(tileAt(at.x, at.y), cam.wx(at.x), cam.wy(at.y)) : null;
     updatePreview(hover);
+    {
+      // glisser (depuis un bouton, tracé ou peinture) : approcher le bord de la zone libre fait défiler la vue
+      const glisse = !!mouse && (btnDrag || (!!down && (down.mode === 'peinture' || (down.mode === 'trace' && down.type === 'touch'))));
+      if (glisse && mouse && !pinch) {
+        const v = defilementBord(mouse.x, mouse.y, freeArea());
+        if (v.dx || v.dy) {
+          cancelGlide();
+          cam.x += (v.dx * dt) / 1000 / cam.zoom; cam.y += (v.dy * dt) / 1000 / cam.zoom;
+          if (down && down.mode === 'peinture') peindre(down, mouse);
+        }
+      }
+      // étiquette de coût près du doigt : glisser depuis un bouton (organe), ou peinture en cours
+      overlay.dragLabel = null;
+      if (mouse && tool.kind === 'organe' && !game.gameOver) {
+        const od = ORGANS[tool.organ];
+        if (btnDrag && overlay.hover && overlay.organCheck) overlay.dragLabel = { text: etiquetteGlisse(od.name, od.cost, overlay.organCheck.ok, overlay.organCheck.reason), x: mouse.x, y: mouse.y - 44, bad: !overlay.organCheck.ok };
+        else if (down && down.mode === 'peinture') overlay.dragLabel = { text: down.lot.length + '/' + PEINTURE_MAX + ' : ' + etiquetteGlisse(od.name, od.cost, true), x: mouse.x, y: mouse.y - 56, bad: false };
+      }
+    }
     // pendant un tracé au doigt ou une proposition, l'étiquette du dessin et la barre suffisent : pas d'infobulle
-    const noTip = !!proposal || !!ghost || !!removal || !!geste || !!colle || (!!down && down.mode === 'trace' && down.type === 'touch');
+    const noTip = !!proposal || !!ghost || !!removal || !!geste || !!colle || (!!down && down.mode === 'trace' && down.type === 'touch') || btnDrag || (!!down && down.mode === 'peinture');
     // « Montrer » : la pastille suit, et le voile s'efface après FOCUS_MS (temps réel)
     if (overlay.focus && now > overlay.focus.until) clearFocus();
     hud.showFocus(overlay.focus ? focusInfo : '');
@@ -2272,7 +2357,7 @@ export function mount(root: HTMLElement): void {
       if (undoOrg && frameNo % UNDO_REFRESH_FRAMES === 0) undoOrgNow();
       if (undoOrg && game.tick >= undoOrg.until) undoOrg = null;
       if (undo) hud.setUndo(!hud.ficheShown() ? { text: boutonAnnuler(undo.rendu), secs: compteARebours(Math.max(0, undo.until - game.tick) / TPS) } : null, undoPush);
-      else if (undoOrg) hud.setUndo(!bar && !picking && !hud.ficheShown() ? { text: boutonAnnulerOrgane(undoOrg.nom), secs: compteARebours(Math.max(0, undoOrg.until - game.tick) / TPS) } : null, undoOrgane);
+      else if (undoOrg) hud.setUndo(!bar && !picking && !hud.ficheShown() ? { text: undoOrg.lot && undoOrg.lot.length > 1 ? boutonAnnulerLot(undoOrg.nom, undoOrg.lot.length) : boutonAnnulerOrgane(undoOrg.nom), secs: compteARebours(Math.max(0, undoOrg.until - game.tick) / TPS) } : null, undoOrgane);
       else hud.setUndo(null, undoPush);
     }
     if (frameNo % 10 === 4) tune.update(game);
