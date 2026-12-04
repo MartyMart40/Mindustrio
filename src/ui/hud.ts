@@ -620,9 +620,15 @@ export class Hud {
     const ul = h('ul', undefined, undefined, el);
     const li = (b: string, t: string): void => { const x = h('li', undefined, undefined, ul); h('b', undefined, b, x); h('span', undefined, t, x); };
     li('Glisse', isCoarse() ? ' pour déplacer la vue, pince deux doigts pour zoomer.' : ' pour déplacer la vue, molette pour zoomer.');
-    li('Touche une cible', ' : le jeu propose, tu confirmes.');
-    li('Touche n’importe quoi', ' pour ouvrir sa fiche.');
-    li('Le temps ralentit', ' quand tu tiens un outil.');
+    if (isCoarse()) {
+      li('Touche une cible', ' : ça pose ou pousse tout de suite. Annuler reste offert 20 s.');
+      li('Glisse depuis ton réseau', ' pour tracer, ou depuis un bouton de la barre rapide pour poser ailleurs.');
+      li('Touche n’importe quoi', ' pour ouvrir sa fiche.');
+    } else {
+      li('Touche une cible', ' : le jeu propose, tu confirmes.');
+      li('Touche n’importe quoi', ' pour ouvrir sa fiche.');
+      li('Le temps ralentit', ' quand tu tiens un outil.');
+    }
     h('p', 'vx-intro-pause', 'Le jeu est en pause.', el);
     const ok = h('button', 'vx-btn vx-btn-evo', 'Compris', el);
     ok.addEventListener('click', () => this.dismissIntro());
