@@ -89,6 +89,8 @@ function scan(radius: number): void {
 
 /** cibles déjà visées : clé -> tic limite pour y arriver ; -1 = abandonnée. */
 const aimed = new Map<number, number>();
+/** tick où un nœud vital (méthane, ichor) a été abandonné, pour le pardonner plus tard. */
+const forgive = new Map<number, number>();
 const failures = new Map<number, number>();
 /** tracé resté en chemin (plus de maxPath tuiles) : cible -> bout d'où repartir. */
 const relay = new Map<number, Pt>();
@@ -678,6 +680,15 @@ function think(i: number): void {
       failures.set(k, f);
       if (f > 3) aimed.set(k, -1); else aimed.delete(k);
     }
+  }
+  // les lignes de méthane et d'ichor sont vitales au stade 3 : sur une planète où elles sont sans cesse coupées,
+  // un nœud abandonné (-1) est pardonné au bout de 6 minutes au lieu de rester proscrit pour toute la partie
+  for (const kd of [T.EventMethane, T.VeineIchor]) for (const sp of spots.get(kd) ?? []) {
+    const k = tkey(sp.x, sp.y);
+    if (aimed.get(k) !== -1) { forgive.delete(k); continue; }
+    const since = forgive.get(k);
+    if (since === undefined) forgive.set(k, s.tick);
+    else if (s.tick - since > 6 * 60 * TPS) { aimed.delete(k); failures.delete(k); relay.delete(k); spentOn.delete(k); forgive.delete(k); }
   }
   const net = readNet();
   const live = (k: NodeKind): number => net.rooted.get(k) ?? 0;
