@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BUDGET_PER_MIN, GROUP_LEVEL, GROUP_WINDOW_MS, JOURNAL_MAX, Journal, LIFE_MAX_MS, LIFE_MIN_MS, MIN_GAP_MS, Router,
+  BUDGET_PER_MIN, GROUP_LEVEL, GROUP_WINDOW_MS, JOURNAL_MAX, Journal, LIFE_MAX_MS, LIFE_MIN_MS, MIN_GAP_MS, OBJECTIF_GAP_MS, Router,
   TOAST_TEXT_MAX, levelOf, messageLife, waveShort,
 } from '../../src/ui/messages';
 import type { RouteCtx } from '../../src/ui/messages';
@@ -50,6 +50,13 @@ describe('budget et regroupement', () => {
     expect(r.decide('info', 'g9', now, ctx()).to).toBe('journal');
     // la minute suivante, le budget revient
     expect(r.decide('info', 'g10', 70000, ctx()).to).toBe('toast');
+  });
+  it('objectifs accomplis : une notification par fenêtre, le reste au journal', () => {
+    const r = new Router();
+    expect(r.decide('info', 'objectif:a', 0, ctx()).to).toBe('toast');
+    expect(r.decide('info', 'objectif:b', MIN_GAP_MS + 100, ctx()).to).toBe('journal');
+    expect(r.decide('info', 'objectif:c', OBJECTIF_GAP_MS - 100, ctx()).to).toBe('journal');
+    expect(r.decide('info', 'objectif:d', OBJECTIF_GAP_MS + 100, ctx()).to).toBe('toast');
   });
   it('écart minimal entre deux infos', () => {
     const r = new Router();

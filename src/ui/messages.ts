@@ -21,6 +21,8 @@ export const BUDGET_PER_MIN = 4;
 export const BUDGET_PER_MIN_ALL = 12;
 /** Écart minimal entre deux notifications info (ms). */
 export const MIN_GAP_MS = 2500;
+/** Écart minimal entre deux notifications d'objectif accompli (ms) : à vitesse x4 les objectifs s'enchaînent, le reste va au journal. */
+export const OBJECTIF_GAP_MS = 20000;
 /** Durée d'une notification : base, par caractère, bornes (ms). */
 export const LIFE_BASE_MS = 3500;
 export const LIFE_PER_CHAR_MS = 55;
@@ -106,9 +108,10 @@ interface Shown { firstAt: number; at: number; n: number }
 export class Router {
   private stamps: number[] = [];
   private lastInfo = -Infinity;
+  private lastObjectif = -Infinity;
   private shown = new Map<string, Shown>();
 
-  reset(): void { this.stamps = []; this.lastInfo = -Infinity; this.shown.clear(); }
+  reset(): void { this.stamps = []; this.lastInfo = -Infinity; this.lastObjectif = -Infinity; this.shown.clear(); }
 
   /** Oublie un groupe (message retiré). */
   forget(group: string): void { this.shown.delete(group); }
@@ -143,10 +146,13 @@ export class Router {
     const budget = all ? BUDGET_PER_MIN_ALL : BUDGET_PER_MIN;
     this.stamps = this.stamps.filter((t) => now - t < BUDGET_WINDOW_MS);
     if (this.stamps.length >= budget) return { to: 'journal' };
+    const objectif = group !== undefined && group.startsWith('objectif');
+    if (objectif && now - this.lastObjectif < OBJECTIF_GAP_MS) return { to: 'journal' };
     if (now - this.lastInfo < MIN_GAP_MS) return { to: 'journal' };
     if (ctx.phone && (ctx.banner || ctx.visible >= TOAST_MAX_PHONE)) return { to: 'journal' };
     this.stamps.push(now);
     this.lastInfo = now;
+    if (objectif) this.lastObjectif = now;
     if (group) this.shown.set(group, { firstAt: now, at: now, n: 1 });
     return { to: 'toast', merge: false };
   }
