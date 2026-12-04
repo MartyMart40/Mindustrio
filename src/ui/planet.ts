@@ -7,6 +7,7 @@ import { TPS } from '../sim/types';
 import type { CmdResult, Difficulty, GameState } from '../sim/types';
 import { canSwarm, conquestStatus, dominationProgress, planetTargets, swarmOptions } from '../sim/planet';
 import { paliersStatus } from '../sim/sites';
+import { adaptPrises, adaptVue, paliersProches } from './milieu';
 import { compass, fmt, fmtDuration, h } from './dom';
 import { costWords, num } from './widgets';
 import { apercuEssaimage, caractereActuel, heritageVue, reglesDuBiome } from './regles';
@@ -15,6 +16,7 @@ export interface PlanetActions {
   goto(x: number, y: number): void;
   close(): void;
   swarm(gene: string): CmdResult;
+  adapter(id: string): CmdResult;
   start(difficulty: Difficulty): void;
   toast(text: string): void;
 }
@@ -71,13 +73,33 @@ export class DominationPanel {
     const options = swarmOptions(state);
     const key = [state.planet, state.seed, c.bastions, c.fortressOpen, c.conquered, c.reprisal, can.ok, this.choosing, this.picked,
       targets.map((t) => (t.alive ? 1 : 0) + ':' + Math.ceil((t.hp / t.maxHp) * 20)).join(','), prog.map((p) => p.have + '/' + p.want).join(','),
-      state.genes.join(','), (state.legacy ?? []).join(','), state.evo.done.length, (state.boons ?? []).join(','), paliersStatus(state).map((p) => (p.done ? 'o' : Math.min(p.have, p.want))).join(','),
+      state.genes.join(','), (state.adapt?.taken ?? []).join(',') + ':' + (state.adapt?.offers ?? 0), (state.legacy ?? []).join(','), state.evo.done.length, (state.boons ?? []).join(','), paliersStatus(state).map((p) => (p.done ? 'o' : Math.min(p.have, p.want))).join(','),
       (state.sites ?? []).map((q) => (q.done ? 1 : Math.floor(q.progress / 300))).join(''), Math.floor(state.tick / (TPS * 10))].join('|');
     if (key === this.key) return;
     this.key = key;
     const b = this.body;
     b.textContent = '';
     if (this.choosing) { this.buildChoice(state, options); return; }
+
+    // ---- adaptation à choisir (en tête : c'est la seule décision en attente)
+    const av = adaptVue(state);
+    if (av) {
+      h('h3', undefined, 'Adaptation à choisir' + (av.attente > 1 ? ', encore ' + (av.attente - 1) + ' après' : ''), b);
+      const al = h('div', 'vx-dom-genes vx-adapt-list', undefined, b);
+      for (const c of av.choix) {
+        const card = h('div', 'vx-dom-gene vx-adapt-card', undefined, al);
+        h('b', undefined, c.name, card);
+        h('span', undefined, c.desc, card);
+        const go = h('button', 'vx-btn vx-btn-swarm', 'Prendre', card);
+        go.addEventListener('click', () => {
+          const r = this.act.adapter(c.id);
+          if (!r.ok) this.act.toast(r.reason || 'Adaptation impossible.');
+          this.key = '';
+          this.update(state);
+        });
+      }
+      h('p', 'vx-hint', 'Tu gardes l’une, l’autre est perdue pour cette planète.' + (av.prix ? ' ' + av.prix : ''), b);
+    }
 
     // ---- la planète
     let biome = BIOMES[0];
@@ -191,7 +213,17 @@ export class DominationPanel {
     const det = h('details', 'vx-pal', undefined, parent);
     det.open = this.palOpen;
     det.addEventListener('toggle', () => { this.palOpen = det.open; });
-    h('summary', undefined, 'Sites et paliers : ' + sd + ' / ' + sites.length + ' sites, ' + nDone + ' / ' + st.length + ' paliers', det);
+    const prises = adaptPrises(state);
+    h('summary', undefined, 'Sites, adaptations et paliers : ' + sd + ' / ' + sites.length + ' sites, ' + prises.length + ' adaptations, ' + nDone + ' / ' + st.length + ' paliers', det);
+    h('h4', undefined, 'Adaptations', det);
+    if (prises.length) {
+      const al = h('div', 'vx-dom-genes', undefined, det);
+      for (const a of prises) {
+        const card = h('div', 'vx-dom-gene', undefined, al);
+        h('b', undefined, a.name, card);
+        h('span', undefined, a.desc, card);
+      }
+    } else h('p', 'vx-hint', 'Aucune pour l’instant : la première offre arrive après 4 assauts repoussés.', det);
     h('h4', undefined, 'Bienfaits obtenus', det);
     if (boons.length) {
       const gl = h('div', 'vx-dom-genes', undefined, det);
@@ -212,12 +244,8 @@ export class DominationPanel {
       const pct = d.captureTicks > 0 ? Math.floor((q.progress / d.captureTicks) * 100) : 0;
       h('span', undefined, (q.done ? (q.kind === 'antenne' ? 'Détruite' : 'Capturé') : pct > 0 ? 'Capture ' + pct + ' %' : q.kind === 'antenne' ? 'À détruire' : 'À capturer') + ', à ' + dist + ' tuiles', row);
     }
-    h('h4', undefined, 'Paliers', det);
-    const pl = h('div', 'vx-pal-list', undefined, det);
-    for (const p of st) {
-      const def = PALIERS.find((q) => q.id === p.id);
-      if (!def) continue;
-      const row = h('div', 'vx-pal-row' + (p.done ? ' vx-ok' : ''), undefined, pl);
+    const ligne = (parent: HTMLElement, def: { name: string; desc: string; reward: typeof PALIERS[number]['reward'] }, p: { have: number; want: number; done: boolean }): void => {
+      const row = h('div', 'vx-pal-row' + (p.done ? ' vx-ok' : ''), undefined, parent);
       h('b', undefined, def.name, row);
       h('span', undefined, def.desc + ' ' + (p.done ? 'Fait.' : fmt(Math.min(p.have, p.want)) + ' / ' + fmt(p.want) + '.') + ' Récompense : ' + costWords(def.reward) + '.', row);
       if (!p.done) {
@@ -225,6 +253,15 @@ export class DominationPanel {
         const fill = h('i', undefined, undefined, bar);
         fill.style.width = Math.max(0, Math.min(100, (p.have / Math.max(1, p.want)) * 100)).toFixed(0) + '%';
       }
+    };
+    h('h4', undefined, 'À portée', det);
+    const near = h('div', 'vx-pal-list', undefined, det);
+    for (const q of paliersProches(state, 3)) ligne(near, q, { have: q.have, want: q.want, done: false });
+    h('h4', undefined, 'Paliers', det);
+    const pl = h('div', 'vx-pal-list', undefined, det);
+    for (const p of st) {
+      const def = PALIERS.find((q) => q.id === p.id);
+      if (def) ligne(pl, def, p);
     }
   }
 

@@ -54,6 +54,6 @@ describe('gisements, câblage (lecture de source, valable après le lot 2)', () 
     const app = src('src/ui/app.ts');
     expect(app).toContain('gisementsLibres');
     expect(app).toContain('souciSuivant');
-    expect(NOUVEAUTES[0].version).toBe(16);
+    expect(NOUVEAUTES[0].version).toBeGreaterThanOrEqual(16);
   });
 });

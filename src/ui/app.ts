@@ -2,7 +2,7 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
-import { BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, OrganId, PostureId, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
@@ -383,6 +383,7 @@ export function mount(root: HTMLElement): void {
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
     newGame: (d) => newGame(undefined, d),
     swarm,
+    adapter: (id) => command({ type: 'adapter', id }, true),
     overdrive: () => command({ type: 'surregime' }),
     saveNow: () => writeSave(),
     loadLast: () => { const t = readSave(); return !!t && loadText(t) === null; },
@@ -1584,6 +1585,23 @@ export function mount(root: HTMLElement): void {
           const p = PALIERS.find((q) => q.id === ev.id);
           if (p) hud.toast('Palier : ' + p.name + '. ' + costWords(p.reward) + ' offerts.', 'good', undefined, 'palier');
           sfx.play('gain');
+          break;
+        }
+        case 'adaptOffre':
+          hud.toast('Ton essaim peut s’adapter : touche Adaptation pour choisir.', 'good', undefined, 'adapt');
+          sfx.play('gain');
+          break;
+        case 'adaptPrise': {
+          const a = ADAPTS[ev.id];
+          hud.toast('Adaptation : ' + (a ? a.name + '. ' + a.desc : ev.id), 'good', undefined, 'adapt');
+          writeSave();
+          break;
+        }
+        case 'pulsion': {
+          const d = PULSIONS.find((q) => q.id === ev.id);
+          if (ev.etat === 'debut') hud.toast('Pulsion : ' + (d ? d.name + '. ' + d.desc : ev.id), 'info', undefined, 'pulsion');
+          else if (ev.etat === 'reussie') { hud.toast('Pulsion assouvie : ' + costWords(ev.gain ?? {}) + ' offerts.', 'good', undefined, 'pulsion'); sfx.play('gain'); }
+          else hud.toast('La pulsion est passée. La série repart de zéro.', 'info', undefined, 'pulsion');
           break;
         }
         case 'jonctionRatee':

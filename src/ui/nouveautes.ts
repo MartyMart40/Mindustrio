@@ -11,6 +11,17 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 17,
+    titre: 'Adaptations et pulsions',
+    date: '2026-12-04',
+    points: [
+      'Tous les 4 assauts repoussés, ton essaim s’adapte : choisis une adaptation parmi deux, valable toute la planète. L’autre est perdue, et les humains grossissent un peu leurs assauts.',
+      'Le cerveau a des pulsions : un objectif chronométré de temps en temps (tuer, absorber, capturer). Réussi, il paie en matières rares, et une série de réussites paie plus. Raté, rien ne se passe.',
+      'Douze nouveaux paliers pour le milieu et la fin de partie. Le panneau Domination montre les trois paliers les plus proches.',
+      'Le bilan de planète te donne un titre selon ta façon de jouer, et trois nouvelles médailles : Ascète, Sans relâche, Collectionneur.',
+    ],
+  },
+  {
     version: 16,
     titre: 'Le réseau au doigt',
     date: '2026-12-03',
@@ -61,18 +72,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Deux nouvelles créatures : la cracheuse, qui crache de l’acide à distance, et le veilleur, qui traque les humains dangereux.',
       'Touche une couveuse ou une matrice, puis Consigne : choisis ce qui éclot et la posture (Chasse, Garde, Patrouille des lignes, Assaut). Une créature blessée rentre se soigner (anneau clair, même de loin), et l’alarme de la patrouille s’affiche sur la mini-carte.',
       'Des épisodes de météo frappent certains biomes : un badge en haut donne le temps restant. Ton héritage d’une planète à l’autre apparaît dans Domination et dans le bilan.',
-    ],
-  },
-  {
-    version: 11,
-    titre: 'Un guide de défense et une interface plus claire',
-    date: '2026-12-02',
-    points: [
-      'Après le tutoriel, le guide t’aide à te défendre : poser des épines du côté annoncé (bouton Sur la route), garder le début de ta ligne, rebrancher et remplacer après un assaut, relever ton revenu.',
-      'Une minute avant chaque assaut, le préavis dit combien d’épines il manque, ou que ta défense tient.',
-      'Les messages et la bannière ne couvrent plus la carte : un toucher passe à travers, sauf sur Voir.',
-      'La barre d’objectifs se lit en entier, le bandeau d’outil dit Coût, Départ et Racines en clair, et l’étiquette En pause quitte le centre.',
-      'Un nodule dont le secteur est vide explique pourquoi son revenu tombe à zéro.',
     ],
   },
 ];

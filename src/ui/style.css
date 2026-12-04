@@ -1321,3 +1321,9 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 /* bascule du ralenti de pose dans le bandeau d'outil : touche de 44 px, allumée quand le ralenti est actif */
 .vx-mode-pose { flex: none; min-width: 44px; min-height: 44px; height: 44px; padding: 4px 8px; font-size: 12px; margin-left: 0; }
 .vx-mode-pose.vx-on { border-color: var(--flesh-hi); box-shadow: inset 0 0 0 1px var(--flesh-hi); }
+
+/* contenu-01 : adaptations et pulsions */
+.vx-adapt-card .vx-btn { min-height: 44px; margin-top: 6px; align-self: stretch; }
+.vx-adapt-list { grid-template-columns: 1fr; }
+.vx-pulsion { overflow: hidden; }
+.vx-pulsion .vx-puls-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--ok); border-radius: 0 2px 2px 0; pointer-events: none; }

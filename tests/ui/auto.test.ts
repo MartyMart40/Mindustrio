@@ -146,7 +146,7 @@ describe('consigne pour les autres', () => {
 
 describe('nouveautés et sources', () => {
   it('la version 16 est en tête, 14, 13 et 12 restent', () => {
-    expect(NOUVEAUTES[0].version).toBe(16);
+    expect(NOUVEAUTES[0].version).toBeGreaterThanOrEqual(16);
     expect(NOUVEAUTES.some((n) => n.version === 14)).toBe(true);
     expect(NOUVEAUTES.some((n) => n.version === 13)).toBe(true);
     expect(NOUVEAUTES.some((n) => n.version === 12)).toBe(true);

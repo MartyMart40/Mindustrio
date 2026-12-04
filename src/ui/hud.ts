@@ -31,6 +31,7 @@ import type { JournalFilter, Kind, Level } from './messages';
 import { buildConfort, getPref, isCoarse, setPref } from './confort';
 import { PICK_TEXT } from './pousse';
 import { SPEED_LONG_PRESS_MS, rhythmNote, speedLabel, togglePosePref } from './rythme';
+import { adaptVue, pulsionVue } from './milieu';
 import { ORGAN_CATS, Trouver, soucis, soucisTexte } from './trouver';
 import { LIBELLE_GISEMENT } from './gisements';
 import { CODEX_FLASH_MS, Fiche, TOOL_HOLD_MS, TRAY_DESC_LINES } from './fiche';
@@ -51,6 +52,7 @@ export interface HudActions {
   goto(x: number, y: number): void;
   newGame(difficulty?: Difficulty): void;
   swarm(gene: string): CmdResult;
+  adapter(id: string): CmdResult;
   saveNow(): boolean;
   loadLast(): boolean;
   hasSave(): boolean;
@@ -259,6 +261,8 @@ export class Hud {
   private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeChange!: HTMLButtonElement; private modeDeposit!: HTMLButtonElement; private modeSerie!: HTMLButtonElement; private modeDescTimer = 0;
   private propBox!: HTMLElement; private propText!: HTMLElement; private propOkBtn!: HTMLButtonElement; private propCancelBtn!: HTMLButtonElement; private propAltBtn!: HTMLButtonElement; private propKey = '';
   private propAlt: () => void = () => { /* rien */ };
+  private pulsBtn!: HTMLButtonElement; private pulsTxt!: HTMLElement; private pulsBar!: HTMLElement; private pulsTick = -1; private pulsKey = '';
+  private adaptBtn!: HTMLButtonElement; private adaptNum!: HTMLElement; private adaptKey = '';
   private soucisBtn!: HTMLButtonElement; private soucisNum!: HTMLElement; private soucisTick = -1; private soucisKey = '';
   private propOk: () => void = () => { /* rien */ }; private propCancel: () => void = () => { /* rien */ };
   private rootsKey = '';
@@ -483,6 +487,17 @@ export class Hud {
     this.soucisNum = h('b', 'vx-bell-n', '', this.soucisBtn);
     this.soucisBtn.hidden = true;
     this.soucisBtn.addEventListener('click', () => this.act.nextTrouble());
+    // contenu-01 : pulsion en cours et adaptation à choisir (cachées par défaut)
+    this.pulsBtn = h('button', 'vx-dompill vx-panel vx-bell vx-pulsion', undefined, side) as HTMLButtonElement;
+    this.pulsTxt = h('span', undefined, '', this.pulsBtn);
+    this.pulsBar = h('i', 'vx-puls-bar', undefined, this.pulsBtn);
+    this.pulsBtn.hidden = true;
+    this.pulsBtn.addEventListener('click', () => { const v = this.lastState ? pulsionVue(this.lastState) : null; if (v) this.toast(v.long, 'info', undefined, 'pulsion'); });
+    this.adaptBtn = h('button', 'vx-dompill vx-panel vx-bell vx-green vx-adapt', undefined, side) as HTMLButtonElement;
+    h('span', undefined, 'Adaptation', this.adaptBtn);
+    this.adaptNum = h('b', 'vx-bell-n', '', this.adaptBtn);
+    this.adaptBtn.hidden = true;
+    this.adaptBtn.addEventListener('click', () => { if (this.open !== 'domination') this.toggle('domination'); });
     // Assaut et Objectifs : masqués par défaut, affichés seulement si le joueur le demande
     const pref = (key: string): boolean => { try { return window.localStorage.getItem(key) === '1'; } catch { return false; } };
     const mkToggle = (label: string, title: string, key: string, hideCls: string): HTMLButtonElement => {
@@ -1161,6 +1176,7 @@ export class Hud {
       goto: (x: number, y: number): void => this.act.goto(x, y),
       close: (): void => { if (!this.firstStart || this.open !== 'accueil') this.close(); },
       swarm: (gene: string): CmdResult => this.act.swarm(gene),
+      adapter: (id: string): CmdResult => this.act.adapter(id),
       start: (d: Difficulty): void => { this.firstStart = false; this.open = 'aucun'; this.applyOpen(); this.act.newGame(d); },
       toast: (t: string): void => this.toast(t, 'bad'),
     };
@@ -1755,6 +1771,37 @@ export class Hud {
     this.soucisBtn.setAttribute('aria-label', txt);
   }
 
+  /** Pastilles Pulsion et Adaptation : une fois par seconde de jeu, le DOM change seulement si le texte change. */
+  private updateMilieu(state: GameState): void {
+    const t = Math.floor(state.tick / 30);
+    if (t === this.pulsTick) return;
+    this.pulsTick = t;
+    const v = state.gameOver ? null : pulsionVue(state);
+    const key = v ? v.court : '';
+    if (key !== this.pulsKey) {
+      this.pulsKey = key;
+      this.pulsBtn.hidden = !v;
+      if (v) {
+        // portrait étroit : sans le mot Pulsion, pour tenir sur la ligne des pastilles
+        const narrow = window.innerWidth < 420;
+        setText(this.pulsTxt, narrow ? v.court.replace(/^Pulsion /, '') : v.court);
+        this.pulsBtn.title = v.long;
+        this.pulsBtn.setAttribute('aria-label', v.long);
+      }
+    }
+    if (v) this.pulsBar.style.width = Math.round(v.ratio * 100) + '%';
+    const a = state.gameOver ? null : adaptVue(state);
+    const ak = a ? String(a.attente) : '';
+    if (ak !== this.adaptKey) {
+      this.adaptKey = ak;
+      this.adaptBtn.hidden = !a;
+      setText(this.adaptNum, ak);
+      const txt = a ? 'Adaptation à choisir : ' + a.attente + ' en attente' : '';
+      this.adaptBtn.title = txt;
+      this.adaptBtn.setAttribute('aria-label', txt);
+    }
+  }
+
   /** Pastille du bouton Journal : nombre d'entrées non lues, rouge s'il y a des pertes. before : compte avant le changement. */
   private refreshBell(before: number): void {
     const n = this.journal.unread();
@@ -1920,6 +1967,7 @@ export class Hud {
     this.lastState = state;
     this.updateMeteo(state);
     this.updateSoucis(state);
+    this.updateMilieu(state);
     this.placeSay();
     this.maybeNewsPop(state);
     this.updateBiomass(state);

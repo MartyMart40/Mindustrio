@@ -316,9 +316,8 @@ describe('interface plus claire (recette ux-10)', () => {
     expect(NO_DASH.test(app.match(/Secteur vide : il ne rapporte[\s\S]{0,200}/)![0])).toBe(false);
   });
 
-  it('le journal des nouveautés garde le guide de défense (version 11)', () => {
+  it('le journal des nouveautés reste borné et bien formé', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES.find((n) => n.version === 11)?.titre).toMatch(/guide de défense/i);
     expect(NOUVEAUTES[0].date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(NO_DASH.test(JSON.stringify(NOUVEAUTES[0]))).toBe(false);
   });
