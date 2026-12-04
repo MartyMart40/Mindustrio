@@ -84,6 +84,7 @@ function removeOrgan(state: GameState, o: Organ): void {
   if (state.organAt.get(k) === o.id) state.organAt.delete(k);
   const seg = state.segments.get(k);
   if (seg && seg.organ === o.id) seg.organ = 0;
+  if (o.type === 'spawner') state.dirty = true; // son tapis disparaît : tout est recalculé au prochain tic
   // organAt et Segment.organ sont tenus à jour ici : rien d'autre n'est dérivé d'un
   // organe, donc pas de dirty (une reconstruction complète coûterait cher en plein assaut).
 }
@@ -471,7 +472,11 @@ export function tickOrgans(state: GameState): void {
       if (o.hp <= 0) removeOrgan(state, o);
       continue;
     }
-    if (o.building > 0) { o.building--; continue; }
+    if (o.building > 0) {
+      o.building--;
+      if (o.building === 0 && o.type === 'spawner') state.dirty = true; // il pousse son tapis
+      continue;
+    }
     if (o.type === 'nodule') { (nodules ??= []).push(o); continue; }
     if (o.type === 'nid') { (nids ??= []).push(o); continue; }
     if (o.type === 'mycelium') { (fungi ??= []).push(o); continue; }

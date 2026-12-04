@@ -121,7 +121,7 @@ const PROBLEM_REFRESH = 8;
 const PROBLEM_MARGIN = 6;
 const CAT_COL = { recolte: '#9be564', digestion: '#ffb347', defense: '#45dcd0', attaque: '#c77dff' };
 const ORGAN_CAT: Record<string, string> = {
-  nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, vortex: CAT_COL.recolte, poche: CAT_COL.digestion,
+  nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, spawner: CAT_COL.recolte, vortex: CAT_COL.recolte, poche: CAT_COL.digestion,
   digesteur: CAT_COL.digestion, glande: CAT_COL.digestion,
   epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, nid: CAT_COL.defense,
   couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque,

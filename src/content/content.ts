@@ -149,6 +149,8 @@ export interface OrganDef {
   spawn?: CreatureId; spawnTicks?: number; spawnCost?: Cost; brood?: number;
   /** digesteur, glande : unités traitées par seconde au maximum (le joueur règle Organ.rate entre 0 et ce maximum). */
   maxRate?: number;
+  /** spawner de tapis : rayon (tuiles) du tapis vivant qu'il étale autour de lui une fois poussé et relié. */
+  tapisRadius?: number;
   /** mycélium : biomasse produite par seconde. */
   yield?: number;
   /** fouet automatique (dégâts, intervalle en tics) : frappe au sol dans tout le secteur. */
@@ -295,6 +297,11 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     cost: { biomasse: 200, chitine: 60, or: 30 }, hp: 400, color: '#7b2cbf', stage: 3, place: 'tapis', buildTicks: 8 * TPS,
     spawn: 'broyeur', spawnTicks: 30 * TPS, spawnCost: { biomasse: 60, chitine: 6 }, brood: 2, spawns: ['broyeur'],
   },
+  spawner: {
+    name: 'Spawner de tapis', desc: "Glande qui étale le tapis vivant autour d'elle : la zone où bâtir s'étend sans pousser de tentacule. Il faut la poser sur un tapis existant ; un spawner peut en nourrir un autre, plus loin. Coupé du tapis, il s'éteint et son tapis recule.",
+    cost: { biomasse: 90, fer: 25 }, hp: 140, color: '#7fd16a', stage: 2, place: 'tapis', buildTicks: 4 * TPS,
+    tapisRadius: 4,
+  },
   poche: {
     name: 'Poche de réserve', desc: 'Sac de chair où le cerveau entrepose sa biomasse : chaque poche reliée retarde le pourrissement des réserves. Crevée par les humains, elle répand une partie de ton stock.',
     cost: { biomasse: 150, fer: 20 }, hp: 300, color: '#9c6b3f', stage: 2, place: 'tapis', buildTicks: 4 * TPS,
@@ -311,7 +318,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     range: 13, damage: 70, cooldown: 3 * TPS, ammo: { methane: 1, biomasse: 2 }, siege: true,
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'matrice', 'vortex', 'poche', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**

@@ -108,6 +108,7 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
   if (d.ammo) rows.push([d.range ? 'Par tir' : 'Par paquet', costWords(d.ammo)]);
   if (d.blocks) rows.push(['Effet', 'bloque le passage des humains au sol']);
   if (id === 'poche') rows.push(['Réserve', 'chaque poche reliée relève le seuil de pourrissement de ta biomasse. Les humains la visent : crevée, elle répand ' + POCHE_SPILL + ' de biomasse de ton stock']);
+  if (d.tapisRadius) rows.push(['Tapis', 'étale le tapis vivant sur ' + d.tapisRadius + ' tuiles autour de lui, une fois poussé et relié : la zone constructible s’étend sans tentacule. Coupé du tapis, il s’éteint']);
   if ((d as { siege?: boolean }).siege) rows.push(['Siège', 'sa portée dépasse celle des canons des bastions et de la forteresse. Les sorties de la garnison la menacent : garde-la derrière des défenses']);
   { const sc = (d as { sector?: number }).sector; if (sc) rows.push(['Secteur', sc + ' tuiles autour de lui : il y pousse seul vers les ressources et rétracte les branches vides']); }
   if (d.maxRate) rows.push(['Débit', 'réglable de 0 à ' + num(d.maxRate, 1) + ' par seconde, sur sa fiche (touche l’organe en vue libre)']);

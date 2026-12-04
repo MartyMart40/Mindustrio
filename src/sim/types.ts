@@ -99,6 +99,8 @@ export type OrganId =
   | 'glande' | 'vortex' | 'matrice' | 'nodule' | 'nid' | 'mycelium'
   /** économie (sim-04) : poche de réserve, relève le seuil de pourrissement. */
   | 'poche'
+  /** tapis : étale le tapis vivant autour de lui sans être un segment. */
+  | 'spawner'
   /** siège (sim-07) : bombarde, ne tire que sur les structures humaines. */
   | 'bombarde';
 

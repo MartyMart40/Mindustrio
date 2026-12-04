@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 23,
+    titre: 'Spawner de tapis',
+    date: '2026-12-04',
+    points: [
+      'Nouvel organe, le spawner de tapis (catégorie Récolte, stade 2) : posé sur le tapis vivant, il étale le sien sur 4 tuiles autour de lui. La zone constructible grandit sans pousser de tentacule.',
+      'Un spawner peut en nourrir un autre, plus loin. Coupé du tapis, il s’éteint et son tapis recule.',
+    ],
+  },
+  {
     version: 22,
     titre: 'Accueil et fin de partie',
     date: '2026-12-04',
@@ -62,17 +71,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Outil Tentacule : glisse le doigt depuis ton réseau, le tracé et son prix te suivent, lâche pour pousser. Glisser depuis le vide déplace la vue.',
       'Le temps ne ralentit plus quand tu prends un outil. Le bouton Lent du bandeau remet le ralenti.',
       'Tu préfères l’ancien geste ? Menu, Confort, Au doigt : Confirmer.',
-    ],
-  },
-  {
-    version: 17,
-    titre: 'Adaptations et pulsions',
-    date: '2026-12-04',
-    points: [
-      'Tous les 4 assauts repoussés, ton essaim s’adapte : choisis une adaptation parmi deux, valable toute la planète. L’autre est perdue.',
-      'Le cerveau a des pulsions : un objectif chronométré de temps en temps (tuer, absorber, capturer). Réussi, il paie en matières rares, et une série de réussites paie plus. Raté, rien ne se passe.',
-      'Douze nouveaux paliers pour le milieu et la fin de partie. Le panneau Domination montre les trois paliers les plus proches.',
-      'Le bilan de planète te donne un titre selon ta façon de jouer, et trois nouvelles médailles : Ascète, Sans relâche, Collectionneur.',
     ],
   },
 ];

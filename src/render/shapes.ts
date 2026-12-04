@@ -49,7 +49,7 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'bombarde']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde']);
 
 /**
  * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût.
@@ -221,6 +221,24 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
         g.fillStyle = shade(col, 0.55);
         disc(g, ex - 0.05 * u, ey - 0.05 * u, 0.045 * u); g.fill();
       }
+      break;
+    }
+    case 'spawner': {
+      // bulbe vert d'où s'écoulent des gouttes de glue : il pulse et étale des anneaux de tapis
+      const br = 1 + Math.sin(t * 2.4) * 0.05;
+      g.fillStyle = shade(col, -0.55);
+      g.beginPath(); g.ellipse(x, y + 0.05 * u, 0.42 * u, 0.3 * u, 0, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = col;
+      disc(g, x, y - 0.02 * u, 0.28 * u * br); g.fill(); g.stroke();
+      g.fillStyle = shade(col, 0.35);
+      disc(g, x - 0.08 * u, y - 0.1 * u, 0.08 * u); g.fill();
+      g.strokeStyle = shade(col, -0.2); g.lineWidth = 0.035 * u;
+      for (let i = 0; i < 3; i++) {
+        const ph = (t * 0.7 + i / 3) % 1;
+        g.globalAlpha = 1 - ph;
+        g.beginPath(); g.ellipse(x, y + 0.05 * u, (0.3 + ph * 0.16) * u, (0.22 + ph * 0.12) * u, 0, 0, TAU); g.stroke();
+      }
+      g.globalAlpha = 1;
       break;
     }
     case 'poche': {

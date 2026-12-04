@@ -19,7 +19,7 @@ function mk(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const ORG: OrganId[] = ['digesteur', 'epine', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'vortex', 'matrice', 'nodule', 'nid', 'mycelium', 'poche', 'bombarde'];
+const ORG: OrganId[] = ['digesteur', 'epine', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'vortex', 'matrice', 'nodule', 'nid', 'mycelium', 'poche', 'spawner', 'bombarde'];
 const HT: HumanId[] = ['soldat', 'incinerateur', 'marcheur', 'drone', 'titan', 'eclaireur', 'sapeur', 'artilleur', 'barge'];
 const EVOS = ['stade2', 'stade3', 'stade4', 'sucs_gastriques', 'pousse_rapide', 'carapace'];
 

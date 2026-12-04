@@ -456,6 +456,7 @@ function dropOrgan(state: GameState, o: Organ): void {
   if (state.organAt.get(k) === o.id) state.organAt.delete(k);
   const seg = state.segments.get(k);
   if (seg && seg.organ === o.id) seg.organ = 0;
+  if (o.type === 'spawner') state.dirty = true; // son tapis disparaît
 }
 
 /** Retire un segment de la carte, avec son organe en ligne. */
@@ -553,6 +554,7 @@ function cutSegment(state: GameState, key: number, seg: Segment): void {
   const cache = caches.get(state);
   const i = cache !== undefined ? cache.index.get(key) : undefined;
   if (cache !== undefined && cache.n === state.segments.size && (!state.dirty || cache.lost.length > 0)
+    && !hasSpawner(state)
     && (!wasConnected || (i !== undefined && cache.order[i] === seg))) {
     dropSegment(state, key, seg);
     cache.n = state.segments.size;
@@ -637,6 +639,48 @@ function applyCuts(state: GameState, cache: Cache): void {
   state.dirty = false;
 }
 
+// ---------------------------------------------------------------- spawners de tapis
+const SPAWNER_OFFSETS: Record<number, number[]> = {};
+function spawnerOffsets(radius: number): number[] {
+  return SPAWNER_OFFSETS[radius] ??= disc(radius);
+}
+
+/** Vrai s'il y a au moins un spawner de tapis (même pas encore poussé) : les coupes passent alors par la reconstruction complète. */
+function hasSpawner(state: GameState): boolean {
+  for (const o of state.organs.values()) if (o.type === 'spawner') return true;
+  return false;
+}
+
+/**
+ * Les spawners poussés et posés sur du tapis étalent leur propre tapis ; un spawner qui tombe sur le
+ * tapis d'un autre s'allume à son tour (point fixe, dans l'ordre des organes : déterministe).
+ */
+function spreadSpawners(state: GameState, cover: Map<number, number>): void {
+  let list: Organ[] | null = null;
+  for (const o of state.organs.values()) {
+    if (o.type !== 'spawner' || o.building > 0) continue;
+    (list ??= []).push(o);
+  }
+  if (list === null) return;
+  const lit = new Set<number>();
+  for (let again = true; again;) {
+    again = false;
+    for (const o of list) {
+      if (lit.has(o.id)) continue;
+      const k = tkey(o.x, o.y);
+      if (!state.tapis.has(k)) continue;
+      lit.add(o.id);
+      again = true;
+      const offs = spawnerOffsets(ORGANS.spawner.tapisRadius ?? 4);
+      for (let j = 0; j < offs.length; j++) {
+        const t = k + offs[j];
+        state.tapis.add(t);
+        cover.set(t, (cover.get(t) ?? 0) + 1);
+      }
+    }
+  }
+}
+
 // ---------------------------------------------------------------- dérivés
 /**
  * Recalcule tout ce qui est dérivé : Segment.connected, state.tapis,
@@ -686,6 +730,7 @@ export function rebuildDerived(state: GameState): void {
     }
   }
   for (const t of cover.keys()) tapis.add(t);
+  spreadSpawners(state, cover);
 
   // organes
   state.organAt.clear();
@@ -823,7 +868,10 @@ function addSegment(state: GameState, cache: Cache, x: number, y: number, parent
     const oid = state.organAt.get(t);
     if (oid !== undefined) {
       const o = state.organs.get(oid);
-      if (o && !o.connected && ORGANS[o.type].place === 'tapis') o.connected = true;
+      if (o && !o.connected && ORGANS[o.type].place === 'tapis') {
+        o.connected = true;
+        if (o.type === 'spawner') cache.reattach = true; // son tapis se rallume : reconstruction complète
+      }
     }
   }
 }
