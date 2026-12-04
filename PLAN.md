@@ -264,3 +264,5 @@ niveaux de difficulté, optimisation pour les très grosses infestations.
 ## 8. Points encore ouverts
 
 - Publication sur GitHub Pages dès le jalon 1, pour jouer par lien?
+
+Mesure contenu-01 (C3, planète 1, graines 1 à 6, 125 min, bot) : conquêtes 5 sur 6 avec et sans milieu (graine 2 bloquée dans les deux cas) ; médiane de conquête 67,1 min sans contre 78,6 à 79,3 avec (ratio 1,17 à 1,18, cible 1,05 non tenue), Cortex médian 49,3 contre 65,2 ; pulsions réussies 62 à 66 % ; budgetPer ramené de 0,02 à 0 sans effet sur la médiane (écart venu d'ailleurs, à creuser).

@@ -995,7 +995,7 @@ export const ADAPT_RULES = {
   /** première offre quand `fromWave` assauts sont survécus, puis une tous les `every`, au plus `max` par planète. */
   fromWave: 4, every: 4, max: 5,
   /** chaque adaptation prise grossit le budget des assauts de cette part (les humains s'adaptent aussi). */
-  budgetPer: 0.02,
+  budgetPer: 0,
 };
 export const ADAPTS: Record<string, AdaptDef> = {
   a_griffes: { name: 'Griffes longues', desc: 'Tes créatures frappent 15 % plus fort.', mods: { creatureDamage: 0.15 } },
