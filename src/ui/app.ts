@@ -17,6 +17,8 @@ import { markDone, tutorialActive, uiState, unguardedNodule } from './objectives
 import { warning } from './defense';
 import { Losses, waveSummary } from './pertes';
 import { GROUPE_ANNULE, waveShort } from './messages';
+import { methaneBudget } from '../sim/evolution';
+import { conseilStade3 } from './methane';
 import { getPref } from './confort';
 import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_TRACE, boutonAnnulerOrgane, departGlisser, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
 import type { ModeDoigt } from './tactile';
@@ -1523,6 +1525,7 @@ export function mount(root: HTMLElement): void {
           hud.banner('Nouveau stade : ' + (STAGE_NAMES[ev.stage] || ev.stage), false, false);
           sfx.play('stade');
           hud.toast('Le cerveau-mère atteint le stade ' + (STAGE_NAMES[ev.stage] || ev.stage) + '.', 'good', undefined, 'stade');
+          if (ev.stage === 3) { const cm = conseilStade3(methaneBudget(game, 'stade4')); if (cm) adviseOnce('conseil-methane-s4', cm); }
           break;
         case 'evolution': {
           const def = EVOLUTIONS.find((d) => d.id === ev.id);
