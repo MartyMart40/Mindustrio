@@ -245,7 +245,7 @@ describe('paliers', () => {
   });
 
   it('chacun se déclenche une seule fois, au bon seuil, et verse sa récompense', () => {
-    for (const p of PALIERS) {
+    for (const p of PALIERS.filter((q) => q.v === undefined)) { // les paliers v2 : tests/milieu.test.ts
       const s = createGame(8);
       for (const k of Object.keys(s.stock)) (s.stock as Record<string, number>)[k] = 0;
       const below = (n: number): void => {
