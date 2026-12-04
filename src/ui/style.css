@@ -198,7 +198,7 @@ body { overscroll-behavior: none; }
 .vx-stage-card .vx-card-cost .vx-cost { font-size: 14px; }
 .vx-miss { font-size: 11px; font-weight: 700; color: var(--danger); margin-left: 3px; }
 .vx-miss:empty { display: none; }
-.vx-stage-card .vx-btn-buy { padding: 7px 16px; font-size: 13.5px; min-height: 40px; }
+.vx-stage-card .vx-btn-buy { padding: 7px 16px; font-size: 13.5px; min-height: 44px; }
 .vx-stage-card.vx-card-done { opacity: 0.7; }
 .vx-stage-card.vx-card-done .vx-stage-gains { display: none; }
 
@@ -283,6 +283,9 @@ body { overscroll-behavior: none; }
 .vx-card { padding: 9px 10px; margin-bottom: 7px; background: var(--panel-2); border: 1px solid var(--edge-soft); border-left: 3px solid var(--ink-faint); border-radius: 8px; }
 .vx-card-name { font-weight: 700; font-size: 14px; }
 .vx-card-desc { color: var(--ink-dim); font-size: 12px; margin: 2px 0 7px; line-height: 1.35; }
+.vx-card-meth { margin: 0 0 7px; padding: 6px 8px; border-radius: 6px; background: rgba(0,0,0,0.22); border-left: 3px solid var(--warn); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.vx-meth-txt { color: var(--ink); font-weight: 600; }
+.vx-meth-tip { color: var(--ink-dim); margin-top: 2px; }
 .vx-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; }
 .vx-card-cost { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; }
 .vx-card-cost .vx-cost { font-size: 12.5px; }
@@ -291,7 +294,7 @@ body { overscroll-behavior: none; }
 .vx-st-done { color: var(--flesh-hi); }
 .vx-st-lock { color: var(--ink-faint); }
 .vx-st-poor { color: var(--warn); }
-.vx-btn-buy { padding: 4px 10px; font-size: 12px; margin-left: auto; }
+.vx-btn-buy { padding: 4px 10px; font-size: 12px; margin-left: auto; min-height: 44px; }
 .vx-card-ok { border-left-color: var(--ok); }
 .vx-card-ok .vx-btn-buy { background: #2f4a1a; border-color: var(--ok); }
 .vx-card-done { border-left-color: var(--flesh); opacity: 0.78; }
