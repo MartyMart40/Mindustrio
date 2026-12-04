@@ -11,6 +11,17 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 18,
+    titre: 'Vif au doigt',
+    date: '2026-12-04',
+    points: [
+      'Pose directe : au doigt, un toucher pousse ou pose tout de suite. Un bouton Annuler reste offert 20 secondes et rend tout.',
+      'Outil Tentacule : glisse le doigt depuis ton réseau, le tracé et son prix te suivent, lâche pour pousser. Glisser depuis le vide déplace la vue.',
+      'Le temps ne ralentit plus quand tu prends un outil. Le bouton Lent du bandeau remet le ralenti.',
+      'Tu préfères l’ancien geste ? Menu, Confort, Au doigt : Confirmer.',
+    ],
+  },
+  {
     version: 17,
     titre: 'Adaptations et pulsions',
     date: '2026-12-04',
@@ -60,18 +71,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Le guide de défense gagne un bouton Fais-le : il pose les épines qui manquent sur la route de l’assaut, ou remplace tes organes détruits, après confirmation et au prix normal.',
       'Menu, Confort : Remplacer seul les organes détruits. Pendant le répit, le jeu les repose pour toi en gardant 120 de biomasse.',
       'Consigne d’une couveuse ou d’une matrice : un bouton l’applique à toutes les autres d’un coup.',
-    ],
-  },
-  {
-    version: 12,
-    titre: 'Voies d’évolution, postures et météo',
-    date: '2026-12-02',
-    points: [
-      'Six voies d’évolution, deux par stade : on en prend une, l’autre se ferme. Le panneau Évolution les groupe par paire et dit pourquoi une voie est fermée.',
-      'Sept nouveaux gènes à l’essaimage, chacun avec sa règle en une phrase. L’écran d’essaimage montre aussi la planète suivante : biome, règle, colonie humaine et bastions.',
-      'Deux nouvelles créatures : la cracheuse, qui crache de l’acide à distance, et le veilleur, qui traque les humains dangereux.',
-      'Touche une couveuse ou une matrice, puis Consigne : choisis ce qui éclot et la posture (Chasse, Garde, Patrouille des lignes, Assaut). Une créature blessée rentre se soigner (anneau clair, même de loin), et l’alarme de la patrouille s’affiche sur la mini-carte.',
-      'Des épisodes de météo frappent certains biomes : un badge en haut donne le temps restant. Ton héritage d’une planète à l’autre apparaît dans Domination et dans le bilan.',
     ],
   },
 ];
