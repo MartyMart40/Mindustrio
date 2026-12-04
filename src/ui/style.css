@@ -1331,3 +1331,11 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-adapt-list { grid-template-columns: 1fr; }
 .vx-pulsion { overflow: hidden; }
 .vx-pulsion .vx-puls-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--ok); border-radius: 0 2px 2px 0; pointer-events: none; }
+
+/* Barre rapide : les derniers outils en colonne au bord du pouce, boutons de 44 px, sans cacher la zone de jeu */
+.vx-rapide { position: absolute; right: calc(4px + var(--sar)); bottom: calc(132px + var(--sab)); z-index: 6; display: flex; flex-direction: column; gap: 6px; touch-action: none; }
+.vx-rapide[hidden] { display: none; }
+.vx-rapide-btn { position: relative; width: 44px; height: 44px; min-width: 44px; padding: 0; margin: 0; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: rgba(40, 14, 38, 0.86); border: 1px solid var(--flesh-hi); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4); touch-action: none; -webkit-user-select: none; user-select: none; }
+.vx-rapide-btn .vx-icon { width: 32px; height: 32px; pointer-events: none; }
+.vx-rapide-btn.vx-on { background: rgba(120, 40, 100, 0.95); border-color: #ffb0dc; }
+@media (max-height: 520px) and (min-width: 600px) { .vx-rapide { bottom: calc(60px + var(--sab)); gap: 5px; } }
