@@ -20,7 +20,7 @@ import { GROUPE_ANNULE, waveShort } from './messages';
 import { methaneBudget } from '../sim/evolution';
 import { conseilStade3 } from './methane';
 import { getPref } from './confort';
-import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_TRACE, boutonAnnulerOrgane, departGlisser, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
+import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_ANNULE, VIBRE_LOT, VIBRE_PLAN, VIBRE_POUSSE, VIBRE_TRACE, astuceApresPose, boutonAnnulerOrgane, departGlisser, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
 import type { ModeDoigt } from './tactile';
 import { DECALE_VISEE_PX, PEINTURE_ARME_MS, PEINTURE_MAX, boutonAnnulerLot, defilementBord, etiquetteGlisse, lotPeinture, messageLot, peintureArmable, tuilesEntre } from './rapide';
 import { vibre } from './vibre';
@@ -713,7 +713,7 @@ export function mount(root: HTMLElement): void {
     if (items.length < 2) return;
     carnet = ajouterPlan(carnet, items);
     ecrireCarnet(carnet);
-    sfx.play('ui');
+    sfx.play('ui'); vibre(VIBRE_PLAN);
     prendrePlan(items, null);
     hud.toast('Plan copié : ' + resumePlan(items) + '. Touche où le coller.', 'good', undefined, 'plan');
   }
@@ -755,7 +755,8 @@ export function mount(root: HTMLElement): void {
       } catch { /* pose refusée : on passe à la suivante */ }
     }
     version++;
-    if (n > 0) { undo = null; if (sons) { sfx.play('organe'); hud.dismissIntro(); } }
+    if (n > 0) { undo = null; if (sons) { sfx.play(n > 1 ? 'pose' : 'organe'); hud.dismissIntro(); } }
+    else if (sons && poses.length > 0) sfx.play('refus');
     return n;
   }
   function confirmGeste(): void {
@@ -817,7 +818,8 @@ export function mount(root: HTMLElement): void {
     const u = undo;
     if (!u || game.gameOver) return;
     undo = null;
-    command({ type: 'annulerPousse', id: u.id });
+    const r = command({ type: 'annulerPousse', id: u.id });
+    if (r.ok) { sfx.play('retire'); vibre(VIBRE_ANNULE); }
     previewKey = '';
   }
 
@@ -826,7 +828,7 @@ export function mount(root: HTMLElement): void {
     let plan: JoinPlan | null = null;
     if (game.segments.has(tkey(to.x, to.y))) { try { plan = planGrowth(game, from, to) as JoinPlan; } catch { plan = null; } }
     const r = command({ type: 'pousser', from, to });
-    if (r.ok) armUndo();
+    if (r.ok) { armUndo(); vibre(VIBRE_POUSSE); }
     if (r.ok && plan && plan.ok && plan.join !== undefined) {
       hud.toast(plan.joinKind === 'reconnecte' ? 'Rebranchement lancé : la branche grise va revivre.' : 'Jonction lancée : chemin le plus court.', 'good', undefined, 'jonction');
       overlay.origin = null; overlay.originBrain = false;
@@ -965,12 +967,18 @@ export function mount(root: HTMLElement): void {
   }
 
   /** Première pose ou pousse directe au doigt : une explication, une seule fois. */
-  function bienvenueDirect(): void {
+  function bienvenueDirect(): boolean {
     try {
-      if (window.localStorage.getItem(DIRECT_VU_KEY)) return;
+      if (window.localStorage.getItem(DIRECT_VU_KEY)) return false;
       window.localStorage.setItem(DIRECT_VU_KEY, '1');
-    } catch { return; }
+    } catch { return false; }
     hud.toast(DIRECT_BIENVENUE, 'info', undefined, 'direct');
+    return true;
+  }
+  /** Astuce tactile après une pose au doigt : une seule fois par geste, jamais en même temps que la bienvenue. */
+  function astuceTactile(organ: OrganId | null): void {
+    const a = astuceApresPose(uiState(game).done, organ === 'epine' || organ === 'paroi');
+    if (a) adviseOnce(a.id, a.texte);
   }
 
   /** Clic ou toucher court sur la tuile t. */
@@ -992,7 +1000,8 @@ export function mount(root: HTMLElement): void {
     if (tool.kind === 'tentacule') {
       if (picking) { pickOriginAt(p); return; }
       if (touch && doigt() === 'confirmer') { actTentacleTouch(t, p); return; }
-      if (touch) bienvenueDirect();
+      const bienvenue = touch ? bienvenueDirect() : false;
+      const undo0 = undo;
       const o = overlay.origin;
       const seg = game.segments.get(k);
       if (isBrainTile(game, t.x, t.y)) {
@@ -1031,6 +1040,7 @@ export function mount(root: HTMLElement): void {
         else { hud.toast('Aucun point relié d’où pousser.', 'bad', undefined, 'cmd:depart'); sfx.play('refus'); }
       }
       previewKey = '';
+      if (touch && !bienvenue && undo && undo !== undo0) astuceTactile(null);
     } else if (tool.kind === 'organe') {
       const wx = cam.wx(p.x), wy = cam.wy(p.y);
       const organ = tool.organ;
@@ -1042,7 +1052,7 @@ export function mount(root: HTMLElement): void {
       const target = ORGANS[organ].place === 'ligne' ? t : snapFree(t0, wx, wy, can);
       if (direct && can(target)) {
         const r = command({ type: 'organe', organ, x: target.x, y: target.y });
-        if (r.ok) { noteOrgane(target, organ); bienvenueDirect(); }
+        if (r.ok) { noteOrgane(target, organ); if (!bienvenueDirect()) astuceTactile(organ); }
         ghost = null; previewKey = ''; return;
       }
       ghost = target; // en série, un toucher invalide ne fait qu'afficher sa raison dans la barre
@@ -1282,7 +1292,8 @@ export function mount(root: HTMLElement): void {
     if (!id) return;
     undoOrg = { id, x: first.x, y: first.y, nom: ORGANS[organ].name, until: game.tick, lot: d.lot.slice() };
     undoOrgNow();
-    bienvenueDirect();
+    vibre(VIBRE_LOT);
+    if (!bienvenueDirect()) astuceTactile(organ);
   }
   // ---- glisser depuis un bouton de la barre rapide : la visée est décalée au-dessus du doigt, lâcher sur la carte pose
   let btnDrag = false;
