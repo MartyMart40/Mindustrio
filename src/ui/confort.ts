@@ -28,7 +28,7 @@ export const PREFS: PrefDef[] = [
   {
     key: 'pose', label: 'Pendant la pose',
     choices: [{ value: 'normal', label: 'Normal' }, { value: 'ralenti', label: 'Ralenti' }, { value: 'doux', label: 'Doux' }, { value: 'pause', label: 'Pause' }],
-    defTouch: 'ralenti', defMouse: 'normal',
+    defTouch: 'normal', defMouse: 'normal',
   },
   {
     key: 'assautLent', label: 'Revenir à x1 quand un assaut commence',
@@ -36,9 +36,9 @@ export const PREFS: PrefDef[] = [
     defTouch: 'oui', defMouse: 'non',
   },
   {
-    key: 'pousse', label: 'Tentacule au doigt',
-    choices: [{ value: 'propose', label: 'Proposer puis confirmer' }, { value: 'direct', label: 'Pousser au premier toucher' }],
-    defTouch: 'propose', defMouse: 'propose',
+    key: 'doigt', label: 'Au doigt',
+    choices: [{ value: 'direct', label: 'Direct' }, { value: 'confirmer', label: 'Confirmer' }],
+    defTouch: 'direct', defMouse: 'direct',
   },
   {
     key: 'zoomPose', label: 'Rapprocher la vue quand je prends un outil',
