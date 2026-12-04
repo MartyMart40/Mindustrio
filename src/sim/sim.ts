@@ -2,7 +2,7 @@
  * Orchestration de la simulation : création d'une partie, pas de simulation,
  * commandes du joueur. Chaque système vit dans son propre fichier.
  */
-import { BASE_MODS, BRAIN, DIFFICULTIES, GENES } from '../content/content';
+import { BASE_MODS, BRAIN, DIFFICULTIES, GENES, PALIERS_V } from '../content/content';
 import { swarm } from './planet';
 import { seedTargets } from './scale';
 import { SAVE_VERSION } from './save';
