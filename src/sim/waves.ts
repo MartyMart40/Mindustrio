@@ -2,6 +2,7 @@
  * ASSAUTS : niveau d'alerte, minuterie, direction annoncée, composition, apparition.
  */
 import { CONQUEST, DIFFICULTIES, DOCTRINES, DOCTRINE_ORDER, HUMANS, ORGANS, WAVES } from '../content/content';
+import { adaptBudget } from './milieu';
 import { planetScale, traitOf } from './scale';
 import { spawnHuman } from './combat';
 import { marchSeconds } from './path';
