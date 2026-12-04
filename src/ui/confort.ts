@@ -41,6 +41,11 @@ export const PREFS: PrefDef[] = [
     defTouch: 'direct', defMouse: 'direct',
   },
   {
+    key: 'rapide', label: 'Barre rapide',
+    choices: [{ value: 'oui', label: 'Oui' }, { value: 'non', label: 'Non' }],
+    defTouch: 'oui', defMouse: 'non',
+  },
+  {
     key: 'zoomPose', label: 'Rapprocher la vue quand je prends un outil',
     choices: [{ value: 'oui', label: 'Oui' }, { value: 'non', label: 'Non' }],
     defTouch: 'oui', defMouse: 'non',
