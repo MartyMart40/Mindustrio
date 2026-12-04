@@ -372,7 +372,7 @@ body { overscroll-behavior: none; }
   /* bannière affichée : un seul message à la fois pour ne pas descendre au centre de la carte */
   .vx-msgs:has(.vx-banner.vx-show) .vx-toast { display: none; }
   /* tiroir de catégorie ouvert : les notifications ne le masquent pas (elles restent au journal) */
-  .vx-root:has(.vx-tray.vx-show) .vx-toasts { display: none; }
+  .vx-root:has(.vx-tray.vx-show) .vx-toasts, .vx-root:has(.vx-fiche-ordopen:not([hidden])) .vx-toasts { display: none; }
   .vx-minimap-canvas { width: 104px; height: 104px; }
   .vx-btn { min-height: 40px; }
   .vx-controls .vx-btn { min-height: 40px; min-width: 40px; }
@@ -998,14 +998,14 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-fiche { right: auto; width: 360px; max-height: 46%; }
 }
 @media (max-height: 520px) and (min-width: 600px) {
-  .vx-fiche { left: calc(134px + var(--sal)); right: calc(56px + var(--sar)); max-height: 110px; width: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); column-gap: 8px; row-gap: 2px; padding: 3px 6px 3px 8px; }
+  .vx-fiche { left: calc(134px + var(--sal)); right: calc(56px + var(--sar)); max-height: 150px; width: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); column-gap: 8px; row-gap: 2px; padding: 3px 6px 3px 8px; }
   .vx-fiche-head { grid-column: 1; grid-row: 1; }
   .vx-fiche-main { grid-column: 1; grid-row: 2; }
-  .vx-fiche-acts { grid-column: 2; grid-row: 1 / 3; flex-direction: row; flex-wrap: wrap; align-content: center; width: 236px; gap: 4px; }
+  .vx-fiche-acts { grid-column: 2; grid-row: 1 / 3; flex-direction: row; flex-wrap: wrap; align-content: flex-start; width: clamp(236px, 40vw, 320px); gap: 4px; }
   .vx-fiche-ico { display: none; }
   .vx-fiche-hptxt { white-space: nowrap; }
   .vx-fiche-bar { flex: 0 1 60px; }
-  .vx-fiche-open { max-height: 110px; }
+  .vx-fiche-open { max-height: 150px; }
   .vx-fiche-desc { font-size: 12.5px; line-height: 1.25; }
 }
 
@@ -1273,7 +1273,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-fiche-sum { font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--flesh-hi); }
 .vx-fiche-sum[hidden], .vx-fiche-ord[hidden] { display: none; }
 .vx-fiche-ord { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 4px; }
-.vx-fiche-ordopen { max-height: 48%; }
+.vx-fiche-ordopen { max-height: 54%; }
 .vx-fiche-ordopen .vx-fiche-main { display: none; }
 .vx-ord-label { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint); }
 .vx-ord-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 5px; }
@@ -1287,8 +1287,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 @media (max-height: 520px) and (min-width: 600px) {
   .vx-fiche-ord { grid-column: 1; grid-row: 2; }
   /* paysage : on garde libellés, coûts et description, le panneau défile à l'intérieur */
-  .vx-fiche:has(.vx-fiche-ordopen) { max-height: calc(100% - 92px); grid-template-rows: auto minmax(0, 1fr); }
-  .vx-fiche-ordopen { max-height: none; }
+  .vx-fiche.vx-fiche-ordopen { max-height: calc(100% - 104px); grid-template-rows: auto minmax(0, 1fr); }
   .vx-ord-label { font-size: 10.5px; }
   .vx-ord-desc { font-size: 12px; line-height: 1.3; }
   .vx-ord-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
