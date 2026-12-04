@@ -536,14 +536,16 @@ function siege(net: Net, reserve: Cost): void {
   dismantleCamps();
   const target = siegeTarget();
   // on n'ouvre un siège qu'en position de force, et jamais deux coup sur coup : chaque bastion abattu durcit tout
-  if (target === null || s.evo.stage < 3 || s.tick < siegePause || process.argv.includes('--sans-siege')) return;
+  if (target === null || s.evo.stage < 3 || process.argv.includes('--sans-siege')) return;
+  // pendant la pause entre deux sièges, la ligne vers le prochain camp avance déjà (sans entrer dans la portée des créatures)
+  const paused = s.tick < siegePause;
   const fortress = target.kind === 'forteresse';
   // un joueur correct atteint le stade Cortex avant de s'attaquer à la forteresse
   // (...sauf s'il y reste bloqué : passé FORTRESS_WAIT après l'ouverture, on assiège au stade 3)
   if (fortress && s.evo.stage < 4 && s.tick - fortressOpenAt < FORTRESS_WAIT) return;
   const big = fortress ? CONQUEST.fortress : CONQUEST.bastion;
   // la forteresse se prépare : grosse réserve, pas en plein assaut (une fois lancé, le siège tient jusqu'au bout)
-  if (fortress && !fortressPush) {
+  if (fortress && !fortressPush && !paused) {
     if (s.stock.biomasse < 1200 || s.waves.phase !== 'calme') return;
     fortressPush = true;
   }
@@ -570,6 +572,7 @@ function siege(net: Net, reserve: Cost): void {
     // (un nodule sans rien à prendre serait retiré aussitôt par manageNodules : on ne le pose que sur un secteur riche)
     if (!nod && bio > 120 && canPlaceOrgan(s, 'nodule', tip.x, tip.y).ok && sectorValue(tip.x, tip.y, sectorRadius(s)) > 80) { applyCommand(s, { type: 'organe', organ: 'nodule', x: tip.x, y: tip.y }); return; }
   }
+  if (paused && near.d2 <= (CONQUEST.siegeRange + 2) ** 2) return;
   if (near.d2 > 4) {
     // contre la forteresse, la ligne est longue et souvent coupée : on ne la refait pas à crédit,
     // sinon le stock reste collé au plancher et plus rien n'éclôt au camp
@@ -580,6 +583,7 @@ function siege(net: Net, reserve: Cost): void {
     // le réseau touche presque le camp (le point visé peut être inaccessible) : on bâtit déjà
     if (near.d2 > 12 * 12) return;
   }
+  if (paused) return;
   let hatch = 0, wombs = 0, nests = 0, guns = 0, air = 0, bombs = 0;
   for (const o of s.organs.values()) {
     if ((o.x - cx) ** 2 + (o.y - cy) ** 2 > 14 * 14) continue;
@@ -588,17 +592,22 @@ function siege(net: Net, reserve: Cost): void {
   const bombRange = (ORGANS.bombarde.range as number) * s.evo.mods.organRange - 0.3;
   // les réserves dorment : on grossit le camp
   const extra = Math.min(2, Math.floor(bio / 4000));
+  // un camp qui grossit avec la biomasse dormante : les bastions des planètes lointaines ont une grosse garnison
+  const more = Math.min(4, Math.floor(bio / 5000));
   // contre la forteresse (tir de zone), des broyeurs plutôt qu'une nuée de rampants
-  const want = fortress ? { bombs: 5, hatch: 1 + (extra >> 1), nests: 2, wombs: 3 + extra, guns: 6, air: 2 } : { bombs: 3, hatch: 3, nests: 2, wombs: 1, guns: 6, air: 0 };
+  const want = fortress ? { bombs: 5, hatch: 1 + (extra >> 1) + more, nests: 2, wombs: 3 + extra + (more >> 1), guns: 6, air: 2 } : { bombs: 3 + more, hatch: 3 + (more >> 1), nests: 2, wombs: 1 + (more >> 1), guns: 6 + more, air: 0 };
   const back = big.range + 4;
   // premier rang : les nids (réparations), puis les bombardes dès qu'il y a du méthane pour tirer, et les épines qui les couvrent
-  if (nests < want.nests && bio > 140 && canAffordCost(ORGANS.nid.cost)) placeRing('nid', cx, cy, target, safe, bombRange);
-  else if (bombs < want.bombs && s.stock.methane > SIEGE_METHANE_START && bio > 200 && canAffordCost(ORGANS.bombarde.cost, reserve)) placeRing('bombarde', cx, cy, target, safe, bombRange);
-  else if (guns < want.guns && bio > 150) placeRing('epine', cx, cy, target, safe, safe + 4);
-  // second rang : la meute
-  else if (hatch < want.hatch && bio > 110 && canAffordCost(ORGANS.couveuse.cost)) placeRing('couveuse', cx, cy, target, back, Infinity);
-  else if (wombs < want.wombs && bio > 300 && canAffordCost(ORGANS.matrice.cost, reserve)) placeRing('matrice', cx, cy, target, back, Infinity);
-  else if (air < want.air && bio > 150 && canAffordCost(ORGANS.aiguillon.cost)) placeRing('aiguillon', cx, cy, target, safe, Infinity);
+  // chaque essai qui échoue (pas de place, ou rien à payer) laisse la main au suivant : un rang plein ne bloque plus le camp
+  const tries: (() => boolean)[] = [
+    () => nests < want.nests && bio > 140 && canAffordCost(ORGANS.nid.cost) && placeRing('nid', cx, cy, target, safe, bombRange),
+    () => bombs < want.bombs && s.stock.methane > SIEGE_METHANE_START && bio > 200 && canAffordCost(ORGANS.bombarde.cost, reserve) && placeRing('bombarde', cx, cy, target, safe, bombRange),
+    () => guns < want.guns && bio > 150 && placeRing('epine', cx, cy, target, safe, safe + 4),
+    () => hatch < want.hatch && bio > 110 && canAffordCost(ORGANS.couveuse.cost) && placeRing('couveuse', cx, cy, target, back, Infinity),
+    () => wombs < want.wombs && bio > 300 && canAffordCost(ORGANS.matrice.cost, reserve) && placeRing('matrice', cx, cy, target, back, Infinity),
+    () => air < want.air && bio > 150 && canAffordCost(ORGANS.aiguillon.cost) && placeRing('aiguillon', cx, cy, target, safe, Infinity),
+  ];
+  for (const f of tries) if (f()) break;
 }
 
 // ------------------------------------------------------------ dépenses
@@ -1036,7 +1045,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   }
   for (const e of s.events) {
     if (e.type === 'coupe') stats.cuts++;
-    else if (e.type === 'bastionDetruit') { journal.push(`P${s.planet} bastion ${now(i)}`); siegePause = s.tick + 4 * 60 * TPS; dismantle.push({ x: e.x, y: e.y }); }
+    else if (e.type === 'bastionDetruit') { journal.push(`P${s.planet} bastion ${now(i)}`); siegePause = s.tick + (s.stock.biomasse > 8000 ? 1 : 4) * 60 * TPS; dismantle.push({ x: e.x, y: e.y }); }
     else if (e.type === 'forteresseOuverte') { journal.push(`P${s.planet} ouverte ${now(i)}`); fortressOpenAt = s.tick; }
     else if (e.type === 'planeteConquise') journal.push(`P${s.planet} conquise ${now(i)}`);
     else if (e.type === 'essaimage') journal.push(`essaimage vers P${e.planet} ${now(i)}`);
