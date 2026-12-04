@@ -13,7 +13,7 @@ import type { Cost, Difficulty, ItemId, Organ, OrganId, Outpost, Pt, Segment, Si
 import { canSwarm, swarmOptions } from '../src/sim/planet';
 import { garrisonMax } from '../src/sim/scale';
 import { assaultRoute } from '../src/sim/path';
-import { ECONOMY, MILIEU, OVERDRIVE } from '../src/content/content';
+import { ECONOMY, MILIEU, OVERDRIVE, PULSIONS } from '../src/content/content';
 import { adaptOffer, adaptPending } from '../src/sim/milieu';
 import { BRAIN, CONQUEST, CORPSE_BIOMASS, CREATURES, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
 import type { CreatureId, PostureId } from '../src/sim/types';
@@ -29,6 +29,10 @@ const planet0 = Number(process.argv.find((a) => a.startsWith('--planete='))?.spl
 const genes0 = (process.argv.find((a) => a.startsWith('--genes='))?.split('=')[1] ?? '').split(',').filter((g) => g !== '');
 /** contenu-01 : --sans-milieu coupe adaptations, pulsions et paliers v2 ; --sans-adaptations : le bot ne répond jamais aux offres. */
 if (process.argv.includes('--sans-milieu')) MILIEU.adaptations = MILIEU.pulsions = MILIEU.paliers2 = false;
+if (process.argv.includes('--x-adapt')) MILIEU.adaptations = false;
+if (process.argv.includes('--x-puls')) MILIEU.pulsions = false;
+if (process.argv.includes('--x-pal')) MILIEU.paliers2 = false;
+{ const k = process.argv.find((a) => a.startsWith('--x-pr='))?.split('=')[1]; if (k !== undefined) for (const d of PULSIONS) for (const r in d.reward) d.reward[r as keyof typeof d.reward] = Math.round((d.reward[r as keyof typeof d.reward] as number) * Number(k)); }
 const sansAdaptations = process.argv.includes('--sans-adaptations');
 const carriere = { adapt: 0, tirees: 0, reussies: 0 };
 const s = createGame(seed, { difficulty, planet: planet0, genes: genes0 });
