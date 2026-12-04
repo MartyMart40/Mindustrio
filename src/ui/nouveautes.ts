@@ -11,6 +11,17 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 20,
+    titre: 'Barre rapide',
+    date: '2026-12-04',
+    points: [
+      'Au doigt, une barre de quatre boutons au bord de l’écran garde tes derniers outils : un toucher prend l’outil.',
+      'Glisse depuis un de ses boutons jusqu’à la carte : un aperçu avec le coût te suit, lâche pour poser à cet endroit.',
+      'Épine et paroi : maintiens le doigt puis glisse, jusqu’à 8 organes sont posés le long du trajet. Un seul bouton Annuler les rend tous.',
+      'Pendant un glisser, approcher le bord de l’écran fait défiler la vue. Menu, Confort, Barre rapide pour la cacher.',
+    ],
+  },
+  {
     version: 19,
     titre: 'Coût réel du stade 4',
     date: '2026-12-04',
@@ -60,17 +71,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Un bouton Lent apparaît dans le bandeau de l’outil : un toucher coupe ou remet le ralenti de pose, sans passer par le Menu.',
       'Menu, Confort, Pendant la pose : nouveau choix Doux. Il divise ta vitesse par quatre au lieu de la plafonner : x4 devient x1, x1 devient x0,25.',
       'Le bandeau affiche la vitesse réelle, par exemple temps x0,25, pour comprendre pourquoi x4 n’accélère pas pendant la pose.',
-    ],
-  },
-  {
-    version: 14,
-    titre: 'Plans à coller',
-    date: '2026-12-03',
-    points: [
-      'Touche un organe, puis Copier le groupe : tous les organes voisins sont gardés en plan, avec leurs réglages et leurs consignes.',
-      'Touche ensuite un endroit du tapis : le plan s’affiche avec son coût, Poser colle tout d’un coup, au prix normal. Le plan reste en main pour le coller encore.',
-      'Trois plans sont gardés d’une partie à l’autre : touche une tuile libre, puis Coller ou Autre plan.',
-      'Sur la fiche d’un organe, Le même reprend son outil en un toucher.',
     ],
   },
 ];
