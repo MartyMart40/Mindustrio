@@ -20,7 +20,7 @@ import { GROUPE_ANNULE, waveShort } from './messages';
 import { methaneBudget } from '../sim/evolution';
 import { conseilStade3 } from './methane';
 import { getPref } from './confort';
-import { Ciel } from '../render/ciel';
+import { Ciel, VOILE_CHAUD, VOILE_NUIT } from '../render/ciel';
 import { QUALITY, fxSettings, qualitySettings } from './qualite';
 import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_ANNULE, VIBRE_LOT, VIBRE_PLAN, VIBRE_POUSSE, VIBRE_TRACE, astuceApresPose, boutonAnnulerOrgane, departGlisser, doubleToucher, facteurZoomDoigt, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
 import type { ModeDoigt } from './tactile';
@@ -484,6 +484,20 @@ export function mount(root: HTMLElement): void {
   }
   // ------------------------------------------------------------ taille
   const ciel = new Ciel();
+  {
+    // voiles de nuit : calques HTML juste au-dessus de la carte, sous l'interface
+    const voile = (couleur: string): HTMLElement => {
+      const d = document.createElement('div');
+      d.className = 'vx-voile';
+      d.style.background = couleur;
+      d.style.opacity = '0';
+      return d;
+    };
+    const nuit = voile(VOILE_NUIT), chaud = voile(VOILE_CHAUD);
+    canvas.insertAdjacentElement('afterend', chaud);
+    canvas.insertAdjacentElement('afterend', nuit);
+    ciel.voileDom = { nuit, chaud };
+  }
   let qIndex = 0;
   function resize(): void {
     const w = wrap.clientWidth || 1, hh = wrap.clientHeight || 1;

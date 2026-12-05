@@ -9,6 +9,9 @@ import { CIEL_CAP, alphaNuit, forceMeteo, nombreParticules, teinteCycle } from '
 
 const VOILE: Record<MeteoId, string> = { poussiere: '#c8903c', cendres: '#3a3438', crue: '#4a78a8' };
 const VOILE_ALPHA: Record<MeteoId, number> = { poussiere: 0.26, cendres: 0.3, crue: 0.14 };
+/** couleurs des voiles de nuit et de l'aube (aussi utilisées par les calques HTML) */
+export const VOILE_NUIT = '#0b1233';
+export const VOILE_CHAUD = '#ff9a50';
 const TRAIT: Record<MeteoId, string> = { poussiere: '#e6c078', cendres: '#b8b0b0', crue: '#bfdcf5' };
 
 export class Ciel {
@@ -28,6 +31,20 @@ export class Ciel {
   private init = false;
   private lastT = -1;
   private lueur: HTMLCanvasElement | null = null;
+  /**
+   * Voiles de nuit en calques HTML posés sur la carte (le compositeur les mélange, presque sans coût) ;
+   * sans eux, ils sont peints dans le canvas, ce qui coûte un remplissage plein écran par image.
+   */
+  voileDom: { nuit: HTMLElement; chaud: HTMLElement } | null = null;
+  private domNuit = -1;
+  private domChaud = -1;
+  private majDom(nuit: number, chaud: number): void {
+    const v = this.voileDom;
+    if (v === null) return;
+    const n = Math.round(nuit * 200) / 200, c = Math.round(chaud * 200) / 200;
+    if (n !== this.domNuit) { this.domNuit = n; v.nuit.style.opacity = String(n); }
+    if (c !== this.domChaud) { this.domChaud = c; v.chaud.style.opacity = String(c); }
+  }
 
   constructor() {
     try { this.reduced = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { this.reduced = false; }
@@ -67,19 +84,22 @@ export class Ciel {
     const doux = this.calm || this.reduced;
     const aNuit = cyc !== null ? alphaNuit(cyc.nuit, doux) : 0;
     const meteoOn = m !== null && kind !== undefined && (m.force > 0 || m.avant > 0);
-    if (!meteoOn && aNuit < 0.004) { this.lastT = -1; return; }
+    const chaud = cyc !== null && aNuit >= 0.004 ? 0.07 * cyc.chaud * (doux ? 0.5 : 1) : 0;
+    const dom = this.voileDom !== null;
+    this.majDom(dom && aNuit >= 0.004 ? aNuit : 0, dom && chaud > 0.004 ? chaud : 0);
+    const lueurOn = cyc !== null && cyc.nuit > 0.3 && !this.calm;
+    if (!meteoOn && (dom ? !lueurOn : aNuit < 0.004)) { this.lastT = -1; return; }
     const dt = this.lastT < 0 ? 0 : Math.min(0.1, Math.max(0, time - this.lastT));
     this.lastT = time;
     g.save();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.setLineDash([]);
 
-    if (cyc !== null && aNuit >= 0.004) {
+    if (!dom && cyc !== null && aNuit >= 0.004) {
       g.globalAlpha = aNuit;
-      g.fillStyle = '#0b1233';
+      g.fillStyle = VOILE_NUIT;
       g.fillRect(0, 0, w, h);
-      const chaud = 0.07 * cyc.chaud * (doux ? 0.5 : 1);
-      if (chaud > 0.004) { g.globalAlpha = chaud; g.fillStyle = '#ff9a50'; g.fillRect(0, 0, w, h); }
+      if (chaud > 0.004) { g.globalAlpha = chaud; g.fillStyle = VOILE_CHAUD; g.fillRect(0, 0, w, h); }
     }
 
     if (meteoOn && m !== null && kind !== undefined) {
