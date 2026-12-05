@@ -49,6 +49,8 @@ const sauver = ((): { min: number; chemin: string } | null => { const v = proces
 if (process.argv.includes('--x-succion2')) { const e = EVOLUTIONS.find((x) => x.id === 'succion'); if (e) { e.stage = 2; e.cost = { biomasse: 600, fer: 150 }; } }
 { const k = process.argv.find((a) => a.startsWith('--x-or3='))?.split('=')[1]; const e = EVOLUTIONS.find((x) => x.id === 'stade3'); if (k !== undefined && e) e.cost.or = Number(k); }
 /** --conseils : affiche le conseil d'économie du guide chaque minute ; --suivre-conseils : le bot pose aussi ce qu'il propose. */
+/** --x-ailes : construit des ruches ailées près du cerveau, puis un cocon royal au camp de siège au stade 4 (béhémoth d'abord, léviathan ensuite) : mesure de l'effet des méga-bibittes. */
+const ailes = process.argv.includes('--x-ailes');
 const suivreConseils = process.argv.includes('--suivre-conseils');
 const conseils = suivreConseils || process.argv.includes('--conseils');
 function conseilEco(): ReturnType<typeof economieAdvice> {
@@ -613,10 +615,10 @@ function siege(net: Net, reserve: Cost): void {
     if (near.d2 > 12 * 12) return;
   }
   if (paused) return;
-  let hatch = 0, wombs = 0, nests = 0, guns = 0, air = 0, bombs = 0;
+  let hatch = 0, wombs = 0, nests = 0, guns = 0, air = 0, bombs = 0, cocons = 0;
   for (const o of s.organs.values()) {
     if ((o.x - cx) ** 2 + (o.y - cy) ** 2 > 14 * 14) continue;
-    if (o.type === 'couveuse') hatch++; else if (o.type === 'matrice') wombs++; else if (o.type === 'nid') nests++; else if (o.type === 'epine') guns++; else if (o.type === 'aiguillon') air++; else if (o.type === 'bombarde') bombs++;
+    if (o.type === 'couveuse') hatch++; else if (o.type === 'matrice') wombs++; else if (o.type === 'nid') nests++; else if (o.type === 'epine') guns++; else if (o.type === 'aiguillon') air++; else if (o.type === 'bombarde') bombs++; else if (o.type === 'cocon_royal') cocons++;
   }
   const bombRange = (ORGANS.bombarde.range as number) * s.evo.mods.organRange - 0.3;
   // les réserves dorment : on grossit le camp
@@ -629,6 +631,8 @@ function siege(net: Net, reserve: Cost): void {
   // premier rang : les nids (réparations), puis les bombardes dès qu'il y a du méthane pour tirer, et les épines qui les couvrent
   // chaque essai qui échoue (pas de place, ou rien à payer) laisse la main au suivant : un rang plein ne bloque plus le camp
   const tries: (() => boolean)[] = [
+    // --x-ailes : au stade 4, un cocon royal au camp de siège (la méga part de là, elle ne marche pas depuis le cerveau)
+    () => ailes && s.evo.stage >= 4 && cocons < 1 && bio > 1500 && canAffordCost(ORGANS.cocon_royal.cost) && placeRing('cocon_royal', cx, cy, target, back, Infinity),
     () => nests < want.nests && bio > 140 && canAffordCost(ORGANS.nid.cost) && placeRing('nid', cx, cy, target, safe, bombRange),
     () => bombs < want.bombs && s.stock.methane > SIEGE_METHANE_START && bio > 200 && canAffordCost(ORGANS.bombarde.cost, reserve) && placeRing('bombarde', cx, cy, target, safe, bombRange),
     () => guns < want.guns && bio > 150 && placeRing('epine', cx, cy, target, safe, safe + 4),
@@ -705,6 +709,7 @@ function verify(i: number): void {
 }
 let lastAbs = 0, lastTrees = 0, lastGold = '';
 let siteCaptures = 0;
+let megaBorn = 0;
 const T = NodeKind;
 
 function think(i: number): void {
@@ -741,6 +746,13 @@ function think(i: number): void {
   reserve.ichor = Math.max(reserve.ichor ?? 0, SWARM.cost.ichor ?? 0);
   // la forteresse ouverte : la chitine va aux matrices et aux broyeurs, pas aux mutations
   if (stage >= 3 && siegeTarget()?.kind === 'forteresse') reserve.chitine = Math.max(reserve.chitine ?? 0, 200);
+  // --x-ailes : au stade 4, on met de côté de quoi payer une méga-bibitte (chitine, or, méthane)
+  if (ailes && stage >= 4) {
+    const m = CREATURES.behemoth.cost as Cost;
+    reserve.chitine = Math.max(reserve.chitine ?? 0, m.chitine ?? 0);
+    reserve.or = Math.max(reserve.or ?? 0, m.or ?? 0);
+    reserve.methane = Math.max(reserve.methane ?? 0, m.methane ?? 0);
+  }
   // sim-07 : du méthane de côté pour les tirs des bombardes
   if (stage >= 3 && siegeTarget() !== null) reserve.methane = Math.max(reserve.methane ?? 0, SIEGE_METHANE);
   // tout est réuni sauf la biomasse : on met de côté au lieu de la dépenser en confort
@@ -813,6 +825,9 @@ function think(i: number): void {
   if (stage >= 3) {
     if (nearBrain('couveuse') < 3 && bio > 400 && canAffordCost(ORGANS.couveuse.cost, reserve)) placeNear('couveuse', 1.2);
     if (nearBrain('matrice') < 1 && bio > 600 && canAffordCost(ORGANS.matrice.cost, reserve)) placeNear('matrice', 1.2);
+    if (ailes) {
+      if (nearBrain('ruche') < 2 && bio > 500 && canAffordCost(ORGANS.ruche.cost, reserve)) placeNear('ruche', 1.4);
+    }
     if (count('cracheur') < Math.min(10, Math.floor(wave / 3)) && st.methane > 30 + (reserve.methane ?? 0) && bio > spare && canAffordCost(ORGANS.cracheur.cost, reserve)) placeNear('cracheur', 0.8);
   }
   }
@@ -890,6 +905,14 @@ function setPostures(): void {
   };
   let n = 0;
   for (const o of s.organs.values()) {
+    if (o.type === 'ruche') { order(o, 'chasse', (n++ & 1) === 0 ? 'libellule' : 'guepe'); continue; }
+    if (o.type === 'cocon_royal') {
+      // un béhémoth d'abord (il brise bastions et forteresse), un léviathan ensuite ; en assaut sur les camps de siège
+      let behemoth = false;
+      for (const c of s.creatures.values()) if (c.type === 'behemoth') behemoth = true;
+      order(o, 'siege', behemoth ? 'leviathan' : 'behemoth');
+      continue;
+    }
     if (o.type !== 'couveuse' && o.type !== 'matrice') continue;
     if (Math.hypot(o.x - s.brain.x, o.y - s.brain.y) > 20) { order(o, 'siege', undefined); continue; }
     if (o.type === 'matrice') { order(o, 'chasse', undefined); continue; }
@@ -1088,6 +1111,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'bastionDetruit') { journal.push(`P${s.planet} bastion ${now(i)}`); siegePause = s.tick + (s.stock.biomasse > 8000 ? 1 : 4) * 60 * TPS; dismantle.push({ x: e.x, y: e.y }); }
     else if (e.type === 'forteresseOuverte') { journal.push(`P${s.planet} ouverte ${now(i)}`); fortressOpenAt = s.tick; }
     else if (e.type === 'planeteConquise') journal.push(`P${s.planet} conquise ${now(i)}`);
+    else if (e.type === 'megaEclot') { journal.push(`P${s.planet} mega ${e.creature} ${now(i)}`); megaBorn++; }
     else if (e.type === 'essaimage') journal.push(`essaimage vers P${e.planet} ${now(i)}`);
     else if (e.type === 'stade') journal.push(`P${s.planet} stade${e.stage} ${now(i)}`);
     else if (e.type === 'evolution' && e.id.startsWith('voie_')) journal.push(`P${s.planet} ${e.id} ${now(i)}`);
@@ -1154,3 +1178,4 @@ console.log(`UNITES graine ${seed} | ${Object.keys(HUMANS).map((t) => `${t} ${un
 console.log(`DOCTRINES graine ${seed} | ${Object.entries(raids.doctrines).map(([k, v]) => `${k} ${v}`).join(' ')} | incidents ${Object.entries(raids.incidents).map(([k, v]) => `${k} ${v}`).join(' ') || 'aucun'} | convois pillés ${raids.pille}`);
 if (debit) console.log('DEBIT graine ' + seed + ' | ' + debitParStade.map((l, k) => { if (!l.length) return ''; const t = [...l].sort((a, b) => a - b); return 'stade ' + k + ' moy ' + Math.round(l.reduce((a, b) => a + b, 0) / l.length) + ' p90 ' + t[Math.floor(t.length * 0.9)] + ' max ' + t[t.length - 1] + ' (' + l.length + ' min)'; }).filter((x) => x).join(' | '));
 console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives} | voies ${s.evo.done.filter((d) => d.startsWith('voie_')).join(',') || 'aucune'} | créatures perdues ${creaturesLost} | adaptations ${s.adapt?.taken.join(',') || 'aucune'} | pulsions ${s.pulsions?.done ?? 0}/${s.pulsions?.n ?? 0} | carrière adaptations ${carriere.adapt} pulsions ${carriere.reussies}/${carriere.tirees}`);
+if (ailes) console.log(`AILES graine ${seed} | méga écloses ${megaBorn} | méga vivantes ${[...s.creatures.values()].filter((c) => CREATURES[c.type].mega).map((c) => c.type).join(',') || 'aucune'} | libellules ${[...s.creatures.values()].filter((c) => c.type === 'libellule').length} guêpes ${[...s.creatures.values()].filter((c) => c.type === 'guepe').length} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} | cocons ${[...s.organs.values()].filter((o) => o.type === 'cocon_royal').length} | planète ${s.planet} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'}`);

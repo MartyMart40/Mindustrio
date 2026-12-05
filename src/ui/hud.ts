@@ -145,7 +145,7 @@ const STOCK_SCROLL_MARGIN = 8;
 const STOCK_DRAG_PX = 8;
 const SHORT: Record<string, string> = {
   nodule: 'Nodule', nid: 'Nid', mycelium: 'Mycélium', epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
-  cracheur: 'Cracheur', aiguillon: 'Aiguillon', matrice: 'Matrice', vortex: 'Vortex', poche: 'Poche', spawner: 'Tapis', bombarde: 'Bombarde',
+  cracheur: 'Cracheur', aiguillon: 'Aiguillon', matrice: 'Matrice', vortex: 'Vortex', poche: 'Poche', spawner: 'Tapis', bombarde: 'Bombarde', ruche: 'Ruche', cocon_royal: 'Cocon',
 };
 /** Touches des outils, dans l'ordre de la barre : tentacule, organes, retirer. */
 export const TOOL_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
@@ -214,7 +214,7 @@ const CAT_LOOK: Record<string, { icon: string; title: string }> = {
   recolte: { icon: '❀', title: 'Récolter et acheminer : nodule, mycélium, spawner de tapis, vortex' },
   production: { icon: '⚙', title: 'Transformer et garder les matières : digesteur, glande, poche' },
   defense: { icon: '⛨', title: 'Défendre et réparer : épine, paroi, cracheur, aiguillon, nid' },
-  attaque: { icon: '⚔', title: 'Créatures et arme de siège : couveuse, matrice, bombarde' },
+  attaque: { icon: '⚔', title: 'Créatures, méga-bibittes et arme de siège : couveuse, ruche ailée, matrice, cocon royal, bombarde' },
 };
 const TOOL_CATS: { id: string; name: string; icon: string; title: string; organs: OrganId[] }[] = [
   { id: 'fav', name: 'Favoris', icon: '★', title: 'Tes 5 organes les plus utilisés', organs: [] },

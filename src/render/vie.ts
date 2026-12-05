@@ -31,7 +31,7 @@ export interface EtatOrgane {
 /** Famille d'animation : usine (débit mesuré), vivant (producteur sans débit), garde (défense active). */
 const FAMILLE: Record<string, 'usine' | 'vivant' | 'garde'> = {
   glande: 'usine', digesteur: 'usine',
-  mycelium: 'vivant', couveuse: 'vivant', matrice: 'vivant', poche: 'vivant', spawner: 'vivant',
+  mycelium: 'vivant', couveuse: 'vivant', matrice: 'vivant', poche: 'vivant', spawner: 'vivant', ruche: 'vivant', cocon_royal: 'vivant',
   epine: 'garde', nodule: 'garde',
 };
 

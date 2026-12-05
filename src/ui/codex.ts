@@ -3,8 +3,8 @@
  * Si un chiffre change dans les données, l'aide suit toute seule.
  */
 import {
-  ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BRAIN, CONQUEST, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  BOONS, CARACTERES, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES,
+  AIR_MIN_RANGE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BRAIN, CONQUEST, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
+  BOONS, CARACTERES, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import type { AnimalId, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
@@ -115,6 +115,8 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
 
   { const yl = (d as { yield?: number }).yield; if (yl) rows.push(['Production', '+' + num(yl) + ' de biomasse par seconde, en continu, tant qu’il est relié']); }
   if (d.spawn) {
+    const mc = CREATURES[d.spawn];
+    if (mc.mega) rows.push(['Méga-bibittes', 'éclosion très lente et très chère, une seule de chaque en vie à la fois ; elle est annoncée à l’écran. Les prix détaillés sont dans la fiche de chaque créature']);
     rows.push(['Éclosion', 'un ' + low(CREATURES[d.spawn].name) + ' toutes les ' + sec(d.spawnTicks || 0) + (d.spawnCost ? ' pour ' + costWords(d.spawnCost) : '') + ', ' + (d.brood || 0) + ' créatures entretenues par organe']);
   }
   if (d.spawns && d.spawns.length > 1) {
@@ -284,7 +286,8 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     rows.push(['Vie', String(d.hp)]);
     rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + num(d.range) + ' tuiles'
       + (d.vsStructure !== 1 ? ', dégâts x' + num(d.vsStructure) + ' contre tentacules et organes' : '')]);
-    rows.push(['Déplacement', (d.flying ? 'vole (seul l’aiguillon l’atteint, les parois ne l’arrêtent pas), ' : 'au sol, ') + num(d.speed) + ' tuile par seconde']);
+    rows.push(['Déplacement', (d.flying ? 'vole (les parois ne l’arrêtent pas ; l’aiguillon, la cracheuse et tes créatures volantes l’atteignent), ' : 'au sol, ') + num(d.speed) + ' tuile par seconde']);
+    rows.push(['Tire sur les volants', humanHitsAir(d) ? 'oui : arme à distance (portée d’au moins ' + AIR_MIN_RANGE + ' tuiles)' : 'non : il ne voit que ce qui marche']);
     if (d.desc) rows.push(['Tactique', d.desc]);
     facts(e, rows);
   }
@@ -300,15 +303,21 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
   for (const id of Object.keys(CREATURES) as CreatureId[]) {
     const d = CREATURES[id];
     const from = ORGAN_ORDER.find((o) => ORGANS[o].spawn === id || (ORGANS[o].spawns ?? []).includes(id));
-    const e = entry(cr, icon((g, x, y, u) => drawCreature(g, id, x, y, u * (id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : 1.1), -0.5, 0, d.color), 96), d.name,
+    const e = entry(cr, icon((g, x, y, u) => drawCreature(g, id, x, y, u * (id === 'leviathan' ? 0.27 : id === 'behemoth' ? 0.36 : id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : 1.1), -0.5, 0, d.color), 96), d.name,
       from ? 'Éclot dans : ' + low(ORGANS[from].name) : id === 'colosse' ? 'Naît d’un cocon capturé' : undefined);
     if (d.desc) h('p', 'vx-cx-desc', d.desc, e);
-    facts(e, [
+    const rows: [string, string][] = [
       ['Vie', String(d.hp)],
       ['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + (d.ranged ? ', à ' + num(d.range) + ' tuiles' + (d.hitsAir ? ', touche aussi ce qui vole' : '') : ', au contact')],
-      ['Déplacement', num(d.speed) + ' tuile par seconde, part seule vers les humains à moins de ' + d.aggro + ' tuiles'],
+      ['Déplacement', (d.flying ? 'vole au-dessus des parois, de l’eau et des rochers, ' : '') + num(d.speed) + ' tuile par seconde, part seule vers les humains à moins de ' + d.aggro + ' tuiles'],
       ['Entretien', num(up.perCreature) + ' de biomasse par seconde'],
-    ]);
+    ];
+    if (d.flying) rows.push(['Face aux humains', 'seuls ceux qui tirent à distance la touchent (soldat, drone, marcheur, titan, éclaireur), ni l’incinérateur, ni le sapeur, ni l’artilleur']);
+    if (d.splash) rows.push(['Zone', 'ses coups touchent tout ce qui est à ' + num(d.splash) + ' tuiles de la cible']);
+    if (d.vsPost && d.vsPost !== 1) rows.push(['Contre les bastions', 'dégâts x' + num(d.vsPost) + ' sur les avant-postes, les bastions et la forteresse']);
+    if (d.cost) rows.push(['Prix d’une éclosion', costWords(d.cost)]);
+    if (d.cap) rows.push(['Plafond', 'une seule en vie à la fois, ' + (d.mega ? 'et elle part seule au siège' : 'toutes ruches confondues')]);
+    facts(e, rows);
   }
 
   // ------------------------------------------------------------ voies d'évolution
@@ -321,7 +330,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
 
   // ------------------------------------------------------------ postures des créatures
   const po = section(body, nav, body, 'Postures et éclosions');
-  h('p', 'vx-cx-desc', 'Touche une couveuse ou une matrice, puis Consigne : tu choisis ce qui éclot et la posture de ses créatures. Le changement agit tout de suite sur la meute vivante. Une créature blessée sous ' + Math.round(CREATURE_RULES.retreat.below * 100) + ' % de sa vie rentre à son foyer, soigne, et repart au-dessus de ' + Math.round(CREATURE_RULES.retreat.above * 100) + ' % (un anneau pointillé clair l’entoure).', po);
+  h('p', 'vx-cx-desc', 'Touche une couveuse, une ruche ailée, une matrice ou un cocon royal, puis Consigne : tu choisis ce qui éclot et la posture de ses créatures. Le changement agit tout de suite sur la meute vivante. Une créature blessée sous ' + Math.round(CREATURE_RULES.retreat.below * 100) + ' % de sa vie rentre à son foyer, soigne, et repart au-dessus de ' + Math.round(CREATURE_RULES.retreat.above * 100) + ' % (un anneau pointillé clair l’entoure).', po);
   facts(po, POSTURE_ORDER.map((id): [string, string] => [POSTURES[id].name, POSTURES[id].desc]));
 
   // ------------------------------------------------------------ météo, biomes et colonies

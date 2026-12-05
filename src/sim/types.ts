@@ -102,7 +102,11 @@ export type OrganId =
   /** tapis : étale le tapis vivant autour de lui sans être un segment. */
   | 'spawner'
   /** siège (sim-07) : bombarde, ne tire que sur les structures humaines. */
-  | 'bombarde';
+  | 'bombarde'
+  /** ailes : éclosion de créatures volantes (libellule, guêpe cracheuse). */
+  | 'ruche'
+  /** méga-bibittes (stade 4) : léviathan ailé, béhémoth. */
+  | 'cocon_royal';
 
 export interface Organ {
   id: number; type: OrganId;
@@ -144,7 +148,9 @@ export interface Animal {
 
 export type CreatureId = 'rampant' | 'broyeur' | 'colosse'
   // sim-06 : rôles (tir à distance contre l'air, chasseur des humains dangereux)
-  | 'cracheuse' | 'veilleur';
+  | 'cracheuse' | 'veilleur'
+  // ailes : volantes (rapide, à distance) ; méga-bibittes (une seule en vie de chaque)
+  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth';
 /** sim-06 : consigne d'une couveuse ou d'une matrice, suivie par les créatures qu'elle a fait éclore. */
 export type PostureId = 'chasse' | 'garde' | 'escorte' | 'siege';
 export interface Creature {
@@ -357,6 +363,8 @@ export type SimEvent =
   | { type: 'explosion'; x: number; y: number }
   | { type: 'debarquement'; x: number; y: number; n: number }
   | { type: 'defaite' }
+  /** une méga-bibitte vient d'éclore (annonce) : creature = son type, (x,y) : l'endroit. */
+  | { type: 'megaEclot'; creature: CreatureId; x: number; y: number }
   // économie (sim-04) : surrégime lancé (on = true) ou terminé (on = false) ;
   // poche de réserve crevée par les humains (perte = biomasse retirée du stock)
   | { type: 'surregime'; on: boolean }

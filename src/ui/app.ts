@@ -1850,6 +1850,13 @@ export function mount(root: HTMLElement): void {
         case 'explosion':
           { const sx = cam.sx(ev.x), sy = cam.sy(ev.y); const on = sx > 0 && sx < cam.w && sy > 0 && sy < cam.h; sfx.play('explosion', on ? 0.8 : 0.3, on ? (sx / cam.w) * 2 - 1 : 0); }
           break;
+        case 'megaEclot': {
+          sfx.play('mega');
+          const d = CREATURES[ev.creature];
+          hud.banner(d.name + ' vient d’éclore');
+          hud.toast(d.name + ' vient d’éclore. Une seule à la fois : prends-en soin.', 'good', { x: ev.x, y: ev.y }, 'mega');
+          break;
+        }
         case 'debarquement':
           hud.toast('Des soldats débarquent près du cerveau.', 'bad', { x: ev.x, y: ev.y }, 'debarque');
           sfx.play('debarque');

@@ -45,7 +45,7 @@ export function consigneModel(o: Organ, autres = 0): ConsigneModel | null {
   });
   const postures = POSTURE_ORDER.map((id): ChoixPosture => ({ id, name: POSTURES[id].name, actif: id === post }));
   const parts: string[] = [];
-  if (cur !== undefined) parts.push('Éclot : ' + CREATURES[cur].name + '.');
+  if (cur !== undefined) parts.push('Éclot : ' + CREATURES[cur].name + (CREATURES[cur].cap === 1 ? ' (une seule en vie à la fois)' : '') + '.');
   parts.push('Posture : ' + POSTURES[post].name + '.');
   const nom = def.name.toLowerCase();
   const tous = autres <= 0 ? '' : autres === 1 ? 'Appliquer à l’autre ' + nom : 'Appliquer aux ' + autres + ' autres ' + nom + 's';
