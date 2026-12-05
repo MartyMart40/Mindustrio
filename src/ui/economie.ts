@@ -11,6 +11,7 @@ import { NodeKind, TPS } from '../sim/types';
 import type { GameState, ItemId } from '../sim/types';
 import type { DefenseAdvice } from './defense';
 import { tutorialActive } from './objectives';
+import { texteCibles } from './marques';
 
 export const ECO = {
   /** biomasse au stock à partir de laquelle on la dit « dormante » */
@@ -96,10 +97,10 @@ export function economieAdvice(state: GameState, ctx: EcoCtx = {}): DefenseAdvic
   if (stage >= (ORGANS.digesteur.stage || 1) && brut >= ECO.mineraiParDigesteur * (u.digesteurs + 1)) {
     const n = Math.max(1, Math.min(ECO.maxPoses, Math.floor(brut / ECO.mineraiParDigesteur) - u.digesteurs));
     return {
-      id: 'eco-digesteur', outil: 'digesteur', test: never, poses: n,
+      id: 'eco-digesteur', outil: 'digesteur', cible: 'usine', test: never, poses: n,
       text: Math.floor(brut) + ' de minerai attend au stock : ' + pl(n, 'digesteur de plus', 'digesteurs de plus') + ' pour le stade ' + st.nom.replace(/^Stade /, ''),
       step: (tool, touch) => (holds(tool, 'digesteur')
-        ? tap(touch) + ' le tapis vivant près du cerveau, puis Poser. Ou bouton Fais-le.'
+        ? texteCibles(state, 'digesteur', touch) + ', puis Poser. Ou bouton Fais-le.'
         : 'Bouton Fais-le : ' + pl(n, 'digesteur', 'digesteurs') + ' près du cerveau. Ou ouvre Digestion.'),
     };
   }
@@ -109,10 +110,10 @@ export function economieAdvice(state: GameState, ctx: EcoCtx = {}): DefenseAdvic
     if (voulu > u.glandes) {
       const n = Math.min(ECO.maxPoses, voulu - u.glandes);
       return {
-        id: 'eco-glande', outil: 'glande', test: never, poses: n,
+        id: 'eco-glande', outil: 'glande', cible: 'usine', test: never, poses: n,
         text: 'Biomasse qui dort (' + Math.floor(state.stock.biomasse / 100) * 100 + ') : ' + pl(n, 'glande de plus', 'glandes de plus') + ' pour les ' + m.chitine + ' de chitine du stade ' + st.nom.replace(/^Stade /, ''),
         step: (tool, touch) => (holds(tool, 'glande')
-          ? tap(touch) + ' le tapis vivant près du cerveau, puis Poser. Ou bouton Fais-le.'
+          ? texteCibles(state, 'glande', touch) + ', puis Poser. Ou bouton Fais-le.'
           : 'Bouton Fais-le : ' + pl(n, 'glande', 'glandes') + ' près du cerveau. Chacune change 2 de biomasse et 1 de fer en chitine.'),
       };
     }

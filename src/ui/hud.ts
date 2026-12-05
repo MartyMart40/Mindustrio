@@ -1153,6 +1153,8 @@ export class Hud {
   /** Montre ou cache « Fais-le » (le guide a un geste à proposer). */
   setDo(on: boolean): void { if (this.objDo.hidden === on) this.objDo.hidden = !on; }
   /** Identifiant du conseil de défense courant (chaîne vide si aucun). */
+  /** id de ce que la pastille Objectifs montre (conseil ou objectif), vide si rien */
+  get guideId(): string { return this.objShown && this.objective ? this.objective.id : ''; }
   get adviceId(): string { return this.advice ? this.advice.id : ''; }
   setRouteHint(on: boolean): void { if (this.modeRoute.hidden === on) this.modeRoute.hidden = !on; }
 

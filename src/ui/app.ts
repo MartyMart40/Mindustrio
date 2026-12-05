@@ -10,6 +10,7 @@ import { planetName, targetList } from './planet';
 import { organFacts } from './codex';
 import { FOCUS_MS, decisionZoomConfort, focusText, nextOrgan, orderedOrgans, soucis, souciSuivant } from './trouver';
 import { pointSurTapis } from './guideCible';
+import { marquesDuGuide, premierEmplacement } from './marques';
 import { AUCUN_GISEMENT, LIBELLE_AUTRE, estGisement, genreDeCible, gisementSuivant, gisementsVoulus, texteGisement } from './gisements';
 import type { Gisement } from '../sim/gisements';
 import { TuneSheet, idleReason, organRate, tunable, tuneSummary } from './reglage';
@@ -1958,6 +1959,8 @@ export function mount(root: HTMLElement): void {
       if (sc) goal = { x: sc.x, y: sc.y };
     } else if (ob.cible === 'ligne') {
       goal = unguardedNodule(game);
+    } else if (ob.cible === 'usine') {
+      goal = premierEmplacement(game, ob.id);
     } else if (ob.id === 'nodule') {
       // le nodule se greffe là où le tentacule s'est enraciné
       let bd = Infinity;
@@ -2451,6 +2454,15 @@ export function mount(root: HTMLElement): void {
     overlay.colle = colle && colle.at && colle.plan
       ? [...colle.plan.poses.map((p) => ({ organ: p.organ, x: p.x, y: p.y, ok: true })), ...colle.plan.refus.map((p) => ({ organ: p.organ, x: p.x, y: p.y, ok: false }))]
       : null;
+    // le guide attend un organe d'usine et le joueur le tient : les meilleurs emplacements, en fantômes et anneaux
+    overlay.marques = null;
+    {
+      const mq = marquesDuGuide(game, hud.guideId, tool, !!(geste || colle || ghost || proposal || removal));
+      if (mq) {
+        overlay.colle = [...(overlay.colle || []), ...mq.pts.map((p) => ({ organ: mq.organ, x: p.x, y: p.y, ok: true }))];
+        overlay.marques = mq.pts;
+      }
+    }
     // aperçu du geste en attente : fantômes des organes (comme un plan collé) et tracés des tentacules
     overlay.gestePlans = null;
     if (geste) {

@@ -47,6 +47,8 @@ export interface Overlay {
   ghost: Pt | null;
   /** plan en train d'être collé : un fantôme par organe, vert si l'emplacement est valide, rouge sinon */
   colle: { organ: OrganId; x: number; y: number; ok: boolean }[] | null;
+  /** emplacements que le guide propose pour l'organe en main : anneaux qui pulsent (fixes en effets réduits), ou null */
+  marques?: Pt[] | null;
   /** tentacules d'un geste « Fais-le » en attente de confirmation : tracés dessinés comme une proposition de pousse, ou null */
   gestePlans: { plan: GrowthPlan; from: Pt; to: Pt }[] | null;
   /** tuile à surligner en rouge pour un retrait proposé qui n'est ni un organe ni un tentacule (cicatrice) */
@@ -2357,6 +2359,19 @@ export class Renderer {
         drawOrgan(g, c.organ, c.x + 0.5, c.y + 0.5, 1, time, ORGANS[c.organ].color);
         g.globalAlpha = 1;
       }
+    }
+    if (ov.marques) {
+      const fixe = this.lowDetail || this.calm;
+      ov.marques.forEach((m, i) => {
+        const p = fixe ? 0.5 : 0.5 + 0.5 * Math.sin(time * 4 + i * 1.3);
+        const rr = 0.8 + p * 0.18;
+        g.strokeStyle = '#1a0b10'; g.lineWidth = 0.17;
+        g.beginPath(); g.arc(m.x + 0.5, m.y + 0.5, rr, 0, TAU); g.stroke();
+        g.strokeStyle = '#c8ffb0'; g.lineWidth = 0.09;
+        g.globalAlpha = fixe ? 1 : 0.65 + p * 0.35;
+        g.beginPath(); g.arc(m.x + 0.5, m.y + 0.5, rr, 0, TAU); g.stroke();
+        g.globalAlpha = 1;
+      });
     }
     const hov = ov.ghost || ov.hover;
     if (hov) {

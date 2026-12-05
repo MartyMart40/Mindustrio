@@ -7,6 +7,7 @@ import { conquestStatus } from '../sim/planet';
 import type { Cost, GameState, ItemId, OrganId } from '../sim/types';
 import { targetList } from './planet';
 import { catOf, ORGAN_CATS } from './trouver';
+import { texteCibles } from './marques';
 
 /** « 40 de biomasse et 10 de fer ». */
 /** « 40 de biomasse », « 700 d’or » (élision devant une voyelle). */
@@ -26,7 +27,7 @@ export interface Objective {
   /** facultatif : un objectif qui dépend d'un hasard ou d'un geste avancé ; dès qu'un objectif plus loin est accompli, il est tenu pour accompli (le guide ne reste pas bloqué dessus) */
   facultatif?: boolean;
   /** ce que l'objectif demande d'atteindre, pour la flèche et le bouton « Montre-moi » */
-  cible?: 'arbre' | 'fer' | 'or' | 'methane' | 'ichor' | 'bastion' | 'forteresse' | 'camp' | 'route' | 'bosquet' | 'coupure' | 'perdu' | 'ligne';
+  cible?: 'arbre' | 'fer' | 'or' | 'methane' | 'ichor' | 'bastion' | 'forteresse' | 'camp' | 'route' | 'bosquet' | 'coupure' | 'perdu' | 'ligne' | 'usine';
   /** le bouton à mettre en valeur tant que l'objectif est en cours : un outil, un organe ou le panneau Évolution */
   outil?: 'tentacule' | 'evolution' | OrganId;
 }
@@ -95,13 +96,13 @@ const ALL: Objective[] = [
   { id: 'def-epines', base: true, cible: 'route', outil: 'epine', text: 'Pose trois épines du côté de l’assaut : bouton Sur la route', test: (s) => countOrgan(s, 'epine') >= 3 },
   { id: 'def-ligne', base: true, cible: 'ligne', outil: 'epine', text: 'Protège le début de ta ligne : une épine près de chaque nodule', test: (s) => unguardedNodule(s) === null && countOrgan(s, 'nodule') > 0 },
   { id: 'jonction', base: true, facultatif: true, sauter: true, text: 'Joins deux tentacules : choisis un départ, puis touche un autre tentacule (ou une branche grise coupée)', test: () => false },
-  { id: 'digesteur', base: true, outil: 'digesteur', text: 'Pose un digesteur sur le tapis : il digère le minerai du stock', test: (s) => hasOrgan(s, 'digesteur') },
-  { id: 'glande', base: true, outil: 'glande', text: 'Pose une glande de synthèse sur le tapis : elle fabrique la chitine', test: (s) => hasOrgan(s, 'glande') || made(s, 'chitine') },
+  { id: 'digesteur', base: true, cible: 'usine', outil: 'digesteur', text: 'Pose un digesteur sur le tapis : il digère le minerai du stock', test: (s) => hasOrgan(s, 'digesteur') },
+  { id: 'glande', base: true, cible: 'usine', outil: 'glande', text: 'Pose une glande de synthèse sur le tapis : elle fabrique la chitine', test: (s) => hasOrgan(s, 'glande') || made(s, 'chitine') },
   { id: 'chitine', text: 'Produis de la chitine', test: (s) => made(s, 'chitine') },
   { id: 'or', cible: 'or', text: "Trouve un gisement d'or, plus loin du cerveau, et relie-le", test: (s) => s.stats.absorbed.minerai_or > 0 || s.stats.absorbed.or > 0 },
   { id: 'ganglion', jalon: true, outil: 'evolution', text: 'Atteins le stade Ganglion', test: (s) => s.evo.stage >= 3 },
-  { id: 'couveuse', base: true, outil: 'couveuse', text: 'Pose une couveuse : ses rampants défendent seuls', test: (s) => hasOrgan(s, 'couveuse') },
-  { id: 'aiguillon', base: true, outil: 'aiguillon', text: 'Pose un aiguillon avant les drones (assaut ' + HUMANS.drone.fromWave + ')', test: (s) => hasOrgan(s, 'aiguillon') },
+  { id: 'couveuse', base: true, cible: 'usine', outil: 'couveuse', text: 'Pose une couveuse : ses rampants défendent seuls', test: (s) => hasOrgan(s, 'couveuse') },
+  { id: 'aiguillon', base: true, cible: 'usine', outil: 'aiguillon', text: 'Pose un aiguillon avant les drones (assaut ' + HUMANS.drone.fromWave + ')', test: (s) => hasOrgan(s, 'aiguillon') },
   { id: 'methane', cible: 'methane', text: 'Capte un évent de méthane', test: (s) => s.stats.absorbed.methane > 0 },
   { id: 'neurogel', text: 'Produis du neurogel : règle une glande sur cette recette', test: (s) => made(s, 'neurogel') },
   { id: 'matrice', base: true, text: 'Fais pousser une matrice et ses broyeurs', test: (s) => hasOrgan(s, 'matrice') },
@@ -269,7 +270,7 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
       const lack = manqueOrgane(s, organ);
       if (lack) return 'Il manque ' + lack + ' pour ' + (organ === 'glande' ? 'la ' : organ === 'digesteur' ? 'le ' : organ === 'aiguillon' ? 'l’' : 'la ') + ORGANS[organ].name.toLowerCase() + ' : patiente un instant.';
       if (!holds(organ)) return 'Ouvre ' + nomCategorie(organ, touch) + ' et choisis ' + ORGANS[organ].name + price(organ) + key(organ) + '.';
-      return touch ? 'Touche le tapis vivant près du cerveau, puis Poser.' : tap + ' le tapis vivant (le sol rose), près du cerveau.';
+      return texteCibles(s, organ, touch) + ', puis Poser.';
     }
     case 'or':
     case 'methane':
