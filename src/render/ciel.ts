@@ -3,16 +3,22 @@
  * Tout est préalloué : aucune allocation par image. Hors épisode et en plein jour, il ne dessine rien.
  */
 import { METEO, METEO_WARN } from '../content/content';
+import { getPref } from '../ui/confort';
+import { normMode } from './couleurs';
 import type { GameState, MeteoId } from '../sim/types';
 import type { Camera } from './camera';
+import { BRULURE_S, ECLAIR_S, ETINCELLES, TRACE_CAP, alphaOrage, brulure, eclatEclair, etincelle, flashEcran, traceEclair } from './orageMath';
 import { CIEL_CAP, alphaNuit, forceMeteo, nombreParticules, teinteCycle } from './cielMath';
 
-const VOILE: Record<MeteoId, string> = { poussiere: '#c8903c', cendres: '#3a3438', crue: '#4a78a8' };
-const VOILE_ALPHA: Record<MeteoId, number> = { poussiere: 0.26, cendres: 0.3, crue: 0.14 };
+const VOILE: Record<MeteoId, string> = { poussiere: '#c8903c', cendres: '#3a3438', crue: '#4a78a8', orage: '#1c2640' };
+const VOILE_ALPHA: Record<MeteoId, number> = { poussiere: 0.26, cendres: 0.3, crue: 0.14, orage: 0 };
 /** couleurs des voiles de nuit et de l'aube (aussi utilisées par les calques HTML) */
 export const VOILE_NUIT = '#0b1233';
 export const VOILE_CHAUD = '#ff9a50';
-const TRAIT: Record<MeteoId, string> = { poussiere: '#e6c078', cendres: '#b8b0b0', crue: '#bfdcf5' };
+const TRAIT: Record<MeteoId, string> = { poussiere: '#e6c078', cendres: '#b8b0b0', crue: '#bfdcf5', orage: '#cfe0f8' };
+/** teintes des voiles HTML de l'orage : ciel d'orage sombre, flash bleu pâle */
+export const VOILE_ORAGE = '#141c33';
+export const VOILE_FLASH = '#dbe8ff';
 
 export class Ciel {
   /** préférence « Jour et nuit » */
@@ -23,6 +29,12 @@ export class Ciel {
   reduced = false;
   /** niveau de particules (0 normal, 1 réduit, 2 minimal) */
   level: 0 | 1 | 2 = 0;
+  /** dernier éclair vu (clé) et instant où il a été vu pour la première fois (horloge de dessin, secondes) */
+  private eclairCle = -1;
+  private eclairVu = 0;
+  private trace = new Float32Array(TRACE_CAP * 5);
+  private etin = new Float32Array(4);
+  private brule: HTMLCanvasElement | null = null;
 
   private px = new Float32Array(CIEL_CAP);
   private py = new Float32Array(CIEL_CAP);
@@ -35,12 +47,22 @@ export class Ciel {
    * Voiles de nuit en calques HTML posés sur la carte (le compositeur les mélange, presque sans coût) ;
    * sans eux, ils sont peints dans le canvas, ce qui coûte un remplissage plein écran par image.
    */
-  voileDom: { nuit: HTMLElement; chaud: HTMLElement } | null = null;
+  voileDom: { nuit: HTMLElement; chaud: HTMLElement; orage?: HTMLElement; flash?: HTMLElement } | null = null;
   private domNuit = -1;
   private domChaud = -1;
-  private majDom(nuit: number, chaud: number): void {
+  private domOrage = -1;
+  private domFlash = -1;
+  private majDom(nuit: number, chaud: number, orage = 0, flash = 0): void {
     const v = this.voileDom;
     if (v === null) return;
+    if (v.orage !== undefined) {
+      const o = Math.round(orage * 200) / 200;
+      if (o !== this.domOrage) { this.domOrage = o; v.orage.style.opacity = String(o); }
+    }
+    if (v.flash !== undefined) {
+      const f = Math.round(flash * 100) / 100;
+      if (f !== this.domFlash) { this.domFlash = f; v.flash.style.opacity = String(f); }
+    }
     const n = Math.round(nuit * 200) / 200, c = Math.round(chaud * 200) / 200;
     if (n !== this.domNuit) { this.domNuit = n; v.nuit.style.opacity = String(n); }
     if (c !== this.domChaud) { this.domChaud = c; v.chaud.style.opacity = String(c); }
@@ -74,6 +96,96 @@ export class Ciel {
     return c;
   }
 
+  private spriteBrulure(): HTMLCanvasElement | null {
+    if (this.brule) return this.brule;
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(8,6,6,0.9)');
+    gr.addColorStop(0.45, 'rgba(18,12,10,0.5)');
+    gr.addColorStop(1, 'rgba(20,14,10,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    this.brule = c;
+    return c;
+  }
+
+  /**
+   * Dernier éclair de l'orage : âge en secondes d'horloge de dessin, ou -1 s'il n'est plus à montrer.
+   * Un éclair déjà ancien dans la simulation (sauvegarde rechargée) n'est pas rejoué.
+   */
+  private ageEclair(state: GameState, time: number): number {
+    const e = state.weather?.eclair;
+    if (e === undefined) return -1;
+    const cle = e.t * 65536 + e.n;
+    if (cle !== this.eclairCle) {
+      this.eclairCle = cle;
+      this.eclairVu = state.tick - e.t > 20 ? -1e9 : time;
+    }
+    const a = time - this.eclairVu;
+    return a >= 0 && a < BRULURE_S ? a : -1;
+  }
+
+  /** Éclair, étincelles et brûlure d'un impact : quelques traits, seulement pendant moins d'une seconde (brûlure : quelques secondes). */
+  private foudre(g: CanvasRenderingContext2D, cam: Camera, state: GameState, age: number, doux: boolean): void {
+    const e = state.weather?.eclair;
+    if (e === undefined) return;
+    const sx = cam.sx(e.x), sy = cam.sy(e.y);
+    const R = 1.1 * cam.zoom;
+    const marge = 2 * cam.zoom + 40;
+    const dehors = sx < -marge || sx > cam.w + marge || sy < -marge || sy > cam.h + marge;
+    // brûlure au sol, qui s'estompe
+    const bru = brulure(age);
+    if (bru > 0.01 && !dehors) {
+      const sp = this.spriteBrulure();
+      if (sp !== null) { g.globalAlpha = bru; g.drawImage(sp, sx - R, sy - R * 0.8, R * 2, R * 1.6); }
+    }
+    const k = eclatEclair(age, doux);
+    if (k <= 0) { g.globalAlpha = 1; return; }
+    const x0 = sx + (((e.n % 97) / 97) - 0.5) * 140, y0 = Math.min(-30, sy - cam.h * 0.9);
+    const nSeg = traceEclair(e.n, x0, y0, sx, sy, this.trace);
+    const t = this.trace;
+    const contraste = normMode(getPref('couleurs')) === 'contraste';
+    const ep = contraste ? 1.5 : 1;
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    // halo large et bleuté, puis cœur blanc
+    for (let passe = 0; passe < 2; passe++) {
+      g.strokeStyle = passe === 0 ? '#7da6ff' : '#ffffff';
+      g.globalAlpha = (passe === 0 ? 0.35 : 0.95) * k;
+      g.beginPath();
+      for (let i = 0; i < nSeg; i++) {
+        const w = t[i * 5 + 4];
+        if (passe === 0 ? w > 0.9 : true) { g.moveTo(t[i * 5], t[i * 5 + 1]); g.lineTo(t[i * 5 + 2], t[i * 5 + 3]); }
+      }
+      g.lineWidth = (passe === 0 ? 13 : 3) * ep;
+      g.stroke();
+    }
+    // branches plus fines
+    g.globalAlpha = 0.6 * k; g.strokeStyle = '#d6e4ff'; g.lineWidth = 1.2 * ep;
+    g.beginPath();
+    for (let i = 0; i < nSeg; i++) if (t[i * 5 + 4] <= 0.9) { g.moveTo(t[i * 5], t[i * 5 + 1]); g.lineTo(t[i * 5 + 2], t[i * 5 + 3]); }
+    g.stroke();
+    // impact : éclat bref et étincelles (pas d'étincelles en effets réduits)
+    if (!dehors && age < ECLAIR_S) {
+      g.fillStyle = '#ffffff';
+      g.globalAlpha = 0.55 * k;
+      g.beginPath(); g.arc(sx, sy, R * 0.5 * (0.6 + age), 0, Math.PI * 2); g.fill();
+      if (!doux && !this.calm) {
+        g.strokeStyle = contraste ? '#ffffff' : '#ffe9a0';
+        g.lineWidth = 1.6;
+        for (let i = 0; i < ETINCELLES; i++) {
+          etincelle(e.n, i, age, cam.zoom * 0.5, this.etin);
+          g.globalAlpha = this.etin[3];
+          const ex = sx + this.etin[0], ey = sy + this.etin[1];
+          g.beginPath(); g.moveTo(ex, ey); g.lineTo(ex - this.etin[2] * 0.5, ey - this.etin[2] * 0.8); g.stroke();
+        }
+      }
+    }
+    g.globalAlpha = 1;
+  }
+
   /** Dessine le ciel par-dessus la scène. `dpr` : pixels du canvas par pixel CSS, `time` en secondes. */
   draw(g: CanvasRenderingContext2D, cam: Camera, dpr: number, time: number, state: GameState): void {
     const w = cam.w, h = cam.h;
@@ -86,7 +198,11 @@ export class Ciel {
     const meteoOn = m !== null && kind !== undefined && (m.force > 0 || m.avant > 0);
     const chaud = cyc !== null && aNuit >= 0.004 ? 0.07 * cyc.chaud * (doux ? 0.5 : 1) : 0;
     const dom = this.voileDom !== null;
-    this.majDom(dom && aNuit >= 0.004 ? aNuit : 0, dom && chaud > 0.004 ? chaud : 0);
+    const orage = kind === 'orage' && m !== null;
+    const aOrage = orage && m !== null ? alphaOrage(m.force, m.avant, doux) : 0;
+    const age = orage && m !== null && m.force > 0 ? this.ageEclair(state, time) : -1;
+    const flash = age >= 0 ? flashEcran(age, doux) : 0;
+    this.majDom(dom && aNuit >= 0.004 ? aNuit : 0, dom && chaud > 0.004 ? chaud : 0, dom ? aOrage : 0, dom ? flash : 0);
     const lueurOn = cyc !== null && cyc.nuit > 0.3 && !this.calm;
     if (!meteoOn && (dom ? !lueurOn : aNuit < 0.004)) { this.lastT = -1; return; }
     const dt = this.lastT < 0 ? 0 : Math.min(0.1, Math.max(0, time - this.lastT));
@@ -104,9 +220,17 @@ export class Ciel {
 
     if (meteoOn && m !== null && kind !== undefined) {
       const f = m.force > 0 ? m.force : m.avant;
-      g.globalAlpha = VOILE_ALPHA[kind] * f * (doux ? 0.8 : 1);
-      g.fillStyle = VOILE[kind];
-      g.fillRect(0, 0, w, h);
+      if (kind === 'orage') {
+        // le ciel d'orage et le flash sont des voiles HTML ; à défaut, ils sont peints ici
+        if (!dom) {
+          if (aOrage > 0.004) { g.globalAlpha = aOrage; g.fillStyle = VOILE_ORAGE; g.fillRect(0, 0, w, h); }
+          if (flash > 0.004) { g.globalAlpha = flash; g.fillStyle = VOILE_FLASH; g.fillRect(0, 0, w, h); }
+        }
+      } else {
+        g.globalAlpha = VOILE_ALPHA[kind] * f * (doux ? 0.8 : 1);
+        g.fillStyle = VOILE[kind];
+        g.fillRect(0, 0, w, h);
+      }
       if (kind === 'crue' && m.force > 0 && !doux) {
         // reflets : une bande claire qui respire lentement
         g.globalAlpha = 0.05 * m.force * (0.6 + 0.4 * Math.sin(time * 1.3));
@@ -116,6 +240,7 @@ export class Ciel {
       const fp = m.force > 0 ? m.force : m.avant * 2;
       const n = this.reduced ? 0 : nombreParticules(kind, this.level, this.calm, fp);
       if (n > 0) this.particules(g, kind, n, w, h, dt, time, fp);
+      if (age >= 0) this.foudre(g, cam, state, age, doux);
     }
 
     if (cyc !== null && cyc.nuit > 0.3 && !this.calm) {
@@ -138,7 +263,7 @@ export class Ciel {
   private particules(g: CanvasRenderingContext2D, kind: MeteoId, n: number, w: number, h: number, dt: number, time: number, f: number): void {
     if (!this.init) this.graines(w, h);
     const px = this.px, py = this.py, v = this.v, ph = this.ph;
-    g.globalAlpha = Math.min(1, f) * (kind === 'cendres' ? 0.75 : 0.5);
+    g.globalAlpha = Math.min(1, f) * (kind === 'cendres' ? 0.75 : kind === 'orage' ? 0.55 : 0.5);
     if (kind === 'cendres') {
       g.fillStyle = TRAIT.cendres;
       for (let i = 0; i < n; i++) {
@@ -154,7 +279,18 @@ export class Ciel {
     g.strokeStyle = TRAIT[kind];
     g.lineCap = 'round';
     g.beginPath();
-    if (kind === 'poussiere') {
+    if (kind === 'orage') {
+      // pluie battante : traits longs, en diagonale (le vent pousse vers la gauche)
+      g.lineWidth = 1.4;
+      for (let i = 0; i < n; i++) {
+        px[i] -= 430 * v[i] * dt;
+        py[i] += 980 * v[i] * dt;
+        if (py[i] > h + 30) py[i] -= h + 60;
+        if (px[i] < -30) px[i] += w + 60;
+        g.moveTo(px[i], py[i]);
+        g.lineTo(px[i] + 8.5 * v[i], py[i] - 19 * v[i]);
+      }
+    } else if (kind === 'poussiere') {
       g.lineWidth = 1.3;
       for (let i = 0; i < n; i++) {
         px[i] += (320 + 260 * v[i]) * dt;

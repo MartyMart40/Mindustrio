@@ -21,13 +21,15 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   bombe: 0.6,
   nuee: 0.7,
   mort: 0.85,
+  // tonnerre de l'orage (voir ambiance, curseur Ambiance) : rare, long, jamais au niveau de l'alerte d'assaut
+  tonnerre: 0.8,
 };
 
 /** Sons d'alerte, qui doivent rester plus forts que tout bruitage fréquent. */
 export const SONS_ALERTE: readonly string[] = ['assaut', 'alerte', 'repousse', 'stade', 'conquete', 'mega'];
 
 /** Bruitages fréquents (tir, absorption, mort, pose...), jamais plus forts que les alertes. */
-export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'ui'];
+export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'ui', 'tonnerre'];
 
 /** Facteur de gain d'un bruitage, borné entre 0 et 4 (un nom inconnu vaut 1). */
 export function echelleSfx(nom: string): number {
@@ -35,3 +37,10 @@ export function echelleSfx(nom: string): number {
   if (v === undefined || !Number.isFinite(v)) return 1;
   return Math.max(0, Math.min(4, v));
 }
+
+/** Niveau d'un tonnerre tout proche, toutes couches ensemble (avant le facteur de mixage et le curseur Ambiance). */
+export const PIC_TONNERRE = 0.2;
+/** Part de ce niveau pour chaque couche du tonnerre : grave, roulement, craquement (la somme ne dépasse pas 1). */
+export const PARTS_TONNERRE: readonly number[] = [0.45, 0.35, 0.2];
+/** Niveau de crête de l'alerte d'assaut (sirène et grave, avant le facteur de mixage) : le tonnerre doit rester dessous. */
+export const PIC_ASSAUT = 0.22;

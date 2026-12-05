@@ -72,11 +72,12 @@ export function premierePhrase(t: string): string {
 export const caracteresTexte = (cs: CaractereDef[]): [string, string][] => cs.map((c): [string, string] => [c.name, c.desc]);
 
 // ------------------------------------------------------------ météo
-const COURT: Record<MeteoId, string> = { poussiere: 'Poussière', cendres: 'Cendres', crue: 'Crue' };
+const COURT: Record<MeteoId, string> = { poussiere: 'Poussière', cendres: 'Cendres', crue: 'Crue', orage: 'Orage' };
 const EFFET: Record<MeteoId, string> = {
   poussiere: 'portées réduites, rien ne vole.',
   cendres: 'tout pousse au ralenti, les morts rendent double.',
   crue: 'les humains pataugent, l’eau porte plus vite.',
+  orage: 'la foudre frappe au hasard, les humains voient moins loin.',
 };
 
 export interface MeteoBadge { etat: 'annonce' | 'actif'; kind: MeteoId; text: string; title: string }
@@ -112,6 +113,7 @@ export const VOILE: Record<MeteoId, string> = {
   poussiere: 'rgba(196, 146, 84, 0.13)',
   cendres: 'rgba(130, 120, 136, 0.15)',
   crue: 'rgba(70, 130, 180, 0.10)',
+  orage: 'rgba(28, 38, 64, 0.2)',
 };
 
 // ------------------------------------------------------------ héritage

@@ -11,9 +11,9 @@ import {
 const NO_DASH = new RegExp(String.fromCharCode(8212) + '|' + String.fromCharCode(8211));
 
 describe('règles de biome', () => {
-  it('la prairie n’a aucune règle, les autres en ont au moins une phrase', () => {
-    expect(reglesDuBiome(createGame(1))).toEqual({ nom: '', lignes: [] });
-    for (const b of BIOMES.slice(1)) {
+  it('la prairie n’a que son orage, tous les biomes ont au moins une phrase', () => {
+    expect(reglesDuBiome(createGame(1))).toEqual({ nom: 'Ciel d\'orage', lignes: ['Météo : Orage.'] });
+    for (const b of BIOMES) {
       expect(b.regles?.nom).toBeTruthy();
       expect(regleLignes(b.regles).length).toBeGreaterThan(0);
     }
@@ -94,6 +94,8 @@ describe('météo', () => {
     }
     expect(meteoMessage('crue', 'annonce')).toBe('Crue dans 20 s.');
     expect(meteoMessage('crue', 'fin')).toBe('Crue terminée.');
+    expect(meteoMessage('orage', 'annonce')).toBe('Orage dans 20 s.');
+    expect(meteoMessage('orage', 'debut')).toContain('foudre');
   });
   it('budget : les messages météo sont de niveau bas et n’encombrent pas le téléphone', () => {
     expect(GROUP_LEVEL.meteo).toBe('combat');

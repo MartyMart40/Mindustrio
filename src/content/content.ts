@@ -909,7 +909,8 @@ export interface BiomeRules {
 export const BIOMES: Biome[] = [
   { id: 'prairie', name: 'Prairie', desc: 'Plaines tempérées, bosquets et rivières. Le monde où tout commence.',
     palette: { sol: '#3a4b28', sol2: '#44572d', roche: '#6e6c64', eau: '#2a5a82', arbre: '#58b03c' },
-    water: 0, rock: 0, forest: 1, treeRich: 1, oreRich: 1, oreFreq: 1, oreDist: 1 },
+    water: 0, rock: 0, forest: 1, treeRich: 1, oreRich: 1, oreFreq: 1, oreDist: 1,
+    regles: { nom: 'Ciel d\'orage', meteo: 'orage' } },
   { id: 'marais', name: 'Marais', desc: "De l'eau partout, des forêts touffues entre les bras morts. Sol spongieux : les humains à pied marchent 20 % moins vite, tes tentacules poussent 25 % moins vite, mais les mycéliums rendent 50 % de plus. Gare aux crues.",
     palette: { sol: '#27403a', sol2: '#2d4a41', roche: '#4a5b4c', eau: '#2f5c40', arbre: '#3f9a78' },
     water: -0.09, rock: 0.03, forest: 1.4, treeRich: 1.1, oreRich: 1.1, oreFreq: 0.9, oreDist: 1,
@@ -921,11 +922,11 @@ export const BIOMES: Biome[] = [
   { id: 'massif', name: 'Massif', desc: 'Des crêtes de roche barrent le chemin. Roche vive : les gisements rendent 30 % de minerai en plus, mais les bastions ont 20 % de vie en plus.',
     palette: { sol: '#2e3648', sol2: '#374159', roche: '#7e88a4', eau: '#2c5a9a', arbre: '#2f8a72' },
     water: 0.03, rock: -0.08, forest: 0.8, treeRich: 1.2, oreRich: 1.4, oreFreq: 1.3, oreDist: 1,
-    regles: { nom: 'Roche vive', oreYield: 1.3, bastionHp: 1.2 } },
+    regles: { nom: 'Roche vive', oreYield: 1.3, bastionHp: 1.2, meteo: 'orage' } },
   { id: 'jungle', name: 'Jungle', desc: 'Une forêt sans fin, gorgée de biomasse, où le métal est rare. Forêt vorace : les arbres repoussent trois fois plus vite, et la jungle ronge les branches de nodule qui ne transportent rien.',
     palette: { sol: '#143f2c', sol2: '#1a4b33', roche: '#3a5c48', eau: '#18636a', arbre: '#22c050' },
     water: -0.03, rock: 0.02, forest: 2.2, treeRich: 1.2, oreRich: 1, oreFreq: 0.6, oreDist: 1.15,
-    regles: { nom: 'Forêt vorace', regrow: 3, devour: 5.5 } },
+    regles: { nom: 'Forêt vorace', regrow: 3, devour: 5.5, meteo: 'orage' } },
   { id: 'cendres', name: 'Terres de cendres', desc: "Le monde d'origine des humains approche : sol brûlé, forêts rares, deux fois plus d'ichor dans les veines. Pluie de cendres : les mycéliums rendent 40 % de moins, et pendant la pluie tout pousse au ralenti mais les morts nourrissent double.",
     palette: { sol: '#2e2226', sol2: '#3a2a30', roche: '#4e4050', eau: '#3c4274', arbre: '#9a7a70' },
     water: 0.05, rock: -0.04, forest: 0.55, treeRich: 1.6, oreRich: 1.6, oreFreq: 1.2, oreDist: 0.9,
@@ -951,6 +952,20 @@ export const METEO: Record<MeteoId, MeteoDef> = {
     duree: 60 * TPS, pause: [5 * 60 * TPS, 8 * 60 * TPS], effets: { absorb: 0.5, growth: 0.5, corpse: 2 } },
   crue: { name: 'Crue', desc: 'Les humains à pied pataugent (encore plus lents), et tes tentacules posés sur l\'eau transportent deux fois plus vite.',
     duree: 50 * TPS, pause: [6 * 60 * TPS, 9 * 60 * TPS], effets: { humanSpeed: 0.75, waterFlow: 2 } },
+  orage: { name: 'Orage', desc: 'La pluie battante réduit un peu la vision des humains, et la foudre tombe au hasard autour du cerveau : elle blesse un humain ou un bastion, abîme un organe ou un tentacule (et en coupe parfois un). Il faut parfois choisir où ne pas bâtir.',
+    duree: 45 * TPS, pause: [4 * 60 * TPS, 6 * 60 * TPS], effets: { vision: 0.85 } },
+};
+/**
+ * Foudre de l'orage : un éclair tombe toutes les `ecart` tics (tirage entre les deux bornes, soit environ cinq par minute),
+ * en un point tiré à moins de `zone` tuiles du cerveau. Il frappe ce qui est le plus exposé à moins de `rayon` tuiles de ce point :
+ * un humain d'abord (`humain` pv), sinon un bastion ou un avant-poste (`poste` de sa vie max), sinon un organe (`organe` de sa vie max),
+ * sinon un segment de tentacule (`segment` pv, ou `coupe` de chances de le couper net).
+ */
+export const FOUDRE = {
+  ecart: [7 * TPS, 15 * TPS] as [number, number], premier: [3 * TPS, 6 * TPS] as [number, number],
+  zone: 16, rayon: 3.5, humain: 30, poste: 0.06, organe: 0.12, segment: 20, coupe: 0.2,
+  /** durée de l'éclair visible, et de la brûlure au sol, en tics */
+  eclair: 12, brulure: 150,
 };
 
 /**

@@ -22,7 +22,7 @@ import { methaneBudget } from '../sim/evolution';
 import { conseilStade3 } from './methane';
 import { getPref } from './confort';
 import { forceMeteo, teinteCycle } from '../render/cielMath';
-import { Ciel, VOILE_CHAUD, VOILE_NUIT } from '../render/ciel';
+import { Ciel, VOILE_CHAUD, VOILE_FLASH, VOILE_NUIT, VOILE_ORAGE } from '../render/ciel';
 import { QUALITY, fxSettings, qualitySettings } from './qualite';
 import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_ANNULE, VIBRE_LOT, VIBRE_PLAN, VIBRE_POUSSE, VIBRE_TRACE, astuceApresPose, boutonAnnulerOrgane, departGlisser, doubleToucher, facteurZoomDoigt, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
 import type { ModeDoigt } from './tactile';
@@ -543,10 +543,12 @@ export function mount(root: HTMLElement): void {
       d.style.opacity = '0';
       return d;
     };
-    const nuit = voile(VOILE_NUIT), chaud = voile(VOILE_CHAUD);
+    const nuit = voile(VOILE_NUIT), chaud = voile(VOILE_CHAUD), orage = voile(VOILE_ORAGE), flash = voile(VOILE_FLASH);
+    canvas.insertAdjacentElement('afterend', flash);
+    canvas.insertAdjacentElement('afterend', orage);
     canvas.insertAdjacentElement('afterend', chaud);
     canvas.insertAdjacentElement('afterend', nuit);
-    ciel.voileDom = { nuit, chaud };
+    ciel.voileDom = { nuit, chaud, orage, flash };
   }
   let qIndex = 0;
   function resize(): void {
@@ -1765,6 +1767,10 @@ export function mount(root: HTMLElement): void {
         case 'meteo':
           // niveau bas : le badge du bandeau dit l'essentiel, le message va au journal (budget respecté)
           hud.toast(meteoMessage(ev.kind, ev.phase), 'info', undefined, 'meteo:' + ev.phase);
+          break;
+        case 'foudre':
+          // l'éclair se voit tout de suite, le tonnerre arrive après un délai qui dépend de la distance à la caméra
+          sfx.tonnerre(Math.hypot(ev.x - cam.x, ev.y - cam.y));
           break;
         case 'cerveauTouche':
           hud.toast('Le cerveau-mère est attaqué !', 'bad', { x: game.brain.x, y: game.brain.y }, 'cerveau');

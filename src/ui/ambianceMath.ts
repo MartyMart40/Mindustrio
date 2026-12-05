@@ -25,6 +25,7 @@ export function gainsMeteo(kind: MeteoId | undefined, force: number): GainsMeteo
   if (kind === undefined || f <= 0) return g;
   if (kind === 'poussiere') { g.vent = 0.9 * f; g.sable = 0.5 * f; }
   else if (kind === 'cendres') { g.grondement = 0.8 * f; }
+  else if (kind === 'orage') { g.pluie = 0.75 * f; g.grondement = 0.22 * f; }
   else { g.pluie = 0.4 * f; }
   return g;
 }
@@ -73,7 +74,7 @@ export function cadence(kind: MeteoId | undefined, force: number, nuit: number, 
   const f = clamp01(force);
   const gn = gainNuit(nuit, jourNuit);
   return {
-    goutte: kind === 'crue' ? 9 * f : 0,
+    goutte: kind === 'crue' ? 9 * f : kind === 'orage' ? 16 * f : 0,
     clapot: kind === 'crue' ? 0.8 * f : 0,
     crepit: kind === 'cendres' ? 7 * f : 0,
     grillon: 2.2 * gn,
@@ -95,3 +96,17 @@ export const ECART_ANNONCE_MS = 45000;
 export function peutAnnoncer(maintenant: number, dernier: number, ecart = ECART_ANNONCE_MS): boolean {
   return maintenant - dernier >= ecart;
 }
+
+/** Délai du tonnerre (s) après l'éclair : le son met du temps à venir, selon la distance en tuiles à la caméra. */
+export const VITESSE_SON = 14;
+export function delaiTonnerre(dist: number): number {
+  if (!Number.isFinite(dist)) return 3.5;
+  return Math.max(0.15, Math.min(3.5, dist / VITESSE_SON));
+}
+
+/** Niveau (0 à 1) du tonnerre selon la distance : fort tout près, étouffé au loin, jamais muet. */
+export function niveauTonnerre(dist: number): number {
+  if (!Number.isFinite(dist)) return 0.25;
+  return Math.max(0.25, Math.min(1, 1.1 - dist / 40));
+}
+

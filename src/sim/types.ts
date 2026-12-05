@@ -283,7 +283,7 @@ export interface WaveState {
 }
 
 /** sim-08 : épisodes météo des biomes. */
-export type MeteoId = 'poussiere' | 'cendres' | 'crue';
+export type MeteoId = 'poussiere' | 'cendres' | 'crue' | 'orage';
 export type DoctrineId = 'standard' | 'raid' | 'incendie' | 'aerien' | 'blindes' | 'siege' | 'tenaille';
 export type IncidentId = 'commando' | 'convoi' | 'largage';
 export interface Incident {
@@ -415,6 +415,8 @@ export type SimEvent =
   | { type: 'forteressePhase'; phase: 2 | 3; x: number; y: number }
   /** sim-08 : météo annoncée (20 s avant), commencée, finie. */
   | { type: 'meteo'; kind: MeteoId; phase: 'annonce' | 'debut' | 'fin' }
+  /** orage : la foudre tombe en (x, y) sur `cible` ('sol' : rien à portée). */
+  | { type: 'foudre'; x: number; y: number; cible: 'humain' | 'bastion' | 'organe' | 'segment' | 'sol' }
   /** sim-08 : une évolution héritée se réveille (gratuite ; un événement 'evolution' l'accompagne). */
   | { type: 'heritage'; id: string }
   /**
@@ -538,7 +540,9 @@ export interface GameState {
   /** contenu-01 : génération des paliers connue de cette sauvegarde (absent = 1). */
   paliersV?: number;
   /** sim-08 : météo du biome : épisode en cours jusqu'au tic `until`, prochain épisode au tic `next`. Absent : pas encore tirée, ou biome sans météo. */
-  weather?: { kind: MeteoId; until: number; next: number };
+  weather?: { kind: MeteoId; until: number; next: number;
+    /** orage : tic du prochain éclair, et dernier éclair tombé (pour le rendu : tic, lieu, cible, graine du tracé). Absents hors orage. */
+    foudre?: number; eclair?: { t: number; x: number; y: number; cible: 'humain' | 'bastion' | 'organe' | 'segment' | 'sol'; n: number } };
   /** sim-08 : évolutions héritées de la planète précédente, pas encore réveillées (elles le font au stade requis). */
   legacy?: string[];
   /** sim-08 : niveaux hérités des mutations répétables (déjà divisés par deux), réveillés au stade Cortex. */

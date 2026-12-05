@@ -8,7 +8,8 @@ import { peutAnnoncer } from './ambianceMath';
 import type { MeteoId } from '../sim/types';
 import { armeVibrations, vibre } from './vibre';
 import { autoriseDepart, facteurHauteur, facteurVolume } from './sonVariation';
-import { echelleSfx } from './mixage';
+import { PARTS_TONNERRE, PIC_TONNERRE, echelleSfx } from './mixage';
+import { delaiTonnerre, niveauTonnerre } from './ambianceMath';
 
 export { getVibrations, peutVibrer, setVibrations } from './vibre';
 
@@ -240,6 +241,9 @@ export class Sfx {
       if (kind === 'poussiere') {
         this.noise('bandpass', 500, 1500, 1.4, v * 1.6, 0, 1.2);
         this.tone('sine', 330, 300, 0.9, v * 0.8, 0.1);
+      } else if (kind === 'orage') {
+        this.tone('sine', 70, 48, 1.8, v * 2);
+        this.noise('lowpass', 500, 120, 1.6, v * 1.4, 0.15);
       } else if (kind === 'cendres') {
         this.tone('sine', 110, 85, 1.5, v * 1.8);
         this.noise('lowpass', 300, 150, 1.2, v * 1.2, 0.1);
@@ -249,6 +253,26 @@ export class Sfx {
         this.noise('highpass', 3000, 4500, 1.0, v, 0.1, 0.6);
       }
     } catch { /* rien */ }
+  }
+
+  /**
+   * Tonnerre d'un éclair tombé à `dist` tuiles de la caméra : roulement décalé selon la distance, plus sourd au loin.
+   * Suit le curseur Ambiance (muet à 0), reste sous l'alerte d'assaut (voir mixage.ts).
+   */
+  tonnerre(dist: number): void {
+    try {
+      if (this.muted || this.suspended || !this.ctx || !this.out || ambVol <= 0.01) return;
+      if (this.ctx.state !== 'running' || this.voices >= MAX_VOICES - 3) return;
+      const d = delaiTonnerre(dist), n = niveauTonnerre(dist);
+      const v = PIC_TONNERRE * ambVol * n;
+      const [grave, roule, craque] = PARTS_TONNERRE;
+      this.echelle = echelleSfx('tonnerre');
+      this.tone('sine', 64, 36, 2.6, grave * v, d + 0.05);
+      this.noise('lowpass', 800, 90, 2.2, roule * v, d, 0.7);
+      this.noise('lowpass', 300, 60, 3.4, roule * 0.5 * v, d + 0.8, 0.7);
+      if (dist < 22) this.noise('bandpass', 2400, 350, 0.22, craque * v, d, 0.8);
+      this.echelle = 1;
+    } catch { this.echelle = 1; }
   }
 
   /** 0 : calme. 1 : assaut en cours, la nappe se tend (plus aiguë, plus rapide). */

@@ -63,8 +63,8 @@ export function alphaNuit(nuit: number, doux: boolean): number {
 }
 
 /** Capacité de particules allouée une fois pour toutes. */
-export const CIEL_CAP = 90;
-const BASE: Record<MeteoId, number> = { poussiere: 36, cendres: 64, crue: 80 };
+export const CIEL_CAP = 160;
+const BASE: Record<MeteoId, number> = { poussiere: 36, cendres: 64, crue: 80, orage: 150 };
 
 /**
  * Nombre de particules actives : nul si les effets sont réduits (voile fixe), divisé par deux au niveau 1

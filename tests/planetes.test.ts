@@ -28,20 +28,21 @@ const rich = (s: GameState): void => {
 };
 
 describe('planète 1 : rien ne change', () => {
-  it('ni météo, ni caractère, ni héritage, ni règle de biome, et le premier assaut garde son délai', () => {
+  it('pas de caractère ni d\'héritage, seul le ciel d\'orage, et le premier assaut garde son délai', () => {
     const s = createGame(5);
-    expect(biomeRules(s)).toEqual({});
+    expect(biomeRules(s)).toEqual({ nom: 'Ciel d\'orage', meteo: 'orage' });
     expect(traitOf(s)).toBeNull();
     expect(s.legacy).toBeUndefined();
     expect(s.waves.timer).toBe(WAVES.firstDelay);
     for (let i = 0; i < 5000; i++) tick(s);
-    expect(s.weather).toBeUndefined();
-    expect(JSON.parse(serialize(s)).weather).toBeUndefined();
+    // la première pause d'orage est d'au moins 4 minutes : rien n'a encore commencé
+    expect(s.weather?.kind).toBe('orage');
+    expect(weatherOn(s)).toBe(false);
     expect(createGame(5, { planet: 2 }).waves.timer).toBe(WAVES.firstDelayLater);
   });
-  it('les biomes ont chacun leur règle nommée, et la prairie aucune', () => {
-    expect(BIOMES[0].regles).toBeUndefined();
-    for (const b of BIOMES.slice(1)) {
+  it('les biomes ont chacun leur règle nommée, la prairie seulement son orage', () => {
+    expect(Object.keys(BIOMES[0].regles ?? {}).sort()).toEqual(['meteo', 'nom']);
+    for (const b of BIOMES) {
       expect(b.regles?.nom).toBeTruthy();
       expect(b.desc + b.regles?.nom).not.toMatch(/[–—]/);
     }
@@ -106,7 +107,7 @@ import { ensureArea, tickWorld } from '../src/sim/world';
 function tickWorldOnly(s: GameState): void { tickWorld(s); }
 
 describe('météo', () => {
-  for (const [planet, kind] of [[2, 'crue'], [3, 'poussiere'], [6, 'cendres']] as [number, MeteoId][]) {
+  for (const [planet, kind] of [[1, 'orage'], [2, 'crue'], [3, 'poussiere'], [6, 'cendres']] as [number, MeteoId][]) {
     it(`${kind} : annonce 20 s avant, durée exacte, pause dans les bornes, sur 50 épisodes`, () => {
       const s = createGame(11, { planet });
       const def = METEO[kind];
