@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 46,
+    titre: 'Boss humains et orage',
+    date: '2026-12-05',
+    points: [
+      'Boss humains, annoncés à l’avance avec une barre de vie en haut de l’écran : le Mécha-goliath (assauts 10, 30 et 50), canon longue portée et lance-flammes, et le Croiseur aérien, qui largue des soldats et bombarde en ligne. Seuls tes organes et bibittes antiaériens touchent le Croiseur. Gros butin à la chute.',
+      'Orage sur la prairie, le massif et la jungle : ciel sombre, pluie battante, éclairs ramifiés et tonnerre qui arrive après le coup selon la distance. La foudre frappe ce qui dépasse, humains compris, et la pluie réduit la vue des humains.',
+      'En Effets réduits, l’éclair est adouci et sans clignotement.',
+    ],
+  },
+  {
     version: 45,
     titre: 'Reine-mère et bibittes plus fortes',
     date: '2026-12-05',
@@ -58,15 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Le son a été mesuré pour de vrai : la musique, trop forte, écrasait les changements de stade et la couche d’assaut. Elle passe sous les alertes ; monte le curseur Musique si tu la veux plus présente.',
       'L’alerte d’assaut s’entend mieux, les poses, explosions et morts répétées fatiguent moins l’oreille, et la pluie de la crue est plus douce.',
-    ],
-  },
-  {
-    version: 40,
-    titre: 'Où poser, en un coup d’oeil',
-    date: '2026-12-05',
-    points: [
-      'Quand le guide attend une glande, un digesteur, un aiguillon ou une couveuse et que tu tiens cet organe, trois cercles marquent les meilleures places près du cerveau. Touche-en un pour poser.',
-      'Le bouton Voir de ces conseils centre la vue sur la première place.',
     ],
   },
 ];

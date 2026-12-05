@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(45);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Reine-mère et bibittes plus fortes', 'Les humains ripostent', 'Terrier et nuées', 'Bibittes ailées et géantes', 'Mixage rééquilibré', 'Où poser, en un coup d’oeil']);
+    expect(NOUVEAUTES[0].version).toBe(46);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Boss humains et orage', 'Reine-mère et bibittes plus fortes', 'Les humains ripostent', 'Terrier et nuées', 'Bibittes ailées et géantes', 'Mixage rééquilibré']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
