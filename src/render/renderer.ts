@@ -16,6 +16,7 @@ import type { PaletteCouleurs } from './couleurs';
 import { getPref } from '../ui/confort';
 import { canAfford } from '../sim/stock';
 import { FOCUS_RING_MIN_PX, FOCUS_VEIL, problemOf } from '../ui/trouver';
+import { placerEtiquettes, type Etiquette } from './etiquettes';
 import { LABEL_PX, PLAN_MIN_PX, PLAN_W } from '../ui/pousse';
 import { drawAntenne, drawSiteArrow, drawSites } from './sites';
 import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
@@ -95,6 +96,7 @@ export interface Overlay {
   hideTargets?: boolean;
 }
 
+interface Lab extends Etiquette { kind: number; text: string; col: string; bad: boolean }
 interface Stain { x: number; y: number; t: number; humain: boolean; big: boolean }
 const STAIN_LIFE = 9;
 
@@ -175,6 +177,11 @@ export class Renderer {
   private glows: (CanvasGradient | null)[] = [null, null];
   /** largeur des étiquettes des repères de bord (measureText coûte) */
   private labelW = new Map<string, number>();
+  /** étiquettes de l'image, réutilisées (voir etiquettes.ts), et rectangles fixes à éviter */
+  private labs: Lab[] = [];
+  private nLabs = 0;
+  private labObst: number[] = [];
+  private nObst = 0;
   /** numéro de l'image en cours (cadence des balayages de l'index) */
   private frameNo = 0;
   private stains: Stain[] = [];
@@ -376,11 +383,68 @@ export class Renderer {
     // ---- repère écran
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.tNow = time;
+    this.nLabs = 0; this.nObst = 0;
     this.drawPlanLabels(cam, ov);
     this.drawDragLabel(cam, ov);
     this.drawTargetArrows(state, cam, ov);
     const sa = drawSiteArrow(g, state, cam, this.freeRect(cam, ov), this.arrowHits, !!ov.hideTargets);
-    if (sa) this.arrowHits.push(sa);
+    if (sa) { this.arrowHits.push(sa); this.addObst(sa.sx - 9, sa.sy - 9, sa.sx + 9, sa.sy + 9); }
+    this.flushLabels(cam, ov);
+  }
+
+  /** Enregistre une étiquette de l'image (pose et dessin dans flushLabels). Les objets sont réutilisés d'une image à l'autre. */
+  private addLab(kind: number, text: string, x: number, y: number, w: number, h: number, prio: number, facultative: boolean, col: string, bad: boolean): void {
+    let l = this.labs[this.nLabs];
+    if (!l) { l = { x: 0, y: 0, w: 0, h: 0, prio: 0, facultative: false, px: 0, py: 0, vue: false, kind: 0, text: '', col: '', bad: false }; this.labs[this.nLabs] = l; }
+    this.nLabs++;
+    l.kind = kind; l.text = text; l.x = x; l.y = y; l.w = w; l.h = h; l.prio = prio; l.facultative = facultative; l.col = col; l.bad = bad;
+  }
+
+  /** Rectangle fixe que les étiquettes évitent (repère déjà posé). */
+  private addObst(l: number, t: number, r: number, b: number): void {
+    const o = this.labObst, i = this.nObst;
+    o[i] = l; o[i + 1] = t; o[i + 2] = r; o[i + 3] = b;
+    this.nObst += 4;
+  }
+
+  /** Pose toutes les étiquettes collectées sans chevauchement, puis les dessine. */
+  private flushLabels(cam: Camera, ov: Overlay): void {
+    const n = this.nLabs;
+    if (!n) return;
+    const g = this.g;
+    placerEtiquettes(this.labs, n, this.freeRect(cam, ov), this.labObst, this.nObst);
+    g.save();
+    g.lineJoin = 'round';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let i = 0; i < n; i++) {
+      const l = this.labs[i];
+      if (!l.vue) continue;
+      const x = l.px, y = l.py;
+      if (l.kind === 0) {
+        g.font = '600 12px system-ui, -apple-system, sans-serif';
+        g.fillStyle = 'rgba(30,10,28,0.88)'; this.rrect(x - l.w / 2, y - l.h / 2, l.w, l.h, 8); g.fill();
+        g.fillStyle = '#ffd0ee'; g.fillText(l.text, x, y + 0.5);
+      } else if (l.kind === 1 || l.kind === 2) {
+        g.font = '700 ' + LABEL_PX + 'px system-ui, -apple-system, sans-serif';
+        g.fillStyle = l.bad ? 'rgba(70,14,10,0.92)' : 'rgba(30,10,28,0.92)';
+        this.rrect(x - l.w / 2, y - l.h / 2, l.w, l.h, 8); g.fill();
+        g.strokeStyle = l.bad ? '#ff6b4a' : '#ffb0dc'; g.lineWidth = 1.2; g.stroke();
+        g.fillStyle = l.bad ? '#ffd9cf' : '#fff0f8';
+        g.fillText(l.text, x, y + 0.5);
+      } else {
+        g.font = '700 10px Figtree, system-ui, sans-serif';
+        g.fillStyle = 'rgba(10,20,32,0.85)';
+        g.fillRect(x - l.w / 2, y - 8, l.w, 16);
+        g.fillStyle = l.col;
+        g.fillText(l.text, x, y + 0.5);
+      }
+    }
+    g.restore();
+  }
+
+  private rrect(x: number, y: number, w: number, h: number, r: number): void {
+    const g = this.g;
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.closePath();
   }
 
   /**
@@ -391,19 +455,13 @@ export class Renderer {
   private drawDragLabel(cam: Camera, ov: Overlay): void {
     const d = ov.dragLabel;
     if (!d) return;
-    const g = this.g, free = this.freeRect(cam, ov);
+    const g = this.g;
     g.save();
     g.font = '700 ' + LABEL_PX + 'px system-ui, -apple-system, sans-serif';
     const w = g.measureText(d.text).width + 16, h = LABEL_PX + 10;
-    const cx = Math.max(free.l + w / 2, Math.min(free.r - w / 2, d.x));
-    const top = Math.max(free.t, Math.min(free.b - h, d.y - h / 2));
-    g.fillStyle = d.bad ? 'rgba(70,14,10,0.92)' : 'rgba(30,10,28,0.92)';
-    const x = cx - w / 2, r = 8;
-    g.beginPath(); g.moveTo(x + r, top); g.arcTo(x + w, top, x + w, top + h, r); g.arcTo(x + w, top + h, x, top + h, r); g.arcTo(x, top + h, x, top, r); g.arcTo(x, top, x + w, top, r); g.closePath(); g.fill();
-    g.strokeStyle = d.bad ? '#ff6b4a' : '#ffb0dc'; g.lineWidth = 1.2; g.stroke();
-    g.fillStyle = d.bad ? '#ffd9cf' : '#fff0f8'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(d.text, cx, top + h / 2 + 0.5);
     g.restore();
+    void cam;
+    this.addLab(2, d.text, d.x, d.y, w, h, 9, false, '', !!d.bad);
   }
 
   private drawPlanLabels(cam: Camera, ov: Overlay): void {
@@ -415,18 +473,12 @@ export class Renderer {
       : ov.plan.path.length ? ov.plan.path[ov.plan.path.length - 1] : ov.planTo;
     const free = this.freeRect(cam, ov);
     g.save();
-    g.lineJoin = 'round';
-    const rrect = (x: number, y: number, w: number, h: number, r: number): void => {
-      g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
-    };
     if (ov.planFixed) {
-      // pastille « départ » : sous l'anneau de départ
+      // pastille « départ » : sous l'anneau de départ, facultative si la place manque
       const px = cam.sx(ov.planFrom.x + 0.5), py = cam.sy(ov.planFrom.y + 0.5) + z * 0.42 + 4;
       g.font = '600 12px system-ui, -apple-system, sans-serif';
       const w = g.measureText('départ').width + 12;
-      g.fillStyle = 'rgba(30,10,28,0.88)'; rrect(px - w / 2, py, w, 17, 8); g.fill();
-      g.fillStyle = '#ffd0ee'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('départ', px, py + 9);
+      this.addLab(0, 'départ', px, py + 8.5, w, 17, 2, true, '', false);
     }
     if (ov.planLabel && endT) {
       g.font = '700 ' + LABEL_PX + 'px system-ui, -apple-system, sans-serif';
@@ -441,14 +493,7 @@ export class Renderer {
         top = sy - z * 0.7 - h - 4;
         if (top < free.t) top = sy + z * 0.7 + 4;
       }
-      cx = Math.max(free.l + w / 2, Math.min(free.r - w / 2, cx));
-      top = Math.max(free.t, Math.min(free.b - h, top));
-      const bad = !ov.plan.ok;
-      g.fillStyle = bad ? 'rgba(70,14,10,0.92)' : 'rgba(30,10,28,0.92)';
-      rrect(cx - w / 2, top, w, h, 8); g.fill();
-      g.strokeStyle = bad ? '#ff6b4a' : '#ffb0dc'; g.lineWidth = 1.2; g.stroke();
-      g.fillStyle = bad ? '#ffd9cf' : '#fff0f8'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(ov.planLabel, cx, top + h / 2 + 0.5);
+      this.addLab(1, ov.planLabel, cx, top + h / 2, w, h, 10, false, '', !ov.plan.ok);
     }
     g.restore();
   }
@@ -2547,11 +2592,9 @@ export class Renderer {
       if (p.side) lx = p.x + (p.x > cx ? -1 : 1) * (it.r + 5 + tw / 2);
       else ly = p.y + (p.y > cy ? -1 : 1) * (it.r + 11);
       lx = Math.max(tw / 2 + 2, Math.min(w - tw / 2 - 2, lx));
-      g.globalAlpha = 1;
-      g.fillStyle = 'rgba(10,20,32,0.85)';
-      g.fillRect(lx - tw / 2, ly - 8, tw, 16);
-      g.fillStyle = it.col;
-      g.fillText(it.label, lx, ly + 0.5);
+      // le repère lui-même est un obstacle ; l'étiquette cède la place selon sa nature (assaut, attaque, objectif, bastion)
+      this.addObst(p.x - it.r - 1, p.y - it.r - 1, p.x + it.r + 1, p.y + it.r + 1);
+      this.addLab(3, it.label, lx, ly, tw, 16, it.d < 0 ? 8 : it.d === 0 ? 7 : it.d === 0.5 ? 6 : 3, it.d > 0.5, it.col, false);
       if (it.hit) hits.push({ sx: p.x, sy: p.y, wx: it.x, wy: it.y });
     }
   }
