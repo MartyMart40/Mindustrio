@@ -4,6 +4,7 @@
  * le HUD l'affiche dans la pastille Objectifs quand le guide de défense n'a rien de plus pressant.
  */
 import { EVOLUTIONS, ORGANS } from '../content/content';
+import { canEvolve, evolutionCost } from '../sim/evolution';
 import { nodeAt } from '../sim/world';
 import { NodeKind } from '../sim/types';
 import type { GameState, ItemId } from '../sim/types';
@@ -19,6 +20,8 @@ export const ECO = {
   mineraiParDigesteur: 150,
   /** organes proposés au plus par conseil */
   maxPoses: 3,
+  /** biomasse au stock à partir de laquelle elle « déborde » : l'Offrande au cerveau-mère est proposée */
+  deborde: 2500,
   /** tuiles de gisement d'or ou de fer absorbées sous lesquelles on conseille d'en relier un autre */
   tuilesMin: 6,
 };
@@ -115,6 +118,19 @@ export function economieAdvice(state: GameState): DefenseAdvice | null {
       step: (tool, touch) => (tool.kind === 'tentacule'
         ? tap(touch) + ' le gisement (bouton Gisement le trouve), puis Pousser.'
         : 'Bouton Gisement : il choisit ' + (genre === 'or' ? 'l’or' : 'le fer') + ' le plus proche. Ta biomasse paie la pousse.'),
+    };
+  }
+  // 4. la biomasse déborde et rien d'autre ne la réclame : l'offrande au cerveau-mère, en gardant de quoi passer le stade
+  const garde = (EVOLUTIONS.find((e) => e.toStage === stage + 1 && e.stage === stage)?.cost.biomasse || 0);
+  let offrande = false;
+  try { offrande = canEvolve(state, 'm_offrande').ok && (state.stock.biomasse - (evolutionCost(state, 'm_offrande').biomasse || 0)) >= Math.max(garde, ECO.deborde - 1000); } catch { offrande = false; }
+  if (state.stock.biomasse >= ECO.deborde && offrande) {
+    const niveau = (state.evo.levels.m_offrande || 0) + 1;
+    const prix = evolutionCost(state, 'm_offrande').biomasse || 0;
+    return {
+      id: 'eco-offrande', outil: 'evolution', test: never,
+      text: 'Ta biomasse déborde (' + Math.floor(state.stock.biomasse) + ') : Offrande au cerveau-mère, niveau ' + niveau + ', pour ' + prix,
+      step: () => 'Ouvre Évolution, puis Offrande : plus de vie pour le cerveau et un fouet plus fort.',
     };
   }
   return null;

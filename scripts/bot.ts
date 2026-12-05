@@ -19,6 +19,7 @@ import { BRAIN, CONQUEST, CORPSE_BIOMASS, CREATURES, EVOLUTIONS, HUMANS, NODES, 
 import type { CreatureId, PostureId } from '../src/sim/types';
 import { economieAdvice } from '../src/ui/economie';
 import { planUsine } from '../src/sim/auto';
+import { serialize } from '../src/sim/save';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const quiet = process.argv.includes('--quiet');
@@ -36,6 +37,8 @@ if (process.argv.includes('--x-puls')) MILIEU.pulsions = false;
 if (process.argv.includes('--x-pal')) MILIEU.paliers2 = false;
 { const k = process.argv.find((a) => a.startsWith('--x-pr='))?.split('=')[1]; if (k !== undefined) for (const d of PULSIONS) for (const r in d.reward) d.reward[r as keyof typeof d.reward] = Math.round((d.reward[r as keyof typeof d.reward] as number) * Number(k)); }
 const sansAdaptations = process.argv.includes('--sans-adaptations');
+/** --sauver=MIN:CHEMIN : écrit la sauvegarde de la partie à cette minute (pour la rejouer dans le navigateur). */
+const sauver = ((): { min: number; chemin: string } | null => { const v = process.argv.find((a) => a.startsWith('--sauver='))?.slice(9); if (!v) return null; const k = v.indexOf(':'); return { min: Number(v.slice(0, k)), chemin: v.slice(k + 1) }; })();
 /** essais d'équilibrage du stade 2 : --x-succion2 (Succion profonde dès le stade 2, en biomasse et fer), --x-or3=N (or du Ganglion) */
 if (process.argv.includes('--x-succion2')) { const e = EVOLUTIONS.find((x) => x.id === 'succion'); if (e) { e.stage = 2; e.cost = { biomasse: 600, fer: 150 }; } }
 { const k = process.argv.find((a) => a.startsWith('--x-or3='))?.split('=')[1]; const e = EVOLUTIONS.find((x) => x.id === 'stade3'); if (k !== undefined && e) e.cost.or = Number(k); }
@@ -1042,7 +1045,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     for (const c of s.creatures.values()) if (!seenCreatures.has(c.id)) { seenCreatures.add(c.id); if (c.home !== undefined) led.eclosions += (c.type === 'broyeur' ? 60 : CREATURES[c.type].cost?.biomasse ?? 18) * Math.max(0, s.evo.mods.hatchCost ?? 1); }
     for (const id of seenCreatures) if (!s.creatures.has(id)) { seenCreatures.delete(id); led.creaturesPerdues++; creaturesLost++; }
     for (const e of s.events) {
-      if (e.type === 'evolution') led.evolutions += e.id === 'm_offrande' ? Math.ceil(700 * Math.pow(1.35, (s.evo.levels.m_offrande ?? 1) - 1) - 1e-9) : EVO_BIO.get(e.id)?.cost.biomasse ?? 0;
+      if (e.type === 'evolution') led.evolutions += e.id === 'm_offrande' ? Math.ceil(900 * Math.pow(1.35, (s.evo.levels.m_offrande ?? 1) - 1) - 1e-9) : EVO_BIO.get(e.id)?.cost.biomasse ?? 0;
       else if (e.type === 'coupe') led.coupes++;
       else if (e.type === 'surregime' && e.on) led.surregime += OVERDRIVE.cost;
     }
@@ -1115,6 +1118,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   if (!quiet && i % (60 * TPS) === 0) {
     const st = s.stock;
     console.log(`${String(i / TPS / 60).padStart(3)} min | stade ${s.evo.stage} | bio ${st.biomasse | 0} fer ${st.fer | 0}+${st.minerai_fer | 0} or ${st.or | 0}+${st.minerai_or | 0} ch4 ${st.methane | 0} chit ${st.chitine | 0} gel ${st.neurogel | 0} ichor ${st.ichor | 0} | seg ${s.segments.size} org ${s.organs.size} cre ${s.creatures.size} | assaut ${s.waves.number} ${s.waves.phase} alerte ${s.waves.alerte | 0} hum ${s.humans.size} | cerveau ${s.brain.hp | 0} | entretien ${(s.brain.upkeep ?? 0).toFixed(1)}/s | tués ${s.stats.humansKilled} mangés ${s.stats.animalsEaten} taillés ${stats.pruned} | jobs ${s.growth.length} arbres vifs ${lastTrees} or/fer vifs ${lastGold} bio absorbée ${(s.stats.absorbed.biomasse - lastAbs) | 0}/min`);
+    if (sauver && i / TPS / 60 === sauver.min) { const fs = await import('node:fs'); fs.writeFileSync(sauver.chemin, serialize(s)); }
     if (conseils) { const a = conseilEco(); console.log('      conseil : ' + (a ? a.id + ' | ' + a.text : 'aucun')); }
     lastAbs = s.stats.absorbed.biomasse;
   }

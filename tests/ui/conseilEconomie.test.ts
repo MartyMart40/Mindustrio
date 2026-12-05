@@ -72,6 +72,25 @@ describe('economieAdvice', () => {
   });
 });
 
+describe('offrande', () => {
+  it('proposée quand la biomasse déborde et que rien d’autre ne la réclame', () => {
+    const s = partie();
+    s.stock.chitine = 600; s.stock.or = 700; s.stock.fer = 600;
+    expect(economieAdvice(s)).toBeNull();
+    s.stock.biomasse = 6000;
+    const a = economieAdvice(s);
+    expect(a?.id).toBe('eco-offrande');
+    expect(a?.outil).toBe('evolution');
+    expect(a?.text).toMatch(/niveau 1, pour 900$/);
+  });
+  it('garde toujours de quoi passer le stade', () => {
+    const s = partie();
+    s.stock.chitine = 600; s.stock.or = 700; s.stock.fer = 600;
+    s.stock.biomasse = ECO.deborde;
+    expect(economieAdvice(s)).toBeNull();
+  });
+});
+
 describe('planUsine', () => {
   it('est pur, respecte l’écart et le budget', () => {
     const s = partie();

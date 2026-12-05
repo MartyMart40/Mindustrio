@@ -273,7 +273,7 @@ describe('offrande', () => {
     s.stock.or = 10000;
     expect(evolve(s, 'm_offrande').ok).toBe(false);
     s.evo.stage = 2;
-    expect(evolutionCost(s, 'm_offrande')).toEqual({ biomasse: 700, or: 120 });
+    expect(evolutionCost(s, 'm_offrande')).toEqual({ biomasse: 900 });
     const hp = s.brain.hp, max = s.brain.maxHp;
     expect(evolve(s, 'm_offrande').ok).toBe(true);
     expect(s.evo.levels.m_offrande).toBe(1);
@@ -281,7 +281,7 @@ describe('offrande', () => {
     expect(s.evo.mods.lash).toBeCloseTo(1.04, 10);
     expect(s.brain.maxHp).toBeCloseTo(BRAIN.sizes[2].hp * 1.04, 6);
     expect(s.brain.hp - hp).toBeCloseTo(s.brain.maxHp - max, 6);
-    expect(evolutionCost(s, 'm_offrande')).toEqual({ biomasse: 945, or: 162 });
+    expect(evolutionCost(s, 'm_offrande')).toEqual({ biomasse: 1215 });
     expect(evolve(s, 'm_offrande').ok).toBe(true);
     expect(s.brain.maxHp).toBeCloseTo(BRAIN.sizes[2].hp * 1.08, 6);
   });

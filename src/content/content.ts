@@ -629,7 +629,7 @@ export const EVOLUTIONS: EvolutionDef[] = [
   { id: 'metabolisme', branch: 'cerveau', name: 'Métabolisme économe', stage: 2, cost: { biomasse: 250, fer: 60 }, mods: { upkeep: -0.3 },
     desc: "L'infestation brûle 30 % de biomasse en moins pour rester en vie." },
   { id: 'm_offrande', branch: 'cerveau', name: 'Offrande', stage: 2, repeatable: true, costGrowth: 1.35,
-    cost: { biomasse: 700, or: 120 }, mods: { brainHp: 0.04, lash: 0.04 },
+    cost: { biomasse: 900 }, mods: { brainHp: 0.04, lash: 0.04 },
     desc: 'Tu nourris le cerveau-mère de tes réserves : +4 % de points de vie du cerveau et +4 % de force du fouet par niveau.' },
   { id: 'regeneration', branch: 'cerveau', name: 'Chair régénérante', stage: 3, cost: { biomasse: 300, chitine: 50 }, mods: { brainRegen: 2 },
     desc: 'Le cerveau-mère se régénère trois fois plus vite.' },
