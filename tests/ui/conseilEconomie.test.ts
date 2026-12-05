@@ -83,6 +83,14 @@ describe('offrande', () => {
     expect(a?.outil).toBe('evolution');
     expect(a?.text).toMatch(/niveau 1, pour 900$/);
   });
+  it('se tait au stade 3 tant que le méthane n’a jamais été trouvé', () => {
+    const s = partie();
+    s.evo.stage = 3;
+    s.stock.biomasse = 9000; s.stock.chitine = 5000;
+    expect(economieAdvice(s)).toBeNull();
+    s.stats.absorbed.methane = 10; s.stats.absorbed.ichor = 1; s.stock.or = 10;
+    expect(economieAdvice(s)?.id).toBe('eco-offrande');
+  });
   it('garde toujours de quoi passer le stade', () => {
     const s = partie();
     s.stock.chitine = 600; s.stock.or = 700; s.stock.fer = 600;

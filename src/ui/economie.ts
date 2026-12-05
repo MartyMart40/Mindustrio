@@ -124,7 +124,9 @@ export function economieAdvice(state: GameState): DefenseAdvice | null {
   const garde = (EVOLUTIONS.find((e) => e.toStage === stage + 1 && e.stage === stage)?.cost.biomasse || 0);
   let offrande = false;
   try { offrande = canEvolve(state, 'm_offrande').ok && (state.stock.biomasse - (evolutionCost(state, 'm_offrande').biomasse || 0)) >= Math.max(garde, ECO.deborde - 1000); } catch { offrande = false; }
-  if (state.stock.biomasse >= ECO.deborde && offrande) {
+  // une matière du stade jamais trouvée (méthane, ichor...) : la liste d'objectifs montre où chercher, elle passe d'abord
+  const jamais = (['fer', 'or', 'methane', 'ichor'] as ItemId[]).some((id) => m[id] !== undefined && !(state.stats.absorbed[id] > 0) && !((state.stock[id] || 0) > 0));
+  if (state.stock.biomasse >= ECO.deborde && offrande && !jamais) {
     const niveau = (state.evo.levels.m_offrande || 0) + 1;
     const prix = evolutionCost(state, 'm_offrande').biomasse || 0;
     return {
