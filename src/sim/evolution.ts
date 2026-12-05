@@ -4,6 +4,7 @@
  */
 import { BRAIN, CREATURES, creatureLoad, DIGEST, EVOLUTIONS, ORGANS, OVERDRIVE, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import type { EvolutionDef } from '../content/content';
+import { arbreChocEntretien, arbreRabais } from './arbre';
 import { canAfford, pay } from './stock';
 import { meduseCharge } from './meduse';
 import { ouvriereCharge } from './ouvrieres';
@@ -296,7 +297,7 @@ export function tickBrain(state: GameState): void {
   if (state.tick % TPS === 0) {
     const u = BRAIN.upkeep;
     const cost = (state.segments.size * u.perSegment + state.organs.size * u.perOrgan + (creatureLoad(state) + meduseCharge(state) + ouvriereCharge(state)) * u.perCreature)
-      * state.evo.mods.upkeep;
+      * state.evo.mods.upkeep * arbreChocEntretien(state) - arbreRabais(state); // Arbre-monde : aura (rabais) et choc de sa chute
     brain.upkeep = cost;
     if (state.stock.biomasse < BRAIN.forage.below) state.stock.biomasse += BRAIN.forage.perSec;
     if (state.stock.biomasse < BRAIN.rescue.below) state.stock.biomasse += BRAIN.rescue.perSec;

@@ -5,6 +5,7 @@
  * chaque tic : elles ne font pas partie de l'état et n'ont aucune mémoire.
  */
 import { outpostFell } from './sites';
+import { arbreOrgane as arbreOrganeProche, arbreRef, arbreSiege } from './arbre';
 import { GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
@@ -225,7 +226,7 @@ function tickDefense(state: GameState): void {
       const post = postInRange(state, ox, oy, (def.range ?? 0) * reach);
       if (post === null) { o.cooldown = SIEGE_IDLE; continue; } // rien à portée : elle se rendort
       if (def.ammo) pay(state, def.ammo);
-      post.hp -= (def.damage ?? 0) * mult;
+      post.hp -= (def.damage ?? 0) * mult * arbreSiege(state); // Arbre-monde : conquête accélérée
       fx(state, 'acide', ox, oy, post.x + 0.5, post.y + 0.5, SIEGE_FX, false);
       o.cooldown = def.cooldown ?? 30;
       continue;
@@ -466,6 +467,7 @@ function layEgg(state: GameState, c: Creature, lays: { type: CreatureId; every: 
 function tickCreatures(state: GameState): void {
   const mult = state.evo.mods.creatureDamage + state.evo.mods.venom;
   const wings = state.evo.mods.wingSpeed, pack = state.evo.mods.packBonus;
+  const siegeMult = arbreSiege(state); // Arbre-monde : conquête accélérée
   const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
   const rx = bx + Math.cos(state.waves.dir) * RALLY_DIST, ry = by + Math.sin(state.waves.dir) * RALLY_DIST;
   const occ = new Map<number, Mobile>();
@@ -477,6 +479,8 @@ function tickCreatures(state: GameState): void {
     if (c.hp <= 0) continue;
     const def = CREATURES[c.type];
     if (c.cooldown > 0) c.cooldown--;
+    // spore de l'Arbre-monde : elle s'éteint d'elle-même au bout de sa durée de vie
+    if (c.ttl !== undefined && --c.ttl <= 0) { c.hp = 0; continue; }
     // Ailes puissantes : les volants vont plus vite
     const spd = def.flying ? def.speed * (1 + wings) : def.speed;
     if (def.lays !== undefined) layEgg(state, c, def.lays);
@@ -586,7 +590,11 @@ function tickCreatures(state: GameState): void {
     else {
       const r = 1 + (c.id % 5);
       const muster = posture === 'garde' || def.hunter || (posture === 'escorte' && alarm !== undefined) ? null : musterPoint(state, c);
-      if (posture === 'garde' && home !== undefined) {
+      const tree = c.ttl !== undefined ? arbreOrganeProche(state) : undefined;
+      if (tree !== undefined) {
+        // spore sans cible : elle tournoie autour de l'arbre
+        gx = tree.x + 0.5 + Math.cos(a + state.tick * 0.02) * (2 + r); gy = tree.y - 1.5 + Math.sin(a + state.tick * 0.02) * (1.5 + r * 0.6); reach = 0.3;
+      } else if (posture === 'garde' && home !== undefined) {
         // garde : elle revient près de sa couveuse
         gx = home.x + 0.5 + Math.cos(a) * r; gy = home.y + 0.5 + Math.sin(a) * r; reach = 0.3;
       } else if (posture === 'escorte' && alarm !== undefined) {
@@ -623,7 +631,7 @@ function tickCreatures(state: GameState): void {
           c.burrow = false;
           const dmg = def.damage * mult * (c.ambush === true ? def.ambush ?? 1 : 1);
           c.ambush = false;
-          if (h) h.hp -= dmg; else if (op) op.hp -= dmg * (def.vsPost ?? 1);
+          if (h) h.hp -= dmg; else if (op) op.hp -= dmg * (def.vsPost ?? 1) * siegeMult;
           c.cooldown = def.cooldown;
           fx(state, 'morsure', c.x, c.y, gx, gy, 10, false);
           state.events.push({ type: 'surgit', x: c.x, y: c.y });
@@ -637,7 +645,7 @@ function tickCreatures(state: GameState): void {
           c.x += (dx / d) * step; c.y += (dy / d) * step;
         } else if (c.cooldown <= 0) {
           const dmg = def.damage * mult;
-          if (h) h.hp -= dmg; else if (op) op.hp -= dmg * (def.vsPost ?? 1);
+          if (h) h.hp -= dmg; else if (op) op.hp -= dmg * (def.vsPost ?? 1) * siegeMult;
           c.cooldown = def.cooldown;
           fx(state, 'morsure', c.x, c.y, gx, gy, 6, false);
         }
@@ -664,7 +672,7 @@ function tickCreatures(state: GameState): void {
           h.hp -= dmg;
           // souffle de zone (léviathan) : tout ce qui est debout autour de la cible, au sol comme en l'air
           if (def.splash) within(hGrid, h.x, h.y, def.splash, (o) => { if (o !== h) o.hp -= dmg; });
-        } else if (op) op.hp -= dmg * (def.vsPost ?? 1);
+        } else if (op) op.hp -= dmg * (def.vsPost ?? 1) * siegeMult;
         c.cooldown = def.cooldown;
         fx(state, 'acide', c.x, c.y, gx, gy, def.splash ? 14 : 8, false);
       }
@@ -678,7 +686,7 @@ function tickCreatures(state: GameState): void {
         if (def.sting !== undefined && h.hp > 0) h.slow = Math.max(h.slow ?? 0, def.sting.ticks); // nuée : la piqûre ralentit
         // coup de zone (béhémoth) : les humains collés à la cible, au sol
         if (def.splash) within(hGrid, h.x, h.y, def.splash, (o) => { if (o !== h && isGround(o)) o.hp -= dmg; });
-      } else if (op) op.hp -= dmg * (def.vsPost ?? 1);
+      } else if (op) op.hp -= dmg * (def.vsPost ?? 1) * siegeMult;
       c.cooldown = def.cooldown;
       fx(state, 'morsure', c.x, c.y, gx, gy, def.mega ? 10 : 6, false);
     }
@@ -1136,6 +1144,8 @@ function tickHumans(state: GameState): void {
         if (g !== undefined && Math.hypot(g.x + 0.5 - h.x, g.y + 0.5 - h.y) > vision) vision = def.range;
       }
       h.target = findTarget(state, h.x, h.y, vision, role === undefined ? T_ALL : targetMode(h, def), humanHitsAir(def));
+      // Arbre-monde : cible prioritaire des humains qui s'en approchent, et de ceux de l'assaut spécial
+      if (state.arbre !== undefined) { const ref = arbreRef(state, h); if (ref !== null) h.target = ref; }
       // lance-filets : une créature volante à portée de vue passe avant tout le reste
       if (role === 'dca') {
         const f = nearest(cGrid, h.x, h.y, vision, isWinged);

@@ -12,6 +12,7 @@ import { TPS } from './types';
 import { ensureArea, planetTargets, tickWorld } from './world';
 import { cancelGrowth, rebuildDerived, removeAt, startGrowth, tickTentacles } from './tentacles';
 import { placeOrgan, tickOrgans, tuneOrgan } from './organs';
+import { tickArbre } from './arbre';
 import { awakenLegacy, evolve, overdrive, tickBrain } from './evolution';
 import { tickWeather } from './weather';
 import { tickCombat } from './combat';
@@ -56,7 +57,7 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
     events: [], fx: [], gameOver: false,
     // sim-08 : champs optionnels propres à une planète, posés explicitement (l'essaimage
     // recopie cet état sur l'ancien : rien de la planète précédente ne doit survivre)
-    young: undefined, weather: undefined, alarm: undefined, adapt: undefined, pulsions: undefined,
+    young: undefined, weather: undefined, alarm: undefined, adapt: undefined, pulsions: undefined, arbre: undefined,
     legacy: opts.legacy && opts.legacy.length > 0 ? [...opts.legacy] : undefined,
     legacyLevels: opts.legacyLevels && Object.keys(opts.legacyLevels).length > 0 ? { ...opts.legacyLevels } : undefined,
   };
@@ -79,6 +80,7 @@ export function tick(state: GameState): void {
   tickWorld(state);
   tickTentacles(state);
   tickOrgans(state);
+  tickArbre(state);
   tickSites(state);
   tickMilieu(state);
   tickBrain(state);

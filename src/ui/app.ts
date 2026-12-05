@@ -1940,6 +1940,30 @@ export function mount(root: HTMLElement): void {
         case 'bossCanon':
           if (Math.hypot(ev.tx - cam.x, ev.ty - cam.y) < 45) sfx.play('bossCanon');
           break;
+        case 'arbreAssaut':
+          hud.banner('Les humains veulent abattre l’Arbre-monde', true);
+          hud.toast('Le chantier de l’Arbre-monde est visible de loin : un assaut spécial marche sur lui. Défends-le jusqu’à son achèvement.', 'bad', { x: ev.x, y: ev.y }, 'arbre');
+          adviseOnce('arbre-assaut', 'L’Arbre-monde est fragile pendant son chantier et les humains le savent : ils arrivent par groupes, droit sur lui. Garde tes défenses et tes créatures à son pied.');
+          overlay.alertAt = { x: ev.x, y: ev.y, until: now + 9000 };
+          sfx.play('alerte');
+          break;
+        case 'arbreAcheve':
+          hud.banner('Arbre-monde dressé', true);
+          hud.toast('Arbre-monde dressé : il régénère la colonie alentour, lâche des spores et hâte la conquête.', 'good', { x: ev.x, y: ev.y }, 'arbre');
+          sfx.play('arbre');
+          writeSave();
+          break;
+        case 'arbreVolee':
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 45) sfx.play('nuee', 0.6);
+          break;
+        case 'arbreAbattu':
+          hud.banner(ev.fini ? 'L’Arbre-monde est tombé' : 'Le chantier de l’Arbre-monde est abattu', true);
+          hud.toast(ev.fini ? 'L’Arbre-monde est tombé : un choc affaiblit toute la colonie un moment. Tu peux le rebâtir.' : 'Chantier abattu : demi-choc, les matières sont perdues. Tu peux le rebâtir.', 'bad', { x: ev.x, y: ev.y }, 'arbre');
+          overlay.alertAt = { x: ev.x, y: ev.y, until: now + 9000 };
+          sfx.play('explosion', 1, 0);
+          sfx.play('bossChute');
+          writeSave();
+          break;
         case 'debarquement':
           hud.toast('Des soldats débarquent près du cerveau.', 'bad', { x: ev.x, y: ev.y }, 'debarque');
           sfx.play('debarque');

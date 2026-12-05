@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  BOONS, CARACTERES, MEDUSE, OUVRIERES, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, BOONS, CARACTERES, MEDUSE, OUVRIERES, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import type { AnimalId, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
@@ -128,6 +128,14 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Prudence', 'elles rentrent au nid dès qu’un humain approche à moins de ' + OUVRIERES.danger + ' tuiles d’elles ou de leur tâche, et ne vont jamais réparer en plein combat']);
     rows.push(['Fragiles', OUVRIERES.hp + ' points de vie ; les volants humains et les tireurs qui visent l’air les abattent. Morte, une ouvrière est refaite après ' + sec(OUVRIERES.respawn) + ' contre ' + costWords(OUVRIERES.rebirth) + '. Si le nid tombe, elles disparaissent avec lui']);
     rows.push(['Entretien', 'chaque ouvrière vivante pèse ' + num(OUVRIERES.upkeep) + ' créature dans l’entretien du cerveau, en plus de l’organe']);
+  }
+  if (id === 'arbremonde') {
+    const min = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
+    rows.push(['Merveille', 'un seul par planète, réservé au stade 4. Le chantier dure ' + min(d.buildTicks) + ' min : fragile et visible de très loin, il attire les humains à ' + ARBRE.attire + ' tuiles et provoque un assaut spécial qui marche droit sur lui']);
+    rows.push(['Aura', 'achevé et relié, dans un rayon de ' + ARBRE.radius + ' tuiles : les organes regagnent ' + num(ARBRE.regen.organe * 100, 1).replace('.', ',') + ' % de leur vie par seconde, les tentacules ' + num(ARBRE.regen.segment * 100, 1).replace('.', ',') + ' %, et l’entretien de ce qu’il couvre baisse de ' + Math.round(ARBRE.upkeepCut * 100) + ' %']);
+    rows.push(['Spores', 'toutes les ' + sec(ARBRE.volee.every) + ', une volée de ' + ARBRE.volee.n + ' spores ailées gratuites contre les humains à moins de ' + ARBRE.volee.reach + ' tuiles']);
+    rows.push(['Conquête', 'tes créatures et tes bombardes font +' + Math.round((ARBRE.siege - 1) * 100) + ' % de dégâts aux bastions et avant-postes, et la capture des sites va ' + Math.round((ARBRE.capture - 1) * 100) + ' % plus vite']);
+    rows.push(['Chute', 'abattu, il laisse une ruine et un choc de ' + sec(ARBRE.choc.ticks) + ' : entretien x' + String(ARBRE.choc.upkeep).replace('.', ',') + ', pousse et éclosions ralenties, ' + Math.round(ARBRE.choc.wound * 100) + ' % de vie perdue dans l’aura et ' + Math.round(ARBRE.choc.stock * 100) + ' % de ta biomasse. Un chantier abattu ne coûte que la moitié du choc']);
   }
   if (d.maxRate) rows.push(['Débit', 'réglable de 0 à ' + num(d.maxRate, 1) + ' par seconde, sur sa fiche (touche l’organe en vue libre)']);
 

@@ -179,6 +179,8 @@ export interface OrganDef {
   sentinelle?: true;
   /** nid d'ouvrières : le nid entretient des ouvrières ailées (voir OUVRIERES) qui réparent, bâtissent et referment les coupures. */
   ouvrieres?: true;
+  /** merveille : une seule vivante par planète, jamais refaite par un nid (voir ARBRE). */
+  merveille?: true;
 }
 
 /** Réserve de biomasse que le cocon royal laisse toujours au stock (en plus de BROOD_RESERVE) : il ne vide pas le cerveau. */
@@ -299,6 +301,38 @@ export const OUVRIERES = {
   upkeep: 0.4, retryTicks: 15 * TPS,
 };
 
+/**
+ * Arbre-monde : la merveille de stade 4 (organe 'arbremonde', un seul vivant par planète, voir arbre.ts).
+ *  - chantier : la vie de l'organe part de `start` de son maximum et monte jusqu'au plein pendant la pousse ;
+ *  - assaut spécial : dès la pose, `delay` tics plus tard puis tous les `gap` tics, `groups` groupes d'humains (part du budget de
+ *    `shares`, budget = base + perWave x numéro d'assaut + perAlerte x alerte) marchent droit sur l'arbre ; ils sortent d'un bastion
+ *    (le plus proche), un homme tous les `every` tics ; tout humain à moins de `attire` tuiles de l'arbre le prend pour cible ;
+ *  - aura (arbre achevé, relié) : à moins de `radius` tuiles, les organes regagnent `regen.organe` de leur vie max par seconde,
+ *    les tentacules `regen.segment`, et l'entretien de ce qu'elle couvre baisse de `upkeepCut` ; l'arbre lui-même, `regen.arbre` ;
+ *  - volée : toutes les `every` tics, si un humain est à moins de `reach` tuiles, `n` spores (durée `ttl`, au plus `cap` vivantes) ;
+ *  - conquête : les dégâts des créatures et des bombardes contre les structures humaines sont multipliés par `siege`, la capture
+ *    des sites par `capture` ;
+ *  - choc (arbre abattu) : pendant `ticks` tics, entretien x `upkeep`, pousse x `growth`, éclosions x `hatch` ; au moment de la chute,
+ *    les organes et tentacules de l'aura perdent `wound` de leur vie (jamais mortel) et le stock `stock` de sa biomasse.
+ *    Un chantier abattu ne provoque qu'un demi-choc (durée réduite de moitié, ni blessure ni perte).
+ */
+export const ARBRE = {
+  radius: 20,
+  chantier: { start: 0.3 },
+  assaut: {
+    delay: 20 * TPS, gap: 45 * TPS, groups: 3, shares: [0.25, 0.35, 0.4], every: 14,
+    budget: { base: 70, perWave: 3, perAlerte: 0.03 }, maxUnits: 120, dist: 60,
+    mix: { soldat: 5, incinerateur: 2, sapeur: 2.5, artilleur: 1.5, marcheur: 2, drone: 1.5 } as Partial<Record<HumanId, number>>,
+    titanEvery: 120,
+  },
+  attire: 24,
+  regen: { organe: 0.012, segment: 0.02, arbre: 0.002 },
+  upkeepCut: 0.4,
+  volee: { every: 30 * TPS, n: 10, ttl: 28 * TPS, cap: 24, reach: 34, retry: 2 * TPS },
+  siege: 1.3, capture: 1.6,
+  choc: { ticks: 120 * TPS, wound: 0.3, stock: 0.1, upkeep: 1.5, growth: 0.6, hatch: 0.6 },
+};
+
 export const ORGANS: Record<OrganId, OrganDef> = {
   nodule: {
     name: 'Nodule', desc: 'Mini-cerveau greffé sur un tentacule. Il envoie tout seul des tentacules vers les arbres et gisements de son secteur, rétracte les branches vides, et fouette ce qui entre dans son secteur.',
@@ -410,8 +444,14 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     cost: { biomasse: 700, chitine: 260, or: 140 }, hp: 800, color: '#e8a23a', stage: 4, place: 'tapis', buildTicks: 12 * TPS,
     spawn: 'frelon', spawnTicks: 18 * TPS, spawnCost: { biomasse: 150, chitine: 10, methane: 6 }, brood: 4, spawns: ['frelon', 'portenuee'],
   },
+  // merveille (stade 4) : un chantier de plus de deux minutes, visible de loin, que les humains veulent abattre
+  arbremonde: {
+    name: 'Arbre-monde', desc: "La merveille de ta race : un arbre vivant colossal, unique par planète. Son chantier dure deux minutes et demie, pendant lesquelles il est fragile et visible de très loin : les humains viennent l'abattre en priorité. Achevé, il régénère organes et tentacules dans un rayon de 20 tuiles et en réduit l'entretien, lâche toutes les 30 secondes une volée de spores ailées gratuites contre les humains proches, et accélère la conquête des sites et des bastions. Abattu, il laisse une ruine et un choc qui affaiblit toute la colonie. Prix colossal.",
+    cost: { biomasse: 45000, chitine: 2200, fer: 1200, or: 1300, methane: 1400, neurogel: 1100, ichor: 16 }, hp: 9000, color: '#c2457f', stage: 4, place: 'tapis', buildTicks: 150 * TPS,
+    merveille: true,
+  },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'arbremonde', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**
@@ -496,6 +536,10 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
     vsPost: 3.5, vsHuman: 0.35, weight: 2,
     cost: { biomasse: 150, chitine: 10, methane: 6 },
     desc: 'Gros frelon cuirassé, fait pour percer les bastions et la forteresse : ses coups font trois fois et demie leurs dégâts sur les structures. Contre les soldats il frappe très faiblement et ne touche pas ce qui vole. Il vole par-dessus tout, mais les lance-filets le clouent au sol.' },
+  // Arbre-monde : volée de spores gratuites, qui s'éteignent d'elles-mêmes (ARBRE.volee)
+  spore: { name: 'Spore ailée', hp: 26, damage: 5, cooldown: 10, range: 1.1, speed: 5.4, color: '#ffd0f0', aggro: 30, hitsAir: true, flying: true, weight: 0,
+    desc: "Petite graine ailée lâchée par l'Arbre-monde : gratuite, elle fonce sur les humains proches puis s'éteint au bout d'une trentaine de secondes. Fragile, mais la volée est nombreuse.",
+  },
   // méga-bibittes : stade 4, très chères, une seule vivante de chaque type
   leviathan: { name: 'Léviathan ailé', hp: 36000, damage: 90, cooldown: 60, range: 8, speed: 0.7, color: '#2fc4a8', aggro: 70, ranged: true, hitsAir: true, flying: true,
     keep: 7, splash: 2.6, mega: true, cap: 1,

@@ -1,7 +1,7 @@
 /**
  * Rendu du monde sur le canvas principal. Lecture seule de l'état.
  */
-import { ANIMALS, BRAIN, CREATURES, CREATURE_RULES, HUMANS, ITEMS, ITEM_ORDER, METEO, METEO_WARN, ORGANS, TENTACLE, biomeOf } from '../content/content';
+import { ANIMALS, ARBRE, BRAIN, CREATURES, CREATURE_RULES, HUMANS, ITEMS, ITEM_ORDER, METEO, METEO_WARN, ORGANS, TENTACLE, biomeOf } from '../content/content';
 import { forceMeteo, teinteCycle } from './cielMath';
 import { CHUNK, NodeKind, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, CreatureId, Fx, GameState, HumanId, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
@@ -35,6 +35,7 @@ import { Eclairage } from './eclairage';
 import { eclairageActif, forceEclair, niveauEclairage, reglagesEclairage } from './eclairageMath';
 import type { ReglagesEclairage } from './eclairageMath';
 import { dessinerMeduses } from './meduse';
+import { ARBRE_DIM, drawArbreLoin, drawArbreMonde, drawArbreRuine } from './arbre';
 import { dessinerOuvrieres } from './ouvrieres';
 import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
@@ -454,7 +455,7 @@ export class Renderer {
       let off = this.staticCanvas;
       if (!off) { off = document.createElement('canvas'); this.staticCanvas = off; }
       const st = this.staticAt;
-      const sig = state.segments.size * 31 + state.organs.size * 977 + state.tapis.size * 7 + R * 100003 + (ov.rangeOrgan | 0) * 13 + (ov.brainRange ? 1 : 0);
+      const sig = state.segments.size * 31 + state.organs.size * 977 + state.tapis.size * 7 + R * 100003 + (ov.rangeOrgan | 0) * 13 + (ov.brainRange ? 1 : 0) + (state.arbre?.ruine ? 40009 : 0) + (state.arbre?.fini ? 50021 : 0);
       let dx = (st.x - cam.x) * z * dpr, dy = (st.y - cam.y) * z * dpr;
       if (!st.ok || st.z !== z || st.w !== W || st.h !== H || Math.abs(dx) > M * 0.7 || Math.abs(dy) > M * 0.7
         || time - st.t > 0.7 || (st.sig !== sig && time - st.t > 0.4)) {
@@ -552,6 +553,14 @@ export class Renderer {
       if (o.x < x0 - 3 || o.x > x1 + 3 || o.y < y0 - 3 || o.y > y1 + 3) continue;
       const ok = o.connected && o.building <= 0;
       t.ajouter('organe', sx(o.x + 0.5), sy(o.y + 0.5), (ok ? 2.2 : 1.3) * z, ok ? 0.7 : 0.3, 0, 0, o.id);
+    }
+    // l'Arbre-monde : une lumière forte sur la couronne (plus faible et plus basse pendant le chantier), visible de très loin
+    const ar = state.arbre !== undefined && state.arbre.id !== 0 ? state.organs.get(state.arbre.id) : undefined;
+    if (ar !== undefined && ar.x > x0 - 14 && ar.x < x1 + 14 && ar.y > y0 - 8 && ar.y < y1 + 20) {
+      const fin = ar.building <= 0;
+      const prog = fin ? 1 : 1 - Math.min(1, ar.building / (ORGANS.arbremonde.buildTicks || 1));
+      t.ajouter('cerveau', sx(ar.x + 0.5), sy(ar.y + 0.5 - ARBRE_DIM.tronc * (0.4 + 0.6 * prog)), (fin ? 11 : 5 + 4 * prog) * z, fin ? 1 : 0.7, 0, 0, 7.7);
+      if (fin) t.ajouter('organe', sx(ar.x + 0.5), sy(ar.y + 0.5), 5 * z, 0.8, 0, 0, 7.9);
     }
     if (r.fines) {
       if (z >= 9) {
@@ -2015,6 +2024,7 @@ export class Renderer {
       const r = 0.4;
       for (const o of state.organs.values()) {
         if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
+        if (ORGANS[o.type].merveille === true) continue; // l'Arbre-monde a son propre repère lointain (voir drawArbre)
         const x = o.x + 0.5, y = o.y + 0.5;
         all.moveTo(x + r, y); all.arc(x, y, r, 0, TAU);
         let p: Path2D;
@@ -2063,6 +2073,7 @@ export class Renderer {
     if (!far) for (const o of state.organs.values()) {
       if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
       const def = ORGANS[o.type];
+      if (def.merveille === true) continue; // dessinée à part, plus grande que sa tuile (voir drawArbre)
       const x = o.x + 0.5, y = o.y + 0.5;
       const maxB = def.buildTicks || 1;
       if (o.building > 0) {
@@ -2124,6 +2135,39 @@ export class Renderer {
       g.stroke(sectors);
       g.setLineDash([]);
     }
+    this.drawArbre(state, x0, y0, x1, y1, time, far, ov);
+  }
+
+  /**
+   * Arbre-monde : la ruine d'un arbre abattu, puis l'arbre lui-même (chantier ou achevé), plus grands que leur tuile.
+   * Tout est redessiné à chaque image dans la couche dynamique : rien ne reste dans une couche en cache quand l'arbre tombe.
+   * En Effets réduits (ou mouvement réduit du système), t = 0 : ni pulsation, ni sway, ni spores qui montent.
+   */
+  private drawArbre(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, far: boolean, ov: Overlay): void {
+    const a = state.arbre;
+    if (a === undefined) return;
+    const g = this.g;
+    const tt = this.calm || this.reduced ? 0 : time;
+    const vu = (x: number, y: number): boolean => x + ARBRE_DIM.large >= x0 && x - ARBRE_DIM.large <= x1 && y + ARBRE_DIM.racines >= y0 && y - ARBRE_DIM.haut <= y1;
+    const rn = a.ruine;
+    if (rn !== undefined && vu(rn.x + 0.5, rn.y + 0.5)) {
+      if (far) drawArbreLoin(g, rn.x + 0.5, rn.y + 0.5, 1, ORGANS.arbremonde.color, true);
+      else drawArbreRuine(g, rn.x + 0.5, rn.y + 0.7, 1, tt);
+    }
+    const o = a.id !== 0 ? state.organs.get(a.id) : undefined;
+    if (o === undefined || !vu(o.x + 0.5, o.y + 0.5)) return;
+    const def = ORGANS.arbremonde;
+    const prog = o.building > 0 ? 1 - Math.min(1, o.building / (def.buildTicks || 1)) : 1;
+    const x = o.x + 0.5, y = o.y + 0.7;
+    if (far) {
+      drawArbreLoin(g, x, y, prog, def.color);
+    } else {
+      if (!o.connected) g.globalAlpha = 0.6;
+      drawArbreMonde(g, x, y, 1, tt, prog, o.hp / o.maxHp, def.color);
+      g.globalAlpha = 1;
+      if (o.hp < o.maxHp) this.bar(x, y - ARBRE_DIM.haut - 0.4, 5, o.hp / o.maxHp, false);
+    }
+    if (ov.rangeOrgan === o.id && o.building <= 0) this.zone(x, y - 0.2, ARBRE.radius, true);
   }
 
   /** Socles de catégorie sous les organes (vue proche) : un seul tracé par catégorie, dessiné avant les organes. */
@@ -3050,8 +3094,10 @@ export class Renderer {
         g.strokeStyle = ok ? '#8fd14f' : '#ff6b4a'; g.lineWidth = 0.07;
         g.fillRect(h.x, h.y, 1, 1); g.strokeRect(h.x, h.y, 1, 1);
         g.globalAlpha = ok ? 0.8 : 0.45;
-        drawOrgan(g, ov.organ, h.x + 0.5, h.y + 0.5, 1, time, def.color);
+        if (def.merveille === true) drawArbreMonde(g, h.x + 0.5, h.y + 0.7, 1, 0, 1, 1, def.color);
+        else drawOrgan(g, ov.organ, h.x + 0.5, h.y + 0.5, 1, time, def.color);
         g.globalAlpha = 1;
+        if (def.merveille === true) this.zone(h.x + 0.5, h.y + 0.5, ARBRE.radius, ok);
         if (def.range) this.range(h.x + 0.5, h.y + 0.5, def.range * this.reachMod(state), ok ? def.color : '#ff6b4a');
         if (def.sector && organSector(state, ov.organ) > 0) this.zone(h.x + 0.5, h.y + 0.5, organSector(state, ov.organ), ok);
         if (ov.ghost) {

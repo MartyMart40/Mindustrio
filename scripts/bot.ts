@@ -60,6 +60,9 @@ const bibittes = process.argv.includes('--x-bibittes');
 const reine = process.argv.includes('--x-reine');
 /** --x-portenuee : au stade 4, un aérodrome vivant près du cerveau, qui couve le Porte-nuée (puis des frelons de siège tant qu'il vit) : mesure de l'effet du porte-avions vivant. */
 const portenuee = process.argv.includes('--x-portenuee');
+/** --x-arbre : au stade 4, le bot met de côté de quoi payer l'Arbre-monde (ses dépenses de confort attendent) et le bâtit dès qu'il le peut, près du cerveau ; il le rebâtit s'il tombe. */
+const arbre = process.argv.includes('--x-arbre');
+const arb = { poses: 0, acheves: 0, abattus: 0, achevesFinis: 0, spores: 0, assauts: 0 };
 /** --x-terrier : des terriers près du cerveau (fouisseuses et bombes vivantes tour à tour) et une ruche qui lâche des nuées de moucherons : mesure de leur effet. */
 const terrier = process.argv.includes('--x-terrier');
 /** --x-meduse : au stade 3, 3 méduses-sentinelles (nids antiaériens) du côté de l'assaut : mesure de leur effet sur les drones et le Croiseur. */
@@ -774,13 +777,20 @@ function think(i: number): void {
     const m = CREATURES.portenuee.cost as Cost;
     for (const k of ['chitine', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, m[k] ?? 0);
   }
+  // --x-arbre : au stade 4, on met de côté de quoi payer l'Arbre-monde tant qu'il n'est ni en chantier ni debout
+  const arbreAttendu = arbre && stage >= 4 && (s.arbre === undefined || s.arbre.id === 0);
+  if (arbreAttendu) {
+    const m = ORGANS.arbremonde.cost as Cost;
+    for (const k of ['chitine', 'fer', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, m[k] ?? 0);
+  }
   // sim-07 : du méthane de côté pour les tirs des bombardes
   if (stage >= 3 && siegeTarget() !== null) reserve.methane = Math.max(reserve.methane ?? 0, SIEGE_METHANE);
   // tout est réuni sauf la biomasse : on met de côté au lieu de la dépenser en confort
   const stageBio = next ? (evolutionCost(s, next).biomasse ?? 0) + 150 : 0;
   // un joueur correct économise pour le stade suivant au lieu de tout convertir en épines
-  const saving = next !== undefined && next !== '' && stage >= 2 && s.stock.biomasse < stageBio;
+  const saving = (next !== undefined && next !== '' && stage >= 2 && s.stock.biomasse < stageBio) || (arbreAttendu && s.stock.biomasse < (ORGANS.arbremonde.cost.biomasse ?? 0) + 400);
   evolveStep(reserve, saving);
+  if (arbreAttendu && canAffordCost(ORGANS.arbremonde.cost) && placeNear('arbremonde', 1.8)) arb.poses++;
 
   // --- économie (sim-04) : les puits du surplus
   const rotAt = rotThreshold(s);
@@ -1161,6 +1171,10 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'bossArrive') { journal.push(`P${s.planet} boss ${e.boss} arrive ${now(i)} (assaut ${s.waves.number})`); bossMemo.set(e.id, { tick: s.tick, organs: stats.organsLost, cuts: stats.cuts, cree: creaturesLost, canon: bossShots }); }
     else if (e.type === 'bossCanon') bossShots++;
     else if (e.type === 'bossTombe') { const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}, cerveau ${Math.round(s.brain.hp)}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
+    else if (e.type === 'arbreAssaut') { journal.push(`P${s.planet} arbre posé ${now(i)}`); arb.assauts++; }
+    else if (e.type === 'arbreAcheve') { journal.push(`P${s.planet} arbre achevé ${now(i)}`); arb.acheves++; }
+    else if (e.type === 'arbreAbattu') { journal.push(`P${s.planet} arbre abattu ${now(i)}${e.fini ? '' : ' (chantier)'}`); arb.abattus++; if (e.fini) arb.achevesFinis++; }
+    else if (e.type === 'arbreVolee') arb.spores += e.n;
     else if (e.type === 'siteCapture') { journal.push(`P${s.planet} site ${e.kind} ${now(i)}`); siteCaptures++; }
   }
   if (check && i % 300 === 0) verify(i);
@@ -1227,4 +1241,5 @@ if (terrier) {
   console.log(`TERRIER graine ${seed} | terriers ${[...s.organs.values()].filter((o) => o.type === 'terrier').length} ruches ${[...s.organs.values()].filter((o) => o.type === 'ruche').length} | surgissements ${ter.surgit} explosions de bombe ${ter.bombes} nuées ${ter.nuees} (${ter.moucherons} moucherons) | vivants : fouisseuses ${vivants('fouisseuse')} bombes ${vivants('bombe')} moucherons ${vivants('moucheron')} | tués ${s.stats.humansKilled} | planète ${s.planet} | assaut ${s.waves.number} | conquise ${s.conquered ? 'oui' : 'non'}`);
 }
 if (portenuee) console.log(`PORTENUEE graine ${seed} | aérodromes ${[...s.organs.values()].filter((o) => o.type === 'aerodrome').length} | Porte-nuée éclos ${journal.filter((l) => l.includes('mega portenuee')).length} vivant ${[...s.creatures.values()].filter((c) => c.type === 'portenuee').length} | libellules ${[...s.creatures.values()].filter((c) => c.type === 'libellule').length} frelons ${[...s.creatures.values()].filter((c) => c.type === 'frelon').length} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} neuro ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0} | stade ${s.evo.stage} | planète ${s.planet} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'}`);
+if (arbre) console.log(`ARBRE graine ${seed} | posés ${arb.poses} | achevés ${arb.acheves} | abattus ${arb.abattus} (dont achevés ${arb.achevesFinis}) | spores lâchées ${arb.spores} | debout à la fin ${s.arbre?.on ? 'oui' : 'non'} | planète ${s.planet} | assaut ${s.waves.number} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} neuro ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0}`);
 if (ailes) console.log(`AILES graine ${seed} | méga écloses ${megaBorn} | méga vivantes ${[...s.creatures.values()].filter((c) => CREATURES[c.type].mega).map((c) => c.type).join(',') || 'aucune'} | libellules ${[...s.creatures.values()].filter((c) => c.type === 'libellule').length} guêpes ${[...s.creatures.values()].filter((c) => c.type === 'guepe').length} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} | cocons ${[...s.organs.values()].filter((o) => o.type === 'cocon_royal').length} | planète ${s.planet} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'}`);

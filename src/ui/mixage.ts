@@ -28,10 +28,12 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   bossChute: 2.2,
   bossPas: 0.9,
   bossCanon: 0.9,
+  // l'Arbre-monde dressé : rare et solennel, il domine les bruitages
+  arbre: 1.8,
 };
 
 /** Sons d'alerte, qui doivent rester plus forts que tout bruitage fréquent. */
-export const SONS_ALERTE: readonly string[] = ['assaut', 'alerte', 'repousse', 'stade', 'conquete', 'mega', 'boss', 'bossChute'];
+export const SONS_ALERTE: readonly string[] = ['assaut', 'alerte', 'repousse', 'stade', 'conquete', 'mega', 'boss', 'bossChute', 'arbre'];
 
 /** Bruitages fréquents (tir, absorption, mort, pose...), jamais plus forts que les alertes. */
 export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'bossPas', 'bossCanon', 'ui', 'tonnerre'];

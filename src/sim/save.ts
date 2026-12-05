@@ -185,6 +185,12 @@ export function deserialize(text: string): GameState {
   else state.paliersV = pv;
   if (state.adapt !== undefined && !(Array.isArray(state.adapt.taken) && Number.isFinite(state.adapt.offers))) delete state.adapt;
   if (state.pulsions !== undefined && !Number.isFinite(state.pulsions.next)) delete state.pulsions;
+  // Arbre-monde : un état abîmé est oublié ; l'organe vivant (s'il existe) reprend sa place, sinon le lien est coupé
+  if (state.arbre !== undefined) {
+    const a = state.arbre;
+    if (!Number.isFinite(a.id) || !Number.isFinite(a.volee) || !Array.isArray(a.couv) || a.couv.length !== 2) delete state.arbre;
+    else if (a.id !== 0 && state.organs.get(a.id)?.type !== 'arbremonde') { a.id = 0; a.on = false; a.raid = undefined; }
+  }
   // sauvegarde d'avant la croissance du cerveau : il prend la taille de son stade
   if (raw.brain.r === undefined) {
     state.brain.r = 1;

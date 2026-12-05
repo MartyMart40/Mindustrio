@@ -29,6 +29,7 @@ export function renduParts(rendu: Cost): string[] {
 /** Montant court pour le bouton : « 18 » pour de la biomasse seule, sinon « 10 fer et 5 chitine ». */
 export function renduCourt(rendu: Cost): string {
   const parts = renduParts(rendu);
+  if (parts.length > 4) return parts[0] + ' et ' + (parts.length - 1) + ' autres matières';
   if (parts.length === 1 && parts[0].endsWith(' biomasse')) return parts[0].slice(0, -' biomasse'.length);
   return parts.join(' et ');
 }
@@ -57,7 +58,9 @@ export function ligneFiche(secondes: number): string { return 'Annulable encore 
 
 /** Le message de l'événement `annule` (notification courte et journal). */
 export function messageAnnule(ev: { kind: 'pousse' | 'organe' | 'segments'; rendu: Cost }): string {
-  const parts = renduParts(ev.rendu).map((p) => '+' + p);
+  let parts = renduParts(ev.rendu).map((p) => '+' + p);
+  // une merveille rend sept matières : la première, puis le compte des autres
+  if (parts.length > 4) parts = [parts[0], '+' + (parts.length - 1) + ' autres matières'];
   const montant = parts.length ? ' : ' + parts.join(', ') : '';
   if (ev.kind === 'pousse') return 'Pousse annulée' + montant;
   if (ev.kind === 'organe') return 'Organe retiré' + montant;

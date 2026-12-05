@@ -116,7 +116,9 @@ export type OrganId =
   /** défense volante : nid qui garde une méduse flottante, ne touche que l'air. */
   | 'meduse'
   /** nid qui entretient des ouvrières ailées : soin, chantier, coupures. */
-  | 'ouvrieres';
+  | 'ouvrieres'
+  /** merveille (stade 4) : l'Arbre-monde, unique par planète (voir ARBRE et arbre.ts). */
+  | 'arbremonde';
 
 /** Méduse d'un nid de méduse-sentinelle (voir MEDUSE) : position au sol, vie, tics avant d'être refaite. */
 export interface Meduse {
@@ -196,7 +198,9 @@ export type CreatureId = 'rampant' | 'broyeur' | 'colosse'
   // ailes : volantes (rapide, à distance) ; méga-bibittes (une seule en vie de chaque)
   | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine' | 'frelon' | 'portenuee'
   // terriers et nuée : fouisseuse (sous terre), bombe vivante (kamikaze), moucheron (nuée qui ralentit)
-  | 'fouisseuse' | 'bombe' | 'moucheron';
+  | 'fouisseuse' | 'bombe' | 'moucheron'
+  // Arbre-monde : spore ailée gratuite et éphémère (voir ARBRE.volee)
+  | 'spore';
 /** sim-06 : consigne d'une couveuse ou d'une matrice, suivie par les créatures qu'elle a fait éclore. */
 export type PostureId = 'chasse' | 'garde' | 'escorte' | 'siege';
 export interface Creature {
@@ -222,6 +226,8 @@ export interface Creature {
   lay?: number;
   /** rampant pondu : id de la reine-mère qui l'a pondu (elle plafonne sa ponte). */
   mother?: number;
+  /** spore de l'Arbre-monde : tics de vie restants, elle s'éteint à zéro. */
+  ttl?: number;
 }
 
 export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
@@ -457,6 +463,11 @@ export type SimEvent =
   | { type: 'bossBombe'; x: number; y: number; r: number }
   | { type: 'bossTombe'; boss: HumanId; x: number; y: number; reward: Cost }
   | { type: 'defaite' }
+  /** Arbre-monde : chantier lancé et assaut spécial annoncé ; arbre achevé ; volée de spores (n) ; abattu (fini : il était achevé). */
+  | { type: 'arbreAssaut'; x: number; y: number }
+  | { type: 'arbreAcheve'; x: number; y: number }
+  | { type: 'arbreVolee'; x: number; y: number; n: number }
+  | { type: 'arbreAbattu'; x: number; y: number; fini: boolean }
   /** une méga-bibitte vient d'éclore (annonce) : creature = son type, (x,y) : l'endroit. */
   | { type: 'megaEclot'; creature: CreatureId; x: number; y: number }
   // économie (sim-04) : surrégime lancé (on = true) ou terminé (on = false) ;
@@ -529,6 +540,30 @@ export interface Site {
 }
 
 // ---------------------------------------------------------------- état global
+/**
+ * Arbre-monde (voir ARBRE et arbre.ts) : mémoire de la merveille de la planète. Absent tant qu'aucun chantier n'a été lancé.
+ */
+export interface ArbreState {
+  /** id de l'organe vivant (chantier ou achevé), 0 s'il n'y en a pas. */
+  id: number;
+  /** vrai une fois l'arbre achevé (jamais remis à faux : sert à distinguer chute d'un arbre fini et d'un chantier). */
+  fini: boolean;
+  /** vrai tant que l'arbre est achevé, relié et debout : ses bienfaits (aura, siège, spores) sont actifs. */
+  on: boolean;
+  /** tic de la prochaine volée de spores. */
+  volee: number;
+  /** assaut spécial : tic de la prochaine sortie, groupe en cours, file des humains à faire sortir. */
+  raid?: { next: number; group: number; left: HumanId[] };
+  /** tic jusqu'auquel dure le choc de la chute, et part de sa force (1 : plein, 0.5 : chantier détruit). */
+  choc?: number;
+  /** ruine laissée par un arbre abattu : lieu et tic de la chute. */
+  ruine?: { x: number; y: number; t: number };
+  /** segments et organes reliés dans l'aura au dernier calcul (sert à l'entretien réduit). */
+  couv: [segments: number, organes: number];
+  /** compteurs de la planète : arbres achevés, abattus, spores lâchées. */
+  acheves: number; abattus: number; spores: number;
+}
+
 export interface GameState {
   version: number;
   seed: number;
@@ -611,6 +646,9 @@ export interface GameState {
   alarm?: { x: number; y: number; tick: number };
   /** débit du cerveau : crédit de paquets avalables (absent tant que le plafond est neutre). */
   intake?: number;
+
+  /** Arbre-monde : état de la merveille (absent : jamais bâtie). */
+  arbre?: ArbreState;
 
   /** boss humains terrassés sur cette planète (ids des types, un par chute). Absent = aucun. */
   bossSlain?: HumanId[];

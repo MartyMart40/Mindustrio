@@ -147,7 +147,7 @@ const STOCK_SCROLL_MARGIN = 8;
 const STOCK_DRAG_PX = 8;
 const SHORT: Record<string, string> = {
   nodule: 'Nodule', nid: 'Nid', mycelium: 'Mycélium', epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
-  cracheur: 'Cracheur', aiguillon: 'Aiguillon', meduse: 'Méduse', ouvrieres: 'Ouvrières', matrice: 'Matrice', vortex: 'Vortex', poche: 'Poche', spawner: 'Tapis', bombarde: 'Bombarde', ruche: 'Ruche', terrier: 'Terrier', cocon_royal: 'Cocon', aerodrome: 'Aérodrome',
+  cracheur: 'Cracheur', aiguillon: 'Aiguillon', meduse: 'Méduse', ouvrieres: 'Ouvrières', matrice: 'Matrice', vortex: 'Vortex', poche: 'Poche', spawner: 'Tapis', bombarde: 'Bombarde', ruche: 'Ruche', terrier: 'Terrier', cocon_royal: 'Cocon', aerodrome: 'Aérodrome', arbremonde: 'Arbre-monde',
 };
 /** Touches des outils, dans l'ordre de la barre : tentacule, organes, retirer. */
 export const TOOL_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];

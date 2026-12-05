@@ -12,6 +12,7 @@ import { rand } from './rng';
 import { biomeRules } from './scale';
 import { weatherMult } from './weather';
 import { overdriveOn } from './evolution';
+import { arbreChocPousse } from './arbre';
 import { canAfford, deliver, gain, pay } from './stock';
 import type { CmdResult, Cost, GameState, GrowthJob, GrowthPlan, ItemId, Organ, Pt, Segment } from './types';
 import { NodeKind, Terrain, TPS, tkey, tkeyX, tkeyY } from './types';
@@ -1015,7 +1016,8 @@ function tickGrowth(state: GameState, cache: Cache): boolean {
   let joined = false;
   const jobs = state.growth;
   const speed = state.evo.mods.growthSpeed * (overdriveOn(state) ? OVERDRIVE.growth : 1)
-    * (biomeRules(state).growth ?? 1) * weatherMult(state, 'growth'); // sim-08 : marais, pluie de cendres
+    * (biomeRules(state).growth ?? 1) * weatherMult(state, 'growth') // sim-08 : marais, pluie de cendres
+    * arbreChocPousse(state); // choc de la chute de l'Arbre-monde
   const froid = biomeRules(state).froid ?? 1;
   for (let j = 0; j < jobs.length; j++) {
     const job = jobs[j];

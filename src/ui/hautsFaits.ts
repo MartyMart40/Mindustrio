@@ -48,6 +48,7 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'planete-conquise', nom: 'Un monde à toi', description: 'Conquiers une planète.', test: (s) => conquete(s).conquered || (s.planet || 1) > 1 },
   { id: 'segments-1000', nom: 'Toile immense', description: 'Étends ton réseau à 1000 segments.', test: (s) => s.segments.size >= 1000 },
   { id: 'organes-50', nom: 'Corps complet', description: 'Fais vivre 50 organes en même temps.', test: (s) => s.organs.size >= 50 },
+  { id: 'arbre-monde', nom: 'Arbre-monde dressé', description: 'Achève l’Arbre-monde, la merveille du stade 4.', test: (s) => (s.arbre?.acheves ?? 0) > 0 },
   { id: 'creatures-30', nom: 'Grouillement', description: 'Réunis 30 créatures en vie.', test: (s) => s.creatures.size >= 30 },
 ];
 

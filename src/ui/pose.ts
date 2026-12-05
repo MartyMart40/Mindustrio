@@ -26,6 +26,8 @@ export function costText(cost: Cost): string {
     const n = cost[id];
     if (n) parts.push(Math.ceil(n) + ' de ' + ITEMS[id].name.toLowerCase());
   }
+  // une merveille coûte sept matières : la première, puis le compte des autres (le détail est dans la fiche)
+  if (parts.length > 4) return parts[0] + ' et ' + (parts.length - 1) + ' autres matières';
   return parts.join(' et ');
 }
 
@@ -37,6 +39,7 @@ export function lackText(cost: Cost, stock: Partial<Record<ItemId, number>>): st
     const miss = Math.ceil(need - (stock[id] || 0) - 1e-6);
     if (need > 0 && miss > 0) parts.push(miss + ' de ' + ITEMS[id].name.toLowerCase());
   }
+  if (parts.length > 4) return parts[0] + ' et ' + (parts.length - 1) + ' autres matières';
   return parts.join(' et ');
 }
 

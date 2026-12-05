@@ -5,6 +5,7 @@
  */
 import { CREATURES, CREATURE_RULES, ECONOMY, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL } from '../content/content';
 import { overdriveOn } from './evolution';
+import { arbreAbattu, arbreChocEclosion, arbrePose } from './arbre';
 import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
 import { rand } from './rng';
@@ -26,6 +27,9 @@ export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: nu
     return { ok: false, reason: `Stade ${STAGE_NAMES[def.stage] ?? def.stage} requis.` };
   }
   if (!gratis && !canAfford(state, def.cost)) return { ok: false, reason: 'Ressources insuffisantes.' };
+  if (def.merveille === true) {
+    for (const o of state.organs.values()) if (o.type === organ) return { ok: false, reason: `Un seul ${def.name} par planète.` };
+  }
 
   const k = tkey(x, y);
   const seg = state.segments.get(k);
@@ -75,6 +79,7 @@ export function placeOrgan(state: GameState, organ: OrganId, x: number, y: numbe
     const seg = state.segments.get(k);
     if (seg) seg.organ = o.id;
   }
+  if (def.merveille === true && organ === 'arbremonde') arbrePose(state, o);
   return { ok: true };
 }
 
@@ -96,8 +101,10 @@ export function damageOrgan(state: GameState, id: number, dmg: number): void {
   if (!o) return;
   o.hp -= dmg;
   if (o.hp <= 0) {
-    addScar(state, o); // détruit par les humains : un nid pourra le refaire pousser
+    // détruit par les humains : un nid pourra le refaire pousser (sauf une merveille, trop chère pour un geste automatique)
+    if (ORGANS[o.type].merveille !== true) addScar(state, o);
     removeOrgan(state, o);
+    if (o.type === 'arbremonde') arbreAbattu(state, o);
     // poche de réserve crevée : une part du stock se répand (sim-04)
     if (o.type === 'poche') {
       const perte = Math.min(POCHE_SPILL, Math.max(0, state.stock.biomasse));
@@ -470,7 +477,7 @@ export function tickOrgans(state: GameState): void {
     if (!o.connected) {
       if (o.rate !== undefined || ORGANS[o.type].maxRate !== undefined) { o.idle = 'coupe'; o.actual = 0; o.done = 0; }
       o.hp -= decay;
-      if (o.hp <= 0) removeOrgan(state, o);
+      if (o.hp <= 0) { removeOrgan(state, o); if (o.type === 'arbremonde') arbreAbattu(state, o); }
       continue;
     }
     if (o.building > 0) {
@@ -486,7 +493,7 @@ export function tickOrgans(state: GameState): void {
     if (ORGANS[o.type].maxRate !== undefined) { (plants ??= []).push(o); continue; }
     if (ORGANS[o.type].spawn !== undefined) {
       (broods ??= []).push(o);
-      if (o.cooldown > 0) o.cooldown = Math.max(0, o.cooldown - (overdriveOn(state) ? OVERDRIVE.brood : 1)); else due = true;
+      if (o.cooldown > 0) o.cooldown = Math.max(0, o.cooldown - (overdriveOn(state) ? OVERDRIVE.brood : 1) * arbreChocEclosion(state)); else due = true;
     }
   }
   // mycéliums : une fois par seconde, rendement décroissant selon le nombre de mycéliums

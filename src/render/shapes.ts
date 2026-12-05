@@ -50,7 +50,7 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'arbremonde']);
 
 /**
  * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût.
@@ -457,6 +457,24 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       g.lineWidth = 0.055 * u;
       break;
     }
+    case 'arbremonde': {
+      // icône de l'Arbre-monde (palette, aperçu de pose, codex) : un tronc veiné sous une couronne de lobes, sur un socle sombre ;
+      // le grand arbre est dessiné par render/arbre.ts
+      g.fillStyle = '#1c0f1a';
+      disc(g, x, y, 0.46 * u); g.fill(); g.stroke();
+      g.fillStyle = shade(col, -0.35);
+      poly(g, x, y, [-0.1, 0.34, -0.06, -0.05, 0.06, -0.05, 0.1, 0.34], u, 0); g.fill(); g.stroke();
+      const pul = t === 0 ? 0 : Math.sin(t * 1.7) * 0.02;
+      for (const [cx, cy, r, k] of [[-0.17, -0.12, 0.17, 0], [0.17, -0.12, 0.17, 0.08], [0, -0.22, 0.2, 0.14]] as const) {
+        g.fillStyle = shade(col, k);
+        disc(g, x + cx * u, y + cy * u, (r + pul) * u); g.fill(); g.stroke();
+      }
+      g.fillStyle = tc('#fff0fa');
+      disc(g, x - 0.04 * u, y - 0.25 * u, 0.04 * u); g.fill();
+      g.strokeStyle = ra(255, 170, 225, 0.8); g.lineWidth = 0.03 * u;
+      g.beginPath(); g.moveTo(x, y + 0.3 * u); g.lineTo(x, y - 0.02 * u); g.stroke();
+      break;
+    }
     case 'ouvrieres': {
       // rayon d'alvéoles dans un creux sombre : trois cellules hexagonales pleines de sève qui luit
       g.fillStyle = '#2a1c08';
@@ -699,6 +717,7 @@ export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: 
   if (type === 'reine') { drawReine(g, x, y, u, ang, t, col); return; }
   if (type === 'frelon') { drawFrelon(g, x, y, u, ang, t, col); return; }
   if (type === 'portenuee') { drawPorteNuee(g, x, y, u, ang, t, col); return; }
+  if (type === 'spore') { drawSpore(g, x, y, u, ang, t, col); return; }
   const r = 0.23 * u;
   const legs = 3;
   const c = Math.cos(ang), s = Math.sin(ang);
@@ -809,8 +828,22 @@ export function rayonCreature(type: CreatureId): number {
     case 'libellule': case 'guepe': return 0.4;
     case 'bombe': return 0.36;
     case 'moucheron': return 0.12;
+    case 'spore': return 0.16;
     default: return 0.3;
   }
+}
+
+/** Spore de l'Arbre-monde : une graine lumineuse avec deux petites ailes qui battent ; t = 0 fige les ailes ouvertes. */
+function drawSpore(g: Ctx, x: number, y: number, u: number, ang: number, t: number, col: string): void {
+  const bat = t === 0 ? 0 : Math.sin(t * 26 + x * 3);
+  g.fillStyle = ra(255, 170, 230, 0.35);
+  disc(g, x, y, 0.2 * u); g.fill();
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.02 * u;
+  for (const side of [-1, 1]) aile(g, x, y, ang + side * (1.35 + bat * 0.25), 0.22 * u, 0.055 * u, 'rgba(255,236,250,0.65)');
+  g.fillStyle = col;
+  disc(g, x, y, 0.07 * u); g.fill(); g.stroke();
+  g.fillStyle = tc('#fff0fa');
+  disc(g, x - 0.015 * u, y - 0.02 * u, 0.025 * u); g.fill();
 }
 
 /** Aile translucide : ellipse dont la base est en (x, y), tournée de `rot`, longueur L, largeur W. */

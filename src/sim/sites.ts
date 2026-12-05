@@ -8,6 +8,7 @@
 import { BOONS, BOON_ORDER, MILIEU, OUTPOST, PALIERS, PALIERS_V, SITES, SITE_RULES } from '../content/content';
 import type { PalierStat } from '../content/content';
 import { spawnCreature } from './combat';
+import { arbreCapture } from './arbre';
 import { rescaleHp } from './evolution';
 import { hash2, rand } from './rng';
 import { planetScale } from './scale';
@@ -194,7 +195,7 @@ function tickSite(state: GameState, site: Site): void {
     if (state.stock.biomasse < SITE_RULES.coconFloor) return;
     state.stock.biomasse -= (def.cost.biomasse * TPS) / def.captureTicks;
   }
-  site.progress += TPS;
+  site.progress += TPS * arbreCapture(state); // Arbre-monde : capture accélérée
   if (site.progress >= def.captureTicks) capture(state, site);
 }
 
