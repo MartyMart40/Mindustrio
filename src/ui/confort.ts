@@ -31,6 +31,11 @@ export const PREFS: PrefDef[] = [
     defTouch: 'complets', defMouse: 'complets',
   },
   {
+    key: 'jourNuit', label: 'Jour et nuit',
+    choices: [{ value: 'oui', label: 'Oui' }, { value: 'non', label: 'Non' }],
+    defTouch: 'oui', defMouse: 'oui',
+  },
+  {
     key: 'messages', label: 'Messages',
     choices: [{ value: 'essentiels', label: 'Essentiels' }, { value: 'tous', label: 'Tous' }],
     defTouch: 'essentiels', defMouse: 'essentiels',
