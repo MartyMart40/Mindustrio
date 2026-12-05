@@ -1211,6 +1211,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
    (au centre elle couvrait la tuile ciblée) ; les messages ne volent plus les touchers destinés à la carte :
    seuls « Voir » et les boutons reçoivent un toucher */
 .vx-msgs .vx-paused, .vx-tooling .vx-msgs .vx-paused { position: static; transform: none; top: auto; bottom: auto; left: auto; align-self: center; pointer-events: auto; min-height: 34px; padding: 5px 14px; font-size: calc(12.5px * var(--ts, 1)); white-space: normal; text-align: center; }
+/* tiroir ouvert : le bouton de reprise ne recouvre pas la première carte (le bouton de vitesse reprend la partie) */
+.vx-root:has(.vx-tray.vx-show) .vx-msgs .vx-paused { display: none; }
 .vx-toast, .vx-toast-go { pointer-events: none; cursor: default; }
 .vx-toast-link { pointer-events: auto; cursor: pointer; }
 .vx-banner.vx-clickable.vx-show { pointer-events: none; }
