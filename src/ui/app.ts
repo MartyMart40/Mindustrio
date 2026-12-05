@@ -53,7 +53,7 @@ import { apercuAnnulation, isBrainTile, planGrowth } from '../sim/tentacles';
 import { canPlaceOrgan } from '../sim/organs';
 import { brainR, brainSize, lashRange, maxRoots, noduleSector, rootCount } from '../render/brain';
 import { Camera } from '../render/camera';
-import { bandeauLignes, boiteEnglobante, cadrer, composer, margePour, nomFichier, proposer, tuilesColonie } from './photo';
+import { bandeauLignes, boiteEnglobante, cadrer, composer, margePour, nomFichier, preparerEnregistreur, proposer, tuilesColonie } from './photo';
 import { Minimap } from '../render/minimap';
 import { Renderer } from '../render/renderer';
 import { Juice } from '../render/juice';
@@ -86,6 +86,8 @@ interface HotApi { snapshot?(fn: () => HotData): void; ready?(fn: (data?: HotDat
 declare global { interface Window { __voracine?: TestHook; claude?: { hot?: HotApi } } }
 
 export function mount(root: HTMLElement): void {
+  // la visionneuse d’Artifact répond plus tard : on demande la capacité d’enregistrement dès le départ
+  void preparerEnregistreur();
   root.textContent = '';
   const wrap = h('div', 'vx-root', undefined, root);
   const canvas = h('canvas', 'vx-canvas', undefined, wrap);

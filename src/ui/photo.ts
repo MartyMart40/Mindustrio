@@ -88,9 +88,36 @@ function enBlob(c: HTMLCanvasElement): Promise<Blob | null> {
 }
 
 /** Propose l'image : partage avec fichier si le navigateur le permet, sinon téléchargement. Renvoie un message pour le joueur. */
+type Enregistreur = { save(r: { filename: string; data: Blob }): Promise<{ status: string }> };
+let enregistreur: Promise<Enregistreur | null> | null = null;
+
+/** Dans la visionneuse d'Artifact, un lien de téléchargement ne fait rien : on passe par sa capacité downloads. */
+export function preparerEnregistreur(): Promise<Enregistreur | null> {
+  if (!enregistreur) {
+    const cl = (globalThis as { claude?: { use?: (n: string) => Promise<unknown> } }).claude;
+    enregistreur = cl && typeof cl.use === 'function'
+      ? cl.use('downloads').then((d) => (d as Enregistreur | null) ?? null, () => null)
+      : Promise.resolve(null);
+  }
+  return enregistreur;
+}
+
 export async function proposer(c: HTMLCanvasElement, nom: string): Promise<string> {
   const blob = await enBlob(c);
   if (!blob) return 'Photo impossible dans ce navigateur.';
+  const dl = await preparerEnregistreur();
+  if (dl) {
+    try {
+      const r = await dl.save({ filename: nom, data: blob });
+      return r.status === 'delivered' ? 'Photo envoyée.' : 'Photo enregistrée : ' + nom + '.';
+    } catch (e) {
+      const code = (e as { code?: string })?.code;
+      if (code === 'declined') return 'Photo non enregistrée.';
+      if (code === 'rate_limited') return 'Une demande est déjà ouverte, réessaie dans un instant.';
+      if (code === 'host_unavailable') return 'Cette appli ne peut pas enregistrer de fichier : ouvre le jeu dans un navigateur.';
+      /* sinon : repli sur le partage ou le lien */
+    }
+  }
   const file = new File([blob], nom, { type: 'image/png' });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   try {
