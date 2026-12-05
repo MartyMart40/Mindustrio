@@ -165,8 +165,10 @@ function revealBurrowers(state: GameState): void {
   }
 }
 
-function fx(state: GameState, kind: Fx['kind'], x1: number, y1: number, x2: number, y2: number, ttl: number, humain: boolean): void {
-  state.fx.push({ kind, x1, y1, x2, y2, ttl, humain });
+function fx(state: GameState, kind: Fx['kind'], x1: number, y1: number, x2: number, y2: number, ttl: number, humain: boolean, id?: string): void {
+  // id : type de l'émetteur ou du mort, pour le seul affichage (traces de bataille) ; jamais lu par la simulation
+  if (id === undefined) state.fx.push({ kind, x1, y1, x2, y2, ttl, humain });
+  else state.fx.push({ kind, x1, y1, x2, y2, ttl, humain, id });
 }
 
 /** Écarte légèrement une unité de celle qui occupe déjà sa demi-tuile. */
@@ -424,7 +426,7 @@ function detonate(state: GameState, c: Creature, mult: number): void {
   }
   c.hp = 0;
   state.creatures.delete(c.id);
-  fx(state, 'mort', c.x, c.y, c.x, c.y, 12, false);
+  fx(state, 'mort', c.x, c.y, c.x, c.y, 12, false, c.type);
   state.events.push({ type: 'bombe', x: c.x, y: c.y, r: K.radius });
 }
 
@@ -1024,7 +1026,7 @@ function mechaCannon(state: GameState, h: Human): void {
   if (best === 0) { h.cd2 = 15; return; } // rien à portée : il garde son obus et regarde de nouveau dans une demi-seconde
   const o = state.organs.get(best) as { x: number; y: number };
   h.cd2 = M.cannonEvery;
-  fx(state, 'tir', h.x, h.y, o.x + 0.5, o.y + 0.5, 16, true);
+  fx(state, 'tir', h.x, h.y, o.x + 0.5, o.y + 0.5, 16, true, h.type);
   state.events.push({ type: 'bossCanon', x: h.x, y: h.y, tx: o.x + 0.5, ty: o.y + 0.5 });
   damageOrgan(state, best, 1e9);
 }
@@ -1152,7 +1154,7 @@ function tickHumans(state: GameState): void {
         h.cooldown = def.cooldown;
         if (role === 'artilleur') {
           // obus lent : pleins dégâts à l'organe visé, un éclat aux organes et segments voisins
-          fx(state, 'tir', h.x, h.y, gx, gy, TACTICS.artilleur.fxTtl, true);
+          fx(state, 'tir', h.x, h.y, gx, gy, TACTICS.artilleur.fxTtl, true, 'artilleur');
           const dmg = def.damage * enemy;
           const skip = h.target.kind === 'organe' ? h.target.id : 0;
           strike(state, h.target, dmg, def.vsStructure);
@@ -1506,7 +1508,7 @@ function cleanup(state: GameState): void {
     if (h.hp > 0) continue;
     state.humans.delete(h.id);
     state.stats.humansKilled++;
-    fx(state, 'mort', h.x, h.y, h.x, h.y, 12, true);
+    fx(state, 'mort', h.x, h.y, h.x, h.y, 12, true, h.type);
     if (HUMANS[h.type].boss === true) {
       // un boss tombé : grosse récompense en matières rares, versée tout de suite
       const reward = BOSS.reward[h.type as 'mecha' | 'croiseur'];
@@ -1537,7 +1539,7 @@ function cleanup(state: GameState): void {
   for (const c of state.creatures.values()) {
     if (c.hp > 0) continue;
     state.creatures.delete(c.id);
-    fx(state, 'mort', c.x, c.y, c.x, c.y, 12, false);
+    fx(state, 'mort', c.x, c.y, c.x, c.y, 12, false, c.type);
     // sim-03 : Spores de mort, la créature éclate (les humains tués le seront au tic suivant)
     if (burst > 0) within(hGrid, c.x, c.y, BURST_RADIUS, (h) => { if (isGround(h)) h.hp -= burst; });
   }
@@ -1546,7 +1548,7 @@ function cleanup(state: GameState): void {
     if (p.hp > 0) continue;
     state.outposts.delete(p.id);
     state.stats.outpostsDestroyed++;
-    fx(state, 'mort', p.x + 0.5, p.y + 0.5, p.x + 0.5, p.y + 0.5, 20, true);
+    fx(state, 'mort', p.x + 0.5, p.y + 0.5, p.x + 0.5, p.y + 0.5, 20, true, p.kind ?? 'avant-poste');
     if (p.special !== undefined) outpostFell(state, p);
     else if (p.kind === 'bastion') bastionFell(state, p);
     else if (p.kind === 'forteresse') {

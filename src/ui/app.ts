@@ -1728,6 +1728,7 @@ export function mount(root: HTMLElement): void {
     for (const ev of evs) if (ev.type === 'heritage') herites.push(ev.id);
     for (const ev of evs) {
       juice.onEvent(ev, game);
+      renderer.traces.depuisEvenement(ev);
       switch (ev.type) {
         case 'assautDebut':
           if (!hud.waveHidden()) hud.banner('Assaut ' + ev.number + ' : les humains arrivent par ' + compass(game.waves.dir), true);

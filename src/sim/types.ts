@@ -449,6 +449,8 @@ export interface Fx {
   ttl: number;
   /** vrai si l'effet vient des humains (pour la couleur). */
   humain: boolean;
+  /** type de l'émetteur ou du mort (affichage seulement : traces au sol). */
+  id?: string;
 }
 
 // ---------------------------------------------------------------- planètes
