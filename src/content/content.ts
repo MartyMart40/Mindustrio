@@ -608,7 +608,7 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'mecha' | 'croiseur';
+  role?: 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'mecha' | 'croiseur' | 'camion';
   /** boss : rare, annoncé à l'avance, barre de vie en haut de l'écran, grosse récompense à sa chute. */
   boss?: boolean;
   /** rayon de recherche de cible (tuiles), 7 par défaut. */
@@ -675,6 +675,12 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     name: 'Renifleur', hp: 30, damage: 4, cooldown: 12, range: 1.3, speed: 2.8, color: '#e8c89a', flying: false, cost: 2, fromWave: 4, vsStructure: 1,
     role: 'renifleur', reveal: 7,
     desc: 'Chien dressé à flairer les fouisseuses : toute créature sous terre à moins de 7 tuiles est révélée, donc visible et touchable. Fragile. Il arrive quand tes terriers se multiplient.',
+  },
+  // convoi de ravitaillement : jamais tiré dans un assaut (voir CONVOI et sim/convoi.ts)
+  camion: {
+    name: 'Camion blindé', hp: 260, damage: 0, cooldown: 30, range: 0, speed: 2.3, color: '#7d93b4', flying: false, cost: 0, fromWave: 99, vsStructure: 0,
+    role: 'camion',
+    desc: 'Camion de ravitaillement à blindage lourd, qui roule en convoi d\'un bastion à l\'autre. Il ne tire pas : une escorte de soldats le suit. Détruit, il lâche or, chitine, méthane et parfois du neurogel.',
   },
 };
 
@@ -809,6 +815,44 @@ export const WAVES = {
     /** largage : distances au cerveau, délai avant l'apparition, plafond de largués vivants, essais de recherche de tuile. */
     largage: { minDist: 25, maxDist: 45, delay: 20 * TPS, maxAlive: 3, tries: 30, hp: 600 },
   },
+};
+
+/**
+ * Convoi de ravitaillement : événement humain occasionnel, en répit seulement. Un convoi (camions blindés et escorte)
+ * traverse la carte entre deux sites (bastion ou forteresse) ou d'un bord de la carte vers un site, sur un tracé annoncé
+ * `announce` tics à l'avance. Il ne cherche pas le combat ; arrivé, il renforce modérément le site visé. Chaque camion
+ * détruit verse son butin ; un convoi entièrement détruit verse un bonus et donne le haut fait Pillard.
+ */
+export const CONVOI = {
+  /** premier stade où des convois passent. */
+  fromStage: 2,
+  /** écart entre deux convois (tics) : tiré entre gapMin et gapMax après chaque annonce. */
+  gapMin: 360 * TPS, gapMax: 540 * TPS,
+  /** délai entre l'annonce et le départ. */
+  announce: 20 * TPS,
+  /** camions et soldats d'escorte (bornes incluses). */
+  trucks: { min: 2, max: 4 }, escort: { min: 3, max: 5 },
+  /** vitesse de tout le convoi (tuiles par seconde) : l'escorte suit les camions. */
+  speed: 2.3,
+  /** marge (tics) avant le prochain assaut : un convoi n'est annoncé que s'il a fini sa route avec cette avance. */
+  margin: 10 * TPS,
+  /** pas d'annonce au-delà de ce nombre d'humains vivants. */
+  maxHumans: 120,
+  /** distance (tuiles) à la destination à laquelle un membre est arrivé. */
+  arrive: 4,
+  /** tuiles perdues d'un point de passage au suivant avant de l'avoir atteint (le point est alors sauté). */
+  reach: 1.6, jamTicks: 3 * TPS,
+  /** durée de vie d'un membre : temps de route estimé multiplié par ceci, plus 30 s. */
+  lifeMult: 2.5,
+  /** renfort d'un site par camion arrivé, `max` camions au plus par site : part de sa vie rendue, part de vie max ajoutée, réserve de garnison. */
+  renfort: { heal: 0.04, maxHp: 0.02, reserve: 2, max: 8 },
+  /** butin de chaque camion détruit, et chance d'y trouver du neurogel en plus. */
+  loot: { or: 30, chitine: 25, methane: 20 } as Cost,
+  neurogel: { chance: 0.35, n: 12 },
+  /** bonus d'un convoi entièrement détruit (tous les camions). */
+  bonus: { or: 120, chitine: 60, neurogel: 25 } as Cost,
+  /** les créatures en posture Chasse sans cible, à moins de rally tuiles d'un camion en route, le rejoignent. */
+  rally: 70,
 };
 
 /**

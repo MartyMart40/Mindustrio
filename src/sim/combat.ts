@@ -6,7 +6,7 @@
  */
 import { outpostFell } from './sites';
 import { arbreOrgane as arbreOrganeProche, arbreRef, arbreSiege } from './arbre';
-import { GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { CONVOI, GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -16,6 +16,7 @@ import { FAR, nearestFooting, nextStep, pathOpen, solid, stepX, stepY, walkDista
 import { biomeRules, fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, reprisalDamage, reprisalLevel, traitOf } from './scale';
 import { weatherMult } from './weather';
 import { tickMeduses } from './meduse';
+import { convoyArrived, convoyDied, nearestTruck } from './convoi';
 import { tickOuvrieres } from './ouvrieres';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
@@ -371,7 +372,7 @@ function musterPoint(state: GameState, c: Creature): Outpost | null {
 // ---------------------------------------------------------------- rôles et postures (sim-06)
 /** Facteur de priorité du veilleur pour un humain (plus petit = préféré), voir CREATURE_RULES.priority. */
 function hunterFactor(h: Human): number {
-  if (h.loot !== undefined) return CREATURE_RULES.convoy;
+  if (h.loot !== undefined || h.type === 'camion') return CREATURE_RULES.convoy;
   return HUNT_PRIORITY[h.type] ?? 1;
 }
 /** Priorités du veilleur, filtrées par les types d'humains connus. */
@@ -553,7 +554,8 @@ function tickCreatures(state: GameState): void {
         if (score >= best) continue;
         // chasse : on ne poursuit pas un humain loin du réseau (sous les canons d'un bastion) ;
         // le sondage est gardé sur l'humain (Human.far) et rafraîchi par tickHumans, étalé selon l'id
-        if (leash && (g.far ?? (g.far = farFromNet(state, g.x, g.y)))) continue;
+        // (un convoi de ravitaillement est poursuivi où qu'il roule : c'est une occasion de butin)
+        if (leash && g.conv === undefined && (g.far ?? (g.far = farFromNet(state, g.x, g.y)))) continue;
         best = score; h = g;
       }
       if (!h && (mode === 'chasse' || mode === 'siege')) {
@@ -589,9 +591,13 @@ function tickCreatures(state: GameState): void {
     else if (op) { gx = op.x + 0.5; gy = op.y + 0.5; reach = (def.ranged ? def.keep ?? def.range : def.range) + OUTPOST_RADIUS; }
     else {
       const r = 1 + (c.id % 5);
-      const muster = posture === 'garde' || def.hunter || (posture === 'escorte' && alarm !== undefined) ? null : musterPoint(state, c);
-      const tree = c.ttl !== undefined ? arbreOrganeProche(state) : undefined;
-      if (tree !== undefined) {
+      // convoi de ravitaillement en route : une créature en Chasse sans cible le rejoint si elle est assez près
+      const truck = posture === 'chasse' && state.convoi?.cur !== undefined ? nearestTruck(state, c.x, c.y, CONVOI.rally) : null;
+      const muster = truck !== null || posture === 'garde' || def.hunter || (posture === 'escorte' && alarm !== undefined) ? null : musterPoint(state, c);
+      const tree = truck === null && c.ttl !== undefined ? arbreOrganeProche(state) : undefined;
+      if (truck !== null) {
+        gx = truck.x + Math.cos(a) * r * 0.4; gy = truck.y + Math.sin(a) * r * 0.4; reach = 0.3;
+      } else if (tree !== undefined) {
         // spore sans cible : elle tournoie autour de l'arbre
         gx = tree.x + 0.5 + Math.cos(a + state.tick * 0.02) * (2 + r); gy = tree.y - 1.5 + Math.sin(a + state.tick * 0.02) * (1.5 + r * 0.6); reach = 0.3;
       } else if (posture === 'garde' && home !== undefined) {
@@ -1087,6 +1093,47 @@ function croiseurStep(state: GameState, h: Human, def: HumanDef, enemy: number):
   }
 }
 
+/**
+ * Convoi de ravitaillement : un membre roule le long de la route du convoi, de point de passage en point de passage,
+ * sans chercher le combat. Les camions ne tirent pas ; l'escorte riposte aux créatures à sa portée sans s'arrêter.
+ * Arrivé près du bout de la route, le membre disparaît (voir convoyArrived).
+ */
+function convoyTick(state: GameState, h: Human, def: HumanDef, enemy: number, occ: Map<number, Mobile>): void {
+  const cur = state.convoi?.cur;
+  if (cur === undefined || cur.id !== h.conv) { state.humans.delete(h.id); return; } // un convoi oublié (ancienne sauvegarde)
+  if (def.damage > 0 && h.cooldown <= 0) {
+    const c = nearest(cGrid, h.x, h.y, def.range, humanHitsAir(def) ? undefined : onGround);
+    if (c !== null) {
+      h.cooldown = def.cooldown;
+      fx(state, 'tir', h.x, h.y, c.x, c.y, 6, true);
+      c.hp -= def.damage * enemy;
+    }
+  }
+  const route = cur.route;
+  const last = route.length - 1;
+  let wp = Math.min(h.wp ?? 1, last);
+  while (wp < last && Math.hypot(route[wp].x - h.x, route[wp].y - h.y) < CONVOI.reach) wp++;
+  h.wp = wp;
+  const end = route[last];
+  if (Math.hypot(end.x - h.x, end.y - h.y) < CONVOI.arrive) { convoyArrived(state, h); return; }
+  const speed = CONVOI.speed / TPS;
+  const dx = route[wp].x - h.x, dy = route[wp].y - h.y;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  if (d > 1e-6) {
+    const step = Math.min(speed, d);
+    const sx = (dx / d) * step, sy = (dy / d) * step;
+    if (canStep(state, h.x + sx, h.y + sy, h.x, h.y)) { h.x += sx; h.y += sy; h.jam = 0; }
+    else {
+      if (canStep(state, h.x + sx, h.y, h.x, h.y)) h.x += sx;
+      else if (canStep(state, h.x, h.y + sy, h.x, h.y)) h.y += sy;
+      // bloqué (paroi du joueur, coin de roche) : au bout d'un moment, on vise le point suivant
+      h.jam = (h.jam ?? 0) + 1;
+      if (h.jam > CONVOI.jamTicks && wp < last) { h.wp = wp + 1; h.jam = 0; }
+    }
+  }
+  separate(occ, h, h.id, state, true);
+}
+
 function tickHumans(state: GameState): void {
   const enemy = planetScale(state).enemy;
   // sim-03 : Ronces (thorns) et Tapis gluant (slow)
@@ -1117,6 +1164,7 @@ function tickHumans(state: GameState): void {
     // sim-06 : le sondage « loin du réseau » est oublié de temps en temps (recalculé à la demande)
     if (h.far !== undefined && (state.tick + h.id) % FAR_REFRESH === 0) h.far = undefined;
     const role = def.role;
+    if (h.conv !== undefined) { convoyTick(state, h, def, enemy, occ); continue; } // convoi de ravitaillement
     // sim-02 : un convoi disparaît (sans mort ni butin) en arrivant à destination
     if (h.dest !== undefined && Math.hypot(h.dest.x - h.x, h.dest.y - h.y) < WAVES.incidents.convoi.arrive) {
       state.humans.delete(h.id);
@@ -1545,6 +1593,7 @@ function cleanup(state: GameState): void {
       const leech = state.evo.mods.leech ?? 0;
       if (leech > 0 && state.brain.hp > 0) state.brain.hp = Math.min(state.brain.maxHp, state.brain.hp + leech);
     }
+    if (h.conv !== undefined) convoyDied(state, h); // convoi de ravitaillement : le camion détruit verse son butin
     // sim-02 : le butin d'un convoi est récupéré sur le tapis, ou si une créature est là pour le ramasser
     if (h.loot !== undefined && (onTapis || nearest(cGrid, h.x, h.y, LOOT_CREATURE_REACH) !== null)) {
       gain(state, h.loot);

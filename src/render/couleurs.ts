@@ -52,7 +52,7 @@ const AMIS_DALTONIEN: Record<string, string> = {
 const ENNEMIS_DALTONIEN: Record<string, string> = {
   titan: '#c46a00', soldat: '#f0a020', incinerateur: '#ffcf40', drone: '#ffd980', marcheur: '#d98200',
   eclaireur: '#ffe9a0', sapeur: '#f5c000', artilleur: '#e08a30', barge: '#f0cf90', lancefilets: '#ffc46b', renifleur: '#fff0c0',
-  mecha: '#b85a00', croiseur: '#c47a10',
+  mecha: '#b85a00', croiseur: '#c47a10', camion: '#e0b040',
 };
 
 const NORMALES: PaletteCouleurs = {

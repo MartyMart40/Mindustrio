@@ -19,7 +19,7 @@ const BASE_WEIGHT: Record<HumanId, number> = {
   soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0, mecha: 0, croiseur: 0,
   eclaireur: 2, sapeur: 1.2, artilleur: 0.8, barge: 0.5,
   // riposte : nuls de base, ils ne sont tirés que si le joueur a des volants ou des fouisseuses (voir weights)
-  lancefilets: 0, renifleur: 0,
+  lancefilets: 0, renifleur: 0, camion: 0,
 };
 /** tics entre deux recalculs de l'alerte. */
 const ALERTE_EVERY = 30;
