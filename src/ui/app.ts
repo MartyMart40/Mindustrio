@@ -68,6 +68,7 @@ import { compass, fmt, fmtDuration, fmtTime, h } from './dom';
 import { Sfx } from './audio';
 import { Cinematique } from './cinematique';
 import { planetReport } from './bilan';
+import { reglagesAmbiance } from '../render/ambiance';
 import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
 import { Hud, TOOL_KEYS, nodeLabel } from './hud';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
@@ -557,6 +558,7 @@ export function mount(root: HTMLElement): void {
     renderer.lowDetail = qs.lowDetail;
     renderer.calm = fx.calm;
     juice.calm = fx.calm;
+    renderer.setAmbiance(reglagesAmbiance(getPref('qualite'), getPref('effets'), false, qs.lowDetail, getPref('jourNuit') !== 'non'));
     renderer.chunks.setHaze(fx.haze);
     juice.setLowDetail(qs.lowDetail);
     juice.setParticleLevel(fx.particleLevel);
