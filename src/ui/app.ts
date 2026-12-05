@@ -23,6 +23,7 @@ import { conseilStade3 } from './methane';
 import { getPref } from './confort';
 import { forceMeteo, teinteCycle } from '../render/cielMath';
 import { Ciel, VOILE_CHAUD, VOILE_FLASH, VOILE_NUIT, VOILE_ORAGE } from '../render/ciel';
+import { normMode } from '../render/couleurs';
 import { QUALITY, fxSettings, qualitySettings } from './qualite';
 import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_ANNULE, VIBRE_LOT, VIBRE_PLAN, VIBRE_POUSSE, VIBRE_TRACE, astuceApresPose, boutonAnnulerOrgane, departGlisser, doubleToucher, facteurZoomDoigt, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
 import type { ModeDoigt } from './tactile';
@@ -554,6 +555,13 @@ export function mount(root: HTMLElement): void {
     canvas.insertAdjacentElement('afterend', chaud);
     canvas.insertAdjacentElement('afterend', nuit);
     ciel.voileDom = { nuit, chaud, orage, flash };
+    // couche d'éclairage de nuit : au-dessus du voile de nuit simple, éteinte de jour et en qualité Basse
+    const ecl = renderer.ecl.canvas;
+    if (ecl) {
+      ecl.className = 'vx-voile vx-eclairage';
+      ecl.style.display = 'none';
+      nuit.insertAdjacentElement('afterend', ecl);
+    }
   }
   let qIndex = 0;
   function resize(): void {
@@ -574,6 +582,7 @@ export function mount(root: HTMLElement): void {
     ciel.calm = fx.calm;
     ciel.level = fx.particleLevel;
     ciel.jourNuit = getPref('jourNuit') !== 'non';
+    renderer.reglerEclairage(getPref('qualite'), qs.lowDetail, qs.resolution, fx.calm, normMode(getPref('couleurs')) === 'contraste');
   }
   resize();
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(wrap);
@@ -2712,6 +2721,7 @@ export function mount(root: HTMLElement): void {
       try {
         renderer.draw(game, cam, overlay, now / 1000);
         juice.draw(jg, cam, renderer.canvas.width / cam.w, now / 1000, renderer.lowDetail);
+        ciel.eclActif = renderer.eclActif;
         ciel.draw(jg, cam, renderer.canvas.width / cam.w, now / 1000, game);
       } finally { cam.x = cx0; cam.y = cy0; }
       if (frameNo % 12 === 1) { minimap.draw(game, cam); drawMinimapSites(minimap.canvas, game, minimap.radius, minimap.size); }

@@ -131,7 +131,7 @@ const DRAPEAUX: Record<GenreFort, [number, number, number][]> = {
 };
 
 /** Projecteurs : position, rayon d'action. */
-const PROJECTEURS: Record<GenreFort, [number, number, number][]> = {
+export const PROJECTEURS: Record<GenreFort, [number, number, number][]> = {
   'avant-poste': [],
   bastion: [[1.5, 1.5, 5.5], [-1.5, 1.5, 5.5]],
   forteresse: [[-1.7, 1.7, 7.5], [1.7, 1.7, 7.5], [0, -2.2, 7.5]],

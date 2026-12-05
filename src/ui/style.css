@@ -1402,6 +1402,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 
 /* voiles de nuit et d'aube (cycle jour et nuit) : mélangés par le compositeur, sans toucher au canvas */
 .vx-voile { position: absolute; inset: 0; pointer-events: none; will-change: opacity; }
+.vx-eclairage { width: 100%; height: 100%; will-change: auto; }
 
 /* fond anime de l ecran titre : derriere la fenetre de depart, translucide pour le laisser voir */
 .vx-start-fond { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; display: block; pointer-events: none; }
