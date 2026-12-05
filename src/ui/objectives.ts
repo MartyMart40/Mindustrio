@@ -6,9 +6,12 @@ import { EVOLUTIONS, HUMANS, ITEMS, ITEM_ORDER, ORGANS, ORGAN_ORDER, TENTACLE } 
 import { conquestStatus } from '../sim/planet';
 import type { Cost, GameState, ItemId, OrganId } from '../sim/types';
 import { targetList } from './planet';
+import { catOf, ORGAN_CATS } from './trouver';
 
 /** « 40 de biomasse et 10 de fer ». */
-const words = (cost: Cost): string => ITEM_ORDER.filter((id) => cost[id]).map((id) => cost[id] + ' de ' + ITEMS[id].name.toLowerCase()).join(' et ');
+/** « 40 de biomasse », « 700 d’or » (élision devant une voyelle). */
+const quant = (n: number, id: ItemId): string => { const nom = ITEMS[id].name.toLowerCase(); return n + (/^[aeiouyéèh]/.test(nom) ? ' d’' : ' de ') + nom; };
+const words = (cost: Cost): string => ITEM_ORDER.filter((id) => cost[id]).map((id) => quant(cost[id] as number, id)).join(' et ');
 
 export interface Objective {
   id: string;
@@ -86,7 +89,7 @@ const ALL: Objective[] = [
   ...(hasNodule ? [
     { id: 'nodule-fer', base: true, facultatif: true, cible: 'fer', outil: 'nodule' as OrganId, text: 'Pose un second nodule près du fer : il reliera tout le gisement', test: (s: GameState) => countOrgan(s, 'nodule') >= 2 && iron(s) },
   ] as Objective[] : []),
-  { id: 'epine', base: true, outil: 'epine', text: 'Pose une épine sur le tapis vivant', test: (s) => hasOrgan(s, 'epine') },
+  { id: 'epine', base: true, cible: 'route', outil: 'epine', text: 'Pose une épine sur le tapis vivant', test: (s) => hasOrgan(s, 'epine') },
   { id: 'racine', jalon: true, outil: 'evolution', text: 'Atteins le stade Racine (panneau Évolution)', test: (s) => s.evo.stage >= 2 },
   { id: 'assaut1', text: 'Survis au premier assaut', test: (s) => survived(s, 1) },
   { id: 'def-epines', base: true, cible: 'route', outil: 'epine', text: 'Pose trois épines du côté de l’assaut : bouton Sur la route', test: (s) => countOrgan(s, 'epine') >= 3 },
@@ -167,6 +170,37 @@ export function tutorialActive(s: GameState): boolean {
   return !(ui.done.includes('assaut1') && ui.done.includes('racine'));
 }
 
+/**
+ * Au doigt en pose directe (le réglage par défaut), un toucher agit tout de suite : plus de bouton Poser ni Pousser
+ * à chercher. Retire ces mots des gestes (« Touche un bosquet, puis Pousser. » devient « Touche un bosquet. »).
+ */
+export function texteDirect(step: string, direct: boolean): string {
+  // le bouton Gisement propose un tracé : il faut alors bien toucher Pousser
+  return direct && !/Gisement/.test(step) ? step.replace(/,? (?:puis|et) (?:Poser|Pousser)(?= ?[.:])/g, '') : step;
+}
+
+/** « Il manque 12 de biomasse », ou null si le stock paie l'organe. */
+export function manqueBiomasse(s: GameState, organ: OrganId): number {
+  const def = ORGANS[organ];
+  return def ? Math.max(0, Math.ceil((def.cost.biomasse || 0) - s.stock.biomasse - 1e-6)) : 0;
+}
+
+/** Le nom du bouton de catégorie qui contient l'organe, tel qu'écrit sur la barre (« Digest. » au doigt, où la place manque). */
+export function nomCategorie(organ: OrganId, touch: boolean): string {
+  const id = catOf(organ);
+  if (id === 'production') return touch ? 'Digest.' : 'Digestion';
+  return ORGAN_CATS.find((c) => c.id === id)?.name || 'Récolte';
+}
+
+/** Ce qui manque en stock pour payer l'organe : « 10 de fer », ou une chaîne vide. */
+export function manqueOrgane(s: GameState, organ: OrganId): string {
+  const def = ORGANS[organ];
+  if (!def) return '';
+  const lack: Cost = {};
+  for (const id of ITEM_ORDER) { const m = Math.ceil((def.cost[id] || 0) - s.stock[id] - 1e-6); if (m > 0) lack[id] = m; }
+  return words(lack);
+}
+
 /** L'outil que le joueur a en main, vu par le guidage. */
 export interface HeldTool { kind: string; organ?: string }
 
@@ -187,9 +221,12 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
       if (growing) return 'Le tentacule pousse. Une fois dans les arbres, il les absorbe tout seul.';
       if (tool.kind !== 'tentacule') return tap + ' l’outil Tentacule' + k1 + '.';
       return touch ? 'Touche un bosquet d’arbres (le cercle vert), puis Pousser.' : tap + ' un bosquet d’arbres : le cercle vert en montre un.';
-    case 'nodule':
+    case 'nodule': {
+      const m = manqueBiomasse(s, 'nodule' as OrganId);
+      if (m > 0) return 'Il manque ' + m + ' de biomasse pour le nodule : les arbres en rapportent, patiente un instant.';
       if (!holds('nodule')) return 'Ouvre Récolte et choisis Nodule' + price('nodule' as OrganId) + key('nodule' as OrganId) + '.';
       return touch ? 'Touche le tentacule près des arbres, puis Poser.' : tap + ' le tentacule, près des arbres.';
+    }
     case 'nodule-travaille':
       return 'Rien à faire : il pousse seul vers les arbres de son secteur.';
     case 'animal':
@@ -201,14 +238,19 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
     case 'nodule-fer':
       if (!holds('nodule')) return 'Ouvre Récolte et choisis Nodule' + key('nodule' as OrganId) + '.';
       return touch ? 'Touche le tentacule tout près du fer, puis Poser.' : tap + ' le tentacule tout près du fer.';
-    case 'epine':
+    case 'epine': {
+      const m = manqueBiomasse(s, 'epine');
+      if (m > 0) return 'Il manque ' + m + ' de biomasse pour l’épine : patiente un instant, les arbres en rapportent.';
       if (!holds('epine')) return 'Ouvre Défense et choisis Épine' + price('epine') + key('epine') + '.';
-      return touch ? 'Touche le sol rose du côté d’où viendra l’assaut, puis Poser.' : tap + ' le sol rose (le tapis vivant), du côté d’où viendra l’assaut.';
-    case 'racine': {
-      const def = EVOLUTIONS.find((e) => e.toStage === 2);
+      return touch ? 'Touche le sol rose du côté d’où viendra l’assaut (bouton Voir), puis Poser.' : tap + ' le sol rose (le tapis vivant), du côté d’où viendra l’assaut.';
+    }
+    case 'racine':
+    case 'ganglion':
+    case 'cortex': {
+      const def = EVOLUTIONS.find((e) => e.toStage === (o.id === 'racine' ? 2 : o.id === 'ganglion' ? 3 : 4));
       const miss = def ? ITEM_ORDER.filter((id) => (def.cost[id] || 0) > s.stock[id]) : [];
       if (!def || !miss.length) return 'Ouvre Évolution et choisis Évoluer : le cerveau grandit.';
-      return 'Il manque ' + miss.map((id) => Math.ceil((def.cost[id] || 0) - s.stock[id]) + ' de ' + ITEMS[id].name.toLowerCase()).join(' et ')
+      return 'Il manque ' + miss.map((id) => quant(Math.ceil((def.cost[id] || 0) - s.stock[id]), id)).join(' et ')
         + (miss.includes('fer') ? '. Le cerveau digère le minerai peu à peu.' : '.');
     }
     case 'def-epines': {
@@ -219,6 +261,23 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
     case 'def-ligne':
       if (!holds('epine')) return 'Ouvre Défense et choisis Épine' + price('epine') + '. Bouton Voir : le nodule à garder.';
       return tap + ' le sol rose tout près du nodule, puis Poser : les humains coupent d’abord le début de la ligne.';
+    case 'digesteur':
+    case 'glande':
+    case 'aiguillon':
+    case 'couveuse': {
+      const organ = o.id as OrganId;
+      const lack = manqueOrgane(s, organ);
+      if (lack) return 'Il manque ' + lack + ' pour ' + (organ === 'glande' ? 'la ' : organ === 'digesteur' ? 'le ' : organ === 'aiguillon' ? 'l’' : 'la ') + ORGANS[organ].name.toLowerCase() + ' : patiente un instant.';
+      if (!holds(organ)) return 'Ouvre ' + nomCategorie(organ, touch) + ' et choisis ' + ORGANS[organ].name + price(organ) + key(organ) + '.';
+      return touch ? 'Touche le tapis vivant près du cerveau, puis Poser.' : tap + ' le tapis vivant (le sol rose), près du cerveau.';
+    }
+    case 'or':
+    case 'methane':
+    case 'ichor': {
+      const nom = o.id === 'or' ? 'l’or' : o.id === 'methane' ? 'le méthane' : 'l’ichor';
+      if (tool.kind !== 'tentacule') return 'Bouton Voir pour le repérer, puis outil Tentacule' + k1 + ' et bouton Gisement : il choisit ' + nom + ' le plus proche.';
+      return touch ? 'Bouton Gisement : il trouve le gisement. Puis Pousser.' : tap + ' le gisement, ou bouton Gisement.';
+    }
     case 'assaut1':
       if (s.waves.phase === 'assaut') return 'Les épines tirent seules. Rebranche ensuite ce qui a été coupé.';
       return holds('epine')

@@ -18,7 +18,7 @@ import { brainR, brainSize } from '../render/brain';
 import { getAmbianceVolume, getMusicVolume, getVibrations, peutVibrer, setAmbianceVolume, setMusicVolume, setVibrations } from './audio';
 import { buildCodex, organFacts } from './codex';
 import { etatSurregime } from './siege';
-import { currentIndex, evaluate, markDone, nextStep, objectiveList, tutorialActive } from './objectives';
+import { currentIndex, evaluate, markDone, nextStep, objectiveList, texteDirect, tutorialActive } from './objectives';
 import { OBJECTIFS_SIEGE, siegeAdvice } from './conquete';
 import type { Objective } from './objectives';
 import { economieAdvice } from './economie';
@@ -2506,6 +2506,10 @@ export class Hud {
       const tl = tool.kind === 'organe' ? { kind: 'organe', organ: tool.organ } : { kind: tool.kind };
       if (this.advice && ob.id === this.advice.id) step = this.advice.step(tl, touch);
       else try { step = nextStep(ob, state, tool.kind === 'organe' ? { kind: 'organe', organ: tool.organ } : { kind: tool.kind }, touch) || ''; } catch { step = ''; }
+      // au doigt en pose directe, un toucher agit tout de suite : pas de bouton Poser ou Pousser à chercher
+      let direct = false;
+      try { direct = touch && modeDoigt(getPref('doigt')) === 'direct'; } catch { direct = false; }
+      step = texteDirect(step, direct);
     }
     setText(this.objStep, step);
     setClass(this.objPanel, 'vx-has-step', step !== '');

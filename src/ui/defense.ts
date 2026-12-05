@@ -212,7 +212,7 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
       text: 'Ton revenu est de ' + rate + ' par seconde : relève-le',
       step: (tool, touch) => {
         const want = fer ? 'digesteur' : 'nodule';
-        if (!holds(tool, want)) return fer ? 'Pose un digesteur : il digère le minerai du stock. Ouvre Digestion.' : 'Pose un nodule sur un bosquet encore plein. Ouvre Récolte, puis Nodule. Bouton Voir.';
+        if (!holds(tool, want)) return fer ? 'Pose un digesteur : il digère le minerai du stock. Ouvre ' + (touch ? 'Digest.' : 'Digestion') + '.' : 'Pose un nodule sur un bosquet encore plein. Ouvre Récolte, puis Nodule. Bouton Voir.';
         return fer ? tap(touch) + ' le tapis vivant, puis Poser.' : tap(touch) + ' un tentacule au milieu d’arbres encore pleins, puis Poser.';
       },
     };

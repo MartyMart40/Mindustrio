@@ -129,16 +129,16 @@ export function economieAdvice(state: GameState, ctx: EcoCtx = {}): DefenseAdvic
         id: 'eco-' + genre, cible: genre, outil: 'tentacule', test: never,
         text: (genre === 'or' ? 'L’or' : 'Le fer') + ' arrive au compte-gouttes (' + Math.round(r) + ' par minute) : relie un autre gisement ' + (genre === 'or' ? 'd’or' : 'de fer'),
         step: (tool, touch) => (tool.kind === 'tentacule'
-          ? tap(touch) + ' le gisement (bouton Gisement le trouve), puis Pousser.'
-          : 'Bouton Gisement : il choisit ' + (genre === 'or' ? 'l’or' : 'le fer') + ' le plus proche. Ta biomasse paie la pousse.'),
+          ? 'Bouton Gisement : il trouve le gisement. Puis Pousser.'
+          : 'Outil Tentacule, puis bouton Gisement : il choisit ' + (genre === 'or' ? 'l’or' : 'le fer') + ' le plus proche. Ta biomasse paie la pousse.'),
       };
     }
     return {
       id: 'eco-' + genre, cible: genre, outil: 'tentacule', test: never,
       text: 'Le stade ' + st.nom.replace(/^Stade /, '') + ' attend ' + m[genre] + ' ' + (genre === 'or' ? 'd’or' : 'de fer') + ' : ' + (aucun ? 'relie un gisement' : 'relie un deuxième gisement') + (genre === 'or' ? ' d’or' : ' de fer'),
       step: (tool, touch) => (tool.kind === 'tentacule'
-        ? tap(touch) + ' le gisement (bouton Gisement le trouve), puis Pousser.'
-        : 'Bouton Gisement : il choisit ' + (genre === 'or' ? 'l’or' : 'le fer') + ' le plus proche. Ta biomasse paie la pousse.'),
+        ? 'Bouton Gisement : il trouve le gisement. Puis Pousser.'
+        : 'Outil Tentacule, puis bouton Gisement : il choisit ' + (genre === 'or' ? 'l’or' : 'le fer') + ' le plus proche. Ta biomasse paie la pousse.'),
     };
   }
   // 4. l'or ou le fer arrive déjà, mais trop lentement : le surrégime l'accélère en brûlant la biomasse qui dort

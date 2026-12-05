@@ -1,5 +1,7 @@
 /** Gisements au doigt : textes et petit choix, sans DOM. */
+import { gisementsLibres } from '../sim/gisements';
 import type { Gisement } from '../sim/gisements';
+import type { GameState } from '../sim/types';
 import type { GrowthPlan, NodeKind, Pt } from '../sim/types';
 import { proposalText } from './pousse';
 import type { BarreProposition } from './pousse';
@@ -56,4 +58,30 @@ export function prioriserGenre(liste: Gisement[], cible: string | undefined): Gi
   const k = genreDeCible(cible);
   if (k === null || !liste.some((g) => g.kind === k)) return liste;
   return [...liste.filter((g) => g.kind === k), ...liste.filter((g) => g.kind !== k)];
+}
+
+/** Demi-côté (tuiles) de la recherche élargie autour du cerveau quand le genre voulu n'est pas dans la vue. */
+export const RAYON_LOIN = 64;
+
+/**
+ * Les gisements que le bouton Gisement fait défiler : ceux autour de la vue, le genre voulu par l'objectif en tête.
+ * Si l'objectif veut de l'or, du fer... et qu'aucun n'est près de la vue, on cherche autour du cerveau, puis on
+ * se rabat sur la cible que montre le bouton Voir (`but`) : le bouton ne propose jamais des arbres pour de l'or.
+ */
+export function gisementsVoulus(state: GameState, centre: Pt, cible: string | undefined, but: Pt | null): Gisement[] {
+  let liste: Gisement[] = [];
+  try { liste = gisementsLibres(state, centre); } catch { liste = []; }
+  const k = genreDeCible(cible);
+  if (k === null) return liste;
+  if (!liste.some((g) => g.kind === k)) {
+    let loin: Gisement[] = [];
+    try { loin = gisementsLibres(state, { x: state.brain.x, y: state.brain.y }, { rayon: RAYON_LOIN, max: 40 }); } catch { loin = []; }
+    const voulus = loin.filter((g) => g.kind === k).slice(0, 3);
+    if (voulus.length) liste = voulus.concat(liste);
+    else if (but) {
+      const dist = Math.round(Math.hypot(but.x - state.brain.x, but.y - state.brain.y));
+      liste = [{ x: but.x, y: but.y, kind: k, tuiles: 1, reste: 0, dist }].concat(liste);
+    }
+  }
+  return prioriserGenre(liste, cible);
 }

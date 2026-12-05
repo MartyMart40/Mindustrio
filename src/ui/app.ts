@@ -9,8 +9,8 @@ import { canSwarm } from '../sim/planet';
 import { planetName, targetList } from './planet';
 import { organFacts } from './codex';
 import { FOCUS_MS, decisionZoomConfort, focusText, nextOrgan, orderedOrgans, soucis, souciSuivant } from './trouver';
-import { AUCUN_GISEMENT, LIBELLE_AUTRE, estGisement, gisementSuivant, prioriserGenre, texteGisement } from './gisements';
-import { gisementsLibres } from '../sim/gisements';
+import { pointSurTapis } from './guideCible';
+import { AUCUN_GISEMENT, LIBELLE_AUTRE, estGisement, genreDeCible, gisementSuivant, gisementsVoulus, texteGisement } from './gisements';
 import type { Gisement } from '../sim/gisements';
 import { TuneSheet, idleReason, organRate, tunable, tuneSummary } from './reglage';
 import { markDone, tutorialActive, uiState, unguardedNodule } from './objectives';
@@ -963,6 +963,8 @@ export function mount(root: HTMLElement): void {
   const clearProposal = (): void => { proposal = null; picking = false; propKey = ''; previewKey = ''; };
   /** Gisements libres proposés par le bouton Gisement : la liste reste la même pendant qu'on fait défiler avec « Autre ». */
   let gis: { liste: Gisement[] } | null = null;
+  /** L'objectif en cours demande de relier un gisement par un tentacule : un spawner proposé en premier ferait échouer le geste. */
+  const objectifGisement = (): boolean => genreDeCible(hud.objective ? hud.objective.cible : undefined) !== null;
   function nextDeposit(): void {
     if (game.gameOver) return;
     if (tool.kind !== 'tentacule') selectTool({ kind: 'tentacule' });
@@ -971,10 +973,8 @@ export function mount(root: HTMLElement): void {
     if (!gis || !estGisement(gis.liste, cur)) {
       const f = freeArea();
       const centre = { x: Math.floor(cam.wx((f.l + f.r) / 2)), y: Math.floor(cam.wy((f.t + f.b) / 2)) };
-      let liste: Gisement[] = [];
-      try { liste = gisementsLibres(game, centre); } catch { liste = []; }
-      // l'objectif en cours demande du fer, de l'or...: ce genre de gisement passe en premier
-      gis = { liste: prioriserGenre(liste, hud.objective ? hud.objective.cible : undefined) };
+      // l'objectif en cours demande du fer, de l'or...: ce genre de gisement passe en premier, même loin de la vue
+      gis = { liste: gisementsVoulus(game, centre, hud.objective ? hud.objective.cible : undefined, goal) };
     }
     let from: Pt | null = estGisement(gis.liste, cur) ? cur : null;
     for (let i = 0; i < gis.liste.length; i++) {
@@ -985,7 +985,7 @@ export function mount(root: HTMLElement): void {
       if (np && (np.plan.ok || np.plan.reason === 'Pas assez de biomasse.')) {
         proposal = np; picking = false; propKey = ''; previewKey = '';
         // gisement hors du tapis : un spawner en un toucher d'abord (le joueur peut préférer pousser)
-        geste = getPref('suggSpawner') === 'oui' ? gesteSpawner(game, from, g.kind) : null;
+        geste = getPref('suggSpawner') === 'oui' && !objectifGisement() ? gesteSpawner(game, from, g.kind) : null;
         ensureVisible(g.x + 0.5, g.y + 0.5, false);
         return;
       }
@@ -1914,7 +1914,7 @@ export function mount(root: HTMLElement): void {
       // le côté annoncé : là où la route croise le tapis, sinon un point à douze tuiles dans la direction
       const sp = renderer.routeSpots[0];
       const wv = game.waves;
-      goal = sp ? { x: sp.x, y: sp.y } : { x: Math.round(b.x + Math.cos(wv.dir) * 12), y: Math.round(b.y + Math.sin(wv.dir) * 12) };
+      goal = sp ? { x: sp.x, y: sp.y } : pointSurTapis(game, { x: Math.round(b.x + Math.cos(wv.dir) * 12), y: Math.round(b.y + Math.sin(wv.dir) * 12) });
     } else if (ob.cible === 'coupure') {
       let bd = Infinity;
       for (const g of game.segments.values()) {
