@@ -7,6 +7,7 @@
 import { compteFondu } from './cerveau';
 import type { FormeCerveau } from './cerveau';
 import type { ModeCouleurs } from './couleurs';
+import { teinter as tc, teinterRgba as ra } from './teintes';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -49,9 +50,9 @@ export function dessinerParureArriere(g: Ctx, e: ParureEntree): void {
     }
     g.globalAlpha = t.n > 1 || t.frac >= 1 ? 1 : t.frac;
     g.strokeStyle = OUT; g.lineWidth = 0.3 * k; g.stroke(tp);
-    g.strokeStyle = '#b84ca0'; g.lineWidth = 0.17 * k; g.stroke(tp);
-    g.strokeStyle = 'rgba(255,200,240,0.4)'; g.lineWidth = 0.045 * k; g.stroke(tp);
-    g.fillStyle = e.mode === 'contraste' ? '#fff0fa' : '#ffb0e4'; g.fill(tips);
+    g.strokeStyle = tc('#b84ca0'); g.lineWidth = 0.17 * k; g.stroke(tp);
+    g.strokeStyle = tc('rgba(255,200,240,0.4)'); g.lineWidth = 0.045 * k; g.stroke(tp);
+    g.fillStyle = e.mode === 'contraste' ? tc('#fff0fa') : tc('#ffb0e4'); g.fill(tips);
     g.globalAlpha = 1;
   }
   // excroissances : bulbes qui dépassent du contour et gonflent au rythme du cœur (un seul tracé)
@@ -68,9 +69,9 @@ export function dessinerParureArriere(g: Ctx, e: ParureEntree): void {
       hl.moveTo(bx - rr * 0.3 + hr, by - rr * 0.3); hl.arc(bx - rr * 0.3, by - rr * 0.3, hr, 0, TAU);
     }
     g.globalAlpha = x1.n > 1 || x1.frac >= 1 ? 1 : x1.frac;
-    g.fillStyle = '#a63e8e'; g.strokeStyle = OUT; g.lineWidth = 0.06;
+    g.fillStyle = tc('#a63e8e'); g.strokeStyle = OUT; g.lineWidth = 0.06;
     g.fill(bp1); g.stroke(bp1);
-    g.fillStyle = 'rgba(255,200,240,0.45)'; g.fill(hl);
+    g.fillStyle = tc('rgba(255,200,240,0.45)'); g.fill(hl);
     g.globalAlpha = 1;
   }
 }
@@ -112,13 +113,13 @@ export function dessinerParureAvant(g: Ctx, e: ParureEntree): void {
       }
     }
     g.globalAlpha = c.frac === 1 ? 1 : 0.65 + 0.35 * c.frac;
-    g.strokeStyle = 'rgba(255,200,240,0.4)'; g.lineWidth = 0.05 * Math.sqrt(k); g.stroke(clair);
-    g.strokeStyle = 'rgba(50,8,44,0.8)'; g.lineWidth = 0.06 * Math.sqrt(k); g.stroke(sombre);
+    g.strokeStyle = tc('rgba(255,200,240,0.4)'); g.lineWidth = 0.05 * Math.sqrt(k); g.stroke(clair);
+    g.strokeStyle = tc('rgba(50,8,44,0.8)'); g.lineWidth = 0.06 * Math.sqrt(k); g.stroke(sombre);
     g.globalAlpha = 1;
   }
   // veines lumineuses : partent du noyau, un point brillant les parcourt au rythme du battement
   const v = compteFondu(f.veines);
-  const clairV = e.mode === 'contraste' ? '255,255,255' : e.mode === 'daltonisme' ? '170,225,255' : '255,175,235';
+  const clairV = e.mode === 'contraste' ? [255, 255, 255] : e.mode === 'daltonisme' ? [170, 225, 255] : [255, 175, 235];
   if (v.n > 0) {
     const vp = new Path2D(), dots = new Path2D();
     for (let i = 0; i < v.n; i++) {
@@ -137,9 +138,9 @@ export function dessinerParureAvant(g: Ctx, e: ParureEntree): void {
     }
     const fade = v.n > 1 ? 1 : v.frac;
     const base = (live ? 0.55 + 0.3 * Math.sin(bp) : 0.6) * f.eclatVeines * fade;
-    g.strokeStyle = `rgba(${clairV},${base * 0.28})`; g.lineWidth = 0.15 * Math.sqrt(k); g.stroke(vp);
-    g.strokeStyle = `rgba(${clairV},${base})`; g.lineWidth = 0.055 * Math.sqrt(k); g.stroke(vp);
-    if (live) { g.fillStyle = `rgba(255,245,252,${0.75 * f.eclatVeines * fade})`; g.fill(dots); }
+    g.strokeStyle = ra(clairV[0], clairV[1], clairV[2], base * 0.28); g.lineWidth = 0.15 * Math.sqrt(k); g.stroke(vp);
+    g.strokeStyle = ra(clairV[0], clairV[1], clairV[2], base); g.lineWidth = 0.055 * Math.sqrt(k); g.stroke(vp);
+    if (live) { g.fillStyle = ra(255,245,252,0.75 * f.eclatVeines * fade); g.fill(dots); }
   }
   // fissures : traits brisés depuis le bord, avec un fond rouge qui luit
   const fi = compteFondu(f.fissures);

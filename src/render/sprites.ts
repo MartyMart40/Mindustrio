@@ -13,6 +13,8 @@ import type { OrganId } from '../sim/types';
 import { drawOrgan } from './shapes';
 import { aDetail, drawFinition } from './organesDetail';
 import type { ModeCouleurs } from './couleurs';
+import { teinteCourante } from './teintes';
+import type { Teinte } from './teintes';
 
 const TAU = Math.PI * 2;
 /** période de l'animation de chaque type (secondes), 0 pour un organe immobile */
@@ -43,8 +45,8 @@ const PURGE_AFTER = 120;
  * (détaillée ou simple) et le mode de couleurs en font partie, pour qu'un changement de réglage
  * ne ressorte jamais une planche d'un autre rendu.
  */
-export function cleLutin(type: string, col: string, dq: number, detail: boolean, mode: ModeCouleurs): string {
-  return type + '|' + col + '|' + dq + '|' + (detail && aDetail(type) ? 'D' : 'S') + '|' + mode;
+export function cleLutin(type: string, col: string, dq: number, detail: boolean, mode: ModeCouleurs, teinte: Teinte = teinteCourante()): string {
+  return type + '|' + col + '|' + dq + '|' + (detail && aDetail(type) ? 'D' : 'S') + '|' + mode + '|' + teinte;
 }
 
 interface Sheet { canvas: HTMLCanvasElement; size: number; used: number }

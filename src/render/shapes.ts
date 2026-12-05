@@ -5,6 +5,7 @@
  */
 import { NodeKind } from '../sim/types';
 import type { AnimalId, CreatureId, HumanId, OrganId } from '../sim/types';
+import { teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -55,6 +56,7 @@ export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine
  * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût.
  */
 export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number, t: number, col: string, kick = 0): void {
+  col = te(col);
   g.lineJoin = 'round';
   g.lineWidth = 0.055 * u;
   g.strokeStyle = OUTLINE;
@@ -92,7 +94,7 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       // trois champignons : pied clair, chapeau bombé
       for (const [cx, cy, k] of [[-0.17, 0.08, 0.8], [0.18, 0.1, 0.72], [0, -0.1, 1.05]] as const) {
         const s = k * (1 + beat * 0.06);
-        g.fillStyle = '#efe6ff';
+        g.fillStyle = tc('#efe6ff');
         g.beginPath(); g.ellipse(x + cx * u, y + (cy + 0.1 * s) * u, 0.055 * s * u, 0.12 * s * u, 0, 0, TAU); g.fill(); g.stroke();
         g.fillStyle = col;
         g.beginPath(); g.ellipse(x + cx * u, y + (cy - 0.03 * s) * u, 0.19 * s * u, 0.13 * s * u, 0, Math.PI, TAU);
@@ -132,21 +134,21 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
     case 'nodule': {
       // un petit cerveau : rappel du cerveau-mère, avec son propre battement
       const p = 1 + Math.sin(t * 3.4) * 0.05;
-      g.fillStyle = 'rgba(255,79,180,0.22)';
+      g.fillStyle = tc('rgba(255,79,180,0.22)');
       disc(g, x, y, 0.5 * u); g.fill();
       g.fillStyle = OUTLINE;
       disc(g, x, y, 0.41 * u * p); g.fill();
       for (let i = 0; i < 6; i++) {
         const a = (i * TAU) / 6 + 0.3;
         const q = 1 + Math.sin(t * 3.4 - i * 0.9) * 0.07;
-        g.fillStyle = i % 2 ? '#8a2f78' : '#a8408a';
+        g.fillStyle = i % 2 ? tc('#8a2f78') : tc('#a8408a');
         disc(g, x + Math.cos(a) * 0.23 * u * p, y + Math.sin(a) * 0.23 * u * p, 0.155 * u * q); g.fill();
       }
-      g.fillStyle = '#d95a9c';
+      g.fillStyle = tc('#d95a9c');
       disc(g, x, y, 0.235 * u * p); g.fill();
-      g.fillStyle = '#ffb3d9';
+      g.fillStyle = tc('#ffb3d9');
       disc(g, x - 0.06 * u, y - 0.07 * u, 0.09 * u); g.fill();
-      g.strokeStyle = 'rgba(70,16,60,0.8)'; g.lineWidth = 0.035 * u; g.lineCap = 'round';
+      g.strokeStyle = tc('rgba(70,16,60,0.8)'); g.lineWidth = 0.035 * u; g.lineCap = 'round';
       g.beginPath();
       g.moveTo(x, y - 0.22 * u * p);
       g.bezierCurveTo(x + 0.07 * u, y - 0.08 * u, x - 0.07 * u, y + 0.08 * u, x, y + 0.22 * u * p);
@@ -155,7 +157,7 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       break;
     }
     case 'epine': {
-      g.fillStyle = '#3d1838';
+      g.fillStyle = tc('#3d1838');
       disc(g, x, y, 0.3 * u); g.fill(); g.stroke();
       g.fillStyle = col;
       for (let i = 0; i < 5; i++) {
@@ -210,7 +212,7 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       break;
     }
     case 'couveuse': {
-      g.fillStyle = '#34163f';
+      g.fillStyle = tc('#34163f');
       disc(g, x, y, 0.44 * u); g.fill(); g.stroke();
       for (let i = 0; i < 3; i++) {
         const a = -Math.PI / 2 + (i * TAU) / 3;
@@ -349,13 +351,13 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
         g.fillStyle = shade(col, 0.6);
         disc(g, ex - 0.05 * u, ey - 0.06 * u, 0.04 * u); g.fill();
       }
-      g.fillStyle = '#fff3fa';
+      g.fillStyle = tc('#fff3fa');
       disc(g, x, y, (0.1 + Math.sin(t * 5.2) * 0.02) * u); g.fill(); g.stroke();
       break;
     }
     case 'matrice': {
       // gros cocon cerclé de chitine, fente lumineuse
-      g.fillStyle = '#1d0b2c';
+      g.fillStyle = tc('#1d0b2c');
       disc(g, x, y, 0.47 * u); g.fill(); g.stroke();
       g.fillStyle = col;
       g.beginPath(); g.ellipse(x, y, 0.3 * u, 0.4 * u, 0, 0, TAU); g.fill(); g.stroke();
@@ -368,7 +370,7 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
         g.stroke();
       }
       const p = 0.55 + Math.sin(t * 1.8) * 0.35;
-      g.fillStyle = `rgba(255,170,250,${p})`;
+      g.fillStyle = ra(255,170,250,p);
       g.beginPath(); g.ellipse(x, y - 0.02 * u, 0.045 * u, 0.25 * u, 0, 0, TAU); g.fill();
       g.lineCap = 'butt';
       break;
@@ -556,17 +558,17 @@ export function drawNode(g: Ctx, kind: number, x: number, y: number, u: number, 
     case NodeKind.VeineIchor: {
       // flaque violette luisante : halo qui pulse, reflet, quelques bulles
       const pulse = 0.5 + Math.sin(t * 2.2 + h * 9) * 0.5;
-      g.fillStyle = `rgba(214,80,240,${0.12 + pulse * 0.12})`;
+      g.fillStyle = ra(214,80,240,0.12 + pulse * 0.12);
       disc(g, x, y, 0.62 * u); g.fill();
       poly(g, x, y, PUDDLE, u * 1.1, h * 6);
       g.fillStyle = '#1a0620'; g.fill();
       poly(g, x, y, PUDDLE, u, h * 6);
-      g.fillStyle = '#3a0f4a'; g.fill();
+      g.fillStyle = tc('#3a0f4a'); g.fill();
       poly(g, x - 0.03 * u, y - 0.03 * u, PUDDLE_IN, u, h * 6);
-      g.fillStyle = '#8f2fbd'; g.fill();
-      g.fillStyle = `rgba(255,228,255,${0.5 + pulse * 0.45})`;
+      g.fillStyle = tc('#8f2fbd'); g.fill();
+      g.fillStyle = ra(255,228,255,0.5 + pulse * 0.45);
       g.beginPath(); g.ellipse(x - 0.12 * u, y - 0.13 * u, 0.1 * u, 0.045 * u, -0.6, 0, TAU); g.fill();
-      g.fillStyle = '#e9a0ff';
+      g.fillStyle = tc('#e9a0ff');
       g.beginPath();
       g.arc(x + 0.15 * u, y + 0.1 * u, 0.04 * u, 0, TAU);
       g.arc(x + 0.06 * u, y + 0.19 * u, 0.028 * u, 0, TAU);
@@ -628,6 +630,7 @@ export function drawAnimal(g: Ctx, type: AnimalId, x: number, y: number, u: numb
 export interface EtatCreature { burrow?: boolean; fuse?: number; seed?: number; calm?: boolean }
 
 export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: number, ang: number, t: number, col: string, etat?: EtatCreature): void {
+  col = te(col);
   if (type === 'fouisseuse') { if (etat?.burrow) drawTerreRetournee(g, x, y, u, ang, t, col); else drawFouisseuse(g, x, y, u, ang, t, col); return; }
   if (type === 'bombe') { drawBombe(g, x, y, u, t, col, etat); return; }
   if (type === 'moucheron') { drawMoucheron(g, x, y, u, ang, t, col, etat?.seed ?? 0); return; }
@@ -659,7 +662,7 @@ export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: 
   g.lineWidth = 0.04 * u;
   g.fillStyle = col;
   g.beginPath(); g.ellipse(x, y, r * 1.1, r * 0.85, ang, 0, TAU); g.fill(); g.stroke();
-  g.fillStyle = '#ffd0ee';
+  g.fillStyle = tc('#ffd0ee');
   const e = r * 0.36;
   disc(g, x + c * r * 0.6 - s * e, y + s * r * 0.6 + c * e, r * 0.16); g.fill();
   disc(g, x + c * r * 0.6 + s * e, y + s * r * 0.6 - c * e, r * 0.16); g.fill();
@@ -728,7 +731,7 @@ function drawVeilleur(g: Ctx, x: number, y: number, u: number, ang: number, t: n
   poly(g, x, y, [0.1, 0, -0.08, 0.07, -0.3, 0, -0.08, -0.07], u, ang); g.fill();
   // grand oeil rouge qui guette
   const [ex, ey] = P(0.26, 0);
-  g.fillStyle = '#fff3fa'; disc(g, ex, ey, 0.065 * u); g.fill();
+  g.fillStyle = tc('#fff3fa'); disc(g, ex, ey, 0.065 * u); g.fill();
   g.fillStyle = '#d6203a'; disc(g, ex + c * 0.02 * u, ey + s * 0.02 * u, 0.035 * u); g.fill();
   g.lineCap = 'butt';
 }
@@ -870,7 +873,7 @@ function drawFouisseuse(g: Ctx, x: number, y: number, u: number, ang: number, t:
     poly(g, x, y, [0.2, side * 0.12, 0.48, side * (open + 0.1), 0.42, side * (open - 0.03), 0.3, side * 0.06], u, ang); g.fill(); g.stroke();
   }
   // museau rose et petits yeux
-  g.fillStyle = '#ff9fb0';
+  g.fillStyle = tc('#ff9fb0');
   const [mx, my] = P(0.3, 0); disc(g, mx, my, 0.06 * u); g.fill(); g.stroke();
   g.fillStyle = '#170a18';
   for (const side of [-1, 1]) { const [ex, ey] = P(0.16, side * 0.09); disc(g, ex, ey, 0.025 * u); g.fill(); }
@@ -1069,12 +1072,12 @@ function drawBehemoth(g: Ctx, x: number, y: number, u: number, ang: number, t: n
   for (const [fx, fy] of [[0.5, 0], [0.05, 0.5], [0.05, -0.5], [-0.45, 0.35], [-0.45, -0.35], [-0.8, 0]] as const) {
     poly(g, x, y, [fx + 0.3, fy, fx, fy + 0.26, fx - 0.3, fy, fx, fy - 0.26], u, ang); g.fill(); g.stroke();
   }
-  g.fillStyle = '#f0c8ff';
+  g.fillStyle = tc('#f0c8ff');
   for (const [fx, fy] of [[0.5, 0], [0.05, 0.5], [0.05, -0.5], [-0.8, 0]] as const) { const [px, py] = P(fx, fy); disc(g, px, py, 0.08 * u); g.fill(); }
   // tête de bélier et grandes cornes courbes
   g.fillStyle = shade(col, -0.25); g.strokeStyle = OUTLINE; g.lineWidth = 0.07 * u;
   const [hx, hy] = P(1.15, 0); disc(g, hx, hy, 0.42 * u); g.fill(); g.stroke();
-  g.fillStyle = '#efe0ff';
+  g.fillStyle = tc('#efe0ff');
   for (const side of [-1, 1]) {
     poly(g, x, y, [1.1, side * 0.3, 1.75, side * 0.95, 1.55, side * 0.35, 1.25, side * 0.15], u, ang); g.fill(); g.stroke();
   }
@@ -1214,7 +1217,7 @@ function drawColosse(g: Ctx, x: number, y: number, u: number, ang: number, t: nu
   for (const [fx, fy] of [[0.35, 0], [-0.1, 0.34], [-0.1, -0.34], [-0.5, 0]] as const) {
     poly(g, x, y, [fx + 0.28, fy, fx, fy + 0.26, fx - 0.28, fy, fx, fy - 0.26], u, ang); g.fill(); g.stroke();
   }
-  g.fillStyle = '#d9b8ff';
+  g.fillStyle = tc('#d9b8ff');
   for (const [fx, fy] of [[0.35, 0], [-0.1, 0.34], [-0.1, -0.34], [-0.5, 0]] as const) {
     const [px, py] = P(fx, fy); disc(g, px, py, 0.07 * u); g.fill();
   }
@@ -1222,7 +1225,7 @@ function drawColosse(g: Ctx, x: number, y: number, u: number, ang: number, t: nu
   g.fillStyle = shade(col, -0.2);
   const [hx, hy] = P(0.8, 0);
   disc(g, hx, hy, 0.34 * u); g.fill(); g.stroke();
-  g.fillStyle = '#e8d8ff';
+  g.fillStyle = tc('#e8d8ff');
   for (const side of [-1, 1]) poly(g, x, y, [0.9, side * 0.2, 1.3, side * 0.5, 1.08, side * 0.12], u, ang), g.fill();
   const glow = 0.7 + Math.sin(t * 5) * 0.3;
   g.fillStyle = `rgba(255,${120 + (glow * 80) | 0},90,1)`;
@@ -1274,7 +1277,7 @@ function drawBroyeur(g: Ctx, x: number, y: number, u: number, ang: number, t: nu
   g.fillStyle = shade(col, -0.4);
   const [hx, hy] = P(0.3, 0);
   g.beginPath(); g.ellipse(hx, hy, 0.19 * u, 0.25 * u, ang, 0, TAU); g.fill(); g.stroke();
-  g.fillStyle = '#ffd0ee';
+  g.fillStyle = tc('#ffd0ee');
   for (let side = -1; side <= 1; side += 2) { const [ex, ey] = P(0.38, side * 0.12); disc(g, ex, ey, 0.045 * u); g.fill(); }
   g.lineCap = 'butt';
 }
@@ -1719,7 +1722,7 @@ export function drawTentacleIcon(g: Ctx, x: number, y: number, u: number): void 
     g.bezierCurveTo(x - 0.3 * u, y - 0.2 * u, x + 0.1 * u, y + 0.3 * u, x + 0.36 * u, y - 0.34 * u);
   };
   g.strokeStyle = OUTLINE; g.lineWidth = 0.3 * u; path(); g.stroke();
-  g.strokeStyle = '#b8437f'; g.lineWidth = 0.2 * u; path(); g.stroke();
+  g.strokeStyle = tc('#b8437f'); g.lineWidth = 0.2 * u; path(); g.stroke();
   g.fillStyle = '#8fd14f';
   disc(g, x + 0.02 * u, y + 0.03 * u, 0.07 * u); g.fill();
 }

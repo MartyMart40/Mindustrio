@@ -1,5 +1,6 @@
 /** Mode photo : cadrage de la colonie, texte du bandeau, dessin du bandeau et partage de l'image. */
 import type { GameState } from '../sim/types';
+import { teinter } from '../render/teintes';
 
 export interface Boite { minX: number; minY: number; maxX: number; maxY: number }
 export interface Cadre { x: number; y: number; zoom: number }
@@ -71,10 +72,10 @@ export function composer(source: HTMLCanvasElement, lignes: { titre: string; det
   const bh = Math.round(u * 3.4);
   g.fillStyle = 'rgba(8,10,16,0.78)';
   g.fillRect(0, out.height - bh, out.width, bh);
-  g.fillStyle = '#7a2a5a';
+  g.fillStyle = teinter('#7a2a5a');
   g.fillRect(0, out.height - bh, out.width, Math.max(2, Math.round(u / 8)));
   g.textBaseline = 'alphabetic';
-  g.fillStyle = '#ffe2f2';
+  g.fillStyle = teinter('#ffe2f2');
   g.font = '700 ' + Math.round(u * 1.2) + 'px system-ui, sans-serif';
   g.fillText(lignes.titre, u, out.height - bh + Math.round(u * 1.5));
   g.fillStyle = '#cfd6e4';

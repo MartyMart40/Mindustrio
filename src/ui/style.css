@@ -914,8 +914,10 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-confort { display: flex; flex-direction: column; gap: 6px; }
 .vx-confort-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .vx-confort-label { font-size: calc(13px * var(--ts, 1)); color: var(--ink); }
-.vx-confort-choices { display: flex; gap: 6px; }
+.vx-confort-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .vx-confort-btn { min-height: 44px; min-width: 64px; }
+.vx-confort-teinte { display: inline-flex; align-items: center; gap: 6px; }
+.vx-pastille { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.55); box-shadow: 0 0 0 1px rgba(0,0,0,0.5); flex: none; }
 .vx-confort-btn.vx-on { border-color: var(--flesh-hi); background: var(--flesh-deep); color: #fff; }
 .vx-news-pause { margin: 6px 0 0; }
 /* Nouveautés : au plus 60 % de l'écran */

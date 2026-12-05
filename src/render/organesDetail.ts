@@ -7,6 +7,7 @@
  */
 import { shade } from './shapes';
 import type { ModeCouleurs } from './couleurs';
+import { teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -34,7 +35,7 @@ function membrane(g: Ctx, x: number, y: number, rx: number, ry: number, fort: nu
   g.fillStyle = gr;
   ellipse(g, x, y, rx, ry); g.fill();
   // liseré de lumière transmise sur le bord bas, comme une peau fine éclairée par derrière
-  g.strokeStyle = `rgba(255,235,245,${0.28 * fort})`; g.lineWidth = Math.min(rx, ry) * 0.07;
+  g.strokeStyle = ra(255,235,245,0.28 * fort); g.lineWidth = Math.min(rx, ry) * 0.07;
   g.beginPath(); g.ellipse(x, y, rx * 0.92, ry * 0.92, 0, 0.35, Math.PI - 0.35); g.stroke();
 }
 
@@ -67,6 +68,7 @@ function veines(g: Ctx, x: number, y: number, n: number, r0: number, r1: number,
 
 /** Dessine les finitions de l'organe `type` (centre x, y ; unité u = une tuile) par-dessus sa forme de base. */
 export function drawFinition(g: Ctx, type: string, x: number, y: number, u: number, t: number, col: string, mode: ModeCouleurs): void {
+  col = te(col);
   const f = forceDetail(mode);
   g.save();
   g.translate(x, y); g.scale(u, u);
@@ -98,7 +100,7 @@ export function drawFinition(g: Ctx, type: string, x: number, y: number, u: numb
       // petit cerveau luisant : membrane, veines pulsantes, reflet
       membrane(g, 0, 0, 0.41, 0.41, f);
       const p = 0.5 + Math.sin(t * 3.4) * 0.5;
-      veines(g, 0, 0, 5, 0.05, 0.34, 0.5, `rgba(255,190,235,${(0.4 + 0.35 * p) * f})`, 0.016);
+      veines(g, 0, 0, 5, 0.05, 0.34, 0.5, ra(255,190,235,(0.4 + 0.35 * p) * f), 0.016);
       reflet(g, -0.13, -0.15, 0.13, 0.07, f);
       break;
     }
@@ -115,7 +117,7 @@ export function drawFinition(g: Ctx, type: string, x: number, y: number, u: numb
         g.beginPath(); g.arc(ca * 0.43, sa * 0.43, 0.018, 0, TAU); g.fill();
       }
       membrane(g, 0, 0, 0.3, 0.3, f);
-      veines(g, 0, 0, 4, 0.1, 0.27, 0.3, `rgba(255,160,210,${0.5 * f})`, 0.018);
+      veines(g, 0, 0, 4, 0.1, 0.27, 0.3, ra(255,160,210,0.5 * f), 0.018);
       break;
     }
     case 'digesteur': {
@@ -129,14 +131,14 @@ export function drawFinition(g: Ctx, type: string, x: number, y: number, u: numb
         g.strokeStyle = `rgba(255,255,255,${(1 - ph) * 0.7 * f})`; g.lineWidth = 0.012;
         g.beginPath(); g.arc(Math.sin(i * 1.9) * 0.1, 0.12 - ph * 0.24, 0.016 + 0.014 * ((i * 3) % 3) / 2, 0, TAU); g.stroke();
       }
-      veines(g, 0, 0, 6, 0.24, 0.4, 0.2, `rgba(60,10,40,${0.5 * f})`, 0.018);
+      veines(g, 0, 0, 6, 0.24, 0.4, 0.2, ra(60,10,40,0.5 * f), 0.018);
       reflet(g, -0.17, -0.17, 0.12, 0.055, f);
       break;
     }
     case 'couveuse': {
       // nid sombre à la paroi veinée, oeufs translucides avec un embryon qui bouge
       membrane(g, 0, 0, 0.44, 0.44, f, '10,0,20');
-      veines(g, 0, 0, 7, 0.34, 0.43, 0.1, `rgba(220,140,250,${0.55 * f})`, 0.018);
+      veines(g, 0, 0, 7, 0.34, 0.43, 0.1, ra(220,140,250,0.55 * f), 0.018);
       for (let i = 0; i < 3; i++) {
         const a = -Math.PI / 2 + (i * TAU) / 3;
         const ex = Math.cos(a) * 0.19, ey = Math.sin(a) * 0.19;
@@ -150,7 +152,7 @@ export function drawFinition(g: Ctx, type: string, x: number, y: number, u: numb
     }
     case 'glande': {
       // trois vésicules translucides reliées au noyau par des canaux fins
-      g.strokeStyle = `rgba(255,220,240,${0.4 * f})`; g.lineWidth = 0.018;
+      g.strokeStyle = ra(255,220,240,0.4 * f); g.lineWidth = 0.018;
       for (let i = 0; i < 3; i++) {
         const a = -Math.PI / 2 + (i * TAU) / 3;
         g.beginPath(); g.moveTo(Math.cos(a) * 0.08, Math.sin(a) * 0.08); g.lineTo(Math.cos(a) * 0.2, Math.sin(a) * 0.2); g.stroke();
@@ -179,7 +181,7 @@ export function drawFinition(g: Ctx, type: string, x: number, y: number, u: numb
       }
       const p = 0.55 + Math.sin(t * 1.8) * 0.35;
       const h = g.createRadialGradient(0, -0.02, 0.01, 0, -0.02, 0.2);
-      h.addColorStop(0, `rgba(255,190,255,${0.5 * p * f})`); h.addColorStop(1, 'rgba(255,170,250,0)');
+      h.addColorStop(0, ra(255,190,255,0.5 * p * f)); h.addColorStop(1, tc('rgba(255,170,250,0)'));
       g.fillStyle = h; g.beginPath(); g.arc(0, -0.02, 0.2, 0, TAU); g.fill();
       reflet(g, -0.12, -0.2, 0.07, 0.035, f);
       break;
@@ -188,7 +190,7 @@ export function drawFinition(g: Ctx, type: string, x: number, y: number, u: numb
       // sac de chair : membrane tendue, réseau de veines, liquide qui ondule, reflet
       const br = 1 + Math.sin(t * 1.4) * 0.035;
       membrane(g, -0.015, 0, 0.37 * br, 0.34 * br, f, '60,0,20');
-      veines(g, 0, 0, 5, 0.07, 0.32, 0.4, `rgba(80,6,36,${0.55 * f})`, 0.02);
+      veines(g, 0, 0, 5, 0.07, 0.32, 0.4, ra(80,6,36,0.55 * f), 0.02);
       g.strokeStyle = `rgba(255,255,255,${0.22 * f})`; g.lineWidth = 0.014;
       g.beginPath();
       for (let i = 0; i <= 8; i++) { const xx = -0.25 + i * 0.0625; const yy = 0.1 + Math.sin(i * 1.3 + t * 1.4 * 2) * 0.012; if (i === 0) g.moveTo(xx, yy); else g.lineTo(xx, yy); }
