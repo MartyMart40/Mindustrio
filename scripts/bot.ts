@@ -39,6 +39,8 @@ if (process.argv.includes('--x-pal')) MILIEU.paliers2 = false;
 const sansAdaptations = process.argv.includes('--sans-adaptations');
 /** --x-sans-priorite : coupe la priorité des matières rares sur les tentacules (comparaison). */
 if (process.argv.includes('--x-sans-priorite')) TENTACLE.priorite = false;
+/** --x-sans-garde : garde la priorité aux jonctions mais les cases vides du tronc absorbent toujours. */
+if (process.argv.includes('--x-sans-garde')) TENTACLE.gardeRare = false;
 /** --sauver=MIN:CHEMIN : écrit la sauvegarde de la partie à cette minute (pour la rejouer dans le navigateur). */
 const sauver = ((): { min: number; chemin: string } | null => { const v = process.argv.find((a) => a.startsWith('--sauver='))?.slice(9); if (!v) return null; const k = v.indexOf(':'); return { min: Number(v.slice(0, k)), chemin: v.slice(k + 1) }; })();
 /** essais d'équilibrage du stade 2 : --x-succion2 (Succion profonde dès le stade 2, en biomasse et fer), --x-or3=N (or du Ganglion) */

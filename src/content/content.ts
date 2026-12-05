@@ -132,6 +132,8 @@ export const TENTACLE = {
    * et un arbre enraciné sur le tronc n'insère pas sa biomasse quand un paquet rare attend juste derrière.
    */
   priorite: true,
+  /** une case vide de tronc n'absorbe pas quand un paquet rare attend juste derrière (expérimental) */
+  gardeRare: true,
   /** rayon du tapis vivant autour d'un segment relié. */
   tapisRadius: 2,
   /** rayon du tapis autour du cerveau. */

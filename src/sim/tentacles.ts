@@ -1244,7 +1244,7 @@ export function tickTentacles(state: GameState): void {
       if (s.absorbTimer > 0) s.absorbTimer--;
       // (un paquet rare arrive juste derrière : la case lui est gardée)
       let garde = false;
-      if (TENTACLE.priorite && ks !== null && s.item === null) for (let j = 0; j < ks.length; j++) { const it = ks[j].item; if (it !== null && it !== 'biomasse') { garde = true; break; } }
+      if (TENTACLE.priorite && TENTACLE.gardeRare && ks !== null && s.item === null) for (let j = 0; j < ks.length; j++) { const it = ks[j].item; if (it !== null && it !== 'biomasse') { garde = true; break; } }
       if (s.item === null && s.absorbTimer <= 0 && !garde) {
         absorb(state, s);
         if (s.organ !== 0 && s.item !== null) arrive(state, s);
