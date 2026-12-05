@@ -27,6 +27,7 @@ import { DominationPanel, StartScreen, planetName, targetList } from './planet';
 import { conquestStatus } from '../sim/planet';
 import { marchSeconds } from '../sim/path';
 import { History, Meter } from './stats';
+import { HAUTS_FAITS, lireMemoire } from './hautsFaits';
 import { NOUVEAUTES, dateFr, marquerVue, nouveauAVoir, type Nouveaute } from './nouveautes';
 import { costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
 import { Journal, LIFE_MAX_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, levelOf, messageLife } from './messages';
@@ -125,7 +126,7 @@ export interface HudActions {
   clearFocus(): void;
 }
 
-export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes' | 'journal' | 'organes';
+export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes' | 'journal' | 'organes' | 'hautsfaits';
 
 export interface TipLine { t: string; cls?: string }
 
@@ -297,7 +298,7 @@ export class Hud {
   private router = new Router();
   private journal = new Journal();
   private journalFilter: JournalFilter = 'tout';
-  private journalPanel!: HTMLElement; private journalList!: HTMLElement; private bellBtn!: HTMLButtonElement; private bellNum!: HTMLElement;
+  private hfPanel!: HTMLElement; private hfBody!: HTMLElement; private journalPanel!: HTMLElement; private journalList!: HTMLElement; private bellBtn!: HTMLButtonElement; private bellNum!: HTMLElement;
   private journalFilters: Partial<Record<JournalFilter, HTMLButtonElement>> = {};
   private refreshGuideBtns: () => void = () => { /* construit avec le menu */ };
   /** notifications critiques en attente de la fin de la bannière (téléphone) */
@@ -1317,6 +1318,14 @@ export class Hud {
     this.newsPop = h('div', 'vx-news-pop', undefined, this.root);
     this.newsPop.hidden = true;
 
+    // ---- hauts faits
+    this.hfPanel = h('div', 'vx-dialog vx-hf', undefined, this.modal);
+    const hh = h('div', 'vx-dialog-head', undefined, this.hfPanel);
+    h('h2', undefined, 'Hauts faits', hh);
+    const hx = h('button', 'vx-btn vx-close', 'Fermer', hh);
+    hx.addEventListener('click', () => this.close());
+    this.hfBody = h('div', 'vx-hf-body', undefined, this.hfPanel);
+
     // ---- journal
     this.journalPanel = h('div', 'vx-dialog vx-journal', undefined, this.modal);
     const jh = h('div', 'vx-dialog-head', undefined, this.journalPanel);
@@ -1356,6 +1365,8 @@ export class Hud {
     const mn = h('button', 'vx-btn vx-news-btn', 'Nouveautés', nav);
     mn.addEventListener('click', () => this.toggle('nouveautes'));
     this.newsDots.push(h('i', 'vx-news-tag', 'nouveau', mn));
+    const mh2 = h('button', 'vx-btn', 'Hauts faits', nav);
+    mh2.addEventListener('click', () => this.toggle('hautsfaits'));
     const mf = h('button', 'vx-btn', 'Plein écran', nav);
     mf.addEventListener('click', () => { this.close(); void this.toggleFullscreen(); });
     h('h3', undefined, 'Son', this.menuPanel);
@@ -1494,6 +1505,22 @@ export class Hud {
     for (const p of n.points) h('li', undefined, p, ul);
   }
 
+  /** Liste des hauts faits : débloqués en clair avec leur date, les autres grisés. */
+  private renderHautsFaits(): void {
+    const mem = lireMemoire();
+    this.hfBody.textContent = '';
+    const n = HAUTS_FAITS.filter((f) => mem[f.id]).length;
+    h('p', 'vx-hf-count', n + ' sur ' + HAUTS_FAITS.length, this.hfBody);
+    for (const f of HAUTS_FAITS) {
+      const date = mem[f.id];
+      const card = h('section', 'vx-card vx-hf-item' + (date ? ' vx-hf-on' : ' vx-hf-off'), undefined, this.hfBody);
+      const top = h('div', 'vx-news-top', undefined, card);
+      h('span', 'vx-card-name', f.nom, top);
+      if (date) h('small', 'vx-news-date', dateFr(date), top);
+      h('p', 'vx-hint', f.description, card);
+    }
+  }
+
   private refreshNewsDots(): void {
     const fresh = nouveauAVoir();
     for (const d of this.newsDots) d.hidden = !fresh;
@@ -1534,6 +1561,7 @@ export class Hud {
     this.act.closeInspect();
     if (which === 'domination') this.domPanel.opened();
     if (which === 'nouveautes') { this.hideNewsPop(); marquerVue(); this.refreshNewsDots(); }
+    if (which === 'hautsfaits') this.renderHautsFaits();
     if (which === 'journal') { this.renderJournal(); this.journal.markRead(); this.refreshBell(1); }
     if (which === 'codex' && !this.codexBuilt) {
       this.codexBuilt = true;
@@ -1555,7 +1583,7 @@ export class Hud {
     // la fenêtre Nouveautés (non bloquante avant) arrête le jeu tant qu'elle est affichée
     if (!this.newsPop.hidden) return true;
     const o = this.open;
-    if (o === 'menu' || o === 'codex' || o === 'nouveautes' || o === 'accueil' || o === 'defaite') return true;
+    if (o === 'menu' || o === 'codex' || o === 'nouveautes' || o === 'hautsfaits' || o === 'accueil' || o === 'defaite') return true;
     return o !== 'aucun' && this.small();
   }
 
@@ -1636,6 +1664,7 @@ export class Hud {
     this.startScreen.el.hidden = this.open !== 'accueil';
     this.codexPanel.hidden = this.open !== 'codex';
     this.newsPanel.hidden = this.open !== 'nouveautes';
+    this.hfPanel.hidden = this.open !== 'hautsfaits';
     this.journalPanel.hidden = this.open !== 'journal';
     this.organesPanel.hidden = this.open !== 'organes';
   }

@@ -1361,3 +1361,10 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-defeat-main { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .vx-defeat .vx-menu-row .vx-btn { min-height: 44px; white-space: normal; }
 @media (prefers-reduced-motion: reduce) { .vx-saved { transition: none; } }
+
+/* hauts faits */
+.vx-hf-count { margin: 0 0 8px; font: 700 15px/1.2 var(--display); color: var(--flesh-hi); }
+.vx-hf-item { border-left-color: var(--warn); }
+.vx-hf-item .vx-hint { margin: 2px 0 0; }
+.vx-hf-off { opacity: 0.5; filter: grayscale(0.8); border-left-color: var(--ink-faint); }
+.vx-hf-on .vx-card-name { color: var(--flesh-hi); }
