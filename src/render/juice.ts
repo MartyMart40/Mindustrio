@@ -7,6 +7,7 @@ import { ITEMS, ITEM_ORDER, ORGANS } from '../content/content';
 import type { Fx, GameState, SimEvent } from '../sim/types';
 import type { OrganId } from '../sim/types';
 import { brainR } from './brain';
+import { bulleAutorisee, bulleDue } from './vie';
 import type { Camera } from './camera';
 import { ONDE_PORTEE, couleurStade, lisereAlpha, lueurAlpha, poidsBords } from './moments';
 import { NODES } from '../content/content';
@@ -99,6 +100,10 @@ export class Juice {
   private lastNow = -1;
   private frameNo = 0;
   private orgBuild = new Map<number, number>();
+  /** compteur d'unités traitées vu la dernière fois, et heure de la dernière bulle, par organe de traitement */
+  private orgDone = new Map<number, number>();
+  private orgBulle = new Map<number, number>();
+  private bullesImage = 0;
   private grow = new Map<number, GrowMem>();
   private growStamp = 0;
   private rooted = new Set<number>();
@@ -346,7 +351,7 @@ export class Juice {
   // ------------------------------------------------------------ observation de l'état
   private sync(s: GameState): void {
     this.needSync = false;
-    this.orgBuild.clear();
+    this.orgBuild.clear(); this.orgDone.clear(); this.orgBulle.clear();
     for (const o of s.organs.values()) this.orgBuild.set(o.id, o.building);
     this.grow.clear();
     for (const j of s.growth) {
@@ -383,8 +388,27 @@ export class Juice {
       if (p !== undefined && p > 0 && o.building === 0 && this.vis(o.x + 0.5, o.y + 0.5)) this.organDone(o.x + 0.5, o.y + 0.5, o.type);
       this.orgBuild.set(o.id, o.building);
     }
+    // bulles de production : un compteur d'unités traitées en hausse (lecture seule, la simulation ne change pas)
+    this.bullesImage = 0;
+    const permis = bulleAutorisee({ calm: this.calm, reduced: this.reduced, lowDetail: this.lowDetail }, this.level);
+    for (const o of s.organs.values()) {
+      const def = ORGANS[o.type];
+      if (!def || !def.maxRate) continue;
+      const done = o.done ?? 0;
+      const avant = this.orgDone.get(o.id);
+      this.orgDone.set(o.id, done);
+      if (!permis || !o.connected || o.building > 0 || this.bullesImage >= 3) continue;
+      if (!bulleDue(avant, done, this.orgBulle.get(o.id) ?? -10, this.t)) continue;
+      if (!this.vis(o.x + 0.5, o.y + 0.5) || this.zoom < 9) continue;
+      this.orgBulle.set(o.id, this.t);
+      this.bullesImage++;
+      this.bulle(o.x + 0.5, o.y + 0.5, def.color);
+    }
     if (this.frameNo % 120 === 0 && this.orgBuild.size > s.organs.size) {
       for (const id of this.orgBuild.keys()) if (!s.organs.has(id)) this.orgBuild.delete(id);
+    }
+    if (this.frameNo % 120 === 0 && this.orgDone.size > s.organs.size) {
+      for (const id of this.orgDone.keys()) if (!s.organs.has(id)) { this.orgDone.delete(id); this.orgBulle.delete(id); }
     }
 
     // pousses
@@ -491,6 +515,12 @@ export class Juice {
     const c = colorIndex(ORGANS[type] ? ORGANS[type].color : '#ffd0ee');
     this.ring(x, y, 0.3, 1.0, 0.4, c, 0.1);
     this.burst(x, y, 8, 1, 3, 0.5, 0.09, c, C_CLAIR, 2);
+  }
+  /** Petite bulle qui monte d'un organe de traitement quand il sort un produit. */
+  private bulle(x: number, y: number, css: string): void {
+    const c = colorIndex(css);
+    this.dot(x + 0.08, y - 0.3, 0.1, -0.9, 0.55, 0.075, c, -0.4);
+    this.ring(x, y - 0.25, 0.1, 0.35, 0.3, C_CLAIR, 0.04);
   }
   private rootedFx(x: number, y: number): void {
     this.ring(x, y, 1.1, 0.25, 0.45, C_PALE, 0.08);

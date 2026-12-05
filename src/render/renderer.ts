@@ -18,6 +18,7 @@ import { canAfford } from '../sim/stock';
 import { FOCUS_RING_MIN_PX, FOCUS_VEIL, problemOf } from '../ui/trouver';
 import { LABEL_PX, PLAN_MIN_PX, PLAN_W } from '../ui/pousse';
 import { drawAntenne, drawSiteArrow, drawSites } from './sites';
+import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
 import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
 
 const TAU = Math.PI * 2;
@@ -211,6 +212,10 @@ export class Renderer {
   lowDetail = false;
   /** effets réduits : pas de pulsations ni de pointillés qui défilent */
   calm = false;
+  /** mouvement réduit demandé par le système (prefers-reduced-motion) : coupe aussi la vie des organes */
+  reduced = false;
+  /** réglages de la vie des organes, réutilisés à chaque image (aucune allocation) */
+  private vie = { calm: false, reduced: false, lowDetail: false };
   /** le dernier pointeur vu est un doigt (règle le seuil des pastilles) */
   touchView = false;
   private br = 1;
@@ -246,6 +251,7 @@ export class Renderer {
   private swells: { x: number; y: number; px: number; py: number; t: number }[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
+    try { this.reduced = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { this.reduced = false; }
     this.canvas = canvas;
     this.g = canvas.getContext('2d', { alpha: false })!;
     this.majCouleurs();
@@ -975,7 +981,7 @@ export class Renderer {
     // onde lumineuse partie du cerveau : une par battement (ou tous les deux battements s'il bat vite),
     // un segment est éclairé quand sa distance au cerveau tombe dans la fenêtre de l'onde
     const pulseOn = !this.lowDetail && !this.calm && z >= 9 && !far && !this.skip.has('onde');
-    let wave = 0, waveL = 1, pulse: Path2D | null = null;
+    let wave = 0, waveL = 1, pulse: Path2D | null = null, back: Path2D | null = null, backA = 0;
     if (pulseOn) {
       this.syncDepth(state, time);
       const per = TAU / Math.max(0.3, this.beatRate);
@@ -984,6 +990,11 @@ export class Renderer {
       const ph = (this.beatPh - Math.PI / 2) / (TAU * nb);
       wave = (ph - Math.floor(ph)) * waveL;
       pulse = this.pulsePath(wave, waveL, x0, y0, x1, y1);
+      // pouls de retour, très discret : du bout des tentacules vers le cerveau
+      const vie = this.vie;
+      vie.calm = this.calm; vie.reduced = this.reduced; vie.lowDetail = this.lowDetail;
+      backA = pulsRetourAlpha(vie);
+      if (backA > 0) back = this.pulsePath(frontRetour(wave, waveL), waveL, x0, y0, x1, y1);
     }
     const flowAlpha = this.alphaNow;
     const flowSpeed = (state.evo && state.evo.mods && state.evo.mods.flowSpeed) || 1;
@@ -1034,6 +1045,10 @@ export class Renderer {
       g.stroke(pulse);
       g.strokeStyle = 'rgba(255,236,248,0.5)'; g.lineWidth = 0.12;
       g.stroke(pulse);
+    }
+    if (back) {
+      g.strokeStyle = 'rgba(255,236,248,' + backA + ')'; g.lineWidth = 0.1;
+      g.stroke(back);
     }
     if (act) {
       if (lod) {
@@ -1372,6 +1387,8 @@ export class Renderer {
       }
       g.globalAlpha = 1;
     }
+    const vie = this.vie;
+    vie.calm = this.calm; vie.reduced = this.reduced; vie.lowDetail = this.lowDetail;
     const far = this.zoomNow < (this.touchView ? FAR_ZOOM_TOUCH : FAR_ZOOM);
     if (far) {
       // vue lointaine : une pastille pleine par organe, couleur de sa catégorie, contour sombre ;
@@ -1450,14 +1467,19 @@ export class Renderer {
         // d'être remis au plein ; coupé en qualité réduite (le décor y est rafraîchi par à-coups)
         const cd = def.lash ? def.lash.cooldown : def.range ? def.cooldown || 0 : 0;
         const kick = cd > 4 && !this.lowDetail && o.cooldown > cd - 4 ? (o.cooldown - (cd - 4)) / 4 : 0;
-        const sc = 1 - kick * 0.14;
+        // respiration : échelle au dessin, déphasée par la position, jamais un nouveau lutin
+        let sc = 1 - kick * 0.14;
+        if (respire(o.type)) {
+          const a = amplitudeOrgane(o.type, def.maxRate, o, vie);
+          if (a > 0) sc *= echelleRespiration(a, vitesseRespiration(o.type, def.maxRate, o), phaseOrgane(o.x, o.y), time);
+        }
         if (o.type === 'bombarde' && kick > 0) {
           // recul du canon : dessiné en direct pendant les quatre tics qui suivent le tir
           drawOrgan(g, o.type, x, y, 1, tk + o.id, def.color, kick);
         } else if (sp && sp.get(o.type, def.color, tk + o.id, ta)) {
           // lutin pré-rendu, posé sur le pixel (voir OrganSprites)
           const S = sp.size;
-          if (kick > 0) g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, x - (S / ta) * sc / 2, y - (S / ta) * sc / 2, (S / ta) * sc, (S / ta) * sc);
+          if (sc !== 1) g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, x - (S / ta) * sc / 2, y - (S / ta) * sc / 2, (S / ta) * sc, (S / ta) * sc);
           else {
             const px = Math.round(ta * x + te - S / 2), py = Math.round(ta * y + tf - S / 2);
             g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, (px - te) / ta, (py - tf) / ta, S / ta, S / ta);
