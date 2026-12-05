@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(54);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Arbre-monde et convois', 'Qualité Haute deux fois plus fluide', 'La Banquise', 'Ouvrières ailées, eau vivante', 'Nuits lumineuses et musique de boss', 'Méduse-sentinelle']);
+    expect(NOUVEAUTES[0].version).toBe(55);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Voix des bibittes, harpons humains', 'Arbre-monde et convois', 'Qualité Haute deux fois plus fluide', 'La Banquise', 'Ouvrières ailées, eau vivante', 'Nuits lumineuses et musique de boss']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {

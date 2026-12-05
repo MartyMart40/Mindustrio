@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 55,
+    titre: 'Voix des bibittes, harpons humains',
+    date: '2026-12-05',
+    points: [
+      'Tes bibittes ont une voix : bourdonnement des volants et grouillement des rampants selon ce qui est à l’écran, ronronnement et rugissement des méga-bibittes, cris d’éclosion et stridulations. Ça suit le curseur Ambiance.',
+      'Si tu alignes des méga-bibittes, les humains envoient des Chasseurs de colosses : leur harpon fait cinq fois plus mal aux mégas et les ralentit de moitié pendant 4 secondes.',
+      'Leurs bastions et la forteresse se dotent aussi d’une Baliste lourde, lente mais longue portée, qui ne vise que tes mégas. Sans méga, rien ne change.',
+    ],
+  },
+  {
     version: 54,
     titre: 'Arbre-monde et convois',
     date: '2026-12-05',
@@ -58,16 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'La nuit, ta colonie luit dans sa teinte : cerveau, organes, veines des tentacules et bibittes percent l’obscurité. Les projecteurs des bastions balaient le sol, les soldats portent une lampe, le feu, les explosions et les éclairs illuminent autour d’eux. Rien en qualité Basse.',
       'Quand un boss humain arrive, une musique martiale remplace celle de l’assaut, avec un accord de victoire à sa chute.',
       'Chaque biome a son petit rythme, et la musique s’assourdit pendant l’orage pour laisser passer la pluie et le tonnerre.',
-    ],
-  },
-  {
-    version: 49,
-    titre: 'Méduse-sentinelle',
-    date: '2026-12-05',
-    points: [
-      'Méduse-sentinelle (stade 3, tiroir Défense, pas chère) : son nid fait flotter une méduse qui dérive vers les drones, barges et Croiseurs à moins de 9 cases, les brûle et les ralentit de 40 %, puis rentre. Elle ignore tout ce qui marche au sol.',
-      'Si elle meurt, le nid en refait une 25 secondes plus tard pour un peu de biomasse.',
-      'Quand un Croiseur aérien est annoncé et que tu n’as aucune défense contre l’air, un conseil te propose l’aiguillon ou la méduse.',
     ],
   },
 ];
