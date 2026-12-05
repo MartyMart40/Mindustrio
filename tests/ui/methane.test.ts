@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { conseilStade3, ligneMethane } from '../../src/ui/methane';
 import { makeState } from '../_fauxMonde';
 import { methaneBudget } from '../../src/sim/evolution';
-import { NOUVEAUTES } from '../../src/ui/nouveautes';
 
 const NO_DASH = /[–—]/;
 
