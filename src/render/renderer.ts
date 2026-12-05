@@ -31,6 +31,7 @@ import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
 import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
 import { OUTLINE, drawAnimal, drawCreature, drawMarquesBibitte, rayonCreature, drawHuman, drawNode, drawOrgan } from './shapes';
+import { normTeinte, setTeinte, teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
 
 const TAU = Math.PI * 2;
 
@@ -310,7 +311,13 @@ export class Renderer {
   private pal: PaletteCouleurs = paletteCouleurs('normales');
   majCouleurs(): void {
     const mode = normMode(getPref('couleurs'));
-    if (mode === this.pal.mode) return;
+    // apparence de la colonie : la teinte dépend aussi du mode, et tout ce qui est mis en cache avec elle est vidé
+    const teinteChangee = setTeinte(normTeinte(getPref('teinte')), mode);
+    if (teinteChangee) { this.cores.clear(); this.segTex.clear(); this.chunks.viderTapis(); this.decor.reset(); }
+    if (mode === this.pal.mode) {
+      if (teinteChangee) { this.sprites.reset(); this.humSprites.reset(); this.staticAt.ok = false; }
+      return;
+    }
     const col = (src: Record<string, { color: string }>): Record<string, string> => {
       const o: Record<string, string> = {};
       for (const k of Object.keys(src)) o[k] = src[k].color;
@@ -465,13 +472,13 @@ export class Renderer {
       if (l.kind === 0) {
         g.font = '600 ' + 12 * ts + 'px system-ui, -apple-system, sans-serif';
         g.fillStyle = 'rgba(30,10,28,0.88)'; this.rrect(x - l.w / 2, y - l.h / 2, l.w, l.h, 8); g.fill();
-        g.fillStyle = '#ffd0ee'; g.fillText(l.text, x, y + 0.5);
+        g.fillStyle = tc('#ffd0ee'); g.fillText(l.text, x, y + 0.5);
       } else if (l.kind === 1 || l.kind === 2) {
         g.font = '700 ' + LABEL_PX * ts + 'px system-ui, -apple-system, sans-serif';
         g.fillStyle = l.bad ? 'rgba(70,14,10,0.92)' : 'rgba(30,10,28,0.92)';
         this.rrect(x - l.w / 2, y - l.h / 2, l.w, l.h, 8); g.fill();
-        g.strokeStyle = l.bad ? '#ff6b4a' : '#ffb0dc'; g.lineWidth = 1.2; g.stroke();
-        g.fillStyle = l.bad ? '#ffd9cf' : '#fff0f8';
+        g.strokeStyle = l.bad ? '#ff6b4a' : tc('#ffb0dc'); g.lineWidth = 1.2; g.stroke();
+        g.fillStyle = l.bad ? '#ffd9cf' : tc('#fff0f8');
         g.fillText(l.text, x, y + 0.5);
       } else {
         g.font = '700 ' + 10 * ts + 'px Figtree, system-ui, sans-serif';
@@ -617,7 +624,7 @@ export class Renderer {
       const a = Math.max(0, 1 - (time - d.t) / STAIN_LIFE);
       const k = d.big ? 2.4 : 1;
       g.globalAlpha = a * 0.55;
-      g.fillStyle = d.humain ? '#0c1016' : '#5a1848';
+      g.fillStyle = d.humain ? '#0c1016' : tc('#5a1848');
       g.beginPath();
       for (let i = 0; i < 5; i++) {
         const hh = hash2(Math.floor(d.x * 7) + i, Math.floor(d.y * 7), 5);
@@ -665,7 +672,7 @@ export class Renderer {
     const g = this.g;
     this.drawSwells(state, time);
     if (!state.growth.length) return;
-    g.strokeStyle = 'rgba(232,106,160,0.55)';
+    g.strokeStyle = tc('rgba(232,106,160,0.55)');
     g.lineWidth = 0.1; g.lineCap = 'round'; g.lineJoin = 'round';
     g.setLineDash([0.02, 0.3]);
     g.beginPath();
@@ -710,7 +717,7 @@ export class Renderer {
       bud.moveTo(X + br, Y); bud.arc(X, Y, br, 0, TAU);
       halo.moveTo(X + 0.46, Y); halo.arc(X, Y, 0.46, 0, TAU);
     }
-    g.fillStyle = 'rgba(255,143,192,0.16)'; g.fill(halo);
+    g.fillStyle = tc('rgba(255,143,192,0.16)'); g.fill(halo);
     g.strokeStyle = OUTLINE; g.lineWidth = SEG_W[1] * 0.6 + 0.13; g.stroke(stem);
     g.strokeStyle = '#8fd47a'; g.lineWidth = SEG_W[1] * 0.6; g.stroke(stem);
     g.fillStyle = '#c4f0a0'; g.strokeStyle = OUTLINE; g.lineWidth = 0.05;
@@ -735,7 +742,7 @@ export class Renderer {
       if (e >= 1) continue;
       // un coeur clair qui s'élargit du fil à toute la largeur, en s'effaçant (le tentacule « se remplit »)
       g.globalAlpha = 0.9 * (1 - e * e);
-      g.strokeStyle = '#ffc4e2'; g.lineWidth = lw * (0.25 + 0.85 * e);
+      g.strokeStyle = tc('#ffc4e2'); g.lineWidth = lw * (0.25 + 0.85 * e);
       g.beginPath(); g.moveTo(q.px, q.py); g.lineTo(q.x, q.y); g.stroke();
     }
     // bout vert tendre qui durcit : du milieu du segment neuf vers son bout, de plus en plus pâle
@@ -827,22 +834,22 @@ export class Renderer {
       g.setLineDash([0.07, 0.25]);
       for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = W[lv] + 0.22; g.stroke(paths[lv]); }
       g.setLineDash([0.05, 0.27]); g.lineDashOffset = -0.01;
-      for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = '#d8679f'; g.lineWidth = W[lv] + 0.17; g.stroke(paths[lv]); }
+      for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = tc('#d8679f'); g.lineWidth = W[lv] + 0.17; g.stroke(paths[lv]); }
       g.setLineDash([]); g.lineDashOffset = 0; g.lineCap = 'round';
     }
     if (st.veines) {
       g.setLineDash([0.01, 0.43]);
       for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = W[lv] + 0.3; g.stroke(paths[lv]); }
-      for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = '#e8709f'; g.lineWidth = W[lv] + 0.2; g.stroke(paths[lv]); }
+      for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = tc('#e8709f'); g.lineWidth = W[lv] + 0.2; g.stroke(paths[lv]); }
       g.setLineDash([]);
     }
-    for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = SEG_COL[lv]; g.lineWidth = W[lv]; g.stroke(paths[lv]); }
-    g.strokeStyle = 'rgba(255,170,210,0.28)';
+    for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = tc(SEG_COL[lv]); g.lineWidth = W[lv]; g.stroke(paths[lv]); }
+    g.strokeStyle = tc('rgba(255,170,210,0.28)');
     for (let lv = 1; lv <= 3; lv++) { g.lineWidth = W[lv] * 0.3; g.stroke(paths[lv]); }
     if (st.anneaux) {
       // anneaux : des barres sombres en travers du tentacule
       g.lineCap = 'butt'; g.setLineDash([0.06, 0.22]);
-      g.strokeStyle = 'rgba(40,6,28,0.4)';
+      g.strokeStyle = tc('rgba(40,6,28,0.4)');
       for (let lv = 1; lv <= 3; lv++) { g.lineWidth = W[lv] * 0.9; g.stroke(paths[lv]); }
       g.setLineDash([]); g.lineCap = 'round';
     }
@@ -979,7 +986,7 @@ export class Renderer {
       if (any) {
         const stl = this.tstyle.stade;
         for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = largeurTentacule(lv, stl) + 0.13; g.stroke(lp[lv]); }
-        for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = SEG_COL[lv]; g.lineWidth = largeurTentacule(lv, stl); g.stroke(lp[lv]); }
+        for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = tc(SEG_COL[lv]); g.lineWidth = largeurTentacule(lv, stl); g.stroke(lp[lv]); }
       }
     }
     // segments coupés du cerveau : gris, hachés, et ils clignotent car ils vont mourir
@@ -994,7 +1001,7 @@ export class Renderer {
       g.setLineDash([]);
     }
     if (autoPath) {
-      g.strokeStyle = 'rgba(255,214,238,0.5)'; g.lineWidth = 0.07;
+      g.strokeStyle = tc('rgba(255,214,238,0.5)'); g.lineWidth = 0.07;
       g.setLineDash([0.16, 0.34]);
       g.stroke(autoPath);
       g.setLineDash([]);
@@ -1032,12 +1039,12 @@ export class Renderer {
           else act.lineTo(tkeyX(s0.parent) + 0.5, tkeyY(s0.parent) + 0.5);
         }
       }
-      if (act) { g.strokeStyle = 'rgba(255,226,242,0.75)'; g.lineWidth = Math.max(0.16, 1.7 / this.zoomNow); g.stroke(act); }
+      if (act) { g.strokeStyle = tc('rgba(255,226,242,0.75)'); g.lineWidth = Math.max(0.16, 1.7 / this.zoomNow); g.stroke(act); }
     }
     // ventouses des segments enracinés
     if (rooted.length) {
-      g.strokeStyle = '#ff9ac6'; g.lineWidth = 0.07;
-      g.fillStyle = 'rgba(194,69,127,0.35)';
+      g.strokeStyle = tc('#ff9ac6'); g.lineWidth = 0.07;
+      g.fillStyle = tc('rgba(194,69,127,0.35)');
       g.beginPath();
       const r = 0.36 + Math.sin(time * 5) * 0.035;
       for (let i = 0; i < rooted.length; i += 2) { g.moveTo(rooted[i] + r, rooted[i + 1]); g.arc(rooted[i], rooted[i + 1], r, 0, TAU); }
@@ -1189,9 +1196,9 @@ export class Renderer {
     g.lineCap = 'round'; g.lineJoin = 'round';
     if (pulse) {
       // un voile clair à 25 % sur toute la largeur du tentacule, et un fil plus vif au milieu
-      g.strokeStyle = 'rgba(255,226,244,0.25)'; g.lineWidth = 0.55;
+      g.strokeStyle = tc('rgba(255,226,244,0.25)'); g.lineWidth = 0.55;
       g.stroke(pulse);
-      g.strokeStyle = 'rgba(255,236,248,0.5)'; g.lineWidth = 0.12;
+      g.strokeStyle = tc('rgba(255,236,248,0.5)'); g.lineWidth = 0.12;
       g.stroke(pulse);
     }
     if (back) {
@@ -1201,12 +1208,12 @@ export class Renderer {
     if (act) {
       if (lod) {
         // vue lointaine : trait clair qui coule vers le cerveau (tirets qui avancent)
-        g.strokeStyle = 'rgba(255,226,242,0.75)'; g.lineWidth = Math.max(0.16, 1.7 / z);
+        g.strokeStyle = tc('rgba(255,226,242,0.75)'); g.lineWidth = Math.max(0.16, 1.7 / z);
         if (!this.lowDetail && !this.calm) { g.setLineDash([0.55, 0.45]); g.lineDashOffset = -time * 2.2; }
         g.stroke(act);
         g.setLineDash([]); g.lineDashOffset = 0;
       } else {
-        g.strokeStyle = 'rgba(255,214,238,0.38)'; g.lineWidth = 0.09;
+        g.strokeStyle = tc('rgba(255,214,238,0.38)'); g.lineWidth = 0.09;
         g.stroke(act);
       }
     }
@@ -1214,7 +1221,7 @@ export class Renderer {
     if (this.puffs.length) {
       while (this.puffs.length && time - this.puffs[0].t > 0.45) this.puffs.shift();
       if (this.puffs.length > 300) this.puffs.splice(0, this.puffs.length - 300);
-      g.fillStyle = '#a8407f'; g.strokeStyle = OUTLINE; g.lineWidth = 0.05;
+      g.fillStyle = tc('#a8407f'); g.strokeStyle = OUTLINE; g.lineWidth = 0.05;
       for (const p of this.puffs) {
         const a = 1 - (time - p.t) / 0.45;
         if (a <= 0 || !vis(p.x, p.y)) continue;
@@ -1361,8 +1368,8 @@ export class Renderer {
     let grad = this.glows[i];
     if (!grad) {
       grad = this.g.createRadialGradient(0, 0, 0.6, 0, 0, 3.4);
-      grad.addColorStop(0, growing ? 'rgba(255,140,210,0.5)' : 'rgba(255,79,180,0.30)');
-      grad.addColorStop(1, 'rgba(255,79,180,0)');
+      grad.addColorStop(0, growing ? tc('rgba(255,140,210,0.5)') : tc('rgba(255,79,180,0.30)'));
+      grad.addColorStop(1, tc('rgba(255,79,180,0)'));
       this.glows[i] = grad;
     }
     return grad;
@@ -1377,9 +1384,9 @@ export class Renderer {
     let grad = this.cores.get(key);
     if (!grad) {
       grad = this.g.createRadialGradient(-0.25, -0.3, 0.1, 0, 0, c0 * 1.12);
-      grad.addColorStop(0, variant === 1 ? '#ffe3f3' : variant === 2 ? '#ff9a9a' : '#ff9fcf');
-      grad.addColorStop(0.55, variant === 2 ? '#a83a4e' : '#d0508f');
-      grad.addColorStop(1, variant === 2 ? '#5e1a2c' : '#8a2f78');
+      grad.addColorStop(0, variant === 1 ? tc('#ffe3f3') : variant === 2 ? '#ff9a9a' : tc('#ff9fcf'));
+      grad.addColorStop(0.55, variant === 2 ? '#a83a4e' : tc('#d0508f'));
+      grad.addColorStop(1, variant === 2 ? '#5e1a2c' : tc('#8a2f78'));
       this.cores.set(key, grad);
     }
     return grad;
@@ -1432,13 +1439,13 @@ export class Renderer {
       }
       g.lineCap = 'round';
       g.strokeStyle = OUTLINE; g.lineWidth = 0.18; g.stroke(rp);
-      g.strokeStyle = '#a8407f'; g.lineWidth = 0.09; g.stroke(rp);
+      g.strokeStyle = tc('#a8407f'); g.lineWidth = 0.09; g.stroke(rp);
     }
     if (growing) {
       // onde de choc de la croissance
       const t = ga / 1.1;
       g.globalAlpha = 1 - t;
-      g.strokeStyle = '#ffd0ee'; g.lineWidth = 0.22 * (1 - t) + 0.05;
+      g.strokeStyle = tc('#ffd0ee'); g.lineWidth = 0.22 * (1 - t) + 0.05;
       g.beginPath(); g.arc(x, y, 1.7 * k + t * 5 * k, 0, TAU); g.stroke();
       g.globalAlpha = 1;
     }
@@ -1462,7 +1469,7 @@ export class Renderer {
       const p = 1 + Math.sin(bp - i * 0.7) * 0.05;
       const d = (1.6 * k - lr) * pulse;
       const lx = x + Math.cos(a) * d, ly = y + Math.sin(a) * d;
-      g.fillStyle = hurtB ? (i % 2 ? '#6a2234' : '#7e2a3c') : i % 2 ? '#8a2f78' : '#a03a80';
+      g.fillStyle = hurtB ? (i % 2 ? '#6a2234' : '#7e2a3c') : i % 2 ? tc('#8a2f78') : tc('#a03a80');
       g.beginPath(); g.arc(lx, ly, lr * p, 0, TAU); g.fill();
       g.strokeStyle = 'rgba(23,10,24,0.55)'; g.lineWidth = 0.05; g.stroke();
     }
@@ -1472,7 +1479,7 @@ export class Renderer {
       for (let i = 0; i < n2; i++) {
         const a = (i * TAU) / n2 + 0.6;
         const p = 1 + Math.sin(bp * 1.3 + i * 1.1) * 0.05;
-        g.fillStyle = hurtB ? (i % 2 ? '#8e3040' : '#7a2a3a') : i % 2 ? '#b0448a' : '#9a3a82';
+        g.fillStyle = hurtB ? (i % 2 ? '#8e3040' : '#7a2a3a') : i % 2 ? tc('#b0448a') : tc('#9a3a82');
         g.beginPath(); g.arc(x + Math.cos(a) * 0.98 * k * pulse, y + Math.sin(a) * 0.98 * k * pulse, 0.36 * k * p, 0, TAU); g.fill();
         g.strokeStyle = 'rgba(23,10,24,0.5)'; g.lineWidth = 0.05; g.stroke();
       }
@@ -1487,12 +1494,12 @@ export class Renderer {
     const fl = live ? 1 - (time - this.flashAt) / FLASH_T : 0;
     if (fl > 0 && fl <= 1) {
       g.globalAlpha = 0.7 * fl;
-      g.fillStyle = '#fff0f8';
+      g.fillStyle = tc('#fff0f8');
       g.beginPath(); g.arc(x - 0.05 * k, y - 0.06 * k, cr * 0.95, 0, TAU); g.fill();
       g.globalAlpha = 1;
     }
     // sillons
-    g.strokeStyle = 'rgba(70,16,60,0.7)'; g.lineWidth = 0.07 * Math.sqrt(k); g.lineCap = 'round';
+    g.strokeStyle = tc('rgba(70,16,60,0.7)'); g.lineWidth = 0.07 * Math.sqrt(k); g.lineCap = 'round';
     g.beginPath();
     g.moveTo(x, y - cr * 0.93);
     g.bezierCurveTo(x + cr * 0.22, y - cr * 0.4, x - cr * 0.22, y + cr * 0.3, x, y + cr * 0.93);
@@ -1513,13 +1520,13 @@ export class Renderer {
       for (let i = 0; i < n; i++) {
         const a = (i * TAU) / n + time * 0.25;
         const gl = 0.55 + Math.sin(time * 3 + i * 2) * 0.35;
-        g.fillStyle = R >= 4 ? `rgba(255,120,235,${gl})` : `rgba(255,220,140,${gl})`;
+        g.fillStyle = R >= 4 ? ra(255,120,235,gl) : `rgba(255,220,140,${gl})`;
         g.beginPath(); g.arc(x + Math.cos(a) * cr * 0.55, y + Math.sin(a) * cr * 0.55, 0.11 * k, 0, TAU); g.fill();
       }
     }
     if (R >= 4) {
       const gl = 0.5 + Math.sin(time * 1.7) * 0.3;
-      g.fillStyle = `rgba(255,235,250,${gl})`;
+      g.fillStyle = ra(255,235,250,gl);
       g.beginPath(); g.arc(x, y, 0.2 * k, 0, TAU); g.fill();
     }
     if (b.hp < b.maxHp) this.bar(x, y - 1.66 * k - 0.4, 2.6 * k, b.hp / b.maxHp, false);
@@ -1615,7 +1622,7 @@ export class Renderer {
         g.globalAlpha = 0.45 + f * 0.4;
         drawOrgan(g, o.type, x, y, 0.55 + f * 0.45, time, def.color);
         g.globalAlpha = 1;
-        g.strokeStyle = '#ffd0ee'; g.lineWidth = 0.07;
+        g.strokeStyle = tc('#ffd0ee'); g.lineWidth = 0.07;
         g.beginPath(); g.arc(x, y, 0.47, -Math.PI / 2, -Math.PI / 2 + f * TAU); g.stroke();
       } else if (!o.connected) {
         g.globalAlpha = 0.55;
@@ -1664,7 +1671,7 @@ export class Renderer {
     }
     if (sectors) {
       // contour très discret du secteur de chaque nodule
-      g.strokeStyle = 'rgba(255,170,215,0.2)'; g.lineWidth = 0.06;
+      g.strokeStyle = tc('rgba(255,170,215,0.2)'); g.lineWidth = 0.06;
       g.setLineDash([0.5, 0.5]);
       g.stroke(sectors);
       g.setLineDash([]);
@@ -1699,7 +1706,7 @@ export class Renderer {
     for (const [col, p] of cats) paint(p, col);
     if (grey) paint(grey, '#857a82');
     if (grow) {
-      g.strokeStyle = '#ffd0ee'; g.setLineDash([lw * 2.5, lw * 2]); g.stroke(grow); g.setLineDash([]);
+      g.strokeStyle = tc('#ffd0ee'); g.setLineDash([lw * 2.5, lw * 2]); g.stroke(grow); g.setLineDash([]);
     }
   }
 
@@ -1763,11 +1770,11 @@ export class Renderer {
   private zone(x: number, y: number, r: number, ok: boolean): void {
     const g = this.g;
     const grad = g.createRadialGradient(x, y, r * 0.2, x, y, r);
-    grad.addColorStop(0, ok ? 'rgba(255,143,192,0.05)' : 'rgba(255,90,60,0.05)');
-    grad.addColorStop(1, ok ? 'rgba(255,143,192,0.2)' : 'rgba(255,90,60,0.2)');
+    grad.addColorStop(0, ok ? tc('rgba(255,143,192,0.05)') : 'rgba(255,90,60,0.05)');
+    grad.addColorStop(1, ok ? tc('rgba(255,143,192,0.2)') : 'rgba(255,90,60,0.2)');
     g.fillStyle = grad;
     g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
-    g.strokeStyle = ok ? 'rgba(255,190,225,0.75)' : 'rgba(255,120,90,0.75)'; g.lineWidth = 0.07;
+    g.strokeStyle = ok ? tc('rgba(255,190,225,0.75)') : 'rgba(255,120,90,0.75)'; g.lineWidth = 0.07;
     g.stroke();
   }
 
@@ -2038,7 +2045,7 @@ export class Renderer {
       const [x, y] = lerp(c.id, c.x, c.y);
       const r = c.type === 'libellule' || c.type === 'guepe' ? 0.34 : c.type === 'moucheron' ? 0.2 : rayonCreature(c.type);
       // fouisseuse sous terre : une motte brune ; bombe à la mèche allumée : un anneau rouge
-      const p = get(c.net !== undefined ? '#e8ffe8' : c.burrow && c.revealed === undefined ? '#6b4626' : c.revealed !== undefined ? '#ffe8a0' : couleurAmi(this.pal, c.type, CREATURES[c.type].color));
+      const p = get(c.net !== undefined ? '#e8ffe8' : c.burrow && c.revealed === undefined ? '#6b4626' : c.revealed !== undefined ? '#ffe8a0' : te(couleurAmi(this.pal, c.type, CREATURES[c.type].color)));
       p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
       if (c.fuse !== undefined) { const q = get('#ff5a3c'); const rr = r + 0.25; q.moveTo(x + rr, y); q.arc(x, y, rr, 0, TAU); }
       // repli vers le foyer : anneau clair, lisible aussi en vue éloignée
@@ -2108,7 +2115,7 @@ export class Renderer {
           g.strokeStyle = f.humain ? this.pal.tir.ennemi : this.pal.tir.ami;
           g.lineWidth = f.humain ? 0.07 : 0.09;
           g.beginPath(); g.moveTo(f.x1, f.y1); g.lineTo(f.x2, f.y2); g.stroke();
-          g.fillStyle = f.humain ? '#ffb45c' : '#ffd0ee';
+          g.fillStyle = f.humain ? '#ffb45c' : tc('#ffd0ee');
           g.beginPath(); g.arc(f.x2, f.y2, 0.14, 0, TAU); g.fill();
           break;
         }
@@ -2148,11 +2155,11 @@ export class Renderer {
           const d = (1 - a) * 0.95 + 0.1;
           if (a > 0.6) {
             g.globalAlpha = (a - 0.6) * 2.2;
-            g.fillStyle = f.humain ? '#fff3d6' : '#ffe0f4';
+            g.fillStyle = f.humain ? '#fff3d6' : tc('#ffe0f4');
             g.beginPath(); g.arc(f.x1, f.y1, 0.42 * k, 0, TAU); g.fill();
           }
           g.globalAlpha = a;
-          g.fillStyle = f.humain ? '#ffb45c' : '#ff4fa8';
+          g.fillStyle = f.humain ? '#ffb45c' : tc('#ff4fa8');
           g.beginPath();
           for (let i = 0; i < 9; i++) {
             const an = (i * TAU) / 9 + f.x1 * 3;
@@ -2162,7 +2169,7 @@ export class Renderer {
             g.moveTo(X + pr, Y); g.arc(X, Y, pr, 0, TAU);
           }
           g.fill();
-          g.strokeStyle = f.humain ? '#9fd0ff' : '#ffd0ee'; g.lineWidth = 0.05 + a * 0.06;
+          g.strokeStyle = f.humain ? '#9fd0ff' : tc('#ffd0ee'); g.lineWidth = 0.05 + a * 0.06;
           g.beginPath(); g.arc(f.x1, f.y1, d * 0.85 * k, 0, TAU); g.stroke();
           break;
         }
@@ -2191,7 +2198,7 @@ export class Renderer {
         }
         case 'morsure': {
           g.globalAlpha = a;
-          g.strokeStyle = '#ffd0ee'; g.lineWidth = 0.09;
+          g.strokeStyle = tc('#ffd0ee'); g.lineWidth = 0.09;
           const o = a * 0.5;
           g.beginPath(); g.arc(f.x2, f.y2 - o * 0.3, 0.3, Math.PI * (1.1 - o * 0.2), Math.PI * (1.9 + o * 0.2)); g.stroke();
           g.beginPath(); g.arc(f.x2, f.y2 + o * 0.3, 0.3, Math.PI * (0.1 - o * 0.2), Math.PI * (0.9 + o * 0.2)); g.stroke();
@@ -2202,7 +2209,7 @@ export class Renderer {
           g.strokeStyle = '#d8ffb0'; g.lineWidth = 0.07;
           g.beginPath(); g.arc(f.x1, f.y1, 0.15 + a * 0.5, 0, TAU); g.stroke();
           if (Math.abs(f.x2 - f.x1) + Math.abs(f.y2 - f.y1) > 0.2) {
-            g.strokeStyle = '#ff9ac6';
+            g.strokeStyle = tc('#ff9ac6');
             g.beginPath(); g.moveTo(f.x1, f.y1); g.lineTo(f.x2, f.y2); g.stroke();
           }
           break;
@@ -2360,12 +2367,12 @@ export class Renderer {
       // trait épais : PLAN_W tuile, jamais moins de PLAN_MIN_PX pixels à l'écran
       const pw = Math.max(PLAN_W, PLAN_MIN_PX / this.zoomNow);
       g.strokeStyle = 'rgba(10,4,10,0.6)'; g.lineWidth = pw * 1.7; trace(); g.stroke();
-      g.strokeStyle = ok ? 'rgba(255,150,200,0.92)' : 'rgba(255,90,60,0.92)';
+      g.strokeStyle = ok ? tc('rgba(255,150,200,0.92)') : 'rgba(255,90,60,0.92)';
       g.lineWidth = pw;
       g.setLineDash([pw * 1.6, pw * 1.3]); g.lineDashOffset = this.lowDetail || this.calm ? 0 : -time * 1.6;
       trace(); g.stroke();
       g.setLineDash([]); g.lineDashOffset = 0;
-      const col = ok ? '#ffd0ee' : '#ff6b4a';
+      const col = ok ? tc('#ffd0ee') : '#ff6b4a';
       if (joinKey !== undefined) {
         // jonction : une agrafe sur le segment visé, deux anneaux qui se resserrent
         const pr = 0.5 + ((time * 1.4) % 1) * 0.35;
@@ -2513,7 +2520,7 @@ export class Renderer {
       }
       g.globalAlpha = 1;
     }
-    if (ov.brainRange) this.range(state.brain.x + 0.5, state.brain.y + 0.5, lashRange(state), '#ff8fc0');
+    if (ov.brainRange) this.range(state.brain.x + 0.5, state.brain.y + 0.5, lashRange(state), tc('#ff8fc0'));
     if (ov.rangeAt) this.range(ov.rangeAt.x, ov.rangeAt.y, ov.rangeAt.r, '#5fb0ff');
     if (ov.originBrain) {
       // départ choisi : le cerveau entier, anneau pulsant
@@ -2522,7 +2529,7 @@ export class Renderer {
       g.setLineDash([0.5, 0.3]); g.lineDashOffset = -time * 1.5;
       g.strokeStyle = '#1a0b10'; g.lineWidth = 0.2;
       g.beginPath(); g.arc(bx, by, r, 0, TAU); g.stroke();
-      g.strokeStyle = '#ffd0ee'; g.lineWidth = 0.1;
+      g.strokeStyle = tc('#ffd0ee'); g.lineWidth = 0.1;
       g.beginPath(); g.arc(bx, by, r, 0, TAU); g.stroke();
       g.setLineDash([]); g.lineDashOffset = 0;
     } else if (ov.origin || ov.armed) {
@@ -2553,7 +2560,7 @@ export class Renderer {
       const r = 0.5 + Math.sin(time * 6) * 0.06;
       g.strokeStyle = '#1a0b10'; g.lineWidth = 0.16;
       g.beginPath(); g.arc(ov.origin.x + 0.5, ov.origin.y + 0.5, r, 0, TAU); g.stroke();
-      g.strokeStyle = '#ffd0ee'; g.lineWidth = 0.08;
+      g.strokeStyle = tc('#ffd0ee'); g.lineWidth = 0.08;
       g.beginPath(); g.arc(ov.origin.x + 0.5, ov.origin.y + 0.5, r, 0, TAU); g.stroke();
     }
     if (ov.colle) {
@@ -2602,7 +2609,7 @@ export class Renderer {
           g.beginPath(); g.arc(h.x + 0.5, h.y + 0.5, rr, 0, TAU); g.stroke();
         }
       } else if (!ov.ghost) {
-        g.strokeStyle = 'rgba(255,230,245,0.35)'; g.lineWidth = 0.05;
+        g.strokeStyle = tc('rgba(255,230,245,0.35)'); g.lineWidth = 0.05;
         g.strokeRect(h.x + 0.04, h.y + 0.04, 0.92, 0.92);
       }
     }

@@ -10,6 +10,7 @@ import { biomeOf } from '../content/content';
 import { biomeStyle } from './palette';
 import { ajouterFixes, remplirFixes } from './ambiance';
 import type { BiomeStyle, DetailKind, TreeShape } from './palette';
+import { teinter as tc } from './teintes';
 
 /** pixels par tuile dans les caches */
 const TP = 16;
@@ -716,6 +717,9 @@ export class ChunkCache {
   }
 
   // ------------------------------------------------------------ tapis vivant
+  /** Oublie les textures de tapis (changement de teinte) : elles se refont au prochain balayage. */
+  viderTapis(): void { this.tapis.clear(); this.lastTapisRef = null; this.lastScan = -100; }
+
   /** Recalcule (pas à chaque image) la signature du tapis par morceau. */
   scanTapis(state: GameState): void {
     const tp = state.tapis;
@@ -847,8 +851,8 @@ export class ChunkCache {
     pass(0.34, 0.3, 'rgba(18,5,22,0.15)', tiles);
     pass(0.2, 0.17, 'rgba(18,5,22,0.22)', tiles);
     pass(0.1, 0.09, '#12070f', tiles);
-    pass(0, 0, '#2b1330', tiles);
-    if (core.length) pass(-0.1, 0, '#321638', core, 0.92);
+    pass(0, 0, tc('#2b1330'), tiles);
+    if (core.length) pass(-0.1, 0, tc('#321638'), core, 0.92);
     // fibres orientées vers le cerveau, pustules et pores
     const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
     const fibers = new Path2D(), fibersDark = new Path2D(), pust = new Path2D(), pores = new Path2D();
@@ -876,9 +880,9 @@ export class ChunkCache {
     }
     g.lineCap = 'round';
     g.lineWidth = 1.5; g.strokeStyle = 'rgba(10,3,14,0.35)'; g.stroke(fibersDark);
-    g.lineWidth = 1.1; g.strokeStyle = 'rgba(104,46,112,0.5)'; g.stroke(fibers);
+    g.lineWidth = 1.1; g.strokeStyle = tc('rgba(104,46,112,0.5)'); g.stroke(fibers);
     g.lineCap = 'butt';
-    g.fillStyle = 'rgba(140,58,118,0.3)'; g.fill(pust);
+    g.fillStyle = tc('rgba(140,58,118,0.3)'); g.fill(pust);
     g.fillStyle = 'rgba(10,4,12,0.4)'; g.fill(pores);
     // la roche n'est jamais couverte (les disques débordent sur les tuiles voisines) ; l'eau reste couverte
     // mais teintée de bleu-gris à rayures : même règle que la pose (seul le sol se construit)

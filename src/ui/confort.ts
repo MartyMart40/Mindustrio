@@ -5,8 +5,10 @@
  */
 import { h } from './dom';
 import { echelleTexte, echelleCanvas, setEchelleCanvas } from './texte';
+import { normMode } from '../render/couleurs';
+import { DEF_TEINTES, TEINTES, normTeinte, setTeinte } from '../render/teintes';
 
-export interface PrefChoice { value: string; label: string }
+export interface PrefChoice { value: string; label: string; /** couleur d'une pastille d'aperçu devant le libellé */ swatch?: string }
 export interface PrefDef {
   key: string;
   label: string;
@@ -82,6 +84,11 @@ export const PREFS: PrefDef[] = [
     defTouch: 'normales', defMouse: 'normales',
   },
   {
+    key: 'teinte', label: 'Apparence de la colonie',
+    choices: TEINTES.map((t) => ({ value: t, label: DEF_TEINTES[t].label, swatch: DEF_TEINTES[t].pastille })),
+    defTouch: 'magenta', defMouse: 'magenta',
+  },
+  {
     key: 'texte', label: 'Taille du texte',
     choices: [{ value: 'normale', label: 'Normale' }, { value: 'grande', label: 'Grande' }, { value: 'tres-grande', label: 'Très grande' }],
     defTouch: 'normale', defMouse: 'normale',
@@ -125,6 +132,13 @@ export function appliquerTexte(): void {
 appliquerTexte();
 try { window.addEventListener('voracine-confort', appliquerTexte); } catch { /* sans fenêtre */ }
 
+/** Applique l'apparence de la colonie (teinte, selon le mode de couleurs). Vrai si elle a changé. */
+export function appliquerTeinte(): boolean {
+  return setTeinte(normTeinte(getPref('teinte')), normMode(getPref('couleurs')));
+}
+// au chargement ; ensuite c'est le renderer qui l'applique (et vide ses caches) quand la préférence change
+appliquerTeinte();
+
 /** Une ligne par préférence : libellé et boutons de choix de 44 px. */
 export function buildConfort(parent: HTMLElement, onChange: (key: string, value: string) => void): HTMLElement {
   const box = h('div', 'vx-confort', undefined, parent);
@@ -139,6 +153,12 @@ export function buildConfort(parent: HTMLElement, onChange: (key: string, value:
     const grp = h('div', 'vx-confort-choices', undefined, row);
     for (const c of p.choices) {
       const b = h('button', 'vx-btn vx-confort-btn', c.label, grp);
+      if (c.swatch) {
+        b.classList.add('vx-confort-teinte');
+        const dot = h('span', 'vx-pastille');
+        dot.style.background = c.swatch;
+        b.insertBefore(dot, b.firstChild);
+      }
       b.dataset.k = p.key; b.dataset.v = c.value;
       b.addEventListener('click', () => { setPref(p.key, c.value); refresh(); onChange(p.key, c.value); });
     }

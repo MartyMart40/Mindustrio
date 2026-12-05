@@ -13,6 +13,7 @@ import { ONDE_PORTEE, couleurStade, flashBossAlpha, lisereAlpha, lueurAlpha, poi
 import type { ExplosionFinale } from './moments';
 import { NODES } from '../content/content';
 import { nodeAt } from '../sim/world';
+import { teinter as tc } from './teintes';
 
 export const JUICE_CAP = 600;
 export const JUICE_CAP_LOW = 250;
@@ -50,6 +51,10 @@ const C_BIO = colorIndex('#9be564');
 const C_TERRE = colorIndex('#8c6034');
 const C_TERRE2 = colorIndex('#5a3a1c');
 const C_ACIDE = colorIndex('#d8e04a');
+/** nombre de couleurs de base (les fixes ci-dessus) : seules celles-ci suivent la teinte de la colonie */
+const N_BASE = palette.length;
+/** couleur d'une particule : la teinte de la colonie s'applique aux couleurs de base (mémo dans teinter) */
+function coul(i: number): string { return i < N_BASE ? tc(palette[i]) : palette[i]; }
 
 interface GrowMem { i: number; ex: number; ey: number; stamp: number }
 
@@ -716,7 +721,7 @@ export class Juice {
             g.moveTo(x + r, y);
             g.arc(x, y, r, 0, TAU);
           }
-          g.fillStyle = palette[c];
+          g.fillStyle = coul(c);
           g.fill();
         }
       }
@@ -730,7 +735,7 @@ export class Juice {
       if (x + R < x0 || x - R > x1 || y + R < y0 || y - R > y1) continue;
       g.globalAlpha = Math.max(0, 1 - t * t);
       g.lineWidth = Math.max(0.01, this.wd[i] * 1.5 * (1 - 0.5 * t));
-      g.strokeStyle = palette[this.col[i]];
+      g.strokeStyle = coul(this.col[i]);
       g.beginPath();
       g.arc(x, y, Math.max(0.01, R), 0, TAU);
       g.stroke();
@@ -756,11 +761,11 @@ export class Juice {
       const pc = this.tCol[i];
       const off = pc >= 0 ? 5 : 0;
       g.strokeText(s, sx + off, sy);
-      g.fillStyle = palette[C_TEXTE];
+      g.fillStyle = coul(C_TEXTE);
       g.fillText(s, sx + off, sy);
       if (pc >= 0) {
         const w = s.length * 3.3 + 6;
-        g.fillStyle = palette[pc];
+        g.fillStyle = coul(pc);
         g.beginPath(); g.arc(sx + off - w, sy, 3.2, 0, TAU); g.fill();
       }
     }
@@ -780,7 +785,7 @@ export class Juice {
       const sx = cam.sx(this.bx), sy = cam.sy(this.by);
       const R = (this.br + 3) * cam.zoom * (1 + (sobre ? 0 : 0.5 * (1 - la)));
       const gr = g.createRadialGradient(sx, sy, 0, sx, sy, R);
-      gr.addColorStop(0, palette[this.lueurCol]);
+      gr.addColorStop(0, coul(this.lueurCol));
       gr.addColorStop(1, 'rgba(255,255,255,0)');
       g.globalAlpha = la * (sobre ? 0.3 : 0.5);
       g.fillStyle = gr;

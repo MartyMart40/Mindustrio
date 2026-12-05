@@ -6,6 +6,7 @@ import { brainR } from './brain';
 import { assaultRoute } from '../sim/path';
 import { terrainAt } from '../sim/world';
 import { Camera } from './camera';
+import { teinter as tc } from './teintes';
 
 interface Summary { cells: Uint8Array; nodes: number[] }
 const CELL = 4, N = CHUNK / CELL;
@@ -84,12 +85,12 @@ export class Minimap {
       }
     }
     // tapis vivant
-    g.fillStyle = '#7a2f72';
+    g.fillStyle = tc('#7a2f72');
     const ts = Math.max(1, sc + 0.3);
     for (const k of state.tapis) {
       const tx = tkeyX(k), ty = tkeyY(k), t = terrainAt(state, tx, ty);
       if (t === Terrain.Roche) continue;
-      g.fillStyle = t === Terrain.Eau ? '#4d7391' : '#7a2f72';
+      g.fillStyle = t === Terrain.Eau ? '#4d7391' : tc('#7a2f72');
       g.fillRect(X(tx), Y(ty), ts, ts);
     }
     // nœuds connus
@@ -113,7 +114,7 @@ export class Minimap {
       }
     }
     // tentacules ; les branches coupées en rouge, par-dessus (un pixel de plus pour qu'elles ressortent)
-    g.fillStyle = '#e86aa6';
+    g.fillStyle = tc('#e86aa6');
     const ss = Math.max(1, sc);
     let cut = 0;
     for (const s of state.segments.values()) { if (s.connected) g.fillRect(X(s.x), Y(s.y), ss, ss); else cut++; }
@@ -125,7 +126,7 @@ export class Minimap {
     // « Montrer » : les organes cherchés en points clairs, les autres atténués
     if (this.focus) {
       const f = this.focus;
-      g.fillStyle = 'rgba(255,208,238,0.3)';
+      g.fillStyle = tc('rgba(255,208,238,0.3)');
       for (const o of state.organs.values()) if (!f.types.has(o.type)) g.fillRect(X(o.x), Y(o.y), 1, 1);
       for (const o of state.organs.values()) {
         if (!f.types.has(o.type)) continue;
@@ -134,7 +135,7 @@ export class Minimap {
       }
     }
     // créatures, avant-postes, humains
-    g.fillStyle = '#d9a0ff';
+    g.fillStyle = tc('#d9a0ff');
     for (const c of state.creatures.values()) g.fillRect(X(c.x) - 0.5, Y(c.y) - 0.5, 1.6, 1.6);
     for (const o of state.outposts.values()) {
       const x = X(o.x), y = Y(o.y);
@@ -181,9 +182,9 @@ export class Minimap {
     g.fillStyle = '#170a18';
     const br = Math.max(3.5, (brainR(state) + 0.5) * sc * 1.1, 2.5 + brainR(state));
     g.beginPath(); g.arc(S / 2, S / 2, br + 1.5, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#ff7fb5';
+    g.fillStyle = tc('#ff7fb5');
     g.beginPath(); g.arc(S / 2, S / 2, br, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#ffd0e6';
+    g.fillStyle = tc('#ffd0e6');
     g.beginPath(); g.arc(S / 2 - br * 0.3, S / 2 - br * 0.3, br * 0.35, 0, Math.PI * 2); g.fill();
     // alarme de la patrouille des lignes : anneau orange qui pulse et s'estompe, ramené au bord si hors carte
     const al = state.alarm;
