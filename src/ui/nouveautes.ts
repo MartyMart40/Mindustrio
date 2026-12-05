@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 35,
+    titre: 'Colonie vivante',
+    date: '2026-12-05',
+    points: [
+      'Tes organes respirent : glandes et digesteurs battent au rythme de leur production et lâchent une bulle à chaque produit ; un pouls discret remonte les tentacules vers le cerveau. Coupé en Effets réduits.',
+      'Téléphone en paysage : la barre Poser, Annuler ne déborde plus sur Défense et Attaque, et la pastille Objectifs n’est plus écrasée.',
+      'En portrait : le tiroir Récolte et la pastille Objectifs ne se recouvrent plus, et le message de vitesse pendant l’assaut ne cache plus le bouton carte.',
+    ],
+  },
+  {
     version: 34,
     titre: 'Musique qui grandit',
     date: '2026-12-05',
@@ -55,16 +65,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'La météo se voit sur la carte : voile ocre et traînées de la tempête de poussière, flocons de la pluie de cendres, pluie fine de la crue. Un léger voile l’annonce.',
       'Jour et nuit : une teinte qui change doucement toutes les 8 minutes de jeu, et la nuit le cerveau luit. Menu, Confort : Jour et nuit, Oui ou Non.',
       'Le guide repère l’or ou le fer qui arrive au compte-gouttes et propose un autre gisement ; s’il arrive assez vite, il propose le Surrégime, sans jamais toucher à la biomasse du stade suivant.',
-    ],
-  },
-  {
-    version: 29,
-    titre: 'Grands moments et hauts faits',
-    date: '2026-12-05',
-    points: [
-      'Vingt hauts faits à débloquer, gardés d’une partie à l’autre : Menu, puis Hauts faits.',
-      'Les grands moments se voient : onde de choc au passage de stade, liseré rouge du côté d’où vient l’assaut, éclat quand un gisement est relié, grosse explosion quand un bastion tombe.',
-      'L’Offrande ne coûte plus que de la biomasse (900). Le guide la propose quand ta biomasse déborde, en gardant toujours de quoi passer le stade suivant.',
     ],
   },
 ];
