@@ -171,6 +171,15 @@ export class DecorCache {
     return s;
   }
 
+  /** Signature de ce que montre le sol du morceau (tapis visé, arbres vivants du morceau et de ses huit voisins) : change quand il doit être refait. */
+  chunkRev(chunks: ChunkCache, state: GameState, cx: number, cy: number): number {
+    let h = chunks.tapisSig(cx, cy) + 1;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      h = (Math.imul(h ^ this.treeSum(chunks, state, cx + dx, cy + dy), 3266489917) + dx * 7 + dy * 13) >>> 0;
+    }
+    return h || 1;
+  }
+
   /**
    * Canvas du décor du morceau (cx, cy) au palier p, à jour, ou null s'il n'est pas prêt
    * (terrain pas encore construit, ou budget de l'image épuisé) : dessiner alors en direct.

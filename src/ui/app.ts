@@ -20,11 +20,12 @@ import { Losses, waveSummary } from './pertes';
 import { GROUPE_ANNULE, waveShort } from './messages';
 import { methaneBudget } from '../sim/evolution';
 import { conseilStade3 } from './methane';
-import { getPref } from './confort';
+import { getPref, setPref } from './confort';
+import { GardeFluidite } from './gardeFluidite';
 import { forceMeteo, teinteCycle } from '../render/cielMath';
 import { Ciel, VOILE_CHAUD, VOILE_FLASH, VOILE_NUIT, VOILE_ORAGE } from '../render/ciel';
 import { normMode } from '../render/couleurs';
-import { QUALITY, fxSettings, qualitySettings } from './qualite';
+import { QUALITY, fxSettings, plafondDensite, qualitySettings } from './qualite';
 import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_ANNULE, VIBRE_LOT, VIBRE_PLAN, VIBRE_POUSSE, VIBRE_TRACE, astuceApresPose, boutonAnnulerOrgane, departGlisser, doubleToucher, facteurZoomDoigt, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
 import type { ModeDoigt } from './tactile';
 import { DECALE_VISEE_PX, PEINTURE_ARME_MS, PEINTURE_MAX, boutonAnnulerLot, defilementBord, etiquetteGlisse, lotPeinture, messageLot, peintureArmable, tuilesEntre } from './rapide';
@@ -580,7 +581,7 @@ export function mount(root: HTMLElement): void {
     cam.w = w; cam.h = hh;
     const qs = qualitySettings(getPref('qualite'), qIndex);
     const fx = fxSettings(getPref('effets'), getPref('qualite'));
-    renderer.resize(w, hh, Math.min(2, window.devicePixelRatio || 1) * qs.resolution);
+    renderer.resize(w, hh, Math.min(plafondDensite(getPref('qualite')), window.devicePixelRatio || 1) * qs.resolution);
     renderer.lowDetail = qs.lowDetail;
     renderer.calm = fx.calm;
     wrap.classList.toggle('vx-fxcalm', fx.calm);
@@ -2401,6 +2402,19 @@ export function mount(root: HTMLElement): void {
     else if (fast > 12000 && qIndex > 0) { qIndex--; slow = 0; fast = 0; qHold = 3000; resize(); }
   }
 
+  // garde-fou : en Haute, si le jeu rame durablement, on propose (une fois) de passer en Auto
+  const garde = new GardeFluidite();
+  let hauteActive = false;
+  function surveillerFluidite(dt: number): void {
+    if (garde.dejaPropose) return;
+    if (frameNo % 30 === 0) hauteActive = getPref('qualite') === 'haute'; // pas de lecture du stockage à chaque image
+    if (!garde.note(dt, hauteActive && !document.hidden)) return;
+    hud.toast('Le jeu rame : passer en qualité Auto ?', 'info', undefined, 'rame', false, undefined, undefined, {
+      label: 'Oui',
+      run: () => { setPref('qualite', 'auto'); try { window.dispatchEvent(new Event('voracine-confort')); } catch { /* sans fenêtre */ } },
+    });
+  }
+
   /** cumul des temps (ms) pour les mesures de performance : rendu, simulation, image entière */
   const perf = { draw: 0, draws: 0, tick: 0, ticks: 0, frame: 0, frames: 0 };
 
@@ -2423,6 +2437,7 @@ export function mount(root: HTMLElement): void {
     frameNo++;
     if (fatal || !game) return;
     adaptQuality(dt);
+    surveillerFluidite(dt);
 
     // caméra au clavier
     const typing = hud.open === 'menu';

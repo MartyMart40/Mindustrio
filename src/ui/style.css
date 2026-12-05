@@ -1215,6 +1215,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-root:has(.vx-tray.vx-show) .vx-msgs .vx-paused { display: none; }
 .vx-toast, .vx-toast-go { pointer-events: none; cursor: default; }
 .vx-toast-link { pointer-events: auto; cursor: pointer; }
+.vx-toast-btn { background: none; border: 0; font-family: inherit; }
 .vx-banner.vx-clickable.vx-show { pointer-events: none; }
 .vx-banner .vx-banner-see { pointer-events: auto; }
 .vx-cost-pre, .vx-cost-post { font-size: calc(12px * var(--ts, 1)); color: var(--ink-dim); white-space: nowrap; align-self: center; }

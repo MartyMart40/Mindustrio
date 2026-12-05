@@ -901,6 +901,18 @@ export class ChunkCache {
     return t && t.canvas ? (t.drawn >>> 0) || 1 : 0;
   }
 
+  /** Signature visée du tapis du morceau (0 s'il n'y en a pas) : change dès que le tapis change, avant que sa texture soit refaite. */
+  tapisSig(cx: number, cy: number): number {
+    const t = this.tapis.get(nkey(cx, cy));
+    return t ? t.sig >>> 0 : 0;
+  }
+
+  /** Vrai si la texture de tapis du morceau montre bien sa signature visée. */
+  tapisAJour(cx: number, cy: number): boolean {
+    const t = this.tapis.get(nkey(cx, cy));
+    return !t || t.drawn === t.sig;
+  }
+
   tapisTex(state: GameState, cx: number, cy: number): HTMLCanvasElement | null {
     const t = this.tapis.get(nkey(cx, cy));
     if (!t) return null;

@@ -184,6 +184,10 @@ function satColor(hex: string): string {
 /** Durée en tics du crachat d'une cracheuse (combat.ts) : sert à le distinguer de l'éclaboussure d'un organe. */
 const CRACHAT_TTL = 8;
 
+/** marge (pixels réels) de la couche des tentacules en Haute qualité */
+const SEGS_MARGE = 128;
+const segCle = (cx: number, cy: number): number => (cx + 4096) * 8192 + (cy + 4096);
+
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
   readonly chunks = new ChunkCache();
@@ -206,7 +210,7 @@ export class Renderer {
   setEau(r: ReglagesEau): void {
     this.eau.reglages = r;
     this.ambiance.sansHerbe = r.herbe;
-    if (this.chunks.setJolie(r.jolie)) { this.decor.reset(); this.staticAt.ok = false; }
+    if (this.chunks.setJolie(r.jolie)) { this.decor.reset(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; }
   }
   private drawEau(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, z: number): void {
     const wt = state.weather;
@@ -287,6 +291,24 @@ export class Renderer {
   private hurt: number[] = [];
   private staticCanvas: HTMLCanvasElement | null = null;
   private staticAt = { ok: false, x: 0, y: 0, z: 0, w: 0, h: 0, t: -10, sig: -1 };
+  /** Haute qualité : le sol (terrain, tapis, arbres) est posé sur un canvas hors écran, recopié d'une pièce tant que rien ne change */
+  private solCanvas: HTMLCanvasElement | null = null;
+  private solAt = { ok: false, x: 0, y: 0, z: 0, w: 0, h: 0, cs: new Map<number, number>() };
+  /** signature de chaque morceau de la zone du sol à cette image */
+  private solCur = { n: 0, cx: [] as number[], cy: [] as number[], v: [] as number[] };
+  private camPrec = { x: NaN, y: NaN, z: NaN };
+  /** Haute qualité : couche transparente des tentacules reliés (textures de morceaux réunies), recopiée d'une pièce */
+  private segsCanvas: HTMLCanvasElement | null = null;
+  private segsAt = { ok: false, x: 0, y: 0, z: 0, w: 0, h: 0, fx: -1, cs: new Map<number, number>() };
+  private coucheSegsOn = false;
+  /** morceaux de la zone de la couche : position, texture (null s'il n'y a pas de tentacule) et signature */
+  private segLst = { n: 0, cx: [] as number[], cy: [] as number[], cv: [] as (HTMLCanvasElement | null)[], v: [] as number[] };
+  private vue = { x: 0, y: 0, w: 0, h: 0, bouge: true };
+  /** éléments fixes posés sur la couche des tentacules : halo du cerveau, socles et contours de secteur des organes */
+  private fixesVoulus = { halo: false, bases: false, sect: false, k: 1 };
+  /** ce que la couche a posé à cette image (le dessin direct saute alors ces éléments) */
+  private cuit = { halo: false, bases: false, sect: false };
+  private ovNow: Overlay | null = null;
   private prevParent = new Map<number, number>();
   private prevParentTick = -1000;
   private links = new Map<number, number>();
@@ -362,7 +384,7 @@ export class Renderer {
     const teinteChangee = setTeinte(normTeinte(getPref('teinte')), mode);
     if (teinteChangee) { this.cores.clear(); this.segTex.clear(); this.chunks.viderTapis(); this.decor.reset(); }
     if (mode === this.pal.mode) {
-      if (teinteChangee) { this.sprites.reset(); this.humSprites.reset(); this.staticAt.ok = false; }
+      if (teinteChangee) { this.sprites.reset(); this.humSprites.reset(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; }
       return;
     }
     const col = (src: Record<string, { color: string }>): Record<string, string> => {
@@ -372,7 +394,7 @@ export class Renderer {
     };
     this.pal = paletteCouleurs(mode, { matieres: col(ITEMS), amis: col(CREATURES), ennemis: col(HUMANS) });
     this.sprites.reset(); this.humSprites.reset(); this.forts.viderLutins();
-    this.staticAt.ok = false;
+    this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false;
   }
 
   resize(w: number, h: number, dpr: number): void {
@@ -394,11 +416,13 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
+  reset(seed: number, planet = 1): void { this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
     this.frameNo++;
+    this.cuit.halo = false; this.cuit.bases = false; this.cuit.sect = false;
+    this.ovNow = ov;
     if (this.chunks.seed !== state.seed || this.chunks.planet !== (state.planet || 1)) this.reset(state.seed, state.planet || 1);
     this.chunks.beginFrame();
     this.decor.beginFrame();
@@ -424,6 +448,7 @@ export class Renderer {
       // Qualité réduite : le décor (terrain, tapis, arbres, tentacules, cerveau, organes) est
       // rendu sur un canvas hors écran, plus large que la vue, et seulement recopié à chaque image.
       // Il n'est refait que si le monde change, si la vue s'éloigne trop, ou deux fois par seconde.
+      this.coucheSegsOn = false;
       const M = 96;
       const W = this.canvas.width + 2 * M, H = this.canvas.height + 2 * M;
       let off = this.staticCanvas;
@@ -455,13 +480,22 @@ export class Renderer {
       g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (cam.w / 2 - cam.x * z), dpr * (cam.h / 2 - cam.y * z));
     } else {
       this.staticAt.ok = false;
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.globalAlpha = 1;
-      g.fillStyle = this.chunks.solCss;
-      g.fillRect(0, 0, cam.w, cam.h);
+      const bouge = cam.x !== this.camPrec.x || cam.y !== this.camPrec.y || z !== this.camPrec.z;
+      this.camPrec.x = cam.x; this.camPrec.y = cam.y; this.camPrec.z = z;
+      const v = this.vue; v.x = cam.x; v.y = cam.y; v.w = cam.w; v.h = cam.h; v.bouge = bouge;
+      this.coucheSegsOn = true;
+      // le sol en cache n'est utilisé que sans couche sautée ; ailleurs, dessin direct comme avant
+      const sol = !this.lowDetail && !sk.has('terrain') && !sk.has('tapis') && !sk.has('trees') && this.solEnCache(state, cam, x0, y0, x1, y1, lod, far, bouge);
+      if (!sol) {
+        this.solAt.ok = false;
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.globalAlpha = 1;
+        g.fillStyle = this.chunks.solCss;
+        g.fillRect(0, 0, cam.w, cam.h);
+      }
       // repère monde : une unité = une tuile
       g.setTransform(dpr * z, 0, 0, dpr * z, dpr * (cam.w / 2 - cam.x * z), dpr * (cam.h / 2 - cam.y * z));
-      this.drawStatic(state, x0, y0, x1, y1, time, ov, lod, far);
+      this.drawStatic(state, x0, y0, x1, y1, time, ov, lod, far, sol);
     }
     // ---- ce qui bouge à chaque image
     if (!this.reduced && z >= ZOOM_EAU) this.drawEau(state, x0, y0, x1, y1, time, z);
@@ -707,8 +741,8 @@ export class Renderer {
     g.restore();
   }
 
-  /** Le décor : tout ce qui ne change pas d'une image à l'autre, ou lentement. */
-  private drawStatic(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, ov: Overlay, lod: boolean, far: boolean): void {
+  /** Le sol : terrain, tapis vivant et arbres, composés par morceau quand le décor est prêt (voir DecorCache), sinon couche par couche. */
+  private drawSol(state: GameState, x0: number, y0: number, x1: number, y1: number, lod: boolean, far: boolean, voisins = false): void {
     const g = this.g, sk = this.skip;
     const cx0 = Math.floor(x0 / CHUNK), cy0 = Math.floor(y0 / CHUNK);
     const cx1 = Math.floor(x1 / CHUNK), cy1 = Math.floor(y1 / CHUNK);
@@ -739,10 +773,123 @@ export class Renderer {
       // les arbres sont nombreux : regroupés en quelques tracés
       const tShadow = new Path2D(), tDark = new Path2D(), tMid = new Path2D(), tLight = new Path2D();
       let trees = false;
-      for (let i = 0; i < plain.length; i += 2) if (addTrees(this.chunks, state, plain[i], plain[i + 1], x0 - 1, y0 - 1, x1 + 1, y1 + 1, far, lod, tShadow, tDark, tMid, tLight)) trees = true;
+      for (let i = 0; i < plain.length; i += 2) {
+        if (!voisins) { if (addTrees(this.chunks, state, plain[i], plain[i + 1], x0 - 1, y0 - 1, x1 + 1, y1 + 1, far, lod, tShadow, tDark, tMid, tLight)) trees = true; continue; }
+        // redessin d'un seul morceau : les arbres de ses huit voisins qui débordent dessus comptent aussi
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (addTrees(this.chunks, state, plain[i] + dx, plain[i + 1] + dy, x0 - 1, y0 - 1, x1 + 1, y1 + 1, far, lod, tShadow, tDark, tMid, tLight)) trees = true;
+        }
+      }
       if (trees) fillTrees(g, this.chunks, lod, tShadow, tDark, tMid, tLight);
     }
 
+  }
+
+  /**
+   * Haute qualité : le sol est dessiné sur un canvas hors écran (plus large que la vue) et recopié d'une
+   * pièce, au lieu de repasser à chaque image morceau par morceau (le plus gros poste du rendu à pleine
+   * densité de pixels). Refait seulement quand le décor change (arbres, tapis), quand la vue sort de la marge
+   * ou change de zoom, et jamais pendant que la caméra bouge (dessin direct, comme avant, puis le cache
+   * est refait dès qu'elle s'arrête). Rend vrai si le sol est déjà posé sur l'écran.
+   */
+  private solEnCache(state: GameState, cam: Camera, x0: number, y0: number, x1: number, y1: number, lod: boolean, far: boolean, bouge: boolean): boolean {
+    const g = this.g, z = this.zoomNow, dpr = this.dpr;
+    const P = decorStep(z * dpr);
+    const M = 128;
+    const mg = M / (z * dpr);
+    const W = this.canvas.width + 2 * M, H = this.canvas.height + 2 * M;
+    const st = this.solAt;
+    const dx = (st.x - cam.x) * z * dpr, dy = (st.y - cam.y) * z * dpr;
+    // le cache sert encore (même zoom, même taille, vue dans la marge) : on suit alors SA zone, pas celle de la vue
+    const base = st.ok && st.z === z && st.w === W && st.h === H && Math.abs(dx) <= M * 0.7 && Math.abs(dy) <= M * 0.7;
+    const ox = base ? st.x - cam.x : 0, oy = base ? st.y - cam.y : 0;
+    const zx0 = x0 + ox - mg, zy0 = y0 + oy - mg, zx1 = x1 + ox + mg, zy1 = y1 + oy + mg;
+    // tous les morceaux de la zone mis en cache doivent être prêts (sinon dessin direct, couche par couche)
+    const cx0 = Math.floor(zx0 / CHUNK), cy0 = Math.floor(zy0 / CHUNK);
+    const cx1 = Math.floor(zx1 / CHUNK), cy1 = Math.floor(zy1 / CHUNK);
+    let pret = true;
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+      if (P) { if (!this.decor.get(this.chunks, state, cx, cy, P, far, lod)) pret = false; }
+      else if (!this.chunks.terrainTex(state, cx, cy, far) || (this.chunks.tapisTex(state, cx, cy), !this.chunks.tapisAJour(cx, cy))) pret = false;
+    }
+    if (!pret) return false;
+    // signature de chaque morceau, et ceux qui ont changé depuis le dernier dessin du cache
+    const cur = this.solCur;
+    cur.n = 0;
+    let nch = 0;
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+      const v = this.decor.chunkRev(this.chunks, state, cx, cy);
+      cur.cx[cur.n] = cx; cur.cy[cur.n] = cy; cur.v[cur.n++] = v;
+      if (base && st.cs.get(segCle(cx, cy)) !== v) nch++;
+    }
+    // trop de changements pour un redessin partiel : tout est refait, sur la zone de la vue (à revérifier)
+    if (base && nch > 4) {
+      if (bouge) return false;
+      st.ok = false;
+      return this.solEnCache(state, cam, x0, y0, x1, y1, lod, far, bouge);
+    }
+    let ex = dx, ey = dy;
+    if (!base) {
+      if (bouge) return false;
+      let off = this.solCanvas;
+      if (!off) { off = document.createElement('canvas'); this.solCanvas = off; }
+      if (off.width !== W) off.width = W;
+      if (off.height !== H) off.height = H;
+      const og = off.getContext('2d', { alpha: false })!;
+      this.g = og;
+      try {
+        og.setTransform(1, 0, 0, 1, 0, 0);
+        og.globalAlpha = 1;
+        og.fillStyle = this.chunks.solCss;
+        og.fillRect(0, 0, W, H);
+        og.setTransform(dpr * z, 0, 0, dpr * z, M + dpr * (cam.w / 2 - cam.x * z), M + dpr * (cam.h / 2 - cam.y * z));
+        // zone de la vue (pas celle du cache précédent)
+        this.drawSol(state, x0 - mg, y0 - mg, x1 + mg, y1 + mg, lod, far);
+      } finally { this.g = g; }
+      st.ok = true; st.x = cam.x; st.y = cam.y; st.z = z; st.w = W; st.h = H;
+      st.cs.clear();
+      // la zone de la vue est celle qui vient d'être dessinée (peut différer de la zone suivie ci-dessus)
+      const ax0 = Math.floor((x0 - mg) / CHUNK), ay0 = Math.floor((y0 - mg) / CHUNK), ax1 = Math.floor((x1 + mg) / CHUNK), ay1 = Math.floor((y1 + mg) / CHUNK);
+      for (let cy = ay0; cy <= ay1; cy++) for (let cx = ax0; cx <= ax1; cx++) st.cs.set(segCle(cx, cy), this.decor.chunkRev(this.chunks, state, cx, cy));
+      ex = 0; ey = 0;
+    } else if (nch > 0) {
+      // peu de morceaux ont changé (tapis qui s'étend, arbre coupé) : seulement leur rectangle est refait
+      const og = this.solCanvas!.getContext('2d', { alpha: false })!;
+      this.g = og;
+      try {
+        for (let i = 0; i < cur.n; i++) {
+          const k = segCle(cur.cx[i], cur.cy[i]);
+          if (st.cs.get(k) === cur.v[i]) continue;
+          const rx = cur.cx[i] * CHUNK, ry = cur.cy[i] * CHUNK;
+          og.save();
+          og.setTransform(dpr * z, 0, 0, dpr * z, M + dpr * (cam.w / 2 - st.x * z), M + dpr * (cam.h / 2 - st.y * z));
+          og.beginPath(); og.rect(rx, ry, CHUNK, CHUNK); og.clip();
+          og.globalAlpha = 1;
+          og.fillStyle = this.chunks.solCss;
+          og.fillRect(rx, ry, CHUNK, CHUNK);
+          this.drawSol(state, rx, ry, rx + CHUNK - 0.001, ry + CHUNK - 0.001, lod, far, true);
+          og.restore();
+          st.cs.set(k, cur.v[i]);
+        }
+      } finally { this.g = g; }
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    const cw = this.canvas.width, chh = this.canvas.height;
+    // recopie 1 pour 1, sans lissage (voir coucheSegs)
+    g.imageSmoothingEnabled = false;
+    g.drawImage(this.solCanvas!, M - Math.round(ex), M - Math.round(ey), cw, chh, 0, 0, cw, chh);
+    g.imageSmoothingEnabled = true;
+    return true;
+  }
+
+  /** Le décor : tout ce qui ne change pas d'une image à l'autre, ou lentement. */
+  private drawStatic(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, ov: Overlay, lod: boolean, far: boolean, solFait = false): void {
+    const g = this.g, sk = this.skip;
+    const cx0 = Math.floor(x0 / CHUNK), cy0 = Math.floor(y0 / CHUNK);
+    const cx1 = Math.floor(x1 / CHUNK), cy1 = Math.floor(y1 / CHUNK);
+    if (!solFait) this.drawSol(state, x0, y0, x1, y1, lod, far);
+    else g.imageSmoothingEnabled = true;
     // ---- autres nœuds de ressources (gisements, veines, évents : animés, dessinés à chaque image)
     const others: number[] = [];
     for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
@@ -1100,12 +1247,21 @@ export class Renderer {
     this.segFrame++;
     let built = 0;
     const tex = this.segTex;
-    const ccx0 = Math.floor((x0 - 1) / CHUNK), ccy0 = Math.floor((y0 - 1) / CHUNK), ccx1 = Math.floor((x1 + 1) / CHUNK), ccy1 = Math.floor((y1 + 1) / CHUNK);
+    // Haute qualité : les textures de tentacules sont réunies sur une couche hors écran (voir coucheSegs)
+    const couche = !this.lowDetail && this.coucheSegsOn;
+    const mgc = couche ? SEGS_MARGE / (this.zoomNow * this.dpr) : 0;
+    const ccx0 = Math.floor((x0 - 1 - mgc) / CHUNK), ccy0 = Math.floor((y0 - 1 - mgc) / CHUNK), ccx1 = Math.floor((x1 + 1 + mgc) / CHUNK), ccy1 = Math.floor((y1 + 1 + mgc) / CHUNK);
+    const lc = this.segLst;
+    lc.n = 0;
     for (let cy = ccy0; cy <= ccy1; cy++) for (let cx = ccx0; cx <= ccx1; cx++) {
       const ck = (cx + 4096) * 8192 + (cy + 4096);
       const sig = sigs.get(ck);
       let t = tex.get(ck);
-      if (sig === undefined) { if (t) tex.delete(ck); continue; }
+      if (sig === undefined) {
+        if (t) tex.delete(ck);
+        if (couche) { lc.cx[lc.n] = cx; lc.cy[lc.n] = cy; lc.cv[lc.n] = null; lc.v[lc.n++] = 0; }
+        continue;
+      }
       // une texture détaillée n'est pas refaite pour perdre ses détails (zoom éloigné, qualité qui baisse) :
       // refaire tout le décor au moment où la machine peine coûterait plus que ça ne rend ; en qualité
       // réduite durable, elle est refaite sans détails au fil des images
@@ -1118,7 +1274,13 @@ export class Renderer {
         if (t) { t.sig = sig; t.tp = tp; t.st = this.tstyle.cle; } else { t = { canvas, sig, used: 0, tp, st: this.tstyle.cle }; tex.set(ck, t); }
       }
       t.used = this.segFrame;
-      g.drawImage(t.canvas, cx * CHUNK, cy * CHUNK, CHUNK, CHUNK);
+      if (couche) {
+        lc.cx[lc.n] = cx; lc.cy[lc.n] = cy; lc.cv[lc.n] = t.canvas; lc.v[lc.n++] = ((Math.imul(t.sig, 3266489917) + t.tp * 31 + t.st) >>> 0) || 1;
+      } else g.drawImage(t.canvas, cx * CHUNK, cy * CHUNK, CHUNK, CHUNK);
+    }
+    if (couche) {
+      const fx = this.signatureFixes(state, x0 - mgc, y0 - mgc, x1 + mgc, y1 + mgc, time, 0);
+      this.coucheSegs(state, x0 - mgc, y0 - mgc, x1 + mgc, y1 + mgc, fx, ccx0 + 1, ccy0 + 1, ccx1 - 1, ccy1 - 1);
     }
     if (tex.size > 20) for (const [ck, t] of tex) if (this.segFrame - t.used > 90) tex.delete(ck);
     while (tex.size > 40) {
@@ -1208,6 +1370,133 @@ export class Renderer {
       g.fill(); g.stroke();
     }
     this.hurt = hurt;
+  }
+
+  /**
+   * Ce qui peut rejoindre la couche des tentacules (Haute) : halo du cerveau, socles des organes, contours de secteur.
+   * Rend la signature de la couche (textures + ces éléments) ; fixesVoulus dit lesquels sont posés. Le halo reste en
+   * direct pendant la croissance du cerveau (il change à chaque image).
+   */
+  private signatureFixes(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, h: number): number {
+    const fv = this.fixesVoulus, sk = this.skip, ov = this.ovNow;
+    const R = brainR(state);
+    const ga = time - this.growAt;
+    fv.k = (R + 0.5) / 1.5;
+    fv.halo = !(ga >= 0 && ga < 1.1) && !sk.has('brain');
+    const far = this.zoomNow < (this.touchView ? FAR_ZOOM_TOUCH : FAR_ZOOM);
+    fv.bases = !far && !sk.has('socle') && !sk.has('org');
+    fv.sect = !sk.has('org');
+    h = (Math.imul(h ^ (fv.halo ? Math.round(fv.k * 1000) : 7), 2246822519) + (fv.bases ? 3 : 5) + (fv.sect ? 11 : 13)) >>> 0;
+    if (fv.bases || fv.sect) {
+      const rg = ov ? ov.rangeOrgan : undefined;
+      h = (Math.imul(h ^ ((rg as number) | 0), 3266489917) + 1) >>> 0;
+      for (const o of state.organs.values()) {
+        if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
+        const def = ORGANS[o.type];
+        const sec = def.sector && o.connected ? organSector(state, o.type) : 0;
+        h = (Math.imul(h ^ (o.x * 7919 + o.y * 104729 + (o.building > 0 ? 1 : 0) + (o.connected ? 2 : 0)), 2654435761) + sec * 977 + o.type.length) >>> 0;
+      }
+    }
+    return h;
+  }
+
+  /** Pose sur la couche (déjà en repère monde) les éléments fixes voulus : halo, socles, secteurs. */
+  private poserFixes(og: CanvasRenderingContext2D, state: GameState, x0: number, y0: number, x1: number, y1: number): void {
+    const fv = this.fixesVoulus, g = this.g;
+    if (fv.halo) {
+      og.save();
+      og.translate(state.brain.x + 0.5, state.brain.y + 0.5); og.scale(fv.k, fv.k);
+      og.fillStyle = this.glow(false);
+      og.beginPath(); og.arc(0, 0, 3.4, 0, TAU); og.fill();
+      og.restore();
+    }
+    this.g = og;
+    try {
+      if (fv.bases) this.drawBases(state, x0, y0, x1, y1);
+      if (fv.sect) {
+        const ov = this.ovNow;
+        let sectors: Path2D | null = null;
+        for (const o of state.organs.values()) {
+          if (o.x < x0 - 1 || o.x > x1 + 1 || o.y < y0 - 1 || o.y > y1 + 1) continue;
+          const def = ORGANS[o.type];
+          if (!def.sector || !o.connected || (ov && ov.rangeOrgan === o.id)) continue;
+          const sector = organSector(state, o.type);
+          if (sector <= 0) continue;
+          if (!sectors) sectors = new Path2D();
+          sectors.moveTo(o.x + 0.5 + sector, o.y + 0.5); sectors.arc(o.x + 0.5, o.y + 0.5, sector, 0, TAU);
+        }
+        if (sectors) {
+          og.strokeStyle = tc('rgba(255,170,215,0.2)'); og.lineWidth = 0.06;
+          og.setLineDash([0.5, 0.5]);
+          og.stroke(sectors);
+          og.setLineDash([]);
+        }
+      }
+    } finally { this.g = g; }
+  }
+
+  /**
+   * Haute qualité : les textures de tentacules des morceaux visibles (et d'une marge) sont posées sur une couche
+   * transparente hors écran, recopiée d'une pièce tant que rien ne change. Refaite seulement quand une texture
+   * change, quand le zoom change ou que la vue sort de la marge ; pendant que la caméra bouge, les textures
+   * sont posées directement, comme avant.
+   */
+  private coucheSegs(state: GameState, x0: number, y0: number, x1: number, y1: number, fx: number, vcx0: number, vcy0: number, vcx1: number, vcy1: number): void {
+    const g = this.g, z = this.zoomNow, dpr = this.dpr, lc = this.segLst, v = this.vue;
+    const M = SEGS_MARGE;
+    const W = this.canvas.width + 2 * M, H = this.canvas.height + 2 * M;
+    const st = this.segsAt;
+    const dx = (st.x - v.x) * z * dpr, dy = (st.y - v.y) * z * dpr;
+    const base = st.ok && st.z === z && st.w === W && st.h === H && st.fx === fx && Math.abs(dx) <= M * 0.7 && Math.abs(dy) <= M * 0.7;
+    // morceaux dont la texture a changé depuis la dernière fois (ou qui ont perdu leurs tentacules)
+    let nch = 0;
+    if (base) for (let i = 0; i < lc.n; i++) if ((st.cs.get(segCle(lc.cx[i], lc.cy[i])) || 0) !== lc.v[i]) nch++;
+    if (!base || nch > 4) {
+      if (v.bouge) {
+        // caméra en mouvement : dessin direct des textures de la vue
+        st.ok = false;
+        for (let i = 0; i < lc.n; i++) if (lc.cv[i] && lc.cx[i] >= vcx0 && lc.cx[i] <= vcx1 && lc.cy[i] >= vcy0 && lc.cy[i] <= vcy1) g.drawImage(lc.cv[i]!, lc.cx[i] * CHUNK, lc.cy[i] * CHUNK, CHUNK, CHUNK);
+        return;
+      }
+      let off = this.segsCanvas;
+      if (!off) { off = document.createElement('canvas'); this.segsCanvas = off; }
+      if (off.width !== W) off.width = W;
+      if (off.height !== H) off.height = H;
+      const og = off.getContext('2d')!;
+      og.setTransform(1, 0, 0, 1, 0, 0);
+      og.clearRect(0, 0, W, H);
+      og.setTransform(dpr * z, 0, 0, dpr * z, M + dpr * (v.w / 2 - v.x * z), M + dpr * (v.h / 2 - v.y * z));
+      for (let i = 0; i < lc.n; i++) if (lc.cv[i]) og.drawImage(lc.cv[i]!, lc.cx[i] * CHUNK, lc.cy[i] * CHUNK, CHUNK, CHUNK);
+      this.poserFixes(og, state, x0, y0, x1, y1);
+      st.ok = true; st.x = v.x; st.y = v.y; st.z = z; st.w = W; st.h = H; st.fx = fx;
+      st.cs.clear();
+      for (let i = 0; i < lc.n; i++) if (lc.v[i]) st.cs.set(segCle(lc.cx[i], lc.cy[i]), lc.v[i]);
+    } else if (nch > 0) {
+      // peu de morceaux ont changé : seulement leur rectangle est refait (texture, halo, socles, secteurs)
+      const og = this.segsCanvas!.getContext('2d')!;
+      for (let i = 0; i < lc.n; i++) {
+        const k = segCle(lc.cx[i], lc.cy[i]);
+        if ((st.cs.get(k) || 0) === lc.v[i]) continue;
+        og.save();
+        og.setTransform(dpr * z, 0, 0, dpr * z, M + dpr * (v.w / 2 - st.x * z), M + dpr * (v.h / 2 - st.y * z));
+        og.beginPath(); og.rect(lc.cx[i] * CHUNK, lc.cy[i] * CHUNK, CHUNK, CHUNK); og.clip();
+        og.clearRect(lc.cx[i] * CHUNK, lc.cy[i] * CHUNK, CHUNK, CHUNK);
+        if (lc.cv[i]) og.drawImage(lc.cv[i]!, lc.cx[i] * CHUNK, lc.cy[i] * CHUNK, CHUNK, CHUNK);
+        this.poserFixes(og, state, x0, y0, x1, y1);
+        og.restore();
+        if (lc.v[i]) st.cs.set(k, lc.v[i]); else st.cs.delete(k);
+      }
+    }
+    const ex = (st.x - v.x) * z * dpr, ey = (st.y - v.y) * z * dpr;
+    const fv = this.fixesVoulus;
+    this.cuit.halo = fv.halo; this.cuit.bases = fv.bases; this.cuit.sect = fv.sect;
+    const tm = g.getTransform();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const cw = this.canvas.width, chh = this.canvas.height;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(this.segsCanvas!, M - Math.round(ex), M - Math.round(ey), cw, chh, 0, 0, cw, chh);
+    g.imageSmoothingEnabled = true;
+    g.setTransform(tm);
   }
 
   /**
@@ -1571,11 +1860,13 @@ export class Renderer {
     const pulse = 1 + Math.sin(bp) * (hurtB ? 0.05 : 0.035);
     const live = !this.lowDetail;
     // halo : dégradé gardé en cache (voir glow()), posé par un changement de repère
-    g.save();
-    g.translate(x, y); g.scale(k, k);
-    g.fillStyle = this.glow(growing);
-    g.beginPath(); g.arc(0, 0, 3.4, 0, TAU); g.fill();
-    g.restore();
+    if (!this.cuit.halo) {
+      g.save();
+      g.translate(x, y); g.scale(k, k);
+      g.fillStyle = this.glow(growing);
+      g.beginPath(); g.arc(0, 0, 3.4, 0, TAU); g.fill();
+      g.restore();
+    }
     // ombre portée douce
     if (this.zoomNow >= 11 && !this.skip.has('ombre') && !this.lowDetail) {
       // seul le croissant qui dépasse du corps se voit : un trait épais sur le bas, pas un disque plein
@@ -1742,7 +2033,7 @@ export class Renderer {
         const sector = def.sector && o.connected ? organSector(state, o.type) : 0;
         if (sector > 0) {
           if (ov.rangeOrgan === o.id) this.zone(x, y, sector, true);
-          else { if (!sectors) sectors = new Path2D(); sectors.moveTo(x + sector, y); sectors.arc(x, y, sector, 0, TAU); }
+          else if (!this.cuit.sect) { if (!sectors) sectors = new Path2D(); sectors.moveTo(x + sector, y); sectors.arc(x, y, sector, 0, TAU); }
         }
         if (ov.rangeOrgan === o.id && def.range) this.range(x, y, def.range * this.reachMod(state), def.color);
       }
@@ -1753,7 +2044,7 @@ export class Renderer {
         g.fillStyle = '#857a82'; g.fill(grey);
         g.strokeStyle = '#241a22'; g.lineWidth = lw; g.lineCap = 'round'; g.stroke(bars!);
       }
-    } else if (!this.skip.has('socle')) {
+    } else if (!this.skip.has('socle') && !this.cuit.bases) {
       this.drawBases(state, x0, y0, x1, y1);
     }
     if (!far && !this.skip.has('ombre') && !this.lowDetail) {
@@ -1823,7 +2114,7 @@ export class Renderer {
       const sector = def.sector ? organSector(state, o.type) : 0;
       if (sector > 0) {
         if (ov.rangeOrgan === o.id) this.zone(x, y, sector, true);
-        else if (o.connected) { if (!sectors) sectors = new Path2D(); sectors.moveTo(x + sector, y); sectors.arc(x, y, sector, 0, TAU); }
+        else if (o.connected && !this.cuit.sect) { if (!sectors) sectors = new Path2D(); sectors.moveTo(x + sector, y); sectors.arc(x, y, sector, 0, TAU); }
       }
     }
     if (sectors) {
@@ -2812,14 +3103,12 @@ export class Renderer {
     const og = off.getContext('2d')!;
     const tm = g.getTransform();
     og.setTransform(1, 0, 0, 1, 0, 0);
-    og.globalCompositeOperation = 'source-over';
     og.clearRect(0, 0, W, H);
     og.setTransform(tm.a / 2, tm.b / 2, tm.c / 2, tm.d / 2, tm.e / 2, tm.f / 2);
     og.fillStyle = '#aef0ff';
     og.fill(p);
     og.globalCompositeOperation = 'destination-out';
     og.fill(inner!);
-    og.globalCompositeOperation = 'source-over';
     g.save();
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 0.55;
