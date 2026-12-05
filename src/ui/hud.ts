@@ -28,6 +28,7 @@ const GARDE_DEFENSE = { attente: 10 };
 import { defenseAdvice } from './defense';
 import type { DefenseAdvice } from './defense';
 import { DominationPanel, StartScreen, planetName, targetList } from './planet';
+import { FondTitre } from './ecranTitre';
 import { conquestStatus } from '../sim/planet';
 import { marchSeconds } from '../sim/path';
 import { History, Meter } from './stats';
@@ -301,7 +302,7 @@ export class Hud {
   private codexPanel!: HTMLElement; private codexBuilt = false; private codexNav!: HTMLElement; private codexBody!: HTMLElement;
   readonly meter = new Meter();
   readonly history = new History();
-  private domPanel!: DominationPanel; private startScreen!: StartScreen; private confortHead!: HTMLElement; private backToStart = false; private savedEl!: HTMLElement; private savedTimer = 0; private defeatCauses!: HTMLElement; private defeatRetry!: HTMLButtonElement; private defeatSeed: { d: Difficulty; seed: number } = { d: 'normal', seed: 1 }; private domBtn!: HTMLButtonElement; private domLine!: HTMLElement;
+  private domPanel!: DominationPanel; private startScreen!: StartScreen; private fondTitre!: FondTitre; private confortHead!: HTMLElement; private backToStart = false; private savedEl!: HTMLElement; private savedTimer = 0; private defeatCauses!: HTMLElement; private defeatRetry!: HTMLButtonElement; private defeatSeed: { d: Difficulty; seed: number } = { d: 'normal', seed: 1 }; private domBtn!: HTMLButtonElement; private domLine!: HTMLElement;
   private warpEl!: HTMLElement; private menuPlanet!: HTMLElement; private firstStart = false;
   private defeatWave!: HTMLButtonElement; private defeatChart!: HTMLCanvasElement; private defeatRecord!: HTMLElement;
   /** dernier taux net de biomasse par seconde (revenu récent moins métabolisme) */
@@ -1298,6 +1299,7 @@ export class Hud {
     };
     this.domPanel = new DominationPanel(this.modal, pa);
     this.startScreen = new StartScreen(this.modal, GAME_NAME, pa);
+    this.fondTitre = new FondTitre(this.modal, { reduit: () => this.reduceMotion() || getPref('effets') === 'reduits', leger: () => getPref('qualite') === 'basse', bas: () => { const e = this.startScreen.el.lastElementChild as HTMLElement | null; return e ? e.offsetTop + e.offsetHeight - this.startScreen.el.scrollTop + 8 : 0; } });
     this.warpEl = h('div', 'vx-warp', undefined, this.root);
     this.savedEl = h('div', 'vx-saved', 'Sauvegardé', this.root);
     this.savedEl.setAttribute('aria-hidden', 'true');
@@ -1699,6 +1701,8 @@ export class Hud {
     this.prodPanel.hidden = this.open !== 'production';
     this.domPanel.el.hidden = this.open !== 'domination';
     this.startScreen.el.hidden = this.open !== 'accueil';
+    // le fond animé ne tourne que sur l'écran titre : aucun coût en jeu
+    if (this.open === 'accueil') { if (!this.fondTitre.actif) this.fondTitre.demarrer(); } else if (this.fondTitre.actif) this.fondTitre.arreter();
     this.codexPanel.hidden = this.open !== 'codex';
     this.newsPanel.hidden = this.open !== 'nouveautes';
     this.hfPanel.hidden = this.open !== 'hautsfaits';

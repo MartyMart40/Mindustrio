@@ -67,6 +67,7 @@ import type { Overlay } from '../render/renderer';
 import { compass, fmt, fmtDuration, fmtTime, h } from './dom';
 import { Sfx } from './audio';
 import { Cinematique } from './cinematique';
+import type { Palette } from './cinematique';
 import { planetReport } from './bilan';
 import { reglagesAmbiance } from '../render/ambiance';
 import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
@@ -315,7 +316,10 @@ export function mount(root: HTMLElement): void {
     sfx.play('essaim');
     setSpeed(0);
     const bc = game.brain;
+    let depart: { nom: string; palette: Palette; water: number; planet: number } | undefined;
+    try { const b0 = biomeOf(game.planet || 1); depart = { nom: planetName(game).replace(', ', ' : '), palette: b0.palette, water: b0.water, planet: game.planet || 1 }; } catch { depart = undefined; }
     cine.swarm({
+      depart,
       phrase: 'Le cerveau-mère s’arrache du sol...',
       center: () => ({ x: cam.sx(bc.x + 0.5), y: cam.sy(bc.y + 0.5) }),
       mid: () => {

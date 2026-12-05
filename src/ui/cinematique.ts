@@ -6,10 +6,16 @@
 import './cinematique.css';
 import { fmt, fmtDuration, h } from './dom';
 import type { Bilan, BilanLigne } from './bilan';
+import { teinterRgba } from '../render/teintes';
+import { apresTap, chrono, contamination, opaciteArrivee } from './sequenceMonde';
 
 export interface Palette { sol: string; sol2: string; roche: string; eau: string; arbre: string }
 export interface SwarmArrival { title: string; sub: string; gene: string; palette: Palette; water: number; planet: number }
+/** La planète quittée, montrée de loin au début de la séquence. */
+export interface SwarmDepart { nom: string; palette: Palette; water: number; planet: number }
 export interface SwarmOpts {
+  /** planète conquise (facultatif : sans elle, pas d'adieu dessiné) */
+  depart?: SwarmDepart;
   /** phrase de départ */
   phrase: string;
   /** position du cerveau à l'écran, en pixels CSS */
@@ -26,6 +32,17 @@ const reduced = (): boolean => { try { return window.matchMedia('(prefers-reduce
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 const easeOut = (p: number): number => 1 - Math.pow(1 - clamp01(p), 3);
 const easeIn = (p: number): number => { const q = clamp01(p); return q * q; };
+
+/** Veines magenta qui partent d'un point, en pixels relatifs à ce point, pour un sprite de la taille donnée. */
+function lignesVeines(size: number): { x: number; y: number }[][] {
+  const r = rng(11);
+  return Array.from({ length: 9 }, (_, i) => {
+    const pts = [{ x: 0, y: 0 }];
+    let a = (i / 9) * 6.2832 + r() * 0.6, d = 0;
+    for (let k = 0; k < 8; k++) { a += (r() - 0.5) * 0.9; d += size * (0.05 + r() * 0.05); pts.push({ x: Math.cos(a) * d, y: Math.sin(a) * d }); }
+    return pts;
+  });
+}
 
 /** petit générateur déterministe, pour des fissures et des étoiles stables d'une séquence à l'autre */
 function rng(seed: number): () => number {
@@ -305,113 +322,178 @@ export class Cinematique {
   }
 
   // ------------------------------------------------------------ essaimage
+  /**
+   * Passage à la planète suivante (4,7 s, voir sequenceMonde.ts) : la planète quittée, vue de loin, se couvre
+   * de magenta, le monde change sous le noir, puis le voyage mène au nom et au biome de la suivante.
+   * Un toucher saute à l'arrivée, un second rouvre le jeu. En Effets réduits : image fixe, courte.
+   */
   swarm(o: SwarmOpts): void {
     const quiet = reduced();
+    const c = chrono(quiet);
     const layer = this.mount('');
     layer.classList.add('vc-swarm');
     if (quiet) this.after(30, () => layer.classList.add('vc-cover'));
     const panel = h('div', 'vc-panel', undefined, layer);
+    const depart = o.depart ? h('p', 'vc-depart', o.depart.nom + ', conquise', panel) : null;
     const phrase = h('p', 'vc-phrase', o.phrase, panel);
     const arrive = h('div', 'vc-arrive', undefined, layer);
     let arrival: SwarmArrival | null = null;
     let sprite: HTMLCanvasElement | null = null;
-    let done = false;
+    let done = false, midDone = false;
     const finish = (): void => { if (done) return; done = true; this.end(); o.end(); };
 
     const cv = this.canvas();
     const c0 = o.center();
     const t0 = performance.now();
-    if (cv) {
+    let skip = 0;
+    const clock = (now: number): number => (now - t0) / 1000 + skip;
+    this.onTap = () => {
+      const now = performance.now();
+      const nt = apresTap(clock(now), c);
+      if (nt !== null) skip += nt - clock(now);
+    };
+
+    // planète quittée : sprite et calque de contamination, créés une fois
+    const small = this.hooks.lowDetail() || (cv ? Math.min(cv.w, cv.h) < 520 : false);
+    const sizeP = small ? 128 : 192;
+    const quitte = cv && o.depart ? renderPlanet(sizeP, o.depart.palette, o.depart.water, o.depart.planet) : null;
+    const mix = quitte ? document.createElement('canvas') : null;
+    if (quitte && mix) mix.width = mix.height = sizeP;
+    const veines = quitte ? lignesVeines(sizeP) : [];
+    const stars = cv ? (() => {
       const r = rng(5);
-      const small = this.hooks.lowDetail() || Math.min(cv.w, cv.h) < 520;
-      const stars = Array.from({ length: small ? 70 : 130 }, () => ({ a: r() * 6.2832, b: r() * 0.12, v: 0.4 + r() * 0.9, c: r() }));
-      this.run((now) => {
-        if (done) return false;
-        const t = (now - t0) / 1000;
-        cv.sync();
-        const { g, w, h: hh } = cv;
-        g.globalCompositeOperation = 'source-over';
-        g.clearRect(0, 0, w, hh);
-        const land = w > hh * 1.4;
-        const pc = land ? { x: w * 0.3, y: hh * 0.5 } : { x: w / 2, y: hh * 0.4 };
-        const maxD = Math.hypot(w, hh);
-        if (t < 1.2) {
-          const p = t / 1.2;
-          const hole = maxD * Math.pow(1 - p, 1.3);
-          const gr = g.createRadialGradient(c0.x, c0.y, hole * 0.55, c0.x, c0.y, hole + 1);
-          gr.addColorStop(0, 'rgba(5,2,10,0)'); gr.addColorStop(1, 'rgba(5,2,10,0.97)');
-          g.fillStyle = gr; g.fillRect(0, 0, w, hh);
-        } else {
-          g.fillStyle = '#05020a'; g.fillRect(0, 0, w, hh);
-          const gl = g.createRadialGradient(w / 2, hh / 2, 0, w / 2, hh / 2, maxD * 0.5);
-          gl.addColorStop(0, 'rgba(90,24,80,0.35)'); gl.addColorStop(1, 'rgba(90,24,80,0)');
-          g.fillStyle = gl; g.fillRect(0, 0, w, hh);
-        }
-        // étoiles qui filent
-        const s = t - 0.8;
-        if (s > 0) {
-          const al = clamp01(s / 0.6) * (1 - clamp01((t - 3.0) / 0.7));
-          if (al > 0) {
-            g.lineWidth = 1.4; g.lineCap = 'round';
-            const cx = w / 2, cy = hh / 2;
-            for (const q of stars) {
-              const d = (q.b + q.v * s * s * 0.07) * maxD;
-              const len = Math.min(d, (0.01 + q.v * s * 0.05) * maxD);
-              if (d > maxD) continue;
-              const ca = Math.cos(q.a), sa = Math.sin(q.a);
-              g.strokeStyle = (q.c < 0.3 ? 'rgba(255,170,230,' : 'rgba(235,225,255,') + (al * Math.min(1, 0.25 + d / maxD * 2)).toFixed(3) + ')';
-              g.beginPath(); g.moveTo(cx + ca * (d - len), cy + sa * (d - len)); g.lineTo(cx + ca * d, cy + sa * d); g.stroke();
-            }
-          }
-        }
-        // graine rose qui pulse
-        if (t > 1.1 && t < 3.3) {
-          const a = clamp01((t - 1.1) / 0.4) * (1 - clamp01((t - 2.8) / 0.5));
-          const rr = 7 + 3 * Math.sin(t * 7) + (t > 2.4 ? (t - 2.4) * 6 : 0);
-          const gl = g.createRadialGradient(pc.x, pc.y, 0, pc.x, pc.y, rr * 6);
-          gl.addColorStop(0, 'rgba(255,150,220,' + (0.6 * a).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,150,220,0)');
-          g.fillStyle = gl; g.beginPath(); g.arc(pc.x, pc.y, rr * 6, 0, 6.2832); g.fill();
-          g.fillStyle = 'rgba(255,200,240,' + a.toFixed(3) + ')'; g.beginPath(); g.arc(pc.x, pc.y, rr, 0, 6.2832); g.fill();
-        }
-        // la planète approche
-        if (sprite && t > 2.7) {
-          const R0 = land ? hh * 0.34 : Math.min(w * 0.3, hh * 0.24);
-          const R = R0 * (0.05 + 0.95 * easeOut((t - 2.7) / 1.4)) + (t > 3 ? (t - 3) * R0 * 0.04 : 0);
-          const gl = g.createRadialGradient(pc.x, pc.y, R * 0.9, pc.x, pc.y, R * 1.35);
-          const pal = arrival ? hex(arrival.palette.eau) : [90, 140, 200];
-          gl.addColorStop(0, 'rgba(' + pal.join(',') + ',0.35)'); gl.addColorStop(1, 'rgba(' + pal.join(',') + ',0)');
-          g.fillStyle = gl; g.beginPath(); g.arc(pc.x, pc.y, R * 1.35, 0, 6.2832); g.fill();
-          g.drawImage(sprite, pc.x - R, pc.y - R, R * 2, R * 2);
-        }
-        // ouverture en iris sur le nouveau monde
-        if (t > 3.9) {
-          const p = clamp01((t - 3.9) / 0.6);
-          const rad = easeIn(p) * maxD * 0.62 + 1;
-          g.globalCompositeOperation = 'destination-out';
-          const gr = g.createRadialGradient(w / 2, hh / 2, rad * 0.8, w / 2, hh / 2, rad);
-          gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-          g.fillStyle = gr; g.fillRect(0, 0, w, hh);
-          g.globalCompositeOperation = 'source-over';
-        }
-        return t < 4.5;
-      });
-    }
-    this.after(100, () => phrase.classList.add('vc-on'));
-    this.after(1300, () => phrase.classList.remove('vc-on'));
-    // changement de monde, écran couvert
-    this.after(1500, () => {
+      return Array.from({ length: small ? 70 : 130 }, () => ({ a: r() * 6.2832, b: r() * 0.12, v: 0.4 + r() * 0.9, c: r() }));
+    })() : [];
+    const sporesP = cv ? (() => {
+      const r = rng(9);
+      return Array.from({ length: small ? 14 : 28 }, () => ({ a: r() * 6.2832, d: r() * 0.5, v: 0.1 + r() * 0.2, ph: r() * 6.28 }));
+    })() : [];
+
+    const doMid = (): void => {
+      midDone = true;
       let r: SwarmArrival | null = null;
       try { r = o.mid(); } catch (e) { console.error(e); }
-      if (!r) { phrase.classList.remove('vc-on'); this.fadeOut(() => { done = true; o.end(); }); return; }
+      if (!r) { phrase.classList.remove('vc-on'); if (depart) depart.classList.remove('vc-on'); this.fadeOut(() => { done = true; o.end(); }); return; }
       arrival = r;
-      if (cv) sprite = renderPlanet(this.hooks.lowDetail() ? 128 : 192, r.palette, r.water, r.planet);
+      if (cv) sprite = renderPlanet(small ? 128 : 192, r.palette, r.water, r.planet);
       h('h1', 'vc-title vc-quiet', r.title, arrive);
       h('p', 'vc-sub', r.sub, arrive);
       if (r.gene) h('p', 'vc-gene', r.gene, arrive);
+    };
+
+    this.run((now) => {
+      if (done) return false;
+      const t = clock(now);
+      if (!midDone && t >= c.mid) doMid();
+      if (done) return false;
+      phrase.classList.toggle('vc-on', t >= 0.1 && t < c.mid - 0.25);
+      if (depart) depart.classList.toggle('vc-on', t >= 0.5 && t < c.mid - 0.25);
+      arrive.classList.toggle('vc-on', midDone && opaciteArrivee(t, c) > 0.05 && t < c.iris - 0.1);
+      if (quiet && t >= c.iris - 0.1) layer.classList.remove('vc-cover');
+      if (t >= c.fin) { finish(); return false; }
+      if (!cv) return true;
+
+      cv.sync();
+      const { g, w, h: hh } = cv;
+      g.globalCompositeOperation = 'source-over';
+      g.clearRect(0, 0, w, hh);
+      const land = w > hh * 1.4;
+      const pc = land ? { x: w * 0.3, y: hh * 0.5 } : { x: w / 2, y: hh * 0.38 };
+      const maxD = Math.hypot(w, hh);
+      const R0 = land ? hh * 0.34 : Math.min(w * 0.32, hh * 0.24);
+      const closeT = 0.9;
+      if (t < closeT) {
+        const p = t / closeT;
+        const hole = maxD * Math.pow(1 - p, 1.3);
+        const gr = g.createRadialGradient(c0.x, c0.y, hole * 0.55, c0.x, c0.y, hole + 1);
+        gr.addColorStop(0, 'rgba(5,2,10,0)'); gr.addColorStop(1, 'rgba(5,2,10,0.97)');
+        g.fillStyle = gr; g.fillRect(0, 0, w, hh);
+      } else {
+        g.fillStyle = '#05020a'; g.fillRect(0, 0, w, hh);
+        const gl = g.createRadialGradient(w / 2, hh / 2, 0, w / 2, hh / 2, maxD * 0.5);
+        gl.addColorStop(0, 'rgba(90,24,80,0.35)'); gl.addColorStop(1, 'rgba(90,24,80,0)');
+        g.fillStyle = gl; g.fillRect(0, 0, w, hh);
+      }
+      // la planète quittée, vue de loin, se couvre de magenta
+      if (quitte && mix && t < c.mid + 0.5) {
+        const k = contamination(t, false);
+        const fuite = clamp01((t - (c.mid - 0.2)) / 0.7);
+        const R = R0 * (0.62 + 0.38 * easeOut(t / 0.9)) * (1 - 0.7 * easeIn(fuite));
+        const al = clamp01(t / 0.5) * (1 - fuite);
+        const mg = al > 0 && R > 1 ? mix.getContext('2d') : null;
+        if (mg) {
+          mg.globalCompositeOperation = 'source-over';
+          mg.clearRect(0, 0, sizeP, sizeP);
+          mg.drawImage(quitte, 0, 0);
+          mg.globalCompositeOperation = 'source-atop';
+          const sx = sizeP * 0.36, sy = sizeP * 0.58, rr = k * sizeP * 1.45 + 0.01;
+          const gr = mg.createRadialGradient(sx, sy, rr * 0.55, sx, sy, rr);
+          gr.addColorStop(0, teinterRgba(214, 64, 164, 0.68)); gr.addColorStop(1, teinterRgba(214, 64, 164, 0));
+          mg.fillStyle = gr; mg.fillRect(0, 0, sizeP, sizeP);
+          mg.strokeStyle = teinterRgba(255, 140, 220, 0.85); mg.lineWidth = Math.max(1, sizeP / 70); mg.lineCap = 'round';
+          for (const v of veines) {
+            const n = Math.min(v.length - 1, k * 1.15 * (v.length - 1));
+            if (n <= 0) continue;
+            mg.beginPath(); mg.moveTo(sx, sy);
+            for (let i = 1; i <= Math.ceil(n); i++) { const f = Math.min(1, n - (i - 1)); const a = v[i - 1], b = v[i]; mg.lineTo(sx + a.x + (b.x - a.x) * f, sy + a.y + (b.y - a.y) * f); }
+            mg.stroke();
+          }
+          mg.globalCompositeOperation = 'source-over';
+          const hr = R * (1.25 + 0.3 * k);
+          const halo = g.createRadialGradient(pc.x, pc.y, R * 0.9, pc.x, pc.y, hr);
+          halo.addColorStop(0, teinterRgba(255, 90, 200, 0.4 * k * al)); halo.addColorStop(1, teinterRgba(255, 90, 200, 0));
+          g.fillStyle = halo; g.beginPath(); g.arc(pc.x, pc.y, hr, 0, 6.2832); g.fill();
+          g.globalAlpha = al;
+          g.drawImage(mix, pc.x - R, pc.y - R, R * 2, R * 2);
+          g.globalAlpha = 1;
+          // spores qui s'élèvent de la planète contaminée
+          for (const q of sporesP) {
+            const dd = R * (1 + q.d) + ((t * q.v * R) % (R * 0.5));
+            const x = pc.x + Math.cos(q.a) * dd, y = pc.y + Math.sin(q.a) * dd - t * 3 + Math.sin(t * 2 + q.ph) * 3;
+            g.fillStyle = teinterRgba(255, 170, 230, 0.5 * k * al);
+            g.beginPath(); g.arc(x, y, 1.6, 0, 6.2832); g.fill();
+          }
+        }
+      }
+      // étoiles qui filent (voyage)
+      const s = t - (c.mid - 0.5);
+      if (s > 0) {
+        const al = clamp01(s / 0.6) * (1 - clamp01((t - (c.arrivee - 0.1)) / 0.8));
+        if (al > 0) {
+          g.lineWidth = 1.4; g.lineCap = 'round';
+          const cx = w / 2, cy = hh / 2;
+          for (const q of stars) {
+            const d = (q.b + q.v * s * s * 0.07) * maxD;
+            const len = Math.min(d, (0.01 + q.v * s * 0.05) * maxD);
+            if (d > maxD) continue;
+            const ca = Math.cos(q.a), sa = Math.sin(q.a);
+            g.strokeStyle = (q.c < 0.3 ? 'rgba(255,170,230,' : 'rgba(235,225,255,') + (al * Math.min(1, 0.25 + d / maxD * 2)).toFixed(3) + ')';
+            g.beginPath(); g.moveTo(cx + ca * (d - len), cy + sa * (d - len)); g.lineTo(cx + ca * d, cy + sa * d); g.stroke();
+          }
+        }
+      }
+      // la planète d'arrivée approche
+      const tA = c.mid + 0.4;
+      if (sprite && t > tA) {
+        const R = R0 * (0.05 + 0.95 * easeOut((t - tA) / 1.3)) + (t > tA + 1.3 ? (t - tA - 1.3) * R0 * 0.04 : 0);
+        const gl = g.createRadialGradient(pc.x, pc.y, R * 0.9, pc.x, pc.y, R * 1.35);
+        const pal = arrival ? hex(arrival.palette.eau) : [90, 140, 200];
+        gl.addColorStop(0, 'rgba(' + pal.join(',') + ',0.35)'); gl.addColorStop(1, 'rgba(' + pal.join(',') + ',0)');
+        g.fillStyle = gl; g.beginPath(); g.arc(pc.x, pc.y, R * 1.35, 0, 6.2832); g.fill();
+        g.drawImage(sprite, pc.x - R, pc.y - R, R * 2, R * 2);
+      }
+      // ouverture en iris sur le nouveau monde
+      if (t > c.iris) {
+        const p = clamp01((t - c.iris) / (c.fin - c.iris - 0.1));
+        const rad = easeIn(p) * maxD * 0.62 + 1;
+        g.globalCompositeOperation = 'destination-out';
+        const gr = g.createRadialGradient(w / 2, hh / 2, rad * 0.8, w / 2, hh / 2, rad);
+        gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr; g.fillRect(0, 0, w, hh);
+        g.globalCompositeOperation = 'source-over';
+      }
+      return true;
     });
-    this.after(3000, () => arrive.classList.add('vc-on'));
-    this.after(3900, () => { arrive.classList.remove('vc-on'); if (quiet) layer.classList.remove('vc-cover'); });
-    this.after(4500, finish);
   }
 
   // ------------------------------------------------------------ défaite
