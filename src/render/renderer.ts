@@ -32,6 +32,7 @@ import { Eclairage } from './eclairage';
 import { eclairageActif, forceEclair, niveauEclairage, reglagesEclairage } from './eclairageMath';
 import type { ReglagesEclairage } from './eclairageMath';
 import { dessinerMeduses } from './meduse';
+import { dessinerOuvrieres } from './ouvrieres';
 import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
 import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
@@ -151,7 +152,7 @@ const CAT_COL = { recolte: '#9be564', digestion: '#ffb347', defense: '#45dcd0', 
 const ORGAN_CAT: Record<string, string> = {
   nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, spawner: CAT_COL.recolte, vortex: CAT_COL.recolte, poche: CAT_COL.digestion,
   digesteur: CAT_COL.digestion, glande: CAT_COL.digestion,
-  epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, meduse: CAT_COL.defense, nid: CAT_COL.defense,
+  epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, meduse: CAT_COL.defense, ouvrieres: CAT_COL.defense, nid: CAT_COL.defense,
   couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, terrier: CAT_COL.attaque, cocon_royal: CAT_COL.attaque, aerodrome: CAT_COL.attaque,
 };
 /** onde du réseau : vitesse (tuiles par seconde) et épaisseur de la fenêtre (tuiles de réseau) */
@@ -445,7 +446,7 @@ export class Renderer {
     this.drawGrowth(state, time);
     if (!sk.has('seg')) this.drawFlow(state, x0, y0, x1, y1, time, lod);
     this.drawTraces(state);
-    if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); dessinerMeduses(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); }
+    if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); dessinerMeduses(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerOuvrieres(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); }
     this.drawFx(state, x0, y0, x1, y1, time);
     this.drawAlarm(state, x0, y0, x1, y1, time);
     if (ov.focus) this.drawFocus(state, x0, y0, x1, y1, time, ov);

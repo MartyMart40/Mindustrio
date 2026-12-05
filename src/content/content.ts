@@ -177,6 +177,8 @@ export interface OrganDef {
   spawns?: CreatureId[];
   /** méduse-sentinelle : le nid fait flotter une méduse (voir MEDUSE) qui ne touche que l'air. */
   sentinelle?: true;
+  /** nid d'ouvrières : le nid entretient des ouvrières ailées (voir OUVRIERES) qui réparent, bâtissent et referment les coupures. */
+  ouvrieres?: true;
 }
 
 /** Réserve de biomasse que le cocon royal laisse toujours au stock (en plus de BROOD_RESERVE) : il ne vide pas le cerveau. */
@@ -276,6 +278,27 @@ export const MEDUSE = {
   zapTicks: 10,
 };
 
+/**
+ * Nid d'ouvrières : le nid (organe 'ouvrieres') entretient `count` petites ouvrières ailées, non combattantes. Dans `radius`
+ * tuiles autour du nid, chacune choisit une tâche (selon son rang, pour se répartir) puis vole jusqu'à elle :
+ *  - soin : un organe blessé (sous `healBelow` de sa vie) regagne `heal` PV par seconde, contre `healCost` de biomasse par PV ;
+ *  - chantier : un organe en construction avance de `build` tics de plus par tic (il ne s'achève jamais d'un coup) ;
+ *  - coupure : après `seal` tics de travail, un tentacule coupé est refermé par une pousse de reconnexion de `bridge` tuiles au plus,
+ *    payée au prix normal d'un tentacule, si le segment existe encore et qu'aucun humain n'est à moins de `danger` tuiles.
+ * Elles ne travaillent que si le stock de biomasse dépasse `reserve`, et rentrent au nid dès qu'un humain approche à moins
+ * de `danger` tuiles d'elles ou de leur tâche. Elles encaissent le tir de ceux qui touchent l'air à moins de `hitReach` tuiles
+ * (`hitShare` de leur cadence, toutes les `hitEvery` tics). Morte, une ouvrière est refaite après `respawn` tics contre `rebirth`
+ * (la première couvée est offerte, après `first` tics). Vivantes, elles pèsent `upkeep` créature chacune dans l'entretien du cerveau.
+ */
+export const OUVRIERES = {
+  count: 3, radius: 12, hp: 45, speed: 3.4, danger: 7,
+  heal: 6, healBelow: 0.97, healCost: 0.04, reserve: 60,
+  build: 1.5, seal: 4 * TPS, bridge: 6,
+  hitReach: 5, hitShare: 0.5, hitEvery: 5,
+  respawn: 20 * TPS, first: 3 * TPS, rebirth: { biomasse: 10 } as Cost,
+  upkeep: 0.4, retryTicks: 15 * TPS,
+};
+
 export const ORGANS: Record<OrganId, OrganDef> = {
   nodule: {
     name: 'Nodule', desc: 'Mini-cerveau greffé sur un tentacule. Il envoie tout seul des tentacules vers les arbres et gisements de son secteur, rétracte les branches vides, et fouette ce qui entre dans son secteur.',
@@ -327,6 +350,11 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     name: 'Méduse-sentinelle', desc: 'Un nid qui fait flotter une méduse au-dessus de lui. Elle dérive lentement vers le volant humain le plus proche (drone, barge, Croiseur) dans un rayon de 9 tuiles, puis revient. Ses filaments ralentissent et brûlent, mais elle ne touche jamais le sol. Si elle meurt, son nid en refait une après un délai ; le nid, lui, peut être détruit.',
     cost: { biomasse: 70, chitine: 35, or: 12 }, hp: 170, color: '#b98cff', stage: 3, place: 'tapis', buildTicks: 4 * TPS,
     sentinelle: true,
+  },
+  ouvrieres: {
+    name: "Nid d'ouvrières", desc: "Un nid qui entretient trois ouvrières ailées, des abeilles-fourmis non combattantes. Dans un rayon de 12 tuiles, elles soignent les organes blessés (un peu de biomasse par point de vie), pressent la construction des organes en cours et referment les tentacules coupés, si les humains sont loin. Elles rentrent au nid dès qu'un humain approche, et les volants humains ou les tireurs antiaériens peuvent les abattre : le nid les refait contre un peu de biomasse.",
+    cost: { biomasse: 90, chitine: 30 }, hp: 180, color: '#ffd45e', stage: 3, place: 'tapis', buildTicks: 4 * TPS,
+    ouvrieres: true,
   },
   glande: {
     name: 'Glande de synthèse', desc: 'Se pose sur le tapis vivant. Puise dans ton stock et fusionne, selon la recette choisie : fer + biomasse = chitine, ou or + méthane = neurogel. Débit réglable.',
@@ -383,7 +411,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     spawn: 'frelon', spawnTicks: 18 * TPS, spawnCost: { biomasse: 150, chitine: 10, methane: 6 }, brood: 4, spawns: ['frelon', 'portenuee'],
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**

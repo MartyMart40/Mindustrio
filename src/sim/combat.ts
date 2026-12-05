@@ -14,6 +14,7 @@ import { FAR, nearestFooting, nextStep, pathOpen, solid, stepX, stepY, walkDista
 import { biomeRules, fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, reprisalDamage, reprisalLevel, traitOf } from './scale';
 import { weatherMult } from './weather';
 import { tickMeduses } from './meduse';
+import { tickOuvrieres } from './ouvrieres';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
 import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, PostureId, TargetRef } from './types';
@@ -1576,6 +1577,7 @@ export function tickCombat(state: GameState): void {
 
   tickDefense(state);
   tickMeduses(state, allHumans);
+  tickOuvrieres(state, allHumans);
   tickCreatures(state);
   tickHumans(state);
   tickOutposts(state);

@@ -21,6 +21,7 @@ import { economieAdvice } from '../src/ui/economie';
 import { planUsine } from '../src/sim/auto';
 import { serialize } from '../src/sim/save';
 import { meduseCharge } from '../src/sim/meduse';
+import { ouvrieresVivantes } from '../src/sim/ouvrieres';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const quiet = process.argv.includes('--quiet');
@@ -63,6 +64,8 @@ const portenuee = process.argv.includes('--x-portenuee');
 const terrier = process.argv.includes('--x-terrier');
 /** --x-meduse : au stade 3, 3 méduses-sentinelles (nids antiaériens) du côté de l'assaut : mesure de leur effet sur les drones et le Croiseur. */
 const meduse = process.argv.includes('--x-meduse');
+/** --x-ouvrieres : au stade 3, 2 nids d'ouvrières près du cerveau dès que possible : mesure de leur effet sur les organes perdus et les coupes. */
+const ouvrieres = process.argv.includes('--x-ouvrieres');
 const ter = { surgit: 0, bombes: 0, nuees: 0, moucherons: 0 };
 const suivreConseils = process.argv.includes('--suivre-conseils');
 const conseils = suivreConseils || process.argv.includes('--conseils');
@@ -843,6 +846,7 @@ function think(i: number): void {
   if (stage >= 3) {
     if (nearBrain('couveuse') < 3 && bio > 400 && canAffordCost(ORGANS.couveuse.cost, reserve)) placeNear('couveuse', 1.2);
     if (nearBrain('matrice') < 1 && bio > 600 && canAffordCost(ORGANS.matrice.cost, reserve)) placeNear('matrice', 1.2);
+    if (ouvrieres && count('ouvrieres') < 2 && bio > 250 && canAffordCost(ORGANS.ouvrieres.cost, reserve)) placeNear('ouvrieres', 3);
     if (meduse && count('meduse') < 3 && bio > 350 && canAffordCost(ORGANS.meduse.cost, reserve)) placeNear('meduse', 1.2);
     if (terrier && nearBrain('terrier') < 3 && bio > 450 && canAffordCost(ORGANS.terrier.cost, reserve)) placeNear('terrier', 1.3);
     if (terrier && !ailes && nearBrain('ruche') < 1 && bio > 500 && canAffordCost(ORGANS.ruche.cost, reserve)) placeNear('ruche', 1.4);
@@ -1217,6 +1221,7 @@ console.log(`UNITES graine ${seed} | ${Object.keys(HUMANS).map((t) => `${t} ${un
 console.log(`DOCTRINES graine ${seed} | ${Object.entries(raids.doctrines).map(([k, v]) => `${k} ${v}`).join(' ')} | incidents ${Object.entries(raids.incidents).map(([k, v]) => `${k} ${v}`).join(' ') || 'aucun'} | convois pillés ${raids.pille}`);
 if (debit) console.log('DEBIT graine ' + seed + ' | ' + debitParStade.map((l, k) => { if (!l.length) return ''; const t = [...l].sort((a, b) => a - b); return 'stade ' + k + ' moy ' + Math.round(l.reduce((a, b) => a + b, 0) / l.length) + ' p90 ' + t[Math.floor(t.length * 0.9)] + ' max ' + t[t.length - 1] + ' (' + l.length + ' min)'; }).filter((x) => x).join(' | '));
 console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives} | voies ${s.evo.done.filter((d) => d.startsWith('voie_')).join(',') || 'aucune'} | créatures perdues ${creaturesLost} | adaptations ${s.adapt?.taken.join(',') || 'aucune'} | pulsions ${s.pulsions?.done ?? 0}/${s.pulsions?.n ?? 0} | carrière adaptations ${carriere.adapt} pulsions ${carriere.reussies}/${carriere.tirees}`);
+if (ouvrieres) console.log(`OUVRIERES nids ${[...s.organs.values()].filter((o) => o.type === 'ouvrieres').length} | ouvrières vivantes ${[...s.organs.values()].reduce((n, o) => n + ouvrieresVivantes(o).length, 0)}`);
 if (terrier) {
   const vivants = (t: string): number => [...s.creatures.values()].filter((c) => c.type === t).length;
   console.log(`TERRIER graine ${seed} | terriers ${[...s.organs.values()].filter((o) => o.type === 'terrier').length} ruches ${[...s.organs.values()].filter((o) => o.type === 'ruche').length} | surgissements ${ter.surgit} explosions de bombe ${ter.bombes} nuées ${ter.nuees} (${ter.moucherons} moucherons) | vivants : fouisseuses ${vivants('fouisseuse')} bombes ${vivants('bombe')} moucherons ${vivants('moucheron')} | tués ${s.stats.humansKilled} | planète ${s.planet} | assaut ${s.waves.number} | conquise ${s.conquered ? 'oui' : 'non'}`);

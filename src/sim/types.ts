@@ -112,7 +112,9 @@ export type OrganId =
   /** volants lourds (stade 4) : frelons de siège et Porte-nuée. */
   | 'aerodrome'
   /** défense volante : nid qui garde une méduse flottante, ne touche que l'air. */
-  | 'meduse';
+  | 'meduse'
+  /** nid qui entretient des ouvrières ailées : soin, chantier, coupures. */
+  | 'ouvrieres';
 
 /** Méduse d'un nid de méduse-sentinelle (voir MEDUSE) : position au sol, vie, tics avant d'être refaite. */
 export interface Meduse {
@@ -126,6 +128,21 @@ export interface Meduse {
   /** id du volant visé, 0 si elle rentre. */
   tg: number;
   /** vrai tant que la prochaine naissance se paie (après une mort) ; absent pour la première, offerte. */
+  rb?: true;
+}
+
+/**
+ * Ouvrière ailée d'un nid d'ouvrières (voir OUVRIERES). `m` : 0 au nid, 1 en route, 2 au travail, 3 de retour.
+ * `k` : tâche (1 soin, 2 chantier, 3 coupure), `c` : clé de la cible (id d'organe, ou clé du segment coupé), `tx` `ty` : où elle va.
+ * `t` : tics de travail écoulés (coupure). hp <= 0 : morte, `re` tics avant la prochaine naissance.
+ */
+export interface Ouvriere {
+  x: number; y: number; hp: number;
+  m: 0 | 1 | 2 | 3;
+  k: 0 | 1 | 2 | 3;
+  c: number; tx: number; ty: number; t: number;
+  re: number;
+  /** vrai tant que la prochaine naissance se paie (après une mort) ; absent pour la première couvée, offerte. */
   rb?: true;
 }
 
@@ -157,6 +174,8 @@ export interface Organ {
   hatch?: CreatureId;
   /** nid de méduse-sentinelle : la méduse qu'il garde (absente avant sa première naissance). */
   med?: Meduse;
+  /** nid d'ouvrières : ses ouvrières (absentes avant le premier tic de travail du nid). */
+  ouv?: Ouvriere[];
   /** tic de la pose (droit à l'erreur, voir ANNULATION) ; absent = ancienne sauvegarde, jamais remboursé en entier. */
   born?: number;
 }

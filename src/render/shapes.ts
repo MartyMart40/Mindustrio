@@ -50,7 +50,7 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres']);
 
 /**
  * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût.
@@ -455,6 +455,25 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       g.lineWidth = 0.025 * u;
       for (const side of [-1, 1]) aile(g, x + side * 0.34 * u, y, side === 1 ? -0.5 + bat * 0.2 : Math.PI + 0.5 - bat * 0.2, 0.32 * u, 0.07 * u, 'rgba(255,236,190,0.6)');
       g.lineWidth = 0.055 * u;
+      break;
+    }
+    case 'ouvrieres': {
+      // rayon d'alvéoles dans un creux sombre : trois cellules hexagonales pleines de sève qui luit
+      g.fillStyle = '#2a1c08';
+      disc(g, x, y, 0.46 * u); g.fill(); g.stroke();
+      const lueur = 0.7 + (t === 0 ? 0 : Math.sin(t * 2) * 0.2);
+      for (const [cx, cy] of [[-0.17, 0.09], [0.17, 0.09], [0, -0.2]] as const) {
+        g.fillStyle = col;
+        g.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = Math.PI / 6 + (i * TAU) / 6;
+          const px = x + cx * u + Math.cos(a) * 0.19 * u, py = y + cy * u + Math.sin(a) * 0.19 * u;
+          if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+        }
+        g.closePath(); g.fill(); g.stroke();
+        g.fillStyle = `rgba(255,248,170,${lueur})`;
+        disc(g, x + cx * u, y + cy * u, 0.09 * u); g.fill();
+      }
       break;
     }
     case 'meduse': {

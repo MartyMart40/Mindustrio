@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  BOONS, CARACTERES, MEDUSE, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  BOONS, CARACTERES, MEDUSE, OUVRIERES, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import type { AnimalId, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
@@ -116,6 +116,15 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Filaments', MEDUSE.damage + ' dégâts toutes les ' + sec(MEDUSE.strike) + ' à ' + String(MEDUSE.reach).replace('.', ',') + ' tuiles, ralentissent de 40 % et brûlent (' + MEDUSE.burn.dps + ' par seconde, ' + sec(MEDUSE.burn.ticks) + ')']);
     rows.push(['Fragile', MEDUSE.hp + ' points de vie ; les tireurs qui visent l’air l’abattent. Morte, son nid en refait une après ' + sec(MEDUSE.respawn) + ' contre ' + costWords(MEDUSE.rebirth) + '. Si le nid tombe, elle disparaît avec lui']);
     rows.push(['Entretien', 'une méduse vivante brûle comme une créature, ' + num(BRAIN.upkeep.perCreature) + ' de biomasse par seconde, en plus de l’organe']);
+  }
+  if (d.ouvrieres) {
+    rows.push(['Ouvrières', OUVRIERES.count + ' abeilles-fourmis ailées, non combattantes, qui travaillent dans un rayon de ' + OUVRIERES.radius + ' tuiles autour du nid']);
+    rows.push(['Soin', num(OUVRIERES.heal, 1).replace('.', ',') + ' PV par seconde et par ouvrière sur un organe blessé, contre ' + num(OUVRIERES.healCost) + ' de biomasse par PV, tant que le stock reste au-dessus de ' + OUVRIERES.reserve]);
+    rows.push(['Chantier', 'chaque ouvrière pose sa part sur un organe en construction : +' + Math.round(OUVRIERES.build * 100) + ' % de vitesse par ouvrière, sans frais']);
+    rows.push(['Coupures', 'après ' + sec(OUVRIERES.seal) + ' de travail sur un tentacule coupé, elles lancent une pousse de ' + OUVRIERES.bridge + ' tuiles au plus qui le reconnecte, au prix normal d’un tentacule, si le segment existe encore']);
+    rows.push(['Prudence', 'elles rentrent au nid dès qu’un humain approche à moins de ' + OUVRIERES.danger + ' tuiles d’elles ou de leur tâche, et ne vont jamais réparer en plein combat']);
+    rows.push(['Fragiles', OUVRIERES.hp + ' points de vie ; les volants humains et les tireurs qui visent l’air les abattent. Morte, une ouvrière est refaite après ' + sec(OUVRIERES.respawn) + ' contre ' + costWords(OUVRIERES.rebirth) + '. Si le nid tombe, elles disparaissent avec lui']);
+    rows.push(['Entretien', 'chaque ouvrière vivante pèse ' + num(OUVRIERES.upkeep) + ' créature dans l’entretien du cerveau, en plus de l’organe']);
   }
   if (d.maxRate) rows.push(['Débit', 'réglable de 0 à ' + num(d.maxRate, 1) + ' par seconde, sur sa fiche (touche l’organe en vue libre)']);
 
