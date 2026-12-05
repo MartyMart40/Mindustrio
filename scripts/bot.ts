@@ -56,6 +56,8 @@ const ailes = process.argv.includes('--x-ailes');
 /** --x-bibittes : le bot achète aussi la branche des évolutions de bibittes (cb_*), sinon il les ignore ; --x-reine : le cocon royal fait aussi éclore la Reine-mère. */
 const bibittes = process.argv.includes('--x-bibittes');
 const reine = process.argv.includes('--x-reine');
+/** --x-portenuee : au stade 4, un aérodrome vivant près du cerveau, qui couve le Porte-nuée (puis des frelons de siège tant qu'il vit) : mesure de l'effet du porte-avions vivant. */
+const portenuee = process.argv.includes('--x-portenuee');
 /** --x-terrier : des terriers près du cerveau (fouisseuses et bombes vivantes tour à tour) et une ruche qui lâche des nuées de moucherons : mesure de leur effet. */
 const terrier = process.argv.includes('--x-terrier');
 const ter = { surgit: 0, bombes: 0, nuees: 0, moucherons: 0 };
@@ -761,6 +763,11 @@ function think(i: number): void {
     reserve.or = Math.max(reserve.or ?? 0, m.or ?? 0);
     reserve.methane = Math.max(reserve.methane ?? 0, m.methane ?? 0);
   }
+  // --x-portenuee : au stade 4, on met de côté de quoi payer le Porte-nuée (chitine, or, méthane, neurogel, ichor)
+  if (portenuee && stage >= 4 && ![...s.creatures.values()].some((c) => c.type === 'portenuee')) {
+    const m = CREATURES.portenuee.cost as Cost;
+    for (const k of ['chitine', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, m[k] ?? 0);
+  }
   // sim-07 : du méthane de côté pour les tirs des bombardes
   if (stage >= 3 && siegeTarget() !== null) reserve.methane = Math.max(reserve.methane ?? 0, SIEGE_METHANE);
   // tout est réuni sauf la biomasse : on met de côté au lieu de la dépenser en confort
@@ -835,6 +842,7 @@ function think(i: number): void {
     if (nearBrain('matrice') < 1 && bio > 600 && canAffordCost(ORGANS.matrice.cost, reserve)) placeNear('matrice', 1.2);
     if (terrier && nearBrain('terrier') < 3 && bio > 450 && canAffordCost(ORGANS.terrier.cost, reserve)) placeNear('terrier', 1.3);
     if (terrier && !ailes && nearBrain('ruche') < 1 && bio > 500 && canAffordCost(ORGANS.ruche.cost, reserve)) placeNear('ruche', 1.4);
+    if (portenuee && stage >= 4 && nearBrain('aerodrome') < 1 && bio > 1500 && canAffordCost(ORGANS.aerodrome.cost, reserve)) placeNear('aerodrome', 1.4);
     if (ailes) {
       if (nearBrain('ruche') < 2 && bio > 500 && canAffordCost(ORGANS.ruche.cost, reserve)) placeNear('ruche', 1.4);
     }
@@ -918,6 +926,13 @@ function setPostures(): void {
     if (o.type === 'terrier') { order(o, 'chasse', (tn++ & 1) === 0 ? 'fouisseuse' : 'bombe'); continue; }
     if (o.type === 'ruche' && terrier && !ailes) { order(o, 'chasse', 'moucheron'); continue; }
     if (o.type === 'ruche') { order(o, 'chasse', (n++ & 1) === 0 ? 'libellule' : 'guepe'); continue; }
+    if (o.type === 'aerodrome') {
+      // le Porte-nuée d'abord, en assaut ; des frelons de siège tant qu'il vit
+      let porte = false;
+      for (const c of s.creatures.values()) if (c.type === 'portenuee') porte = true;
+      order(o, 'siege', porte ? 'frelon' : 'portenuee');
+      continue;
+    }
     if (o.type === 'cocon_royal') {
       // un béhémoth d'abord (il brise bastions et forteresse), un léviathan ensuite ; en assaut sur les camps de siège
       let behemoth = false, leviathan = false, queen = false;
@@ -1202,4 +1217,5 @@ if (terrier) {
   const vivants = (t: string): number => [...s.creatures.values()].filter((c) => c.type === t).length;
   console.log(`TERRIER graine ${seed} | terriers ${[...s.organs.values()].filter((o) => o.type === 'terrier').length} ruches ${[...s.organs.values()].filter((o) => o.type === 'ruche').length} | surgissements ${ter.surgit} explosions de bombe ${ter.bombes} nuées ${ter.nuees} (${ter.moucherons} moucherons) | vivants : fouisseuses ${vivants('fouisseuse')} bombes ${vivants('bombe')} moucherons ${vivants('moucheron')} | tués ${s.stats.humansKilled} | planète ${s.planet} | assaut ${s.waves.number} | conquise ${s.conquered ? 'oui' : 'non'}`);
 }
+if (portenuee) console.log(`PORTENUEE graine ${seed} | aérodromes ${[...s.organs.values()].filter((o) => o.type === 'aerodrome').length} | Porte-nuée éclos ${journal.filter((l) => l.includes('mega portenuee')).length} vivant ${[...s.creatures.values()].filter((c) => c.type === 'portenuee').length} | libellules ${[...s.creatures.values()].filter((c) => c.type === 'libellule').length} frelons ${[...s.creatures.values()].filter((c) => c.type === 'frelon').length} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} neuro ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0} | stade ${s.evo.stage} | planète ${s.planet} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'}`);
 if (ailes) console.log(`AILES graine ${seed} | méga écloses ${megaBorn} | méga vivantes ${[...s.creatures.values()].filter((c) => CREATURES[c.type].mega).map((c) => c.type).join(',') || 'aucune'} | libellules ${[...s.creatures.values()].filter((c) => c.type === 'libellule').length} guêpes ${[...s.creatures.values()].filter((c) => c.type === 'guepe').length} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} | cocons ${[...s.organs.values()].filter((o) => o.type === 'cocon_royal').length} | planète ${s.planet} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'}`);

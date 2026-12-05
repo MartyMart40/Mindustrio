@@ -144,7 +144,7 @@ const ORGAN_CAT: Record<string, string> = {
   nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, spawner: CAT_COL.recolte, vortex: CAT_COL.recolte, poche: CAT_COL.digestion,
   digesteur: CAT_COL.digestion, glande: CAT_COL.digestion,
   epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, nid: CAT_COL.defense,
-  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, terrier: CAT_COL.attaque, cocon_royal: CAT_COL.attaque,
+  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, terrier: CAT_COL.attaque, cocon_royal: CAT_COL.attaque, aerodrome: CAT_COL.attaque,
 };
 /** onde du réseau : vitesse (tuiles par seconde) et épaisseur de la fenêtre (tuiles de réseau) */
 const PULSE_SPEED = 9;

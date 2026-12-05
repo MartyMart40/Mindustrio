@@ -453,7 +453,9 @@ function layEgg(state: GameState, c: Creature, lays: { type: CreatureId; every: 
   const egg = spawnCreature(state, lays.type, x, y);
   egg.mother = c.id;
   c.lay = lays.every;
-  fx(state, 'oeuf', x, y, x, y, EGG_TTL, false); // l'oeuf reste visible un instant, le rampant en sort aussitôt
+  // l'oeuf reste visible un instant, le rampant en sort aussitôt ; un volant largué n'a pas d'oeuf : un petit éclat de nuée
+  if (CREATURES[lays.type].flying) state.events.push({ type: 'nuee', x, y, n: 1 });
+  else fx(state, 'oeuf', x, y, x, y, EGG_TTL, false);
 }
 
 function tickCreatures(state: GameState): void {
@@ -665,7 +667,7 @@ function tickCreatures(state: GameState): void {
       const step = Math.min(spd / TPS, d - reach * 0.9);
       c.x += (dx / d) * step; c.y += (dy / d) * step;
     } else if (c.cooldown <= 0 && (h || op)) {
-      const dmg = def.damage * mult * packMult(c, pack);
+      const dmg = def.damage * mult * packMult(c, pack) * (h ? def.vsHuman ?? 1 : 1);
       if (h) {
         h.hp -= dmg;
         if (def.sting !== undefined && h.hp > 0) h.slow = Math.max(h.slow ?? 0, def.sting.ticks); // nuée : la piqûre ralentit

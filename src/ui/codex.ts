@@ -312,7 +312,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
         for (let i = 0; i < 5; i++) drawCreature(g, id, x + Math.cos(i * 1.9) * u * 0.28, y + Math.sin(i * 1.9) * u * 0.24, u * 2.6, -0.5 + i * 0.7, 0, d.color, { seed: i });
         return;
       }
-      drawCreature(g, id, x, y, u * (id === 'leviathan' ? 0.27 : id === 'reine' ? 0.24 : id === 'behemoth' ? 0.36 : id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : id === 'bombe' ? 1.5 : 1.1), -0.5, 0, d.color, { calm: true });
+      drawCreature(g, id, x, y, u * (id === 'portenuee' ? 0.22 : id === 'frelon' ? 1.5 : id === 'leviathan' ? 0.27 : id === 'reine' ? 0.24 : id === 'behemoth' ? 0.36 : id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : id === 'bombe' ? 1.5 : 1.1), -0.5, 0, d.color, { calm: true });
     }, 96), d.name,
       from ? 'Éclot dans : ' + low(ORGANS[from].name) : id === 'colosse' ? 'Naît d’un cocon capturé' : undefined);
     if (d.desc) h('p', 'vx-cx-desc', d.desc, e);
@@ -327,12 +327,13 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     if (d.flying) rows.push(['Face aux humains', 'seuls ceux qui tirent à distance la touchent (soldat, drone, marcheur, titan, éclaireur), ni l’incinérateur, ni le sapeur, ni l’artilleur']);
     if (d.splash) rows.push(['Zone', 'ses coups touchent tout ce qui est à ' + num(d.splash) + ' tuiles de la cible']);
     if (d.vsPost && d.vsPost !== 1) rows.push(['Contre les bastions', 'dégâts x' + num(d.vsPost) + ' sur les avant-postes, les bastions et la forteresse']);
+    if (d.vsHuman && d.vsHuman !== 1) rows.push(['Contre les humains', 'ses coups ne font que ' + Math.round(d.vsHuman * 100) + ' % de leurs dégâts sur les soldats : envoie-le sur les structures']);
     if (d.cost) rows.push(['Prix d’une éclosion', costWords(d.cost)]);
     if (d.burrower) rows.push(['Sous terre', 'elle creuse sous les obstacles et les parois : invisible et intouchable tant qu’elle creuse, elle ressort au contact de sa cible. Son premier coup, en surgissant, fait ' + (d.damage * (d.ambush ?? 1)) + ' dégâts']);
     if (d.kamikaze) rows.push(['Mèche', 'elle gonfle et clignote ' + num(d.kamikaze.fuse / TPS) + ' s avant d’exploser ; abattue avant, elle n’explose pas. Elle vise le plus gros groupe d’humains']);
     if (d.swarm) rows.push(['Nuée', 'chaque éclosion en lâche de ' + d.swarm.min + ' à ' + d.swarm.max + ' d’un coup, et la ruche n’en refait pas tant que la nuée est là']);
     if (d.sting) rows.push(['Piqûre', 'l’humain piqué marche ' + Math.round(d.sting.slow * 100) + ' % moins vite pendant ' + num(d.sting.ticks / TPS) + ' s (les piqûres ne s’additionnent pas)']);
-    if (d.lays) rows.push(['Ponte', 'elle pond un ' + low(CREATURES[d.lays.type].name) + ' toutes les ' + sec(d.lays.every) + ' en marchant, sans rien payer, jusqu’à ' + d.lays.cap + ' pondus en vie à la fois ; la ponte reprend dès qu’une place se libère']);
+    if (d.lays) rows.push(['Ponte', 'elle ' + (d.lays.verb ?? 'pond') + ' ' + (d.lays.article ?? 'un') + ' ' + low(CREATURES[d.lays.type].name) + ' toutes les ' + sec(d.lays.every) + ' en marchant, sans rien payer, jusqu’à ' + d.lays.cap + ' pondus en vie à la fois ; la ponte reprend dès qu’une place se libère']);
     if (d.hatchTicks) rows.push(['Éclosion lente', 'l’organe attend ' + num(d.hatchTicks / TPS) + ' s avant la suivante']);
     if (d.cap) rows.push(['Plafond', d.cap === 1 ? 'une seule en vie à la fois, ' + (d.mega ? 'et elle part seule au siège' : 'toutes ruches confondues') : 'au plus ' + d.cap + ' en vie à la fois, toutes ruches confondues']);
     facts(e, rows);

@@ -108,7 +108,9 @@ export type OrganId =
   /** terriers : fouisseuse (passe sous terre) et bombe vivante (kamikaze). */
   | 'terrier'
   /** méga-bibittes (stade 4) : léviathan ailé, béhémoth. */
-  | 'cocon_royal';
+  | 'cocon_royal'
+  /** volants lourds (stade 4) : frelons de siège et Porte-nuée. */
+  | 'aerodrome';
 
 export interface Organ {
   id: number; type: OrganId;
@@ -152,7 +154,7 @@ export type CreatureId = 'rampant' | 'broyeur' | 'colosse'
   // sim-06 : rôles (tir à distance contre l'air, chasseur des humains dangereux)
   | 'cracheuse' | 'veilleur'
   // ailes : volantes (rapide, à distance) ; méga-bibittes (une seule en vie de chaque)
-  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine'
+  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine' | 'frelon' | 'portenuee'
   // terriers et nuée : fouisseuse (sous terre), bombe vivante (kamikaze), moucheron (nuée qui ralentit)
   | 'fouisseuse' | 'bombe' | 'moucheron';
 /** sim-06 : consigne d'une couveuse ou d'une matrice, suivie par les créatures qu'elle a fait éclore. */

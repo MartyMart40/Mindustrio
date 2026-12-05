@@ -352,8 +352,14 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     cost: { biomasse: 900, chitine: 300, or: 100 }, hp: 900, color: '#3fd6b8', stage: 4, place: 'tapis', buildTicks: 14 * TPS,
     spawn: 'leviathan', spawnTicks: 180 * TPS, spawnCost: { biomasse: 18000, chitine: 800, or: 500, methane: 700 }, brood: 3, spawns: ['leviathan', 'behemoth', 'reine'],
   },
+  // volants lourds (stade 4) : frelons de siège, et le Porte-nuée, porte-avions vivant
+  aerodrome: {
+    name: 'Aérodrome', desc: 'Fait éclore des frelons de siège, très durs contre les bastions et les structures, ou couve le Porte-nuée : un porte-avions vivant énorme et lent, qui largue sans cesse des libellules gratuites. Un seul Porte-nuée à la fois, prix colossal (voir sa fiche et le Codex). Les lance-filets humains gênent les frelons, pas le Porte-nuée.',
+    cost: { biomasse: 700, chitine: 260, or: 140 }, hp: 800, color: '#e8a23a', stage: 4, place: 'tapis', buildTicks: 12 * TPS,
+    spawn: 'frelon', spawnTicks: 18 * TPS, spawnCost: { biomasse: 150, chitine: 10, methane: 6 }, brood: 4, spawns: ['frelon', 'portenuee'],
+  },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**
@@ -388,7 +394,9 @@ export interface CreatureDef {
   /** poids dans l'alerte des humains et l'entretien (absent : 1). Une nuée de moucherons pèse peu. */
   weight?: number;
   /** ponte : toutes les `every` tics, une créature `type` naît à ses pieds ; au plus `cap` pondues vivantes à la fois. */
-  lays?: { type: CreatureId; every: number; cap: number };
+  lays?: { type: CreatureId; every: number; cap: number; verb?: string; article?: string };
+  /** multiplicateur de dégâts de mêlée contre les humains (absent : 1) : un frelon de siège frappe faiblement les soldats. */
+  vsHuman?: number;
 }
 /** Poids d'une créature dans l'alerte et l'entretien (1 sauf mention contraire). */
 export function creatureWeight(type: CreatureId): number { return CREATURES[type].weight ?? 1; }
@@ -431,6 +439,11 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
     swarm: { min: 8, max: 12 }, sting: { slow: 0.4, ticks: 3 * TPS }, cap: 36, hatchTicks: 18 * TPS, weight: 0.15,
     cost: { biomasse: 26 },
     desc: 'Minuscule et fragile : une ruche en lâche de 8 à 12 d\'un coup. Chaque piqûre est faible, mais l\'humain piqué marche beaucoup plus lentement pendant quelques secondes. Ils servent aussi d\'appât : les fusils les visent.' },
+  // volants lourds : le frelon se paie en nombre, le Porte-nuée est la plus chère des méga-bibittes
+  frelon: { name: 'Frelon de siège', hp: 320, damage: 34, cooldown: 30, range: 1.4, speed: 3.0, color: '#e8742a', aggro: 70, flying: true, hitsAir: false,
+    vsPost: 3.5, vsHuman: 0.35, weight: 2,
+    cost: { biomasse: 150, chitine: 10, methane: 6 },
+    desc: 'Gros frelon cuirassé, fait pour percer les bastions et la forteresse : ses coups font trois fois et demie leurs dégâts sur les structures. Contre les soldats il frappe très faiblement et ne touche pas ce qui vole. Il vole par-dessus tout, mais les lance-filets le clouent au sol.' },
   // méga-bibittes : stade 4, très chères, une seule vivante de chaque type
   leviathan: { name: 'Léviathan ailé', hp: 36000, damage: 90, cooldown: 60, range: 8, speed: 0.7, color: '#2fc4a8', aggro: 70, ranged: true, hitsAir: true, flying: true,
     keep: 7, splash: 2.6, mega: true, cap: 1,
@@ -439,6 +452,11 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
   behemoth: { name: 'Béhémoth', hp: 28000, damage: 150, cooldown: 60, range: 2.6, speed: 0.9, color: '#6a1fa0', aggro: 70, mega: true, cap: 1, vsPost: 1.2, splash: 1.6,
     cost: { biomasse: 15000, chitine: 700, or: 400, methane: 400, ichor: 6 },
     desc: 'Méga-bibitte du sol, cuirassée comme une forteresse. Ses coups brisent bastions et forteresse. Une seule à la fois, et elle coûte une fortune.' },
+  portenuee: { name: 'Porte-nuée', hp: 60000, damage: 45, cooldown: 60, range: 7, speed: 0.4, color: '#c8742a', aggro: 70, ranged: true, hitsAir: true, flying: true,
+    keep: 6, splash: 1.8, mega: true, cap: 1, vsPost: 1.5, weight: 6,
+    lays: { type: 'libellule', every: 4 * TPS, cap: 8, verb: 'largue', article: 'une' }, hatchTicks: 260 * TPS,
+    cost: { biomasse: 28000, chitine: 1300, or: 800, methane: 900, neurogel: 700, ichor: 10 },
+    desc: 'Méga-bibitte volante, porte-avions vivant. Presque immobile, énorme, avec des points de vie colossaux : elle largue une libellule gratuite toutes les 4 secondes, jusqu\'à huit en vie, et crache de l\'acide en zone. Le filet des lance-filets ne la retient pas. Une seule à la fois, et c\'est la bibitte la plus chère du jeu.' },
   reine: { name: 'Reine-mère', hp: 24000, damage: 70, cooldown: 60, range: 2.4, speed: 0.5, color: '#d6a640', aggro: 70, mega: true, cap: 1, vsPost: 1,
     lays: { type: 'rampant', every: 5 * TPS, cap: 12 }, hatchTicks: 200 * TPS,
     cost: { biomasse: 17000, chitine: 750, or: 450, methane: 500, neurogel: 400 },
