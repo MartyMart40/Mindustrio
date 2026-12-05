@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 47,
+    titre: 'Porte-nuée et teintes de colonie',
+    date: '2026-12-05',
+    points: [
+      'Aérodrome (stade 4, tiroir Attaque), nouvelle construction de volants : le Frelon de siège, volant qui démolit bastions et avant-postes mais se bat mal contre les soldats.',
+      'Sur consigne, l’Aérodrome fait éclore le Porte-nuée, la méga-bibitte la plus chère du jeu (28000 biomasse) : un porte-avions vivant de 60000 PV qui crache de l’acide et largue une libellule toutes les 4 secondes, huit au plus.',
+      'Menu, Apparence de la colonie : Magenta, Abysse, Venin, Braise ou Spectre. Tentacules, cerveau, organes, tapis et bibittes changent de teinte, les humains et les dangers restent bien distincts.',
+    ],
+  },
+  {
     version: 46,
     titre: 'Boss humains et orage',
     date: '2026-12-05',
@@ -59,15 +69,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Cocon royal (stade 4) : une méga-bibitte hors de prix, une seule de chaque à la fois. Le Léviathan ailé noie les humains sous l’acide, le Béhémoth brise bastions et forteresse. Leur éclosion s’annonce.',
       'Le monde bouge : eau qui scintille, herbes au vent, lucioles la nuit, bulles du marais, braises des cendres, papillons qui fuient tes tentacules. Coupé en Effets réduits.',
       'Menu, Confort, Taille du texte : Normale, Grande ou Très grande.',
-    ],
-  },
-  {
-    version: 41,
-    titre: 'Mixage rééquilibré',
-    date: '2026-12-05',
-    points: [
-      'Le son a été mesuré pour de vrai : la musique, trop forte, écrasait les changements de stade et la couche d’assaut. Elle passe sous les alertes ; monte le curseur Musique si tu la veux plus présente.',
-      'L’alerte d’assaut s’entend mieux, les poses, explosions et morts répétées fatiguent moins l’oreille, et la pluie de la crue est plus douce.',
     ],
   },
 ];
