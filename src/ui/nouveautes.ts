@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 48,
+    titre: 'Champs de bataille et écran titre',
+    date: '2026-12-05',
+    points: [
+      'Les combats laissent des traces : cadavres d’humains, carapaces et ailes arrachées de tes bibittes, flaques d’acide, cratères, brûlures, sève des tentacules coupés, débris de bastions. Tout s’estompe peu à peu. Moins de traces en qualité Basse.',
+      'Écran titre animé : le cerveau pulse, des tentacules rampent depuis les bords, des spores et des bibittes volent au loin. Il suit ta teinte de colonie.',
+      'Après une conquête, la planète quittée se couvre de ta couleur, puis le voyage montre la suivante, son nom et son biome. Touche l’écran pour passer.',
+    ],
+  },
+  {
     version: 47,
     titre: 'Porte-nuée et teintes de colonie',
     date: '2026-12-05',
@@ -58,17 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Terrier (stade 3, tiroir Attaque) : la Fouisseuse creuse sous les lignes, invisible, et surgit sur les artilleurs et les sapeurs avec un premier coup quatre fois plus fort. Ou la Bombe vivante, qui court au plus gros groupe de soldats et explose.',
       'Ruche ailée, recette Nuée : 8 à 12 moucherons d’un coup, presque gratuits, qui ralentissent de 40 % les humains qu’ils piquent.',
       'Le cerveau grandit à chaque stade (circonvolutions, veines lumineuses, tentacules au stade 4), se fissure et rougit quand il est blessé, et bat plus vite pendant l’assaut. En qualité Haute, les organes ont plus de détails.',
-    ],
-  },
-  {
-    version: 42,
-    titre: 'Bibittes ailées et géantes',
-    date: '2026-12-05',
-    points: [
-      'Ruche ailée (stade 3, tiroir Attaque) : elle fait éclore des libellules rapides qui mordent au sol comme en l’air, ou des guêpes cracheuses. Elles survolent parois, eau et rochers. Seuls les humains armés de loin peuvent les toucher.',
-      'Cocon royal (stade 4) : une méga-bibitte hors de prix, une seule de chaque à la fois. Le Léviathan ailé noie les humains sous l’acide, le Béhémoth brise bastions et forteresse. Leur éclosion s’annonce.',
-      'Le monde bouge : eau qui scintille, herbes au vent, lucioles la nuit, bulles du marais, braises des cendres, papillons qui fuient tes tentacules. Coupé en Effets réduits.',
-      'Menu, Confort, Taille du texte : Normale, Grande ou Très grande.',
     ],
   },
 ];
