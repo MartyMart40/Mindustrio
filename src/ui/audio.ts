@@ -225,6 +225,17 @@ export class Sfx {
   /** météo (genre et force 0..1 du fondu) et nuit (0..1) : couches de l'ambiance, quelques fois par seconde */
   setEtat(kind: MeteoId | undefined, force: number, nuit: number, jourNuit: boolean): void {
     try { this.decor?.setEtat(kind, force, nuit, jourNuit); } catch { /* rien */ }
+    try { this.music?.setOrage(kind, force); } catch { /* rien */ }
+  }
+
+  /** thème de boss : vrai tant qu'un boss humain est en jeu (la couche martiale remplace la couche d'assaut) */
+  setBoss(present: boolean): void {
+    try { this.music?.setBoss(present); } catch { /* rien */ }
+  }
+
+  /** chute du boss : accord de victoire, puis retour à la musique normale en fondu */
+  bossVictoire(): void {
+    try { this.music?.bossVictoire(); } catch { /* rien */ }
   }
 
   /** gains courants de l'ambiance (lecture seule, pour les essais) */

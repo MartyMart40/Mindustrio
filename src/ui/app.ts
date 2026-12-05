@@ -1903,11 +1903,13 @@ export function mount(root: HTMLElement): void {
           hud.toast('Boss en jeu : ' + HUMANS[ev.boss].name, 'bad', { x: ev.x, y: ev.y }, 'boss');
           overlay.alertAt = { x: ev.x, y: ev.y, until: now + 9000 };
           sfx.play('boss');
+          sfx.setBoss(true);
           break;
         case 'bossTombe':
           hud.banner(HUMANS[ev.boss].name + ' terrassé !', true);
           hud.toast(HUMANS[ev.boss].name + ' terrassé, butin versé', 'good', { x: ev.x, y: ev.y }, 'boss', false, undefined, bossChute(ev.boss, ev.reward));
           sfx.play('bossChute');
+          sfx.bossVictoire();
           writeSave();
           break;
         case 'bossPas':
@@ -2670,6 +2672,12 @@ export function mount(root: HTMLElement): void {
       } catch { /* rien */ }
     }
     if (frameNo % 30 === 3) sfx.setStade(game.evo.stage);
+    if (frameNo % 30 === 4) {
+      // un boss en jeu (aussi après un chargement de sauvegarde) ; la chute passe par l'événement bossTombe
+      let boss = false;
+      if (!game.gameOver) for (const h of game.humans.values()) if (h.hp > 0 && HUMANS[h.type].boss === true) { boss = true; break; }
+      sfx.setBoss(boss);
+    }
     if (frameNo % 30 === 3) sfx.setAssaut(!game.gameOver && game.waves.phase === 'assaut');
     if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);
     if (frameNo % 30 === 2) refreshInsets();

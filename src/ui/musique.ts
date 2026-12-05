@@ -5,6 +5,8 @@
  */
 
 import { FONDU_ENTREE_S, FONDU_SORTIE_S, notesStade, planStade, type NoteStade, type PlanStade, type VoixStade } from './musiqueStade';
+import { assautPermis, avanceBoss, coupureOrage, etatBossInitial, facteurAssaut, forceOrage, motifBiome, niveauBoss, profilRythme, FONDU_ORAGE_S, type EtatBoss } from './musiqueBiome';
+import { CoucheBoss } from './musiqueBoss';
 import { avanceIntensite, cibleIntensite, niveauCouche, rythmeAssaut, SEUIL_COUCHE, type CoupCouche } from './musiqueAssaut';
 
 // ---- Réglages faciles à retoucher ----------------------------------------------------------
@@ -219,6 +221,16 @@ export class Musique {
   readonly nodes: number;
   readonly analyser: AnalyserNode | null = null;
   private bus: GainNode;
+  /** passe-bas général entre le bus et la sortie : s'abaisse pendant un orage */
+  private tempete: BiquadFilterNode;
+  private pf: BiquadFilterNode;
+  private orage = 0;
+  // thème de boss : machine à états pure + couche créée seulement pendant le thème
+  private etatBoss: EtatBoss = etatBossInitial();
+  private bossPresent = false;
+  private bossChute = false;
+  private boss: CoucheBoss | null = null;
+  private dernierBoss = 0;
   private level = 0;
   private ducked = false;
   private duckTimer: ReturnType<typeof setTimeout> | null = null;
@@ -268,7 +280,10 @@ export class Musique {
     let n = 0;
     const bus = ctx.createGain(); n++;
     bus.gain.value = FLOOR;
-    bus.connect(dest);
+    const tempete = ctx.createBiquadFilter(); n++;
+    tempete.type = 'lowpass'; tempete.frequency.value = coupureOrage(0); tempete.Q.value = 0.707;
+    bus.connect(tempete); tempete.connect(dest);
+    this.tempete = tempete;
     this.bus = bus;
     if (probe) { const an = ctx.createAnalyser(); an.fftSize = 2048; bus.connect(an); this.analyser = an; n++; }
     // nappe : 3 notes x 2 dents de scie désaccordées, un seul passe-bas, un seul gain
@@ -320,6 +335,7 @@ export class Musique {
     src.buffer = buf; src.loop = true;
     const pf = ctx.createBiquadFilter(); n++;
     pf.type = 'lowpass'; pf.frequency.value = 160; pf.Q.value = 1.2;
+    this.pf = pf;
     this.percEnv = ctx.createGain(); n++;
     this.percEnv.gain.value = FLOOR;
     src.connect(pf); pf.connect(this.percEnv); this.percEnv.connect(bus); src.start();
@@ -378,6 +394,24 @@ export class Musique {
   /** Active ou coupe la couche d'intensité d'un assaut (fondu d'entrée et de sortie, volume Musique via le bus). */
   setAssaut(on: boolean): void { this.assaut = on; }
 
+  /** Un boss humain est en jeu (vrai) ou non : le thème martial remplace la couche d'assaut en fondu. */
+  setBoss(present: boolean): void { this.bossPresent = present; }
+
+  /** Le boss vient de tomber : accord de victoire puis retour à la musique normale en fondu. */
+  bossVictoire(): void { this.bossChute = true; }
+
+  /** phase courante du thème de boss, pour les essais */
+  get phaseBoss(): EtatBoss { return this.etatBoss; }
+
+  /** nœuds de la couche de boss actuellement vivants, pour les essais */
+  get noeudsBoss(): number { return this.boss?.nodes ?? 0; }
+
+  /** Météo : la musique s'assourdit pendant un orage (passe-bas général, fondu), rien pour les autres météos. */
+  setOrage(kind: string | undefined, force: number): void {
+    this.orage = forceOrage(kind, force);
+    try { this.tempete.frequency.setTargetAtTime(coupureOrage(this.orage), this.ctx.currentTime, FONDU_ORAGE_S); } catch { /* rien */ }
+  }
+
   /** niveau courant de l'intensité de la couche (0..1), pour les essais */
   get intensiteCouche(): number { return this.intensite; }
 
@@ -422,6 +456,9 @@ export class Musique {
       this.melOsc.type = c.melodie;
       this.echo.delayTime.value = c.echoDelai;
       this.echoFb.gain.value = c.echoReinj;
+      const pr = profilRythme(b), now = this.ctx.currentTime;
+      this.pf.frequency.setTargetAtTime(pr.freq, now, 0.3);
+      this.pf.Q.setTargetAtTime(pr.q, now, 0.3);
     } catch { /* rien */ }
     this.applyCutoff(0.5);
     this.etat = etatInitial();
@@ -445,6 +482,7 @@ export class Musique {
     this.dernierTick = 0;
     try {
       const now = this.ctx.currentTime;
+      this.boss?.vide(now);
       for (const g of [this.bassEnv, this.melEnv, this.percEnv, this.coucheEnv, this.tomEnv, ...Object.values(this.stEnv)]) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(FLOOR, now, 0.05); }
       this.coucheGain.gain.cancelScheduledValues(now); this.coucheGain.gain.setTargetAtTime(FLOOR, now, 0.1);
       this.padGain.gain.cancelScheduledValues(now);
@@ -461,6 +499,7 @@ export class Musique {
     this.dernierTick = 0;
     try {
       const now = this.ctx.currentTime;
+      this.boss?.vide(now);
       for (const g of [this.bassEnv, this.melEnv, this.percEnv, this.coucheEnv, this.tomEnv, ...Object.values(this.stEnv)]) { g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(FLOOR, now); }
       this.padGain.gain.cancelScheduledValues(now);
       this.padGain.gain.setValueAtTime(FLOOR, now);
@@ -486,11 +525,18 @@ export class Musique {
         this.queue.push({ at: this.nextBarAt + note.t * this.beat, note });
       }
       if (accord.length) this.queue.push({ at: this.nextBarAt, note: accord[0], chord: accord.map((x) => x.midi) });
+      const bossActif = this.etatBoss.phase !== 'absent';
+      for (const c of motifBiome(this.biome, r.etat.bar, niveauTension(this.tension), bossActif)) {
+        this.queue.push({ at: this.nextBarAt + c.t * this.beat, note: { t: c.t, dur: c.dur, midi: 0, voix: 'perc', vel: c.vel } });
+      }
       this.planifieCouche(this.nextBarAt);
+      if (this.boss) this.boss.planifie(this.nextBarAt, this.beat, this.col.racine);
       this.planifieStade(this.nextBarAt, r.etat.accord);
       this.nextBarAt += 4 * this.beat;
     }
+    this.majBoss(now);
     this.majCouche(now);
+    this.boss?.joue(now, now + HORIZON, this.beat);
     this.queueCouche.sort((a, b) => a.at - b.at);
     while (this.queueCouche.length && this.queueCouche[0].at < now - 0.25) this.queueCouche.shift();
     while (this.queueCouche.length && this.queueCouche[0].at < now + HORIZON) {
@@ -515,8 +561,28 @@ export class Musique {
   private majCouche(now: number): void {
     const dt = this.dernierTick > 0 ? Math.min(1, Math.max(0, now - this.dernierTick)) : 0;
     this.dernierTick = now;
-    this.intensite = avanceIntensite(this.intensite, cibleIntensite(this.assaut ? 'assaut' : 'calme'), dt);
-    try { this.coucheGain.gain.setTargetAtTime(Math.max(FLOOR, niveauCouche(this.intensite)), now, 0.25); } catch { /* rien */ }
+    const permis = assautPermis(this.etatBoss.phase);
+    this.intensite = avanceIntensite(this.intensite, cibleIntensite(this.assaut && permis ? 'assaut' : 'calme'), dt);
+    try { this.coucheGain.gain.setTargetAtTime(Math.max(FLOOR, niveauCouche(this.intensite) * facteurAssaut(this.etatBoss.niveau)), now, 0.25); } catch { /* rien */ }
+  }
+
+  /** thème de boss : machine à états, création et libération de la couche, accord de victoire */
+  private majBoss(now: number): void {
+    const dt = this.dernierBoss > 0 ? Math.min(1, Math.max(0, now - this.dernierBoss)) : 0;
+    this.dernierBoss = now;
+    const avant = this.etatBoss.phase;
+    const chute = this.bossChute;
+    this.bossChute = false;
+    this.etatBoss = avanceBoss(this.etatBoss, this.bossPresent, chute, dt);
+    const phase = this.etatBoss.phase;
+    if (phase !== 'absent' && !this.boss) {
+      try { this.boss = new CoucheBoss(this.ctx, this.bus); this.boss.regle(0, now); } catch { this.boss = null; }
+    }
+    if (this.boss) {
+      if (phase === 'victoire' && avant !== 'victoire') this.boss.victoire(now + 0.05, this.col.racine, this.etatBoss.reste);
+      this.boss.regle(niveauBoss(this.etatBoss.niveau), now);
+      if (phase === 'absent') { this.boss.libere(); this.boss = null; }
+    }
   }
 
   /** met en file les coups de la couche pour la mesure qui commence à `debut` (rien si éteinte) */
