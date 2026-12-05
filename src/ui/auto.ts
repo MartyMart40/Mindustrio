@@ -4,16 +4,18 @@
  * planificateurs de la simulation, puis envoient des commandes ordinaires.
  */
 import { ORGANS } from '../content/content';
-import { planRemplacer, planRenfort, planSpawner, planUsine } from '../sim/auto';
+import { planCamp, planRemplacer, planRenfort, planSiege, planSpawner, planUsine } from '../sim/auto';
 import type { AutoPlan } from '../sim/auto';
-import type { Cost, GameState, OrganId, Pt } from '../sim/types';
+import type { Cost, GameState, GrowthPlan, OrganId, Pt } from '../sim/types';
 import { nomGisement } from './gisements';
 import { defenseReport } from './defense';
 import { economieAdvice } from './economie';
+import { besoinSiege } from './conquete';
 import { costText } from './pose';
+import { coutEntier, tuiles } from './pousse';
 
-export type GenreGeste = 'remplacer' | 'renforcer' | 'spawner' | 'usine';
-export interface Geste { genre: GenreGeste; plan: AutoPlan; organ?: OrganId; /** manque annoncé par le guide (renforcer) */ manque?: number; /** spawner : le gisement visé et son nom */ cible?: Pt; nomCible?: string; /** le conseil du guide qui a proposé ce geste */ conseil?: string }
+export type GenreGeste = 'remplacer' | 'renforcer' | 'spawner' | 'usine' | 'siege' | 'camp';
+export interface Geste { genre: GenreGeste; plan: AutoPlan; organ?: OrganId; /** manque annoncé par le guide (renforcer) */ manque?: number; /** spawner : le gisement visé et son nom */ cible?: Pt; nomCible?: string; /** camp : le tentacule à pousser vers le camp de siège */ pousse?: { from: Pt; to: Pt; plan: GrowthPlan }; /** le conseil du guide qui a proposé ce geste */ conseil?: string }
 
 /** Le geste que « Fais-le » ferait pour ce conseil, ou null (conseil sans geste, ou rien de payable). */
 export function gesteDuGuide(state: GameState, adviceId: string | undefined): Geste | null {
@@ -28,6 +30,17 @@ export function gesteDuGuide(state: GameState, adviceId: string | undefined): Ge
     const n = rep.epinesShort > 0 ? rep.epinesShort : rep.aiguillonsShort;
     if (n <= 0) return null;
     g = { genre: 'renforcer', plan: planRenfort(state, organ, n), organ, manque: n };
+  } else if (adviceId.startsWith('siege-')) {
+    const b = besoinSiege(state);
+    if (!b || b.id !== adviceId) return null;
+    const c = b.etat.cible;
+    if (b.id === 'siege-route') {
+      const pc = planCamp(state, c);
+      if (!pc || !pc.plan.ok) return null;
+      return { genre: 'camp', plan: { poses: [], cout: {}, valides: 1 }, pousse: pc, cible: pc.to, nomCible: c.de, conseil: adviceId };
+    }
+    if (!b.organ) return null;
+    g = { genre: 'siege', plan: planSiege(state, c, b.organ, b.n), organ: b.organ, manque: b.n, nomCible: c.de };
   } else if (adviceId === 'eco-glande' || adviceId === 'eco-digesteur') {
     const adv = economieAdvice(state);
     if (!adv || adv.id !== adviceId || !adv.poses) return null;
@@ -71,7 +84,14 @@ export function texteGeste(g: Geste): { text: string; ok: boolean; action: strin
   if (g.genre === 'spawner') {
     return { text: 'Spawner de tapis près de ' + (g.nomCible || 'ce gisement').toLowerCase() + ' : ' + cout, ok: true, action: 'Poser' };
   }
-  if (g.genre === 'remplacer') {
+  if (g.genre === 'camp' && g.pousse) {
+    return { text: 'Tentacule vers le camp de siège ' + (g.nomCible || 'de la cible') + ' : ' + tuiles(g.pousse.plan.path.length) + ', ' + coutEntier(g.pousse.plan) + ' de biomasse', ok: true, action: 'Pousser' };
+  }
+  if (g.genre === 'siege') {
+    text = compte(g, n) + ' au camp de siège ' + (g.nomCible || 'de la cible') + ' : ' + cout;
+    const m = g.manque ?? n;
+    if (n < m) partiel = ' (' + n + ' sur ' + m + ')';
+  } else if (g.genre === 'remplacer') {
     text = 'Remplacer ' + compte(g, n) + ' : ' + cout;
     if (n < g.plan.valides) partiel = ' (' + n + ' sur ' + g.plan.valides + ')';
   } else if (g.genre === 'usine') {
@@ -91,6 +111,8 @@ export function bilanGeste(g: Geste, n: number): string {
   if (n <= 0) return 'Rien n’a pu être posé.';
   if (g.genre === 'spawner') return 'Spawner posé : le tapis va s’étendre vers le gisement.';
   if (g.genre === 'remplacer') return n + (n > 1 ? ' organes remplacés.' : ' organe remplacé.');
+  if (g.genre === 'camp') return 'Tentacule lancé vers le camp de siège.';
+  if (g.genre === 'siege') return n + ' ' + nomOrgane(g.organ as OrganId, n) + (n > 1 ? ' posées' : ' posée') + ' au camp de siège.';
   if (g.genre === 'usine') return n + ' ' + nomOrgane(g.organ as OrganId, n) + ' ' + (g.organ === 'glande' ? 'posée' : 'posé') + (n > 1 ? 's' : '') + ' près du cerveau.';
   return n + ' ' + nomOrgane(g.organ as OrganId, n) + (n > 1 ? ' posées' : ' posée') + ' sur la route.';
 }

@@ -19,6 +19,7 @@ import { getAmbianceVolume, getMusicVolume, getVibrations, peutVibrer, setAmbian
 import { buildCodex, organFacts } from './codex';
 import { etatSurregime } from './siege';
 import { currentIndex, evaluate, markDone, nextStep, objectiveList, tutorialActive } from './objectives';
+import { OBJECTIFS_SIEGE, siegeAdvice } from './conquete';
 import type { Objective } from './objectives';
 import { economieAdvice } from './economie';
 
@@ -2452,6 +2453,12 @@ export class Hud {
       this.adviceTick = state.tick;
       try { this.advice = defenseAdvice(state, { net: this.net, empty: this.emptyNodules, wasLow: !!this.advice && this.advice.id === 'def-revenu' }); } catch { this.advice = null; }
       if (this.advice) this.defenseSeen = state.tick;
+      // la conquête est l'objectif courant : le conseil de siège dit quoi bâtir et où
+      const ni = currentIndex(list, done);
+      if (!this.advice && ni >= 0 && OBJECTIFS_SIEGE.includes(list[ni].id)) {
+        try { this.advice = siegeAdvice(state); } catch { this.advice = null; }
+        if (this.advice) this.defenseSeen = state.tick;
+      }
       if (!this.advice && state.tick - this.defenseSeen >= GARDE_DEFENSE.attente * TPS) try { this.advice = economieAdvice(state, { parMin: { or: this.meter.rate('or', 60) * 60, fer: this.meter.rate('fer', 60) * 60 } }); } catch { this.advice = null; }
     }
     const adv = this.advice;

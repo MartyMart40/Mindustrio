@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GrowthPlan } from '../../src/sim/types';
 import { tkey } from '../../src/sim/types';
 import {
-  CONFIRM_SNAP_TILES, ORIGIN_PICK_TILES, PICK_FAIL, PICK_TEXT, coutEntier, isConfirmTap, manque, pickOrigin,
+  CONFIRM_SNAP_TILES, ORIGIN_PICK_TILES, PICK_FAIL, PICK_TEXT, coutEntier, ecartAuBut, isConfirmTap, manque, pickOrigin, prefereCerveau,
   planEnd, planGenre, planLabelText, proposalText, tuiles,
 } from '../../src/ui/pousse';
 import type { Proposition } from '../../src/ui/pousse';
@@ -84,5 +84,29 @@ describe('choix du départ', () => {
     expect(pickOrigin(cands, 15.5, 15.5)).toBeNull();
     expect(pickOrigin(cands, 10.5 + ORIGIN_PICK_TILES + 0.01, 10.5)).toEqual({ x: 12, y: 10 });
     expect(pickOrigin([], 1, 1)).toBeNull();
+  });
+});
+
+describe('départ automatique : le cerveau n’est préféré que s’il arrive aussi près de la cible', () => {
+  const fin = (x: number, y: number, n: number, ok = true): GrowthPlan => ({ ok, path: [...Array.from({ length: n - 1 }, (_, i) => ({ x: i, y: 0 })), { x, y }], cost: n });
+  const cible = { x: 62, y: -37 };
+
+  it('un tracé du cerveau qui s’arrête loin de la cible perd contre un tracé qui l’atteint', () => {
+    const atteint = fin(62, -37, 31);
+    const loin = fin(-6, -29, 29);
+    expect(ecartAuBut(atteint, cible)).toBe(0);
+    expect(ecartAuBut(loin, cible)).toBe(76);
+    expect(prefereCerveau(loin, atteint, cible, 4)).toBe(false);
+  });
+
+  it('à arrivée égale, le cerveau gagne s’il ne coûte que quelques tuiles de plus', () => {
+    const atteint = fin(62, -37, 31);
+    expect(prefereCerveau(fin(62, -37, 34), atteint, cible, 4)).toBe(true);
+    expect(prefereCerveau(fin(62, -37, 36), atteint, cible, 4)).toBe(false);
+  });
+
+  it('sans autre tracé, un tracé du cerveau valide est pris ; un tracé refusé jamais', () => {
+    expect(prefereCerveau(fin(10, 10, 5), null, cible, 4)).toBe(true);
+    expect(prefereCerveau(fin(62, -37, 5, false), null, cible, 4)).toBe(false);
   });
 });
