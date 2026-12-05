@@ -557,6 +557,7 @@ export function mount(root: HTMLElement): void {
     renderer.resize(w, hh, Math.min(2, window.devicePixelRatio || 1) * qs.resolution);
     renderer.lowDetail = qs.lowDetail;
     renderer.calm = fx.calm;
+    renderer.jourNuit = getPref('jourNuit') !== 'non';
     juice.calm = fx.calm;
     renderer.setAmbiance(reglagesAmbiance(getPref('qualite'), getPref('effets'), false, qs.lowDetail, getPref('jourNuit') !== 'non'));
     renderer.chunks.setHaze(fx.haze);

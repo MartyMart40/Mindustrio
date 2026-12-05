@@ -25,10 +25,12 @@ import { canAfford } from '../sim/stock';
 import { FOCUS_RING_MIN_PX, FOCUS_VEIL, problemOf } from '../ui/trouver';
 import { placerEtiquettes, type Etiquette } from './etiquettes';
 import { LABEL_PX, PLAN_MIN_PX, PLAN_W } from '../ui/pousse';
-import { drawAntenne, drawSiteArrow, drawSites } from './sites';
+import { drawSiteArrow, drawSites } from './sites';
+import { Forts } from './forts';
+import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
 import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
-import { OUTLINE, drawAnimal, drawCreature, rayonCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
+import { OUTLINE, drawAnimal, drawCreature, rayonCreature, drawHuman, drawNode, drawOrgan } from './shapes';
 
 const TAU = Math.PI * 2;
 
@@ -191,6 +193,11 @@ export class Renderer {
   private sprites = new OrganSprites();
   /** lutins des humains par type et par couleur (voir humains.ts) */
   private humSprites = new HumanSprites();
+  /** constructions humaines : lutins fixes, tourelles, ruines mémorisées (voir forts.ts) */
+  private forts = new Forts();
+  private cfgForts: CfgForts = { calm: false, reduced: false, lowDetail: false, nuit: 0, mode: 'normales', accent: '#5fb0ff', contour: null, d: 22 };
+  /** préférence « Jour et nuit » : sans elle, les projecteurs des constructions restent éteints */
+  jourNuit = true;
   private glows: (CanvasGradient | null)[] = [null, null];
   /** largeur des étiquettes des repères de bord (measureText coûte) */
   private labelW = new Map<string, number>();
@@ -310,7 +317,7 @@ export class Renderer {
       return o;
     };
     this.pal = paletteCouleurs(mode, { matieres: col(ITEMS), amis: col(CREATURES), ennemis: col(HUMANS) });
-    this.sprites.reset(); this.humSprites.reset();
+    this.sprites.reset(); this.humSprites.reset(); this.forts.viderLutins();
     this.staticAt.ok = false;
   }
 
@@ -333,7 +340,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.sprites.reset(); this.humSprites.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
+  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.sprites.reset(); this.humSprites.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -1853,24 +1860,30 @@ export class Renderer {
       if (px === undefined || py === undefined || Math.abs(x - px) > 2 || Math.abs(y - py) > 2) return [x, y, ang];
       return [px + (x - px) * a, py + (y - py) * a, ang];
     };
+    const cf = this.cfgForts;
+    cf.calm = this.calm; cf.reduced = this.reduced; cf.lowDetail = this.lowDetail;
+    cf.nuit = this.jourNuit ? teinteCycle(state.tick).nuit : 0;
+    cf.mode = this.pal.mode; cf.accent = this.pal.ennemi; cf.contour = this.pal.contourEnnemi; cf.d = this.zoomNow * this.dpr;
+    this.forts.suivre(state, time);
+    this.forts.dessinerRuines(g, x0, y0, x1, y1, time, cf);
     for (const o of state.outposts.values()) {
-      if (o.x < x0 - 5 || o.x > x1 + 5 || o.y < y0 - 5 || o.y > y1 + 5) continue;
+      if (o.x < x0 - 6 || o.x > x1 + 6 || o.y < y0 - 6 || o.y > y1 + 6) continue;
       const ox = Number.isInteger(o.x) ? o.x + 0.5 : o.x, oy = Number.isInteger(o.y) ? o.y + 0.5 : o.y;
       if (o.kind === 'forteresse') {
         let broke = this.shieldSeen.get(o.id);
         if (o.shielded) { if (broke !== -1) this.shieldSeen.set(o.id, -1); broke = -1; }
         else if (broke === -1) { broke = time; this.shieldSeen.set(o.id, time); }
         const sh = broke !== undefined && broke >= 0 ? (time - broke) / 1.4 : -1;
-        drawForteresse(g, ox, oy, 1, time, !!o.shielded, sh);
+        this.forts.dessiner(g, state, o, ox, oy, time, cf, sh);
         this.bar(ox, oy - 4, 5, o.hp / o.maxHp, true);
       } else if (o.kind === 'bastion') {
-        drawBastion(g, ox, oy, 1, time);
+        this.forts.dessiner(g, state, o, ox, oy, time, cf, -1);
         this.bar(ox, oy - 2.5, 3.4, o.hp / o.maxHp, true);
       } else if (o.special === 'antenne') {
-        drawAntenne(g, ox, oy, 1, o.level, time);
+        this.forts.dessiner(g, state, o, ox, oy, time, cf, -1);
         if (o.hp < o.maxHp) this.bar(ox, oy - 2.3, 2.2, o.hp / o.maxHp, true);
       } else {
-        drawOutpost(g, ox, oy, 1, o.level, time);
+        this.forts.dessiner(g, state, o, ox, oy, time, cf, -1);
         if (o.hp < o.maxHp) this.bar(ox, oy - 1.75, 2.2, o.hp / o.maxHp, true);
       }
     }
