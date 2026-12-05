@@ -34,6 +34,53 @@ export const DUCK_MS = 3000;
 const PERIODE_MS = 200;
 const HORIZON = 0.6;
 
+// ---- Couleurs par biome ---------------------------------------------------------------------
+export type BiomeId = 'prairie' | 'marais' | 'steppe' | 'massif' | 'jungle' | 'cendres';
+/** Couleur musicale d'un biome : tonalité, tempo, timbres, densité. */
+export interface Couleur {
+  /** fondamentale MIDI (au moins 30) */
+  racine: number;
+  /** mode de 7 marches, en demi-tons depuis la fondamentale */
+  mode: number[];
+  /** 5 notes du mode (croissantes) pour la mélodie */
+  penta: number[];
+  /** multiplicateur du tempo */
+  tempo: number;
+  /** timbre de la nappe et de la mélodie */
+  nappe: OscillatorType;
+  melodie: OscillatorType;
+  /** désaccord des dents de la nappe, en centièmes */
+  desaccord: number;
+  /** niveau de la mélodie (facteur) */
+  melGain: number;
+  /** ajout à la probabilité de mesure de mélodie vide (négatif : plus dense) */
+  vide: number;
+  /** facteur sur la coupure du passe-bas de la nappe */
+  coupure: number;
+  /** écho de la mélodie : délai (s) et réinjection */
+  echoDelai: number;
+  echoReinj: number;
+}
+
+export const COULEURS: Record<BiomeId, Couleur> = {
+  // ré dorien : l'ancienne couleur, inchangée
+  prairie: { racine: 38, mode: [0, 2, 3, 5, 7, 9, 10], penta: [0, 3, 5, 7, 10], tempo: 1, nappe: 'sawtooth', melodie: 'triangle', desaccord: 7, melGain: 1, vide: 0, coupure: 1, echoDelai: 0.33, echoReinj: 0.3 },
+  // do phrygien : lent, sourd, mélodie en sinus clairsemée
+  marais: { racine: 36, mode: [0, 1, 3, 5, 7, 8, 10], penta: [0, 3, 5, 7, 8], tempo: 0.9, nappe: 'triangle', melodie: 'sine', desaccord: 9, melGain: 1.2, vide: 0.15, coupure: 0.8, echoDelai: 0.44, echoReinj: 0.36 },
+  // mi phrygien dominant : chaud, un peu plus vif, dents de scie sèches
+  steppe: { racine: 40, mode: [0, 1, 4, 5, 7, 8, 10], penta: [0, 1, 4, 7, 8], tempo: 1.06, nappe: 'square', melodie: 'sawtooth', desaccord: 5, melGain: 0.6, vide: 0.05, coupure: 0.9, echoDelai: 0.28, echoReinj: 0.25 },
+  // fa lydien : large, froid, très lent, long écho cristallin
+  massif: { racine: 41, mode: [0, 2, 4, 6, 7, 9, 11], penta: [0, 2, 4, 7, 9], tempo: 0.93, nappe: 'triangle', melodie: 'sine', desaccord: 4, melGain: 1.1, vide: 0.12, coupure: 1.5, echoDelai: 0.6, echoReinj: 0.5 },
+  // sol mixolydien : vivant, dense, timbre carré doux
+  jungle: { racine: 43, mode: [0, 2, 4, 5, 7, 9, 10], penta: [0, 2, 4, 7, 10], tempo: 1.1, nappe: 'sawtooth', melodie: 'square', desaccord: 11, melGain: 0.5, vide: -0.12, coupure: 1.1, echoDelai: 0.22, echoReinj: 0.28 },
+  // ré dièse locrien : tendu, désaccordé, sombre
+  cendres: { racine: 37, mode: [0, 1, 3, 5, 6, 8, 10], penta: [0, 1, 3, 6, 8], tempo: 0.97, nappe: 'sawtooth', melodie: 'sawtooth', desaccord: 16, melGain: 0.5, vide: 0.05, coupure: 0.7, echoDelai: 0.37, echoReinj: 0.4 },
+};
+export const BIOMES_MUSIQUE = Object.keys(COULEURS) as BiomeId[];
+export function couleurDe(id: string | undefined): Couleur {
+  return (id && (COULEURS as Record<string, Couleur>)[id]) || COULEURS.prairie;
+}
+
 // ---- Partie pure ----------------------------------------------------------------------------
 export type Voix = 'basse' | 'nappe' | 'melodie' | 'perc';
 /** t et dur en temps (noires), depuis le début de la mesure */
@@ -73,9 +120,9 @@ export function niveauTension(t: number): 0 | 1 | 2 {
   return t < 0.2 ? 0 : t < 0.7 ? 1 : 2;
 }
 
-export function semis(deg: number): number {
+export function semis(deg: number, mode: number[] = MODE): number {
   const o = Math.floor(deg / 7);
-  return MODE[deg - o * 7] + 12 * o;
+  return mode[deg - o * 7] + 12 * o;
 }
 
 function pick(rng: Rng, w: number[]): number {
@@ -86,7 +133,11 @@ function pick(rng: Rng, w: number[]): number {
   return w.length - 1;
 }
 
-export function nextBar(etat: Etat, tension: number, rng: Rng): { notes: Note[]; etat: Etat } {
+export function nextBar(etat: Etat, tension: number, rng: Rng, biome: string = 'prairie'): { notes: Note[]; etat: Etat } {
+  const col = couleurDe(biome);
+  const RACINE = col.racine;
+  const sm = (d: number): number => semis(d, col.mode);
+  const PENTA = col.penta;
   const lvl = niveauTension(Number.isFinite(tension) ? tension : 0);
   const notes: Note[] = [];
   let { accord, restantes } = etat;
@@ -98,9 +149,9 @@ export function nextBar(etat: Etat, tension: number, rng: Rng): { notes: Note[];
   }
   const rootDeg = ACCORDS[accord];
   // basse : fondamentale ou quinte de l'accord, ramenée dans le grave
-  let bassRoot = RACINE + semis(rootDeg);
+  let bassRoot = RACINE + sm(rootDeg);
   if (bassRoot > RACINE + 7) bassRoot -= 12;
-  const quinte = bassRoot + (semis(rootDeg + 4) - semis(rootDeg));
+  const quinte = bassRoot + (sm(rootDeg + 4) - sm(rootDeg));
   if (lvl === 0) {
     if (rng() < 0.4) {
       notes.push({ t: 0, dur: 2, midi: bassRoot, voix: 'basse', vel: 0.9 });
@@ -121,11 +172,11 @@ export function nextBar(etat: Etat, tension: number, rng: Rng): { notes: Note[];
     const base = lvl === 2 ? RACINE : RACINE + 12;
     const deux = lvl === 0 && rng() < 0.5;
     const degs = deux ? [rootDeg, rootDeg + 4] : [rootDeg, rootDeg + 2, rootDeg + 4];
-    for (const d of degs) notes.push({ t: 0, dur: 8, midi: base + semis(d), voix: 'nappe', vel: 0.8 });
+    for (const d of degs) notes.push({ t: 0, dur: 8, midi: base + sm(d), voix: 'nappe', vel: 0.8 });
   }
   // mélodie clairsemée, pentatonique, avec des silences
   let mel = etat.mel;
-  if (rng() >= MEL_VIDE[lvl]) {
+  if (rng() >= Math.max(0, Math.min(0.8, MEL_VIDE[lvl] + col.vide))) {
     const haut = lvl === 2 ? 5 : 7;
     const base = lvl === 2 ? RACINE + 12 : RACINE + 24;
     const n = lvl === 0 ? 1 + Math.floor(rng() * 2) : lvl === 1 ? 1 + Math.floor(rng() * 3) : 2 + Math.floor(rng() * 2);
@@ -153,8 +204,6 @@ export function nextBar(etat: Etat, tension: number, rng: Rng): { notes: Note[];
 // ---- Partie jouée ---------------------------------------------------------------------------
 const hz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 const FLOOR = 0.0001;
-const BEAT = 60 / TEMPO;
-const BAR = 4 * BEAT;
 
 interface Pending { at: number; note: Note; chord?: number[] }
 
@@ -173,6 +222,11 @@ export class Musique {
   private etat: Etat = etatInitial();
   private tension = 0;
   private rng: Rng;
+  private biome: BiomeId = 'prairie';
+  private col: Couleur = COULEURS.prairie;
+  private beat = 60 / TEMPO;
+  private echo: DelayNode;
+  private echoFb: GainNode;
   // voix
   private padOsc: OscillatorNode[] = [];
   private padGain: GainNode;
@@ -222,9 +276,11 @@ export class Musique {
     this.melOsc.connect(this.melEnv); this.melOsc.start();
     this.melEnv.connect(bus);
     const delay = ctx.createDelay(1); n++;
+    this.echo = delay;
     delay.delayTime.value = ECHO_DELAI;
     const fb = ctx.createGain(); n++;
     fb.gain.value = ECHO_REINJECTION;
+    this.echoFb = fb;
     const wet = ctx.createGain(); n++;
     wet.gain.value = 0.5;
     this.melEnv.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(bus);
@@ -261,7 +317,34 @@ export class Musique {
 
   setTension(t: number): void {
     this.tension = t;
-    try { this.padFilter.frequency.setTargetAtTime(NAPPE_COUPURE[niveauTension(t)], this.ctx.currentTime, 1.2); } catch { /* rien */ }
+    this.applyCutoff(1.2);
+  }
+
+  private applyCutoff(tc: number): void {
+    try { this.padFilter.frequency.setTargetAtTime(NAPPE_COUPURE[niveauTension(this.tension)] * this.col.coupure, this.ctx.currentTime, tc); } catch { /* rien */ }
+  }
+
+  get biomeCourant(): BiomeId { return this.biome; }
+
+  /** change de couleur musicale (tonalité, tempo, timbres) et repart sur une mesure propre */
+  setBiome(id: string): void {
+    const b: BiomeId = (BIOMES_MUSIQUE as string[]).includes(id) ? (id as BiomeId) : 'prairie';
+    if (b === this.biome) return;
+    this.biome = b;
+    const c = this.col = COULEURS[b];
+    this.beat = 60 / (TEMPO * c.tempo);
+    try {
+      for (let i = 0; i < this.padOsc.length; i++) {
+        const o = this.padOsc[i];
+        o.type = c.nappe; o.detune.value = (i % 2 === 0 ? -1 : 1) * c.desaccord;
+      }
+      this.melOsc.type = c.melodie;
+      this.echo.delayTime.value = c.echoDelai;
+      this.echoFb.gain.value = c.echoReinj;
+    } catch { /* rien */ }
+    this.applyCutoff(0.5);
+    this.etat = etatInitial();
+    if (this.timer) this.resync();
   }
 
   get running(): boolean { return this.timer !== null; }
@@ -307,15 +390,15 @@ export class Musique {
     while (this.queue.length && this.queue[0].at < now - 0.25) this.queue.shift();
     if (this.nextBarAt < now - 0.05) { this.queue.length = 0; this.nextBarAt = now + 0.1; this.padFresh = true; this.etat = { ...this.etat, restantes: 0 }; }
     while (this.nextBarAt < now + HORIZON) {
-      const r = nextBar(this.etat, this.tension, this.rng);
+      const r = nextBar(this.etat, this.tension, this.rng, this.biome);
       this.etat = r.etat;
       const accord = r.notes.filter((x) => x.voix === 'nappe');
       for (const note of r.notes) {
         if (note.voix === 'nappe') continue;
-        this.queue.push({ at: this.nextBarAt + note.t * BEAT, note });
+        this.queue.push({ at: this.nextBarAt + note.t * this.beat, note });
       }
       if (accord.length) this.queue.push({ at: this.nextBarAt, note: accord[0], chord: accord.map((x) => x.midi) });
-      this.nextBarAt += BAR;
+      this.nextBarAt += 4 * this.beat;
     }
     this.queue.sort((a, b) => a.at - b.at);
     while (this.queue.length && this.queue[0].at < now + HORIZON) {
@@ -326,7 +409,7 @@ export class Musique {
   }
 
   private play(n: Note, T: number): void {
-    const dur = n.dur * BEAT;
+    const dur = n.dur * this.beat;
     try {
       switch (n.voix) {
         case 'basse': {
@@ -340,7 +423,7 @@ export class Musique {
           break;
         }
         case 'melodie': {
-          const g = GAIN_MELODIE * n.vel, e = this.melEnv.gain;
+          const g = GAIN_MELODIE * this.col.melGain * n.vel, e = this.melEnv.gain;
           this.melOsc.frequency.setValueAtTime(hz(n.midi), T);
           e.setValueAtTime(FLOOR, T);
           e.linearRampToValueAtTime(g, T + 0.02);

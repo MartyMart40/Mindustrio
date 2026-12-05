@@ -1,16 +1,16 @@
 /** Musique générative : partie pure (partition d'une mesure), sans WebAudio. */
 import { describe, expect, it } from 'vitest';
-import { RACINE, MODE, etatInitial, makeRng, nextBar, niveauTension } from '../../src/ui/musique';
+import { BIOMES_MUSIQUE, COULEURS, RACINE, MODE, couleurDe, etatInitial, makeRng, nextBar, niveauTension } from '../../src/ui/musique';
 import type { Etat, Note } from '../../src/ui/musique';
 
 const NO_DASH = new RegExp(String.fromCharCode(8212));
 
-function suite(graine: number, tension: number, n: number): { notes: Note[]; etat: Etat }[] {
+function suite(graine: number, tension: number, n: number, biome?: string): { notes: Note[]; etat: Etat }[] {
   const rng = makeRng(graine);
   let etat = etatInitial();
   const out: { notes: Note[]; etat: Etat }[] = [];
   for (let i = 0; i < n; i++) {
-    const r = nextBar(etat, tension, rng);
+    const r = nextBar(etat, tension, rng, biome);
     etat = r.etat;
     out.push(r);
   }
@@ -88,5 +88,62 @@ describe('musique générative', () => {
     expect(niveauTension(0.35)).toBe(1);
     expect(niveauTension(1)).toBe(2);
     expect(NO_DASH.test(JSON.stringify(suite(1, 1, 5)))).toBe(false);
+  });
+
+  it('sans biome, le comportement reste celui de la prairie (ré dorien)', () => {
+    expect(suite(42, 0.35, 60)).toEqual(suite(42, 0.35, 60, 'prairie'));
+    expect(suite(42, 0.35, 60)).toEqual(suite(42, 0.35, 60, 'inconnu'));
+    expect(COULEURS.prairie.racine).toBe(RACINE);
+    expect(COULEURS.prairie.mode).toEqual(MODE);
+  });
+
+  it('six biomes aux couleurs distinctes', () => {
+    expect(BIOMES_MUSIQUE).toHaveLength(6);
+    const sig = new Set(BIOMES_MUSIQUE.map((b) => JSON.stringify([COULEURS[b].racine, COULEURS[b].mode])));
+    expect(sig.size).toBe(6);
+    const tempos = new Set(BIOMES_MUSIQUE.map((b) => COULEURS[b].tempo));
+    expect(tempos.size).toBeGreaterThanOrEqual(5);
+    for (const b of BIOMES_MUSIQUE) {
+      const c = couleurDe(b);
+      expect(c.tempo).toBeGreaterThan(0.85);
+      expect(c.tempo).toBeLessThan(1.15);
+      expect(c.mode).toHaveLength(7);
+      expect(c.penta).toHaveLength(5);
+      for (const p of c.penta) expect(c.mode).toContain(p);
+      expect([...c.penta].sort((a, b) => a - b)).toEqual(c.penta);
+    }
+  });
+
+  it('chaque biome reste dans son mode, dans les bornes et sans tiret long', () => {
+    for (const b of BIOMES_MUSIQUE) {
+      const c = COULEURS[b];
+      for (const t of [0, 0.35, 1]) {
+        const s = suite(21, t, 200, b);
+        for (const { notes } of s) {
+          for (const n of notes) {
+            expect(c.mode).toContain((((n.midi - c.racine) % 12) + 12) % 12);
+            for (const v of [n.t, n.dur, n.midi, n.vel]) expect(Number.isFinite(v)).toBe(true);
+            expect(n.midi).toBeGreaterThanOrEqual(28);
+            expect(n.midi).toBeLessThanOrEqual(96);
+            expect(n.t + n.dur).toBeLessThanOrEqual(n.voix === 'nappe' ? 8 : 4 + 1e-9);
+          }
+        }
+        expect(NO_DASH.test(JSON.stringify(s))).toBe(false);
+      }
+    }
+  });
+
+  it('chaque biome est déterministe et sonne différemment des autres', () => {
+    const empreintes = new Set<string>();
+    for (const b of BIOMES_MUSIQUE) {
+      expect(suite(8, 0.35, 40, b)).toEqual(suite(8, 0.35, 40, b));
+      empreintes.add(JSON.stringify(suite(8, 0.35, 40, b)));
+    }
+    expect(empreintes.size).toBe(6);
+  });
+
+  it('la jungle a plus de mélodie que le marais à tension 0', () => {
+    const mel = (b: string): number => suite(11, 0, 500, b).filter((r) => r.notes.some((n) => n.voix === 'melodie')).length;
+    expect(mel('jungle')).toBeGreaterThan(mel('marais'));
   });
 });

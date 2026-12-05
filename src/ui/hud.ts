@@ -15,7 +15,7 @@ import { previewWave } from '../sim/waves';
 import { drawOrgan, drawRemoveIcon, drawTentacleIcon } from '../render/shapes';
 import { compass, fmt, fmtDuration, fmtTime, h, pluriel, setClass, setText } from './dom';
 import { brainR, brainSize } from '../render/brain';
-import { getMusicVolume, getVibrations, peutVibrer, setMusicVolume, setVibrations } from './audio';
+import { getAmbianceVolume, getMusicVolume, getVibrations, peutVibrer, setAmbianceVolume, setMusicVolume, setVibrations } from './audio';
 import { buildCodex, organFacts } from './codex';
 import { etatSurregime } from './siege';
 import { currentIndex, evaluate, markDone, nextStep, objectiveList, tutorialActive } from './objectives';
@@ -1374,6 +1374,7 @@ export class Hud {
     };
     slider('Bruitages', this.act.getVolume(), (v) => this.act.setVolume(v));
     slider('Musique', getMusicVolume(), (v) => setMusicVolume(v));
+    slider('Ambiance', getAmbianceVolume(), (v) => setAmbianceVolume(v));
     if (peutVibrer()) {
       const vib = h('button', 'vx-btn vx-audio-btn', '', audio);
       const refreshVib = (): void => { vib.textContent = getVibrations() ? 'Vibrations : activées' : 'Vibrations : coupées'; };

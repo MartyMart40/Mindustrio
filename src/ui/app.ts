@@ -100,6 +100,7 @@ export function mount(root: HTMLElement): void {
   let lastSpeed = 1;
   let tool: Tool = { kind: 'aucun' };
   const sfx = new Sfx();
+  let dernierConseil = '';
   const seenFx = new WeakSet<Fx>();
   let lastGrown = 0, lastAbsorbed = 0, wasFamine = false, lastR = 0;
   let memSave: string | null = null;
@@ -2427,8 +2428,14 @@ export function mount(root: HTMLElement): void {
         try { peut = game.tick >= gesteRepos && !!gesteDuGuide(game, hud.adviceId); } catch { peut = false; }
         hud.setDo(peut);
       }
+      if (frameNo % 20 === 6) {
+        const adv = hud.adviceId;
+        if (adv && adv !== dernierConseil && !game.gameOver) sfx.play('conseil');
+        dernierConseil = adv;
+      }
       if (frameNo % 20 === 6) hud.setRouteHint(overlay.routeHints && renderer.routeSpots.length > 0);
     }
+    if (frameNo % 30 === 3) { try { sfx.setBiome(biomeOf(game.planet || 1).id); } catch { /* rien */ } }
     if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);
     if (frameNo % 30 === 2) refreshInsets();
 
