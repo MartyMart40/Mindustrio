@@ -208,6 +208,8 @@ export const ZOOM_AMBIANCE = 12;
 
 export class Ambiance {
   reglages: ReglagesAmbiance = { anim: true, densite: 1, max: AMBIANCE_MAX, jourNuit: true };
+  /** vrai : les touffes d'herbe sont dessinées par eau.ts (lutins), les brins d'ici sont omis */
+  sansHerbe = false;
   private lots = new Map<number, Lot>();
   private biome = '';
   private seed = -1;
@@ -297,6 +299,7 @@ export class Ambiance {
         const key = tkey(wx, wy);
         if (state.segments.has(key) || tapis.has(key) || organAt.has(key)) continue;
         const k = ANIMES[kind];
+        if (k === 'herbe' && this.sansHerbe) continue;
         const px = wx + 0.5, py = wy + 0.5;
         if (k === 'luciole') {
           if (luc <= 0.02) continue;
@@ -379,8 +382,15 @@ export class Ambiance {
           left--;
           const x = px + (ph - 0.5) * 0.4 + Math.sin(u * 9 + ph * 6) * 0.03, y = py + 0.2 - u * 0.5;
           const rad = 0.035 + 0.035 * u;
-          if (u > 0.9) { g.globalAlpha = (1 - u) * 3 * 0.3; g.lineWidth = 0.02; g.strokeStyle = '#c8f0d8'; g.beginPath(); g.arc(x, y, rad * 1.6, 0, TAU); g.stroke(); continue; }
-          g.globalAlpha = 0.4; g.strokeStyle = '#c8f0d8'; g.lineWidth = 0.025;
+          if (u > 0.9) {
+            // la bulle éclate : un anneau qui s'ouvre et trois gouttelettes
+            const e = (u - 0.9) * 10;
+            g.globalAlpha = (1 - e) * 0.45; g.lineWidth = 0.02; g.strokeStyle = '#c8f0d8'; g.beginPath(); g.arc(x, y, rad * (1.4 + e), 0, TAU); g.stroke();
+            g.fillStyle = '#e8fff0';
+            g.fillRect(x - rad * (1 + e * 1.6), y - 0.03 - e * 0.07, 0.02, 0.02); g.fillRect(x + rad * (1 + e * 1.6), y - 0.03 - e * 0.07, 0.02, 0.02); g.fillRect(x, y - rad * (1.2 + e * 2.2), 0.02, 0.02);
+            continue;
+          }
+          g.globalAlpha = 0.5; g.strokeStyle = '#c8f0d8'; g.lineWidth = 0.025;
           g.beginPath(); g.arc(x, y, rad, 0, TAU); g.stroke();
           g.globalAlpha = 0.5; g.fillStyle = '#f0fff4';
           g.fillRect(x - rad * 0.4, y - rad * 0.5, rad * 0.35, rad * 0.35);
