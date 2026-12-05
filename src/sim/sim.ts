@@ -12,6 +12,7 @@ import { TPS } from './types';
 import { ensureArea, planetTargets, tickWorld } from './world';
 import { cancelGrowth, rebuildDerived, removeAt, startGrowth, tickTentacles } from './tentacles';
 import { placeOrgan, tickOrgans, tuneOrgan } from './organs';
+import { lancerPont, tickPont } from './pont';
 import { tickArbre } from './arbre';
 import { awakenLegacy, evolve, overdrive, tickBrain } from './evolution';
 import { tickWeather } from './weather';
@@ -83,6 +84,7 @@ export function tick(state: GameState): void {
   tickWorld(state);
   tickTentacles(state);
   tickOrgans(state);
+  tickPont(state); // pont aérien : vol des ballons
   tickArbre(state);
   tickSites(state);
   tickMilieu(state);
@@ -112,6 +114,7 @@ export function applyCommand(state: GameState, cmd: Command): CmdResult {
     case 'regler': return tuneOrgan(state, cmd.id, cmd.rate, cmd.recipe);
     case 'surregime': return overdrive(state);
     case 'consigne': return setOrders(state, cmd.id, cmd.hatch, cmd.posture); // sim-06
+    case 'pont': return lancerPont(state, cmd.id, cmd.x, cmd.y);
     case 'annulerPousse': return cancelGrowth(state, cmd.id, cmd.x, cmd.y);
   }
 }

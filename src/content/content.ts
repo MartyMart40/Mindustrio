@@ -179,6 +179,8 @@ export interface OrganDef {
   sentinelle?: true;
   /** nid d'ouvrières : le nid entretient des ouvrières ailées (voir OUVRIERES) qui réparent, bâtissent et referment les coupures. */
   ouvrieres?: true;
+  /** pont aérien : le ballon de l'organe porte une liane par-dessus un obstacle (voir PONT). */
+  pont?: true;
   /** merveille : une seule vivante par planète, jamais refaite par un nid (voir ARBRE). */
   merveille?: true;
 }
@@ -302,6 +304,19 @@ export const OUVRIERES = {
 };
 
 /**
+ * Pont aérien : l'organe (greffé sur un tentacule, au bord d'un obstacle) gonfle un ballon de chair qui porte une liane.
+ * Le joueur désigne une tuile de sol libre sur l'autre rive, à `range` tuiles au plus (chemin en escalier, tuile par tuile) ;
+ * après `fly` tics de vol, une liane aérienne de segments ordinaires (transport, tapis à l'arrivée) relie les deux rives.
+ * Elle est fragile : `hp` points de vie par segment, jamais plus gros, et seuls les humains qui touchent l'air (tireurs, volants)
+ * la prennent pour cible. Chaque tuile de liane créée se paie `perTile` au lancement (remboursé si le vol échoue).
+ * Seul un obstacle (eau, roche non franchissable) justifie un pont : `range` borne un obstacle à la fois. Un pont en cours de vol
+ * pèse `upkeep` créature dans l'entretien du cerveau (la liane, elle, compte comme des segments).
+ */
+export const PONT = {
+  range: 12, fly: 6 * TPS, hp: 14, perTile: { biomasse: 3 } as Cost, upkeep: 0.5,
+};
+
+/**
  * Arbre-monde : la merveille de stade 4 (organe 'arbremonde', un seul vivant par planète, voir arbre.ts).
  *  - chantier : la vie de l'organe part de `start` de son maximum et monte jusqu'au plein pendant la pousse ;
  *  - assaut spécial : dès la pose, `delay` tics plus tard puis tous les `gap` tics, `groups` groupes d'humains (part du budget de
@@ -390,6 +405,11 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     cost: { biomasse: 90, chitine: 30 }, hp: 180, color: '#ffd45e', stage: 3, place: 'tapis', buildTicks: 4 * TPS,
     ouvrieres: true,
   },
+  pont: {
+    name: 'Pont aérien', desc: "Un ballon de chair translucide, greffé sur un tentacule au bord d'un obstacle (eau, crevasse, roche). Désigne une tuile de sol sur l'autre rive, à 12 tuiles au plus : après quelques secondes de vol, une liane aérienne relie les deux rives et transporte comme un tentacule. Elle est fragile : les volants humains et les tireurs antiaériens la coupent, et la partie au-delà de la coupure dépérit tant qu'on ne relance pas le ballon. Chaque tuile de liane coûte un peu de biomasse. Moins cher que les Racines noyées, mais un seul obstacle à la fois.",
+    cost: { biomasse: 70, fer: 25 }, hp: 140, color: '#9fd8ff', stage: 2, place: 'ligne', buildTicks: 3 * TPS,
+    pont: true,
+  },
   glande: {
     name: 'Glande de synthèse', desc: 'Se pose sur le tapis vivant. Puise dans ton stock et fusionne, selon la recette choisie : fer + biomasse = chitine, ou or + méthane = neurogel. Débit réglable.',
     cost: { biomasse: 60, fer: 30 }, hp: 180, color: '#e8a0c8', stage: 2, place: 'tapis', buildTicks: 4 * TPS,
@@ -451,7 +471,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     merveille: true,
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'arbremonde', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**

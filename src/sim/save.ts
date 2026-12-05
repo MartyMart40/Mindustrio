@@ -20,7 +20,7 @@ const ITEM_CODES: ItemId[] = ['biomasse', 'minerai_fer', 'minerai_or', 'fer', 'o
 /** parent voisin codé par sa direction (-2..-5), -1 = le cerveau, sinon la clé brute. */
 const PARENT_DIRS = [1, 0, -1, 0, 0, 1, 0, -1];
 
-/** Tous les segments à plat : x, y, parent, hp, maxHp, flowed, level, paquet, progress, rooted, absorbTimer, rr, auto. */
+/** Tous les segments à plat : x, y, parent, hp, maxHp, flowed, level, paquet, progress, rooted, absorbTimer, rr, drapeau (0 rien, 1 auto, 2 liane aérienne). */
 function packSegments(segs: Map<number, Segment>): number[] {
   const out: number[] = [];
   for (const g of segs.values()) {
@@ -29,7 +29,7 @@ function packSegments(segs: Map<number, Segment>): number[] {
       for (let d = 0; d < 8; d += 2) if (par === tkey(g.x + PARENT_DIRS[d], g.y + PARENT_DIRS[d + 1])) { par = -2 - d / 2; break; }
     }
     out.push(g.x, g.y, par, g.hp, g.maxHp, g.flowed, g.level, g.item === null ? -1 : ITEM_CODES.indexOf(g.item),
-      g.progress, g.rooted ? 1 : 0, g.absorbTimer, g.rr, g.auto === true ? 1 : 0);
+      g.progress, g.rooted ? 1 : 0, g.absorbTimer, g.rr, g.aerien === true ? 2 : g.auto === true ? 1 : 0);
   }
   return out;
 }
@@ -49,6 +49,7 @@ function unpackSegments(v: number[]): Map<number, Segment> {
       absorbTimer: v[i + 10], connected: false, organ: 0, rr: v[i + 11],
     };
     if (v[i + 12] === 1) g.auto = true;
+    else if (v[i + 12] === 2) g.aerien = true;
     segs.set(tkey(x, y), g);
   }
   return segs;

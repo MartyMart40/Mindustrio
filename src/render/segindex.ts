@@ -174,7 +174,7 @@ export class SegIndex {
     for (let d = 0; d < 8; d += 2) {
       const ck = tkey(p.x + NB[d], p.y + NB[d + 1]);
       const c = segs.get(ck);
-      if (!c || c.parent !== pk || c.level !== p.level || c.connected !== p.connected) continue;
+      if (!c || c.parent !== pk || c.level !== p.level || c.connected !== p.connected || c.aerien === true || p.aerien === true) continue;
       const b = this.buckets.get(segChunkKey(Math.floor(c.x / CHUNK), Math.floor(c.y / CHUNK)));
       if (!b) continue;
       const i = b.segs.indexOf(c);
@@ -201,13 +201,15 @@ export class SegIndex {
     const primary = this.primary;
     if (s.parent !== -1) {
       const par = segs.get(s.parent);
-      if (par && par.level === s.level && par.connected === s.connected && !primary.has(s.parent)) primary.set(s.parent, k);
+      // (les lianes aériennes ne sont jamais dans une chaîne de texture : elles se dessinent à part, voir pontAerien.ts)
+      if (par && par.level === s.level && par.connected === s.connected && !primary.has(s.parent) && s.aerien !== true && par.aerien !== true) primary.set(s.parent, k);
     }
     const ck = segChunkKey(Math.floor(s.x / CHUNK), Math.floor(s.y / CHUNK));
     let b = this.buckets.get(ck);
     if (!b) { b = { keys: [], segs: [], hs: [], seq: [], st: [], pa: [] }; this.buckets.set(ck, b); }
     let h = 0;
-    if (s.connected) {
+    if (s.aerien === true) { /* ni signature de texture, ni segment coupé gris : la liane est dessinée à chaque image */ }
+    else if (s.connected) {
       // part du segment dans la signature : le cache des textures suit le réseau
       h = (((Math.imul((k | 0) ^ (k >>> 16), 2654435761) >>> 0) + s.level * 977 + (s.parent & 0xffff) * 7 + this.sig0) >>> 0) || 1;
       this.addSig(s, h);

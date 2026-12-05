@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, BOONS, CARACTERES, MEDUSE, OUVRIERES, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, BOONS, CARACTERES, MEDUSE, OUVRIERES, PONT, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import type { AnimalId, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
@@ -128,6 +128,14 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Prudence', 'elles rentrent au nid dès qu’un humain approche à moins de ' + OUVRIERES.danger + ' tuiles d’elles ou de leur tâche, et ne vont jamais réparer en plein combat']);
     rows.push(['Fragiles', OUVRIERES.hp + ' points de vie ; les volants humains et les tireurs qui visent l’air les abattent. Morte, une ouvrière est refaite après ' + sec(OUVRIERES.respawn) + ' contre ' + costWords(OUVRIERES.rebirth) + '. Si le nid tombe, elles disparaissent avec lui']);
     rows.push(['Entretien', 'chaque ouvrière vivante pèse ' + num(OUVRIERES.upkeep) + ' créature dans l’entretien du cerveau, en plus de l’organe']);
+  }
+  if (d.pont) {
+    rows.push(['Pont', 'greffe-le sur le dernier tentacule, au bord de l’eau, d’une crevasse ou d’une roche qui bloque. Touche « Lancer le pont » sur sa fiche, puis une tuile de sol libre sur l’autre rive, à ' + PONT.range + ' tuiles au plus (en ligne, tuile par tuile)']);
+    rows.push(['Vol', 'le ballon met ' + sec(PONT.fly) + ' à traverser, puis une liane aérienne relie les deux rives : c’est un tentacule ordinaire (transport, tapis à l’arrivée), qui reste mince et ne grossit jamais. Tu peux ensuite pousser des tentacules depuis l’autre rive']);
+    rows.push(['Prix de la liane', costWords(PONT.perTile) + ' par tuile, payé au lancement et rendu si le vol échoue. L’organe seul n’en dépend pas']);
+    rows.push(['Fragile', PONT.hp + ' points de vie par segment : les volants humains et les tireurs qui visent l’air la coupent, les fantassins au corps à corps ne la voient pas. Coupée, la partie au-delà dépérit : relance le ballon, il ne repaie que les tuiles manquantes']);
+    rows.push(['Un obstacle à la fois', 'pas de franchissement de la carte entière. Les Racines noyées (eau) et l’Acide lithophage (roche) laissent au contraire passer tous tes tentacules, mais coûtent bien plus cher']);
+    rows.push(['Entretien', 'un ballon en vol pèse ' + num(PONT.upkeep) + ' créature dans l’entretien du cerveau ; la liane compte comme des segments']);
   }
   if (id === 'arbremonde') {
     const min = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');

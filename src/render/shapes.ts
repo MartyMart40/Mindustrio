@@ -50,10 +50,10 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'arbremonde']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'arbremonde']);
 
 /**
- * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût.
+ * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût ; pour le pont, > 0 veut dire « ballon parti ».
  */
 export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number, t: number, col: string, kick = 0): void {
   col = te(col);
@@ -492,6 +492,38 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
         g.fillStyle = `rgba(255,248,170,${lueur})`;
         disc(g, x + cx * u, y + cy * u, 0.09 * u); g.fill();
       }
+      break;
+    }
+    case 'pont': {
+      // nacelle sombre cerclée de chair, et un ballon translucide qui pulse au bout de ses amarres ; `kick` > 0 : le ballon est parti
+      // (il est alors dessiné en l'air par pontAerien.ts) et il ne reste qu'un sac plissé dans la nacelle
+      g.fillStyle = '#16222c';
+      disc(g, x, y + 0.07 * u, 0.4 * u); g.fill(); g.stroke();
+      g.strokeStyle = tc('#c2457f'); g.lineWidth = 0.06 * u;
+      disc(g, x, y + 0.07 * u, 0.32 * u); g.stroke();
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.055 * u;
+      if (kick > 0) {
+        g.fillStyle = ra(190, 230, 255, 0.4);
+        g.beginPath(); g.ellipse(x, y + 0.08 * u, 0.17 * u, 0.08 * u, 0, 0, TAU); g.fill(); g.stroke();
+        break;
+      }
+      const pul = t === 0 ? 0 : Math.sin(t * 2.2);
+      const by = y - 0.13 * u, rx = (0.27 + pul * 0.022) * u, ry = (0.3 - pul * 0.016) * u;
+      g.strokeStyle = ra(235, 230, 255, 0.75); g.lineWidth = 0.025 * u;
+      for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(x + sx * 0.12 * u, y + 0.12 * u); g.lineTo(x + sx * rx * 0.55, by + ry * 0.55); g.stroke(); }
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.05 * u;
+      g.fillStyle = ra(190, 230, 255, 0.5);
+      g.beginPath(); g.ellipse(x, by, rx, ry, 0, 0, TAU); g.fill(); g.stroke();
+      // nervures de chair vues par transparence, noeud d'amarrage, reflet
+      g.strokeStyle = tc('rgba(194,69,127,0.55)'); g.lineWidth = 0.035 * u;
+      for (const f of [-0.5, 0, 0.5]) {
+        g.beginPath(); g.moveTo(x, by - ry * 0.96);
+        g.quadraticCurveTo(x + f * rx * 1.5, by, x + f * rx * 0.4, by + ry * 0.95); g.stroke();
+      }
+      g.fillStyle = col;
+      disc(g, x, by + ry + 0.01 * u, 0.045 * u); g.fill();
+      g.fillStyle = ra(255, 255, 255, 0.65);
+      g.beginPath(); g.ellipse(x - 0.09 * u, by - 0.1 * u, 0.045 * u, 0.08 * u, -0.5, 0, TAU); g.fill();
       break;
     }
     case 'meduse': {
