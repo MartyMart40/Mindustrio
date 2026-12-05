@@ -21,6 +21,16 @@ const PREFIX = 'voracine.confort.';
 /** Les préférences. Chaque spec de jouabilité y ajoute ses lignes. */
 export const PREFS: PrefDef[] = [
   {
+    key: 'qualite', label: 'Qualité graphique',
+    choices: [{ value: 'auto', label: 'Auto' }, { value: 'haute', label: 'Haute' }, { value: 'moyenne', label: 'Moyenne' }, { value: 'basse', label: 'Basse' }],
+    defTouch: 'auto', defMouse: 'auto',
+  },
+  {
+    key: 'effets', label: 'Effets',
+    choices: [{ value: 'complets', label: 'Complets' }, { value: 'reduits', label: 'Réduits' }],
+    defTouch: 'complets', defMouse: 'complets',
+  },
+  {
     key: 'messages', label: 'Messages',
     choices: [{ value: 'essentiels', label: 'Essentiels' }, { value: 'tous', label: 'Tous' }],
     defTouch: 'essentiels', defMouse: 'essentiels',

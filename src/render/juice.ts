@@ -11,6 +11,7 @@ import type { Camera } from './camera';
 
 export const JUICE_CAP = 600;
 export const JUICE_CAP_LOW = 250;
+export const JUICE_CAP_MIN = 120;
 const TEXTS = 16;
 const TAU = Math.PI * 2;
 
@@ -57,6 +58,7 @@ export class Juice {
   private cap = JUICE_CAP;
   private lowDetail = false;
   private density = 1;
+  private level: 0 | 1 | 2 = 0;
   private cursor = 0;
   private t = 0;
 
@@ -114,7 +116,16 @@ export class Juice {
   // ------------------------------------------------------------ réglages
   setLowDetail(low: boolean): void {
     this.lowDetail = low;
-    this.cap = low ? JUICE_CAP_LOW : JUICE_CAP;
+    this.applyCap();
+  }
+  /** Niveau de particules : 0 normal, 1 réduit, 2 minimal. */
+  setParticleLevel(level: 0 | 1 | 2): void {
+    this.level = level;
+    this.applyCap();
+  }
+  private applyCap(): void {
+    const base = this.lowDetail || this.level >= 1 ? JUICE_CAP_LOW : JUICE_CAP;
+    this.cap = this.level >= 2 ? Math.min(base, JUICE_CAP_MIN) : base;
   }
   get capacity(): number { return this.cap; }
 
@@ -322,7 +333,7 @@ export class Juice {
     if (!this.enabled) { this.needSync = true; return; }
     if (this.needSync || !(gap >= 0) || gap > 0.5) { this.sync(s); return; }
     if (speed <= 0) return;
-    this.density = (speed >= 4 ? 0.5 : 1) * (this.lowDetail ? 0.6 : 1);
+    this.density = (speed >= 4 ? 0.5 : 1) * (this.lowDetail ? 0.6 : 1) * (this.level >= 2 ? 0.5 : this.level === 1 ? 0.7 : 1);
 
     // organes terminés
     for (const o of s.organs.values()) {

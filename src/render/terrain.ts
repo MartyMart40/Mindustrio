@@ -274,6 +274,14 @@ export class ChunkCache {
   private accUsed = new Uint8Array(ACC * ACC);
   private accList: number[] = [];
 
+  /** brume d'ambiance dessinée ou non ; un changement refait les textures du sol */
+  hazeOn = true;
+  setHaze(on: boolean): void {
+    if (on === this.hazeOn) return;
+    this.hazeOn = on;
+    this.tex.clear();
+  }
+
   reset(seed: number, planet = 1): void {
     this.seed = seed;
     this.planet = planet;
@@ -459,8 +467,10 @@ export class ChunkCache {
     // 7. brume d'ambiance du biome : une teinte légère sur le sol, l'eau et la roche (les arbres, le tapis et les
     // organes sont dessinés par-dessus, donc restent francs)
     const hz = st.haze;
-    g.fillStyle = `rgba(${hz[0]},${hz[1]},${hz[2]},${hz[3]})`;
-    g.fillRect(0, 0, SIZE, SIZE);
+    if (this.hazeOn) {
+      g.fillStyle = `rgba(${hz[0]},${hz[1]},${hz[2]},${hz[3]})`;
+      g.fillRect(0, 0, SIZE, SIZE);
+    }
     return canvas;
   }
 

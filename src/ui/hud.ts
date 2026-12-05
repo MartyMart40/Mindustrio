@@ -1381,7 +1381,7 @@ export class Hud {
       vib.addEventListener('click', () => { setVibrations(!getVibrations()); refreshVib(); });
     }
     this.confortHead = h('h3', undefined, 'Confort', this.menuPanel);
-    const confort = buildConfort(this.menuPanel, () => { /* lues à chaque message */ });
+    const confort = buildConfort(this.menuPanel, () => { try { window.dispatchEvent(new Event('voracine-confort')); } catch { /* sans fenêtre */ } });
     const guide = h('div', 'vx-confort-row', undefined, confort);
     h('span', 'vx-confort-label', 'Guide des objectifs', guide);
     const gc = h('div', 'vx-confort-choices', undefined, guide);
