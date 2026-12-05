@@ -4,6 +4,7 @@
  * Les valeurs par défaut dépendent du pointeur : doigt (pointer: coarse) ou souris.
  */
 import { h } from './dom';
+import { echelleTexte, echelleCanvas, setEchelleCanvas } from './texte';
 
 export interface PrefChoice { value: string; label: string }
 export interface PrefDef {
@@ -81,6 +82,11 @@ export const PREFS: PrefDef[] = [
     defTouch: 'normales', defMouse: 'normales',
   },
   {
+    key: 'texte', label: 'Taille du texte',
+    choices: [{ value: 'normale', label: 'Normale' }, { value: 'grande', label: 'Grande' }, { value: 'tres-grande', label: 'Très grande' }],
+    defTouch: 'normale', defMouse: 'normale',
+  },
+  {
     key: 'autoRemplace', label: 'Remplacer seul les organes détruits',
     choices: [{ value: 'non', label: 'Non' }, { value: 'oui', label: 'Oui' }],
     defTouch: 'oui', defMouse: 'non',
@@ -109,6 +115,15 @@ export function getPref(key: string): string {
 export function setPref(key: string, value: string): void {
   try { window.localStorage.setItem(PREFIX + key, value); } catch { /* stockage indisponible */ }
 }
+
+/** Applique la taille du texte : variable CSS sur la racine du document et facteur du canvas. */
+export function appliquerTexte(): void {
+  const v = getPref('texte');
+  setEchelleCanvas(echelleCanvas(v));
+  try { document.documentElement.style.setProperty('--ts', String(echelleTexte(v))); } catch { /* sans document */ }
+}
+appliquerTexte();
+try { window.addEventListener('voracine-confort', appliquerTexte); } catch { /* sans fenêtre */ }
 
 /** Une ligne par préférence : libellé et boutons de choix de 44 px. */
 export function buildConfort(parent: HTMLElement, onChange: (key: string, value: string) => void): HTMLElement {

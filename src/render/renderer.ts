@@ -15,6 +15,7 @@ import { HumanSprites, balancementMarche, contourLointain, poseMarche, phaseHuma
 import { couleurAmi, couleurEnnemi, couleurMatiere, normMode, paletteCouleurs } from './couleurs';
 import type { PaletteCouleurs } from './couleurs';
 import { getPref } from '../ui/confort';
+import { echelleCanvasCourante } from '../ui/texte';
 import { canAfford } from '../sim/stock';
 import { FOCUS_RING_MIN_PX, FOCUS_VEIL, problemOf } from '../ui/trouver';
 import { placerEtiquettes, type Etiquette } from './etiquettes';
@@ -427,21 +428,22 @@ export class Renderer {
       const l = this.labs[i];
       if (!l.vue) continue;
       const x = l.px, y = l.py;
+      const ts = echelleCanvasCourante();
       if (l.kind === 0) {
-        g.font = '600 12px system-ui, -apple-system, sans-serif';
+        g.font = '600 ' + 12 * ts + 'px system-ui, -apple-system, sans-serif';
         g.fillStyle = 'rgba(30,10,28,0.88)'; this.rrect(x - l.w / 2, y - l.h / 2, l.w, l.h, 8); g.fill();
         g.fillStyle = '#ffd0ee'; g.fillText(l.text, x, y + 0.5);
       } else if (l.kind === 1 || l.kind === 2) {
-        g.font = '700 ' + LABEL_PX + 'px system-ui, -apple-system, sans-serif';
+        g.font = '700 ' + LABEL_PX * ts + 'px system-ui, -apple-system, sans-serif';
         g.fillStyle = l.bad ? 'rgba(70,14,10,0.92)' : 'rgba(30,10,28,0.92)';
         this.rrect(x - l.w / 2, y - l.h / 2, l.w, l.h, 8); g.fill();
         g.strokeStyle = l.bad ? '#ff6b4a' : '#ffb0dc'; g.lineWidth = 1.2; g.stroke();
         g.fillStyle = l.bad ? '#ffd9cf' : '#fff0f8';
         g.fillText(l.text, x, y + 0.5);
       } else {
-        g.font = '700 10px Figtree, system-ui, sans-serif';
+        g.font = '700 ' + 10 * ts + 'px Figtree, system-ui, sans-serif';
         g.fillStyle = 'rgba(10,20,32,0.85)';
-        g.fillRect(x - l.w / 2, y - 8, l.w, 16);
+        g.fillRect(x - l.w / 2, y - 8 * ts, l.w, 16 * ts);
         g.fillStyle = l.col;
         g.fillText(l.text, x, y + 0.5);
       }
@@ -464,8 +466,9 @@ export class Renderer {
     if (!d) return;
     const g = this.g;
     g.save();
-    g.font = '700 ' + LABEL_PX + 'px system-ui, -apple-system, sans-serif';
-    const w = g.measureText(d.text).width + 16, h = LABEL_PX + 10;
+    const ts = echelleCanvasCourante();
+    g.font = '700 ' + LABEL_PX * ts + 'px system-ui, -apple-system, sans-serif';
+    const w = g.measureText(d.text).width + 16, h = (LABEL_PX + 10) * ts;
     g.restore();
     void cam;
     this.addLab(2, d.text, d.x, d.y, w, h, 9, false, '', !!d.bad);
@@ -483,14 +486,16 @@ export class Renderer {
     if (ov.planFixed) {
       // pastille « départ » : sous l'anneau de départ, facultative si la place manque
       const px = cam.sx(ov.planFrom.x + 0.5), py = cam.sy(ov.planFrom.y + 0.5) + z * 0.42 + 4;
-      g.font = '600 12px system-ui, -apple-system, sans-serif';
+      const ts = echelleCanvasCourante();
+      g.font = '600 ' + 12 * ts + 'px system-ui, -apple-system, sans-serif';
       const w = g.measureText('départ').width + 12;
-      this.addLab(0, 'départ', px, py + 8.5, w, 17, 2, true, '', false);
+      this.addLab(0, 'départ', px, py + 8.5 * ts, w, 17 * ts, 2, true, '', false);
     }
     if (ov.planLabel && endT) {
-      g.font = '700 ' + LABEL_PX + 'px system-ui, -apple-system, sans-serif';
+      const ts = echelleCanvasCourante();
+      g.font = '700 ' + LABEL_PX * ts + 'px system-ui, -apple-system, sans-serif';
       const tw = g.measureText(ov.planLabel).width;
-      const w = tw + 16, h = LABEL_PX + 10;
+      const w = tw + 16, h = (LABEL_PX + 10) * ts;
       let cx: number, top: number;
       if (ov.planFinger) {
         cx = ov.planFinger.x; top = ov.planFinger.y - 56 - h / 2;
@@ -2605,7 +2610,8 @@ export class Renderer {
       marks.push(m);
     }
     if (!marks.length) return;
-    g.font = '700 10px Figtree, system-ui, sans-serif';
+    const tsm = echelleCanvasCourante();
+    g.font = '700 ' + 10 * tsm + 'px Figtree, system-ui, sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const cx = (f.l + f.r) / 2, cy = (f.t + f.b) / 2;
     const perim = 2 * ((f.r - f.l) + (f.b - f.t));
@@ -2650,16 +2656,17 @@ export class Renderer {
       g.beginPath(); g.moveTo(it.r - 2, 0); g.lineTo(-3, it.r * 0.62); g.lineTo(-1, 0); g.lineTo(-3, -it.r * 0.62); g.closePath(); g.fill();
       g.restore();
       // étiquette vers l'intérieur de la zone libre, sans sortir de l'écran
-      let lw = this.labelW.get(it.label);
-      if (lw === undefined) { if (this.labelW.size > 300) this.labelW.clear(); lw = g.measureText(it.label).width; this.labelW.set(it.label, lw); }
+      const lkey = it.label + '|' + tsm;
+      let lw = this.labelW.get(lkey);
+      if (lw === undefined) { if (this.labelW.size > 300) this.labelW.clear(); lw = g.measureText(it.label).width; this.labelW.set(lkey, lw); }
       const tw = lw + 10;
       let lx = p.x, ly = p.y;
       if (p.side) lx = p.x + (p.x > cx ? -1 : 1) * (it.r + 5 + tw / 2);
-      else ly = p.y + (p.y > cy ? -1 : 1) * (it.r + 11);
+      else ly = p.y + (p.y > cy ? -1 : 1) * (it.r + 11 * tsm);
       lx = Math.max(tw / 2 + 2, Math.min(w - tw / 2 - 2, lx));
       // le repère lui-même est un obstacle ; l'étiquette cède la place selon sa nature (assaut, attaque, objectif, bastion)
       this.addObst(p.x - it.r - 1, p.y - it.r - 1, p.x + it.r + 1, p.y + it.r + 1);
-      this.addLab(3, it.label, lx, ly, tw, 16, it.d < 0 ? 8 : it.d === 0 ? 7 : it.d === 0.5 ? 6 : 3, it.d > 0.5, it.col, false);
+      this.addLab(3, it.label, lx, ly, tw, 16 * tsm, it.d < 0 ? 8 : it.d === 0 ? 7 : it.d === 0.5 ? 6 : 3, it.d > 0.5, it.col, false);
       if (it.hit) hits.push({ sx: p.x, sy: p.y, wx: it.x, wy: it.y });
     }
   }
