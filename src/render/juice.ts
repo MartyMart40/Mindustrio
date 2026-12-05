@@ -8,6 +8,9 @@ import type { Fx, GameState, SimEvent } from '../sim/types';
 import type { OrganId } from '../sim/types';
 import { brainR } from './brain';
 import type { Camera } from './camera';
+import { ONDE_PORTEE, couleurStade, lisereAlpha, lueurAlpha, poidsBords } from './moments';
+import { NODES } from '../content/content';
+import { nodeAt } from '../sim/world';
 
 export const JUICE_CAP = 600;
 export const JUICE_CAP_LOW = 250;
@@ -54,6 +57,8 @@ export class Juice {
   ox = 0; oy = 0;
   /** Échelle des secousses (réglée par app.ts à chaque image) : 0 coupe tout, 1 est la force normale, SHAKE_TOUCH au doigt. */
   shakeScale = 1;
+  /** Effets réduits (renderer.calm) : les grands moments passent en simple fondu, sans onde ni pulsation. */
+  calm = false;
 
   private cap = JUICE_CAP;
   private lowDetail = false;
@@ -105,6 +110,10 @@ export class Juice {
   private lastHit = new Map<number, number>();
   private lastBrainHit = -10;
   private burstUntil = 0;
+  // grands moments (horloge t en secondes ; -100 = rien en cours)
+  private alertAt = -100; private alertDir = 0; private alertDir2: number | null = null;
+  private lueurAt = -100; private lueurCol = 0;
+  private lit = new Set<number>();
   private bx = 0; private by = 0; private br = 1;
   // vue courante (monde), mise à jour par observe
   private v0x = 0; private v0y = 0; private v1x = 0; private v1y = 0; private zoom = 22;
@@ -143,6 +152,8 @@ export class Juice {
     this.shAmp = 0; this.ox = 0; this.oy = 0;
     this.needSync = true;
     this.burstUntil = 0;
+    this.alertAt = -100; this.lueurAt = -100;
+    this.lit.clear();
     this.lastHit.clear();
   }
 
@@ -252,8 +263,18 @@ export class Juice {
         }
         break;
       }
-      case 'bastionDetruit': case 'forteresseOuverte': case 'avantPosteDetruit':
+      case 'avantPosteDetruit':
         this.blast(ev.x + 0.5, ev.y + 0.5);
+        break;
+      case 'bastionDetruit': case 'forteresseOuverte':
+        this.grandeExplosion(ev.x + 0.5, ev.y + 0.5, ev.type === 'forteresseOuverte');
+        break;
+      case 'stade':
+        this.passageStade(s, ev.stage);
+        break;
+      case 'assautDebut':
+        this.alertAt = this.t; this.alertDir = s.waves.dir;
+        this.alertDir2 = typeof s.waves.dir2 === 'number' ? s.waves.dir2 : null;
         break;
       case 'planeteConquise':
         this.blast(s.brain.x + 0.5, s.brain.y + 0.5);
@@ -292,6 +313,27 @@ export class Juice {
     }
   }
 
+  /** Bastion ou forteresse détruits : double onde, gerbe de débris lourds, flash, secousse. */
+  private grandeExplosion(x: number, y: number, forteresse: boolean): void {
+    this.blast(x, y);
+    this.ring(x, y, 0.6, forteresse ? 9 : 7, forteresse ? 1.1 : 0.9, C_ORANGE, 0.3, true);
+    if (this.calm || this.reduced) return;
+    this.burst(x, y, forteresse ? 36 : 24, 2, 8, 1.2, 0.15, C_DEBRIS, C_FEU, 9);
+    this.burst(x, y, 10, 0.6, 2.4, 1.1, 0.2, C_FEU, C_ORANGE, -1.5);
+    if (this.vis(x, y, 8)) this.shake(forteresse ? 5 : 4.5);
+  }
+
+  /** Passage de stade : lueur du cerveau, onde colorée qui traverse le tapis (fondu seul en version sobre). */
+  private passageStade(s: GameState, stage: number): void {
+    const c = colorIndex(couleurStade(stage));
+    this.lueurAt = this.t; this.lueurCol = c;
+    if (this.calm || this.reduced) return;
+    const x = s.brain.x + 0.5, y = s.brain.y + 0.5;
+    this.ring(x, y, 1, ONDE_PORTEE, 1.6, c, 0.5, true);
+    this.ring(x, y, 0.5, ONDE_PORTEE * 0.7, 1.2, C_CLAIR, 0.3, true);
+    this.burst(x, y, 24, 3, 9, 1, 0.12, c, C_CLAIR, 0);
+  }
+
   /** Grosse onde de choc bleue double, débris, secousse. */
   private blast(x: number, y: number): void {
     this.ring(x, y, 0.4, 4.2, 0.7, C_BLEU, 0.22, true);
@@ -311,8 +353,8 @@ export class Juice {
       const e = j.path[j.path.length - 1];
       this.grow.set(j.id, { i: j.index, ex: e ? e.x : 0, ey: e ? e.y : 0, stamp: this.growStamp });
     }
-    this.rooted.clear();
-    for (const [k, seg] of s.segments) if (seg.rooted) this.rooted.add(k);
+    this.rooted.clear(); this.lit.clear();
+    for (const [k, seg] of s.segments) if (seg.rooted) { this.rooted.add(k); if (seg.connected) this.lit.add(k); }
     for (let i = 0; i < ITEM_ORDER.length; i++) { this.prevAbs[i] = s.stats.absorbed[ITEM_ORDER[i]] || 0; this.textAcc[i] = 0; }
     for (const f of s.fx) this.seenFx.add(f);
     this.lastText = this.t;
@@ -372,6 +414,10 @@ export class Juice {
     // enracinement (balayage toutes les 20 images)
     if (this.frameNo % 20 === 0) {
       for (const [k, seg] of s.segments) {
+        if (seg.rooted && seg.connected && !this.lit.has(k)) {
+          this.lit.add(k);
+          this.gisementRelie(s, seg.x, seg.y);
+        }
         if (!seg.rooted || this.rooted.has(k)) continue;
         this.rooted.add(k);
         if (this.vis(seg.x + 0.5, seg.y + 0.5)) this.rootedFx(seg.x + 0.5, seg.y + 0.5);
@@ -423,6 +469,18 @@ export class Juice {
     }
   }
 
+  /** Gisement de fer, d'or, de méthane ou d'ichor relié : petit éclat de la couleur de la matière. */
+  private gisementRelie(s: GameState, x: number, y: number): void {
+    if (!this.vis(x + 0.5, y + 0.5)) return;
+    const n = nodeAt(s, x, y);
+    if (!n || n.kind < 2) return;
+    const def = NODES[n.kind];
+    if (!def) return;
+    const c = colorIndex(def.color);
+    this.ring(x + 0.5, y + 0.5, 0.3, 2.2, 0.6, c, 0.16, true);
+    if (this.calm || this.reduced) return;
+    this.burst(x + 0.5, y + 0.5, 12, 1, 3.4, 0.7, 0.1, c, C_CLAIR, 1);
+  }
   private spores(x: number, y: number): void {
     for (let k = 0, m = Math.max(1, Math.round((2 + (Math.random() < 0.5 ? 1 : 0)) * this.density)); k < m; k++) {
       const a = Math.random() * TAU, s = 0.5 + Math.random() * 0.9;
@@ -591,10 +649,49 @@ export class Juice {
         g.beginPath(); g.arc(sx + off - w, sy, 3.2, 0, TAU); g.fill();
       }
     }
+    this.drawMoments(g, cam);
     g.restore();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.globalAlpha = 1;
     g.setLineDash([]);
     void lowDetail; void _time;
+  }
+
+  /** Liseré d'assaut et lueur du cerveau, en repère écran. Rien n'est fait quand rien ne se passe. */
+  private drawMoments(g: CanvasRenderingContext2D, cam: Camera): void {
+    const sobre = this.calm || this.reduced;
+    const la = lueurAlpha(this.t - this.lueurAt);
+    if (la > 0) {
+      const sx = cam.sx(this.bx), sy = cam.sy(this.by);
+      const R = (this.br + 3) * cam.zoom * (1 + (sobre ? 0 : 0.5 * (1 - la)));
+      const gr = g.createRadialGradient(sx, sy, 0, sx, sy, R);
+      gr.addColorStop(0, palette[this.lueurCol]);
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.globalAlpha = la * (sobre ? 0.3 : 0.5);
+      g.fillStyle = gr;
+      g.fillRect(sx - R, sy - R, R * 2, R * 2);
+    }
+    const aa = lisereAlpha(this.t - this.alertAt, sobre);
+    if (aa > 0) {
+      const w = Math.max(24, Math.min(cam.w, cam.h) * 0.24);
+      const p1 = poidsBords(this.alertDir);
+      const p2 = this.alertDir2 === null ? null : poidsBords(this.alertDir2);
+      const bord = (poids: number, x0: number, y0: number, x1: number, y1: number, rx: number, ry: number, rw: number, rh: number): void => {
+        if (poids <= 0.05) return;
+        const gr = g.createLinearGradient(x0, y0, x1, y1);
+        gr.addColorStop(0, 'rgba(255,50,30,1)');
+        gr.addColorStop(0.35, 'rgba(255,50,30,0.45)');
+        gr.addColorStop(1, 'rgba(255,60,40,0)');
+        g.globalAlpha = aa * Math.min(1, poids);
+        g.fillStyle = gr;
+        g.fillRect(rx, ry, rw, rh);
+      };
+            const q = (k: 'haut' | 'bas' | 'gauche' | 'droite'): number => (p2 ? Math.max(p1[k], p2[k]) : p1[k]);
+      bord(q('haut'), 0, 0, 0, w, 0, 0, cam.w, w);
+      bord(q('bas'), 0, cam.h, 0, cam.h - w, 0, cam.h - w, cam.w, w);
+      bord(q('gauche'), 0, 0, w, 0, 0, 0, w, cam.h);
+      bord(q('droite'), cam.w, 0, cam.w - w, 0, cam.w - w, 0, w, cam.h);
+    }
+    g.globalAlpha = 1;
   }
 }

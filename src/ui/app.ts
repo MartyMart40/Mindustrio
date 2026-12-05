@@ -488,6 +488,7 @@ export function mount(root: HTMLElement): void {
     renderer.resize(w, hh, Math.min(2, window.devicePixelRatio || 1) * qs.resolution);
     renderer.lowDetail = qs.lowDetail;
     renderer.calm = fx.calm;
+    juice.calm = fx.calm;
     renderer.chunks.setHaze(fx.haze);
     juice.setLowDetail(qs.lowDetail);
     juice.setParticleLevel(fx.particleLevel);
