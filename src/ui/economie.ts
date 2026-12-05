@@ -110,7 +110,7 @@ export function economieAdvice(state: GameState, ctx: EcoCtx = {}): DefenseAdvic
       const n = Math.min(ECO.maxPoses, voulu - u.glandes);
       return {
         id: 'eco-glande', outil: 'glande', test: never, poses: n,
-        text: 'Biomasse qui dort (' + Math.floor(state.stock.biomasse) + ') : ' + pl(n, 'glande de plus', 'glandes de plus') + ' pour les ' + m.chitine + ' de chitine du stade ' + st.nom.replace(/^Stade /, ''),
+        text: 'Biomasse qui dort (' + Math.floor(state.stock.biomasse / 100) * 100 + ') : ' + pl(n, 'glande de plus', 'glandes de plus') + ' pour les ' + m.chitine + ' de chitine du stade ' + st.nom.replace(/^Stade /, ''),
         step: (tool, touch) => (holds(tool, 'glande')
           ? tap(touch) + ' le tapis vivant près du cerveau, puis Poser. Ou bouton Fais-le.'
           : 'Bouton Fais-le : ' + pl(n, 'glande', 'glandes') + ' près du cerveau. Chacune change 2 de biomasse et 1 de fer en chitine.'),
@@ -164,7 +164,7 @@ export function economieAdvice(state: GameState, ctx: EcoCtx = {}): DefenseAdvic
     const prix = evolutionCost(state, 'm_offrande').biomasse || 0;
     return {
       id: 'eco-offrande', outil: 'evolution', test: never,
-      text: 'Ta biomasse déborde (' + Math.floor(state.stock.biomasse) + ') : Offrande au cerveau-mère, niveau ' + niveau + ', pour ' + prix,
+      text: 'Ta biomasse déborde (' + Math.floor(state.stock.biomasse / 100) * 100 + ') : Offrande au cerveau-mère, niveau ' + niveau + ', pour ' + prix,
       step: () => 'Ouvre Évolution, puis Offrande : plus de vie pour le cerveau et un fouet plus fort.',
     };
   }

@@ -1933,9 +1933,9 @@ export class Hud {
       this.pulsKey = key;
       this.pulsBtn.hidden = !v;
       if (v) {
-        // portrait étroit : sans le mot Pulsion, pour tenir sur la ligne des pastilles
-        const narrow = window.innerWidth < 420;
-        setText(this.pulsTxt, narrow ? v.court.replace(/^Pulsion /, '') : v.court);
+        // portrait très étroit : « Puls. » plutôt que rien, un chiffre seul ne disait pas ce qu'il compte
+        const narrow = window.innerWidth < 360;
+        setText(this.pulsTxt, narrow ? v.court.replace(/^Pulsion /, 'Puls. ') : v.court);
         this.pulsBtn.title = v.long;
         this.pulsBtn.setAttribute('aria-label', v.long);
       }

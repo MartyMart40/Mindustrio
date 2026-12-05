@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 36,
+    titre: 'Écran plus clair',
+    date: '2026-12-05',
+    points: [
+      'Les étiquettes de la carte (assaut, attaque, objectif, coût du tracé) ne se chevauchent plus et restent entières à l’écran.',
+      'Sans outil en main, Recentrer et Mes organes se rangent sous le bouton « ... » au lieu de disparaître sous la barre rapide.',
+      'La bande de matières montre par un fondu qu’elle défile, la pastille Pulsion garde son nom, et importer une partie ne déverse plus une pluie de hauts faits.',
+    ],
+  },
+  {
     version: 35,
     titre: 'Colonie vivante',
     date: '2026-12-05',
@@ -55,16 +65,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Sur tes tentacules, le minerai, le méthane et l’ichor passent avant la biomasse : un tronc chargé d’arbres ne bloque plus l’or. Le stade Ganglion arrive plus tôt.',
       'La météo s’entend : vent et sable de la tempête, grondement des cendres, pluie et clapotis de la crue, avec un petit signal à l’annonce. La nuit, les grillons prennent le relais. Tout suit le curseur Ambiance.',
-    ],
-  },
-  {
-    version: 30,
-    titre: 'Ciel changeant',
-    date: '2026-12-05',
-    points: [
-      'La météo se voit sur la carte : voile ocre et traînées de la tempête de poussière, flocons de la pluie de cendres, pluie fine de la crue. Un léger voile l’annonce.',
-      'Jour et nuit : une teinte qui change doucement toutes les 8 minutes de jeu, et la nuit le cerveau luit. Menu, Confort : Jour et nuit, Oui ou Non.',
-      'Le guide repère l’or ou le fer qui arrive au compte-gouttes et propose un autre gisement ; s’il arrive assez vite, il propose le Surrégime, sans jamais toucher à la biomasse du stade suivant.',
     ],
   },
 ];

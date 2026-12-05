@@ -117,6 +117,8 @@ export function mount(root: HTMLElement): void {
   let defeatShown = false;
   const hautsFaits = lireMemoire();
   let hautsFaitsTick = -1e9;
+  // après un import, ce que la partie importée a déjà accompli est noté sans message
+  let hautsFaitsMuets = false;
   let fatal = false;
   let version = 0; // augmente à chaque commande : invalide les aperçus
   const losses = new Losses();
@@ -450,7 +452,7 @@ export function mount(root: HTMLElement): void {
     exportText: () => serialize(game),
     importText: (t) => {
       const err = loadText(t);
-      if (!err) { clearWaveSaves(); writeSave(); hud.toast('Partie importée : ' + planetName(game) + ', stade ' + (STAGE_NAMES[game.evo.stage] || game.evo.stage) + '.', 'good', undefined, 'import'); }
+      if (!err) { hautsFaitsMuets = true; hautsFaitsTick = -1e9; clearWaveSaves(); writeSave(); hud.toast('Partie importée : ' + planetName(game) + ', stade ' + (STAGE_NAMES[game.evo.stage] || game.evo.stage) + '.', 'good', undefined, 'import'); }
       return err;
     },
     isMuted: () => sfx.muted,
@@ -2342,6 +2344,7 @@ export function mount(root: HTMLElement): void {
           if (n > 0) hud.toast(messageRegle(n, plan.cout), 'info', plan.poses[0], 'auto-remplace', true);
         }
       } catch (e) { console.error(e); }
+      hautsFaitsMuets = false;
     }
 
     if (game.gameOver && !defeatShown) {
@@ -2540,7 +2543,8 @@ export function mount(root: HTMLElement): void {
       hautsFaitsTick = game.tick;
       try {
         const neufs = verifier(game, hautsFaits);
-        if (neufs.length) {
+        if (neufs.length && hautsFaitsMuets) ecrireMemoire(hautsFaits);
+        else if (neufs.length) {
           ecrireMemoire(hautsFaits);
           // un seul message, toujours visible (niveau critique : différé au téléphone si un bandeau occupe l'écran), même si plusieurs tombent d'un coup
           const titre = neufs.length === 1 ? 'Haut fait : ' + neufs[0].nom + '.' : neufs.length + ' hauts faits : ' + neufs.map((hf) => hf.nom).join(', ') + '.';

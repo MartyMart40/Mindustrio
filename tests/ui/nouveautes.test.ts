@@ -20,10 +20,10 @@ describe('journal des nouveautés', () => {
     }
   });
 
-  it('la mise à jour la plus récente annonce Colonie vivante, et il reste 6 entrées au plus', () => {
+  it('la mise à jour la plus récente annonce Écran plus clair, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(35);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Colonie vivante', 'Musique qui grandit', 'Couleurs pour tous les yeux', 'Photo et tambours', 'L’or passe en premier', 'Ciel changeant']);
+    expect(NOUVEAUTES[0].version).toBe(36);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Écran plus clair', 'Colonie vivante', 'Musique qui grandit', 'Couleurs pour tous les yeux', 'Photo et tambours', 'L’or passe en premier']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
