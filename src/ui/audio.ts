@@ -3,23 +3,25 @@
  * Le contexte audio n'est créé qu'après un premier geste du joueur (unlock).
  */
 import { GAIN_BUS as GAIN_BUS_DEFAUT, Musique } from './musique';
+import { Ambiance } from './ambiance';
 import { armeVibrations, vibre } from './vibre';
 
 export { getVibrations, peutVibrer, setVibrations } from './vibre';
 
 export type SfxName =
   | 'pousse' | 'organe' | 'retire' | 'absorbe' | 'tir' | 'tirHumain' | 'acide' | 'mort'
-  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque';
+  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil';
 
 const MUTE_KEY = 'voracine.muet';
 const VOLUME_KEY = 'voracine.volume';
 const MUSIC_KEY = 'voracine.musique';
+const AMBIANCE_KEY = 'voracine.ambiance';
 const MAX_VOICES = 10;
 /** intervalle minimal (ms) entre deux sons du même nom */
 const GAP: Record<SfxName, number> = {
   pousse: 70, organe: 120, retire: 120, absorbe: 260, tir: 75, tirHumain: 95, acide: 200, mort: 110,
   assaut: 3000, repousse: 3000, cerveau: 700, evolution: 300, stade: 1000, defaite: 4000, refus: 250, famine: 6000, croissance: 1500, jonction: 400, essaim: 3000, bastion: 1500, forteresse: 3000, conquete: 3000,
-  ui: 60, pose: 120, alerte: 3000, gain: 400, explosion: 120, site: 1200, debarque: 2500,
+  ui: 60, pose: 120, alerte: 3000, gain: 400, explosion: 120, site: 1200, debarque: 2500, conseil: 4000,
 };
 /** sons qui passent même quand toutes les voix sont prises */
 const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque']);
@@ -48,7 +50,20 @@ try {
   const raw = window.localStorage.getItem(MUSIC_KEY);
   if (raw !== null) { const v = Number(raw); if (Number.isFinite(v)) musicVol = Math.max(0, Math.min(1, v)); }
 } catch { /* rien */ }
+let ambVol = 0.4;
+try {
+  const raw = window.localStorage.getItem(AMBIANCE_KEY);
+  if (raw !== null) { const v = Number(raw); if (Number.isFinite(v)) ambVol = Math.max(0, Math.min(1, v)); }
+} catch { /* rien */ }
 let courant: Sfx | null = null;
+
+export function getAmbianceVolume(): number { return ambVol; }
+/** réglage Ambiance 0..1 (bruit de fond du biome) */
+export function setAmbianceVolume(v: number): void {
+  ambVol = Math.max(0, Math.min(1, v));
+  try { window.localStorage.setItem(AMBIANCE_KEY, String(ambVol)); } catch { /* stockage indisponible */ }
+  if (courant) { courant.unlock(); courant.refreshMusic(); }
+}
 
 export function getMusicVolume(): number { return musicVol; }
 /** réglage Musique 0..1 (0 arrête la planification) */
@@ -72,6 +87,8 @@ export class Sfx {
   private dead = false;
   private comp: DynamicsCompressorNode | null = null;
   private music: Musique | null = null;
+  private decor: Ambiance | null = null;
+  private biome = 'prairie';
   private suspended = false;
   private musicOn = false;
   private pan = 0;
@@ -110,10 +127,12 @@ export class Sfx {
         try {
           const probe = (window as unknown as { __voracineProbe?: boolean }).__voracineProbe === true;
           this.music = new Musique(ctx, comp, probe);
+          this.music.setBiome(this.biome);
           this.music.setTension(this.tension);
           (window as unknown as { __voracineAudio?: unknown }).__voracineAudio = { ctx, music: this.music, analyser: this.music.analyser, sfx: this };
           ctx.addEventListener('statechange', () => { if (ctx.state === 'running' && this.musicOn) this.music?.resync(); });
         } catch { this.music = null; }
+        try { this.decor = new Ambiance(ctx, out); this.decor.setBiome(this.biome); } catch { this.decor = null; }
         this.startAmbience();
       }
       if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => { /* rien */ });
@@ -132,6 +151,7 @@ export class Sfx {
 
   /** Applique les réglages de musique (muet, volume, suspension) : démarre ou arrête la planification. */
   refreshMusic(): void {
+    try { this.decor?.setLevel(this.muted || this.suspended ? 0 : ambVol); } catch { /* rien */ }
     const m = this.music;
     if (!m || !this.ctx) return;
     const on = !this.muted && !this.suspended && musicVol > 0.001;
@@ -179,6 +199,13 @@ export class Sfx {
       gain.gain.setTargetAtTime(this.ambTarget(), ctx.currentTime, 2.5);
       this.amb = { gain, filter, lfo, high };
     } catch { this.amb = null; }
+  }
+
+  /** biome de la planète courante : couleur de la musique et décor sonore */
+  setBiome(id: string): void {
+    if (id === this.biome) return;
+    this.biome = id;
+    try { this.music?.setBiome(id); this.decor?.setBiome(id); } catch { /* rien */ }
   }
 
   /** 0 : calme. 1 : assaut en cours, la nappe se tend (plus aiguë, plus rapide). */
@@ -295,30 +322,35 @@ export class Sfx {
           break;
         }
         case 'organe':
-          this.tone('sine', 150, 78, 0.2, 0.34 * vol);
-          this.tone('triangle', 420, 640, 0.13, 0.12 * vol, 0.07);
+          this.tone('sine', 150 * r, 78 * r, 0.2, 0.34 * vol);
+          this.tone('triangle', 420 * r, 640 * r, 0.13, 0.12 * vol, 0.07);
           this.noise('lowpass', 900, 250, 0.14, 0.1 * vol);
           break;
         case 'pose':
-          this.tone('sine', 150, 70, 0.26, 0.4 * vol);
-          this.tone('sine', 75, 45, 0.3, 0.22 * vol);
-          this.tone('triangle', 420, 640, 0.14, 0.12 * vol, 0.07);
-          this.tone('triangle', 587, 587, 0.18, 0.07 * vol, 0.13);
+          this.tone('sine', 150 * r, 70 * r, 0.26, 0.4 * vol);
+          this.tone('sine', 75 * r, 45 * r, 0.3, 0.22 * vol);
+          this.tone('triangle', 420 * r, 640 * r, 0.14, 0.12 * vol, 0.07);
+          this.tone('triangle', 587 * r, 587 * r, 0.18, 0.07 * vol, 0.13);
           this.noise('lowpass', 1000, 220, 0.18, 0.13 * vol);
           break;
         case 'ui':
-          this.tone('triangle', hz(86), hz(81), 0.03, 0.07 * vol);
+          this.tone('triangle', hz(86) * r, hz(81) * r, 0.03, 0.07 * vol);
           break;
         case 'alerte':
           this.tone('triangle', hz(69), hz(69), 0.13, 0.14 * vol);
           this.tone('triangle', hz(74), hz(74), 0.18, 0.14 * vol, 0.15);
           break;
         case 'gain':
-          [74, 77, 81].forEach((m, i) => this.tone('triangle', hz(m), hz(m), 0.2, 0.1 * vol, i * 0.06));
+          [74, 77, 81].forEach((m, i) => this.tone('triangle', hz(m) * r, hz(m) * r, 0.2, 0.1 * vol, i * 0.06));
+          break;
+        case 'conseil':
+          // petit appel doux et rare : deux notes montantes
+          this.tone('sine', hz(81), hz(81), 0.16, 0.07 * vol);
+          this.tone('sine', hz(86), hz(86), 0.26, 0.07 * vol, 0.11);
           break;
         case 'retire':
-          this.noise('bandpass', 1300, 320, 0.16, 0.16 * vol, 0, 1.5);
-          this.tone('triangle', 240, 110, 0.14, 0.12 * vol);
+          this.noise('bandpass', 1300 * r, 320 * r, 0.16, 0.16 * vol, 0, 1.5);
+          this.tone('triangle', 240 * r, 110 * r, 0.14, 0.12 * vol);
           break;
         case 'absorbe': {
           // une ligne qui débite bien monte d'un degré à chaque absorption rapprochée
