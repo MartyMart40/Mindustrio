@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 28,
+    titre: 'Sons et images à ton goût',
+    date: '2026-12-05',
+    points: [
+      'Menu, Confort : choisis la qualité graphique (Auto, Haute, Moyenne, Basse) et les effets (Complets ou Réduits, sans brume ni animations décoratives). Le changement est immédiat.',
+      'Chaque monde a sa musique (gamme, tempo, timbres) et son ambiance de fond : vent des herbes, clapotis du marais, sable de la steppe, insectes de la jungle. Un curseur Ambiance rejoint Bruitages et Musique.',
+      'Zoom à un doigt : en vue libre, touche deux fois et glisse (vers le bas pour rapprocher). Le stade Ganglion demande 700 d’or au lieu de 900.',
+    ],
+  },
+  {
     version: 27,
     titre: 'Biomasse au travail',
     date: '2026-12-05',
@@ -57,17 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Nouvel organe, le spawner de tapis (catégorie Récolte, stade 2) : posé sur le tapis vivant, il étale le sien sur 4 tuiles autour de lui. La zone constructible grandit sans pousser de tentacule.',
       'Un spawner peut en nourrir un autre, plus loin. Coupé du tapis, il s’éteint et son tapis recule.',
       'Les tentacules qui se touchent forment un réseau maillé : les paquets prennent toujours la route la plus courte vers le cerveau, et couper un maillon ne coupe plus ce qu’une autre branche relie.',
-    ],
-  },
-  {
-    version: 22,
-    titre: 'Accueil et fin de partie',
-    date: '2026-12-04',
-    points: [
-      'L’accueil résume ta partie sauvegardée (planète, stade, durée, graine) et son bouton Continuer est large. Nouvelle partie accepte une graine facultative.',
-      'Nouveautés, Confort et Aide sont à un toucher depuis l’accueil, et fermer l’un d’eux te ramène à l’accueil.',
-      'Après une défaite, l’écran dit ce qui a tué le cerveau et la dernière vague. Réessayer relance la même graine, Nouvelle partie rouvre l’accueil.',
-      'Un petit Sauvegardé s’affiche brièvement à chaque sauvegarde, et la partie est aussi gardée quand tu quittes l’onglet. L’appli s’installe mieux sur le téléphone.',
     ],
   },
 ];
