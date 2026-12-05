@@ -2,7 +2,7 @@
  * ÉVOLUTION et CERVEAU : achats dans l'arbre, stades, digestion lente du cerveau,
  * régénération, dégâts au cerveau.
  */
-import { BRAIN, DIGEST, EVOLUTIONS, ORGANS, OVERDRIVE, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { BRAIN, creatureLoad, DIGEST, EVOLUTIONS, ORGANS, OVERDRIVE, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import type { EvolutionDef } from '../content/content';
 import { canAfford, pay } from './stock';
 import { growBrain, rebuildDerived } from './tentacles';
@@ -280,7 +280,7 @@ export function tickBrain(state: GameState): void {
   // métabolisme : une fois par seconde
   if (state.tick % TPS === 0) {
     const u = BRAIN.upkeep;
-    const cost = (state.segments.size * u.perSegment + state.organs.size * u.perOrgan + state.creatures.size * u.perCreature)
+    const cost = (state.segments.size * u.perSegment + state.organs.size * u.perOrgan + creatureLoad(state) * u.perCreature)
       * state.evo.mods.upkeep;
     brain.upkeep = cost;
     if (state.stock.biomasse < BRAIN.forage.below) state.stock.biomasse += BRAIN.forage.perSec;

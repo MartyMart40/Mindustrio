@@ -49,7 +49,7 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'cocon_royal']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal']);
 
 /**
  * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût.
@@ -396,6 +396,25 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       g.lineWidth = 0.055 * u;
       break;
     }
+    case 'terrier': {
+      // butte de terre retournée percée d'un trou noir, d'où sortent deux griffes de chitine qui fouissent
+      g.fillStyle = '#2e1c0c';
+      disc(g, x, y, 0.46 * u); g.fill(); g.stroke();
+      g.fillStyle = col;
+      g.beginPath(); g.ellipse(x, y + 0.02 * u, 0.4 * u, 0.34 * u, 0, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = shade(col, -0.3);
+      for (const [fx, fy, r] of [[-0.3, -0.08, 0.07], [0.28, -0.16, 0.06], [0.2, 0.26, 0.07], [-0.2, 0.25, 0.055], [0.04, -0.33, 0.055]] as const) { disc(g, x + fx * u, y + fy * u, r * u); g.fill(); }
+      g.fillStyle = '#0c0603';
+      g.beginPath(); g.ellipse(x, y + 0.04 * u, 0.2 * u, 0.15 * u, 0, 0, TAU); g.fill();
+      const dig = t === 0 ? 0 : Math.sin(t * 5);
+      g.fillStyle = '#f0dcb4'; g.lineWidth = 0.035 * u;
+      for (const side of [-1, 1]) {
+        const lift = 0.1 + (side === 1 ? dig : -dig) * 0.05;
+        poly(g, x + side * 0.09 * u, y - lift * u, [-0.045, 0.08, 0, -0.14, 0.045, 0.08], u, side * 0.25); g.fill(); g.stroke();
+      }
+      g.lineWidth = 0.055 * u;
+      break;
+    }
     case 'cocon_royal': {
       // grand oeuf nervuré, couronné de pointes, qui luit de l'intérieur : il bat comme un coeur
       const br = 1 + (t === 0 ? 0 : Math.sin(t * 1.6) * 0.03);
@@ -605,7 +624,13 @@ export function drawAnimal(g: Ctx, type: AnimalId, x: number, y: number, u: numb
   g.lineCap = 'butt';
 }
 
-export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: number, ang: number, t: number, col: string): void {
+/** Ce que la silhouette d'une créature lit de son état : fouisseuse sous terre, mèche de la bombe, numéro (phase de la nuée), Effets réduits. */
+export interface EtatCreature { burrow?: boolean; fuse?: number; seed?: number; calm?: boolean }
+
+export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: number, ang: number, t: number, col: string, etat?: EtatCreature): void {
+  if (type === 'fouisseuse') { if (etat?.burrow) drawTerreRetournee(g, x, y, u, ang, t, col); else drawFouisseuse(g, x, y, u, ang, t, col); return; }
+  if (type === 'bombe') { drawBombe(g, x, y, u, t, col, etat); return; }
+  if (type === 'moucheron') { drawMoucheron(g, x, y, u, ang, t, col, etat?.seed ?? 0); return; }
   if (type === 'broyeur') { drawBroyeur(g, x, y, u, ang, t, col); return; }
   if (type === 'colosse') { drawColosse(g, x, y, u, ang, t, col); return; }
   if (type === 'cracheuse') { drawCracheuse(g, x, y, u, ang, t, col); return; }
@@ -719,6 +744,8 @@ export function rayonCreature(type: CreatureId): number {
     case 'colosse': return 1.1;
     case 'broyeur': return 0.5;
     case 'libellule': case 'guepe': return 0.4;
+    case 'bombe': return 0.36;
+    case 'moucheron': return 0.12;
     default: return 0.3;
   }
 }
@@ -810,6 +837,132 @@ function drawGuepe(g: Ctx, x: number, y: number, u: number, ang: number, t: numb
   g.fillStyle = `rgba(190,255,110,${0.7 + (t === 0 ? 0 : Math.sin(t * 6) * 0.25)})`;
   const [dx, dy] = P(0.33, 0); disc(g, dx, dy, 0.045 * u); g.fill();
   g.lineCap = 'butt';
+}
+
+// ------------------------------------------------------------------ terriers et nuée
+/** Fouisseuse hors de terre : corps râblé de taupe, museau rose, deux larges pelles à l'avant qui griffent le sol. */
+function drawFouisseuse(g: Ctx, x: number, y: number, u: number, ang: number, t: number, col: string): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  // pattes arrière courtes
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.05 * u;
+  g.beginPath();
+  for (const side of [-1, 1]) {
+    const w = Math.sin(t * 11 + side) * 0.05;
+    const [ax, ay] = P(-0.12, side * 0.14), [bx, by] = P(-0.2 + w, side * 0.3);
+    g.moveTo(ax, ay); g.lineTo(bx, by);
+  }
+  g.stroke();
+  g.lineWidth = 0.04 * u;
+  // corps rond et trapu
+  g.fillStyle = col;
+  g.beginPath(); g.ellipse(x - c * 0.04 * u, y - s * 0.04 * u, 0.3 * u, 0.2 * u, ang, 0, TAU); g.fill(); g.stroke();
+  g.fillStyle = shade(col, -0.25);
+  poly(g, x, y, [-0.1, 0, -0.22, 0.08, -0.34, 0, -0.22, -0.08], u, ang); g.fill();
+  // pelles : deux grandes griffes pâles qui s'ouvrent et se ferment
+  const dig = t === 0 ? 0 : Math.sin(t * 10);
+  g.fillStyle = '#f0dcb4';
+  for (const side of [-1, 1]) {
+    const open = 0.2 + (side === 1 ? dig : -dig) * 0.07;
+    poly(g, x, y, [0.2, side * 0.12, 0.48, side * (open + 0.1), 0.42, side * (open - 0.03), 0.3, side * 0.06], u, ang); g.fill(); g.stroke();
+  }
+  // museau rose et petits yeux
+  g.fillStyle = '#ff9fb0';
+  const [mx, my] = P(0.3, 0); disc(g, mx, my, 0.06 * u); g.fill(); g.stroke();
+  g.fillStyle = '#170a18';
+  for (const side of [-1, 1]) { const [ex, ey] = P(0.16, side * 0.09); disc(g, ex, ey, 0.025 * u); g.fill(); }
+  g.lineCap = 'butt';
+}
+
+/** Fouisseuse sous terre : taupinière qui avance, motte sombre cerclée de la couleur de l'amie, traînée de terre retournée derrière. */
+function drawTerreRetournee(g: Ctx, x: number, y: number, u: number, ang: number, t: number, col: string): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+  // traînée : mottes de plus en plus petites et pâles, qui tremblent un peu (figées en Effets réduits)
+  for (let i = 5; i >= 1; i--) {
+    const wob = t === 0 ? 0 : Math.sin(t * 9 + i * 1.7) * 0.03;
+    const [qx, qy] = P(-0.2 - i * 0.22, wob * (i % 2 ? 1 : -1));
+    g.fillStyle = `rgba(176,128,76,${0.95 - i * 0.14})`;
+    g.beginPath(); g.ellipse(qx, qy, (0.17 - i * 0.012) * u, (0.12 - i * 0.009) * u, ang, 0, TAU); g.fill();
+    g.fillStyle = `rgba(70,44,22,${0.8 - i * 0.12})`;
+    const [rx, ry] = P(-0.2 - i * 0.22 + 0.05, 0.12 * (i % 2 ? 1 : -1));
+    disc(g, rx, ry, 0.045 * u); g.fill();
+  }
+  // motte
+  g.strokeStyle = col; g.lineWidth = 0.05 * u;
+  g.fillStyle = '#8a5e32';
+  g.beginPath(); g.ellipse(x, y, 0.32 * u, 0.22 * u, ang, 0, TAU); g.fill(); g.stroke();
+  g.fillStyle = '#b08040';
+  const [mx, my] = P(0.04, 0);
+  g.beginPath(); g.ellipse(mx, my, 0.18 * u, 0.1 * u, ang, 0, TAU); g.fill();
+  // mottes projetées autour, qui sautent
+  g.fillStyle = '#4a2f16';
+  const hop = t === 0 ? 0 : Math.abs(Math.sin(t * 8));
+  for (const [fx, fy] of [[0.16, 0.2], [-0.04, -0.22], [0.24, -0.14]] as const) { const [qx, qy] = P(fx, fy); disc(g, qx, qy - hop * 0.06 * u, 0.04 * u); g.fill(); }
+  // pointe d'une griffe qui dépasse
+  g.fillStyle = '#f0dcb4'; g.strokeStyle = OUTLINE; g.lineWidth = 0.025 * u;
+  poly(g, x, y, [0.26, 0.04, 0.4, 0, 0.26, -0.04], u, ang); g.fill(); g.stroke();
+}
+
+/**
+ * Bombe vivante : sac gonflé et luisant sur quatre petites pattes, mèche au sommet. Elle pulse ; la mèche allumée la
+ * fait enfler et clignoter de plus en plus vite (en Effets réduits : pas de pulsation, mais elle reste rouge et enflée).
+ */
+function drawBombe(g: Ctx, x: number, y: number, u: number, t: number, col: string, etat?: EtatCreature): void {
+  const fuse = etat?.fuse;
+  const lit = fuse !== undefined;
+  const calm = etat?.calm === true || t === 0;
+  const k = lit ? 1.12 + (1 - Math.min(1, Math.max(0, (fuse as number) / 20))) * 0.3 : 1;
+  const pulse = calm ? 1 : 1 + Math.sin(t * (lit ? 22 : 5)) * (lit ? 0.07 : 0.05);
+  const r = 0.3 * u * k * pulse;
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  // pattes qui trottinent
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.05 * u;
+  g.beginPath();
+  for (const side of [-1, 1]) for (let i = 0; i < 2; i++) {
+    const w = calm ? 0 : Math.sin(t * 12 + i * 2 + side) * 0.05;
+    g.moveTo(x + (i ? 0.1 : -0.1) * u, y + side * 0.18 * u);
+    g.lineTo(x + ((i ? 0.14 : -0.14) + w) * u, y + side * 0.36 * u);
+  }
+  g.stroke();
+  // sac : clignote entre la couleur de l'amie et un rouge brûlant quand la mèche est allumée
+  const blink = lit && (calm || Math.floor((fuse as number) / 3) % 2 === 0);
+  g.lineWidth = 0.045 * u;
+  g.fillStyle = blink ? '#ff5a3c' : col;
+  disc(g, x, y, r); g.fill(); g.stroke();
+  if (lit) { g.strokeStyle = '#fff3a0'; g.lineWidth = 0.035 * u; disc(g, x, y, r * 0.86); g.stroke(); }
+  // veines et reflet
+  g.strokeStyle = shade(col, -0.45); g.lineWidth = 0.03 * u;
+  g.beginPath();
+  g.moveTo(x - r * 0.5, y + r * 0.1); g.quadraticCurveTo(x - r * 0.1, y + r * 0.4, x + r * 0.4, y + r * 0.3);
+  g.moveTo(x + r * 0.2, y - r * 0.5); g.quadraticCurveTo(x + r * 0.5, y - r * 0.1, x + r * 0.3, y + r * 0.1);
+  g.stroke();
+  g.fillStyle = 'rgba(255,255,255,0.55)';
+  disc(g, x - r * 0.35, y - r * 0.38, r * 0.17); g.fill();
+  // mèche : tige et étincelle
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.04 * u;
+  g.beginPath(); g.moveTo(x, y - r); g.quadraticCurveTo(x + 0.06 * u, y - r - 0.1 * u, x + 0.02 * u, y - r - 0.17 * u); g.stroke();
+  g.fillStyle = lit ? '#fff3a0' : '#ffb04a';
+  disc(g, x + 0.02 * u, y - r - 0.18 * u, (lit ? 0.06 : 0.04) * u * (calm ? 1 : 1 + Math.sin(t * 30) * 0.3)); g.fill();
+  g.lineCap = 'butt';
+}
+
+/** Moucheron : un point et deux ailes minuscules ; chacun tourbillonne sur un petit cercle propre (figé en Effets réduits), d'où le nuage. */
+function drawMoucheron(g: Ctx, x: number, y: number, u: number, ang: number, t: number, col: string, seed: number): void {
+  const ph = seed * 2.399963;
+  const ox = t === 0 ? Math.cos(ph) * 0.07 : Math.cos(t * 9 + ph) * 0.1 + Math.sin(t * 5 + ph * 2) * 0.04;
+  const oy = t === 0 ? Math.sin(ph) * 0.07 : Math.sin(t * 11 + ph * 1.7) * 0.1;
+  const X = x + ox * u, Y = y + oy * u;
+  ombreVolant(g, X, Y, 0.06 * u, 0.025 * u, 0.1 * u, 0.3 * u);
+  const flap = t === 0 ? 0 : Math.sin(t * 60 + ph);
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.012 * u;
+  for (const side of [-1, 1]) aile(g, X, Y, ang + side * (1.3 + flap * 0.4), 0.15 * u, 0.04 * u, 'rgba(235,245,255,0.6)');
+  g.lineWidth = 0.02 * u;
+  g.fillStyle = col;
+  g.beginPath(); g.ellipse(X, Y, 0.075 * u, 0.045 * u, ang, 0, TAU); g.fill(); g.stroke();
+  g.fillStyle = '#170a18';
+  disc(g, X + Math.cos(ang) * 0.05 * u, Y + Math.sin(ang) * 0.05 * u, 0.02 * u); g.fill();
 }
 
 /** Halo d'une méga-bibitte : cercle lumineux qui respire (fixe en Effets réduits). */

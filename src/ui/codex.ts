@@ -303,20 +303,34 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
   for (const id of Object.keys(CREATURES) as CreatureId[]) {
     const d = CREATURES[id];
     const from = ORGAN_ORDER.find((o) => ORGANS[o].spawn === id || (ORGANS[o].spawns ?? []).includes(id));
-    const e = entry(cr, icon((g, x, y, u) => drawCreature(g, id, x, y, u * (id === 'leviathan' ? 0.27 : id === 'behemoth' ? 0.36 : id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : 1.1), -0.5, 0, d.color), 96), d.name,
+    const e = entry(cr, icon((g, x, y, u) => {
+      if (id === 'moucheron') {
+        // un petit nuage : cinq moucherons agrandis
+        for (let i = 0; i < 5; i++) drawCreature(g, id, x + Math.cos(i * 1.9) * u * 0.28, y + Math.sin(i * 1.9) * u * 0.24, u * 2.6, -0.5 + i * 0.7, 0, d.color, { seed: i });
+        return;
+      }
+      drawCreature(g, id, x, y, u * (id === 'leviathan' ? 0.27 : id === 'behemoth' ? 0.36 : id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : id === 'bombe' ? 1.5 : 1.1), -0.5, 0, d.color, { calm: true });
+    }, 96), d.name,
       from ? 'Éclot dans : ' + low(ORGANS[from].name) : id === 'colosse' ? 'Naît d’un cocon capturé' : undefined);
     if (d.desc) h('p', 'vx-cx-desc', d.desc, e);
     const rows: [string, string][] = [
       ['Vie', String(d.hp)],
-      ['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + (d.ranged ? ', à ' + num(d.range) + ' tuiles' + (d.hitsAir ? ', touche aussi ce qui vole' : '') : ', au contact')],
+      d.kamikaze
+        ? ['Attaque', 'une seule fois : elle explose près des humains, ' + d.kamikaze.damage + ' dégâts au centre et la moitié au bord, sur ' + num(d.kamikaze.radius) + ' tuiles']
+        : ['Attaque', d.damage + (d.damage > 1 ? ' dégâts' : ' dégât') + ' toutes les ' + sec(d.cooldown) + (d.ranged ? ', à ' + num(d.range) + ' tuiles' + (d.hitsAir ? ', touche aussi ce qui vole' : '') : ', au contact')],
       ['Déplacement', (d.flying ? 'vole au-dessus des parois, de l’eau et des rochers, ' : '') + num(d.speed) + ' tuile par seconde, part seule vers les humains à moins de ' + d.aggro + ' tuiles'],
-      ['Entretien', num(up.perCreature) + ' de biomasse par seconde'],
+      ['Entretien', num(up.perCreature * (d.weight ?? 1)) + ' de biomasse par seconde' + (d.swarm ? ' chacun' : '')],
     ];
     if (d.flying) rows.push(['Face aux humains', 'seuls ceux qui tirent à distance la touchent (soldat, drone, marcheur, titan, éclaireur), ni l’incinérateur, ni le sapeur, ni l’artilleur']);
     if (d.splash) rows.push(['Zone', 'ses coups touchent tout ce qui est à ' + num(d.splash) + ' tuiles de la cible']);
     if (d.vsPost && d.vsPost !== 1) rows.push(['Contre les bastions', 'dégâts x' + num(d.vsPost) + ' sur les avant-postes, les bastions et la forteresse']);
     if (d.cost) rows.push(['Prix d’une éclosion', costWords(d.cost)]);
-    if (d.cap) rows.push(['Plafond', 'une seule en vie à la fois, ' + (d.mega ? 'et elle part seule au siège' : 'toutes ruches confondues')]);
+    if (d.burrower) rows.push(['Sous terre', 'elle creuse sous les obstacles et les parois : invisible et intouchable tant qu’elle creuse, elle ressort au contact de sa cible. Son premier coup, en surgissant, fait ' + (d.damage * (d.ambush ?? 1)) + ' dégâts']);
+    if (d.kamikaze) rows.push(['Mèche', 'elle gonfle et clignote ' + num(d.kamikaze.fuse / TPS) + ' s avant d’exploser ; abattue avant, elle n’explose pas. Elle vise le plus gros groupe d’humains']);
+    if (d.swarm) rows.push(['Nuée', 'chaque éclosion en lâche de ' + d.swarm.min + ' à ' + d.swarm.max + ' d’un coup, et la ruche n’en refait pas tant que la nuée est là']);
+    if (d.sting) rows.push(['Piqûre', 'l’humain piqué marche ' + Math.round(d.sting.slow * 100) + ' % moins vite pendant ' + num(d.sting.ticks / TPS) + ' s (les piqûres ne s’additionnent pas)']);
+    if (d.hatchTicks) rows.push(['Éclosion lente', 'l’organe attend ' + num(d.hatchTicks / TPS) + ' s avant la suivante']);
+    if (d.cap) rows.push(['Plafond', d.cap === 1 ? 'une seule en vie à la fois, ' + (d.mega ? 'et elle part seule au siège' : 'toutes ruches confondues') : 'au plus ' + d.cap + ' en vie à la fois, toutes ruches confondues']);
     facts(e, rows);
   }
 
@@ -330,7 +344,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
 
   // ------------------------------------------------------------ postures des créatures
   const po = section(body, nav, body, 'Postures et éclosions');
-  h('p', 'vx-cx-desc', 'Touche une couveuse, une ruche ailée, une matrice ou un cocon royal, puis Consigne : tu choisis ce qui éclot et la posture de ses créatures. Le changement agit tout de suite sur la meute vivante. Une créature blessée sous ' + Math.round(CREATURE_RULES.retreat.below * 100) + ' % de sa vie rentre à son foyer, soigne, et repart au-dessus de ' + Math.round(CREATURE_RULES.retreat.above * 100) + ' % (un anneau pointillé clair l’entoure).', po);
+  h('p', 'vx-cx-desc', 'Touche une couveuse, une ruche ailée, un terrier, une matrice ou un cocon royal, puis Consigne : tu choisis ce qui éclot et la posture de ses créatures. Le changement agit tout de suite sur la meute vivante. Une créature blessée sous ' + Math.round(CREATURE_RULES.retreat.below * 100) + ' % de sa vie rentre à son foyer, soigne, et repart au-dessus de ' + Math.round(CREATURE_RULES.retreat.above * 100) + ' % (un anneau pointillé clair l’entoure).', po);
   facts(po, POSTURE_ORDER.map((id): [string, string] => [POSTURES[id].name, POSTURES[id].desc]));
 
   // ------------------------------------------------------------ météo, biomes et colonies

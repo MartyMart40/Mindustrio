@@ -336,9 +336,15 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   },
   // ailes : créatures volantes
   ruche: {
-    name: 'Ruche ailée', desc: 'Fait éclore des libellules ou des guêpes cracheuses : des bêtes volantes qui passent par-dessus parois, eau et rochers. Les fusils des humains les touchent. Chaque éclosion coûte de la biomasse.',
+    name: 'Ruche ailée', desc: 'Fait éclore des libellules, des guêpes cracheuses, ou d\'un coup une nuée de moucherons qui ralentissent les humains. Ils volent par-dessus parois, eau et rochers, mais les fusils les touchent.',
     cost: { biomasse: 220, chitine: 80, or: 25 }, hp: 280, color: '#e0c23a', stage: 3, place: 'tapis', buildTicks: 7 * TPS,
-    spawn: 'libellule', spawnTicks: 10 * TPS, spawnCost: { biomasse: 30, chitine: 2 }, brood: 5, spawns: ['libellule', 'guepe'],
+    spawn: 'libellule', spawnTicks: 10 * TPS, spawnCost: { biomasse: 30, chitine: 2 }, brood: 5, spawns: ['libellule', 'guepe', 'moucheron'],
+  },
+  // terriers : créatures qui passent sous terre ou qui explosent
+  terrier: {
+    name: 'Terrier', desc: 'Fait éclore des fouisseuses, qui creusent sous les obstacles et surgissent sur les artilleurs, ou des bombes vivantes qui explosent sur les groupes. La bombe met longtemps à éclore.',
+    cost: { biomasse: 160, chitine: 50 }, hp: 320, color: '#a8702f', stage: 3, place: 'tapis', buildTicks: 6 * TPS,
+    spawn: 'fouisseuse', spawnTicks: 14 * TPS, spawnCost: { biomasse: 34, chitine: 2 }, brood: 4, spawns: ['fouisseuse', 'bombe'],
   },
   // méga-bibittes : stade 4, éclosion très longue et très chère, une seule vivante de chaque
   cocon_royal: {
@@ -347,7 +353,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     spawn: 'leviathan', spawnTicks: 180 * TPS, spawnCost: { biomasse: 18000, chitine: 800, or: 500, methane: 700 }, brood: 2, spawns: ['leviathan', 'behemoth'],
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'cocon_royal', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**
@@ -369,6 +375,26 @@ export interface CreatureDef {
   mega?: boolean;
   /** nombre maximal de vivants de ce type à la fois (toutes couveuses confondues). */
   cap?: number;
+  /** tics avant la prochaine éclosion de l'organe après celle-ci (absent : OrganDef.spawnTicks). */
+  hatchTicks?: number;
+  /** fouisseuse : creuse sous terre (invisible, intouchable) vers sa cible et surgit à son contact ; ambush : multiplicateur du premier coup. */
+  burrower?: boolean; ambush?: number;
+  /** bombe vivante : explose près d'un humain, détruite ; dégâts de zone au centre (la moitié au bord), rayon, tics de mèche, distance de déclenchement. */
+  kamikaze?: { radius: number; damage: number; fuse: number; trigger: number };
+  /** nuée : une éclosion libère de min à max créatures d'un coup (le prix couvre toute la nuée). */
+  swarm?: { min: number; max: number };
+  /** piqûre : chaque coup ralentit l'humain touché (part de vitesse perdue, durée en tics). */
+  sting?: { slow: number; ticks: number };
+  /** poids dans l'alerte des humains et l'entretien (absent : 1). Une nuée de moucherons pèse peu. */
+  weight?: number;
+}
+/** Poids d'une créature dans l'alerte et l'entretien (1 sauf mention contraire). */
+export function creatureWeight(type: CreatureId): number { return CREATURES[type].weight ?? 1; }
+/** Charge totale des créatures vivantes (somme des poids) : base de l'alerte des humains et de l'entretien. */
+export function creatureLoad(state: { creatures: Map<number, { type: CreatureId }> }): number {
+  let n = 0;
+  for (const c of state.creatures.values()) n += creatureWeight(c.type);
+  return n;
 }
 export const CREATURES: Record<CreatureId, CreatureDef> = {
   rampant: { name: 'Rampant', hp: 70,  damage: 9,  cooldown: 15, range: 1.2, speed: 2.4, color: '#c77dff', aggro: 60, cost: { biomasse: 18 },
@@ -391,6 +417,18 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
   guepe: { name: 'Guêpe cracheuse', hp: 40, damage: 9, cooldown: 22, range: 5.5, speed: 3.4, color: '#f2d23a', aggro: 70, ranged: true, hitsAir: true, flying: true, keep: 4.5, flee: 2,
     cost: { biomasse: 44, chitine: 2, methane: 3 },
     desc: 'Guêpe qui crache de l\'acide à distance, au sol comme en l\'air. Elle vole par-dessus tout et recule devant les fantassins trop proches.' },
+  // terriers : sous terre, ou kamikaze
+  fouisseuse: { name: 'Fouisseuse', hp: 95, damage: 11, cooldown: 20, range: 1.2, speed: 2.6, color: '#b5803c', aggro: 60, hunter: true, burrower: true, ambush: 4,
+    cost: { biomasse: 34, chitine: 2 },
+    desc: 'Elle creuse sous les obstacles et les parois : invisible et intouchable tant qu\'elle est sous terre, elle surgit au contact et frappe très fort du premier coup. Elle vise d\'abord artilleurs, sapeurs, éclaireurs et incinérateurs, et ne va pas aux sièges.' },
+  bombe: { name: 'Bombe vivante', hp: 70, damage: 0, cooldown: 30, range: 1, speed: 1.8, color: '#d8e04a', aggro: 60, hatchTicks: 22 * TPS,
+    kamikaze: { radius: 2.8, damage: 120, fuse: 20, trigger: 1.5 },
+    cost: { biomasse: 42, chitine: 3 },
+    desc: 'Lente à éclore. Elle court vers le plus gros groupe d\'humains, gonfle et clignote, puis explose : dégâts de zone, et elle est détruite. Le remède aux nuées de soldats. Les bastions encaissent aussi un peu.' },
+  moucheron: { name: 'Moucheron', hp: 6, damage: 1, cooldown: 14, range: 0.9, speed: 3.8, color: '#c8d870', aggro: 55, hitsAir: true, flying: true,
+    swarm: { min: 8, max: 12 }, sting: { slow: 0.4, ticks: 3 * TPS }, cap: 36, hatchTicks: 18 * TPS, weight: 0.15,
+    cost: { biomasse: 26 },
+    desc: 'Minuscule et fragile : une ruche en lâche de 8 à 12 d\'un coup. Chaque piqûre est faible, mais l\'humain piqué marche beaucoup plus lentement pendant quelques secondes. Ils servent aussi d\'appât : les fusils les visent.' },
   // méga-bibittes : stade 4, très chères, une seule vivante de chaque type
   leviathan: { name: 'Léviathan ailé', hp: 36000, damage: 90, cooldown: 60, range: 8, speed: 0.7, color: '#2fc4a8', aggro: 70, ranged: true, hitsAir: true, flying: true,
     keep: 7, splash: 2.6, mega: true, cap: 1,
@@ -428,6 +466,12 @@ export const CREATURE_RULES = {
    */
   priority: { artilleur: 0.02, sapeur: 0.04, eclaireur: 0.08, incinerateur: 0.15 } as Partial<Record<HumanId, number>>,
   convoy: 0.1,
+  /** fouisseuse : vitesse sous terre, en multiple de sa vitesse normale. */
+  burrowSpeed: 1.15,
+  /** fouisseuse : elle ne se met à creuser que si sa cible est à plus de cette distance (tuiles) de sa portée. */
+  digFrom: 3,
+  /** nuée : une ruche ne lâche une nouvelle nuée que si ses moucherons vivants sont au plus aussi nombreux que ça. */
+  swarmRefill: 3,
 };
 
 // ------------------------------------------------------------ humains

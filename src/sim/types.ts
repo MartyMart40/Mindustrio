@@ -105,6 +105,8 @@ export type OrganId =
   | 'bombarde'
   /** ailes : éclosion de créatures volantes (libellule, guêpe cracheuse). */
   | 'ruche'
+  /** terriers : fouisseuse (passe sous terre) et bombe vivante (kamikaze). */
+  | 'terrier'
   /** méga-bibittes (stade 4) : léviathan ailé, béhémoth. */
   | 'cocon_royal';
 
@@ -150,7 +152,9 @@ export type CreatureId = 'rampant' | 'broyeur' | 'colosse'
   // sim-06 : rôles (tir à distance contre l'air, chasseur des humains dangereux)
   | 'cracheuse' | 'veilleur'
   // ailes : volantes (rapide, à distance) ; méga-bibittes (une seule en vie de chaque)
-  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth';
+  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth'
+  // terriers et nuée : fouisseuse (sous terre), bombe vivante (kamikaze), moucheron (nuée qui ralentit)
+  | 'fouisseuse' | 'bombe' | 'moucheron';
 /** sim-06 : consigne d'une couveuse ou d'une matrice, suivie par les créatures qu'elle a fait éclore. */
 export type PostureId = 'chasse' | 'garde' | 'escorte' | 'siege';
 export interface Creature {
@@ -162,6 +166,12 @@ export interface Creature {
   home?: number;
   /** sim-06 : vrai pendant le repli vers le foyer (vie sous 30 %, jusqu'à 80 %). */
   retreat?: boolean;
+  /** fouisseuse : vrai tant qu'elle creuse (invisible et intouchable, voir CREATURE_RULES.burrow). */
+  burrow?: boolean;
+  /** fouisseuse : vrai tant que son premier coup, en surgissant, n'est pas parti. */
+  ambush?: boolean;
+  /** bombe vivante : tics avant l'explosion une fois la mèche allumée (absent : pas allumée). */
+  fuse?: number;
 }
 
 export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
@@ -190,6 +200,8 @@ export interface Human {
   hunt?: number;
   /** sim-06 : vrai s'il est à plus de CREATURE_RULES.leash tuiles du tapis (les créatures en chasse ne le poursuivent pas) ; absent = à recalculer. */
   far?: boolean;
+  /** nuée : tics restants de ralentissement (piqûre de moucheron) ; absent ou 0 : marche normalement. */
+  slow?: number;
 }
 
 /** Désigne une chose attaquable de l'infestation. */
@@ -361,6 +373,10 @@ export type SimEvent =
   | { type: 'planeteConquise'; planet: number }
   // sim-01 : un sapeur explose (x,y : centre) ; une barge débarque n humains autour de (x,y)
   | { type: 'explosion'; x: number; y: number }
+  /** terriers : une fouisseuse surgit de terre au contact de sa cible ; une bombe vivante explose (r : rayon de la zone) ; une nuée est lâchée (n moucherons). */
+  | { type: 'surgit'; x: number; y: number }
+  | { type: 'bombe'; x: number; y: number; r: number }
+  | { type: 'nuee'; x: number; y: number; n: number }
   | { type: 'debarquement'; x: number; y: number; n: number }
   | { type: 'defaite' }
   /** une méga-bibitte vient d'éclore (annonce) : creature = son type, (x,y) : l'endroit. */

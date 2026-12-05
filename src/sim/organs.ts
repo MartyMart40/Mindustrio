@@ -3,10 +3,11 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { CREATURES, ECONOMY, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL } from '../content/content';
+import { CREATURES, CREATURE_RULES, ECONOMY, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL } from '../content/content';
 import { overdriveOn } from './evolution';
 import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
+import { rand } from './rng';
 import { hatchOf } from './orders';
 import { invalidatePath } from './path';
 import { biomeRules } from './scale';
@@ -508,11 +509,17 @@ export function tickOrgans(state: GameState): void {
   // chaque couveuse (ou matrice) entretient SES créatures : celles d'un camp de siège ne
   // comptent pas contre celles du cerveau (les créatures sans foyer, d'anciennes sauvegardes, ne comptent pas)
   const alive = new Map<number, number>();
-  // plafond par type (méga-bibittes) : toutes couveuses confondues, même sans foyer
+  // nuée : les moucherons d'une ruche ne comptent pas dans sa nichée, ils ont leur propre compte
+  const swarmAlive = new Map<number, number>();
+  // plafond par type (méga-bibittes, nuées) : toutes couveuses confondues, même sans foyer
   const byType = new Map<CreatureId, number>();
   for (const c of state.creatures.values()) {
-    if (c.home !== undefined) alive.set(c.home, (alive.get(c.home) ?? 0) + 1);
-    if (CREATURES[c.type].cap !== undefined) byType.set(c.type, (byType.get(c.type) ?? 0) + 1);
+    const cd = CREATURES[c.type];
+    if (c.home !== undefined) {
+      const m = cd.swarm !== undefined ? swarmAlive : alive;
+      m.set(c.home, (m.get(c.home) ?? 0) + 1);
+    }
+    if (cd.cap !== undefined) byType.set(c.type, (byType.get(c.type) ?? 0) + 1);
   }
   const mult = state.evo.mods.brood;
   for (const o of broods) {
@@ -521,9 +528,13 @@ export function tickOrgans(state: GameState): void {
     // sim-06 : la consigne choisit la créature (Organ.hatch) ; une autre que celle par défaut a son propre prix
     const t = hatchOf(o) as CreatureId;
     const n = alive.get(o.id) ?? 0;
-    if (n >= Math.floor((def.brood ?? 0) * mult + 1e-9)) continue;
     const cdef = CREATURES[t];
-    if (cdef.cap !== undefined && (byType.get(t) ?? 0) >= cdef.cap) continue;
+    const swarm = cdef.swarm;
+    if (swarm !== undefined) {
+      if ((swarmAlive.get(o.id) ?? 0) > CREATURE_RULES.swarmRefill) continue;
+    } else if (n >= Math.floor((def.brood ?? 0) * mult + 1e-9)) continue;
+    // plafond : une nuée entière doit tenir sous le plafond du type
+    if (cdef.cap !== undefined && (byType.get(t) ?? 0) + (swarm?.max ?? 1) > cdef.cap) continue;
     const price = t === def.spawn ? def.spawnCost : cdef.cost ?? def.spawnCost;
     if (price) {
       // sim-03 : Essaim, éclosions moins chères (hatchCost)
@@ -531,11 +542,25 @@ export function tickOrgans(state: GameState): void {
       if (state.stock.biomasse - (price.biomasse ?? 0) * cm < (cdef.mega ? MEGA_RESERVE : BROOD_RESERVE)) continue;
       if (!pay(state, price, cm)) continue;
     }
+    if (swarm !== undefined) {
+      // nuée : de min à max moucherons d'un coup, en couronne autour de la ruche
+      const k = swarm.min + Math.floor(rand(state) * (swarm.max - swarm.min + 1));
+      for (let i = 0; i < k; i++) {
+        const a = rand(state) * Math.PI * 2, r = 0.3 + rand(state) * 0.9;
+        const m = spawnCreature(state, t, o.x + 0.5 + Math.cos(a) * r, o.y + 0.5 + Math.sin(a) * r);
+        m.home = o.id;
+      }
+      swarmAlive.set(o.id, (swarmAlive.get(o.id) ?? 0) + k);
+      byType.set(t, (byType.get(t) ?? 0) + k);
+      state.events.push({ type: 'nuee', x: o.x + 0.5, y: o.y + 0.5, n: k });
+      o.cooldown = (cdef.hatchTicks ?? def.spawnTicks ?? 0) / Math.max(0.1, state.evo.mods.hatch ?? 1);
+      continue;
+    }
     const born = spawnCreature(state, t, o.x + 0.5, o.y + 0.5);
     born.home = o.id;
     alive.set(o.id, n + 1);
     if (cdef.cap !== undefined) byType.set(t, (byType.get(t) ?? 0) + 1);
     if (cdef.mega) state.events.push({ type: 'megaEclot', creature: t, x: born.x, y: born.y });
-    o.cooldown = (def.spawnTicks ?? 0) / Math.max(0.1, state.evo.mods.hatch ?? 1); // sim-03 : Essaim, Gestation rapide
+    o.cooldown = (cdef.hatchTicks ?? def.spawnTicks ?? 0) / Math.max(0.1, state.evo.mods.hatch ?? 1); // sim-03 : Essaim, Gestation rapide
   }
 }

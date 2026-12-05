@@ -89,7 +89,7 @@ describe('contenu des ailes', () => {
     expect(ORGANS.ruche.stage).toBe(3);
     expect(ORGANS.cocon_royal.stage).toBe(4);
     expect(ORGANS.cocon_royal.spawns).toEqual(['leviathan', 'behemoth']);
-    expect(ORGANS.ruche.spawns).toEqual(['libellule', 'guepe']);
+    expect(ORGANS.ruche.spawns).toEqual(['libellule', 'guepe', 'moucheron']);
   });
   it('seuls les humains à distance touchent les volants (ni incinérateur, ni sapeur, ni artilleur, ni barge)', () => {
     const touche = (Object.keys(HUMANS) as HumanId[]).filter((k) => humanHitsAir(HUMANS[k])).sort();

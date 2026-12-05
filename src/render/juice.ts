@@ -46,6 +46,9 @@ const C_VIOLET = colorIndex('#b98cff');
 const C_FEU = colorIndex('#ff7a2a');
 const C_POCHE = colorIndex('#c08a52');
 const C_BIO = colorIndex('#9be564');
+const C_TERRE = colorIndex('#8c6034');
+const C_TERRE2 = colorIndex('#5a3a1c');
+const C_ACIDE = colorIndex('#d8e04a');
 
 interface GrowMem { i: number; ex: number; ey: number; stamp: number }
 
@@ -294,6 +297,31 @@ export class Juice {
         this.burst(ev.x, ev.y, 22, 1.5, 5, 0.6, 0.1, C_FEU, C_ORANGE, 4);
         this.burst(ev.x, ev.y, 8, 0.8, 3, 0.7, 0.08, C_DEBRIS, C_DEBRIS, 6);
         if (this.vis(ev.x, ev.y, 4)) this.shake(6);
+        break;
+      }
+      case 'surgit': {
+        // fouisseuse : la terre gicle, une petite onde brune (rien qu'une onde en Effets réduits)
+        this.ring(ev.x, ev.y, 0.2, 1.3, 0.35, C_TERRE, 0.12);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 14, 1.2, 3.6, 0.55, 0.09, C_TERRE, C_TERRE2, 9);
+        if (this.vis(ev.x, ev.y, 3)) this.shake(1.5);
+        break;
+      }
+      case 'bombe': {
+        // bombe vivante : onde de choc sur tout le rayon, seconde onde pâle, éclaboussures d'acide et de chair
+        this.ring(ev.x, ev.y, 0.3, ev.r, 0.5, C_ACIDE, 0.22, true);
+        if (this.calm || this.reduced) break;
+        this.ring(ev.x, ev.y, 0.2, ev.r * 0.7, 0.4, C_CLAIR, 0.12, true);
+        this.burst(ev.x, ev.y, 26, 1.5, 5.5, 0.7, 0.1, C_ACIDE, C_SEVE, 4);
+        this.burst(ev.x, ev.y, 12, 0.8, 3.2, 0.8, 0.12, C_CHAIR, C_ROUGE, 7);
+        if (this.vis(ev.x, ev.y, 4)) this.shake(4);
+        break;
+      }
+      case 'nuee': {
+        // la nuée jaillit de la ruche : un anneau fin et une poignée de points clairs
+        this.ring(ev.x, ev.y, 0.3, 1.8, 0.4, C_PALE, 0.08);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 14, 1, 3, 0.7, 0.05, C_PALE, C_CLAIR, -1);
         break;
       }
       case 'pocheCrevee': {

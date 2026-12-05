@@ -44,6 +44,8 @@ const THORNS_REACH = 3;
 const FAR_REFRESH = 15;
 /** sim-03 : rayon (tuiles) de l'explosion d'une créature qui meurt (deathBurst). */
 const BURST_RADIUS = 1.5;
+/** nuée : ralentissement des humains piqués (voir CreatureDef.sting). */
+const STING = CREATURES.moucheron.sting as { slow: number; ticks: number };
 
 // ---------------------------------------------------------------- apparition
 export function spawnCreature(state: GameState, type: CreatureId, x: number, y: number): Creature {
@@ -123,6 +125,11 @@ const isGround = (h: Human): boolean => !HUMANS[h.type].flying;
 const isAir = (h: Human): boolean => HUMANS[h.type].flying;
 /** ailes : vrai si la créature marche (les humains sans arme à distance ne touchent que celles-là). */
 const onGround = (c: Creature): boolean => CREATURES[c.type].flying !== true;
+
+/** Créatures hors de terre : une fouisseuse qui creuse n'est ni visible ni touchable (ni des tirs, ni des explosions, ni du souffle). */
+function* surfaced(state: GameState): Generator<Creature> {
+  for (const c of state.creatures.values()) if (c.burrow !== true) yield c;
+}
 
 function fx(state: GameState, kind: Fx['kind'], x1: number, y1: number, x2: number, y2: number, ttl: number, humain: boolean): void {
   state.fx.push({ kind, x1, y1, x2, y2, ttl, humain });
@@ -369,6 +376,24 @@ function charging(state: GameState, c: Creature): boolean {
   return p !== undefined && p.kind !== undefined && p.kind !== 'avant-poste';
 }
 
+/** Bombe vivante : explosion de zone (pleins dégâts au centre, la moitié au bord) sur les humains au sol et les avant-postes ; la bombe disparaît. */
+function detonate(state: GameState, c: Creature, mult: number): void {
+  const def = CREATURES[c.type];
+  const K = def.kamikaze as NonNullable<typeof def.kamikaze>;
+  const dmg = K.damage * mult;
+  within(hGrid, c.x, c.y, K.radius, (h, d2) => { if (isGround(h)) h.hp -= dmg * (1 - 0.5 * Math.sqrt(d2) / K.radius); });
+  const reach = K.radius + OUTPOST_RADIUS;
+  for (const p of state.outposts.values()) {
+    if (p.hp <= 0 || p.shielded) continue;
+    const dx = p.x + 0.5 - c.x, dy = p.y + 0.5 - c.y;
+    if (dx * dx + dy * dy <= reach * reach) p.hp -= dmg * (def.vsPost ?? 1);
+  }
+  c.hp = 0;
+  state.creatures.delete(c.id);
+  fx(state, 'mort', c.x, c.y, c.x, c.y, 12, false);
+  state.events.push({ type: 'bombe', x: c.x, y: c.y, r: K.radius });
+}
+
 function tickCreatures(state: GameState): void {
   const mult = state.evo.mods.creatureDamage;
   const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
@@ -390,10 +415,11 @@ function tickCreatures(state: GameState): void {
     // sim-06 : repli vers le foyer sous 30 % de vie (sauf en pleine charge de siège), retour au combat à 80 %
     if (c.retreat && home === undefined) c.retreat = undefined;
     // (en assaut, ou près d'une cible de conquête assiégée, elle ne recule pas : la meute frappe ensemble)
-    if (home !== undefined && c.type !== 'colosse' && (c.retreat === true || (c.hp < c.maxHp * R.retreat.below && posture !== 'siege'
+    if (home !== undefined && c.type !== 'colosse' && def.swarm === undefined && def.kamikaze === undefined && (c.retreat === true || (c.hp < c.maxHp * R.retreat.below && posture !== 'siege'
       && !charging(state, c) && nearestSiege(state, c) === undefined))) {
       c.retreat = true;
       c.target = 0;
+      if (def.burrower) { if (c.burrow !== true) c.ambush = true; c.burrow = true; } // elle rentre sous terre
       const hx = home.x + 0.5 + Math.cos(a) * 1.2, hy = home.y + 0.5 + Math.sin(a) * 1.2;
       const dx = hx - c.x, dy = hy - c.y;
       const d = Math.sqrt(dx * dx + dy * dy);
@@ -435,7 +461,13 @@ function tickCreatures(state: GameState): void {
         let d2 = dx * dx + dy * dy;
         if (d2 >= r2) continue;
         if (guard) { dx = g.x - c.x; dy = g.y - c.y; d2 = dx * dx + dy * dy; }
-        const score = def.hunter ? d2 * hunterFactor(g) : d2;
+        let score = def.hunter ? d2 * hunterFactor(g) : d2;
+        if (def.kamikaze !== undefined) {
+          // bombe vivante : le groupe le plus dense, même un peu plus loin (distance divisée par le carré du nombre de fantassins du groupe)
+          let n = 0;
+          within(hGrid, g.x, g.y, def.kamikaze.radius, (o) => { if (isGround(o)) n++; });
+          score = d2 / (n * n);
+        }
         if (score >= best) continue;
         // chasse : on ne poursuit pas un humain loin du réseau (sous les canons d'un bastion) ;
         // le sondage est gardé sur l'humain (Human.far) et rafraîchi par tickHumans, étalé selon l'id
@@ -492,6 +524,50 @@ function tickCreatures(state: GameState): void {
     }
     const dx = gx - c.x, dy = gy - c.y;
     const d = Math.sqrt(dx * dx + dy * dy);
+    if (def.kamikaze !== undefined) {
+      // bombe vivante : elle court vers sa cible ; près d'un humain (ou d'un avant-poste) la mèche s'allume, puis elle explose
+      const K = def.kamikaze;
+      if (c.fuse === undefined && (h || op)) {
+        if (h ? nearest(hGrid, c.x, c.y, K.trigger, isGround) !== null : d <= K.trigger + OUTPOST_RADIUS) c.fuse = K.fuse;
+      }
+      if (c.fuse !== undefined && --c.fuse <= 0) { detonate(state, c, mult); continue; }
+      if (d > reach) {
+        const step = Math.min(def.speed / TPS, d - reach * 0.9);
+        c.x += (dx / d) * step; c.y += (dy / d) * step;
+      }
+      separate(occ, c, c.id, state, false);
+      continue;
+    }
+    if (def.burrower === true) {
+      if (h || op) {
+        if (c.burrow === true && d <= reach) {
+          // au contact : elle surgit et frappe d'un grand coup
+          c.burrow = false;
+          const dmg = def.damage * mult * (c.ambush === true ? def.ambush ?? 1 : 1);
+          c.ambush = false;
+          if (h) h.hp -= dmg; else if (op) op.hp -= dmg * (def.vsPost ?? 1);
+          c.cooldown = def.cooldown;
+          fx(state, 'morsure', c.x, c.y, gx, gy, 10, false);
+          state.events.push({ type: 'surgit', x: c.x, y: c.y });
+        } else if (c.burrow === true || d > reach + R.digFrom) {
+          // elle creuse : invisible et intouchable, un peu plus vite, tout droit sous les obstacles (elle ne creuse qu'une cible un peu loin : pas d'aller-retour sous terre au corps à corps)
+          if (c.burrow !== true) { c.burrow = true; c.ambush = true; }
+          const step = Math.min((def.speed * R.burrowSpeed) / TPS, d - reach * 0.9);
+          c.x += (dx / d) * step; c.y += (dy / d) * step;
+        } else if (d > reach) {
+          const step = Math.min(def.speed / TPS, d - reach * 0.9);
+          c.x += (dx / d) * step; c.y += (dy / d) * step;
+        } else if (c.cooldown <= 0) {
+          const dmg = def.damage * mult;
+          if (h) h.hp -= dmg; else if (op) op.hp -= dmg * (def.vsPost ?? 1);
+          c.cooldown = def.cooldown;
+          fx(state, 'morsure', c.x, c.y, gx, gy, 6, false);
+        }
+        separate(occ, c, c.id, state, false);
+        continue;
+      }
+      c.burrow = false; // sans cible, elle attend à l'air libre
+    }
     if (def.ranged) {
       // sim-06 : tir à distance ; elle recule devant un humain à pied trop proche
       const close = def.flee ? nearest(hGrid, c.x, c.y, def.flee, isGround) : null;
@@ -521,6 +597,7 @@ function tickCreatures(state: GameState): void {
       const dmg = def.damage * mult;
       if (h) {
         h.hp -= dmg;
+        if (def.sting !== undefined && h.hp > 0) h.slow = Math.max(h.slow ?? 0, def.sting.ticks); // nuée : la piqûre ralentit
         // coup de zone (béhémoth) : les humains collés à la cible, au sol
         if (def.splash) within(hGrid, h.x, h.y, def.splash, (o) => { if (o !== h && isGround(o)) o.hp -= dmg; });
       } else if (op) op.hp -= dmg * (def.vsPost ?? 1);
@@ -558,7 +635,7 @@ function locate(state: GameState, t: TargetRef, x: number, y: number): boolean {
     }
     case 'creature': {
       const c = state.creatures.get(t.id);
-      if (!c || c.hp <= 0) return false;
+      if (!c || c.hp <= 0 || c.burrow === true) return false;
       tgX = c.x; tgY = c.y;
       break;
     }
@@ -879,6 +956,7 @@ function tickHumans(state: GameState): void {
     }
     const def = HUMANS[h.type];
     if (h.cooldown > 0) h.cooldown--;
+    if (h.slow !== undefined && --h.slow <= 0) delete h.slow; // nuée : fin du ralentissement
     // sim-06 : le sondage « loin du réseau » est oublié de temps en temps (recalculé à la demande)
     if (h.far !== undefined && (state.tick + h.id) % FAR_REFRESH === 0) h.far = undefined;
     const role = def.role;
@@ -939,6 +1017,7 @@ function tickHumans(state: GameState): void {
       }
     } else {
       let speed = def.speed / TPS;
+      if (h.slow !== undefined) speed *= 1 - STING.slow; // nuée : humain piqué
       if (footSpeed !== 1 && !def.flying) speed *= footSpeed;
       if (slow > 0 && !def.flying && state.tapis.has(tkey(Math.floor(h.x), Math.floor(h.y)))) speed *= Math.max(0, 1 - slow);
       if (h.dest !== undefined && !h.target) {
@@ -1306,7 +1385,7 @@ function cleanup(state: GameState): void {
 export function tickCombat(state: GameState): void {
   siegeMemo = null; inCombatTick = true;
   hGrid = buildGrid(state.humans.values());
-  cGrid = buildGrid(state.creatures.values());
+  cGrid = buildGrid(surfaced(state));
   groundHumans = [];
   allHumans = [];
   for (const h of state.humans.values()) { allHumans.push(h); if (isGround(h)) groundHumans.push(h); }
