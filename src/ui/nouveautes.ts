@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 49,
+    titre: 'Méduse-sentinelle',
+    date: '2026-12-05',
+    points: [
+      'Méduse-sentinelle (stade 3, tiroir Défense, pas chère) : son nid fait flotter une méduse qui dérive vers les drones, barges et Croiseurs à moins de 9 cases, les brûle et les ralentit de 40 %, puis rentre. Elle ignore tout ce qui marche au sol.',
+      'Si elle meurt, le nid en refait une 25 secondes plus tard pour un peu de biomasse.',
+      'Quand un Croiseur aérien est annoncé et que tu n’as aucune défense contre l’air, un conseil te propose l’aiguillon ou la méduse.',
+    ],
+  },
+  {
     version: 48,
     titre: 'Champs de bataille et écran titre',
     date: '2026-12-05',
@@ -58,16 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Si tes bibittes volent, les humains amènent des Lance-filets : six fois plus forts contre ce qui vole, ils clouent une libellule au sol deux secondes. Les méga-bibittes échappent au filet.',
       'Si tu envoies des fouisseuses, des Renifleurs les flairent sous terre et les rendent visibles. Sans volants ni fouisseuses, rien ne change.',
       'Tes tentacules grandissent avec la colonie : anneaux au stade 2, épines au stade 3, bulbes et veines lumineuses au stade 4. Ceux qui poussent sont vert tendre, ceux qui souffrent s’assombrissent.',
-    ],
-  },
-  {
-    version: 43,
-    titre: 'Terrier et nuées',
-    date: '2026-12-05',
-    points: [
-      'Terrier (stade 3, tiroir Attaque) : la Fouisseuse creuse sous les lignes, invisible, et surgit sur les artilleurs et les sapeurs avec un premier coup quatre fois plus fort. Ou la Bombe vivante, qui court au plus gros groupe de soldats et explose.',
-      'Ruche ailée, recette Nuée : 8 à 12 moucherons d’un coup, presque gratuits, qui ralentissent de 40 % les humains qu’ils piquent.',
-      'Le cerveau grandit à chaque stade (circonvolutions, veines lumineuses, tentacules au stade 4), se fissure et rougit quand il est blessé, et bat plus vite pendant l’assaut. En qualité Haute, les organes ont plus de détails.',
     ],
   },
 ];
