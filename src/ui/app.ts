@@ -303,11 +303,11 @@ export function mount(root: HTMLElement): void {
     for (const id of ITEM_ORDER) n += st.stats.absorbed[id] || 0;
     return n;
   }
-  function newGame(seed?: number, difficulty?: Difficulty): void {
+  function newGame(seed?: number, difficulty?: Difficulty, ecrire = true): void {
     const s = seed === undefined ? ((Math.random() * 0x7fffffff) | 0) + 1 : seed | 0;
     setGame(createGame(s, { difficulty: difficulty || (game ? game.difficulty : undefined) || 'normal' }));
     clearWaveSaves();
-    writeSave();
+    if (ecrire) writeSave();
   }
   /** Essaimage : fondu, changement de planète (l'état est réinitialisé en place), arrivée. */
   function swarm(gene: string): CmdResult {
@@ -514,6 +514,10 @@ export function mount(root: HTMLElement): void {
   // ------------------------------------------------------------ démarrage
   let acc = 0;
   let previewKey = '';
+  /** une partie existe : l'accueil propose de la continuer */
+  function proposerReprise(): void {
+    hud.showStart(false, game.difficulty, planetName(game) + '\nStade ' + (STAGE_NAMES[game.evo.stage] || game.evo.stage) + '\n' + fmtDuration(game.tick / TPS) + ' de jeu, ' + (game.waves.number - 1) + ' assaut(s) survécu(s)\nGraine ' + game.seed);
+  }
   /** Reprend data.save si présent (rechargement à chaud), sinon la sauvegarde locale, sinon une nouvelle partie. */
   function start(data?: HotData | null): void {
     try {
@@ -521,18 +525,21 @@ export function mount(root: HTMLElement): void {
         try {
           const st = deserialize(text);
           if (st && st.brain && st.segments && !st.gameOver) { setGame(st); return true; }
-        } catch { /* sauvegarde illisible */ }
+        } catch (e) { console.warn('Sauvegarde illisible :', e instanceof Error ? e.message : e); }
         return false;
       };
       let ok = false;
       if (data && typeof data.save === 'string' && data.save) ok = tryLoad(data.save);
       if (!ok) { const saved = readSave(); if (saved) ok = tryLoad(saved); }
       const hot = !!(data && typeof data.save === 'string' && data.save);
-      if (!ok) { newGame(); hud.showStart(true); }
-      else if (!hot) {
-        // une partie existe : l'accueil propose de la continuer
-        hud.showStart(false, game.difficulty, planetName(game) + '\nStade ' + (STAGE_NAMES[game.evo.stage] || game.evo.stage) + '\n' + fmtDuration(game.tick / TPS) + ' de jeu, ' + (game.waves.number - 1) + ' assaut(s) survécu(s)\nGraine ' + game.seed);
+      if (!ok) {
+        // une sauvegarde qui ne se charge pas n'est pas écrasée par la nouvelle partie : copie de secours sous une autre clé
+        const perdue = readSave();
+        if (perdue) store(SAVE_KEY + '.illisible', perdue);
+        // pas d'écriture immédiate : la première sauvegarde viendra de l'autosauvegarde ou de la fermeture de la page
+        newGame(undefined, undefined, false); hud.showStart(true);
       }
+      else if (!hot) proposerReprise();
       if (data && typeof data.speed === 'number' && (data.speed === 0 || SPEEDS.includes(data.speed))) setSpeed(data.speed);
     } catch (e) {
       fatal = true;
@@ -2767,7 +2774,8 @@ export function mount(root: HTMLElement): void {
 
   // sauvegarde quand la page se cache
   let autoPaused = false;
-  window.addEventListener('pagehide', () => { writeSave(); });
+  // pagehide suit presque toujours visibilitychange : pas de seconde écriture de 150 Ko à quelques ms de la première
+  window.addEventListener('pagehide', () => { if (performance.now() - lastAutosave > 1500) writeSave(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       dropGestures();

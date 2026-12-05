@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANIMALS, CREATURES, HUMANS, ITEMS } from '../../src/content/content';
+import { ANIMALS, CREATURES, HUMANS, ITEMS, ORGANS } from '../../src/content/content';
 import { axeBleuJaune, couleurAmi, couleurEnnemi, couleurMatiere, eclaircir, luminance, normMode, paletteCouleurs } from '../../src/render/couleurs';
 import { PREFS } from '../../src/ui/confort';
 
@@ -80,5 +80,13 @@ describe('couleurs : préférence vers palette', () => {
   it('les animaux restent hors palette (aucun remplacement)', () => {
     expect(Object.keys(ANIMALS).length).toBeGreaterThan(0);
     expect(paletteCouleurs('daltonisme').amis.chevreuil).toBeUndefined();
+  });
+  it('daltonisme : la méduse et les ouvrières (organes à bibittes) passent au bleu, jamais au jaune des ennemis', () => {
+    const p = paletteCouleurs('daltonisme', BASE);
+    for (const id of ['meduse', 'ouvrieres'] as const) {
+      const c = couleurAmi(p, id, ORGANS[id].color);
+      expect(c, id).not.toBe(ORGANS[id].color);
+      expect(axeBleuJaune(c), id).toBeGreaterThan(0);
+    }
   });
 });

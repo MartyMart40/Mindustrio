@@ -18,10 +18,13 @@ import { voiesStatiques } from './voies';
 
 const sec = (ticks: number): string => num(ticks / TPS, 1) + ' s';
 const low = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
+/** créatures féminines : « une libellule », « une fouisseuse » (sinon « un ») */
+const FEMININES = new Set<string>(['cracheuse', 'libellule', 'guepe', 'fouisseuse', 'bombe', 'reine', 'portenuee']);
+const unCrea = (id: CreatureId): string => (FEMININES.has(id) ? 'une ' : 'un ') + low(CREATURES[id].name);
 
 function listNames(names: string[], max = 7): string {
   if (names.length <= max) return names.join(', ');
-  return names.slice(0, max).join(', ') + ' et ' + (names.length - max) + ' autres';
+  return names.slice(0, max).join(', ') + ' et ' + (names.length - max) + (names.length - max > 1 ? ' autres' : ' autre');
 }
 
 /** D'où vient une matière. */
@@ -132,7 +135,7 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
   if (d.spawn) {
     const mc = CREATURES[d.spawn];
     if (mc.mega) rows.push(['Méga-bibittes', 'éclosion très lente et très chère, une seule de chaque en vie à la fois ; elle est annoncée à l’écran. Les prix détaillés sont dans la fiche de chaque créature']);
-    rows.push(['Éclosion', 'un ' + low(CREATURES[d.spawn].name) + ' toutes les ' + sec(d.spawnTicks || 0) + (d.spawnCost ? ' pour ' + costWords(d.spawnCost) : '') + ', ' + (d.brood || 0) + ' créatures entretenues par organe']);
+    rows.push(['Éclosion', unCrea(d.spawn) + ' toutes les ' + sec(d.spawnTicks || 0) + (d.spawnCost ? ' pour ' + costWords(d.spawnCost) : '') + ', ' + (d.brood || 0) + ' créatures entretenues par organe']);
   }
   if (d.spawns && d.spawns.length > 1) {
     rows.push(['Consigne', 'sur sa fiche, tu choisis ce qui éclot (' + d.spawns.map((c) => low(CREATURES[c].name)).join(', ') + ') et la posture des créatures']);
