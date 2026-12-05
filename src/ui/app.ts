@@ -30,7 +30,8 @@ import { vibre } from './vibre';
 import { LINE_SNAP_TILES, countSubtree, isGhostConfirm, pickRemovable, poseText, removalText, snapFree } from './pose';
 import type { Retrait } from './pose';
 import { commandeConsigne, consigneModel, consignesAuxAutres } from './consignes';
-import { AUTO, planRemplacer } from '../sim/auto';
+import { AUTO, planRemplacer, pointDuCamp } from '../sim/auto';
+import { cibleDeSiege } from './conquete';
 import { LIBELLE_POUSSER_PLUTOT, bilanGeste, gesteDuGuide, gesteSpawner, messageRegle, texteGeste } from './auto';
 import type { Geste } from './auto';
 import { capturerPlan, planColler, reglagesDuPlan } from '../sim/plans';
@@ -41,7 +42,7 @@ import { FICHE_REFRESH_FRAMES, INSPECT_SNAP_PX, MAP_HOLD_MS, nextInList, nextLab
 import type { TouchMemory } from './fiche';
 import type { FicheModel } from './fiche';
 import { RETRAIT_ANNULE_S, UNDO_REFRESH_FRAMES, boutonAnnuler, boutonAnnulerRetrait, retraitDirect, compteARebours, ligneFiche, messageAnnule } from './annulation';
-import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, proposalText } from './pousse';
+import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, prefereCerveau, proposalText } from './pousse';
 import type { Proposition } from './pousse';
 import { stalePointerIds } from './pointeurs';
 import { ASSAULT_MAX_SPEED, SPEEDS, effectiveSpeed, glideAt, nextSpeed, shakeScale } from './rythme';
@@ -644,7 +645,7 @@ export function mount(root: HTMLElement): void {
       const from = { x: game.brain.x, y: game.brain.y };
       try {
         const plan = planGrowth(game, from, to);
-        if (plan.ok && (!best || plan.path.length <= best.plan.path.length + BRAIN_BONUS)) return { plan, from };
+        if (prefereCerveau(plan, best ? best.plan : null, to, BRAIN_BONUS)) return { plan, from };
       } catch { /* on garde le reste */ }
     }
     return best || first;
@@ -817,7 +818,7 @@ export function mount(root: HTMLElement): void {
     if (!g) { hud.toast('Rien à poser pour ce conseil.', 'info', undefined, 'geste'); return; }
     clearPending();
     geste = g;
-    const p = g.plan.poses[0];
+    const p = g.pousse ? g.pousse.to : g.plan.poses[0];
     goto(p.x, p.y);
   }
   /** Envoie les poses du plan comme le ferait le doigt ; renvoie le nombre de réussites. */
@@ -848,6 +849,12 @@ export function mount(root: HTMLElement): void {
     }
     const g = gesteDuGuide(game, vu.conseil || (vu.genre === 'remplacer' ? 'def-remplacer' : 'def-renforcer'));
     if (!g) { hud.toast(bilanGeste(vu, 0), 'bad', undefined, 'geste'); return; }
+    if (g.genre === 'camp' && g.pousse) {
+      const r = grow(g.pousse.from, g.pousse.to);
+      hud.toast(r.ok ? bilanGeste(g, 1) : (r.reason || bilanGeste(g, 0)), r.ok ? 'good' : 'bad', g.pousse.to, 'geste');
+      gesteRepos = game.tick + AUTO.reposTicks;
+      return;
+    }
     const n = poserPlan(g.plan.poses, true);
     hud.toast(bilanGeste(g, n), n ? 'good' : 'bad', g.plan.poses[0], 'geste');
     gesteRepos = game.tick + AUTO.reposTicks;
@@ -1930,6 +1937,10 @@ export function mount(root: HTMLElement): void {
         const d = (g.x - b.x) ** 2 + (g.y - b.y) ** 2;
         if (d < bd) { bd = d; goal = { x: g.x, y: g.y }; }
       }
+    } else if (ob.cible === 'camp') {
+      // le camp de siège : à 11 cases de la cible, du côté du réseau
+      const c = cibleDeSiege(game);
+      if (c) goal = pointDuCamp(game, c).to;
     } else if (ob.cible === 'bastion' || ob.cible === 'forteresse') {
       let bd = Infinity;
       try { for (const t of targetList(game)) if (t.kind === ob.cible && t.alive && t.dist < bd) { bd = t.dist; goal = { x: t.x, y: t.y }; } } catch { goal = null; }

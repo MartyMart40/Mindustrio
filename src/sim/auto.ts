@@ -3,11 +3,11 @@
  * Tout est PUR ici : lecture seule de l'état (jamais d'écriture dans `state`), aucun
  * `rngNext`, aucun événement. L'interface envoie ensuite des commandes ordinaires.
  */
-import { ORGANS } from '../content/content';
+import { CONQUEST, ORGANS } from '../content/content';
 import { canPlaceOrgan } from './organs';
 import { assaultRoute } from './path';
-import { brainRadius } from './tentacles';
-import type { Cost, GameState, OrganId } from './types';
+import { brainRadius, planGrowth } from './tentacles';
+import type { Cost, GameState, GrowthPlan, OrganId } from './types';
 import type { Pt } from './types';
 import { TPS, tkey, tkeyX, tkeyY } from './types';
 
@@ -194,6 +194,105 @@ export function planUsine(state: GameState, organ: OrganId, n: number, opts: Aut
   const cible = Math.min(n, opts.max ?? AUTO.maxParGeste);
   for (const t of cand) {
     if (plan.poses.length >= cible) break;
+    let loin = true;
+    for (const p of plan.poses) if (Math.max(Math.abs(p.x - t.x), Math.abs(p.y - t.y)) < AUTO.ecart) { loin = false; break; }
+    if (!loin) continue;
+    let ok = false;
+    try { ok = canPlaceOrgan(state, organ, t.x, t.y, true).ok; } catch { ok = false; }
+    if (!ok) continue;
+    plan.valides++;
+    if (!budget.payable(def.cost)) return plan;
+    budget.retirer(def.cost, plan.cout);
+    plan.poses.push({ organ, x: t.x, y: t.y });
+  }
+  return plan;
+}
+
+// ------------------------------------------------------------ siège d'un bastion ou de la forteresse
+/** Ce que le siège demande du camp : distance du bout du tentacule à la cible, et organes voulus selon la cible. */
+export const SIEGE = {
+  /** distance (tuiles) du camp à la cible : hors de portée de ses canons, à portée des bombardes */
+  camp: 11.5,
+  /** marge (tuiles) entre la portée d'un canon humain et le plus proche des organes de siège */
+  marge: 1.5,
+  /** organes voulus au camp : le bastion se prend avec peu, la forteresse demande un camp plus fourni */
+  veut: {
+    bastion: { bombarde: 2, epine: 3, couveuse: 2 },
+    forteresse: { bombarde: 5, epine: 6, couveuse: 2 },
+  } as Record<'bastion' | 'forteresse', Record<'bombarde' | 'epine' | 'couveuse', number>>,
+};
+export type OrganeSiege = 'bombarde' | 'epine' | 'couveuse';
+export interface CibleSiege { x: number; y: number; kind: 'bastion' | 'forteresse' }
+
+/** Portée utile d'une bombarde (tuiles) : celle de l'organe, plus les mutations, moins une marge. */
+export function porteeBombarde(state: GameState): number {
+  return (ORGANS.bombarde.range as number) * state.evo.mods.organRange - 0.3;
+}
+/** Distance sous laquelle un organe de siège est sous le feu de la cible. */
+export function distanceDeFeu(cible: CibleSiege): number {
+  return (cible.kind === 'forteresse' ? CONQUEST.fortress : CONQUEST.bastion).range + SIEGE.marge;
+}
+
+/**
+ * Le point du camp de siège : à SIEGE.camp tuiles de la cible, sur la ligne qui la joint au point du réseau
+ * le plus proche (le segment relié, ou le cerveau). `from` est ce point du réseau, `dist` sa distance à la cible.
+ * Lecture seule.
+ */
+export function pointDuCamp(state: GameState, cible: CibleSiege): { from: Pt; to: Pt; dist: number } {
+  let from: Pt | null = null, best = Infinity;
+  for (const g of state.segments.values()) {
+    if (!g.connected) continue;
+    const d = (g.x - cible.x) ** 2 + (g.y - cible.y) ** 2;
+    if (d < best || (d === best && from && (g.y < from.y || (g.y === from.y && g.x < from.x)))) { best = d; from = { x: g.x, y: g.y }; }
+  }
+  const brain = { x: state.brain.x, y: state.brain.y };
+  const db = (brain.x - cible.x) ** 2 + (brain.y - cible.y) ** 2;
+  if (from === null || db < best) { from = brain; best = db; }
+  const dist = Math.sqrt(best);
+  const k = dist > SIEGE.camp ? SIEGE.camp / dist : 1;
+  return { from, to: { x: Math.round(cible.x + (from.x - cible.x) * k), y: Math.round(cible.y + (from.y - cible.y) * k) }, dist };
+}
+
+/**
+ * Le tentacule qui mène au camp de siège (voir pointDuCamp). Renvoie null si le réseau y est déjà (un segment
+ * relié à moins de SIEGE.camp + 2 tuiles) ou si le tracé est vide. Le tracé peut ne pas être payable (plan.ok faux).
+ * Lecture seule.
+ */
+export function planCamp(state: GameState, cible: CibleSiege): { from: Pt; to: Pt; plan: GrowthPlan } | null {
+  const { from, to, dist } = pointDuCamp(state, cible);
+  if (dist <= SIEGE.camp + 2) return null;
+  let plan: GrowthPlan;
+  try { plan = planGrowth(state, from, to); } catch { return null; }
+  if (plan.path.length === 0) return null;
+  return { from, to, plan };
+}
+
+/**
+ * Organes de siège sur le tapis, autour de la cible : bombardes entre la distance de feu et leur portée
+ * (le plus loin possible), épines et couveuses près d'elles. Écartés de AUTO.ecart entre eux ; les tuiles
+ * sont triées par préférence puis y puis x : le résultat ne dépend pas de l'ordre d'insertion. Lecture seule.
+ */
+export function planSiege(state: GameState, cible: CibleSiege, organ: OrganeSiege, n: number, opts: AutoOpts = {}): AutoPlan {
+  const plan = vide();
+  const def = ORGANS[organ];
+  if (n <= 0 || !def) return plan;
+  const feu = distanceDeFeu(cible);
+  const portee = porteeBombarde(state);
+  const rmax = organ === 'bombarde' ? portee : organ === 'epine' ? feu + 4 : feu + 8;
+  const cand: { x: number; y: number; r: number }[] = [];
+  for (const k of state.tapis) {
+    const x = tkeyX(k), y = tkeyY(k);
+    const r = Math.hypot(x - cible.x, y - cible.y);
+    if (r < feu || r > rmax) continue;
+    cand.push({ x, y, r });
+  }
+  // bombardes et couveuses : le plus loin possible ; épines : tout près du feu, pour couvrir les bombardes
+  const sens = organ === 'epine' ? 1 : -1;
+  cand.sort((a, b) => sens * (a.r - b.r) || a.y - b.y || a.x - b.x);
+  const budget = new Budget(state, opts.reserve ?? 0);
+  const max = Math.min(n, opts.max ?? AUTO.maxParGeste);
+  for (const t of cand) {
+    if (plan.poses.length >= max) break;
     let loin = true;
     for (const p of plan.poses) if (Math.max(Math.abs(p.x - t.x), Math.abs(p.y - t.y)) < AUTO.ecart) { loin = false; break; }
     if (!loin) continue;

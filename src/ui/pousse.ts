@@ -76,6 +76,24 @@ export function planEnd(plan: GrowthPlan, to: Pt): Pt {
   return e ? { x: e.x, y: e.y } : { x: Math.floor(to.x), y: Math.floor(to.y) };
 }
 
+/** Distance de Manhattan entre le bout d'un tracé et la cible visée. */
+export function ecartAuBut(plan: GrowthPlan, to: Pt): number {
+  const e = planEnd(plan, to);
+  return Math.abs(e.x - Math.floor(to.x)) + Math.abs(e.y - Math.floor(to.y));
+}
+
+/**
+ * Faut-il préférer une nouvelle branche partant du cerveau au meilleur tracé trouvé ? Oui si elle ne coûte
+ * que `bonus` tuiles de plus ET n'arrive pas moins près de la cible : une cible lointaine dépasse la longueur
+ * maximale d'une pousse, et la branche du cerveau pouvait alors s'arrêter à l'opposé, loin de ce qu'on visait.
+ */
+export function prefereCerveau(cerveau: GrowthPlan, meilleur: GrowthPlan | null, to: Pt, bonus: number): boolean {
+  if (!cerveau.ok) return false;
+  if (!meilleur) return true;
+  if (ecartAuBut(cerveau, to) > ecartAuBut(meilleur, to)) return false;
+  return cerveau.path.length <= meilleur.path.length + bonus;
+}
+
 /** Vrai si un toucher au point monde (wx, wy) est assez près du bout proposé pour confirmer. */
 export function isConfirmTap(p: Proposition, wx: number, wy: number): boolean {
   const e = planEnd(p.plan, p.to);
