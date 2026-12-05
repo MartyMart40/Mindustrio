@@ -1,0 +1,197 @@
+/**
+ * Humains ennemis à l'écran : choix de la silhouette, taille, repère de danger et balancement de marche
+ * (fonctions pures, sans canvas), puis cache des lutins par type, couleur et taille écran.
+ *
+ * Un lutin est pré-rendu une fois, tourné vers l'est, sans ombre : le renderer le pose avec une rotation
+ * (cap de l'unité plus balancement) au lieu de redessiner des dizaines de tracés par unité et par image.
+ * La couleur du lutin vient de la palette du mode Couleurs (Normales, Daltonisme, Contraste élevé),
+ * donc chaque mode a ses propres lutins.
+ */
+import type { HumanId } from '../sim/types';
+import type { ModeCouleurs } from './couleurs';
+import { drawHuman } from './shapes';
+
+const TAU = Math.PI * 2;
+
+export type FormeHumain =
+  | 'fantassin' | 'coureur' | 'lanceFlammes' | 'quadrirotor' | 'marcheur'
+  | 'sapeur' | 'mortier' | 'colosse' | 'aeronef';
+
+/** Réglages qui coupent ou simplifient l'animation : Effets réduits, prefers-reduced-motion, qualité. */
+export interface ReglagesMarche {
+  calm: boolean;
+  reduced: boolean;
+  lowDetail: boolean;
+}
+
+/** Silhouette de chaque type : choisit forme de lutin et gabarit. */
+const FORMES: Record<HumanId, FormeHumain> = {
+  soldat: 'fantassin', eclaireur: 'coureur', incinerateur: 'lanceFlammes', drone: 'quadrirotor',
+  marcheur: 'marcheur', sapeur: 'sapeur', artilleur: 'mortier', titan: 'colosse', barge: 'aeronef',
+};
+export function formeHumain(type: HumanId): FormeHumain { return FORMES[type]; }
+
+/** Rayon (en tuiles) du corps : sert au socle, à l'ombre et au repère de danger. */
+const RAYONS: Record<FormeHumain, number> = {
+  fantassin: 0.44, coureur: 0.38, lanceFlammes: 0.5, quadrirotor: 0.5, marcheur: 0.85,
+  sapeur: 0.46, mortier: 0.56, colosse: 1.6, aeronef: 0.85,
+};
+export function rayonHumain(type: HumanId): number { return RAYONS[FORMES[type]]; }
+
+/** Demi-côté (tuiles) du lutin : doit contenir tout le dessin, canon du titan compris. */
+export function demiLutin(type: HumanId): number {
+  const f = FORMES[type];
+  return f === 'colosse' ? 2.2 : f === 'marcheur' || f === 'aeronef' ? 1.15 : f === 'mortier' ? 1.15 : 0.8;
+}
+
+/** Les trois types qui menacent le plus les organes : titan, artilleur, incinérateur. */
+export function estDangereux(type: HumanId): boolean {
+  return type === 'titan' || type === 'artilleur' || type === 'incinerateur';
+}
+
+export interface ReperDanger {
+  /** couleur du contour ou du halo */
+  couleur: string;
+  /** épaisseur du trait (tuiles) */
+  largeur: number;
+  /** opacité du halo (le repère reste discret) */
+  alpha: number;
+}
+
+/**
+ * Repère des types dangereux selon le mode de couleurs, ou null pour un type sans danger particulier.
+ * Normales : halo orangé. Daltonisme : halo blanc (le jaune et l'orange des ennemis restent lisibles,
+ * le blanc se détache par la clarté). Contraste élevé : halo jaune plus épais, en plus de l'anneau blanc.
+ */
+export function reperDanger(type: HumanId, mode: ModeCouleurs): ReperDanger | null {
+  if (!estDangereux(type)) return null;
+  const g = type === 'titan' ? 1.4 : 1;
+  if (mode === 'daltonisme') return { couleur: '#ffffff', largeur: 0.07 * g, alpha: 0.75 };
+  if (mode === 'contraste') return { couleur: '#ffe066', largeur: 0.12 * g, alpha: 1 };
+  return { couleur: '#ff8a3c', largeur: 0.06 * g, alpha: 0.7 };
+}
+
+/** Rayon du halo de danger : un peu au-delà du corps. */
+export function rayonHalo(type: HumanId): number { return rayonHumain(type) + 0.12; }
+
+export interface Balancement {
+  /** amplitude de rotation (radians) */
+  rot: number;
+  /** amplitude du rebond vertical (tuiles) */
+  bob: number;
+  /** pulsation (rad/s) */
+  freq: number;
+}
+const AUCUN: Balancement = { rot: 0, bob: 0, freq: 0 };
+
+/**
+ * Amplitude du balancement de marche. Nulle en Effets réduits et en prefers-reduced-motion ; en qualité
+ * Basse, balancement de rotation seul et plus faible (pas de rebond). Les machines lourdes bougent peu,
+ * les volants flottent (rebond sans roulis), les coureurs se balancent davantage.
+ */
+export function balancementMarche(type: HumanId, r: ReglagesMarche): Balancement {
+  if (r.calm || r.reduced) return AUCUN;
+  let b: Balancement;
+  switch (FORMES[type]) {
+    case 'colosse': b = { rot: 0.012, bob: 0.015, freq: 5 }; break;
+    case 'marcheur': b = { rot: 0.035, bob: 0.03, freq: 7 }; break;
+    case 'mortier': b = { rot: 0.07, bob: 0.015, freq: 7 }; break;
+    case 'coureur': b = { rot: 0.14, bob: 0.03, freq: 17 }; break;
+    case 'quadrirotor': case 'aeronef': b = { rot: 0, bob: 0.06, freq: 4 }; break;
+    case 'lanceFlammes': b = { rot: 0.09, bob: 0.02, freq: 9 }; break;
+    default: b = { rot: 0.1, bob: 0.025, freq: 11 };
+  }
+  return r.lowDetail ? { rot: b.rot * 0.5, bob: 0, freq: b.freq } : b;
+}
+
+/** Rotation et rebond à l'instant t pour l'unité de phase `phase` ; zéro si l'unité ne bouge pas. */
+export function poseMarche(b: Balancement, t: number, phase: number, enMarche: boolean): { rot: number; dy: number } {
+  if (!enMarche || b.freq === 0) return { rot: 0, dy: 0 };
+  const a = t * b.freq + phase;
+  return { rot: Math.sin(a) * b.rot, dy: -Math.abs(Math.sin(a * 0.5)) * b.bob };
+}
+
+/** Phase de marche stable d'une unité, entre 0 et 2 pi. */
+export function phaseHumain(id: number): number { return ((id * 2654435761) % 1000003) / 1000003 * TAU; }
+
+/** Vrai si le lutin sert à cette taille (pixels par tuile) ; sinon dessin direct. */
+export function lutinServi(d: number): boolean { return d >= 6 && d <= 96; }
+
+/** Silhouette de la vue éloignée : points (x, y) du contour, dans une case unité, facteur de rayon. */
+export function contourLointain(type: HumanId): number[] {
+  switch (FORMES[type]) {
+    case 'coureur': return [1.2, 0, -0.8, 0.5, -0.4, 0, -0.8, -0.5];
+    case 'lanceFlammes': return [0.9, 0.9, -0.9, 0.9, -0.9, -0.9, 0.9, -0.9];
+    case 'quadrirotor': return [1, 0, 0.35, 0.35, 0, 1, -0.35, 0.35, -1, 0, -0.35, -0.35, 0, -1, 0.35, -0.35];
+    case 'marcheur': return [1, 0, 0.5, 0.87, -0.5, 0.87, -1, 0, -0.5, -0.87, 0.5, -0.87];
+    case 'sapeur': return [0.6, 0.8, -0.8, 0.8, -0.8, -0.8, 0.6, -0.8, 1, 0];
+    case 'mortier': return [1.3, 0.25, 0.3, 0.9, -0.9, 0.5, -0.9, -0.5, 0.3, -0.9, 1.3, -0.25];
+    case 'colosse': return [1.6, 0.55, 0.6, 0.55, 0.6, 1, -0.8, 1, -1, 0.5, -1, -0.5, -0.8, -1, 0.6, -1, 0.6, -0.55, 1.6, -0.55];
+    case 'aeronef': return [1.2, 0, 0.3, 0.9, -0.9, 0.7, -0.9, -0.7, 0.3, -0.9];
+    default: return [1.1, 0, -0.8, 0.8, -0.4, 0, -0.8, -0.8];
+  }
+}
+
+/** Rayon de la silhouette éloignée (tuiles) : un peu plus petit que le corps, pour rester net. */
+export function rayonLointain(type: HumanId): number {
+  const f = FORMES[type];
+  return f === 'colosse' ? 1.5 : f === 'marcheur' || f === 'aeronef' ? 0.7 : f === 'mortier' ? 0.5 : f === 'coureur' ? 0.32 : 0.38;
+}
+
+// ------------------------------------------------------------------ cache des lutins
+const MAX_SHEETS = 48;
+const PURGE_AFTER = 180;
+const BUILD_MAX = 4;
+
+interface Lutin { canvas: HTMLCanvasElement; size: number; used: number }
+
+export class HumanSprites {
+  private lutins = new Map<string, Lutin>();
+  private frame = 0;
+  private built = 0;
+  /** sortie de get() : lutin et côté en pixels */
+  canvas: HTMLCanvasElement | null = null;
+  size = 0;
+
+  reset(): void { this.lutins.clear(); }
+
+  beginFrame(): void {
+    this.frame++;
+    this.built = 0;
+    if (this.frame % 60 === 0 || this.lutins.size > MAX_SHEETS) {
+      for (const [k, s] of this.lutins) if (this.frame - s.used > PURGE_AFTER) this.lutins.delete(k);
+      while (this.lutins.size > MAX_SHEETS) {
+        let oldK = '', old = Infinity;
+        for (const [k, s] of this.lutins) if (s.used < old) { old = s.used; oldK = k; }
+        this.lutins.delete(oldK);
+      }
+    }
+  }
+
+  /**
+   * Prépare le lutin du type `type` de couleur `col` pour d pixels réels par tuile (fin : détails
+   * complets, sinon silhouette simplifiée). Vrai si canvas et size sont prêts, faux s'il faut dessiner en direct.
+   */
+  get(type: HumanId, col: string, d: number, fin: boolean): boolean {
+    if (!lutinServi(d)) return false;
+    const dq = Math.round(d * 2) / 2;
+    const key = type + col + dq + (fin ? 'f' : 's');
+    let s = this.lutins.get(key);
+    if (!s) {
+      if (this.built >= BUILD_MAX) return false;
+      this.built++;
+      const half = demiLutin(type);
+      const size = Math.ceil(2 * half * dq) + 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      const g = canvas.getContext('2d')!;
+      g.setTransform(dq, 0, 0, dq, size / 2, size / 2);
+      drawHuman(g, type, 0, 0, 1, 0, 0, col, fin);
+      s = { canvas, size, used: 0 };
+      this.lutins.set(key, s);
+    }
+    s.used = this.frame;
+    this.canvas = s.canvas; this.size = s.size;
+    return true;
+  }
+}

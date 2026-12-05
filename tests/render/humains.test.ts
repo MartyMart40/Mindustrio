@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { HUMANS } from '../../src/content/content';
+import type { HumanId } from '../../src/sim/types';
+import {
+  balancementMarche, contourLointain, demiLutin, estDangereux, formeHumain, lutinServi, phaseHumain,
+  poseMarche, rayonHalo, rayonHumain, rayonLointain, reperDanger,
+} from '../../src/render/humains';
+import { MODES_COULEURS } from '../../src/render/couleurs';
+
+const TYPES = Object.keys(HUMANS) as HumanId[];
+const PLEIN = { calm: false, reduced: false, lowDetail: false };
+
+describe('silhouettes des humains', () => {
+  it('chaque type a sa propre forme', () => {
+    const formes = new Set(TYPES.map(formeHumain));
+    expect(formes.size).toBe(TYPES.length);
+  });
+  it('les gabarits suivent la menace : titan plus grand que marcheur, plus grand que soldat', () => {
+    expect(rayonHumain('titan')).toBeGreaterThan(rayonHumain('marcheur'));
+    expect(rayonHumain('marcheur')).toBeGreaterThan(rayonHumain('soldat'));
+    expect(rayonHumain('eclaireur')).toBeLessThan(rayonHumain('soldat'));
+  });
+  it('le lutin contient le halo et la vue éloignée a un contour par type', () => {
+    for (const t of TYPES) {
+      expect(demiLutin(t)).toBeGreaterThan(0.7);
+      expect(rayonHalo(t)).toBeGreaterThan(rayonHumain(t));
+      expect(rayonLointain(t)).toBeGreaterThan(0);
+      const c = contourLointain(t);
+      expect(c.length).toBeGreaterThanOrEqual(8);
+      expect(c.length % 2).toBe(0);
+    }
+    const contours = new Set(TYPES.map((t) => contourLointain(t).join()));
+    expect(contours.size).toBe(TYPES.length);
+  });
+  it('les lutins servent entre 6 et 96 pixels par tuile', () => {
+    expect(lutinServi(5)).toBe(false);
+    expect(lutinServi(30)).toBe(true);
+    expect(lutinServi(120)).toBe(false);
+  });
+});
+
+describe('repère de danger', () => {
+  it('seuls titan, artilleur et incinérateur sont marqués, dans tous les modes', () => {
+    const dangereux = TYPES.filter(estDangereux).sort();
+    expect(dangereux).toEqual(['artilleur', 'incinerateur', 'titan']);
+    for (const m of MODES_COULEURS) {
+      for (const t of TYPES) {
+        const r = reperDanger(t, m);
+        if (estDangereux(t)) { expect(r).not.toBeNull(); expect(r!.alpha).toBeGreaterThan(0); expect(r!.largeur).toBeGreaterThan(0); }
+        else expect(r).toBeNull();
+      }
+    }
+  });
+  it('la couleur du repère change avec le mode et reste discrète en Normales', () => {
+    const n = reperDanger('titan', 'normales')!, d = reperDanger('titan', 'daltonisme')!, c = reperDanger('titan', 'contraste')!;
+    expect(new Set([n.couleur, d.couleur, c.couleur]).size).toBe(3);
+    expect(n.alpha).toBeLessThan(1);
+    expect(c.largeur).toBeGreaterThan(n.largeur);
+  });
+  it('le titan a un repère plus épais que l\'artilleur', () => {
+    expect(reperDanger('titan', 'normales')!.largeur).toBeGreaterThan(reperDanger('artilleur', 'normales')!.largeur);
+  });
+});
+
+describe('balancement de marche', () => {
+  it('est coupé en Effets réduits et en prefers-reduced-motion', () => {
+    for (const t of TYPES) {
+      for (const r of [{ ...PLEIN, calm: true }, { ...PLEIN, reduced: true }]) {
+        expect(balancementMarche(t, r)).toEqual({ rot: 0, bob: 0, freq: 0 });
+      }
+      const b = balancementMarche(t, PLEIN);
+      expect(b.rot + b.bob).toBeGreaterThan(0);
+      expect(b.freq).toBeGreaterThan(0);
+    }
+  });
+  it('est simplifié en qualité Basse : plus faible, sans rebond', () => {
+    for (const t of TYPES) {
+      const p = balancementMarche(t, PLEIN), b = balancementMarche(t, { ...PLEIN, lowDetail: true });
+      expect(b.bob).toBe(0);
+      expect(b.rot).toBeLessThanOrEqual(p.rot);
+    }
+  });
+  it('les lourds bougent moins que les coureurs', () => {
+    expect(balancementMarche('titan', PLEIN).rot).toBeLessThan(balancementMarche('eclaireur', PLEIN).rot);
+    expect(balancementMarche('marcheur', PLEIN).rot).toBeLessThan(balancementMarche('soldat', PLEIN).rot);
+  });
+  it('la pose reste dans l\'amplitude et est nulle à l\'arrêt', () => {
+    const b = balancementMarche('soldat', PLEIN);
+    for (let t = 0; t < 5; t += 0.1) {
+      const p = poseMarche(b, t, 1.3, true);
+      expect(Math.abs(p.rot)).toBeLessThanOrEqual(b.rot + 1e-9);
+      expect(p.dy).toBeLessThanOrEqual(0);
+      expect(p.dy).toBeGreaterThanOrEqual(-b.bob - 1e-9);
+      expect(poseMarche(b, t, 1.3, false)).toEqual({ rot: 0, dy: 0 });
+    }
+    expect(poseMarche({ rot: 0, bob: 0, freq: 0 }, 2, 0, true)).toEqual({ rot: 0, dy: 0 });
+  });
+  it('la phase est stable, bornée et varie d\'une unité à l\'autre', () => {
+    expect(phaseHumain(42)).toBe(phaseHumain(42));
+    const s = new Set<number>();
+    for (let i = 1; i < 30; i++) { const p = phaseHumain(i); expect(p).toBeGreaterThanOrEqual(0); expect(p).toBeLessThan(Math.PI * 2); s.add(p); }
+    expect(s.size).toBeGreaterThan(25);
+  });
+});

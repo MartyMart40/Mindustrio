@@ -752,7 +752,11 @@ function drawBroyeur(g: Ctx, x: number, y: number, u: number, ang: number, t: nu
   g.lineCap = 'butt';
 }
 
-export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number, ang: number, t: number, col: string): void {
+/**
+ * Un humain ennemi, sans ombre (le renderer pose une ombre groupée). `fin` : tous les détails ; sinon
+ * silhouette simplifiée (qualité Basse). Le dessin est aussi pré-rendu en lutin (voir humains.ts).
+ */
+export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number, ang: number, t: number, col: string, fin = true): void {
   g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u; g.lineJoin = 'miter';
   switch (type) {
     case 'soldat':
@@ -761,26 +765,52 @@ export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number
       g.fillStyle = '#eaf6ff';
       disc(g, x + Math.cos(ang) * 0.08 * u, y + Math.sin(ang) * 0.08 * u, 0.055 * u); g.fill();
       break;
-    case 'incinerateur':
+    case 'incinerateur': {
+      // trapu, gros réservoir rond de carburant sur le dos, long bec de lance-flammes à flamme pilote
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+      g.lineJoin = 'round';
       g.fillStyle = '#39485c';
-      poly(g, x, y, [0.24, 0.24, -0.24, 0.24, -0.24, -0.24, 0.24, -0.24], u, ang); g.fill(); g.stroke();
+      poly(g, x, y, [0.26, 0.26, -0.18, 0.28, -0.18, -0.28, 0.26, -0.26], u, ang); g.fill(); g.stroke();
+      g.fillStyle = '#d4452c';
+      const [tx, ty] = P(-0.2, 0);
+      disc(g, tx, ty, 0.3 * u); g.fill(); g.stroke();
+      if (fin) {
+        g.strokeStyle = '#ffd23c'; g.lineWidth = 0.06 * u;
+        disc(g, tx, ty, 0.17 * u); g.stroke();
+        g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
+      }
+      g.fillStyle = '#9aa7b8';
+      poly(g, x, y, [0.62, 0.07, 0.2, 0.1, 0.2, -0.1, 0.62, -0.07], u, ang); g.fill(); g.stroke();
       g.fillStyle = col;
-      poly(g, x, y, [0.42, 0.07, 0.1, 0.12, 0.1, -0.12, 0.42, -0.07], u, ang); g.fill(); g.stroke();
-      poly(g, x, y, [-0.06, 0.14, -0.2, 0.14, -0.2, -0.14, -0.06, -0.14], u, ang); g.fill();
+      poly(g, x, y, [0.62, 0.1, 0.5, 0.1, 0.5, -0.1, 0.62, -0.1], u, ang); g.fill();
+      g.fillStyle = '#ffd23c';
+      poly(g, x, y, [0.74, 0, 0.62, 0.07, 0.62, -0.07], u, ang); g.fill();
       break;
+    }
     case 'drone': {
-      g.fillStyle = 'rgba(0,0,0,0.3)';
-      g.beginPath(); g.ellipse(x + 0.2 * u, y + 0.35 * u, 0.24 * u, 0.13 * u, 0, 0, TAU); g.fill();
+      // quatre bras en croix, quatre hélices en disque flou : on le reconnaît à ses quatre ronds
       g.strokeStyle = col; g.lineWidth = 0.05 * u;
       const ra = t * 18;
       g.beginPath();
-      for (const [dx, dy] of [[0.26, 0.26], [-0.26, 0.26], [0.26, -0.26], [-0.26, -0.26]] as const) {
-        const px = x + dx * u, py = y + dy * u;
-        g.moveTo(x, y); g.lineTo(px, py);
-        g.moveTo(px - Math.cos(ra) * 0.12 * u, py - Math.sin(ra) * 0.12 * u);
-        g.lineTo(px + Math.cos(ra) * 0.12 * u, py + Math.sin(ra) * 0.12 * u);
+      for (const [dx, dy] of [[0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]] as const) {
+        g.moveTo(x, y); g.lineTo(x + dx * u, y + dy * u);
       }
       g.stroke();
+      g.fillStyle = 'rgba(190,235,255,0.38)';
+      for (const [dx, dy] of [[0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]] as const) {
+        const px = x + dx * u, py = y + dy * u;
+        g.strokeStyle = '#0a1420'; g.lineWidth = 0.035 * u;
+        disc(g, px, py, 0.17 * u); g.fill(); g.stroke();
+        if (fin) {
+          g.strokeStyle = col; g.lineWidth = 0.04 * u;
+          g.beginPath();
+          g.moveTo(px - Math.cos(ra) * 0.15 * u, py - Math.sin(ra) * 0.15 * u);
+          g.lineTo(px + Math.cos(ra) * 0.15 * u, py + Math.sin(ra) * 0.15 * u);
+          g.stroke();
+        }
+      }
+      g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
       g.strokeStyle = '#0a1420';
       g.fillStyle = col;
       poly(g, x, y, [0.2, 0, 0, 0.14, -0.2, 0, 0, -0.14], u, ang); g.fill(); g.stroke();
@@ -790,9 +820,6 @@ export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number
       const c = Math.cos(ang), s = Math.sin(ang);
       const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
       g.lineJoin = 'round';
-      // ombre portée
-      g.fillStyle = 'rgba(0,0,0,0.38)';
-      disc(g, x + 0.18 * u, y + 0.26 * u, 1.42 * u); g.fill();
       // quatre jambes massives
       const st = Math.sin(t * 2.2) * 0.14;
       g.lineCap = 'round';
@@ -892,9 +919,9 @@ export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number
       g.fillStyle = shade(col, -0.35);
       poly(g, x, y, [0.2, 0.3, -0.2, 0.3, -0.34, 0, -0.2, -0.3, 0.2, -0.3, 0.34, 0], u, ang); g.fill(); g.stroke();
       g.fillStyle = '#c9d6ee';
-      poly(g, x, y, [0.86, 0.1, 0.1, 0.13, 0.1, -0.13, 0.86, -0.1], u, ang); g.fill(); g.stroke();
+      poly(g, x, y, [1.0, 0.12, 0.1, 0.18, 0.1, -0.18, 1.0, -0.12], u, ang); g.fill(); g.stroke();
       g.fillStyle = col;
-      poly(g, x, y, [0.88, 0.14, 0.7, 0.14, 0.7, -0.14, 0.88, -0.14], u, ang); g.fill(); g.stroke();
+      poly(g, x, y, [1.04, 0.17, 0.8, 0.17, 0.8, -0.17, 1.04, -0.17], u, ang); g.fill(); g.stroke();
       g.fillStyle = col;
       disc(g, x, y, 0.2 * u); g.fill(); g.stroke();
       g.fillStyle = '#eaf6ff';
@@ -906,8 +933,6 @@ export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number
       // barge volante : coque allongée, deux turbines, soute ouverte, ombre au sol
       const c = Math.cos(ang), s = Math.sin(ang);
       const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
-      g.fillStyle = 'rgba(0,0,0,0.3)';
-      g.beginPath(); g.ellipse(x + 0.28 * u, y + 0.5 * u, 0.62 * u, 0.3 * u, ang, 0, TAU); g.fill();
       g.lineJoin = 'round';
       g.fillStyle = shade(col, -0.2);
       poly(g, x, y, [0.2, 0.55, -0.2, 0.55, -0.36, 0.4, -0.36, 0.28, 0.2, 0.28], u, ang); g.fill(); g.stroke();
@@ -934,14 +959,20 @@ export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number
       break;
     }
     case 'marcheur': {
+      // machine lourde sur quatre pattes articulées (genou, pied), large coque et long canon
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
       const st = Math.sin(t * 4) * 0.08;
-      g.strokeStyle = '#1b2a44'; g.lineWidth = 0.13 * u;
-      g.beginPath();
+      g.lineJoin = 'round'; g.lineCap = 'round';
       for (const [dx, dy, o] of [[0.5, 0.5, st], [-0.5, 0.5, -st], [0.5, -0.5, -st], [-0.5, -0.5, st]] as const) {
-        g.moveTo(x + dx * 0.5 * u, y + dy * 0.5 * u);
-        g.lineTo(x + (dx * 1.25 + o) * u, y + dy * 1.2 * u);
+        const [ax, ay] = P(dx * 0.5, dy * 0.5), [kx, ky] = P(dx * 1.3 + o, dy * 0.95), [fx, fy] = P(dx * 1.15 + o, dy * 1.4);
+        g.strokeStyle = '#0a1420'; g.lineWidth = 0.2 * u;
+        g.beginPath(); g.moveTo(ax, ay); g.lineTo(kx, ky); if (fin) g.lineTo(fx, fy); g.stroke();
+        g.strokeStyle = '#2b3d66'; g.lineWidth = 0.11 * u;
+        g.beginPath(); g.moveTo(ax, ay); g.lineTo(kx, ky); if (fin) g.lineTo(fx, fy); g.stroke();
+        if (fin) { g.fillStyle = '#8ea3c8'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.04 * u; disc(g, fx, fy, 0.08 * u); g.fill(); g.stroke(); }
       }
-      g.stroke();
+      g.lineCap = 'butt';
       g.strokeStyle = '#0a1420'; g.lineWidth = 0.06 * u;
       g.fillStyle = col;
       poly(g, x, y, [0.55, 0, 0.28, 0.48, -0.28, 0.48, -0.55, 0, -0.28, -0.48, 0.28, -0.48], u, ang); g.fill(); g.stroke();

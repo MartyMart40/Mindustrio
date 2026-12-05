@@ -11,6 +11,7 @@ import { ChunkCache, hash2 } from './terrain';
 import { SegIndex, segChunkKey } from './segindex';
 import { DecorCache, addTrees, decorStep, fillTrees } from './decor';
 import { OrganSprites, SHADOW } from './sprites';
+import { HumanSprites, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
 import { couleurAmi, couleurEnnemi, couleurMatiere, normMode, paletteCouleurs } from './couleurs';
 import type { PaletteCouleurs } from './couleurs';
 import { getPref } from '../ui/confort';
@@ -174,6 +175,8 @@ export class Renderer {
   private decor = new DecorCache();
   /** lutins des organes animés (voir OrganSprites) */
   private sprites = new OrganSprites();
+  /** lutins des humains par type et par couleur (voir humains.ts) */
+  private humSprites = new HumanSprites();
   private glows: (CanvasGradient | null)[] = [null, null];
   /** largeur des étiquettes des repères de bord (measureText coûte) */
   private labelW = new Map<string, number>();
@@ -277,7 +280,7 @@ export class Renderer {
       return o;
     };
     this.pal = paletteCouleurs(mode, { matieres: col(ITEMS), amis: col(CREATURES), ennemis: col(HUMANS) });
-    this.sprites.reset();
+    this.sprites.reset(); this.humSprites.reset();
     this.staticAt.ok = false;
   }
 
@@ -300,7 +303,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.sprites.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
+  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.sprites.reset(); this.humSprites.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -308,7 +311,7 @@ export class Renderer {
     if (this.chunks.seed !== state.seed || this.chunks.planet !== (state.planet || 1)) this.reset(state.seed, state.planet || 1);
     this.chunks.beginFrame();
     this.decor.beginFrame();
-    this.sprites.beginFrame();
+    this.sprites.beginFrame(); this.humSprites.beginFrame();
     this.chunks.scanTapis(state);
 
     const x0 = cam.wx(0), y0 = cam.wy(0), x1 = cam.wx(cam.w), y1 = cam.wy(cam.h);
@@ -1749,25 +1752,54 @@ export class Renderer {
       }
       if (c.hp < c.maxHp) this.bar(x, y - (c.type === 'colosse' ? 1.35 : 0.6), c.type === 'colosse' ? 2 : 0.7, c.hp / c.maxHp, false);
     }
-    // humains : un socle clair sous chaque unité au sol les détache du terrain
+    // humains : ombre portée et socle clair sous chaque unité au sol, repère discret des plus dangereux
     const list: Human[] = [], hx: number[] = [], hy: number[] = [], ha: number[] = [];
-    const socle = new Path2D();
+    const socle = new Path2D(), ombre = new Path2D();
     for (const h of state.humans.values()) {
       if (h.x < x0 - 3 || h.x > x1 + 3 || h.y < y0 - 3 || h.y > y1 + 3) continue;
       const [x, y, ang] = pos(h.id, h.x, h.y);
       list.push(h); hx.push(x); hy.push(y); ha.push(ang);
-      if (h.type === 'titan' || HUMANS[h.type].flying) continue;
-      const r = h.type === 'marcheur' ? 0.82 : 0.44;
-      socle.moveTo(x + r, y + 0.04); socle.ellipse(x, y + 0.04, r, r * 0.86, 0, 0, TAU);
+      const r = rayonHumain(h.type);
+      if (HUMANS[h.type].flying) {
+        // volant : ombre décalée, plus petite, loin sous l'appareil
+        ombre.moveTo(x + 0.3 + r * 0.55, y + 0.5); ombre.ellipse(x + 0.3, y + 0.5, r * 0.55, r * 0.28, 0, 0, TAU);
+        continue;
+      }
+      ombre.moveTo(x + 0.07 + r * 0.8, y + 0.1); ombre.ellipse(x + 0.07, y + 0.1, r * 0.8, r * 0.62, 0, 0, TAU);
+      if (h.type === 'titan') continue;
+      const rs = h.type === 'marcheur' ? 0.82 : 0.44;
+      socle.moveTo(x + rs, y + 0.04); socle.ellipse(x, y + 0.04, rs, rs * 0.86, 0, 0, TAU);
     }
     if (list.length) {
+      g.fillStyle = 'rgba(8,3,12,0.3)'; g.fill(ombre);
       g.fillStyle = 'rgba(120,190,255,0.16)'; g.fill(socle);
       g.strokeStyle = 'rgba(170,220,255,0.6)'; g.lineWidth = 0.035; g.stroke(socle);
     }
+    const hs = this.humSprites, tm = g.getTransform();
+    const droit = tm.b === 0 && tm.c === 0 && tm.a === tm.d;
+    const reg = { calm: this.calm, reduced: this.reduced, lowDetail: this.lowDetail };
+    const mode = this.pal.mode;
     for (let i = 0; i < list.length; i++) {
       const h = list[i], x = hx[i], y = hy[i];
       if (this.pal.contourEnnemi) this.anneauEnnemi(x, y, h.type);
-      drawHuman(g, h.type, x, y, 1, ha[i], time, couleurEnnemi(this.pal, h.type, HUMANS[h.type].color));
+      const rep = reperDanger(h.type, mode);
+      if (rep) {
+        g.globalAlpha = rep.alpha; g.strokeStyle = rep.couleur; g.lineWidth = rep.largeur;
+        g.beginPath(); g.arc(x, y, rayonHalo(h.type), 0, TAU); g.stroke();
+        g.globalAlpha = 1;
+      }
+      const col = couleurEnnemi(this.pal, h.type, HUMANS[h.type].color);
+      const bal = balancementMarche(h.type, reg);
+      const moving = ov.prevX.get(h.id) !== h.x || ov.prevY.get(h.id) !== h.y;
+      const pose = poseMarche(bal, time, phaseHumain(h.id), moving || !!HUMANS[h.type].flying);
+      if (droit && hs.get(h.type, col, tm.a, !this.lowDetail)) {
+        // lutin pré-rendu tourné vers l'est : posé avec cap et balancement
+        const S = hs.size / (Math.round(tm.a * 2) / 2);
+        g.save();
+        g.translate(x, y + pose.dy); g.rotate(ha[i] + pose.rot);
+        g.drawImage(hs.canvas!, -S / 2, -S / 2, S, S);
+        g.restore();
+      } else drawHuman(g, h.type, x, y + pose.dy, 1, ha[i] + pose.rot, time, col, !this.lowDetail);
       if (h.type === 'titan') this.bar(x, y - 1.85, 2.8, h.hp / h.maxHp, true);
       else if (h.hp < h.maxHp) { const big = h.type === 'marcheur' || h.type === 'barge'; this.bar(x, y - (big ? 0.95 : 0.55), big ? 1.2 : 0.6, h.hp / h.maxHp, true); }
     }
@@ -1807,6 +1839,7 @@ export class Renderer {
     const batch = new Map<string, Path2D>();
     const get = (col: string): Path2D => { let p = batch.get(col); if (!p) { p = new Path2D(); batch.set(col, p); } return p; };
     const retreatRings: [number, number, number][] = [];
+    const dangers = new Map<string, Path2D>();
     const lerp = (id: number, x: number, y: number): [number, number] => {
       const px = ov.prevX.get(id), py = ov.prevY.get(id);
       if (px === undefined || py === undefined || Math.abs(x - px) > 2 || Math.abs(y - py) > 2) return [x, y];
@@ -1830,14 +1863,23 @@ export class Renderer {
       if (h.x < x0 - 2 || h.x > x1 + 2 || h.y < y0 - 2 || h.y > y1 + 2) continue;
       const [x, y] = lerp(h.id, h.x, h.y);
       const titan = h.type === 'titan';
-      const r = titan ? 1.5 : h.type === 'marcheur' || h.type === 'barge' ? 0.6 : 0.34;
+      const r = rayonLointain(h.type);
       const p = get(couleurEnnemi(this.pal, h.type, HUMANS[h.type].color));
-      p.moveTo(x, y - r); p.lineTo(x + r, y); p.lineTo(x, y + r); p.lineTo(x - r, y); p.closePath();
+      // une silhouette propre à chaque type, lisible même de loin ; pointe vers l'est
+      const pts = contourLointain(h.type);
+      for (let k = 0; k < pts.length; k += 2) { if (k === 0) p.moveTo(x + pts[0] * r, y + pts[1] * r); else p.lineTo(x + pts[k] * r, y + pts[k + 1] * r); }
+      p.closePath();
       if (titan) { const q = get('#ff7a3c'); q.moveTo(x + 0.5, y); q.arc(x, y, 0.5, 0, TAU); }
+      const rep = reperDanger(h.type, this.pal.mode);
+      if (rep) { let a2 = dangers.get(rep.couleur); if (!a2) { a2 = new Path2D(); dangers.set(rep.couleur, a2); } const rh = r + 0.2; a2.moveTo(x + rh, y); a2.arc(x, y, rh, 0, TAU); }
     }
     const ce = this.pal.contourEnnemi;
     g.strokeStyle = ce ?? '#0a0a10'; g.lineWidth = ce ? 0.16 : 0.09;
     for (const [col, p] of batch) { if (col === '#8fe0ff') continue; g.fillStyle = col; g.stroke(p); g.fill(p); }
+    if (dangers.size) {
+      g.lineWidth = Math.max(0.08, 1.3 / this.zoomNow);
+      for (const [col, p] of dangers) { g.strokeStyle = col; g.stroke(p); }
+    }
     if (retreatRings.length) {
       g.save();
       g.strokeStyle = '#8fe0ff'; g.globalAlpha = 0.9; g.lineWidth = Math.max(0.12, 1.6 / this.zoomNow);
