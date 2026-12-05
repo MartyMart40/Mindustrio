@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { QUALITY, fxSettings, normFx, normQuality, qualitySettings } from '../../src/ui/qualite';
+import { QUALITY, fxSettings, normFx, normQuality, plafondDensite, qualitySettings } from '../../src/ui/qualite';
 import { PREFS, defaultPref } from '../../src/ui/confort';
 
 describe('qualité graphique', () => {
@@ -46,5 +46,12 @@ describe('préférences', () => {
     expect(PREFS.some((p) => p.key === 'effets')).toBe(true);
     expect(defaultPref('qualite', true)).toBe('auto');
     expect(defaultPref('effets', false)).toBe('complets');
+  });
+});
+
+describe('plafond de densité de pixels', () => {
+  it('Haute est plafonnée à 1,75, les autres à 2', () => {
+    expect(plafondDensite('haute')).toBe(1.75);
+    for (const q of ['auto', 'moyenne', 'basse', 'zzz']) expect(plafondDensite(q)).toBe(2);
   });
 });

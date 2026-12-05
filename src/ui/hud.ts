@@ -198,6 +198,8 @@ const USEFUL: ItemId[] = ITEM_ORDER.filter((id) => !DIGEST[id]);
 const SOUND_ON = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M12.5 7a4 4 0 0 1 0 6M14.6 4.8a7 7 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 const SOUND_OFF = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13 7.5l5 5M18 7.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 
+/** Bouton d'une notification : libellé et geste (par exemple passer en qualité Auto). */
+export interface ToastAction { label: string; run: () => void }
 type ToastEl = HTMLDivElement & { _goto?: { x: number; y: number }; _t1?: number; _t2?: number };
 
 interface EvoCard {
@@ -1823,7 +1825,7 @@ export class Hud {
    * les pertes au journal seul, les bonnes nouvelles en notification si le budget le permet.
    * journalText : texte plus long gardé au journal à la place du texte court affiché.
    */
-  toast(text: string, kind: Kind = 'info', goto?: { x: number; y: number }, group?: string, short = false, level?: Level, journalText?: string): void {
+  toast(text: string, kind: Kind = 'info', goto?: { x: number; y: number }, group?: string, short = false, level?: Level, journalText?: string, action?: ToastAction): void {
     const now = performance.now();
     const lv = level || levelOf(group, kind);
     if (kind === 'bad') { this.badAt = now; this.flashLacking(text); }
@@ -1855,12 +1857,12 @@ export class Hud {
         return;
       }
     }
-    this.showToast(text, kind, goto, group, short);
+    this.showToast(text, kind, goto, group, short, action);
   }
 
   private liveToasts(): HTMLElement[] { return Array.from(this.toasts.children).filter((c) => !c.classList.contains('vx-out')) as HTMLElement[]; }
 
-  private showToast(text: string, kind: Kind, goto: { x: number; y: number } | undefined, group: string | undefined, short: boolean): void {
+  private showToast(text: string, kind: Kind, goto: { x: number; y: number } | undefined, group: string | undefined, short: boolean, action?: ToastAction): void {
     const now = performance.now();
     const el = h('div', 'vx-toast vx-toast-' + kind + (short ? ' vx-toast-short' : '')) as ToastEl;
     h('span', 'vx-toast-text', text, el);
@@ -1871,13 +1873,19 @@ export class Hud {
       const link = h('span', 'vx-toast-link', 'Voir', el);
       link.addEventListener('click', (e) => { e.stopPropagation(); if (el._goto) this.act.goto(el._goto.x, el._goto.y); });
     }
+    if (action) {
+      // bouton d'action (par exemple « Passer en Auto ») : un seul geste, la notification se retire ensuite
+      const btn = h('button', 'vx-toast-link vx-toast-btn', action.label, el) as HTMLButtonElement;
+      btn.type = 'button';
+      btn.addEventListener('click', (e) => { e.stopPropagation(); window.clearTimeout(el._t1); window.clearTimeout(el._t2); el.remove(); action.run(); });
+    }
     // un toucher ailleurs que sur « Voir » ouvre le journal
     el.addEventListener('click', () => this.toggle('journal'));
     this.toasts.appendChild(el);
     const max = this.toastMax();
     for (let l = this.liveToasts(); l.length > max; l = this.liveToasts()) l[0].remove();
     if (group) { this.lastToast.set(group, { el, firstAt: now }); this.router.noteShown(group, now); }
-    this.scheduleToast(el, messageLife(text.length));
+    this.scheduleToast(el, action ? Math.max(LIFE_MAX_MS, 15000) : messageLife(text.length));
   }
 
   /** Téléphone : largeur sous 900 px ou hauteur sous 520 px. */
