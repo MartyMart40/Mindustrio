@@ -20,10 +20,10 @@ describe('journal des nouveautés', () => {
     }
   });
 
-  it('la mise à jour la plus récente annonce Ciel changeant, et il reste 6 entrées au plus', () => {
+  it('la mise à jour la plus récente annonce L’or passe en premier, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(30);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Ciel changeant', 'Grands moments et hauts faits', 'Sons et images à ton goût', 'Biomasse au travail', 'Pouce plus libre', 'Six mondes, six ambiances']);
+    expect(NOUVEAUTES[0].version).toBe(31);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['L’or passe en premier', 'Ciel changeant', 'Grands moments et hauts faits', 'Sons et images à ton goût', 'Biomasse au travail', 'Pouce plus libre']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {

@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 31,
+    titre: 'L’or passe en premier',
+    date: '2026-12-05',
+    points: [
+      'Sur tes tentacules, le minerai, le méthane et l’ichor passent avant la biomasse : un tronc chargé d’arbres ne bloque plus l’or. Le stade Ganglion arrive plus tôt.',
+      'La météo s’entend : vent et sable de la tempête, grondement des cendres, pluie et clapotis de la crue, avec un petit signal à l’annonce. La nuit, les grillons prennent le relais. Tout suit le curseur Ambiance.',
+    ],
+  },
+  {
     version: 30,
     titre: 'Ciel changeant',
     date: '2026-12-05',
@@ -57,16 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'La barre rapide ne cache plus rien : elle monte au-dessus du bandeau d’outil (Annuler, Changer, la croix) et s’efface devant le tiroir des organes, la liste d’objectifs dépliée et la carte d’accueil.',
       'Après un assaut, la vitesse que tu avais choisie revient toute seule au lieu de rester à x1. Deux touchers de moins à chaque assaut.',
       'Le bouton Gisement propose d’abord le genre de gisement que l’objectif demande (le fer, puis l’or...). Le rappel d’assaut ne fige plus un compte à rebours périmé, et le message de pose directe tient en deux lignes.',
-    ],
-  },
-  {
-    version: 25,
-    titre: 'Six mondes, six ambiances',
-    date: '2026-12-05',
-    points: [
-      'Chaque planète a maintenant son propre visage : sol plus teinté, brume d’ambiance, eau et roche de couleurs distinctes, motifs de sol propres (dunes de la steppe, vase du marais, strates du massif, litière de la jungle).',
-      'Les arbres changent de silhouette selon le monde : feuillus, palétuviers, acacias, sapins, grands houppiers, arbres morts.',
-      'La minicarte et le panneau de la planète prennent les couleurs du biome. Les organes, tentacules, ennemis et minerais restent aussi contrastés.',
     ],
   },
 ];
