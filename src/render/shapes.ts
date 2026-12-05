@@ -1433,7 +1433,24 @@ function drawBroyeur(g: Ctx, x: number, y: number, u: number, ang: number, t: nu
  * Un humain ennemi, sans ombre (le renderer pose une ombre groupée). `fin` : tous les détails ; sinon
  * silhouette simplifiée (qualité Basse). Le dessin est aussi pré-rendu en lutin (voir humains.ts).
  */
-export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number, ang: number, t: number, col: string, fin = true): void {
+/** Types habillés d'une parka à la banquise : les fantassins à pied, ceux qui tiennent une arme légère. */
+const PARKA: ReadonlySet<HumanId> = new Set<HumanId>(['soldat', 'eclaireur', 'sapeur', 'lancefilets']);
+
+/** Parka : une capuche à bord de fourrure (anneau gris cerclé de sombre, qui tranche sur la neige) et un col clair. */
+function parka(g: Ctx, x: number, y: number, u: number, ang: number): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  g.fillStyle = '#7c8a9a'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.045 * u;
+  disc(g, x - c * 0.06 * u, y - s * 0.06 * u, 0.17 * u); g.fill(); g.stroke();
+  g.fillStyle = '#e8eef4';
+  disc(g, x - c * 0.04 * u, y - s * 0.04 * u, 0.095 * u); g.fill();
+}
+
+export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number, ang: number, t: number, col: string, fin = true, hiver = false): void {
+  drawHumanBase(g, type, x, y, u, ang, t, col, fin);
+  if (hiver && PARKA.has(type)) parka(g, x, y, u, ang);
+}
+
+function drawHumanBase(g: Ctx, type: HumanId, x: number, y: number, u: number, ang: number, t: number, col: string, fin = true): void {
   g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u; g.lineJoin = 'miter';
   switch (type) {
     case 'soldat':

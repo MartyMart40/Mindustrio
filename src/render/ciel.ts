@@ -8,14 +8,15 @@ import { normMode } from './couleurs';
 import type { GameState, MeteoId } from '../sim/types';
 import type { Camera } from './camera';
 import { BRULURE_S, ECLAIR_S, ETINCELLES, TRACE_CAP, alphaOrage, brulure, eclatEclair, etincelle, flashEcran, traceEclair } from './orageMath';
-import { CIEL_CAP, alphaNuit, forceMeteo, nombreParticules, teinteCycle } from './cielMath';
+import { CIEL_CAP, alphaNuit, forceMeteo, nombreFlocons, nombreParticules, teinteCycle } from './cielMath';
+import { biomeOf } from '../content/content';
 
-const VOILE: Record<MeteoId, string> = { poussiere: '#c8903c', cendres: '#3a3438', crue: '#4a78a8', orage: '#1c2640' };
-const VOILE_ALPHA: Record<MeteoId, number> = { poussiere: 0.26, cendres: 0.3, crue: 0.14, orage: 0 };
+const VOILE: Record<MeteoId, string> = { poussiere: '#c8903c', cendres: '#3a3438', crue: '#4a78a8', orage: '#1c2640', blizzard: '#e6f0fa' };
+const VOILE_ALPHA: Record<MeteoId, number> = { poussiere: 0.26, cendres: 0.3, crue: 0.14, orage: 0, blizzard: 0.4 };
 /** couleurs des voiles de nuit et de l'aube (aussi utilisées par les calques HTML) */
 export const VOILE_NUIT = '#0b1233';
 export const VOILE_CHAUD = '#ff9a50';
-const TRAIT: Record<MeteoId, string> = { poussiere: '#e6c078', cendres: '#b8b0b0', crue: '#bfdcf5', orage: '#cfe0f8' };
+const TRAIT: Record<MeteoId, string> = { poussiere: '#e6c078', cendres: '#b8b0b0', crue: '#bfdcf5', orage: '#cfe0f8', blizzard: '#ffffff' };
 /** teintes des voiles HTML de l'orage : ciel d'orage sombre, flash bleu pâle */
 export const VOILE_ORAGE = '#141c33';
 export const VOILE_FLASH = '#dbe8ff';
@@ -206,7 +207,9 @@ export class Ciel {
     const flash = age >= 0 ? flashEcran(age, doux) : 0;
     this.majDom(dom && !this.eclActif && aNuit >= 0.004 ? aNuit : 0, dom && chaud > 0.004 ? chaud : 0, dom ? aOrage : 0, dom ? flash : 0);
     const lueurOn = cyc !== null && cyc.nuit > 0.3 && !this.calm && !this.eclActif;
-    if (!meteoOn && (dom ? !lueurOn : aNuit < 0.004)) { this.lastT = -1; return; }
+    // banquise : une neige fine tombe en permanence (pas en Effets réduits, ni avec le mouvement réduit)
+    const nFlocons = !this.reduced && biomeOf(state.planet || 1).id === 'banquise' ? nombreFlocons(this.level, this.calm) : 0;
+    if (!meteoOn && nFlocons === 0 && (dom ? !lueurOn : aNuit < 0.004)) { this.lastT = -1; return; }
     const dt = this.lastT < 0 ? 0 : Math.min(0.1, Math.max(0, time - this.lastT));
     this.lastT = time;
     g.save();
@@ -233,6 +236,16 @@ export class Ciel {
         g.fillStyle = VOILE[kind];
         g.fillRect(0, 0, w, h);
       }
+      if (kind === 'blizzard' && m.force > 0 && !doux) {
+        // rafales : de larges bandes blanches qui traversent l'écran
+        const r = (time * 0.37) % 1;
+        g.fillStyle = '#ffffff';
+        for (let i = 0; i < 2; i++) {
+          const u = (r + i * 0.5) % 1;
+          g.globalAlpha = 0.16 * m.force * Math.sin(u * Math.PI);
+          g.fillRect(-w * 0.2 + u * w * 1.4 - w * 0.35, h * (0.15 + 0.5 * ((i * 0.618 + Math.floor(time * 0.37 + i * 0.5) * 0.37) % 1)), w * 0.7, h * 0.22);
+        }
+      }
       if (kind === 'crue' && m.force > 0 && !doux) {
         // reflets : une bande claire qui respire lentement
         g.globalAlpha = 0.05 * m.force * (0.6 + 0.4 * Math.sin(time * 1.3));
@@ -244,6 +257,7 @@ export class Ciel {
       if (n > 0) this.particules(g, kind, n, w, h, dt, time, fp);
       if (age >= 0) this.foudre(g, cam, state, age, doux);
     }
+    if (nFlocons > 0 && !(meteoOn && kind === 'blizzard' && m !== null && m.force > 0.5)) this.neige(g, nFlocons, w, h, dt, time);
 
     if (cyc !== null && cyc.nuit > 0.3 && !this.calm && !this.eclActif) {
       const sp = this.spriteLueur();
@@ -262,10 +276,35 @@ export class Ciel {
     g.globalAlpha = 1;
   }
 
+  /** Neige ambiante : flocons lents qui dérivent, un seul tracé. */
+  private neige(g: CanvasRenderingContext2D, n: number, w: number, h: number, dt: number, time: number): void {
+    if (!this.init) this.graines(w, h);
+    const px = this.px, py = this.py, v = this.v, ph = this.ph;
+    const contraste = normMode(getPref('couleurs')) === 'contraste';
+    for (let i = 0; i < n; i++) {
+      py[i] += (22 + 22 * v[i]) * dt;
+      px[i] += (Math.sin(time * 0.6 + ph[i]) * 10 - 6) * dt;
+      if (py[i] > h) py[i] -= h + 6;
+      if (px[i] < 0) px[i] += w; else if (px[i] > w) px[i] -= w;
+    }
+    // un halo bleuté (la neige blanche ne se verrait pas sur la neige), puis le flocon blanc
+    g.globalAlpha = contraste ? 0.8 : 0.4;
+    g.fillStyle = contraste ? '#1c3c78' : '#7fa4cc';
+    g.beginPath();
+    for (let i = 0; i < n; i++) { const s = 2.6 + 1.6 * v[i]; g.rect(px[i] - 0.6, py[i] - 0.6, s, s); }
+    g.fill();
+    g.globalAlpha = 0.95;
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    for (let i = 0; i < n; i++) { const s = 1.4 + 1.2 * v[i]; g.rect(px[i], py[i], s, s); }
+    g.fill();
+    g.globalAlpha = 1;
+  }
+
   private particules(g: CanvasRenderingContext2D, kind: MeteoId, n: number, w: number, h: number, dt: number, time: number, f: number): void {
     if (!this.init) this.graines(w, h);
     const px = this.px, py = this.py, v = this.v, ph = this.ph;
-    g.globalAlpha = Math.min(1, f) * (kind === 'cendres' ? 0.75 : kind === 'orage' ? 0.55 : 0.5);
+    g.globalAlpha = Math.min(1, f) * (kind === 'cendres' || kind === 'blizzard' ? 0.75 : kind === 'orage' ? 0.55 : 0.5);
     if (kind === 'cendres') {
       g.fillStyle = TRAIT.cendres;
       for (let i = 0; i < n; i++) {
@@ -291,6 +330,18 @@ export class Ciel {
         if (px[i] < -30) px[i] += w + 60;
         g.moveTo(px[i], py[i]);
         g.lineTo(px[i] + 8.5 * v[i], py[i] - 19 * v[i]);
+      }
+    } else if (kind === 'blizzard') {
+      // tourbillon : flocons et traînées poussés vers la gauche, par rafales
+      g.lineWidth = 1.8;
+      const raf = 0.75 + 0.25 * Math.sin(time * 1.3);
+      for (let i = 0; i < n; i++) {
+        px[i] -= (520 + 380 * v[i]) * raf * dt;
+        py[i] += (90 + 60 * v[i]) * dt + Math.sin(time * 2 + ph[i]) * 20 * dt;
+        if (px[i] < -40) { px[i] += w + 80; }
+        if (py[i] > h + 10) py[i] -= h + 20;
+        g.moveTo(px[i], py[i]);
+        g.lineTo(px[i] + (18 + 22 * v[i]) * raf, py[i] - 2);
       }
     } else if (kind === 'poussiere') {
       g.lineWidth = 1.3;

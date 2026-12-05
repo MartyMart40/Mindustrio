@@ -85,6 +85,8 @@ export interface GrowthJob {
   owner?: number;
   /** multiplicateur de TENTACLE.cost payé par tuile au lancement (absent : ancienne sauvegarde, mods.growthCost courant). */
   mult?: number;
+  /** banquise : rang de la première tuile du chemin hors du tapis au lancement (le grand froid ralentit la pousse à partir de là). */
+  dehors?: number;
 }
 
 /**
@@ -333,7 +335,7 @@ export interface WaveState {
 }
 
 /** sim-08 : épisodes météo des biomes. */
-export type MeteoId = 'poussiere' | 'cendres' | 'crue' | 'orage';
+export type MeteoId = 'poussiere' | 'cendres' | 'crue' | 'orage' | 'blizzard';
 export type DoctrineId = 'standard' | 'raid' | 'incendie' | 'aerien' | 'blindes' | 'siege' | 'tenaille';
 export type IncidentId = 'commando' | 'convoi' | 'largage';
 export interface Incident {

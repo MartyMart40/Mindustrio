@@ -92,6 +92,15 @@ const STYLES: Record<string, BiomeStyle> = {
       { kind: 'scar', p: 0.05, clump: true },
     ],
   },
+  // banquise : neige blanche, ombres bleutées, éclats de glace
+  banquise: {
+    accent: [247, 250, 253], accentAmt: 0.7, tone: [150, 178, 210], foam: [228, 242, 252], haze: [190, 220, 250, 0.07], tree: 'conifer',
+    details: [
+      { kind: 'snow', p: 0.14, clump: true },
+      { kind: 'scree', p: 0.045, clump: true },
+      { kind: 'pebble', p: 0.025, clump: false },
+    ],
+  },
 };
 
 const DEFAULT: BiomeStyle = STYLES.prairie;

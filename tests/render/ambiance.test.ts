@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AMBIANCE_MAX, detailAnime, detailFixe, eclatLucioles, eclatPapillons, forceVent, reglagesAmbiance, retenu } from '../../src/render/ambiance';
 import { hash2 } from '../../src/render/terrain';
 
-const BIOMES = ['prairie', 'marais', 'steppe', 'massif', 'jungle', 'cendres'];
+const BIOMES = ['prairie', 'marais', 'steppe', 'massif', 'jungle', 'cendres', 'banquise'];
 
 describe('reglagesAmbiance', () => {
   it('pleine densité en Haute avec effets complets', () => {

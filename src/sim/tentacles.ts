@@ -450,6 +450,12 @@ export function startGrowth(state: GameState, from: Pt, to: Pt, owner?: number, 
   if (owner !== undefined) job.owner = owner;
   if (auto) job.auto = true;
   job.mult = state.evo.mods.growthCost; // droit à l'erreur : ce qui a été payé par tuile
+  if (biomeRules(state).froid !== undefined) {
+    // banquise : le tapis déjà posé garde sa chaleur, le froid mord à partir de la première tuile hors du tapis
+    let k = 0;
+    while (k < job.path.length && state.tapis.has(tkey(job.path[k].x, job.path[k].y))) k++;
+    job.dehors = k;
+  }
   return { ok: true };
 }
 
@@ -1010,9 +1016,12 @@ function tickGrowth(state: GameState, cache: Cache): boolean {
   const jobs = state.growth;
   const speed = state.evo.mods.growthSpeed * (overdriveOn(state) ? OVERDRIVE.growth : 1)
     * (biomeRules(state).growth ?? 1) * weatherMult(state, 'growth'); // sim-08 : marais, pluie de cendres
+  const froid = biomeRules(state).froid ?? 1;
   for (let j = 0; j < jobs.length; j++) {
     const job = jobs[j];
-    job.progress += speed;
+    // banquise : le froid ralentit la pousse hors du tapis (le tapis de la colonie garde la chaleur)
+    const gel = froid !== 1 && job.index >= (job.dehors ?? 0) ? froid : 1;
+    job.progress += speed * gel;
     let done = false;
     for (;;) {
       if (job.index >= job.path.length) { done = true; break; }

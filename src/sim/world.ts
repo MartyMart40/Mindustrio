@@ -87,6 +87,16 @@ function baseTerrain(seed: number, x: number, y: number): Terrain {
   return Terrain.Sol;
 }
 
+/**
+ * Plaque de glace de la banquise : vrai sur une tuile (de sol) couverte de glace. PUR (graine + planète),
+ * faux partout hors banquise et près du point de chute. Les humains y glissent (voir combat.ts), le rendu la peint.
+ */
+export function glaceAt(seed: number, planet: number, x: number, y: number): boolean {
+  if (biomeOf(planet).regles?.glace !== true) return false;
+  if (x * x + y * y < 576) return false;
+  return 0.7 * vnoise(mix(seed, 71), x, y, 10) + 0.3 * vnoise(mix(seed, 72), x, y, 4) > 0.585;
+}
+
 // ------------------------------------------------------------ grille de terrain et sites de conquête
 /** Rayon (tuiles) de la grille de terrain autour de l'origine : elle couvre tous les sites de conquête. */
 export const GRID_RADIUS = 256;

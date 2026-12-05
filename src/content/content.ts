@@ -1020,13 +1020,21 @@ export interface Biome {
  * fungus : rendement des mycéliums ; fauna : faune (plafond du repeuplement) ; oreYield : minerai par paquet (1.3 = 30 %
  * de chances d'un paquet de plus) ; bastionHp : vie des bastions et de la forteresse ; regrow : repousse de la forêt ;
  * devour : la forêt ronge les branches de nodule inutiles (pv perdus toutes les 5 s, contre 5 regagnés : une branche de 40 pv tient environ 3 min) ; ichor : quantité des veines ;
+ * froid : vitesse de pousse de tes tentacules HORS du tapis de la colonie (le tapis les protège du gel) ;
+ * glace : le biome a des plaques de glace (voir GLACE) ;
  * meteo : épisodes météo du biome.
  */
 export interface BiomeRules {
   nom?: string;
   humanSpeed?: number; growth?: number; fungus?: number; fauna?: number; oreYield?: number;
   bastionHp?: number; regrow?: number; devour?: number; ichor?: number; meteo?: MeteoId;
+  froid?: number; glace?: boolean;
 }
+/**
+ * Glace de la banquise : sur une plaque de glace, les humains à pied filent `vitesse` fois plus vite mais ratent
+ * `rate` de leurs tirs (glissade). Une plaque couvre à peu près `part` du sol sans arbre ni gisement.
+ */
+export const GLACE = { vitesse: 1.3, rate: 0.3, part: 0.3 };
 export const BIOMES: Biome[] = [
   { id: 'prairie', name: 'Prairie', desc: 'Plaines tempérées, bosquets et rivières. Le monde où tout commence.',
     palette: { sol: '#3a4b28', sol2: '#44572d', roche: '#6e6c64', eau: '#2a5a82', arbre: '#58b03c' },
@@ -1052,18 +1060,23 @@ export const BIOMES: Biome[] = [
     palette: { sol: '#2e2226', sol2: '#3a2a30', roche: '#4e4050', eau: '#3c4274', arbre: '#9a7a70' },
     water: 0.05, rock: -0.04, forest: 0.55, treeRich: 1.6, oreRich: 1.6, oreFreq: 1.2, oreDist: 0.9,
     regles: { nom: 'Pluie de cendres', fungus: 0.6, ichor: 2, meteo: 'cendres' } },
+  { id: 'banquise', name: 'Banquise', desc: "Un monde glacé : neige, plaques de glace, crevasses sans fond et rochers gelés. Gisements riches sous la glace, mais peu de bois. Grand froid : tes tentacules poussent 30 % moins vite hors du tapis, les humains glissent sur la glace (plus vite, mais ils tirent moins juste), et le blizzard aveugle tout le monde.",
+    palette: { sol: '#c3d3df', sol2: '#d3e1ea', roche: '#5a6e84', eau: '#0f2238', arbre: '#3f7f7a' },
+    water: -0.02, rock: 0.0, forest: 0.45, treeRich: 1.2, oreRich: 1.5, oreFreq: 1.15, oreDist: 1,
+    regles: { nom: 'Grand froid', froid: 0.7, glace: true, meteo: 'blizzard' } },
 ];
 // ============================================================ météo et caractère des colonies (sim-08)
 /**
  * Météo d'un biome : un épisode annoncé 20 s avant (METEO_WARN), qui dure `duree` tics, puis une pause tirée
  * entre pause[0] et pause[1] tics. effets : multiplicateurs lus par weatherMult (absents = 1) :
- * range (portée des organes de défense et des canons humains), vision (vision des humains), fly (0 : rien ne vole),
+ * range (portée des organes de défense et des canons humains), vision (vision des humains), aggro (rayon de détection
+ * de tes créatures), fly (0 : rien ne vole),
  * absorb (absorption), growth (pousse), corpse (biomasse des dépouilles), humanSpeed (humains à pied), waterFlow
  * (paquets sur les segments posés sur l'eau).
  */
 export interface MeteoDef {
   name: string; desc: string; duree: number; pause: [number, number];
-  effets: Partial<Record<'range' | 'vision' | 'fly' | 'absorb' | 'growth' | 'corpse' | 'humanSpeed' | 'waterFlow', number>>;
+  effets: Partial<Record<'range' | 'vision' | 'aggro' | 'fly' | 'absorb' | 'growth' | 'corpse' | 'humanSpeed' | 'waterFlow', number>>;
 }
 export const METEO_WARN = 20 * TPS;
 export const METEO: Record<MeteoId, MeteoDef> = {
@@ -1073,6 +1086,8 @@ export const METEO: Record<MeteoId, MeteoDef> = {
     duree: 60 * TPS, pause: [5 * 60 * TPS, 8 * 60 * TPS], effets: { absorb: 0.5, growth: 0.5, corpse: 2 } },
   crue: { name: 'Crue', desc: 'Les humains à pied pataugent (encore plus lents), et tes tentacules posés sur l\'eau transportent deux fois plus vite.',
     duree: 50 * TPS, pause: [6 * 60 * TPS, 9 * 60 * TPS], effets: { humanSpeed: 0.75, waterFlow: 2 } },
+  blizzard: { name: 'Blizzard', desc: 'Le vent glacé aveugle tout le monde : les humains ne voient plus qu\'à moitié, tes créatures aussi, et les humains à pied avancent 20 % moins vite.',
+    duree: 40 * TPS, pause: [4 * 60 * TPS, 6 * 60 * TPS], effets: { vision: 0.5, aggro: 0.5, humanSpeed: 0.8 } },
   orage: { name: 'Orage', desc: 'La pluie battante réduit un peu la vision des humains, et la foudre tombe au hasard autour du cerveau : elle blesse un humain ou un bastion, abîme un organe ou un tentacule (et en coupe parfois un). Il faut parfois choisir où ne pas bâtir.',
     duree: 45 * TPS, pause: [4 * 60 * TPS, 6 * 60 * TPS], effets: { vision: 0.85 } },
 };
@@ -1116,10 +1131,16 @@ export const CARACTERES: CaractereDef[] = [
 ];
 // ============================================================ fin météo et caractère (sim-08)
 
-/** Biome de la planète numéro `planet` (1 = prairie, puis les autres en boucle). */
+/**
+ * Biome de la planète numéro `planet` (1 = prairie, puis les six premiers en boucle). La banquise prend chaque
+ * septième planète (7, 14...) : toutes les autres gardent le biome qu'elles avaient avant son arrivée,
+ * pour que les sauvegardes existantes se rechargent sur le même monde.
+ */
+export const BIOMES_BOUCLE = 6;
 export function biomeOf(planet: number): Biome {
   const n = Math.max(1, Math.floor(planet));
-  return BIOMES[(n - 1) % BIOMES.length];
+  if (n % 7 === 0) return BIOMES[BIOMES_BOUCLE];
+  return BIOMES[(n - 1) % BIOMES_BOUCLE];
 }
 
 // ------------------------------------------------------------ essaimage

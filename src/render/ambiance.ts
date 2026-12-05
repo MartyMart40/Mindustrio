@@ -101,6 +101,10 @@ const ANIMES_BIOME: Record<string, Regle[]> = {
     { terrain: EAU, kind: 'scintille', p: 0.06 }, { terrain: EAU, kind: 'onde', p: 0.1, rive: true },
     { terrain: SOL, kind: 'braise', p: 0.02 }, { terrain: SOL, kind: 'fumee', p: 0.006 }, { terrain: SOL, kind: 'bestiole', p: 0.004 },
   ],
+  // banquise : éclats de givre qui scintillent sur la neige, rien dans les crevasses
+  banquise: [
+    { terrain: SOL, kind: 'scintille', p: 0.05 },
+  ],
 };
 
 /** Détail animé d'une tuile de terrain `terrain` dans le biome `biome`, pour le hachage `h` (0 à 1), ou null. */

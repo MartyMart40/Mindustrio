@@ -30,6 +30,8 @@ export const PROFILS_RYTHME: Record<string, ProfilRythme> = {
   jungle: { freq: 260, q: 1.5, mesures: [[{ t: 0, dur: 0.2, vel: 0.45 }, { t: 0.5, dur: 0.15, vel: 0.22 }, { t: 1.5, dur: 0.2, vel: 0.35 }, { t: 2, dur: 0.2, vel: 0.45 }, { t: 2.75, dur: 0.15, vel: 0.25 }, { t: 3.5, dur: 0.2, vel: 0.35 }]] },
   // cendres : rares battements sourds, irréguliers
   cendres: { freq: 120, q: 3, mesures: [[{ t: 0, dur: 0.6, vel: 0.4 }, { t: 2.5, dur: 0.5, vel: 0.3 }], [{ t: 3.75, dur: 0.25, vel: 0.2 }]] },
+  // banquise : tintements de givre, rares et aigus, résonance cristalline
+  banquise: { freq: 1500, q: 10, mesures: [[{ t: 0.5, dur: 0.35, vel: 0.2 }, { t: 2.25, dur: 0.3, vel: 0.15 }], [{ t: 1.75, dur: 0.4, vel: 0.18 }], []] },
 };
 
 export function profilRythme(biome: string | undefined): ProfilRythme {

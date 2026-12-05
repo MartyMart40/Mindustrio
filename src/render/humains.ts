@@ -185,6 +185,9 @@ export class HumanSprites {
   canvas: HTMLCanvasElement | null = null;
   size = 0;
 
+  /** habillage d'hiver (banquise) : parkas, dans la clé des lutins */
+  hiver = false;
+
   reset(): void { this.lutins.clear(); }
 
   beginFrame(): void {
@@ -207,7 +210,7 @@ export class HumanSprites {
   get(type: HumanId, col: string, d: number, fin: boolean): boolean {
     if (!lutinServi(d)) return false;
     const dq = Math.round(d * 2) / 2;
-    const key = type + col + dq + (fin ? 'f' : 's');
+    const key = type + col + dq + (fin ? 'f' : 's') + (this.hiver ? 'h' : '');
     let s = this.lutins.get(key);
     if (!s) {
       if (this.built >= BUILD_MAX) return false;
@@ -218,7 +221,7 @@ export class HumanSprites {
       canvas.width = size; canvas.height = size;
       const g = canvas.getContext('2d')!;
       g.setTransform(dq, 0, 0, dq, size / 2, size / 2);
-      drawHuman(g, type, 0, 0, 1, 0, 0, col, fin);
+      drawHuman(g, type, 0, 0, 1, 0, 0, col, fin, this.hiver);
       s = { canvas, size, used: 0 };
       this.lutins.set(key, s);
     }

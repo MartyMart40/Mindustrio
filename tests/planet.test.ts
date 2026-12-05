@@ -1,7 +1,7 @@
 // Planètes, difficulté, gènes, biomes, essaimage : sur le vrai monde.
 import { planetTrait } from '../src/sim/scale';
 import { describe, expect, it } from 'vitest';
-import { BASE_MODS, BIOMES, BRAIN, CONQUEST, DIFFICULTIES, GENES, HUMANS, SWARM, WAVES, biomeOf } from '../src/content/content';
+import { BASE_MODS, BIOMES, BIOMES_BOUCLE, BRAIN, CONQUEST, DIFFICULTIES, GENES, HUMANS, SWARM, WAVES, biomeOf } from '../src/content/content';
 import { spawnCreature } from '../src/sim/combat';
 import { nodeAt, terrainAt } from '../src/sim/world';
 import type { Outpost } from '../src/sim/types';
@@ -39,7 +39,7 @@ describe('contenu', () => {
     }
     expect(biomeOf(1)).toBe(BIOMES[0]);
     expect(biomeOf(2)).toBe(BIOMES[1]);
-    expect(biomeOf(BIOMES.length + 1)).toBe(BIOMES[0]);
+    expect(biomeOf(BIOMES_BOUCLE + 1 + 6)).toBe(BIOMES[0]); // planète 13 : la prairie revient
     expect(Object.keys(DIFFICULTIES)).toEqual(['paisible', 'normal', 'brutal']);
     expect(DIFFICULTIES.normal).toMatchObject({ enemy: 1, budget: 1, calm: 1 });
   });
@@ -72,8 +72,8 @@ describe('biomes et génération', () => {
     expect(sum(id('jungle')).trees).toBeGreaterThan(prairie.trees * 1.5);
     expect(sum(id('steppe')).trees).toBeLessThan(prairie.trees * 0.6);
     // même biome une boucle plus loin : même terrain, sol plus riche
-    const again = sum(BIOMES.length + 1);
-    expect(again.water).toBe(prairie.water);
+    const again = sum(13);
+    expect(Math.abs(again.water - prairie.water)).toBeLessThan(prairie.water * 0.02); // (les sites de conquête dégagent un peu plus de sol)
     expect(again.ore).toBeGreaterThan(prairie.ore * 1.5);
   });
 });

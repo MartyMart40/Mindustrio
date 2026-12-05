@@ -5,11 +5,12 @@
  * chaque tic : elles ne font pas partie de l'état et n'ont aucune mémoire.
  */
 import { outpostFell } from './sites';
-import { WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
-import { rand } from './rng';
+import { hash2, rand } from './rng';
+import { glaceAt } from './world';
 import { FAR, nearestFooting, nextStep, pathOpen, solid, stepX, stepY, walkDistance } from './path';
 import { biomeRules, fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, reprisalDamage, reprisalLevel, traitOf } from './scale';
 import { weatherMult } from './weather';
@@ -526,7 +527,7 @@ function tickCreatures(state: GameState): void {
       const mode: PostureId = posture === 'siege' && siegeFirst === undefined ? 'chasse' : posture;
       const guard = mode === 'garde' && home !== undefined;
       const hx = guard ? home.x + 0.5 : c.x, hy = guard ? home.y + 0.5 : c.y;
-      const radius = guard ? R.guardRadius : mode === 'siege' ? Math.min(def.aggro, R.siegeIgnore) : def.aggro;
+      const radius = (guard ? R.guardRadius : mode === 'siege' ? Math.min(def.aggro, R.siegeIgnore) : def.aggro) * weatherMult(state, 'aggro'); // sim-08 : blizzard
       const r2 = radius * radius;
       const leash = mode === 'chasse' || mode === 'escorte';
       const list = def.hitsAir ? allHumans : groundHumans;
@@ -1087,6 +1088,7 @@ function tickHumans(state: GameState): void {
   const footSpeed = (biomeRules(state).humanSpeed ?? 1) * weatherMult(state, 'humanSpeed');
   const sight = weatherMult(state, 'vision');
   const grounded = weatherMult(state, 'fly') === 0;
+  const verglas = biomeRules(state).glace === true; // banquise : plaques de glace
   const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
   const occ = new Map<number, Mobile>();
   for (const h of state.humans.values()) {
@@ -1155,7 +1157,11 @@ function tickHumans(state: GameState): void {
     if (inRange && h.target) {
       if (h.cooldown <= 0) {
         h.cooldown = def.cooldown;
-        if (role === 'artilleur') {
+        // banquise : sur la glace, il glisse et tire à côté (le tir part, mais ne touche rien)
+        if (verglas && !def.flying && glaceAt(state.seed, state.planet, Math.floor(h.x), Math.floor(h.y))
+          && hash2(h.id * 7 + 3, state.tick, 91) < GLACE.rate) {
+          fx(state, h.type === 'incinerateur' || role === 'mecha' ? 'flamme' : 'tir', h.x, h.y, gx + (hash2(h.id, state.tick, 92) - 0.5) * 3, gy + (hash2(h.id, state.tick, 93) - 0.5) * 3, 6, true);
+        } else if (role === 'artilleur') {
           // obus lent : pleins dégâts à l'organe visé, un éclat aux organes et segments voisins
           fx(state, 'tir', h.x, h.y, gx, gy, TACTICS.artilleur.fxTtl, true, 'artilleur');
           const dmg = def.damage * enemy;
@@ -1191,6 +1197,7 @@ function tickHumans(state: GameState): void {
       let speed = def.speed / TPS;
       if (h.slow !== undefined) speed *= 1 - STING.slow; // nuée : humain piqué
       if (footSpeed !== 1 && !def.flying) speed *= footSpeed;
+      if (verglas && !def.flying && glaceAt(state.seed, state.planet, Math.floor(h.x), Math.floor(h.y))) speed *= GLACE.vitesse;
       if (slow > 0 && !def.flying && state.tapis.has(tkey(Math.floor(h.x), Math.floor(h.y)))) speed *= Math.max(0, 1 - slow);
       if (h.dest !== undefined && !h.target) {
         // convoi : tout droit vers sa destination, sans s'occuper du joueur tant qu'on ne le gêne pas

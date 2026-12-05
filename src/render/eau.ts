@@ -471,7 +471,8 @@ export class Eau {
     }
     this.morceaux = vis.length;
     g.save();
-    if (vis.length > 0) {
+    // banquise : les crevasses sont mortes, sans ondes ni écume
+    if (vis.length > 0 && c.biome !== 'banquise') {
       const haute = r.niveau === 2;
       if (!this.planche) this.planche = fabriquerEau(c.biome);
       const at = this.planche;
@@ -528,7 +529,7 @@ export class Eau {
   }
 
   private dessinerHerbe(g: CanvasRenderingContext2D, chunks: ChunkCache, state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, c: ContexteEau, cx0: number, cy0: number, cx1: number, cy1: number): void {
-    if (c.biome === 'massif' || c.biome === 'cendres') return;
+    if (c.biome === 'massif' || c.biome === 'cendres' || c.biome === 'banquise') return;
     const ck = c.herbe[0] + c.herbe[1];
     if (!this.herbier || this.herbierCle !== ck) { this.herbier = fabriquerHerbier(c.herbe[0], c.herbe[1]); this.herbierCle = ck; }
     const at = this.herbier;

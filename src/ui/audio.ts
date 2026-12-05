@@ -254,6 +254,10 @@ export class Sfx {
       if (kind === 'poussiere') {
         this.noise('bandpass', 500, 1500, 1.4, v * 1.6, 0, 1.2);
         this.tone('sine', 330, 300, 0.9, v * 0.8, 0.1);
+      } else if (kind === 'blizzard') {
+        this.noise('bandpass', 900, 2600, 1.2, v * 1.6, 0, 1.4);
+        this.tone('sine', 1320, 1180, 0.8, v * 0.5, 0.1);
+        this.tone('sine', 990, 880, 1.0, v * 0.4, 0.4);
       } else if (kind === 'orage') {
         this.tone('sine', 70, 48, 1.8, v * 2);
         this.noise('lowpass', 500, 120, 1.6, v * 1.4, 0.15);

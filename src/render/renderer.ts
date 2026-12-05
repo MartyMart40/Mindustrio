@@ -18,6 +18,7 @@ import type { ReglagesEau } from './eau';
 import { OrganSprites, SHADOW } from './sprites';
 import { cadenceCerveau, formeCerveau, fractionVie, stadeAffiche, stadeValide } from './cerveau';
 import { dessinerParureArriere, dessinerParureAvant } from './cerveauDessin';
+import { PAS_CAP, PAS_CAP_BASSE, Pas } from './pas';
 import { HumanSprites, estBoss, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
 import { couleurAmi, couleurEnnemi, couleurMatiere, couleurVenin, normMode, paletteCouleurs } from './couleurs';
 import type { PaletteCouleurs } from './couleurs';
@@ -221,6 +222,9 @@ export class Renderer {
   private sprites = new OrganSprites();
   /** lutins des humains par type et par couleur (voir humains.ts) */
   private humSprites = new HumanSprites();
+  /** banquise : traces de pas dans la neige, et habillage d'hiver des humains */
+  private pas = new Pas();
+  private neige = false;
   /** constructions humaines : lutins fixes, tourelles, ruines mémorisées (voir forts.ts) */
   private forts = new Forts();
   private cfgForts: CfgForts = { calm: false, reduced: false, lowDetail: false, nuit: 0, mode: 'normales', accent: '#5fb0ff', contour: null, d: 22 };
@@ -390,7 +394,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
+  reset(seed: number, planet = 1): void { this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -2113,6 +2117,11 @@ export class Renderer {
       g.strokeStyle = 'rgba(170,220,255,0.6)'; g.lineWidth = 0.035; g.stroke(socle);
     }
     const hs = this.humSprites, tm = g.getTransform();
+    if (this.neige) {
+      // traces de pas dans la neige, sous les humains
+      this.pas.cap = this.lowDetail ? PAS_CAP_BASSE : PAS_CAP;
+      this.pas.draw(g, x0 - 1, y0 - 1, x1 + 1, y1 + 1, time, this.pal.mode === 'contraste');
+    }
     const droit = tm.b === 0 && tm.c === 0 && tm.a === tm.d;
     const reg = { calm: this.calm, reduced: this.reduced, lowDetail: this.lowDetail };
     const mode = this.pal.mode;
@@ -2134,6 +2143,7 @@ export class Renderer {
       const bal = balancementMarche(h.type, reg);
       const moving = ov.prevX.get(h.id) !== h.x || ov.prevY.get(h.id) !== h.y;
       const pose = poseMarche(bal, time, phaseHumain(h.id), moving || !!HUMANS[h.type].flying);
+      if (this.neige && moving && !HUMANS[h.type].flying && !estBoss(h.type)) this.pas.note(h.id, x, y, ha[i], time);
       if (droit && hs.get(h.type, col, tm.a, !this.lowDetail)) {
         // lutin pré-rendu tourné vers l'est : posé avec cap et balancement
         const S = hs.size / (Math.round(tm.a * 2) / 2);
@@ -2141,7 +2151,7 @@ export class Renderer {
         g.translate(x, y + pose.dy); g.rotate(ha[i] + pose.rot);
         g.drawImage(hs.canvas!, -S / 2, -S / 2, S, S);
         g.restore();
-      } else drawHuman(g, h.type, x, y + pose.dy, 1, ha[i] + pose.rot, time, col, !this.lowDetail);
+      } else drawHuman(g, h.type, x, y + pose.dy, 1, ha[i] + pose.rot, time, col, !this.lowDetail, this.neige);
       if (estBoss(h.type)) this.bar(x, y - rayonHumain(h.type) - 0.7, 6, h.hp / h.maxHp, true);
       else if (h.type === 'titan') this.bar(x, y - 1.85, 2.8, h.hp / h.maxHp, true);
       else if (h.hp < h.maxHp) { const big = h.type === 'marcheur' || h.type === 'barge'; this.bar(x, y - (big ? 0.95 : 0.55), big ? 1.2 : 0.6, h.hp / h.maxHp, true); }

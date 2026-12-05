@@ -5,7 +5,7 @@
  */
 import { CHUNK, ckey, NodeKind, tkey, Terrain } from '../sim/types';
 import type { Chunk, GameState } from '../sim/types';
-import { generateChunk } from '../sim/world';
+import { generateChunk, glaceAt } from '../sim/world';
 import { biomeOf } from '../content/content';
 import { biomeStyle } from './palette';
 import { ajouterFixes, remplirFixes } from './ambiance';
@@ -247,6 +247,7 @@ function drawDetail(g: CanvasRenderingContext2D, kind: DetailKind, x: number, y:
 }
 
 const tapisHas = new Uint8Array((CHUNK + 6) * (CHUNK + 6));
+const iceBuf = new Uint8Array((CHUNK + 6) * (CHUNK + 6));
 const TAU = Math.PI * 2;
 
 export class ChunkCache {
@@ -471,6 +472,8 @@ export class ChunkCache {
     // 3. détails du biome sur les tuiles de sol
     this.drawDetails(g, cx, cy, gt);
 
+    // 3b. banquise : plaques de glace par-dessus la neige (sous les arbres, les gisements et le tapis)
+    if (this.biomeId === 'banquise') this.drawGlace(g, ox, oy, gt);
     // 4. eau
     if (hasWater) this.drawWater(g, ox, oy, G, gt);
     // 5. roche
@@ -676,6 +679,54 @@ export class ChunkCache {
     g.restore();
   }
 
+  /**
+   * Plaques de glace de la banquise : formes arrondies d'un bleu pâle, liseré clair au nord-ouest et bleu sombre
+   * au sud-est, reflets obliques qui accrochent la lumière, quelques fissures blanches. Cuit dans la texture.
+   */
+  private drawGlace(g: CanvasRenderingContext2D, ox: number, oy: number, gt: (lx: number, ly: number) => number): void {
+    const s = this.seed, W = CHUNK + 6;
+    const ice = iceBuf;
+    for (let ly = -3; ly < CHUNK + 3; ly++) for (let lx = -3; lx < CHUNK + 3; lx++) {
+      ice[(ly + 3) * W + lx + 3] = gt(lx, ly) === Terrain.Sol && glaceAt(s, this.planet, ox + lx, oy + ly) ? 1 : 0;
+    }
+    const at = (lx: number, ly: number): number => (lx < -3 || ly < -3 || lx >= CHUNK + 3 || ly >= CHUNK + 3 ? 0 : (ice[(ly + 3) * W + lx + 3] === 1 ? 1 : 0));
+    let any = false;
+    for (let ly = -1; ly <= CHUNK && !any; ly++) for (let lx = -1; lx <= CHUNK; lx++) if (at(lx, ly)) { any = true; break; }
+    if (!any) return;
+    const path = this.shapePath((lx, ly) => at(lx, ly), 1, ox, oy);
+    g.save();
+    g.fillStyle = 'rgba(88,150,200,0.55)'; g.fill(path);
+    g.clip(path);
+    // dégradé de teinte : plus profond au centre des plaques, plus clair au bord
+    g.fillStyle = 'rgba(40,110,176,0.22)';
+    g.fill(this.doubled(path, 6, 6), 'evenodd');
+    g.fillStyle = 'rgba(255,255,255,0.5)';
+    g.fill(this.doubled(path, 3, 3), 'evenodd');
+    g.fillStyle = 'rgba(20,60,110,0.3)';
+    g.fill(this.doubled(path, -2, -2), 'evenodd');
+    // reflets : traits obliques clairs, fissures blanches
+    const refl = new Path2D(), fiss = new Path2D();
+    for (let ly = -1; ly <= CHUNK; ly++) for (let lx = -1; lx <= CHUNK; lx++) {
+      if (!at(lx, ly)) continue;
+      const wx = ox + lx, wy = oy + ly;
+      const h = hash2(wx, wy, s + 121);
+      const px = lx * TP, py = ly * TP;
+      if (h < 0.4) {
+        const x = px + 2 + hash2(wx, wy, s + 122) * 8, y = py + 2 + hash2(wx, wy, s + 123) * 8, l = 5 + h * 18;
+        refl.moveTo(x, y + l * 0.5); refl.lineTo(x + l * 0.6, y - l * 0.3);
+        refl.moveTo(x + 2.5, y + l * 0.5 + 2); refl.lineTo(x + l * 0.4, y + 1);
+      }
+      if (h > 0.9) {
+        const x = px + hash2(wx, wy, s + 124) * TP, y = py + hash2(wx, wy, s + 125) * TP;
+        fiss.moveTo(x, y); fiss.lineTo(x + 6, y + 4); fiss.lineTo(x + 9, y + 3); fiss.moveTo(x + 6, y + 4); fiss.lineTo(x + 7, y + 10);
+      }
+    }
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 1.4; g.stroke(refl);
+    g.strokeStyle = 'rgba(240,250,255,0.7)'; g.lineWidth = 0.8; g.stroke(fiss);
+    g.restore();
+  }
+
   /** Taches de terre humide et petits cailloux le long des rives et de la roche, puis cailloux et feuilles du sol nu. */
   private drawBords(g: CanvasRenderingContext2D, state: GameState, cx: number, cy: number, gt: (lx: number, ly: number) => number): void {
     const s = this.seed, ox = cx * CHUNK, oy = cy * CHUNK;
@@ -731,6 +782,8 @@ export class ChunkCache {
     // relief : arête claire en haut à gauche, face sombre en bas à droite
     g.fillStyle = 'rgba(232,226,214,0.30)';
     g.fill(this.doubled(rock, 3, 3), 'evenodd');
+    // banquise : un givre blanc coiffe les rochers
+    if (this.biomeId === 'banquise') { g.fillStyle = 'rgba(244,250,255,0.42)'; g.fill(this.doubled(rock, 6, 6), 'evenodd'); }
     g.fillStyle = 'rgba(8,6,12,0.40)';
     g.fill(this.doubled(rock, -3, -3), 'evenodd');
     // facettes claires et fissures rares
@@ -923,6 +976,8 @@ export class ChunkCache {
       }
       g.fill();
     };
+    // banquise : la chaleur de la colonie fait fondre la neige autour du tapis (neige fondue, bleu sombre)
+    if (this.biomeId === 'banquise') { pass(0.62, 0.55, 'rgba(70,98,140,0.16)', tiles); pass(0.48, 0.42, 'rgba(60,84,124,0.2)', tiles); }
     pass(0.34, 0.3, 'rgba(18,5,22,0.15)', tiles);
     pass(0.2, 0.17, 'rgba(18,5,22,0.22)', tiles);
     pass(0.1, 0.09, '#12070f', tiles);
