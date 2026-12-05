@@ -2422,7 +2422,7 @@ export class Hud {
     if (Math.abs(state.tick - this.adviceTick) >= 15) {
       this.adviceTick = state.tick;
       try { this.advice = defenseAdvice(state, { net: this.net, empty: this.emptyNodules, wasLow: !!this.advice && this.advice.id === 'def-revenu' }); } catch { this.advice = null; }
-      if (!this.advice) try { this.advice = economieAdvice(state); } catch { this.advice = null; }
+      if (!this.advice) try { this.advice = economieAdvice(state, { parMin: { or: this.meter.rate('or', 60) * 60, fer: this.meter.rate('fer', 60) * 60 } }); } catch { this.advice = null; }
     }
     const adv = this.advice;
     const key = (state.planet || 1) + ':' + done.map((d) => (d ? '1' : '0')).join('') + (adv ? '|' + adv.id + '|' + adv.text : '');

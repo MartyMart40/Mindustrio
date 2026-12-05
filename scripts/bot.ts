@@ -52,6 +52,7 @@ function conseilEco(): ReturnType<typeof economieAdvice> {
 }
 function suivreConseil(): void {
   const a = conseilEco();
+  if (a && a.id === 'eco-surregime') { if (applyCommand(s, { type: 'surregime' }).ok) stats.overdrives++; return; }
   if (!a || !a.poses || (a.id !== 'eco-glande' && a.id !== 'eco-digesteur')) return;
   const plan = planUsine(s, a.id === 'eco-glande' ? 'glande' : 'digesteur', a.poses);
   for (const p of plan.poses) applyCommand(s, { type: 'organe', organ: p.organ, x: p.x, y: p.y });

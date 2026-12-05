@@ -25,6 +25,8 @@ export const ECO = {
   deborde: 2500,
   /** biomasse au stock à partir de laquelle le surrégime est proposé quand l'or ou le fer traîne */
   surregime: 1500,
+  /** minutes d'attente au rythme actuel au-delà desquelles l'or ou le fer arrive « au compte-gouttes » */
+  attenteMax: 6,
   /** tuiles de gisement d'or ou de fer absorbées sous lesquelles on conseille d'en relier un autre */
   tuilesMin: 6,
 };
@@ -72,7 +74,12 @@ function usines(state: GameState): { glandes: number; digesteurs: number } {
  * Le conseil d'économie, ou null. Seulement hors assaut, après le tutoriel, et quand la biomasse dort.
  * Ordre : digérer le minerai qui attend, synthétiser la chitine qui manque, relier l'or ou le fer qui manque.
  */
-export function economieAdvice(state: GameState): DefenseAdvice | null {
+export interface EcoCtx {
+  /** rythme d'arrivée récent par minute (mesuré par l'interface), pour juger qu'une matière arrive trop lentement */
+  parMin?: Partial<Record<ItemId, number>>;
+}
+
+export function economieAdvice(state: GameState, ctx: EcoCtx = {}): DefenseAdvice | null {
   if (state.gameOver || state.waves.phase === 'assaut' || tutorialActive(state)) return null;
   if ((state.stock.biomasse || 0) < ECO.dormante) return null;
   const st = manqueStade(state);
@@ -112,9 +119,20 @@ export function economieAdvice(state: GameState): DefenseAdvice | null {
   }
   // 3. l'or ou le fer manque et peu de gisements sont reliés : pousser vers un autre gisement
   const vifs = tuilesVives(state);
-  const genre: 'or' | 'fer' | null = m.or && vifs.or < ECO.tuilesMin * 2 ? 'or' : m.fer && vifs.fer < ECO.tuilesMin ? 'fer' : null;
+  const goutte = (id: 'or' | 'fer'): number => { const r = ctx.parMin?.[id] ?? 0; return r > 0 && (m[id] || 0) / r > ECO.attenteMax ? r : 0; };
+  const genre: 'or' | 'fer' | null = m.or && (vifs.or < ECO.tuilesMin * 2 || goutte('or')) ? 'or' : m.fer && (vifs.fer < ECO.tuilesMin || goutte('fer')) ? 'fer' : null;
   if (genre) {
     const aucun = vifs[genre] === 0;
+    const r = goutte(genre);
+    if (r && !aucun) {
+      return {
+        id: 'eco-' + genre, cible: genre, outil: 'tentacule', test: never,
+        text: (genre === 'or' ? 'L’or' : 'Le fer') + ' arrive au compte-gouttes (' + Math.round(r) + ' par minute) : relie un autre gisement ' + (genre === 'or' ? 'd’or' : 'de fer'),
+        step: (tool, touch) => (tool.kind === 'tentacule'
+          ? tap(touch) + ' le gisement (bouton Gisement le trouve), puis Pousser.'
+          : 'Bouton Gisement : il choisit ' + (genre === 'or' ? 'l’or' : 'le fer') + ' le plus proche. Ta biomasse paie la pousse.'),
+      };
+    }
     return {
       id: 'eco-' + genre, cible: genre, outil: 'tentacule', test: never,
       text: 'Le stade ' + st.nom.replace(/^Stade /, '') + ' attend ' + m[genre] + ' ' + (genre === 'or' ? 'd’or' : 'de fer') + ' : ' + (aucun ? 'relie un gisement' : 'relie un deuxième gisement') + (genre === 'or' ? ' d’or' : ' de fer'),
@@ -127,7 +145,8 @@ export function economieAdvice(state: GameState): DefenseAdvice | null {
   let surregime = false;
   try { surregime = canOverdrive(state).ok; } catch { surregime = false; }
   const lent: 'or' | 'fer' | null = m.or && vifs.or > 0 ? 'or' : m.fer && vifs.fer > 0 ? 'fer' : null;
-  if (lent && surregime && state.stock.biomasse >= ECO.surregime) {
+  const gardeStade = EVOLUTIONS.find((e) => e.toStage === stage + 1 && e.stage === stage)?.cost.biomasse || 0;
+  if (lent && surregime && state.stock.biomasse >= Math.max(ECO.surregime, gardeStade + OVERDRIVE.cost)) {
     return {
       id: 'eco-surregime', test: never,
       text: 'Le stade ' + st.nom.replace(/^Stade /, '') + ' attend ' + m[lent] + ' ' + (lent === 'or' ? 'd’or' : 'de fer') + ' : lance le Surrégime',

@@ -89,11 +89,16 @@ describe('surrégime', () => {
       }
     }
     expect(n).toBe(14);
+    s.stock.biomasse = 1800 + 600;
     const a = economieAdvice(s);
     expect(a?.id).toBe('eco-surregime');
     expect(a?.text).toMatch(/attend 600 d’or : lance le Surrégime$/);
-    s.stock.biomasse = 1400;
-    expect(economieAdvice(s)).toBeNull();
+    // l'or arrive trop lentement (600 manquants à 50 par minute) : un autre gisement d'abord
+    s.stock.biomasse = 2400;
+    expect(economieAdvice(s, { parMin: { or: 50 } })?.text).toBe('L’or arrive au compte-gouttes (50 par minute) : relie un autre gisement d’or');
+    expect(economieAdvice(s, { parMin: { or: 200 } })?.id).toBe('eco-surregime');
+    s.stock.biomasse = 1800 + 599;
+    expect(economieAdvice(s)?.id).not.toBe('eco-surregime');
   });
 });
 
