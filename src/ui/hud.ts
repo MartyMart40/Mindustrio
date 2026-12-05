@@ -124,6 +124,8 @@ export interface HudActions {
   showTypes(types: string[], label: string): void;
   seeType(type: string): void;
   clearFocus(): void;
+  /** photo de la colonie (cadrage, bandeau, partage ou téléchargement) ; renvoie le message à montrer */
+  photo(): Promise<string>;
 }
 
 export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes' | 'journal' | 'organes' | 'hautsfaits';
@@ -1369,6 +1371,11 @@ export class Hud {
     mh2.addEventListener('click', () => this.toggle('hautsfaits'));
     const mf = h('button', 'vx-btn', 'Plein écran', nav);
     mf.addEventListener('click', () => { this.close(); void this.toggleFullscreen(); });
+    const mph = h('button', 'vx-btn', 'Photo de la colonie', nav);
+    mph.addEventListener('click', () => {
+      this.status('Photo en cours...');
+      this.act.photo().then((m) => this.status(m), () => this.status('Photo impossible.'));
+    });
     h('h3', undefined, 'Son', this.menuPanel);
     const audio = h('div', 'vx-audio-block', undefined, this.menuPanel);
     this.menuSound = h('button', 'vx-btn vx-audio-btn', '', audio);

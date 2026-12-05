@@ -53,6 +53,7 @@ import { apercuAnnulation, isBrainTile, planGrowth } from '../sim/tentacles';
 import { canPlaceOrgan } from '../sim/organs';
 import { brainR, brainSize, lashRange, maxRoots, noduleSector, rootCount } from '../render/brain';
 import { Camera } from '../render/camera';
+import { bandeauLignes, boiteEnglobante, cadrer, composer, margePour, nomFichier, proposer, tuilesColonie } from './photo';
 import { Minimap } from '../render/minimap';
 import { Renderer } from '../render/renderer';
 import { Juice } from '../render/juice';
@@ -396,6 +397,32 @@ export function mount(root: HTMLElement): void {
   function goto(x: number, y: number): void { glide(x + 0.5, y + 0.5, cam.zoom < 14 ? 18 : undefined); }
   function recenter(): void { glide(game.brain.x + 0.5, game.brain.y + 0.5); }
 
+  /** Photo : la caméra cadre toute la colonie le temps d'un dessin synchrone (la partie ne bouge pas), puis revient. */
+  function takePhoto(): Promise<string> {
+    if (!game || fatal) return Promise.resolve('Photo impossible pour le moment.');
+    const boite = boiteEnglobante(tuilesColonie(game));
+    if (!boite) return Promise.resolve('Rien à photographier.');
+    const c0 = { x: cam.x, y: cam.y, zoom: cam.zoom };
+    const cadre = cadrer(boite, cam.w, cam.h, margePour(boite));
+    const propre: Overlay = {
+      ...overlay, hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFinger: null, dragLabel: null, organ: null, ghost: null, colle: null,
+      removeAt: null, organCheck: null, removeKeys: null, removeOrgan: 0, rangeOrgan: 0, selected: null, focus: null, origin: null, brainRange: false,
+      rangeAt: null, goal: null, alertAt: null, armed: null, showRoute: false, routeHints: false, showWave: false, free: null, waveLabel: '', alpha: 1,
+    };
+    let image: HTMLCanvasElement;
+    try {
+      cam.x = cadre.x; cam.y = cadre.y; cam.zoom = cadre.zoom;
+      renderer.draw(game, cam, propre, performance.now() / 1000);
+      image = composer(renderer.canvas, bandeauLignes(planetName(game), STAGE_NAMES[game.evo.stage] || String(game.evo.stage), fmtDuration(Math.max(0, game.tick / TPS))));
+    } catch (e) {
+      console.error(e);
+      return Promise.resolve('Photo impossible.');
+    } finally {
+      cam.x = c0.x; cam.y = c0.y; cam.zoom = c0.zoom;
+    }
+    return proposer(image, nomFichier(planetName(game)));
+  }
+
   const hud = new Hud(wrap, {
     setSpeed, selectTool, goto, showTypes, seeType, clearFocus,
     closeInspect, fichePush, nextDeposit, nextTrouble, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal, ficheSame, ficheCopyPlan, fichePastePlan, ficheNextPlan,
@@ -406,6 +433,7 @@ export function mount(root: HTMLElement): void {
     adapter: (id) => command({ type: 'adapter', id }, true),
     overdrive: () => command({ type: 'surregime' }),
     saveNow: () => writeSave(),
+    photo: () => takePhoto(),
     loadLast: () => { const t = readSave(); return !!t && loadText(t) === null; },
     hasWaveSave: () => !!waveSave(),
     loadWaveSave: () => { const t = waveSave(); return !!t && loadText(t) === null; },
