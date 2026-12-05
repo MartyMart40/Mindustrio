@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 50,
+    titre: 'Nuits lumineuses et musique de boss',
+    date: '2026-12-05',
+    points: [
+      'La nuit, ta colonie luit dans sa teinte : cerveau, organes, veines des tentacules et bibittes percent l’obscurité. Les projecteurs des bastions balaient le sol, les soldats portent une lampe, le feu, les explosions et les éclairs illuminent autour d’eux. Rien en qualité Basse.',
+      'Quand un boss humain arrive, une musique martiale remplace celle de l’assaut, avec un accord de victoire à sa chute.',
+      'Chaque biome a son petit rythme, et la musique s’assourdit pendant l’orage pour laisser passer la pluie et le tonnerre.',
+    ],
+  },
+  {
     version: 49,
     titre: 'Méduse-sentinelle',
     date: '2026-12-05',
@@ -58,16 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Cocon royal, troisième méga-bibitte : la Reine-mère, lente et énorme, pond un rampant toutes les 5 secondes en marchant, douze au plus.',
       'Évolution, colonne Créatures : Crocs venimeux, Plaques chitineuses, Ailes puissantes, Couvée rapide et Instinct de meute, chacune à plusieurs niveaux. Les plaques et le venin se voient sur tes bibittes.',
       'Bastions, forteresse et avant-postes redessinés : tourelles qui suivent leur cible, drapeaux, projecteurs la nuit, fissures, fumée et flammes quand ils souffrent, effondrement et ruines.',
-    ],
-  },
-  {
-    version: 44,
-    titre: 'Les humains ripostent',
-    date: '2026-12-05',
-    points: [
-      'Si tes bibittes volent, les humains amènent des Lance-filets : six fois plus forts contre ce qui vole, ils clouent une libellule au sol deux secondes. Les méga-bibittes échappent au filet.',
-      'Si tu envoies des fouisseuses, des Renifleurs les flairent sous terre et les rendent visibles. Sans volants ni fouisseuses, rien ne change.',
-      'Tes tentacules grandissent avec la colonie : anneaux au stade 2, épines au stade 3, bulbes et veines lumineuses au stade 4. Ceux qui poussent sont vert tendre, ceux qui souffrent s’assombrissent.',
     ],
   },
 ];
