@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 38,
+    titre: 'Rebrancher en un geste',
+    date: '2026-12-05',
+    points: [
+      'Après un assaut, « Rebranche ce qui a été coupé » a son bouton Fais-le : les branches grises les plus précieuses se reconnectent d’un coup, dans la limite de ta biomasse. S’il est impossible, le conseil dit pourquoi.',
+      'Le conseil ne s’affiche plus pour quelques bouts isolés sans organe.',
+      'Prendre un outil après Voir ne rezoome plus au point de sortir la cible de l’écran.',
+    ],
+  },
+  {
     version: 37,
     titre: 'Siège guidé',
     date: '2026-12-05',
@@ -56,16 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Menu, Confort, Couleurs : Daltonisme (rouge-vert) met tes créatures en bleu et les humains en orange et jaune, et donne aux matières des teintes faciles à distinguer.',
       'Contraste élevé : matières et ennemis plus lumineux, paquets bien cernés sur les tentacules, anneau blanc sous chaque ennemi et autour du cerveau.',
-    ],
-  },
-  {
-    version: 32,
-    titre: 'Photo et tambours',
-    date: '2026-12-05',
-    points: [
-      'Menu, Photo de la colonie : toute ta colonie cadrée dans une image, avec planète, stade et temps de jeu. Au téléphone, tu peux la partager directement.',
-      'Pendant un assaut, la musique monte : une basse pulsée et des tambours entrent en fondu, puis s’effacent quand l’assaut finit.',
-      'Les bruitages varient un peu à chaque fois et ne saturent plus quand beaucoup d’ennemis meurent. Nouveaux sons : tentacule coupé, avant-poste détruit, adaptation prise.',
     ],
   },
 ];

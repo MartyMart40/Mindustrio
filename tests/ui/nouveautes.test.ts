@@ -20,10 +20,10 @@ describe('journal des nouveautés', () => {
     }
   });
 
-  it('la mise à jour la plus récente annonce Siège guidé, et il reste 6 entrées au plus', () => {
+  it('la mise à jour la plus récente annonce Rebrancher en un geste, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(37);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Siège guidé', 'Écran plus clair', 'Colonie vivante', 'Musique qui grandit', 'Couleurs pour tous les yeux', 'Photo et tambours']);
+    expect(NOUVEAUTES[0].version).toBe(38);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Rebrancher en un geste', 'Siège guidé', 'Écran plus clair', 'Colonie vivante', 'Musique qui grandit', 'Couleurs pour tous les yeux']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
