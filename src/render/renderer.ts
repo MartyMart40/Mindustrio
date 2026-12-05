@@ -1779,6 +1779,44 @@ export class Renderer {
     g.setLineDash([]);
   }
 
+  /** Filet de lance-filets : maillage clair (anneau, rayons, mailles) sur la créature clouée. Fixe, donc identique en Effets réduits. */
+  private drawFilet(x: number, y: number, r: number, a: number): void {
+    const g = this.g;
+    g.save();
+    g.globalAlpha = 0.9 * a;
+    g.lineWidth = Math.max(0.04, 1.3 / this.zoomNow);
+    g.strokeStyle = '#0a1420';
+    for (let pass = 0; pass < 2; pass++) {
+      if (pass === 1) { g.strokeStyle = '#eafff0'; g.lineWidth = Math.max(0.025, 0.8 / this.zoomNow); }
+      g.beginPath();
+      g.arc(x, y, r, 0, TAU);
+      g.arc(x, y, r * 0.55, 0, TAU);
+      for (let k = 0; k < 8; k++) {
+        const an = k * TAU / 8;
+        g.moveTo(x + Math.cos(an) * r * 0.1, y + Math.sin(an) * r * 0.1);
+        g.lineTo(x + Math.cos(an) * r, y + Math.sin(an) * r);
+      }
+      g.stroke();
+    }
+    g.restore();
+  }
+
+  /** Fouisseuse révélée par un chien renifleur : anneau pointillé jaune pâle et trois repères, lisible sous la motte. */
+  private drawRevelee(x: number, y: number): void {
+    const g = this.g;
+    g.save();
+    g.strokeStyle = '#0a1420'; g.lineWidth = Math.max(0.07, 2.4 / this.zoomNow);
+    g.setLineDash([0.16, 0.12]);
+    g.beginPath(); g.arc(x, y, 0.62, 0, TAU); g.stroke();
+    g.strokeStyle = '#ffe8a0'; g.lineWidth = Math.max(0.04, 1.4 / this.zoomNow);
+    g.beginPath(); g.arc(x, y, 0.62, 0, TAU); g.stroke();
+    g.setLineDash([]);
+    g.beginPath();
+    for (let k = 0; k < 3; k++) { const an = -Math.PI / 2 + (k - 1) * 0.5; g.moveTo(x + Math.cos(an) * 0.7, y + Math.sin(an) * 0.7); g.lineTo(x + Math.cos(an) * 0.95, y + Math.sin(an) * 0.95); }
+    g.stroke();
+    g.restore();
+  }
+
   /** Contraste élevé : anneau clair sous un ennemi pour le détacher du terrain. */
   private anneauEnnemi(x: number, y: number, type: string): void {
     const g = this.g;
@@ -1860,7 +1898,10 @@ export class Renderer {
         g.beginPath(); g.arc(x, y, c.type === 'colosse' ? 1.15 : Math.max(0.46, rayonCreature(c.type) + 0.15), 0, TAU); g.stroke();
         g.restore();
       }
-      if ((c.hp < c.maxHp || cd.mega) && c.burrow !== true && !cd.swarm) { const rc = rayonCreature(c.type); this.bar(x, y - (rc >= 1 ? rc + 0.25 : 0.6), rc >= 1 ? rc * 1.8 : 0.7, c.hp / c.maxHp, false); }
+      // lance-filets : la créature clouée au sol est prise dans un filet ; chien renifleur : la fouisseuse révélée est cernée d'un anneau
+      if (c.net !== undefined) this.drawFilet(x, y, cd.flying && !cd.swarm ? 0.62 : 0.4, 1);
+      if (c.burrow === true && c.revealed !== undefined) this.drawRevelee(x, y);
+      if ((c.hp < c.maxHp || cd.mega) && (c.burrow !== true || c.revealed !== undefined) && !cd.swarm) { const rc = rayonCreature(c.type); this.bar(x, y - (rc >= 1 ? rc + 0.25 : 0.6), rc >= 1 ? rc * 1.8 : 0.7, c.hp / c.maxHp, false); }
     }
     // humains : ombre portée et socle clair sous chaque unité au sol, repère discret des plus dangereux
     const list: Human[] = [], hx: number[] = [], hy: number[] = [], ha: number[] = [];
@@ -1892,6 +1933,11 @@ export class Renderer {
     for (let i = 0; i < list.length; i++) {
       const h = list[i], x = hx[i], y = hy[i];
       if (this.pal.contourEnnemi) this.anneauEnnemi(x, y, h.type);
+      if (h.type === 'renifleur') {
+        // portée du flair : un grand cercle pointillé très discret
+        g.save(); g.globalAlpha = 0.22; g.strokeStyle = '#ffe8a0'; g.lineWidth = Math.max(0.03, 1 / this.zoomNow); g.setLineDash([0.25, 0.3]);
+        g.beginPath(); g.arc(x, y, HUMANS.renifleur.reveal ?? 7, 0, TAU); g.stroke(); g.restore();
+      }
       const rep = reperDanger(h.type, mode);
       if (rep) {
         g.globalAlpha = rep.alpha; g.strokeStyle = rep.couleur; g.lineWidth = rep.largeur;
@@ -1965,7 +2011,7 @@ export class Renderer {
       const [x, y] = lerp(c.id, c.x, c.y);
       const r = c.type === 'libellule' || c.type === 'guepe' ? 0.34 : c.type === 'moucheron' ? 0.2 : rayonCreature(c.type);
       // fouisseuse sous terre : une motte brune ; bombe à la mèche allumée : un anneau rouge
-      const p = get(c.burrow ? '#6b4626' : couleurAmi(this.pal, c.type, CREATURES[c.type].color));
+      const p = get(c.net !== undefined ? '#e8ffe8' : c.burrow && c.revealed === undefined ? '#6b4626' : c.revealed !== undefined ? '#ffe8a0' : couleurAmi(this.pal, c.type, CREATURES[c.type].color));
       p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
       if (c.fuse !== undefined) { const q = get('#ff5a3c'); const rr = r + 0.25; q.moveTo(x + rr, y); q.arc(x, y, rr, 0, TAU); }
       // repli vers le foyer : anneau clair, lisible aussi en vue éloignée
@@ -2091,6 +2137,16 @@ export class Renderer {
           g.fill();
           g.strokeStyle = f.humain ? '#9fd0ff' : '#ffd0ee'; g.lineWidth = 0.05 + a * 0.06;
           g.beginPath(); g.arc(f.x1, f.y1, d * 0.85 * k, 0, TAU); g.stroke();
+          break;
+        }
+        case 'filet': {
+          // le filet part du lanceur et s'étale sur la créature
+          const p = 1 - a;
+          const q = Math.min(1, p / 0.4);
+          g.globalAlpha = 0.85 * (1 - p * 0.5);
+          g.strokeStyle = '#eafff0'; g.lineWidth = 0.06;
+          g.beginPath(); g.moveTo(f.x1, f.y1); g.lineTo(f.x1 + (f.x2 - f.x1) * q, f.y1 + (f.y2 - f.y1) * q); g.stroke();
+          this.drawFilet(f.x2, f.y2, 0.25 + 0.4 * q, 1 - p * 0.4);
           break;
         }
         case 'morsure': {
