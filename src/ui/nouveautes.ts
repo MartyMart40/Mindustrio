@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 53,
+    titre: 'Qualité Haute deux fois plus fluide',
+    date: '2026-12-05',
+    points: [
+      'La qualité Haute tourne environ deux fois plus vite : le sol et les tentacules immobiles sont gardés en mémoire au lieu d’être repeints à chaque image, et la densité de pixels plafonne à 1,75.',
+      'Si la qualité Haute rame quand même (moins de 24 images par seconde pendant 10 secondes), le jeu te propose une fois de passer en Auto. Il ne change rien sans ton accord.',
+      'La qualité Auto en profite aussi : à fluidité égale, l’image est plus nette.',
+    ],
+  },
+  {
     version: 52,
     titre: 'La Banquise',
     date: '2026-12-05',
@@ -58,16 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Les combats laissent des traces : cadavres d’humains, carapaces et ailes arrachées de tes bibittes, flaques d’acide, cratères, brûlures, sève des tentacules coupés, débris de bastions. Tout s’estompe peu à peu. Moins de traces en qualité Basse.',
       'Écran titre animé : le cerveau pulse, des tentacules rampent depuis les bords, des spores et des bibittes volent au loin. Il suit ta teinte de colonie.',
       'Après une conquête, la planète quittée se couvre de ta couleur, puis le voyage montre la suivante, son nom et son biome. Touche l’écran pour passer.',
-    ],
-  },
-  {
-    version: 47,
-    titre: 'Porte-nuée et teintes de colonie',
-    date: '2026-12-05',
-    points: [
-      'Aérodrome (stade 4, tiroir Attaque), nouvelle construction de volants : le Frelon de siège, volant qui démolit bastions et avant-postes mais se bat mal contre les soldats.',
-      'Sur consigne, l’Aérodrome fait éclore le Porte-nuée, la méga-bibitte la plus chère du jeu (28000 biomasse) : un porte-avions vivant de 60000 PV qui crache de l’acide et largue une libellule toutes les 4 secondes, huit au plus.',
-      'Menu, Apparence de la colonie : Magenta, Abysse, Venin, Braise ou Spectre. Tentacules, cerveau, organes, tapis et bibittes changent de teinte, les humains et les dangers restent bien distincts.',
     ],
   },
 ];
