@@ -12,6 +12,7 @@
  * Effets réduits et prefers-reduced-motion coupent le mouvement (tourelles figées sur leur cible, drapeaux
  * droits, pas de fumée mouvante ni de projecteur) ; la qualité Basse retire en plus fissures fines et débris.
  */
+import { CREATURES } from '../content/content';
 import type { Fx, GameState, Outpost } from '../sim/types';
 import type { ModeCouleurs } from './couleurs';
 import { drawAntenne } from './sites';
@@ -557,6 +558,9 @@ export class Forts {
       }
     }
 
+    // ---- baliste lourde (forgée contre les méga-bibittes) : fixe et visée sur la méga la plus proche, sinon braquée vers le bas
+    if (o.baliste === true && (genre === 'bastion' || genre === 'forteresse') && stade < 3) this.baliste(g, state, o, genre, ox, oy, t, cfg);
+
     // ---- bouclier de la forteresse
     if (genre === 'forteresse') this.reacteurEtBouclier(g, ox, oy, time, !!o.shielded, sh, r.anime, t);
 
@@ -572,6 +576,33 @@ export class Forts {
     if (stade >= 2) this.fumeeNoire(g, o, ox, oy, genre, stade, time, r.anime, r.detail);
     if (stade === 3) this.flammes(g, o, ox, oy, genre, time, r.anime);
     this.siege(g, state, o, e, genre, ox, oy, time, r.anime);
+  }
+
+  /** Baliste lourde : affût rond, long fût chargé d'un trait, deux arcs en travers. Un liseré clair en daltonisme et contraste élevé. */
+  private baliste(g: Ctx, state: GameState, o: Outpost, genre: GenreFort, ox: number, oy: number, t: Teinte, cfg: CfgForts): void {
+    const X = ox, Y = oy + (genre === 'forteresse' ? 1.55 : 0.98);
+    const m = plusProche(X, Y, 24, state.creatures.values(), (k) => CREATURES[k.type].mega !== true || k.hp <= 0);
+    const ang = m !== null ? angleVers(X, Y, m.x, m.y) : Math.PI / 2;
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const vif = cfg.mode === 'normales' ? '#f0c878' : t.tourClair;
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    // arcs en travers du fût
+    g.strokeStyle = t.contour; g.lineWidth = 0.17;
+    g.beginPath(); g.moveTo(X - s * 0.62 + c * 0.1, Y + c * 0.62 + s * 0.1); g.lineTo(X + c * 0.38, Y + s * 0.38); g.lineTo(X + s * 0.62 + c * 0.1, Y - c * 0.62 + s * 0.1); g.stroke();
+    g.strokeStyle = vif; g.lineWidth = 0.08;
+    g.beginPath(); g.moveTo(X - s * 0.62 + c * 0.1, Y + c * 0.62 + s * 0.1); g.lineTo(X + c * 0.38, Y + s * 0.38); g.lineTo(X + s * 0.62 + c * 0.1, Y - c * 0.62 + s * 0.1); g.stroke();
+    // fût et trait
+    g.lineCap = 'butt';
+    g.strokeStyle = t.contour; g.lineWidth = 0.34;
+    g.beginPath(); g.moveTo(X - c * 0.3, Y - s * 0.3); g.lineTo(X + c * 1.7, Y + s * 1.7); g.stroke();
+    g.strokeStyle = t.canon; g.lineWidth = 0.2;
+    g.beginPath(); g.moveTo(X - c * 0.3, Y - s * 0.3); g.lineTo(X + c * 1.7, Y + s * 1.7); g.stroke();
+    g.fillStyle = vif; g.strokeStyle = t.contour; g.lineWidth = 0.04;
+    g.beginPath(); g.moveTo(X + c * 2.1, Y + s * 2.1); g.lineTo(X + c * 1.7 - s * 0.14, Y + s * 1.7 + c * 0.14); g.lineTo(X + c * 1.7 + s * 0.14, Y + s * 1.7 - c * 0.14); g.closePath(); g.fill(); g.stroke();
+    // affût
+    g.fillStyle = t.tourClair; g.strokeStyle = t.contour; g.lineWidth = 0.06;
+    disc(g, X, Y, 0.3); g.fill(); g.stroke();
+    g.fillStyle = vif; disc(g, X, Y, 0.12); g.fill();
   }
 
   private canon(g: Ctx, x: number, y: number, ang: number, tr: Tourelle, t: Teinte, stade: StadeDegats): void {

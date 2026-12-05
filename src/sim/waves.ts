@@ -13,13 +13,13 @@ import { NodeKind, TPS } from './types';
 import { nodeAt } from './world';
 
 /** types du tirage ordinaire : le titan n'en fait jamais partie. */
-const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur', 'eclaireur', 'sapeur', 'artilleur', 'barge', 'lancefilets', 'renifleur'];
+const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur', 'eclaireur', 'sapeur', 'artilleur', 'barge', 'lancefilets', 'renifleur', 'chasseur'];
 /** poids de tirage de base de chaque type. */
 const BASE_WEIGHT: Record<HumanId, number> = {
   soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0, mecha: 0, croiseur: 0,
   eclaireur: 2, sapeur: 1.2, artilleur: 0.8, barge: 0.5,
   // riposte : nuls de base, ils ne sont tirés que si le joueur a des volants ou des fouisseuses (voir weights)
-  lancefilets: 0, renifleur: 0, camion: 0,
+  lancefilets: 0, renifleur: 0, chasseur: 0, camion: 0,
 };
 /** tics entre deux recalculs de l'alerte. */
 const ALERTE_EVERY = 30;
@@ -70,6 +70,19 @@ function budgetFor(n: number, alerte: number): number {
   return Math.floor(n % 10 === 0 ? b * 2 : b);
 }
 
+/** Nombre de méga-bibittes vivantes. */
+function megaCount(state: GameState): number {
+  let n = 0;
+  for (const c of state.creatures.values()) if (c.hp > 0 && CREATURES[c.type].mega) n++;
+  return n;
+}
+
+/** Vrai si un Arbre-monde achevé est debout. */
+function arbreAchevee(state: GameState): boolean {
+  const a = state.arbre;
+  return a !== undefined && a.fini && a.id !== 0 && state.organs.has(a.id);
+}
+
 /** Poids de tirage adaptés à la défense du joueur. */
 function weights(state: GameState, budget: number, doctrine: DoctrineId): Record<HumanId, number> {
   let ground = 0, air = 0, walls = 0, linked = 0;
@@ -97,14 +110,17 @@ function weights(state: GameState, budget: number, doctrine: DoctrineId): Record
   if (linked > 400) w.eclaireur *= 1 + Math.min(2, (linked - 400) / 400);
   if (air >= 6) { w.barge *= 0.5; w.drone *= 0.7; } else w.barge *= 1.5;
   // riposte : plus le joueur a de volants (lance-filets) ou de fouisseuses (chiens renifleurs), plus ils viennent
-  let wings = 0, diggers = 0;
+  let wings = 0, diggers = 0, megas = 0;
   for (const c of state.creatures.values()) {
     const d = CREATURES[c.type];
+    if (d.mega && c.hp > 0) megas++;
     if (d.flying) wings += d.mega ? RIPOSTE.dca.mega : creatureWeight(c.type);
     if (d.burrower) diggers++;
   }
   w.lancefilets = Math.min(RIPOSTE.dca.max, RIPOSTE.dca.perUnit * wings);
   w.renifleur = Math.min(RIPOSTE.renifleur.max, RIPOSTE.renifleur.perUnit * diggers);
+  // chasseurs de colosses : nuls sans méga ; l'Arbre-monde achevé les attire aussi
+  if (megas > 0) w.chasseur = Math.min(RIPOSTE.chasseur.max, RIPOSTE.chasseur.perMega * megas + (arbreAchevee(state) ? RIPOSTE.chasseur.arbre : 0));
   // doctrine annoncée : multiplicateurs par type (les types absents de la table sont ignorés)
   const mix = DOCTRINES[doctrine].mix;
   for (const t in mix) if (t in w) w[t as HumanId] *= mix[t as HumanId] ?? 1;
@@ -120,8 +136,11 @@ function compose(state: GameState, n: number, alerte: number, rnd: () => number,
   const w = weights(state, budget, doctrine);
   const early = traitOf(state)?.fromWave ?? {};
   // (un type de riposte au poids nul est absent du tirage : sans volants ni fouisseuses, rien ne change)
-  const avail = TYPES.filter((t) => Math.min(HUMANS[t].fromWave, early[t] ?? Infinity) <= n && (w[t] > 0 || HUMANS[t].vsAir === undefined && HUMANS[t].reveal === undefined));
+  const avail = TYPES.filter((t) => Math.min(HUMANS[t].fromWave, early[t] ?? Infinity) <= n && (w[t] > 0 || HUMANS[t].vsAir === undefined && HUMANS[t].reveal === undefined && HUMANS[t].vsMega === undefined));
   const queue: HumanId[] = [];
+  // chasseurs de colosses : leur nombre par assaut suit les méga-bibittes vivantes (et l'Arbre-monde achevé)
+  let chasseurs = 0;
+  const chasseurCap = w.chasseur > 0 ? Math.min(RIPOSTE.chasseur.cap, RIPOSTE.chasseur.capPerMega * megaCount(state) + (arbreAchevee(state) ? RIPOSTE.chasseur.capArbre : 0)) : 0;
   for (;;) {
     // une fois le plafond d'unités proche, seuls les types assez chers pour écouler le reste sont tirés
     const slots = MAX_UNITS - queue.length;
@@ -131,7 +150,7 @@ function compose(state: GameState, n: number, alerte: number, rnd: () => number,
     let fallback: HumanId | null = null;
     for (const t of avail) {
       const c = HUMANS[t].cost;
-      if (c > budget) continue;
+      if (c > budget || (t === 'chasseur' && chasseurs >= chasseurCap)) continue;
       if (!fallback || c > HUMANS[fallback].cost) fallback = t;
       if (c >= minCost) total += w[t];
     }
@@ -141,13 +160,14 @@ function compose(state: GameState, n: number, alerte: number, rnd: () => number,
       let r = rnd() * total;
       for (const t of avail) {
         const c = HUMANS[t].cost;
-        if (c > budget || c < minCost) continue;
+        if (c > budget || c < minCost || (t === 'chasseur' && chasseurs >= chasseurCap)) continue;
         pick = t;
         r -= w[t];
         if (r < 0) break;
       }
     }
     queue.push(pick);
+    if (pick === 'chasseur') chasseurs++;
     budget -= HUMANS[pick].cost;
   }
   // assaut de boss : les titans ferment la marche, hors budget (le boss prend la place de l'un d'eux), puis le boss

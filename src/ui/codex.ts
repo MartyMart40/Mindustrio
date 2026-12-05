@@ -3,7 +3,7 @@
  * Si un chiffre change dans les données, l'aide suit toute seule.
  */
 import {
-  AIR_MIN_RANGE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
+  AIR_MIN_RANGE, BALISTE, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
   ARBRE, BOONS, CARACTERES, MEDUSE, OUVRIERES, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
@@ -307,7 +307,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     const d = HUMANS[id];
     const k = id === 'mecha' ? 0.15 : id === 'croiseur' ? 0.13 : id === 'titan' ? 0.26 : id === 'marcheur' || id === 'barge' ? 0.5 : 0.95;
     const e = entry(hu, icon((g, x, y, u) => drawHuman(g, id, x, y, u * k, -0.5, 0, d.color), 96), d.name,
-      id === 'mecha' ? 'BOSS, assauts 10, 30, 50...' : id === 'croiseur' ? 'BOSS, assauts 20, 40... (et 15, 35... dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'titan' ? 'Colosse, dès l’assaut 20 et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
+      id === 'mecha' ? 'BOSS, assauts 10, 30, 50...' : id === 'croiseur' ? 'BOSS, assauts 20, 40... (et 15, 35... dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'titan' ? 'Colosse, dès l’assaut 20 et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : d.vsMega !== undefined ? 'Riposte aux méga-bibittes, dès l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
     const rows: [string, string][] = [];
     if (id === 'camion') {
       // convoi de ravitaillement : pas d'arme, des règles propres
@@ -329,6 +329,11 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     rows.push(['Tire sur les volants', humanHitsAir(d) ? 'oui : arme à distance (portée d’au moins ' + AIR_MIN_RANGE + ' tuiles)' : 'non : il ne voit que ce qui marche']);
     if (d.vsAir !== undefined) rows.push(['Contre les volants', 'dégâts x' + num(d.vsAir) + ' sur les créatures volantes ; son filet les cloue au sol ' + num((d.net ?? 0) / TPS) + ' s (ni mouvement ni tir ; les méga-bibittes y échappent). Il ne vient que si tu as des volants : plus tu en as, plus il est nombreux.']);
     if (d.reveal !== undefined) rows.push(['Flair', 'toute fouisseuse sous terre à moins de ' + num(d.reveal) + ' tuiles est révélée : visible, et touchée par les tirs et les épines. Il ne vient que si tu as des fouisseuses.']);
+    if (d.vsMega !== undefined && d.harpon !== undefined) {
+      rows.push(['Contre les colosses', 'dégâts x' + num(d.vsMega) + ' sur les méga-bibittes, et son câble de harpon les ralentit de ' + Math.round(d.harpon.slow * 100) + ' % pendant ' + num(d.harpon.ticks / TPS) + ' s. Contre toute autre créature, ses dégâts sont divisés par ' + num(1 / (d.vsLight ?? 1)) + '.']);
+      rows.push(['Il vient si tu as des méga-bibittes', 'plus tu en as en vie, plus il est nombreux (jusqu’à ' + RIPOSTE.chasseur.cap + ' par assaut), et un Arbre-monde achevé en attire davantage. Sans méga-bibitte, il ne vient jamais.']);
+      rows.push(['Baliste lourde', 'dès qu’une méga-bibitte vit, chaque bastion et la forteresse arment une baliste (une fois pour toutes) : un trait de ' + BALISTE.damage + ' dégâts toutes les ' + Math.round(BALISTE.cooldown / TPS) + ' s sur la méga la plus proche, portée ' + BALISTE.range + ' tuiles.']);
+    }
     if (d.desc) rows.push(['Tactique', d.desc]);
     if (d.boss) rows.push(['Récompense', costWords(BOSS.reward[id as 'mecha' | 'croiseur']) + ', versés à sa chute, et un haut fait']);
     facts(e, rows);

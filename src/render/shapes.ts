@@ -1467,7 +1467,7 @@ function drawBroyeur(g: Ctx, x: number, y: number, u: number, ang: number, t: nu
  * silhouette simplifiée (qualité Basse). Le dessin est aussi pré-rendu en lutin (voir humains.ts).
  */
 /** Types habillés d'une parka à la banquise : les fantassins à pied, ceux qui tiennent une arme légère. */
-const PARKA: ReadonlySet<HumanId> = new Set<HumanId>(['soldat', 'eclaireur', 'sapeur', 'lancefilets']);
+const PARKA: ReadonlySet<HumanId> = new Set<HumanId>(['soldat', 'eclaireur', 'sapeur', 'lancefilets', 'chasseur']);
 
 /** Parka : une capuche à bord de fourrure (anneau gris cerclé de sombre, qui tranche sur la neige) et un col clair. */
 function parka(g: Ctx, x: number, y: number, u: number, ang: number): void {
@@ -1711,6 +1711,38 @@ function drawHumanBase(g: Ctx, type: HumanId, x: number, y: number, u: number, a
       poly(g, x, y, [0.9, 0.34, 0.62, 0.1, 0.62, -0.1, 0.9, -0.34], u, ang); g.fill(); g.stroke();
       g.fillStyle = '#eaf6ff';
       const [hx, hy] = P(0.05, 0);
+      disc(g, hx, hy, 0.07 * u); g.fill();
+      break;
+    }
+    case 'chasseur': {
+      // chasseur de colosses : trapu, bandoulière, long lance-harpon posé sur l'épaule avec sa pointe barbelée, bobine de câble sur le dos
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+      g.lineJoin = 'round';
+      g.fillStyle = col;
+      poly(g, x, y, [0.3, 0.26, -0.22, 0.3, -0.22, -0.3, 0.3, -0.26], u, ang); g.fill(); g.stroke();
+      // bobine de câble sur le dos
+      const [bx, by] = P(-0.26, 0);
+      g.fillStyle = '#2a3a52';
+      disc(g, bx, by, 0.26 * u); g.fill(); g.stroke();
+      g.fillStyle = '#c9a66b';
+      disc(g, bx, by, 0.15 * u); g.fill();
+      if (fin) {
+        g.strokeStyle = '#0a1420'; g.lineWidth = 0.035 * u;
+        disc(g, bx, by, 0.15 * u); g.stroke();
+        disc(g, bx, by, 0.07 * u); g.stroke();
+        g.lineWidth = 0.05 * u;
+      }
+      // fût du lance-harpon puis pointe barbelée (le harpon est sorti du tube)
+      g.fillStyle = '#c9d6ee';
+      poly(g, x, y, [0.7, 0.07, 0.04, 0.1, 0.04, -0.1, 0.7, -0.07], u, ang); g.fill(); g.stroke();
+      g.fillStyle = '#e8ecf4';
+      poly(g, x, y, [1.12, 0, 0.84, 0.12, 0.7, 0.05, 0.7, -0.05, 0.84, -0.12], u, ang); g.fill(); g.stroke();
+      g.fillStyle = '#0a1420';
+      poly(g, x, y, [0.86, 0.12, 0.74, 0.22, 0.78, 0.07], u, ang); g.fill();
+      poly(g, x, y, [0.86, -0.12, 0.74, -0.22, 0.78, -0.07], u, ang); g.fill();
+      g.fillStyle = '#eaf6ff';
+      const [hx, hy] = P(0.08, 0.08);
       disc(g, hx, hy, 0.07 * u); g.fill();
       break;
     }

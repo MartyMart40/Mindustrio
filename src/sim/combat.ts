@@ -6,7 +6,7 @@
  */
 import { outpostFell } from './sites';
 import { arbreOrgane as arbreOrganeProche, arbreRef, arbreSiege } from './arbre';
-import { CONVOI, GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { BALISTE, CONVOI, GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -28,6 +28,8 @@ const VISION = 7;
 /** tics entre deux recherches de cible d'un humain. */
 const RETARGET = 15;
 /** sim-07 : une bombarde sans cible (ou sans munitions) se rendort ce nombre de tics ; durée de son effet de tir. */
+/** durée (tics) du câble du harpon à l'écran. */
+const HARPON_FX = 40;
 const SIEGE_IDLE = 30, SIEGE_FX = 14;
 /** tics entre deux recherches de cible d'une créature. */
 const CREATURE_RETARGET = 10;
@@ -78,7 +80,7 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
     h.cd3 = type === 'mecha' ? BOSS.mecha.stepEvery : BOSS.croiseur.bombFirst;
     state.events.push({ type: 'bossArrive', boss: type, id, x, y });
   }
-  if (type === 'lancefilets' || type === 'renifleur') state.events.push({ type: 'riposte', kind: type, x, y });
+  if (type === 'lancefilets' || type === 'renifleur' || type === 'chasseur') state.events.push({ type: 'riposte', kind: type, x, y });
   return h;
 }
 
@@ -145,6 +147,7 @@ function* surfaced(state: GameState): Generator<Creature> {
 
 /** Vrai si la créature vole (les lance-filets la visent en priorité). */
 const isWinged = (c: Creature): boolean => !onGround(c);
+const isMega = (c: Creature): boolean => CREATURES[c.type].mega === true && c.hp > 0;
 
 /**
  * Chiens renifleurs : toutes les RIPOSTE.revealEvery tics, une fouisseuse sous terre à moins de `reveal` tuiles
@@ -483,7 +486,12 @@ function tickCreatures(state: GameState): void {
     // spore de l'Arbre-monde : elle s'éteint d'elle-même au bout de sa durée de vie
     if (c.ttl !== undefined && --c.ttl <= 0) { c.hp = 0; continue; }
     // Ailes puissantes : les volants vont plus vite
-    const spd = def.flying ? def.speed * (1 + wings) : def.speed;
+    let spd = def.flying ? def.speed * (1 + wings) : def.speed;
+    // harpon : la méga touchée avance moitié moins vite tant que le câble tient
+    if (c.harpon !== undefined) {
+      if (--c.harpon <= 0) delete c.harpon;
+      else spd *= 1 - (HUMANS.chasseur.harpon?.slow ?? 0.5);
+    }
     if (def.lays !== undefined) layEgg(state, c, def.lays);
     // filet : clouée au sol, la créature ne bouge ni ne tire
     if (c.net !== undefined) {
@@ -1194,6 +1202,11 @@ function tickHumans(state: GameState): void {
       h.target = findTarget(state, h.x, h.y, vision, role === undefined ? T_ALL : targetMode(h, def), humanHitsAir(def));
       // Arbre-monde : cible prioritaire des humains qui s'en approchent, et de ceux de l'assaut spécial
       if (state.arbre !== undefined) { const ref = arbreRef(state, h); if (ref !== null) h.target = ref; }
+      // chasseur de colosses : une méga-bibitte à portée de vue passe avant tout le reste
+      if (role === 'harponneur') {
+        const m = nearest(cGrid, h.x, h.y, vision, isMega);
+        if (m) h.target = { kind: 'creature', id: m.id };
+      }
       // lance-filets : une créature volante à portée de vue passe avant tout le reste
       if (role === 'dca') {
         const f = nearest(cGrid, h.x, h.y, vision, isWinged);
@@ -1247,6 +1260,17 @@ function tickHumans(state: GameState): void {
                 c.net = Math.max(1, Math.round(def.net * Math.max(0.2, 1 - state.evo.mods.netShort))); // Ailes puissantes : filets plus courts
               }
             }
+          }
+          if (def.vsMega !== undefined && h.target.kind === 'creature') {
+            // chasseur de colosses : très fort contre une méga-bibitte, dont le câble du harpon ralentit la marche ; faible sinon
+            const c = state.creatures.get(h.target.id);
+            if (c !== undefined && CREATURES[c.type].mega === true) {
+              dmg *= def.vsMega;
+              if (def.harpon !== undefined) {
+                c.harpon = def.harpon.ticks;
+                fx(state, 'harpon', h.x, h.y, c.x, c.y, HARPON_FX, true);
+              }
+            } else dmg *= def.vsLight ?? 1;
           }
           strike(state, h.target, dmg, def.vsStructure);
         }
@@ -1404,12 +1428,40 @@ function enterPhase(state: GameState, p: Outpost, ph: 2 | 3): void {
   else w.hurry = true;
 }
 
+/** Vrai si au moins une méga-bibitte est en vie (déclencheur de la baliste lourde). */
+function megaEnVie(state: GameState): boolean {
+  for (const c of state.creatures.values()) if (c.hp > 0 && CREATURES[c.type].mega === true) return true;
+  return false;
+}
+
+/**
+ * Baliste lourde d'un bastion ou de la forteresse : forgée une fois pour toutes dès qu'une méga-bibitte vit (voir BALISTE),
+ * elle tire rarement, très fort et de loin, sur la méga la plus proche. Ne touche rien d'autre.
+ */
+function tickBaliste(state: GameState, p: Outpost, px: number, py: number, mult: number, forge: boolean): void {
+  if (p.baliste !== true) {
+    if (!forge) return;
+    p.baliste = true; p.baliCd = BALISTE.first;
+    state.events.push({ type: 'baliste', x: p.x, y: p.y });
+    return;
+  }
+  const cd = (p.baliCd ?? 0) - 1;
+  if (cd > 0) { p.baliCd = cd; return; }
+  const m = nearest(cGrid, px, py, BALISTE.range, isMega);
+  if (!m) { p.baliCd = 15; return; } // rien en vue : on regarde de nouveau bientôt
+  m.hp -= BALISTE.damage * mult;
+  fx(state, 'harpon', px, py, m.x, m.y, HARPON_FX, true);
+  p.baliCd = BALISTE.cooldown;
+}
+
 function tickOutposts(state: GameState): void {
   const boost = reprisalDamage(state);
   const enemy = planetScale(state).enemy;
+  const forge = state.tick % BALISTE.check === 0 && megaEnVie(state);
   for (const p of state.outposts.values()) {
     if (p.hp <= 0) continue;
     const px = p.x + 0.5, py = p.y + 0.5;
+    if (p.kind === 'bastion' || p.kind === 'forteresse') tickBaliste(state, p, px, py, boost * enemy, forge);
     const big = p.kind === 'bastion' ? CONQUEST.bastion : p.kind === 'forteresse' ? CONQUEST.fortress : null;
     const range = (big ? big.range : OUTPOST.range) * weatherMult(state, 'range');
     const damage = big ? big.damage * boost * enemy : OUTPOST.damage;
