@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 25,
+    titre: 'Six mondes, six ambiances',
+    date: '2026-12-05',
+    points: [
+      'Chaque planète a maintenant son propre visage : sol plus teinté, brume d’ambiance, eau et roche de couleurs distinctes, motifs de sol propres (dunes de la steppe, vase du marais, strates du massif, litière de la jungle).',
+      'Les arbres changent de silhouette selon le monde : feuillus, palétuviers, acacias, sapins, grands houppiers, arbres morts.',
+      'La minicarte et le panneau de la planète prennent les couleurs du biome. Les organes, tentacules, ennemis et minerais restent aussi contrastés.',
+    ],
+  },
+  {
     version: 24,
     titre: 'Moins de gestes',
     date: '2026-12-04',
@@ -61,16 +71,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Glisse depuis un de ses boutons jusqu’à la carte : un aperçu avec le coût te suit, lâche pour poser à cet endroit.',
       'Épine et paroi : maintiens le doigt puis glisse, jusqu’à 8 organes sont posés le long du trajet. Un seul bouton Annuler les rend tous.',
       'Pendant un glisser, approcher le bord de l’écran fait défiler la vue. Menu, Confort, Barre rapide pour la cacher.',
-    ],
-  },
-  {
-    version: 19,
-    titre: 'Coût réel du stade 4',
-    date: '2026-12-04',
-    points: [
-      'Le stade Cortex coûte du méthane en direct, mais aussi celui que les glandes brûlent pour fabriquer son neurogel : environ 3700 en tout.',
-      'Le panneau Évolution affiche ce total, ce qu’il t’en manque, et quoi faire : ouvrir plus d’évents de méthane ou couper une glande de neurogel.',
-      'Au stade 3, un conseil te prévient une fois si le méthane est ce qui te retient.',
     ],
   },
 ];

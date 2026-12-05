@@ -9,7 +9,11 @@ export type RGB = [number, number, number];
 /** Détails dessinables sur une tuile de sol (voir drawDetail dans terrain.ts). */
 export type DetailKind =
   | 'tuft' | 'flower' | 'pebble' | 'crack' | 'glowcrack' | 'puddle' | 'reed' | 'moss' | 'scree'
-  | 'snow' | 'leaf' | 'fern' | 'mushroom' | 'ash' | 'ember' | 'dust' | 'scar' | 'drytuft';
+  | 'snow' | 'leaf' | 'fern' | 'mushroom' | 'ash' | 'ember' | 'dust' | 'scar' | 'drytuft'
+  | 'ripple' | 'mud' | 'strata' | 'litter';
+
+/** Silhouette des arbres d'un biome. */
+export type TreeShape = 'round' | 'conifer' | 'acacia' | 'canopy' | 'mangrove' | 'dead';
 
 export interface DetailRule {
   kind: DetailKind;
@@ -26,12 +30,16 @@ export interface BiomeStyle {
   tone: RGB;
   /** teinte claire de l'écume des rives et du reflet de l'eau */
   foam: RGB;
+  /** brume d'ambiance cuite dans le sol : teinte et opacité (faible : le sol reste lisible) */
+  haze: [number, number, number, number];
+  /** forme des arbres */
+  tree: TreeShape;
   details: DetailRule[];
 }
 
 const STYLES: Record<string, BiomeStyle> = {
   prairie: {
-    accent: [78, 100, 56], accentAmt: 0.34, tone: [112, 92, 56], foam: [170, 215, 215],
+    accent: [96, 124, 52], accentAmt: 0.4, tone: [118, 98, 50], foam: [170, 215, 225], haze: [150, 190, 80, 0.07], tree: 'round',
     details: [
       { kind: 'tuft', p: 0.2, clump: true },
       { kind: 'flower', p: 0.05, clump: true },
@@ -39,16 +47,18 @@ const STYLES: Record<string, BiomeStyle> = {
     ],
   },
   marais: {
-    accent: [70, 96, 52], accentAmt: 0.5, tone: [78, 74, 44], foam: [150, 205, 185],
+    accent: [60, 100, 70], accentAmt: 0.55, tone: [60, 86, 54], foam: [150, 205, 175], haze: [90, 150, 90, 0.12], tree: 'mangrove',
     details: [
       { kind: 'puddle', p: 0.05, clump: true },
       { kind: 'reed', p: 0.12, clump: true },
       { kind: 'moss', p: 0.1, clump: true },
+      { kind: 'mud', p: 0.08, clump: true },
     ],
   },
   steppe: {
-    accent: [150, 106, 74], accentAmt: 0.38, tone: [150, 96, 60], foam: [220, 205, 170],
+    accent: [176, 120, 76], accentAmt: 0.5, tone: [170, 100, 56], foam: [226, 205, 160], haze: [226, 140, 60, 0.11], tree: 'acacia',
     details: [
+      { kind: 'ripple', p: 0.14, clump: true },
       { kind: 'crack', p: 0.09, clump: true },
       { kind: 'drytuft', p: 0.12, clump: true },
       { kind: 'dust', p: 0.07, clump: true },
@@ -56,23 +66,25 @@ const STYLES: Record<string, BiomeStyle> = {
     ],
   },
   massif: {
-    accent: [186, 200, 220], accentAmt: 0.42, tone: [62, 70, 92], foam: [200, 220, 235],
+    accent: [196, 210, 232], accentAmt: 0.5, tone: [60, 74, 110], foam: [210, 228, 245], haze: [130, 170, 240, 0.1], tree: 'conifer',
     details: [
+      { kind: 'strata', p: 0.1, clump: true },
       { kind: 'scree', p: 0.1, clump: true },
       { kind: 'snow', p: 0.1, clump: true },
       { kind: 'pebble', p: 0.04, clump: false },
     ],
   },
   jungle: {
-    accent: [84, 140, 46], accentAmt: 0.45, tone: [40, 58, 26], foam: [150, 220, 190],
+    accent: [60, 160, 70], accentAmt: 0.55, tone: [24, 66, 44], foam: [140, 230, 200], haze: [40, 210, 130, 0.1], tree: 'canopy',
     details: [
+      { kind: 'litter', p: 0.16, clump: true },
       { kind: 'leaf', p: 0.12, clump: true },
       { kind: 'fern', p: 0.1, clump: true },
       { kind: 'mushroom', p: 0.035, clump: true },
     ],
   },
   cendres: {
-    accent: [116, 100, 96], accentAmt: 0.5, tone: [84, 50, 42], foam: [150, 160, 190],
+    accent: [124, 104, 104], accentAmt: 0.55, tone: [96, 46, 40], foam: [150, 160, 200], haze: [200, 50, 30, 0.1], tree: 'dead',
     details: [
       { kind: 'ash', p: 0.1, clump: true },
       { kind: 'glowcrack', p: 0.06, clump: true },

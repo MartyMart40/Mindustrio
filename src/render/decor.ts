@@ -33,6 +33,62 @@ export function decorStep(d: number): number {
   return 0;
 }
 
+
+const circ = (p: Path2D, x: number, y: number, r: number): void => { p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU); };
+const ell = (p: Path2D, x: number, y: number, rx: number, ry: number): void => { p.moveTo(x + rx, y); p.ellipse(x, y, rx, ry, 0, 0, TAU); };
+const tri = (p: Path2D, x: number, y: number, hw: number, top: number, bot: number): void => { p.moveTo(x, y + top); p.lineTo(x + hw, y + bot); p.lineTo(x - hw, y + bot); p.closePath(); };
+
+/** Arbre d'un biome à silhouette propre (même quatre tracés que l'arbre rond : ombre, foncé, moyen, clair). */
+function shapedTree(shape: string, x: number, y: number, r: number, hh: number, lod: boolean, tShadow: Path2D, tDark: Path2D, tMid: Path2D, tLight: Path2D): void {
+  switch (shape) {
+    case 'conifer':
+      if (!lod) ell(tShadow, x + 0.1, y + r * 0.8, r * 1.2, r * 0.45);
+      tri(tDark, x, y, r * 1.15, -r * 1.7, r * 0.9);
+      tri(tMid, x - 0.03, y, r * 0.8, -r * 1.35, r * 0.55);
+      if (!lod) tri(tLight, x - 0.04, y, r * 0.42, -r * 1.2, r * 0.05);
+      break;
+    case 'acacia':
+      if (!lod) ell(tShadow, x + 0.08, y + r * 0.35, r * 1.6, r * 0.6);
+      ell(tDark, x, y - 0.04, r * 1.6, r * 0.82);
+      ell(tMid, x - 0.05, y - 0.1, r * 1.15, r * 0.52);
+      if (!lod) ell(tLight, x - 0.18 + hh * 0.1, y - 0.16, r * 0.5, r * 0.2);
+      break;
+    case 'canopy': {
+      const k = r * 1.1;
+      if (!lod) circ(tShadow, x + 0.08, y + 0.1, k * 1.5);
+      circ(tDark, x - k * 0.55, y + k * 0.15, k * 0.9); circ(tDark, x + k * 0.55, y + k * 0.15, k * 0.9); circ(tDark, x, y - k * 0.5, k * 0.9);
+      circ(tMid, x - k * 0.55, y + k * 0.05, k * 0.62); circ(tMid, x + k * 0.55, y + k * 0.05, k * 0.62); circ(tMid, x, y - k * 0.6, k * 0.62);
+      if (!lod) { circ(tLight, x - k * 0.2, y - k * 0.75, k * 0.3); circ(tLight, x - k * 0.7, y - k * 0.1, k * 0.24); }
+      break;
+    }
+    case 'mangrove':
+      if (!lod) ell(tShadow, x + 0.06, y + r * 0.5, r * 1.5, r * 1.05);
+      circ(tDark, x - r * 0.95, y + r * 0.75, r * 0.32); circ(tDark, x + r * 0.95, y + r * 0.75, r * 0.32); circ(tDark, x, y + r * 0.9, r * 0.3);
+      ell(tDark, x, y - 0.03, r * 1.4, r * 0.98);
+      ell(tMid, x - 0.05, y - 0.1, r * 1.02, r * 0.68);
+      if (!lod) circ(tLight, x - 0.14, y - 0.16, r * 0.34);
+      break;
+    default: { // 'dead' : un tronc maigre et des branches nues
+      const a0 = hh * 6.28, n = 6;
+      for (let i = 0; i < n; i++) {
+        const a = a0 + i * (TAU / n), a2 = a + TAU / (2 * n);
+        const ro = r * (1.35 - (i % 2) * 0.35);
+        if (i === 0) tDark.moveTo(x + Math.cos(a) * ro, y + Math.sin(a) * ro); else tDark.lineTo(x + Math.cos(a) * ro, y + Math.sin(a) * ro);
+        tDark.lineTo(x + Math.cos(a2) * r * 0.3, y + Math.sin(a2) * r * 0.3);
+      }
+      tDark.closePath();
+      if (!lod) { tShadow.moveTo(x + 0.08 + r * 0.6, y + 0.1); tShadow.arc(x + 0.08, y + 0.1, r * 0.6, 0, TAU); }
+      for (let i = 0; i < n; i += 2) {
+        const a = a0 + i * (TAU / n), a2 = a + TAU / (2 * n);
+        if (i === 0) tMid.moveTo(x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9); else tMid.lineTo(x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9);
+        tMid.lineTo(x + Math.cos(a2) * r * 0.25, y + Math.sin(a2) * r * 0.25);
+      }
+      tMid.closePath();
+      if (!lod) circ(tLight, x - 0.03, y - 0.03, r * 0.2);
+    }
+  }
+}
+
 /**
  * Ajoute aux quatre tracés (ombre, foncé, moyen, clair) les arbres vivants du morceau (cx, cy)
  * qui tombent dans la boîte [bx0, bx1] x [by0, by1] (bornes incluses, en tuiles).
@@ -54,6 +110,7 @@ export function addTrees(chunks: ChunkCache, state: GameState, cx: number, cy: n
     const x = wx + 0.5, y = wy + 0.5, r = 0.3 + hh * 0.1;
     any = true;
     if (far) { tDark.rect(x - r, y - r, r * 2, r * 2); tMid.rect(x - r, y - r, r * 1.3, r * 1.3); continue; }
+    if (chunks.treeShape !== 'round') { shapedTree(chunks.treeShape, x, y, r, hh, lod, tShadow, tDark, tMid, tLight); continue; }
     if (!lod) { tShadow.moveTo(x + 0.06 + r * 1.15, y + 0.1); tShadow.arc(x + 0.06, y + 0.1, r * 1.15, 0, TAU); }
     tDark.moveTo(x + r * 1.12, y); tDark.arc(x, y, r * 1.12, 0, TAU);
     tMid.moveTo(x - 0.08 + r * 0.82, y - 0.07); tMid.arc(x - 0.08, y - 0.07, r * 0.82, 0, TAU);

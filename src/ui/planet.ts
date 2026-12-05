@@ -108,6 +108,9 @@ export class DominationPanel {
     let biome = BIOMES[0];
     try { biome = biomeOf(state.planet || 1); } catch { /* garde le premier */ }
     const pl = h('div', 'vx-dom-planet', undefined, b);
+    // fond accordé au biome : un dégradé du sol vers l'eau, très sombre pour garder le texte lisible
+    pl.style.background = `linear-gradient(160deg, ${biome.palette.sol2}cc 0%, ${biome.palette.sol}99 55%, ${biome.palette.eau}66 100%)`;
+    pl.style.borderLeft = `4px solid ${biome.palette.arbre}`;
     h('div', 'vx-dom-name', 'Planète ' + (state.planet || 1) + ' : ' + biome.name, pl);
     h('p', 'vx-hint', biome.desc, pl);
     const rb = reglesDuBiome(state);

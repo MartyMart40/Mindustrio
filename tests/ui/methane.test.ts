@@ -42,9 +42,4 @@ describe('texte du coût réel en méthane', () => {
     const l = ligneMethane(methaneBudget(s, 'stade4'));
     expect(l!.texte.replace(/ /g, '')).toContain('3700');
   });
-  it('journal : entrée v19 présente', () => {
-    const n = NOUVEAUTES.find((x) => x.version === 19);
-    expect(n).toBeDefined();
-    expect(n!.titre).toBe('Coût réel du stade 4');
-  });
 });

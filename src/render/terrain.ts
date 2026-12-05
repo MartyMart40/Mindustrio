@@ -8,7 +8,7 @@ import type { Chunk, GameState } from '../sim/types';
 import { generateChunk } from '../sim/world';
 import { biomeOf } from '../content/content';
 import { biomeStyle } from './palette';
-import type { BiomeStyle, DetailKind } from './palette';
+import type { BiomeStyle, DetailKind, TreeShape } from './palette';
 
 /** pixels par tuile dans les caches */
 const TP = 16;
@@ -209,6 +209,32 @@ function drawDetail(g: CanvasRenderingContext2D, kind: DetailKind, x: number, y:
       g.fillStyle = hh > 0.5 ? 'rgba(255,170,70,0.9)' : 'rgba(255,110,40,0.9)'; g.fillRect(x - 0.8, y - 0.8, 1.7, 1.7);
       break;
     }
+    case 'ripple': {
+      g.strokeStyle = 'rgba(232,176,112,0.32)'; g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(x - 6, y); g.quadraticCurveTo(x - 2, y - 2.4 - hh * 2, x + 1, y); g.quadraticCurveTo(x + 4, y + 2.2, x + 7, y);
+      g.moveTo(x - 4, y + 4); g.quadraticCurveTo(x, y + 2, x + 3, y + 4);
+      g.stroke();
+      g.strokeStyle = 'rgba(30,12,6,0.25)'; g.beginPath(); g.moveTo(x - 5, y + 1.6); g.quadraticCurveTo(x - 1, y - 1, x + 2, y + 1.6); g.stroke();
+      break;
+    }
+    case 'mud': {
+      g.fillStyle = 'rgba(16,26,18,0.32)'; g.beginPath(); g.ellipse(x, y, 5 + hh * 3, 3 + hh * 1.5, hh, 0, TAU); g.fill();
+      g.strokeStyle = 'rgba(140,180,120,0.2)'; g.lineWidth = 0.8; g.beginPath(); g.ellipse(x, y, 5 + hh * 3, 3 + hh * 1.5, hh, 3.4, 5.6); g.stroke();
+      break;
+    }
+    case 'strata': {
+      g.strokeStyle = 'rgba(190,206,236,0.3)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x - 6, y - 2); g.lineTo(x + 5 + hh * 2, y - 2.6); g.moveTo(x - 4, y + 1); g.lineTo(x + 7, y + 0.6); g.moveTo(x - 5, y + 4); g.lineTo(x + 2, y + 4.3); g.stroke();
+      g.strokeStyle = 'rgba(6,10,24,0.3)'; g.beginPath(); g.moveTo(x - 6, y - 1); g.lineTo(x + 5, y - 1.6); g.moveTo(x - 4, y + 2); g.lineTo(x + 7, y + 1.6); g.stroke();
+      break;
+    }
+    case 'litter': {
+      const rot = hh * 3.14;
+      g.fillStyle = hh > 0.5 ? 'rgba(10,40,24,0.4)' : 'rgba(90,200,110,0.2)';
+      g.beginPath(); g.ellipse(x, y, 3.6, 1.7, rot, 0, TAU); g.ellipse(x + 3.5, y + 2.5, 3, 1.4, rot + 1.1, 0, TAU); g.ellipse(x - 3, y + 2, 2.6, 1.3, rot + 2, 0, TAU); g.fill();
+      break;
+    }
     case 'dust': {
       g.fillStyle = 'rgba(216,170,120,0.16)';
       g.beginPath(); g.ellipse(x, y, 5 + hh * 3, 2.6 + hh, 0, 0, TAU); g.fill();
@@ -231,6 +257,8 @@ export class ChunkCache {
   /** couleur de fond (sol moyen) et teintes des arbres, lues dans la palette du biome */
   solCss = 'rgb(60,57,40)';
   treeDark = '#28572b'; treeMid = '#3a7636'; treeLight = '#5c9549';
+  /** silhouette des arbres du biome */
+  treeShape: TreeShape = 'round';
   private data = new Map<string, Chunk>();
   private nodeLists = new Map<string, Uint16Array>();
   private otherLists = new Map<string, Uint16Array>();
@@ -253,6 +281,7 @@ export class ChunkCache {
       const biome = biomeOf(planet);
       const pal = biome.palette;
       this.style = biomeStyle(biome.id);
+      this.treeShape = this.style.tree;
       const sol = hexRgb(pal.sol), sol2 = hexRgb(pal.sol2), roche = hexRgb(pal.roche), eau = hexRgb(pal.eau), arbre = hexRgb(pal.arbre);
       this.solA = scale(sol, 1.12); this.solB = scale(sol2, 1.12);
       this.solC = mix(this.solA, this.style.tone, 0.4);
@@ -427,6 +456,11 @@ export class ChunkCache {
     // 6. grain fin, périodique sur 16 tuiles : se raccorde d'un morceau à l'autre
     const pat = g.createPattern(grainTex(), 'repeat');
     if (pat) { g.fillStyle = pat; g.fillRect(0, 0, SIZE, SIZE); }
+    // 7. brume d'ambiance du biome : une teinte légère sur le sol, l'eau et la roche (les arbres, le tapis et les
+    // organes sont dessinés par-dessus, donc restent francs)
+    const hz = st.haze;
+    g.fillStyle = `rgba(${hz[0]},${hz[1]},${hz[2]},${hz[3]})`;
+    g.fillRect(0, 0, SIZE, SIZE);
     return canvas;
   }
 
