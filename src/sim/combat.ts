@@ -5,7 +5,7 @@
  * chaque tic : elles ne font pas partie de l'état et n'ont aucune mémoire.
  */
 import { outpostFell } from './sites';
-import { WAVES, BOSS, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -13,6 +13,7 @@ import { rand } from './rng';
 import { FAR, nearestFooting, nextStep, pathOpen, solid, stepX, stepY, walkDistance } from './path';
 import { biomeRules, fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, reprisalDamage, reprisalLevel, traitOf } from './scale';
 import { weatherMult } from './weather';
+import { tickMeduses } from './meduse';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
 import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, PostureId, TargetRef } from './types';
@@ -988,7 +989,7 @@ function bargeStep(state: GameState, h: Human, def: HumanDef): boolean {
   const dx = b.x + 0.5 - h.x, dy = b.y + 0.5 - h.y;
   const d = Math.sqrt(dx * dx + dy * dy);
   if (d > 1e-6) {
-    const step = Math.min(def.speed / TPS, d);
+    const step = Math.min(def.speed / TPS * (h.slow !== undefined ? 1 - STING.slow : 1), d);
     h.x += (dx / d) * step; h.y += (dy / d) * step;
   }
   return false;
@@ -1041,7 +1042,7 @@ function croiseurStep(state: GameState, h: Human, def: HumanDef, enemy: number):
   const dx = b.x + 0.5 - h.x, dy = b.y + 0.5 - h.y;
   const d = Math.sqrt(dx * dx + dy * dy);
   if (dEdge > C.holdDist && d > 1e-6) {
-    const step = Math.min(def.speed / TPS, d);
+    const step = Math.min(def.speed / TPS * (h.slow !== undefined ? 1 - STING.slow : 1), d);
     h.x += (dx / d) * step; h.y += (dy / d) * step;
   }
   // largage de soldats en route
@@ -1101,6 +1102,7 @@ function tickHumans(state: GameState): void {
     const x0 = h.x, y0 = h.y;
     if (h.cooldown > 0) h.cooldown--;
     if (h.slow !== undefined && --h.slow <= 0) delete h.slow; // nuée : fin du ralentissement
+    if (h.brule !== undefined) { h.hp -= MEDUSE.burn.dps / TPS; if (--h.brule <= 0) delete h.brule; } // méduse : brûlure des filaments
     // sim-06 : le sondage « loin du réseau » est oublié de temps en temps (recalculé à la demande)
     if (h.far !== undefined && (state.tick + h.id) % FAR_REFRESH === 0) h.far = undefined;
     const role = def.role;
@@ -1573,6 +1575,7 @@ export function tickCombat(state: GameState): void {
   for (const h of state.humans.values()) { allHumans.push(h); if (isGround(h)) groundHumans.push(h); }
 
   tickDefense(state);
+  tickMeduses(state, allHumans);
   tickCreatures(state);
   tickHumans(state);
   tickOutposts(state);

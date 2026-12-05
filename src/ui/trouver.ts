@@ -29,7 +29,7 @@ export const HURT_BELOW = 0.5;
 export const ORGAN_CATS: { id: string; name: string; organs: OrganId[] }[] = [
   { id: 'recolte', name: 'Récolte', organs: ['nodule', 'mycelium', 'spawner', 'vortex'] },
   { id: 'production', name: 'Digestion', organs: ['digesteur', 'glande', 'poche'] },
-  { id: 'defense', name: 'Défense', organs: ['epine', 'paroi', 'cracheur', 'aiguillon', 'nid'] },
+  { id: 'defense', name: 'Défense', organs: ['epine', 'paroi', 'cracheur', 'aiguillon', 'meduse', 'nid'] },
   { id: 'attaque', name: 'Attaque', organs: ['couveuse', 'ruche', 'terrier', 'matrice', 'cocon_royal', 'aerodrome', 'bombarde'] },
 ];
 {

@@ -110,7 +110,24 @@ export type OrganId =
   /** méga-bibittes (stade 4) : léviathan ailé, béhémoth. */
   | 'cocon_royal'
   /** volants lourds (stade 4) : frelons de siège et Porte-nuée. */
-  | 'aerodrome';
+  | 'aerodrome'
+  /** défense volante : nid qui garde une méduse flottante, ne touche que l'air. */
+  | 'meduse';
+
+/** Méduse d'un nid de méduse-sentinelle (voir MEDUSE) : position au sol, vie, tics avant d'être refaite. */
+export interface Meduse {
+  x: number; y: number; hp: number;
+  /** tics avant la naissance d'une nouvelle méduse (hp <= 0), 0 tant qu'elle vit. */
+  re: number;
+  /** tics pendant lesquels les filaments restent éclairés après une touche (rendu). */
+  zap: number;
+  /** tics avant la prochaine touche des filaments. */
+  cd: number;
+  /** id du volant visé, 0 si elle rentre. */
+  tg: number;
+  /** vrai tant que la prochaine naissance se paie (après une mort) ; absent pour la première, offerte. */
+  rb?: true;
+}
 
 export interface Organ {
   id: number; type: OrganId;
@@ -138,6 +155,8 @@ export interface Organ {
   posture?: PostureId;
   /** sim-06 : couveuse, matrice : créature à faire éclore (absent = OrganDef.spawn), parmi OrganDef.spawns. */
   hatch?: CreatureId;
+  /** nid de méduse-sentinelle : la méduse qu'il garde (absente avant sa première naissance). */
+  med?: Meduse;
   /** tic de la pose (droit à l'erreur, voir ANNULATION) ; absent = ancienne sauvegarde, jamais remboursé en entier. */
   born?: number;
 }
@@ -222,6 +241,8 @@ export interface Human {
   drops?: number; bombs?: number;
   /** croiseur : départ et cap de la passe de bombardement en cours. */
   bx?: number; by?: number; ba?: number;
+  /** méduse : tics restants de brûlure (filaments), le plus long l'emporte ; absent ou 0 : ne brûle pas. */
+  brule?: number;
 }
 
 /** Désigne une chose attaquable de l'infestation. */

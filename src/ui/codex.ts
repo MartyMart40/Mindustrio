@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  BOONS, CARACTERES, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  BOONS, CARACTERES, MEDUSE, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import type { AnimalId, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
@@ -111,6 +111,12 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
   if (d.tapisRadius) rows.push(['Tapis', 'étale le tapis vivant sur ' + d.tapisRadius + ' tuiles autour de lui, une fois poussé et relié : la zone constructible s’étend sans tentacule. Coupé du tapis, il s’éteint']);
   if ((d as { siege?: boolean }).siege) rows.push(['Siège', 'sa portée dépasse celle des canons des bastions et de la forteresse. Les sorties de la garnison la menacent : garde-la derrière des défenses']);
   { const sc = (d as { sector?: number }).sector; if (sc) rows.push(['Secteur', sc + ' tuiles autour de lui : il y pousse seul vers les ressources et rétracte les branches vides']); }
+  if (d.sentinelle) {
+    rows.push(['Méduse', 'flotte au-dessus du nid et dérive vers le volant humain le plus proche dans ' + MEDUSE.guard + ' tuiles (drone, barge, Croiseur), puis revient. Elle ne touche jamais le sol']);
+    rows.push(['Filaments', MEDUSE.damage + ' dégâts toutes les ' + sec(MEDUSE.strike) + ' à ' + String(MEDUSE.reach).replace('.', ',') + ' tuiles, ralentissent de 40 % et brûlent (' + MEDUSE.burn.dps + ' par seconde, ' + sec(MEDUSE.burn.ticks) + ')']);
+    rows.push(['Fragile', MEDUSE.hp + ' points de vie ; les tireurs qui visent l’air l’abattent. Morte, son nid en refait une après ' + sec(MEDUSE.respawn) + ' contre ' + costWords(MEDUSE.rebirth) + '. Si le nid tombe, elle disparaît avec lui']);
+    rows.push(['Entretien', 'une méduse vivante brûle comme une créature, ' + num(BRAIN.upkeep.perCreature) + ' de biomasse par seconde, en plus de l’organe']);
+  }
   if (d.maxRate) rows.push(['Débit', 'réglable de 0 à ' + num(d.maxRate, 1) + ' par seconde, sur sa fiche (touche l’organe en vue libre)']);
 
   { const yl = (d as { yield?: number }).yield; if (yl) rows.push(['Production', '+' + num(yl) + ' de biomasse par seconde, en continu, tant qu’il est relié']); }
@@ -286,7 +292,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     rows.push(['Vie', String(d.hp)]);
     rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + num(d.range) + ' tuiles'
       + (d.vsStructure !== 1 ? ', dégâts x' + num(d.vsStructure) + ' contre tentacules et organes' : '')]);
-    rows.push(['Déplacement', (d.flying ? 'vole (les parois ne l’arrêtent pas ; l’aiguillon, la cracheuse et tes créatures volantes l’atteignent), ' : 'au sol, ') + num(d.speed) + ' tuile par seconde']);
+    rows.push(['Déplacement', (d.flying ? 'vole (les parois ne l’arrêtent pas ; l’aiguillon, la méduse-sentinelle, la cracheuse et tes créatures volantes l’atteignent), ' : 'au sol, ') + num(d.speed) + ' tuile par seconde']);
     rows.push(['Tire sur les volants', humanHitsAir(d) ? 'oui : arme à distance (portée d’au moins ' + AIR_MIN_RANGE + ' tuiles)' : 'non : il ne voit que ce qui marche']);
     if (d.vsAir !== undefined) rows.push(['Contre les volants', 'dégâts x' + num(d.vsAir) + ' sur les créatures volantes ; son filet les cloue au sol ' + num((d.net ?? 0) / TPS) + ' s (ni mouvement ni tir ; les méga-bibittes y échappent). Il ne vient que si tu as des volants : plus tu en as, plus il est nombreux.']);
     if (d.reveal !== undefined) rows.push(['Flair', 'toute fouisseuse sous terre à moins de ' + num(d.reveal) + ' tuiles est révélée : visible, et touchée par les tirs et les épines. Il ne vient que si tu as des fouisseuses.']);

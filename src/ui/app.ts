@@ -72,7 +72,7 @@ import { planetReport } from './bilan';
 import { reglagesAmbiance } from '../render/ambiance';
 import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
 import { Hud, TOOL_KEYS, nodeLabel } from './hud';
-import { bossAnnonce, bossArrivee, bossChute, bossConseil } from './boss';
+import { bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien } from './boss';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
 import type { TipLine, Tool } from './hud';
@@ -1894,6 +1894,7 @@ export function mount(root: HTMLElement): void {
           if (ev.boss !== undefined) {
             hud.toast('BOSS annoncé : ' + HUMANS[ev.boss].name + ', assaut ' + ev.number, 'bad', undefined, 'boss:annonce', false, undefined, bossAnnonce(ev.boss, ev.number));
             adviseOnce('boss-' + ev.boss, bossConseil(ev.boss));
+            { const dca = bossConseilAerien(game, ev.boss); if (dca !== null) adviseOnce('boss-dca', dca); }
             sfx.play('alerte');
           }
           break;
