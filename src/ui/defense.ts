@@ -102,7 +102,10 @@ export function defenseReport(state: GameState): DefenseReport | null {
       if (def.hitsGround) gHave += k;
       if (def.hitsAir) aHave += k;
     } else if (def.spawn) {
+      // ailes : une ruche défend au sol et en l'air ; le cocon royal ne compte pas (une méga arrive trop rarement pour un assaut précis)
+      if (o.type === 'cocon_royal') continue;
       gHave += o.type === 'matrice' ? DEFENSE.matriceKill : DEFENSE.couveuseKill;
+      if (o.type === 'ruche') aHave += DEFENSE.couveuseKill;
     }
   }
   const m = DEFENSE.margin;

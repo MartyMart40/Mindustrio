@@ -25,7 +25,7 @@ import { placerEtiquettes, type Etiquette } from './etiquettes';
 import { LABEL_PX, PLAN_MIN_PX, PLAN_W } from '../ui/pousse';
 import { drawAntenne, drawSiteArrow, drawSites } from './sites';
 import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
-import { OUTLINE, drawAnimal, drawCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
+import { OUTLINE, drawAnimal, drawCreature, rayonCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
 
 const TAU = Math.PI * 2;
 
@@ -139,7 +139,7 @@ const ORGAN_CAT: Record<string, string> = {
   nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, spawner: CAT_COL.recolte, vortex: CAT_COL.recolte, poche: CAT_COL.digestion,
   digesteur: CAT_COL.digestion, glande: CAT_COL.digestion,
   epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, nid: CAT_COL.defense,
-  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque,
+  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, cocon_royal: CAT_COL.attaque,
 };
 /** onde du réseau : vitesse (tuiles par seconde) et épaisseur de la fenêtre (tuiles de réseau) */
 const PULSE_SPEED = 9;
@@ -1767,16 +1767,18 @@ export class Renderer {
     for (const c of state.creatures.values()) {
       if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
       const [x, y, ang] = pos(c.id, c.x, c.y);
-      drawCreature(g, c.type, x, y, 1, ang, time, couleurAmi(this.pal, c.type, CREATURES[c.type].color));
+      // ailes et méga : en Effets réduits, battements et halo restent figés (t = 0)
+      const vivant = (CREATURES[c.type].flying || CREATURES[c.type].mega) && (this.calm || this.reduced) ? 0 : time;
+      drawCreature(g, c.type, x, y, 1, ang, vivant, couleurAmi(this.pal, c.type, CREATURES[c.type].color));
       // sim-06 : repli vers le foyer, un anneau clair pointillé
       if (c.retreat) {
         g.save();
         g.strokeStyle = '#8fe0ff'; g.globalAlpha = 0.85; g.lineWidth = Math.max(0.04, 1.2 / this.zoomNow);
         g.setLineDash([0.12, 0.1]);
-        g.beginPath(); g.arc(x, y, c.type === 'colosse' ? 1.15 : 0.46, 0, TAU); g.stroke();
+        g.beginPath(); g.arc(x, y, c.type === 'colosse' ? 1.15 : Math.max(0.46, rayonCreature(c.type) + 0.15), 0, TAU); g.stroke();
         g.restore();
       }
-      if (c.hp < c.maxHp) this.bar(x, y - (c.type === 'colosse' ? 1.35 : 0.6), c.type === 'colosse' ? 2 : 0.7, c.hp / c.maxHp, false);
+      if (c.hp < c.maxHp || CREATURES[c.type].mega) { const rc = rayonCreature(c.type); this.bar(x, y - (rc >= 1 ? rc + 0.25 : 0.6), rc >= 1 ? rc * 1.8 : 0.7, c.hp / c.maxHp, false); }
     }
     // humains : ombre portée et socle clair sous chaque unité au sol, repère discret des plus dangereux
     const list: Human[] = [], hx: number[] = [], hy: number[] = [], ha: number[] = [];
@@ -1879,7 +1881,7 @@ export class Renderer {
     for (const c of state.creatures.values()) {
       if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
       const [x, y] = lerp(c.id, c.x, c.y);
-      const r = c.type === 'colosse' ? 1.1 : c.type === 'broyeur' ? 0.5 : 0.3;
+      const r = c.type === 'libellule' || c.type === 'guepe' ? 0.34 : rayonCreature(c.type);
       const p = get(couleurAmi(this.pal, c.type, CREATURES[c.type].color));
       p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
       // repli vers le foyer : anneau clair, lisible aussi en vue éloignée

@@ -177,6 +177,9 @@ export interface OrganDef {
   spawns?: CreatureId[];
 }
 
+/** Réserve de biomasse que le cocon royal laisse toujours au stock (en plus de BROOD_RESERVE) : il ne vide pas le cerveau. */
+export const MEGA_RESERVE = 1000;
+
 /** Un nodule ne lance pas de pousse qui ferait passer le stock de biomasse sous cette réserve. */
 export const NODULE_RESERVE = 30;
 /**
@@ -331,8 +334,20 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     cost: { biomasse: 120, chitine: 80, or: 60 }, hp: 220, color: '#c9a227', stage: 3, place: 'tapis', buildTicks: 6 * TPS,
     range: 13, damage: 70, cooldown: 3 * TPS, ammo: { methane: 1, biomasse: 2 }, siege: true,
   },
+  // ailes : créatures volantes
+  ruche: {
+    name: 'Ruche ailée', desc: 'Fait éclore des libellules ou des guêpes cracheuses : des bêtes volantes qui passent par-dessus parois, eau et rochers. Les fusils des humains les touchent. Chaque éclosion coûte de la biomasse.',
+    cost: { biomasse: 220, chitine: 80, or: 25 }, hp: 280, color: '#e0c23a', stage: 3, place: 'tapis', buildTicks: 7 * TPS,
+    spawn: 'libellule', spawnTicks: 10 * TPS, spawnCost: { biomasse: 30, chitine: 2 }, brood: 5, spawns: ['libellule', 'guepe'],
+  },
+  // méga-bibittes : stade 4, éclosion très longue et très chère, une seule vivante de chaque
+  cocon_royal: {
+    name: 'Cocon royal', desc: 'Couve une méga-bibitte, une seule de chaque à la fois : Léviathan ailé ou Béhémoth. Éclosion très lente et prix énorme (voir sa fiche et le Codex).',
+    cost: { biomasse: 900, chitine: 300, or: 100 }, hp: 900, color: '#3fd6b8', stage: 4, place: 'tapis', buildTicks: 14 * TPS,
+    spawn: 'leviathan', spawnTicks: 180 * TPS, spawnCost: { biomasse: 18000, chitine: 800, or: 500, methane: 700 }, brood: 2, spawns: ['leviathan', 'behemoth'],
+  },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'cocon_royal', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**
@@ -344,6 +359,16 @@ export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande',
 export interface CreatureDef {
   name: string; hp: number; damage: number; cooldown: number; range: number; speed: number; color: string; aggro: number;
   desc?: string; ranged?: boolean; hitsAir?: boolean; keep?: number; flee?: number; hunter?: boolean; cost?: Cost;
+  /** ailes : vole au-dessus de tout (parois, eau, rochers) ; seuls les humains à distance la touchent (voir humanHitsAir). */
+  flying?: boolean;
+  /** souffle de zone : rayon (tuiles) autour de la cible, touche tout ce qui est debout (sol et air). */
+  splash?: number;
+  /** multiplicateur de dégâts contre les avant-postes, bastions et la forteresse. */
+  vsPost?: number;
+  /** méga-bibitte : annoncée à l'éclosion, jamais en retard à une meute (elle part seule au siège), aura à l'écran. */
+  mega?: boolean;
+  /** nombre maximal de vivants de ce type à la fois (toutes couveuses confondues). */
+  cap?: number;
 }
 export const CREATURES: Record<CreatureId, CreatureDef> = {
   rampant: { name: 'Rampant', hp: 70,  damage: 9,  cooldown: 15, range: 1.2, speed: 2.4, color: '#c77dff', aggro: 60, cost: { biomasse: 18 },
@@ -359,6 +384,21 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
   veilleur: { name: 'Veilleur', hp: 110, damage: 14, cooldown: 18, range: 1.3, speed: 3.2, color: '#ff8fd0', aggro: 80,
     hunter: true, cost: { biomasse: 30, chitine: 1 },
     desc: 'Chasseur rapide : il traque d\'abord les humains les plus dangereux pour ton réseau (artilleurs, sapeurs, éclaireurs, incinérateurs) et les convois. Il ne va pas aux sièges.' },
+  // ailes : créatures volantes, elles passent au-dessus de tout et ne suivent aucun chemin
+  libellule: { name: 'Libellule', hp: 48, damage: 7, cooldown: 11, range: 1.2, speed: 4.4, color: '#4fe0c8', aggro: 75, hitsAir: true, flying: true,
+    cost: { biomasse: 30, chitine: 2 },
+    desc: 'Insecte vif aux ailes de verre. Elle vole par-dessus parois, eau et rochers, et mord aussi bien au sol qu\'en l\'air. Fragile : les fusils des soldats la touchent.' },
+  guepe: { name: 'Guêpe cracheuse', hp: 40, damage: 9, cooldown: 22, range: 5.5, speed: 3.4, color: '#f2d23a', aggro: 70, ranged: true, hitsAir: true, flying: true, keep: 4.5, flee: 2,
+    cost: { biomasse: 44, chitine: 2, methane: 3 },
+    desc: 'Guêpe qui crache de l\'acide à distance, au sol comme en l\'air. Elle vole par-dessus tout et recule devant les fantassins trop proches.' },
+  // méga-bibittes : stade 4, très chères, une seule vivante de chaque type
+  leviathan: { name: 'Léviathan ailé', hp: 36000, damage: 90, cooldown: 60, range: 8, speed: 0.7, color: '#2fc4a8', aggro: 70, ranged: true, hitsAir: true, flying: true,
+    keep: 7, splash: 2.6, mega: true, cap: 1,
+    cost: { biomasse: 18000, chitine: 800, or: 500, methane: 700 },
+    desc: 'Méga-bibitte volante. Lente et énorme, elle souffle un nuage d\'acide qui ronge tout un groupe, au sol comme en l\'air. Une seule à la fois, et elle coûte une fortune.' },
+  behemoth: { name: 'Béhémoth', hp: 28000, damage: 150, cooldown: 60, range: 2.6, speed: 0.9, color: '#6a1fa0', aggro: 70, mega: true, cap: 1, vsPost: 1.2, splash: 1.6,
+    cost: { biomasse: 15000, chitine: 700, or: 400, methane: 400, ichor: 6 },
+    desc: 'Méga-bibitte du sol, cuirassée comme une forteresse. Ses coups brisent bastions et forteresse. Une seule à la fois, et elle coûte une fortune.' },
 };
 
 /** sim-06 : consignes des couveuses et matrices (Organ.posture ; absent = 'chasse'). */
@@ -443,6 +483,15 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     desc: 'Vole par-dessus tes parois et pose des soldats près du cerveau. Abattue en route, personne ne débarque ; trop abîmée, elle se pose où elle peut avec moins d\'hommes.',
   },
 };
+
+/**
+ * Ailes : un humain touche une créature volante s'il tire à distance (portée d'au moins 3 tuiles),
+ * sauf l'artilleur (obus lent, il ne vise que les organes). Ni l'incinérateur ni le sapeur ni la barge.
+ */
+export const AIR_MIN_RANGE = 3;
+export function humanHitsAir(d: HumanDef): boolean {
+  return d.range >= AIR_MIN_RANGE && d.role !== 'artilleur';
+}
 
 /** sim-01 : réglages des tactiques humaines. */
 export const TACTICS = {

@@ -49,7 +49,7 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'cocon_royal']);
 
 /**
  * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût.
@@ -373,6 +373,52 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       g.lineCap = 'butt';
       break;
     }
+    case 'ruche': {
+      // rayon de miel : trois alvéoles dorées sur un socle sombre, de petites ailes qui frémissent
+      g.fillStyle = '#3a2a08';
+      disc(g, x, y, 0.45 * u); g.fill(); g.stroke();
+      const hex = (cx: number, cy: number, r: number): void => {
+        g.beginPath();
+        for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + (k * TAU) / 6; const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r; if (k === 0) g.moveTo(px, py); else g.lineTo(px, py); }
+        g.closePath();
+      };
+      for (let i = 0; i < 3; i++) {
+        const a = -Math.PI / 2 + (i * TAU) / 3;
+        const ex = x + Math.cos(a) * 0.19 * u, ey = y + Math.sin(a) * 0.19 * u;
+        g.fillStyle = i === 0 ? col : shade(col, i === 1 ? -0.15 : -0.3);
+        hex(ex, ey, 0.17 * u); g.fill(); g.stroke();
+        g.fillStyle = shade(col, 0.6);
+        disc(g, ex - 0.04 * u, ey - 0.04 * u, 0.04 * u); g.fill();
+      }
+      const fl = t === 0 ? 0 : Math.sin(t * 22);
+      g.lineWidth = 0.025 * u;
+      for (const side of [-1, 1]) aile(g, x + side * 0.3 * u, y - 0.3 * u, -Math.PI / 2 + side * (0.75 + fl * 0.2), 0.3 * u, 0.06 * u, 'rgba(255,248,200,0.55)');
+      g.lineWidth = 0.055 * u;
+      break;
+    }
+    case 'cocon_royal': {
+      // grand oeuf nervuré, couronné de pointes, qui luit de l'intérieur : il bat comme un coeur
+      const br = 1 + (t === 0 ? 0 : Math.sin(t * 1.6) * 0.03);
+      g.fillStyle = '#0c2a26';
+      disc(g, x, y, 0.48 * u); g.fill(); g.stroke();
+      g.fillStyle = col;
+      g.beginPath(); g.ellipse(x, y + 0.02 * u, 0.32 * u * br, 0.43 * u * br, 0, 0, TAU); g.fill(); g.stroke();
+      g.strokeStyle = shade(col, -0.45); g.lineWidth = 0.04 * u; g.lineCap = 'round';
+      for (const k of [-0.2, 0.02, 0.24]) {
+        const w = Math.sqrt(Math.max(0, 1 - (k / 0.43) * (k / 0.43))) * 0.32;
+        g.beginPath(); g.moveTo(x - w * u, y + k * u); g.quadraticCurveTo(x, y + (k + 0.1) * u, x + w * u, y + k * u); g.stroke();
+      }
+      // couronne
+      g.fillStyle = '#fff2b0'; g.strokeStyle = OUTLINE; g.lineWidth = 0.04 * u;
+      for (const fx of [-0.2, 0, 0.2]) {
+        poly(g, x, y - 0.4 * u, [fx - 0.07, 0.02, fx, fx === 0 ? -0.18 : -0.12, fx + 0.07, 0.02], u, 0); g.fill(); g.stroke();
+      }
+      const p = 0.55 + (t === 0 ? 0 : Math.sin(t * 2.2) * 0.35);
+      g.fillStyle = `rgba(190,255,235,${p})`;
+      g.beginPath(); g.ellipse(x, y + 0.04 * u, 0.06 * u, 0.22 * u, 0, 0, TAU); g.fill();
+      g.lineCap = 'butt';
+      break;
+    }
     case 'vortex': {
       // spirale qui tourne dans un anneau sombre
       g.fillStyle = '#0c2028';
@@ -564,6 +610,10 @@ export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: 
   if (type === 'colosse') { drawColosse(g, x, y, u, ang, t, col); return; }
   if (type === 'cracheuse') { drawCracheuse(g, x, y, u, ang, t, col); return; }
   if (type === 'veilleur') { drawVeilleur(g, x, y, u, ang, t, col); return; }
+  if (type === 'libellule') { drawLibellule(g, x, y, u, ang, t, col); return; }
+  if (type === 'guepe') { drawGuepe(g, x, y, u, ang, t, col); return; }
+  if (type === 'leviathan') { drawLeviathan(g, x, y, u, ang, t, col); return; }
+  if (type === 'behemoth') { drawBehemoth(g, x, y, u, ang, t, col); return; }
   const r = 0.23 * u;
   const legs = 3;
   const c = Math.cos(ang), s = Math.sin(ang);
@@ -654,6 +704,228 @@ function drawVeilleur(g: Ctx, x: number, y: number, u: number, ang: number, t: n
   const [ex, ey] = P(0.26, 0);
   g.fillStyle = '#fff3fa'; disc(g, ex, ey, 0.065 * u); g.fill();
   g.fillStyle = '#d6203a'; disc(g, ex + c * 0.02 * u, ey + s * 0.02 * u, 0.035 * u); g.fill();
+  g.lineCap = 'butt';
+}
+
+// ------------------------------------------------------------------ ailes : volantes et méga-bibittes
+/**
+ * Rayon (en tuiles) de la silhouette de chaque créature, pour les barres de vie, l'anneau de repli
+ * et la vue éloignée. t = 0 fige l'animation (Effets réduits) : les ailes restent ouvertes.
+ */
+export function rayonCreature(type: CreatureId): number {
+  switch (type) {
+    case 'leviathan': return 2.2;
+    case 'behemoth': return 1.5;
+    case 'colosse': return 1.1;
+    case 'broyeur': return 0.5;
+    case 'libellule': case 'guepe': return 0.4;
+    default: return 0.3;
+  }
+}
+
+/** Aile translucide : ellipse dont la base est en (x, y), tournée de `rot`, longueur L, largeur W. */
+function aile(g: Ctx, x: number, y: number, rot: number, L: number, W: number, fill: string): void {
+  g.save();
+  g.translate(x, y); g.rotate(rot);
+  g.fillStyle = fill;
+  g.beginPath(); g.ellipse(L / 2, 0, L / 2, W, 0, 0, TAU); g.fill(); g.stroke();
+  g.restore();
+}
+
+/** Ombre portée d'un volant : petite, décalée vers le bas à droite, comme loin sous l'insecte. */
+function ombreVolant(g: Ctx, x: number, y: number, rx: number, ry: number, dx: number, dy: number): void {
+  g.fillStyle = 'rgba(8,4,10,0.3)';
+  g.beginPath(); g.ellipse(x + dx, y + dy, rx, ry, 0, 0, TAU); g.fill();
+}
+
+/** Libellule : corps long et mince, deux paires d'ailes de verre en croix qui vibrent, grands yeux. */
+function drawLibellule(g: Ctx, x: number, y: number, u: number, ang: number, t: number, col: string): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  ombreVolant(g, x, y, 0.32 * u, 0.09 * u, 0.22 * u, 0.46 * u);
+  // ailes : deux paires, qui battent vite (t = 0 : immobiles, ouvertes)
+  const flap = t === 0 ? 0 : Math.sin(t * 38);
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.025 * u;
+  for (const side of [-1, 1]) {
+    const open = 1.25 + flap * 0.28;
+    const [ax, ay] = P(0.12, side * 0.04), [bx, by] = P(-0.04, side * 0.04);
+    aile(g, ax, ay, ang + side * (open - 0.35), 0.5 * u, 0.075 * u, 'rgba(190,255,248,0.5)');
+    aile(g, bx, by, ang + side * (open + 0.3 - flap * 0.1), 0.46 * u, 0.07 * u, 'rgba(160,240,235,0.45)');
+  }
+  // abdomen long et fin, anneaux sombres
+  g.lineWidth = 0.035 * u;
+  g.fillStyle = col;
+  const [qx, qy] = P(-0.2, 0);
+  g.beginPath(); g.ellipse(qx, qy, 0.34 * u, 0.055 * u, ang, 0, TAU); g.fill(); g.stroke();
+  g.strokeStyle = shade(col, -0.45); g.lineWidth = 0.03 * u;
+  g.beginPath();
+  for (const f of [-0.08, -0.2, -0.32, -0.44]) { const [a1, b1] = P(f, -0.05), [a2, b2] = P(f, 0.05); g.moveTo(a1, b1); g.lineTo(a2, b2); }
+  g.stroke();
+  // thorax, tête et deux gros yeux
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.035 * u;
+  g.fillStyle = shade(col, -0.2);
+  const [tx, ty] = P(0.1, 0); disc(g, tx, ty, 0.085 * u); g.fill(); g.stroke();
+  g.fillStyle = col;
+  const [hx, hy] = P(0.22, 0); disc(g, hx, hy, 0.075 * u); g.fill(); g.stroke();
+  g.fillStyle = '#e8fffb';
+  for (const side of [-1, 1]) { const [ex, ey] = P(0.25, side * 0.065); disc(g, ex, ey, 0.05 * u); g.fill(); }
+  g.fillStyle = '#0e5a52';
+  for (const side of [-1, 1]) { const [ex, ey] = P(0.265, side * 0.065); disc(g, ex, ey, 0.024 * u); g.fill(); }
+  g.lineCap = 'butt';
+}
+
+/** Guêpe cracheuse : abdomen rayé jaune et noir terminé en dard, ailes courtes qui bourdonnent, goutte d'acide à la bouche. */
+function drawGuepe(g: Ctx, x: number, y: number, u: number, ang: number, t: number, col: string): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  ombreVolant(g, x, y, 0.26 * u, 0.1 * u, 0.2 * u, 0.44 * u);
+  const flap = t === 0 ? 0 : Math.sin(t * 46);
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.025 * u;
+  for (const side of [-1, 1]) {
+    const [ax, ay] = P(0.04, side * 0.07);
+    aile(g, ax, ay, ang + side * (1.05 + flap * 0.35), 0.36 * u, 0.1 * u, 'rgba(255,248,200,0.55)');
+  }
+  // dard
+  g.fillStyle = '#2a1c06'; g.lineWidth = 0.03 * u;
+  poly(g, x, y, [-0.3, 0.04, -0.46, 0, -0.3, -0.04], u, ang); g.fill(); g.stroke();
+  // abdomen rayé (les rayures sont rognées par l'ellipse)
+  const [qx, qy] = P(-0.12, 0);
+  g.save();
+  g.beginPath(); g.ellipse(qx, qy, 0.22 * u, 0.14 * u, ang, 0, TAU); g.clip();
+  g.fillStyle = col; g.fillRect(x - u, y - u, 2 * u, 2 * u);
+  g.fillStyle = '#2a1c06';
+  for (const f of [-0.06, -0.18, -0.3]) { poly(g, x, y, [f + 0.04, -0.2, f - 0.02, -0.2, f - 0.02, 0.2, f + 0.04, 0.2], u, ang); g.fill(); }
+  g.restore();
+  g.lineWidth = 0.04 * u; g.strokeStyle = OUTLINE;
+  g.beginPath(); g.ellipse(qx, qy, 0.22 * u, 0.14 * u, ang, 0, TAU); g.stroke();
+  // thorax sombre, tête et yeux
+  g.fillStyle = '#3a2808';
+  const [tx, ty] = P(0.1, 0); disc(g, tx, ty, 0.1 * u); g.fill(); g.stroke();
+  g.fillStyle = col;
+  const [hx, hy] = P(0.23, 0); disc(g, hx, hy, 0.085 * u); g.fill(); g.stroke();
+  g.fillStyle = '#1a2a08';
+  for (const side of [-1, 1]) { const [ex, ey] = P(0.26, side * 0.06); disc(g, ex, ey, 0.032 * u); g.fill(); }
+  g.fillStyle = `rgba(190,255,110,${0.7 + (t === 0 ? 0 : Math.sin(t * 6) * 0.25)})`;
+  const [dx, dy] = P(0.33, 0); disc(g, dx, dy, 0.045 * u); g.fill();
+  g.lineCap = 'butt';
+}
+
+/** Halo d'une méga-bibitte : cercle lumineux qui respire (fixe en Effets réduits). */
+function aura(g: Ctx, x: number, y: number, r: number, t: number, rgb: string): void {
+  const p = t === 0 ? 0.5 : 0.5 + Math.sin(t * 2) * 0.5;
+  // trois disques emboîtés, de plus en plus clairs vers le centre (pas de dégradé : plus léger à tracer)
+  for (let i = 0; i < 3; i++) {
+    g.fillStyle = `rgba(${rgb},${0.07 + p * 0.03})`;
+    g.beginPath(); g.arc(x, y, r * (1.1 + p * 0.08 - i * 0.28), 0, TAU); g.fill();
+  }
+}
+
+/** Léviathan ailé : raie géante aux ailes de membrane nervurée, tête cornue, sac d'acide qui luit, halo turquoise et ombre immense. */
+function drawLeviathan(g: Ctx, x: number, y: number, u: number, ang: number, t: number, col: string): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  aura(g, x, y, 2.6 * u, t, '60,255,215');
+  // ombre portée, très décalée : il est haut dans le ciel
+  g.fillStyle = 'rgba(8,4,10,0.3)';
+  g.beginPath(); g.ellipse(x + 0.9 * u, y + 1.7 * u, 1.9 * u, 0.5 * u, 0, 0, TAU); g.fill();
+  // ailes : battement lent et ample (t = 0 : ouvertes)
+  const flap = t === 0 ? 0.3 : Math.sin(t * 1.7);
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.07 * u;
+  for (const side of [-1, 1]) {
+    const lift = 1.95 - 0.35 * flap, back = -0.5 - 0.25 * flap;
+    const pts: [number, number][] = [[0.55, side * 0.3], [0.2, side * 1.1], [back + 0.35, side * lift], [back - 0.25, side * (lift - 0.35)], [back - 0.6, side * (lift - 0.1)],
+      [back - 0.95, side * (lift - 0.7)], [-0.85, side * 0.5]];
+    g.fillStyle = shade(col, -0.18);
+    g.beginPath();
+    pts.forEach(([fx, fy], i) => { const [px, py] = P(fx, fy); if (i === 0) g.moveTo(px, py); else g.lineTo(px, py); });
+    g.closePath(); g.fill(); g.stroke();
+    // nervures claires
+    g.strokeStyle = shade(col, 0.4); g.lineWidth = 0.035 * u;
+    g.beginPath();
+    for (const [fx, fy] of [[back + 0.35, side * lift], [back - 0.25, side * (lift - 0.35)], [back - 0.6, side * (lift - 0.1)]] as const) {
+      const [a1, b1] = P(0.3, side * 0.35), [a2, b2] = P(fx, fy); g.moveTo(a1, b1); g.lineTo(a2, b2);
+    }
+    g.stroke();
+    g.strokeStyle = OUTLINE; g.lineWidth = 0.07 * u;
+  }
+  // queue effilée
+  g.fillStyle = shade(col, -0.25);
+  const sway = t === 0 ? 0 : Math.sin(t * 2.2) * 0.2;
+  poly(g, x, y, [-0.7, 0.2, -2.0, sway + 0.04, -2.35, sway, -2.0, sway - 0.04, -0.7, -0.2], u, ang); g.fill(); g.stroke();
+  // corps
+  g.fillStyle = col;
+  const [bx, by] = P(0.05, 0);
+  g.beginPath(); g.ellipse(bx, by, 1.15 * u, 0.5 * u, ang, 0, TAU); g.fill(); g.stroke();
+  // côtes
+  g.strokeStyle = shade(col, -0.4); g.lineWidth = 0.05 * u;
+  g.beginPath();
+  for (const f of [-0.5, -0.15, 0.2, 0.55]) { const w = 0.4 * Math.sqrt(Math.max(0, 1 - (f / 1.1) * (f / 1.1))); const [a1, b1] = P(f, -w), [a2, b2] = P(f, w); g.moveTo(a1, b1); g.lineTo(a2, b2); }
+  g.stroke();
+  // sac d'acide qui luit sous le ventre
+  const glow = 0.7 + (t === 0 ? 0 : Math.sin(t * 3) * 0.3);
+  g.fillStyle = `rgba(170,255,90,${glow})`; g.strokeStyle = OUTLINE; g.lineWidth = 0.05 * u;
+  const [sx, sy] = P(-0.2, 0); disc(g, sx, sy, 0.27 * u); g.fill(); g.stroke();
+  g.fillStyle = 'rgba(240,255,200,0.7)';
+  const [hx2, hy2] = P(-0.27, -0.08); disc(g, hx2, hy2, 0.07 * u); g.fill();
+  // tête cornue et yeux
+  g.fillStyle = shade(col, -0.1); g.strokeStyle = OUTLINE; g.lineWidth = 0.06 * u;
+  const [hx, hy] = P(1.2, 0); disc(g, hx, hy, 0.36 * u); g.fill(); g.stroke();
+  g.fillStyle = '#e8fff6';
+  for (const side of [-1, 1]) { poly(g, x, y, [1.25, side * 0.22, 1.8, side * 0.55, 1.45, side * 0.1], u, ang); g.fill(); g.stroke(); }
+  g.fillStyle = '#ff5a3c';
+  for (const side of [-1, 1]) { const [ex, ey] = P(1.32, side * 0.17); disc(g, ex, ey, 0.07 * u); g.fill(); }
+  g.lineCap = 'butt';
+}
+
+/** Béhémoth : bête cuirassée à quatre piliers, dos hérissé de pointes, tête de bélier à deux grandes cornes, halo violet. */
+function drawBehemoth(g: Ctx, x: number, y: number, u: number, ang: number, t: number, col: string): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  aura(g, x, y, 2.0 * u, t, '190,90,255');
+  g.fillStyle = 'rgba(0,0,0,0.38)';
+  g.beginPath(); g.ellipse(x + 0.12 * u, y + 0.2 * u, 1.35 * u, 1.0 * u, ang, 0, TAU); g.fill();
+  // quatre piliers : ils se plantent à tour de rôle
+  const st = t === 0 ? 0 : Math.sin(t * 1.8) * 0.16;
+  for (let i = 0; i < 2; i++) {
+    for (const side of [-1, 1]) {
+      const o = (i === 0 ? st : -st) * side;
+      const fx = 0.55 - i * 0.95;
+      const [ax, ay] = P(fx, side * 0.5), [bx, by] = P(fx + o, side * 1.0);
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.4 * u;
+      g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+      g.strokeStyle = shade(col, -0.05); g.lineWidth = 0.26 * u;
+      g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+    }
+  }
+  // queue en massue
+  g.fillStyle = shade(col, -0.2); g.strokeStyle = OUTLINE; g.lineWidth = 0.07 * u;
+  poly(g, x, y, [-1.0, 0.16, -1.65, 0.1, -1.65, -0.1, -1.0, -0.16], u, ang); g.fill(); g.stroke();
+  const [mx, my] = P(-1.8, 0); disc(g, mx, my, 0.26 * u); g.fill(); g.stroke();
+  // carapace
+  g.fillStyle = col;
+  const [bx, by] = P(-0.05, 0);
+  g.beginPath(); g.ellipse(bx, by, 1.2 * u, 0.9 * u, ang, 0, TAU); g.fill(); g.stroke();
+  // plaques et pointes dorsales
+  g.fillStyle = shade(col, 0.3); g.lineWidth = 0.05 * u;
+  for (const [fx, fy] of [[0.5, 0], [0.05, 0.5], [0.05, -0.5], [-0.45, 0.35], [-0.45, -0.35], [-0.8, 0]] as const) {
+    poly(g, x, y, [fx + 0.3, fy, fx, fy + 0.26, fx - 0.3, fy, fx, fy - 0.26], u, ang); g.fill(); g.stroke();
+  }
+  g.fillStyle = '#f0c8ff';
+  for (const [fx, fy] of [[0.5, 0], [0.05, 0.5], [0.05, -0.5], [-0.8, 0]] as const) { const [px, py] = P(fx, fy); disc(g, px, py, 0.08 * u); g.fill(); }
+  // tête de bélier et grandes cornes courbes
+  g.fillStyle = shade(col, -0.25); g.strokeStyle = OUTLINE; g.lineWidth = 0.07 * u;
+  const [hx, hy] = P(1.15, 0); disc(g, hx, hy, 0.42 * u); g.fill(); g.stroke();
+  g.fillStyle = '#efe0ff';
+  for (const side of [-1, 1]) {
+    poly(g, x, y, [1.1, side * 0.3, 1.75, side * 0.95, 1.55, side * 0.35, 1.25, side * 0.15], u, ang); g.fill(); g.stroke();
+  }
+  const glow = 0.7 + (t === 0 ? 0 : Math.sin(t * 5) * 0.3);
+  g.fillStyle = `rgba(255,${100 + (glow * 90) | 0},70,1)`;
+  for (const side of [-1, 1]) { const [ex, ey] = P(1.3, side * 0.18); disc(g, ex, ey, 0.08 * u); g.fill(); }
   g.lineCap = 'butt';
 }
 

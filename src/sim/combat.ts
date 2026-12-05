@@ -5,7 +5,7 @@
  * chaque tic : elles ne font pas partie de l'état et n'ont aucune mémoire.
  */
 import { outpostFell } from './sites';
-import { WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, TACTICS } from '../content/content';
+import { WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -121,6 +121,8 @@ let allHumans: Human[] = [];
 
 const isGround = (h: Human): boolean => !HUMANS[h.type].flying;
 const isAir = (h: Human): boolean => HUMANS[h.type].flying;
+/** ailes : vrai si la créature marche (les humains sans arme à distance ne touchent que celles-là). */
+const onGround = (c: Creature): boolean => CREATURES[c.type].flying !== true;
 
 function fx(state: GameState, kind: Fx['kind'], x1: number, y1: number, x2: number, y2: number, ttl: number, humain: boolean): void {
   state.fx.push({ kind, x1, y1, x2, y2, ttl, humain });
@@ -456,7 +458,7 @@ function tickCreatures(state: GameState): void {
         const sp = def.hunter ? undefined : siegeFirst ?? nearestSiege(state, c);
         const sd = sdist2;
         if (sp !== undefined && (!op || sd < bo)) {
-          let ready = was === sp.id; // déjà lancée : elle va au bout
+          let ready = was === sp.id || def.mega === true; // déjà lancée : elle va au bout ; une méga n'attend pas la meute
           if (!ready) {
             let pack = 0;
             within(cGrid, c.x, c.y, CONQUEST.packRadius, () => { pack++; });
@@ -504,18 +506,26 @@ function tickCreatures(state: GameState): void {
       const shoot = (h || op) && d <= def.range + (op ? OUTPOST_RADIUS : 0);
       if (shoot && c.cooldown <= 0) {
         const dmg = def.damage * mult;
-        if (h) h.hp -= dmg; else if (op) op.hp -= dmg;
+        if (h) {
+          h.hp -= dmg;
+          // souffle de zone (léviathan) : tout ce qui est debout autour de la cible, au sol comme en l'air
+          if (def.splash) within(hGrid, h.x, h.y, def.splash, (o) => { if (o !== h) o.hp -= dmg; });
+        } else if (op) op.hp -= dmg * (def.vsPost ?? 1);
         c.cooldown = def.cooldown;
-        fx(state, 'acide', c.x, c.y, gx, gy, 8, false);
+        fx(state, 'acide', c.x, c.y, gx, gy, def.splash ? 14 : 8, false);
       }
     } else if (d > reach) {
       const step = Math.min(def.speed / TPS, d - reach * 0.9);
       c.x += (dx / d) * step; c.y += (dy / d) * step;
     } else if (c.cooldown <= 0 && (h || op)) {
       const dmg = def.damage * mult;
-      if (h) h.hp -= dmg; else if (op) op.hp -= dmg;
+      if (h) {
+        h.hp -= dmg;
+        // coup de zone (béhémoth) : les humains collés à la cible, au sol
+        if (def.splash) within(hGrid, h.x, h.y, def.splash, (o) => { if (o !== h && isGround(o)) o.hp -= dmg; });
+      } else if (op) op.hp -= dmg * (def.vsPost ?? 1);
       c.cooldown = def.cooldown;
-      fx(state, 'morsure', c.x, c.y, gx, gy, 6, false);
+      fx(state, 'morsure', c.x, c.y, gx, gy, def.mega ? 10 : 6, false);
     }
     separate(occ, c, c.id, state, false);
   }
@@ -614,7 +624,7 @@ function findOrgan(state: GameState, x: number, y: number, r: number, mode: numb
 }
 
 /** Chose attaquable la plus proche de (x,y) dans le rayon r, ou null ; `mode` filtre selon la tactique (T_*). */
-function findTarget(state: GameState, x: number, y: number, r: number, mode = T_ALL): TargetRef | null {
+function findTarget(state: GameState, x: number, y: number, r: number, mode = T_ALL, air = true): TargetRef | null {
   if (mode === T_ORGANS || mode === T_WALLS) {
     const id = findOrgan(state, x, y, r, mode);
     if (id) return { kind: 'organe', id };
@@ -644,7 +654,8 @@ function findTarget(state: GameState, x: number, y: number, r: number, mode = T_
   let best = r * r;
   let ref: TargetRef | null = null;
 
-  const c = nearest(cGrid, x, y, r);
+  // ailes : sans arme à distance, on ne voit pas ce qui vole
+  const c = nearest(cGrid, x, y, r, air ? undefined : onGround);
   if (c) {
     const dx = c.x - x, dy = c.y - y;
     best = dx * dx + dy * dy;
@@ -796,7 +807,7 @@ function sapperBlast(state: GameState, h: Human, def: HumanDef, enemy: number): 
   const splash = def.splash ?? 1.6;
   blastStructures(state, h.x, h.y, splash, def.damage * enemy, 0, true);
   const cd = TACTICS.sapeur.creatureDamage * enemy;
-  within(cGrid, h.x, h.y, splash, (c) => { c.hp -= cd; });
+  within(cGrid, h.x, h.y, splash, (c) => { if (onGround(c)) c.hp -= cd; });
   fx(state, 'flamme', h.x, h.y, h.x, h.y, TACTICS.sapeur.fxTtl, true);
   state.events.push({ type: 'explosion', x: h.x, y: h.y });
   state.humans.delete(h.id);
@@ -833,7 +844,7 @@ function bargeStep(state: GameState, h: Human, def: HumanDef): boolean {
 
 /** Artilleur : vrai si une créature est trop près ; il ne tire pas et recule lentement. */
 function artilleryPinned(state: GameState, h: Human, def: HumanDef): boolean {
-  const c = nearest(cGrid, h.x, h.y, def.minRange ?? 3);
+  const c = nearest(cGrid, h.x, h.y, def.minRange ?? 3, onGround);
   if (!c) return false;
   const dx = h.x - c.x, dy = h.y - c.y;
   const d = Math.sqrt(dx * dx + dy * dy);
@@ -895,7 +906,7 @@ function tickHumans(state: GameState): void {
         // en route, il ne tranche que ce qu'il frôle ; arrivé près de sa ligne, il cherche
         if (g !== undefined && Math.hypot(g.x + 0.5 - h.x, g.y + 0.5 - h.y) > vision) vision = def.range;
       }
-      h.target = findTarget(state, h.x, h.y, vision, role === undefined ? T_ALL : targetMode(h, def));
+      h.target = findTarget(state, h.x, h.y, vision, role === undefined ? T_ALL : targetMode(h, def), humanHitsAir(def));
       // sim-07 : la contre-attaque de la forteresse marche sur le camp (l'organe visé, puis le plus proche)
       if (h.target === null && h.hunt !== undefined) {
         if (!state.organs.has(h.hunt)) h.hunt = nearestOrgan(state, h.x, h.y, CONQUEST.fortressPhases.counterReach) || undefined;

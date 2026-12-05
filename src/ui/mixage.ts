@@ -10,6 +10,8 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   // alertes : ils étaient plus discrets que la mort ou la pose, ils passent devant
   alerte: 2.5,
   repousse: 1.8,
+  // éclosion d'une méga-bibitte : rare et grave, elle doit se faire entendre sous la musique
+  mega: 1.7,
   // bruitages très fréquents : ils ne doivent pas couvrir les alertes
   organe: 0.7,
   pose: 0.5,
@@ -18,7 +20,7 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
 };
 
 /** Sons d'alerte, qui doivent rester plus forts que tout bruitage fréquent. */
-export const SONS_ALERTE: readonly string[] = ['assaut', 'alerte', 'repousse', 'stade', 'conquete'];
+export const SONS_ALERTE: readonly string[] = ['assaut', 'alerte', 'repousse', 'stade', 'conquete', 'mega'];
 
 /** Bruitages fréquents (tir, absorption, mort, pose...), jamais plus forts que les alertes. */
 export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'ui'];
