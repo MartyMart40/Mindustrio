@@ -35,7 +35,7 @@ import { History, Meter } from './stats';
 import { HAUTS_FAITS, lireMemoire } from './hautsFaits';
 import { NOUVEAUTES, dateFr, marquerVue, nouveauAVoir, type Nouveaute } from './nouveautes';
 import { colorDot, costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
-import { Journal, LIFE_MAX_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, levelOf, messageLife } from './messages';
+import { FileAttente, Journal, LIFE_MAX_MS, MIN_READ_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, estPatient, levelOf, messageLife, prioriteFile } from './messages';
 import type { JournalFilter, Kind, Level } from './messages';
 import { causesDefaite } from './fin';
 import { buildConfort, getPref, isCoarse, setPref } from './confort';
@@ -320,7 +320,11 @@ export class Hud {
   private journalFilters: Partial<Record<JournalFilter, HTMLButtonElement>> = {};
   private refreshGuideBtns: () => void = () => { /* construit avec le menu */ };
   /** notifications critiques en attente de la fin de la bannière (téléphone) */
-  private deferred: { text: string; kind: Kind; goto?: { x: number; y: number }; group?: string; short: boolean }[] = [];
+  /** messages qui attendent la fin d'une bannière ou la lecture du message affiché (file, voir messages.ts) */
+  private deferred = new FileAttente<{ text: string; kind: Kind; goto?: { x: number; y: number }; group?: string; short: boolean; action?: ToastAction }>();
+  private drainTimer = 0;
+  /** instant (ms) où la notification la plus récente est apparue */
+  private lastShownAt = -Infinity;
   /** ligne d'outil : messages de geste, au-dessus de la barre d'outils */
   private sayEl!: HTMLElement; private sayMsg!: HTMLElement; private sayTimer = 0; private sayGroup = ''; private sayText = ''; private sayKind: Kind = 'info';
   open: 'aucun' | PanelId | 'defaite' = 'aucun';
@@ -1803,7 +1807,7 @@ export class Hud {
     this.lastToast.clear();
     this.router.reset();
     this.journal.clear();
-    this.deferred = [];
+    this.deferred.clear(); window.clearTimeout(this.drainTimer);
     this.clearSay();
     this.refreshBell(0);
     if (this.open === 'journal') this.renderJournal();
@@ -1842,11 +1846,13 @@ export class Hud {
       phone: this.toastPhone(), banner: this.bannerEl.classList.contains('vx-show'), visible: this.liveToasts().length,
       live: (g) => { const l = this.lastToast.get(g); return !!l && l.el.isConnected && !l.el.classList.contains('vx-out'); },
       mode: getPref('messages'),
+      youngestAge: this.liveToasts().length ? now - this.lastShownAt : Infinity,
     });
     if (route.to === 'journal') return;
     if (route.to === 'defer') {
-      this.deferred = this.deferred.filter((d) => !group || d.group !== group).slice(-1);
-      this.deferred.push({ text, kind, goto, group, short });
+      if (group && !estPatient(group)) this.deferred.dropGroup(group);
+      this.deferred.push({ text, kind, goto, group, short, action }, group, prioriteFile(group), now);
+      this.drain();
       return;
     }
     if (route.merge) {
@@ -1871,7 +1877,8 @@ export class Hud {
     const el = h('div', 'vx-toast vx-toast-' + kind + (short ? ' vx-toast-short' : '')) as ToastEl;
     h('span', 'vx-toast-text', text, el);
     el.title = text;
-    if (goto) {
+    // un bouton d'action « Voir » fait déjà le même geste : pas de second « Voir » qui mange la place du texte
+    if (goto && !(action && action.label === 'Voir')) {
       el._goto = goto;
       el.classList.add('vx-toast-go');
       const link = h('span', 'vx-toast-link', 'Voir', el);
@@ -1888,6 +1895,7 @@ export class Hud {
     this.toasts.appendChild(el);
     const max = this.toastMax();
     for (let l = this.liveToasts(); l.length > max; l = this.liveToasts()) l[0].remove();
+    this.lastShownAt = now;
     if (group) { this.lastToast.set(group, { el, firstAt: now }); this.router.noteShown(group, now); }
     this.scheduleToast(el, action ? Math.max(LIFE_MAX_MS, 15000) : messageLife(text.length));
   }
@@ -2100,8 +2108,22 @@ export class Hud {
     window.clearTimeout(this.bannerTimer);
     this.bannerEl.classList.remove('vx-show');
     // les notifications critiques qui attendaient la fin de la bannière
-    const d = this.deferred.splice(0, this.deferred.length);
-    for (const m of d) this.showToast(m.text, m.kind, m.goto, m.group, m.short);
+    this.drain();
+  }
+
+  /**
+   * Montre le prochain message en attente, un seul à la fois : pas pendant une bannière, et pas avant que le
+   * message affiché ait eu MIN_READ_MS de lecture. Se relance seul tant que la file n'est pas vide.
+   */
+  private drain(): void {
+    window.clearTimeout(this.drainTimer);
+    if (!this.deferred.size() || this.bannerEl.classList.contains('vx-show')) return;
+    const now = performance.now();
+    const wait = this.liveToasts().length ? MIN_READ_MS - (now - this.lastShownAt) : 0;
+    if (wait > 0) { this.drainTimer = window.setTimeout(() => this.drain(), wait + 50); return; }
+    const m = this.deferred.take(now);
+    if (m) this.showToast(m.text, m.kind, m.goto, m.group, m.short, m.action);
+    if (this.deferred.size()) this.drainTimer = window.setTimeout(() => this.drain(), MIN_READ_MS + 50);
   }
 
     tip(lines: TipLine[] | null, x = 0, y = 0, above = false): void {

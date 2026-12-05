@@ -34,11 +34,45 @@ export const GROUP_WINDOW_MS = 20000;
 export const JOURNAL_MAX = 80;
 /** Fenêtre glissante du budget (ms). */
 const BUDGET_WINDOW_MS = 60000;
+/** Téléphone : temps minimal (ms) qu'une notification reste seule à l'écran avant qu'un message patient ne la remplace. */
+export const MIN_READ_MS = 3000;
+/** File d'attente des messages patients : taille et péremption (ms). Au-delà, le message reste au journal seul. */
+export const QUEUE_MAX = 3;
+export const QUEUE_TTL_MS = 30000;
 /** Longueur au-delà de laquelle un texte de notification est trop long (pour les tests de textes). */
 export const TOAST_TEXT_MAX = 60;
 
 /** Groupe de l'événement `annule` (« annule:pousse », « annule:organe », « annule:segments ») : niveau info, mais jamais écarté par le budget. */
 export const GROUPE_ANNULE = 'annule';
+
+/**
+ * Messages patients : un conseil ou un haut fait n'a rien d'urgent, mais ne doit ni se perdre ni écraser le message
+ * qu'on est en train de lire. Au téléphone, ils attendent (file) la fin de la bannière ou la lecture du message affiché.
+ */
+export const GROUPES_PATIENTS = ['conseil', 'haut-fait'];
+
+/** Priorité d'affichage dans la file : le conseil du guide passe avant le haut fait. */
+export function prioriteFile(group: string | undefined): number {
+  if (group === 'conseil' || (group !== undefined && group.startsWith('conseil:'))) return 2;
+  if (group === 'haut-fait') return 1;
+  return 3;
+}
+
+export function estPatient(group: string | undefined): boolean {
+  if (group === undefined) return false;
+  return GROUPES_PATIENTS.some((g) => group === g || group.startsWith(g + ':'));
+}
+
+/** Messages de niveau critique qui passent toujours tout de suite, par-dessus ce qui est affiché (danger immédiat). */
+export const GROUPES_IMMEDIATS = ['cerveau', 'debarque', 'preavis', 'poche', 'quota', 'rame', 'conquise', 'mega', 'boss', 'forteresse', 'planete'];
+
+/** Vrai si le message peut attendre la lecture du message affiché : conseil, haut fait, ou critique sans danger immédiat (bilan, convoi). */
+export function peutAttendre(level: Level, group: string | undefined): boolean {
+  if (estPatient(group)) return true;
+  if (level !== 'critique') return false;
+  if (group === undefined) return true;
+  return !GROUPES_IMMEDIATS.some((g) => group === g || group.startsWith(g + ':'));
+}
 
 /** Niveau de chaque groupe. Un groupe « a:b » prend le niveau de « a » ; « epuise* » est de niveau combat. */
 export const GROUP_LEVEL: Record<string, Level> = {
@@ -94,6 +128,8 @@ export interface RouteCtx {
   live: (group: string) => boolean;
   /** « essentiels » (défaut) ou « tous » */
   mode: string;
+  /** âge (ms) de la notification visible la plus récente ; absent ou Infinity : aucune */
+  youngestAge?: number;
 }
 
 export type Route =
@@ -122,6 +158,13 @@ export class Router {
     if (level === 'combat') {
       if (!all) return { to: 'journal' };
       eff = 'info';
+    }
+    // conseil ou haut fait : jamais perdu au journal, jamais par-dessus un message tout juste affiché (téléphone)
+    if (ctx.phone && peutAttendre(eff, group)) {
+      const age = ctx.youngestAge ?? Infinity;
+      if (ctx.banner || (ctx.visible >= TOAST_MAX_PHONE && age < MIN_READ_MS)) return { to: 'defer' };
+      if (group) this.shown.set(group, { firstAt: now, at: now, n: 1 });
+      return { to: 'toast', merge: false };
     }
     // même groupe encore affiché : mise à jour sur place, sans animation ni durée prolongée
     if (group) {
@@ -161,6 +204,44 @@ export class Router {
   noteShown(group: string | undefined, now: number): void {
     if (group) this.shown.set(group, { firstAt: now, at: now, n: 1 });
   }
+}
+
+// ---------------------------------------------------------------- file d'attente
+
+interface Attente<T> { item: T; group?: string; prio: number; at: number }
+
+/**
+ * File des messages différés : au plus QUEUE_MAX, le plus prioritaire d'abord (à égalité, le plus ancien),
+ * un message vieux de plus de QUEUE_TTL_MS est abandonné (il reste au journal).
+ */
+export class FileAttente<T> {
+  private q: Attente<T>[] = [];
+
+  /** Ajoute un message ; si la file déborde, le moins prioritaire (puis le plus ancien) est abandonné. */
+  push(item: T, group: string | undefined, prio: number, now: number): void {
+    this.q.push({ item, group, prio, at: now });
+    while (this.q.length > QUEUE_MAX) {
+      let w = 0;
+      for (let i = 1; i < this.q.length; i++) if (this.q[i].prio < this.q[w].prio || (this.q[i].prio === this.q[w].prio && this.q[i].at < this.q[w].at)) w = i;
+      this.q.splice(w, 1);
+    }
+  }
+
+  /** Le prochain message à montrer, retiré de la file ; null si rien (les périmés sont jetés). */
+  take(now: number): T | null {
+    this.q = this.q.filter((e) => now - e.at <= QUEUE_TTL_MS);
+    if (!this.q.length) return null;
+    let b = 0;
+    for (let i = 1; i < this.q.length; i++) if (this.q[i].prio > this.q[b].prio || (this.q[i].prio === this.q[b].prio && this.q[i].at < this.q[b].at)) b = i;
+    return this.q.splice(b, 1)[0].item;
+  }
+
+  /** Retire les messages d'un groupe (un plus récent le remplace). */
+  dropGroup(group: string): void { this.q = this.q.filter((e) => e.group !== group); }
+
+  size(): number { return this.q.length; }
+
+  clear(): void { this.q = []; }
 }
 
 // ---------------------------------------------------------------- journal
