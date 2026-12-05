@@ -1,0 +1,121 @@
+/**
+ * Conseil d'économie : quand la biomasse dort au stock et que le stade suivant attend une autre matière,
+ * dire quoi faire de cette biomasse (glandes, digesteurs, pousser vers un gisement). Logique pure, sans DOM :
+ * le HUD l'affiche dans la pastille Objectifs quand le guide de défense n'a rien de plus pressant.
+ */
+import { EVOLUTIONS, ORGANS } from '../content/content';
+import { nodeAt } from '../sim/world';
+import { NodeKind } from '../sim/types';
+import type { GameState, ItemId } from '../sim/types';
+import type { DefenseAdvice } from './defense';
+import { tutorialActive } from './objectives';
+
+export const ECO = {
+  /** biomasse au stock à partir de laquelle on la dit « dormante » */
+  dormante: 500,
+  /** horizon (secondes) : assez de glandes pour combler la chitine manquante en ce temps */
+  horizon: 150,
+  /** minerai brut en attente au stock qui appelle un digesteur de plus, par digesteur déjà posé */
+  mineraiParDigesteur: 150,
+  /** organes proposés au plus par conseil */
+  maxPoses: 3,
+  /** tuiles de gisement d'or ou de fer absorbées sous lesquelles on conseille d'en relier un autre */
+  tuilesMin: 6,
+};
+
+const pl = (n: number, one: string, many: string): string => n + ' ' + (n > 1 ? many : one);
+
+/** Ce qui manque au prochain stade, matière par matière (vide si aucun stade à venir). */
+export function manqueStade(state: GameState): { nom: string; manque: Partial<Record<ItemId, number>> } | null {
+  const stage = state.evo.stage;
+  const def = EVOLUTIONS.find((e) => e.toStage === stage + 1 && e.stage === stage);
+  if (!def) return null;
+  const manque: Partial<Record<ItemId, number>> = {};
+  for (const id of Object.keys(def.cost) as ItemId[]) {
+    const m = Math.ceil((def.cost[id] || 0) - (state.stock[id] || 0));
+    if (m > 0) manque[id] = m;
+  }
+  return { nom: def.name, manque };
+}
+
+/** Nombre de tuiles de gisement absorbées par un tentacule relié, par genre. */
+function tuilesVives(state: GameState): { fer: number; or: number } {
+  let fer = 0, or = 0;
+  for (const g of state.segments.values()) {
+    if (!g.rooted || !g.connected) continue;
+    let k: NodeKind = NodeKind.Aucun;
+    try { k = nodeAt(state, g.x, g.y)?.kind ?? NodeKind.Aucun; } catch { k = NodeKind.Aucun; }
+    if (k === NodeKind.GisementFer) fer++;
+    else if (k === NodeKind.GisementOr) or++;
+  }
+  return { fer, or };
+}
+
+/** Nombre de glandes de chitine et de digesteurs (reliés ou en construction). */
+function usines(state: GameState): { glandes: number; digesteurs: number } {
+  let glandes = 0, digesteurs = 0;
+  for (const o of state.organs.values()) {
+    if (!o.connected) continue;
+    if (o.type === 'glande' && (o.recipe ?? 0) === 0) glandes++;
+    else if (o.type === 'digesteur') digesteurs++;
+  }
+  return { glandes, digesteurs };
+}
+
+/**
+ * Le conseil d'économie, ou null. Seulement hors assaut, après le tutoriel, et quand la biomasse dort.
+ * Ordre : digérer le minerai qui attend, synthétiser la chitine qui manque, relier l'or ou le fer qui manque.
+ */
+export function economieAdvice(state: GameState): DefenseAdvice | null {
+  if (state.gameOver || state.waves.phase === 'assaut' || tutorialActive(state)) return null;
+  if ((state.stock.biomasse || 0) < ECO.dormante) return null;
+  const st = manqueStade(state);
+  if (!st) return null;
+  const m = st.manque;
+  const never = (): boolean => false;
+  const tap = (touch: boolean): string => (touch ? 'Touche' : 'Clique');
+  const holds = (tool: { kind: string; organ?: string }, organ: string): boolean => tool.kind === 'organe' && tool.organ === organ;
+  const u = usines(state);
+  const stage = state.evo.stage;
+
+  // 1. du minerai brut attend au stock alors que le stade manque de fer ou d'or : des digesteurs
+  const brut = (m.fer ? state.stock.minerai_fer || 0 : 0) + (m.or ? state.stock.minerai_or || 0 : 0);
+  if (stage >= (ORGANS.digesteur.stage || 1) && brut >= ECO.mineraiParDigesteur * (u.digesteurs + 1)) {
+    const n = Math.max(1, Math.min(ECO.maxPoses, Math.floor(brut / ECO.mineraiParDigesteur) - u.digesteurs));
+    return {
+      id: 'eco-digesteur', outil: 'digesteur', test: never, poses: n,
+      text: Math.floor(brut) + ' de minerai attend au stock : ' + pl(n, 'digesteur de plus', 'digesteurs de plus') + ' pour le stade ' + st.nom.replace(/^Stade /, ''),
+      step: (tool, touch) => (holds(tool, 'digesteur')
+        ? tap(touch) + ' le tapis vivant près du cerveau, puis Poser. Ou bouton Fais-le.'
+        : 'Bouton Fais-le : ' + pl(n, 'digesteur', 'digesteurs') + ' près du cerveau. Ou ouvre Digestion.'),
+    };
+  }
+  // 2. la chitine manque et les glandes n'y suffiront pas avant longtemps : des glandes, qui brûlent la biomasse dormante
+  if (m.chitine && stage >= (ORGANS.glande.stage || 1) && (state.stock.fer || 0) >= 20) {
+    const voulu = Math.ceil(m.chitine / (ECO.horizon * (ORGANS.glande.maxRate || 1)));
+    if (voulu > u.glandes) {
+      const n = Math.min(ECO.maxPoses, voulu - u.glandes);
+      return {
+        id: 'eco-glande', outil: 'glande', test: never, poses: n,
+        text: 'Biomasse qui dort (' + Math.floor(state.stock.biomasse) + ') : ' + pl(n, 'glande de plus', 'glandes de plus') + ' pour les ' + m.chitine + ' de chitine du stade ' + st.nom.replace(/^Stade /, ''),
+        step: (tool, touch) => (holds(tool, 'glande')
+          ? tap(touch) + ' le tapis vivant près du cerveau, puis Poser. Ou bouton Fais-le.'
+          : 'Bouton Fais-le : ' + pl(n, 'glande', 'glandes') + ' près du cerveau. Chacune change 2 de biomasse et 1 de fer en chitine.'),
+      };
+    }
+  }
+  // 3. l'or ou le fer manque et peu de gisements sont reliés : pousser vers un autre gisement
+  const vifs = tuilesVives(state);
+  const genre: 'or' | 'fer' | null = m.or && vifs.or < ECO.tuilesMin * 2 ? 'or' : m.fer && vifs.fer < ECO.tuilesMin ? 'fer' : null;
+  if (genre) {
+    const aucun = vifs[genre] === 0;
+    return {
+      id: 'eco-' + genre, cible: genre, outil: 'tentacule', test: never,
+      text: 'Le stade ' + st.nom.replace(/^Stade /, '') + ' attend ' + m[genre] + ' ' + (genre === 'or' ? 'd’or' : 'de fer') + ' : ' + (aucun ? 'relie un gisement' : 'relie un deuxième gisement') + (genre === 'or' ? ' d’or' : ' de fer'),
+      step: (tool, touch) => (tool.kind === 'tentacule'
+        ? tap(touch) + ' le gisement (bouton Gisement le trouve), puis Pousser.'
+        : 'Bouton Gisement : il choisit ' + (genre === 'or' ? 'l’or' : 'le fer') + ' le plus proche. Ta biomasse paie la pousse.'),
+    };
+  }
+  return null;
+}

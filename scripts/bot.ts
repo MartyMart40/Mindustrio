@@ -17,6 +17,8 @@ import { ECONOMY, MILIEU, OVERDRIVE, PULSIONS } from '../src/content/content';
 import { adaptOffer, adaptPending } from '../src/sim/milieu';
 import { BRAIN, CONQUEST, CORPSE_BIOMASS, CREATURES, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
 import type { CreatureId, PostureId } from '../src/sim/types';
+import { economieAdvice } from '../src/ui/economie';
+import { planUsine } from '../src/sim/auto';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const quiet = process.argv.includes('--quiet');
@@ -34,6 +36,20 @@ if (process.argv.includes('--x-puls')) MILIEU.pulsions = false;
 if (process.argv.includes('--x-pal')) MILIEU.paliers2 = false;
 { const k = process.argv.find((a) => a.startsWith('--x-pr='))?.split('=')[1]; if (k !== undefined) for (const d of PULSIONS) for (const r in d.reward) d.reward[r as keyof typeof d.reward] = Math.round((d.reward[r as keyof typeof d.reward] as number) * Number(k)); }
 const sansAdaptations = process.argv.includes('--sans-adaptations');
+/** --conseils : affiche le conseil d'économie du guide chaque minute ; --suivre-conseils : le bot pose aussi ce qu'il propose. */
+const suivreConseils = process.argv.includes('--suivre-conseils');
+const conseils = suivreConseils || process.argv.includes('--conseils');
+function conseilEco(): ReturnType<typeof economieAdvice> {
+  const ui = ((s as { ui?: { done?: string[] } }).ui ??= {});
+  ui.done = Array.from(new Set([...(ui.done ?? []), 'assaut1', 'racine']));
+  try { return economieAdvice(s); } catch { return null; }
+}
+function suivreConseil(): void {
+  const a = conseilEco();
+  if (!a || !a.poses || (a.id !== 'eco-glande' && a.id !== 'eco-digesteur')) return;
+  const plan = planUsine(s, a.id === 'eco-glande' ? 'glande' : 'digesteur', a.poses);
+  for (const p of plan.poses) applyCommand(s, { type: 'organe', organ: p.organ, x: p.x, y: p.y });
+}
 const carriere = { adapt: 0, tirees: 0, reussies: 0 };
 const s = createGame(seed, { difficulty, planet: planet0, genes: genes0 });
 /** sim-03 : dans chaque paire de voies exclusives, le bot prend l'option d'index seed % 2 (les graines couvrent les deux côtés). */
@@ -745,6 +761,7 @@ function think(i: number): void {
   const wantChitine = (reserve.chitine ?? 0) + (stage === 2 ? 10 : 300);
   const wantGel = stage >= 3 && st.neurogel < (reserve.neurogel ?? 0) + (st.methane >= (reserve.methane ?? 0) ? 120 : 0);
   if (i % 60 === 0) managePlants(wantChitine, wantGel);
+  if (suivreConseils && i % 300 === 0) suivreConseil();
 
   // --- disette : on abat les épines perdues au loin, leur entretien n'est plus payé
   if (bio < 25 && i % 150 === 0) {
@@ -1095,6 +1112,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   if (!quiet && i % (60 * TPS) === 0) {
     const st = s.stock;
     console.log(`${String(i / TPS / 60).padStart(3)} min | stade ${s.evo.stage} | bio ${st.biomasse | 0} fer ${st.fer | 0}+${st.minerai_fer | 0} or ${st.or | 0}+${st.minerai_or | 0} ch4 ${st.methane | 0} chit ${st.chitine | 0} gel ${st.neurogel | 0} ichor ${st.ichor | 0} | seg ${s.segments.size} org ${s.organs.size} cre ${s.creatures.size} | assaut ${s.waves.number} ${s.waves.phase} alerte ${s.waves.alerte | 0} hum ${s.humans.size} | cerveau ${s.brain.hp | 0} | entretien ${(s.brain.upkeep ?? 0).toFixed(1)}/s | tués ${s.stats.humansKilled} mangés ${s.stats.animalsEaten} taillés ${stats.pruned} | jobs ${s.growth.length} arbres vifs ${lastTrees} or/fer vifs ${lastGold} bio absorbée ${(s.stats.absorbed.biomasse - lastAbs) | 0}/min`);
+    if (conseils) { const a = conseilEco(); console.log('      conseil : ' + (a ? a.id + ' | ' + a.text : 'aucun')); }
     lastAbs = s.stats.absorbed.biomasse;
   }
 }

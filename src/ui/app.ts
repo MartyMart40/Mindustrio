@@ -777,7 +777,7 @@ export function mount(root: HTMLElement): void {
       hud.toast(bilanGeste(sg, n), n ? 'good' : 'bad', sg.plan.poses[0], 'geste');
       return;
     }
-    const g = gesteDuGuide(game, vu.genre === 'remplacer' ? 'def-remplacer' : 'def-renforcer');
+    const g = gesteDuGuide(game, vu.conseil || (vu.genre === 'remplacer' ? 'def-remplacer' : 'def-renforcer'));
     if (!g) { hud.toast(bilanGeste(vu, 0), 'bad', undefined, 'geste'); return; }
     const n = poserPlan(g.plan.poses, true);
     hud.toast(bilanGeste(g, n), n ? 'good' : 'bad', g.plan.poses[0], 'geste');

@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 27,
+    titre: 'Biomasse au travail',
+    date: '2026-12-05',
+    points: [
+      'Quand ta biomasse dort au stock et que le stade suivant attend autre chose, le guide te dit quoi en faire : des glandes de plus pour la chitine, des digesteurs pour le minerai en attente, ou un gisement d’or ou de fer à relier.',
+      'Glandes et digesteurs : le bouton Fais-le les pose près du cerveau en un toucher, après confirmation. Pour l’or et le fer, le bouton Gisement trouve le plus proche.',
+    ],
+  },
+  {
     version: 26,
     titre: 'Pouce plus libre',
     date: '2026-12-05',
@@ -59,17 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Nouveautés, Confort et Aide sont à un toucher depuis l’accueil, et fermer l’un d’eux te ramène à l’accueil.',
       'Après une défaite, l’écran dit ce qui a tué le cerveau et la dernière vague. Réessayer relance la même graine, Nouvelle partie rouvre l’accueil.',
       'Un petit Sauvegardé s’affiche brièvement à chaque sauvegarde, et la partie est aussi gardée quand tu quittes l’onglet. L’appli s’installe mieux sur le téléphone.',
-    ],
-  },
-  {
-    version: 21,
-    titre: 'Aide au doigt',
-    date: '2026-12-04',
-    points: [
-      'Le codex, section Gestes au téléphone, décrit maintenant tous les gestes : pose directe, glisser, barre rapide, peinture en série, plans, Fais-le, Soucis, Gisement.',
-      'L’encart de départ parle de la pose directe et du glisser depuis le réseau.',
-      'Deux astuces courtes apparaissent une seule fois : la première pose, puis la première épine ou paroi.',
-      'Pose directe, Annuler, peinture en série, Fais-le et collage de plan ont chacun leur son bref et leur vibration.',
     ],
   },
 ];

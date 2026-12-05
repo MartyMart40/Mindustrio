@@ -118,6 +118,8 @@ export function defenseReport(state: GameState): DefenseReport | null {
 export interface DefenseAdvice extends Objective {
   /** le geste suivant, selon l'outil en main */
   step: (tool: { kind: string; organ?: string }, touch: boolean) => string;
+  /** organes que le geste « Fais-le » posera (conseils d'économie) */
+  poses?: number;
 }
 
 export interface AdviceCtx {

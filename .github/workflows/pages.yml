@@ -2,7 +2,7 @@ name: Publier le jeu (GitHub Pages)
 
 on:
   push:
-    branches: [main, ccr-7e6020e8-pa4r4n]
+    branches: [main, ccr-7e6020e8-pa4r4n, ccr-c4ad3ae5-swl6fx]
   workflow_dispatch:
 
 permissions:

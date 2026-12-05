@@ -172,3 +172,38 @@ export function planSpawner(state: GameState, cible: Pt, opts: AutoOpts = {}): A
   if (budget.payable(def.cost)) { budget.retirer(def.cost, plan.cout); plan.poses.push({ organ: 'spawner', x: best.x, y: best.y }); }
   return plan;
 }
+
+/**
+ * Organes d'usine (glandes, digesteurs) sur le tapis, au plus près du cerveau : les tuiles les plus proches
+ * d'abord (égalité : y puis x les plus petits), hors du cerveau, écartées de AUTO.ecart entre elles. Lecture seule.
+ */
+export function planUsine(state: GameState, organ: OrganId, n: number, opts: AutoOpts = {}): AutoPlan {
+  const plan = vide();
+  const def = ORGANS[organ];
+  if (n <= 0 || !def || def.place !== 'tapis') return plan;
+  const R = brainRadius(state) + 1;
+  const bx = state.brain.x, by = state.brain.y;
+  const cand: { x: number; y: number; d: number }[] = [];
+  for (const k of state.tapis) {
+    const x = tkeyX(k), y = tkeyY(k);
+    if (Math.abs(x - bx) <= R && Math.abs(y - by) <= R) continue;
+    cand.push({ x, y, d: (x - bx) ** 2 + (y - by) ** 2 });
+  }
+  cand.sort((a, b) => a.d - b.d || a.y - b.y || a.x - b.x);
+  const budget = new Budget(state, opts.reserve ?? 0);
+  const cible = Math.min(n, opts.max ?? AUTO.maxParGeste);
+  for (const t of cand) {
+    if (plan.poses.length >= cible) break;
+    let loin = true;
+    for (const p of plan.poses) if (Math.max(Math.abs(p.x - t.x), Math.abs(p.y - t.y)) < AUTO.ecart) { loin = false; break; }
+    if (!loin) continue;
+    let ok = false;
+    try { ok = canPlaceOrgan(state, organ, t.x, t.y, true).ok; } catch { ok = false; }
+    if (!ok) continue;
+    plan.valides++;
+    if (!budget.payable(def.cost)) return plan;
+    budget.retirer(def.cost, plan.cout);
+    plan.poses.push({ organ, x: t.x, y: t.y });
+  }
+  return plan;
+}

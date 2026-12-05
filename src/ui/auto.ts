@@ -4,15 +4,16 @@
  * planificateurs de la simulation, puis envoient des commandes ordinaires.
  */
 import { ORGANS } from '../content/content';
-import { planRemplacer, planRenfort, planSpawner } from '../sim/auto';
+import { planRemplacer, planRenfort, planSpawner, planUsine } from '../sim/auto';
 import type { AutoPlan } from '../sim/auto';
 import type { Cost, GameState, OrganId, Pt } from '../sim/types';
 import { nomGisement } from './gisements';
 import { defenseReport } from './defense';
+import { economieAdvice } from './economie';
 import { costText } from './pose';
 
-export type GenreGeste = 'remplacer' | 'renforcer' | 'spawner';
-export interface Geste { genre: GenreGeste; plan: AutoPlan; organ?: OrganId; /** manque annoncé par le guide (renforcer) */ manque?: number; /** spawner : le gisement visé et son nom */ cible?: Pt; nomCible?: string }
+export type GenreGeste = 'remplacer' | 'renforcer' | 'spawner' | 'usine';
+export interface Geste { genre: GenreGeste; plan: AutoPlan; organ?: OrganId; /** manque annoncé par le guide (renforcer) */ manque?: number; /** spawner : le gisement visé et son nom */ cible?: Pt; nomCible?: string; /** le conseil du guide qui a proposé ce geste */ conseil?: string }
 
 /** Le geste que « Fais-le » ferait pour ce conseil, ou null (conseil sans geste, ou rien de payable). */
 export function gesteDuGuide(state: GameState, adviceId: string | undefined): Geste | null {
@@ -27,8 +28,14 @@ export function gesteDuGuide(state: GameState, adviceId: string | undefined): Ge
     const n = rep.epinesShort > 0 ? rep.epinesShort : rep.aiguillonsShort;
     if (n <= 0) return null;
     g = { genre: 'renforcer', plan: planRenfort(state, organ, n), organ, manque: n };
+  } else if (adviceId === 'eco-glande' || adviceId === 'eco-digesteur') {
+    const adv = economieAdvice(state);
+    if (!adv || adv.id !== adviceId || !adv.poses) return null;
+    const organ: OrganId = adviceId === 'eco-glande' ? 'glande' : 'digesteur';
+    g = { genre: 'usine', plan: planUsine(state, organ, adv.poses), organ, manque: adv.poses };
   }
   if (!g || g.plan.poses.length === 0) return null;
+  g.conseil = adviceId;
   return g;
 }
 
@@ -43,7 +50,10 @@ export const LIBELLE_POUSSER_PLUTOT = 'Pousser';
 
 function nomOrgane(organ: OrganId, n: number): string {
   const nom = ORGANS[organ].name.toLowerCase();
-  return n > 1 ? nom + 's' : nom;
+  if (n <= 1) return nom;
+  // « glande de synthèse » : le pluriel porte sur le premier mot
+  const i = nom.indexOf(' de ');
+  return i > 0 ? nom.slice(0, i) + 's' + nom.slice(i) : nom + 's';
 }
 
 function compte(g: Geste, n: number): string {
@@ -64,6 +74,10 @@ export function texteGeste(g: Geste): { text: string; ok: boolean; action: strin
   if (g.genre === 'remplacer') {
     text = 'Remplacer ' + compte(g, n) + ' : ' + cout;
     if (n < g.plan.valides) partiel = ' (' + n + ' sur ' + g.plan.valides + ')';
+  } else if (g.genre === 'usine') {
+    text = compte(g, n) + ' près du cerveau : ' + cout;
+    const m = g.manque ?? n;
+    if (n < m) partiel = ' (' + n + ' sur ' + m + ')';
   } else {
     text = compte(g, n) + ' sur la route : ' + cout;
     const m = g.manque ?? n;
@@ -77,6 +91,7 @@ export function bilanGeste(g: Geste, n: number): string {
   if (n <= 0) return 'Rien n’a pu être posé.';
   if (g.genre === 'spawner') return 'Spawner posé : le tapis va s’étendre vers le gisement.';
   if (g.genre === 'remplacer') return n + (n > 1 ? ' organes remplacés.' : ' organe remplacé.');
+  if (g.genre === 'usine') return n + ' ' + nomOrgane(g.organ as OrganId, n) + ' ' + (g.organ === 'glande' ? 'posée' : 'posé') + (n > 1 ? 's' : '') + ' près du cerveau.';
   return n + ' ' + nomOrgane(g.organ as OrganId, n) + (n > 1 ? ' posées' : ' posée') + ' sur la route.';
 }
 

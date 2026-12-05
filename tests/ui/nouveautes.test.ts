@@ -20,15 +20,15 @@ describe('journal des nouveautés', () => {
     }
   });
 
-  it('la mise à jour la plus récente annonce Pouce plus libre, et il reste 6 entrées au plus', () => {
+  it('la mise à jour la plus récente annonce Biomasse au travail, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(26);
-    expect(NOUVEAUTES[0].titre).toBe('Pouce plus libre');
-    expect(NOUVEAUTES[1].titre).toBe('Six mondes, six ambiances');
-    expect(NOUVEAUTES[2].titre).toBe('Moins de gestes');
-    expect(NOUVEAUTES[3].titre).toBe('Spawner de tapis');
-    expect(NOUVEAUTES[4].titre).toBe('Accueil et fin de partie');
-    expect(NOUVEAUTES[5].titre).toBe('Aide au doigt');
+    expect(NOUVEAUTES[0].version).toBe(27);
+    expect(NOUVEAUTES[0].titre).toBe('Biomasse au travail');
+    expect(NOUVEAUTES[1].titre).toBe('Pouce plus libre');
+    expect(NOUVEAUTES[2].titre).toBe('Six mondes, six ambiances');
+    expect(NOUVEAUTES[3].titre).toBe('Moins de gestes');
+    expect(NOUVEAUTES[4].titre).toBe('Spawner de tapis');
+    expect(NOUVEAUTES[5].titre).toBe('Accueil et fin de partie');
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
