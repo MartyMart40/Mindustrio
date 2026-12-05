@@ -1,7 +1,8 @@
 /**
  * Rendu du monde sur le canvas principal. Lecture seule de l'état.
  */
-import { ANIMALS, BRAIN, CREATURES, CREATURE_RULES, HUMANS, ITEMS, ITEM_ORDER, ORGANS, TENTACLE } from '../content/content';
+import { ANIMALS, BRAIN, CREATURES, CREATURE_RULES, HUMANS, ITEMS, ITEM_ORDER, METEO, METEO_WARN, ORGANS, TENTACLE, biomeOf } from '../content/content';
+import { forceMeteo, teinteCycle } from './cielMath';
 import { CHUNK, NodeKind, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Fx, GameState, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
 import { brainR, lashRange, organSector } from './brain';
@@ -10,6 +11,8 @@ import { Camera } from './camera';
 import { ChunkCache, hash2 } from './terrain';
 import { SegIndex, segChunkKey } from './segindex';
 import { DecorCache, addTrees, decorStep, fillTrees } from './decor';
+import { Ambiance, ZOOM_AMBIANCE, forceVent } from './ambiance';
+import type { ReglagesAmbiance } from './ambiance';
 import { OrganSprites, SHADOW } from './sprites';
 import { HumanSprites, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
 import { couleurAmi, couleurEnnemi, couleurMatiere, normMode, paletteCouleurs } from './couleurs';
@@ -178,6 +181,9 @@ export class Renderer {
   private segIdx = new SegIndex();
   /** décor composé par morceau : terrain, tapis, arbres (voir DecorCache) */
   private decor = new DecorCache();
+  /** détails animés du sol par biome (lucioles, herbes, bulles...) : rendu seulement */
+  private ambiance = new Ambiance();
+  setAmbiance(r: ReglagesAmbiance): void { this.ambiance.reglages = r; }
   /** lutins des organes animés (voir OrganSprites) */
   private sprites = new OrganSprites();
   /** lutins des humains par type et par couleur (voir humains.ts) */
@@ -203,6 +209,16 @@ export class Renderer {
   private joins: { x: number; y: number; t: number }[] = [];
   private hits: { x: number; y: number; t: number; lost: boolean }[] = [];
   /** tentacules reliés par morceau : canvas, signature (SegIndex.sigs), dernière image vue, pixels par tuile */
+  /** détails animés du biome, sous les unités : jamais sur un tentacule, un organe ou le tapis */
+  private drawAmbiance(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, z: number): void {
+    const wt = state.weather;
+    const storm = wt !== undefined && wt.kind === 'poussiere';
+    const f = storm ? forceMeteo(state.tick, wt, METEO.poussiere.duree, METEO_WARN).force : 0;
+    this.ambiance.draw(this.g, this.chunks, state, x0, y0, x1, y1, time, {
+      biome: biomeOf(state.planet || 1).id, nuit: teinteCycle(state.tick).nuit, vent: forceVent(storm, f),
+      bx: state.brain.x + 0.5, by: state.brain.y + 0.5, br: this.br, zoom: z,
+    });
+  }
   private segTex = new Map<number, { canvas: HTMLCanvasElement; sig: number; used: number; tp: number }>();
   private segFrame = 0;
   /** forteresses vues sous bouclier (id -> instant où il s'est brisé, ou -1 tant qu'il tient) */
@@ -308,7 +324,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.sprites.reset(); this.humSprites.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
+  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.sprites.reset(); this.humSprites.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -378,6 +394,7 @@ export class Renderer {
       this.drawStatic(state, x0, y0, x1, y1, time, ov, lod, far);
     }
     // ---- ce qui bouge à chaque image
+    if (!this.reduced && z >= ZOOM_AMBIANCE) this.drawAmbiance(state, x0, y0, x1, y1, time, z);
     if (ov.showRoute || ov.routeHints) this.drawRoute(state, ov, time);
     this.drawGrowth(state, time);
     if (!sk.has('seg')) this.drawFlow(state, x0, y0, x1, y1, time, lod);

@@ -8,6 +8,7 @@ import type { Chunk, GameState } from '../sim/types';
 import { generateChunk } from '../sim/world';
 import { biomeOf } from '../content/content';
 import { biomeStyle } from './palette';
+import { ajouterFixes, remplirFixes } from './ambiance';
 import type { BiomeStyle, DetailKind, TreeShape } from './palette';
 
 /** pixels par tuile dans les caches */
@@ -460,6 +461,17 @@ export class ChunkCache {
     if (hasWater) this.drawWater(g, ox, oy, G, gt);
     // 5. roche
     if (hasRock) this.drawRock(g, ox, oy, gt);
+    // 5b. détails fixes du biome (lichens et cailloux du massif, nénuphars du marais), cuits dans la texture
+    {
+      const bi = biomeOf(this.planet).id;
+      const fa = new Path2D(), fb = new Path2D(), fc = new Path2D();
+      if (ajouterFixes(this, state, cx, cy, bi, fa, fb, fc) > 0) {
+        g.save();
+        g.setTransform(TP, 0, 0, TP, -ox * TP, -oy * TP);
+        remplirFixes(g, bi, fa, fb, fc);
+        g.restore();
+      }
+    }
 
     // 6. grain fin, périodique sur 16 tuiles : se raccorde d'un morceau à l'autre
     const pat = g.createPattern(grainTex(), 'repeat');
