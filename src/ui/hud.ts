@@ -132,6 +132,8 @@ export interface HudActions {
   clearFocus(): void;
   /** photo de la colonie (cadrage, bandeau, partage ou téléchargement) ; renvoie le message à montrer */
   photo(): Promise<string>;
+  /** entre dans le mode photo (pause, HUD caché, filtres) */
+  modePhoto(): void;
 }
 
 export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes' | 'journal' | 'organes' | 'hautsfaits';
@@ -1410,6 +1412,8 @@ export class Hud {
       this.status('Photo en cours...');
       this.act.photo().then((m) => this.status(m), () => this.status('Photo impossible.'));
     });
+    const mmp = h('button', 'vx-btn', 'Mode photo', nav);
+    mmp.addEventListener('click', () => this.act.modePhoto());
     h('h3', undefined, 'Son', this.menuPanel);
     const audio = h('div', 'vx-audio-block', undefined, this.menuPanel);
     this.menuSound = h('button', 'vx-btn vx-audio-btn', '', audio);

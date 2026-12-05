@@ -57,6 +57,16 @@ export function teinteCycle(tick: number, periode = PERIODE_JOUR): TeinteCycle {
   return { nuit: n, chaud: 1 - Math.abs(2 * n - 1) };
 }
 
+/** Heure du jour imposée à l'affichage (mode photo) : jamais écrite dans la simulation. */
+export type HeureForcee = 'jour' | 'crepuscule' | 'nuit';
+
+/** Teinte du cycle correspondant à une heure forcée. */
+export function cycleForce(h: HeureForcee): TeinteCycle {
+  if (h === 'nuit') return { nuit: 1, chaud: 0 };
+  if (h === 'crepuscule') return { nuit: 0.5, chaud: 1 };
+  return { nuit: 0, chaud: 0 };
+}
+
 /** Opacité du voile de nuit selon la teinte et la douceur voulue (Effets réduits : moitié moins). */
 export function alphaNuit(nuit: number, doux: boolean): number {
   return NUIT_ALPHA * Math.max(0, Math.min(1, nuit)) * (doux ? 0.5 : 1);

@@ -22,7 +22,7 @@ import { methaneBudget } from '../sim/evolution';
 import { conseilStade3 } from './methane';
 import { getPref, setPref } from './confort';
 import { GardeFluidite } from './gardeFluidite';
-import { forceMeteo, teinteCycle } from '../render/cielMath';
+import { cycleForce, forceMeteo, teinteCycle } from '../render/cielMath';
 import { Ciel, VOILE_CHAUD, VOILE_FLASH, VOILE_NUIT, VOILE_ORAGE } from '../render/ciel';
 import { normMode } from '../render/couleurs';
 import { QUALITY, fxSettings, plafondDensite, qualitySettings } from './qualite';
@@ -59,6 +59,8 @@ import { apercuAnnulation, isBrainTile, planGrowth } from '../sim/tentacles';
 import { canPlaceOrgan } from '../sim/organs';
 import { brainR, brainSize, lashRange, maxRoots, noduleSector, rootCount } from '../render/brain';
 import { Camera } from '../render/camera';
+import { SessionPhoto, composerPrise, dateDuJour, dessinerChaleur, echelleSortie, etatInitial, heureForcee, unitesChaudes } from './modePhoto';
+import { InterfacePhoto } from './modePhotoUi';
 import { bandeauLignes, boiteEnglobante, cadrer, composer, margePour, nomFichier, preparerEnregistreur, proposer, tuilesColonie } from './photo';
 import { Minimap } from '../render/minimap';
 import { Renderer } from '../render/renderer';
@@ -432,6 +434,15 @@ export function mount(root: HTMLElement): void {
   function goto(x: number, y: number): void { glide(x + 0.5, y + 0.5, cam.zoom < 14 ? 18 : undefined); }
   function recenter(): void { glide(game.brain.x + 0.5, game.brain.y + 0.5); }
 
+  /** Overlay sans aucune aide de jeu (survol, plans, sélection, repères) : pour la photo et le mode photo. */
+  function overlayPropre(): Overlay {
+    return {
+      ...overlay, hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFinger: null, dragLabel: null, organ: null, ghost: null, colle: null,
+      removeAt: null, organCheck: null, removeKeys: null, removeOrgan: 0, rangeOrgan: 0, selected: null, focus: null, origin: null, brainRange: false, gestePlans: null,
+      rangeAt: null, goal: null, alertAt: null, armed: null, showRoute: false, routeHints: false, showWave: false, free: null, waveLabel: '', alpha: 1, hideTargets: true,
+    };
+  }
+
   /** Photo : la caméra cadre toute la colonie le temps d'un dessin synchrone (la partie ne bouge pas), puis revient. */
   function takePhoto(): Promise<string> {
     if (!game || fatal) return Promise.resolve('Photo impossible pour le moment.');
@@ -439,11 +450,7 @@ export function mount(root: HTMLElement): void {
     if (!boite) return Promise.resolve('Rien à photographier.');
     const c0 = { x: cam.x, y: cam.y, zoom: cam.zoom };
     const cadre = cadrer(boite, cam.w, cam.h, margePour(boite));
-    const propre: Overlay = {
-      ...overlay, hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFinger: null, dragLabel: null, organ: null, ghost: null, colle: null,
-      removeAt: null, organCheck: null, removeKeys: null, removeOrgan: 0, rangeOrgan: 0, selected: null, focus: null, origin: null, brainRange: false, gestePlans: null,
-      rangeAt: null, goal: null, alertAt: null, armed: null, showRoute: false, routeHints: false, showWave: false, free: null, waveLabel: '', alpha: 1,
-    };
+    const propre = overlayPropre();
     let image: HTMLCanvasElement;
     try {
       cam.x = cadre.x; cam.y = cadre.y; cam.zoom = cadre.zoom;
@@ -458,7 +465,92 @@ export function mount(root: HTMLElement): void {
     return proposer(image, nomFichier(planetName(game)));
   }
 
+  // ------------------------------------------------------------ mode photo
+  // Pause, HUD caché, caméra libre au zoom élargi, filtres et options. Tout est d'affichage : la simulation, les préférences
+  // et le cycle jour-nuit de la partie ne sont jamais modifiés ; la sortie rétablit caméra, vitesse et HUD.
+  const session = new SessionPhoto({ cam, vitesse: () => speed, fixerVitesse: (n) => setSpeed(n) });
+  const photoUi = new InterfacePhoto(wrap, {
+    changer: (e) => { session.etat = e; appliquerPhoto(); },
+    declencher: () => { void declencherPhoto(); },
+    quitter: () => sortirPhoto(),
+  });
+  function lignesPhoto(): { titre: string; detail: string } {
+    return bandeauLignes(planetName(game), STAGE_NAMES[game.evo.stage] || String(game.evo.stage), fmtDuration(Math.max(0, game.tick / TPS)), dateDuJour());
+  }
+  function appliquerPhoto(): void {
+    const e = session.etat;
+    renderer.cacherHumains = !e.humains; renderer.cacherBibittes = !e.bibittes;
+    const hf = heureForcee(e);
+    const cy = hf ? cycleForce(hf) : null;
+    renderer.forceCycle = cy; ciel.cycleForce = cy;
+    photoUi.maj(e);
+  }
+  function entrerPhoto(): void {
+    if (!game || fatal || session.actif) return;
+    hud.close();
+    cancelGlide();
+    clearDown();
+    if (!session.entrer()) return;
+    session.etat = { ...etatInitial(), ...session.etat };
+    wrap.classList.add('vx-modephoto');
+    photoUi.montrer(session.etat, lignesPhoto());
+    appliquerPhoto();
+  }
+  function sortirPhoto(): void {
+    if (!session.sortir()) return;
+    renderer.cacherHumains = false; renderer.cacherBibittes = false;
+    renderer.forceCycle = null; ciel.cycleForce = null;
+    wrap.classList.remove('vx-modephoto');
+    photoUi.cacher();
+    cancelGlide();
+    keys.clear();
+    hud.toggle('menu'); // retour au Menu d'où l'on vient
+  }
+  /** Aperçu de l'infrarouge : taches chaudes sur les humains et les bibittes, par-dessus le filtre. */
+  function chaleurApercu(): void {
+    const e = session.etat, cv = photoUi.chaleur;
+    if (cv.hidden) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    photoUi.ajuster(cam.w, cam.h, dpr);
+    const g = cv.getContext('2d');
+    if (!g) return;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, cv.width, cv.height);
+    dessinerChaleur(g, unitesChaudes(game, e.humains, e.bibittes), (x) => cam.sx(x), (y) => cam.sy(y), cam.zoom, cam.w, cam.h, cv.width / cam.w);
+  }
+  /** Enregistre l'image : résolution de l'écran fois la densité de pixels (4096 pixels de côté au plus), filtre compris. */
+  async function declencherPhoto(): Promise<void> {
+    if (!game || fatal || !session.actif) return;
+    photoUi.occupe(true);
+    photoUi.dire('Photo en cours...');
+    let image: HTMLCanvasElement | null = null;
+    const e = { ...session.etat };
+    const echelle = echelleSortie(cam.w, cam.h, window.devicePixelRatio || 1);
+    try {
+      renderer.resize(cam.w, cam.h, echelle);
+      const t = performance.now() / 1000;
+      renderer.draw(game, cam, overlayPropre(), t);
+      juice.draw(jg, cam, renderer.canvas.width / cam.w, t, renderer.lowDetail);
+      ciel.eclActif = renderer.eclActif;
+      ciel.draw(jg, cam, renderer.canvas.width / cam.w, t, game);
+      const couches: Element[] = [];
+      for (let el = canvas.nextElementSibling; el && el.classList.contains('vx-voile'); el = el.nextElementSibling) couches.push(el);
+      image = composerPrise({
+        source: renderer.canvas, couches, etat: e, echelle, lignes: lignesPhoto(),
+        chaleur: (g, k) => dessinerChaleur(g, unitesChaudes(game, e.humains, e.bibittes), (x) => cam.sx(x), (y) => cam.sy(y), cam.zoom, cam.w, cam.h, k),
+      });
+    } catch (err) {
+      console.error(err);
+    }
+    let msg = 'Photo impossible.';
+    if (image) { try { msg = await proposer(image, nomFichier(planetName(game))); } catch { msg = 'Photo impossible.'; } }
+    resize(); // rend au dessin sa résolution habituelle
+    photoUi.occupe(false);
+    photoUi.dire(msg);
+  }
+
   const hud = new Hud(wrap, {
+    modePhoto: () => entrerPhoto(),
     setSpeed, selectTool, goto, showTypes, seeType, clearFocus,
     closeInspect, fichePush, nextDeposit, nextTrouble, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal, ficheSame, ficheCopyPlan, fichePastePlan, ficheNextPlan,
     ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
@@ -1543,6 +1635,7 @@ export function mount(root: HTMLElement): void {
       }
       d.from = departGlisser(cands, wx, wy);
     }
+    if (session.actif) { d.mode = 'vue'; d.from = null; down = d; return; } // mode photo : on ne fait que déplacer la vue
     if (e.button !== 0) e.preventDefault();
     if (e.button === 0 && e.shiftKey && !touch && tool.kind === 'organe' && !game.gameOver) {
       // Maj + glisser : pose en série (murs de parois, rangées d'épines)
@@ -1703,6 +1796,13 @@ export function mount(root: HTMLElement): void {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && (undo || undoOrg || undoRet)) { e.preventDefault(); if (undo) undoPush(); else if (undoRet) undoRetrait(); else undoOrgane(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (session.actif) {
+      // mode photo : Échap quitte, les touches de déplacement bougent la vue, le reste est ignoré
+      if (k === 'Escape') { sortirPhoto(); return; }
+      if (k.startsWith('Arrow')) e.preventDefault();
+      keys.add(k);
+      return;
+    }
     if (k === 'Escape') {
       if (hud.close()) return;
       if (sel || tune.openId) { closeInspect(); return; }
@@ -2824,11 +2924,12 @@ export function mount(root: HTMLElement): void {
       const cx0 = cam.x, cy0 = cam.y;
       cam.x = cx0 + juice.ox / cam.zoom; cam.y = cy0 + juice.oy / cam.zoom;
       try {
-        renderer.draw(game, cam, overlay, now / 1000);
+        renderer.draw(game, cam, session.actif ? overlayPropre() : overlay, now / 1000);
         juice.draw(jg, cam, renderer.canvas.width / cam.w, now / 1000, renderer.lowDetail);
         ciel.eclActif = renderer.eclActif;
         ciel.draw(jg, cam, renderer.canvas.width / cam.w, now / 1000, game);
       } finally { cam.x = cx0; cam.y = cy0; }
+      if (session.actif) chaleurApercu();
       if (frameNo % 12 === 1) { minimap.draw(game, cam); drawMinimapSites(minimap.canvas, game, minimap.radius, minimap.size); }
       if (frameNo % 6 === 1) hud.update(game, speed, tool, eff);
       const d1 = performance.now();

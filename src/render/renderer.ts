@@ -3,6 +3,7 @@
  */
 import { ANIMALS, ARBRE, BRAIN, CREATURES, CREATURE_RULES, HUMANS, ITEMS, ITEM_ORDER, METEO, METEO_WARN, ORGANS, TENTACLE, biomeOf } from '../content/content';
 import { forceMeteo, teinteCycle } from './cielMath';
+import type { TeinteCycle } from './cielMath';
 import { CHUNK, NodeKind, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, CreatureId, Fx, GameState, HumanId, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
 import { brainR, lashRange, organSector } from './brain';
@@ -220,7 +221,7 @@ export class Renderer {
     const crue = wt !== undefined && wt.kind === 'crue' ? forceMeteo(state.tick, wt, METEO.crue.duree, METEO_WARN).force : 0;
     const f = storm ? forceMeteo(state.tick, wt, METEO.poussiere.duree, METEO_WARN).force : 0;
     this.eau.draw(this.g, this.chunks, state, x0, y0, x1, y1, time, {
-      biome: biomeOf(state.planet || 1).id, nuit: this.jourNuit ? teinteCycle(state.tick).nuit : 0, vent: forceVent(storm, f), crue, zoom: z,
+      biome: biomeOf(state.planet || 1).id, nuit: this.nuitDe(state), vent: forceVent(storm, f), crue, zoom: z,
       segs: this.segIdx.buckets, bx: state.brain.x + 0.5, by: state.brain.y + 0.5, br: this.br, herbe: [this.chunks.treeLight, this.chunks.treeMid],
     });
   }
@@ -241,6 +242,25 @@ export class Renderer {
   private reglEcl: ReglagesEclairage = reglagesEclairage(0, false, false);
   /** vrai quand la couche d'éclairage remplace le voile de nuit simple (lu par le ciel) */
   eclActif = false;
+  /** Mode photo : heure imposée à l'affichage (la simulation n'est pas touchée), null = cycle de la partie */
+  forceCycle: TeinteCycle | null = null;
+  /** Mode photo : humains et bibittes absents du dessin seulement */
+  cacherHumains = false;
+  cacherBibittes = false;
+  private vueCachee: { src: GameState; h: boolean; b: boolean; p: GameState } | null = null;
+  private nuitDe(state: GameState): number {
+    return this.forceCycle ? this.forceCycle.nuit : this.jourNuit ? teinteCycle(state.tick).nuit : 0;
+  }
+  /** Vue de l'état sans les humains ou sans les bibittes (le même objet tant que rien ne change, pour les caches). */
+  private sansUnites(state: GameState): GameState {
+    const v = this.vueCachee;
+    if (v && v.src === state && v.h === this.cacherHumains && v.b === this.cacherBibittes) return v.p;
+    const h = this.cacherHumains, b = this.cacherBibittes;
+    const vh: GameState['humans'] = new Map(), vb: GameState['creatures'] = new Map();
+    const p = new Proxy(state, { get: (t, k, r) => (k === 'humans' && h ? vh : k === 'creatures' && b ? vb : Reflect.get(t, k, r)) });
+    this.vueCachee = { src: state, h, b, p };
+    return p;
+  }
   /** préférence « Jour et nuit » : sans elle, les projecteurs des constructions restent éteints */
   jourNuit = true;
   private glows: (CanvasGradient | null)[] = [null, null];
@@ -270,7 +290,7 @@ export class Renderer {
     const storm = wt !== undefined && wt.kind === 'poussiere';
     const f = storm ? forceMeteo(state.tick, wt, METEO.poussiere.duree, METEO_WARN).force : 0;
     this.ambiance.draw(this.g, this.chunks, state, x0, y0, x1, y1, time, {
-      biome: biomeOf(state.planet || 1).id, nuit: teinteCycle(state.tick).nuit, vent: forceVent(storm, f),
+      biome: biomeOf(state.planet || 1).id, nuit: this.forceCycle ? this.forceCycle.nuit : teinteCycle(state.tick).nuit, vent: forceVent(storm, f),
       bx: state.brain.x + 0.5, by: state.brain.y + 0.5, br: this.br, zoom: z,
     });
   }
@@ -423,6 +443,7 @@ export class Renderer {
   reset(seed: number, planet = 1): void { this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
+    if (this.cacherHumains || this.cacherBibittes) state = this.sansUnites(state);
     const g = this.g, z = cam.zoom, dpr = this.dpr;
     this.frameNo++;
     this.cuit.halo = false; this.cuit.bases = false; this.cuit.sect = false;
@@ -540,7 +561,7 @@ export class Renderer {
    */
   private eclairer(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const r = this.reglEcl;
-    const nuit = this.jourNuit && r.niveau > 0 ? teinteCycle(state.tick).nuit : 0;
+    const nuit = r.niveau > 0 ? this.nuitDe(state) : 0;
     if (!eclairageActif(nuit, r)) { this.eclActif = false; this.ecl.eteindre(); return; }
     this.eclActif = true;
     const t = this.ecl.tampon, z = cam.zoom, v = this.view;
@@ -2388,7 +2409,7 @@ export class Renderer {
     };
     const cf = this.cfgForts;
     cf.calm = this.calm; cf.reduced = this.reduced; cf.lowDetail = this.lowDetail;
-    cf.nuit = this.jourNuit ? teinteCycle(state.tick).nuit : 0;
+    cf.nuit = this.nuitDe(state);
     cf.mode = this.pal.mode; cf.accent = this.pal.ennemi; cf.contour = this.pal.contourEnnemi; cf.d = this.zoomNow * this.dpr;
     this.forts.suivre(state, time);
     this.forts.dessinerRuines(g, x0, y0, x1, y1, time, cf);

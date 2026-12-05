@@ -1413,3 +1413,38 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-dialog.vx-start { background: linear-gradient(180deg, rgba(20, 9, 24, 0.3) 0, rgba(20, 9, 24, 0.45) 230px, rgba(20, 9, 24, 0.12) 100%); backdrop-filter: none; }
 .vx-start-title { text-shadow: 0 0 28px rgba(255, 79, 180, 0.55), 0 2px 8px rgba(0, 0, 0, 0.85); }
 .vx-start-lead { text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9); }
+
+/* ---------------------------------------------------------------- mode photo : tout le HUD est caché, seule la barre reste */
+.vx-root.vx-modephoto > :not(.vx-canvas):not(.vx-voile):not(.vx-photo) { display: none !important; }
+.vx-photo { position: absolute; }
+.vx-photo-filtre, .vx-photo-vignette, .vx-photo-chaleur { inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.vx-photo-filtre { z-index: 1; }
+.vx-photo-vignette { z-index: 2; }
+.vx-photo-chaleur { z-index: 3; }
+.vx-photo-bandeau {
+  left: 0; right: 0; bottom: 0; height: var(--ph-bandeau, 0px); z-index: 4; pointer-events: none;
+  display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 calc(var(--ph-bandeau, 0px) / 3.4 + var(--sal));
+  background: rgba(8, 10, 16, 0.78); border-top: 2px solid var(--ph-accent, #7a2a5a); overflow: hidden; white-space: nowrap;
+  font: 700 calc(var(--ph-bandeau, 0px) / 3.4 * 1.2)/1.1 system-ui, sans-serif; color: var(--ph-clair, #ffe2f2);
+}
+.vx-photo-bandeau span { font: 400 calc(var(--ph-bandeau, 0px) / 3.4 * 0.85)/1.15 system-ui, sans-serif; color: #cfd6e4; overflow: hidden; text-overflow: ellipsis; }
+.vx-photo-barre {
+  left: 50%; transform: translateX(-50%); width: min(640px, calc(100% - 12px - var(--sal) - var(--sar)));
+  bottom: calc(var(--ph-bandeau, 0px) + 6px + var(--sab)); z-index: 6; padding: 6px; border-radius: 12px;
+  display: flex; flex-direction: column; gap: 6px; background: rgba(14, 8, 18, 0.55); border: 1px solid rgba(255, 255, 255, 0.14);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.vx-photo-ligne { display: flex; gap: 6px; align-items: center; }
+.vx-photo-filtres { overflow-x: auto; touch-action: pan-x; scrollbar-width: none; }
+.vx-photo-filtres::-webkit-scrollbar { display: none; }
+.vx-photo-reglages { display: flex; flex-direction: column; gap: 6px; }
+.vx-photo-reglages .vx-photo-ligne { flex-wrap: wrap; }
+.vx-photo-lib { color: var(--ink-dim); font-size: calc(12px * var(--ts, 1)); padding: 0 4px; }
+.vx-photo-chip { flex: none; min-height: 40px; background: rgba(30, 16, 36, 0.6); }
+.vx-photo-chip.vx-on { background: var(--ph-accent, #7a2a5a); border-color: var(--ph-vif, #ff58c8); color: #fff; }
+.vx-photo-actions { justify-content: flex-start; }
+.vx-photo-declencheur { margin-left: auto; min-width: 96px; min-height: 48px; border-radius: 24px; font-size: calc(15px * var(--ts, 1)); background: var(--ph-accent, #7a2a5a); border: 2px solid var(--ph-vif, #ff58c8); color: #fff; }
+.vx-photo-msg { font-size: calc(12.5px * var(--ts, 1)); color: var(--ink); text-align: center; }
+.vx-photo-msg:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .vx-photo .vx-btn { transition: none; } }
+.vx-fxcalm .vx-photo .vx-btn { transition: none; }

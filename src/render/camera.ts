@@ -6,6 +6,9 @@ export class Camera {
   x = 0.5;
   y = 0.5;
   zoom = 22;
+  /** bornes du zoom (le mode photo les élargit le temps de la prise de vue) */
+  zoomMin = ZOOM_MIN;
+  zoomMax = ZOOM_MAX;
   /** taille de la vue en pixels CSS */
   w = 1;
   h = 1;
@@ -18,7 +21,7 @@ export class Camera {
   /** Zoom en gardant fixe le point du monde sous (sx, sy). */
   zoomAt(sx: number, sy: number, factor: number): void {
     const wx = this.wx(sx), wy = this.wy(sy);
-    this.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, this.zoom * factor));
+    this.zoom = Math.max(this.zoomMin, Math.min(this.zoomMax, this.zoom * factor));
     this.x = wx - (sx - this.w / 2) / this.zoom;
     this.y = wy - (sy - this.h / 2) / this.zoom;
   }

@@ -52,8 +52,8 @@ export function margePour(boite: Boite): number {
 }
 
 /** Les deux lignes du bandeau. */
-export function bandeauLignes(planete: string, stade: string, duree: string): { titre: string; detail: string } {
-  return { titre: 'Voracine', detail: planete + ' · Stade ' + stade + ' · ' + duree };
+export function bandeauLignes(planete: string, stade: string, duree: string, date?: string): { titre: string; detail: string } {
+  return { titre: 'Voracine', detail: planete + ' · Stade ' + stade + ' · ' + duree + (date ? ' · ' + date : '') };
 }
 
 /** Nom du fichier image, sans caractères gênants. */

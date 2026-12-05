@@ -9,6 +9,7 @@ import type { GameState, MeteoId } from '../sim/types';
 import type { Camera } from './camera';
 import { BRULURE_S, ECLAIR_S, ETINCELLES, TRACE_CAP, alphaOrage, brulure, eclatEclair, etincelle, flashEcran, traceEclair } from './orageMath';
 import { CIEL_CAP, alphaNuit, forceMeteo, nombreFlocons, nombreParticules, teinteCycle } from './cielMath';
+import type { TeinteCycle } from './cielMath';
 import { biomeOf } from '../content/content';
 
 const VOILE: Record<MeteoId, string> = { poussiere: '#c8903c', cendres: '#3a3438', crue: '#4a78a8', orage: '#1c2640', blizzard: '#e6f0fa' };
@@ -24,6 +25,8 @@ export const VOILE_FLASH = '#dbe8ff';
 export class Ciel {
   /** préférence « Jour et nuit » */
   jourNuit = true;
+  /** heure imposée à l'affichage (mode photo), null = cycle de la partie */
+  cycleForce: TeinteCycle | null = null;
   /** la couche d'éclairage de nuit (eclairage.ts) remplace le voile de nuit simple et la lueur du cerveau */
   eclActif = false;
   /** Effets réduits : voile fixe, jour et nuit plus doux, aucune particule */
@@ -195,7 +198,7 @@ export class Ciel {
     const wt = state.weather;
     const kind = wt !== undefined ? wt.kind : undefined;
     const m = kind !== undefined ? forceMeteo(state.tick, wt, METEO[kind].duree, METEO_WARN) : null;
-    const cyc = this.jourNuit ? teinteCycle(state.tick) : null;
+    const cyc = this.cycleForce ?? (this.jourNuit ? teinteCycle(state.tick) : null);
     const doux = this.calm || this.reduced;
     const aNuit = cyc !== null ? alphaNuit(cyc.nuit, doux) : 0;
     const meteoOn = m !== null && kind !== undefined && (m.force > 0 || m.avant > 0);
