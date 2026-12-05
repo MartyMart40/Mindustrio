@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import { BOSS, HUMANS } from '../../src/content/content';
+import { createGame } from '../../src/sim/sim';
+import { spawnHuman } from '../../src/sim/combat';
+import type { GameState, HumanId } from '../../src/sim/types';
+import { bossAnnonce, bossArrivee, bossBarre, bossChute, bossConseil, bossProchain, estBossType, recompenseTexte } from '../../src/ui/boss';
+import { HAUTS_FAITS } from '../../src/ui/hautsFaits';
+import { estBoss, formeHumain, rayonHumain, reperDanger, demiLutin } from '../../src/render/humains';
+import { MODES_COULEURS, couleurEnnemi, paletteCouleurs } from '../../src/render/couleurs';
+import { FLASH_BOSS_DUREE, flashBossAlpha, sequenceFinale } from '../../src/render/moments';
+import { echelleSfx } from '../../src/ui/mixage';
+
+const TIRET = new RegExp('[' + String.fromCharCode(0x2013) + String.fromCharCode(0x2014) + ']');
+
+function partie(): GameState { return createGame(5, {}); }
+
+describe('barre de vie du boss', () => {
+  it('absente sans boss, présente avec : nom, vie en pourcent, critique sous 25 %', () => {
+    const s = partie();
+    expect(bossBarre(s)).toBeNull();
+    spawnHuman(s, 'soldat', 30.5, 0.5);
+    expect(bossBarre(s)).toBeNull();
+    const m = spawnHuman(s, 'mecha', 40.5, 0.5);
+    let b = bossBarre(s)!;
+    expect(b.nom).toBe('Mécha-goliath');
+    expect(b.pct).toBe(100);
+    expect(b.frac).toBe(1);
+    expect(b.critique).toBe(false);
+    expect(b.autres).toBe(0);
+    m.hp = m.maxHp * 0.2;
+    b = bossBarre(s)!;
+    expect(b.pct).toBe(20);
+    expect(b.critique).toBe(true);
+    m.hp = 3;
+    expect(bossBarre(s)!.pct).toBe(1);
+  });
+  it('avec deux boss, montre le plus costaud et compte l\'autre', () => {
+    const s = partie();
+    spawnHuman(s, 'croiseur', 40.5, 0.5);
+    spawnHuman(s, 'mecha', 50.5, 0.5);
+    const b = bossBarre(s)!;
+    expect(b.type).toBe('mecha');
+    expect(b.autres).toBe(1);
+  });
+  it('un boss mort n\'est plus affiché', () => {
+    const s = partie();
+    const m = spawnHuman(s, 'mecha', 40.5, 0.5);
+    m.hp = 0;
+    expect(bossBarre(s)).toBeNull();
+  });
+});
+
+describe('annonce du prochain boss', () => {
+  it('trouve l\'assaut de boss suivant, avant ou pendant l\'assaut', () => {
+    const s = partie();
+    s.waves.number = 3; s.waves.phase = 'calme';
+    expect(bossProchain(s)).toEqual({ boss: 'mecha', assaut: 10 });
+    s.waves.number = 10;
+    expect(bossProchain(s)).toEqual({ boss: 'mecha', assaut: 10 });
+    s.waves.phase = 'assaut';
+    expect(bossProchain(s)).toEqual({ boss: 'croiseur', assaut: 20 });
+    s.waves.number = 12; s.waves.phase = 'calme';
+    expect(bossProchain(s)).toEqual({ boss: 'croiseur', assaut: 20 });
+    s.planet = BOSS.croiseurPlanet;
+    s.waves.number = 11;
+    expect(bossProchain(s)).toEqual({ boss: 'croiseur', assaut: 15 });
+  });
+  it('les textes sont en français, sans tiret long, et nomment le boss', () => {
+    for (const id of ['mecha', 'croiseur'] as HumanId[]) {
+      const textes = [bossAnnonce(id, 10), bossConseil(id), bossArrivee(id), bossChute(id, BOSS.reward[id as 'mecha']), HUMANS[id].name, HUMANS[id].desc ?? ''];
+      for (const t of textes) { expect(t.length).toBeGreaterThan(5); expect(TIRET.test(t), t).toBe(false); }
+      expect(bossAnnonce(id, 10)).toContain(HUMANS[id].name.split('-')[0].split(' ')[0]);
+      expect(estBossType(id)).toBe(true);
+    }
+    expect(estBossType('titan')).toBe(false);
+    expect(recompenseTexte({ or: 400, ichor: 40 })).toBe('400 or, 40 ichor');
+  });
+});
+
+describe('haut fait et récompense', () => {
+  it('deux hauts faits de boss, débloqués à la chute', () => {
+    const s = partie();
+    const mecha = HAUTS_FAITS.find((f) => f.id === 'boss-mecha')!, croiseur = HAUTS_FAITS.find((f) => f.id === 'boss-croiseur')!;
+    expect(mecha.test(s)).toBe(false);
+    expect(croiseur.test(s)).toBe(false);
+    s.bossSlain = ['mecha'];
+    expect(mecha.test(s)).toBe(true);
+    expect(croiseur.test(s)).toBe(false);
+    s.bossSlain.push('croiseur');
+    expect(croiseur.test(s)).toBe(true);
+  });
+});
+
+describe('silhouettes et couleurs des boss', () => {
+  it('énormes, plus grands que le titan, avec leur propre forme et un repère de danger épais', () => {
+    for (const id of ['mecha', 'croiseur'] as HumanId[]) {
+      expect(estBoss(id)).toBe(true);
+      expect(rayonHumain(id)).toBeGreaterThan(2 * rayonHumain('titan'));
+      expect(demiLutin(id)).toBeGreaterThan(demiLutin('titan'));
+      for (const m of MODES_COULEURS) expect(reperDanger(id, m)!.largeur).toBeGreaterThan(reperDanger('titan', m)!.largeur);
+    }
+    expect(formeHumain('mecha')).not.toBe(formeHumain('croiseur'));
+    expect(estBoss('titan')).toBe(false);
+  });
+  it('une couleur par mode de couleurs, dont une jaune en daltonisme', () => {
+    const base = { ennemis: { mecha: HUMANS.mecha.color, croiseur: HUMANS.croiseur.color } };
+    for (const m of MODES_COULEURS) {
+      const p = paletteCouleurs(m, base);
+      for (const id of ['mecha', 'croiseur']) expect(couleurEnnemi(p, id, HUMANS[id as 'mecha'].color)).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+    const d = paletteCouleurs('daltonisme', base);
+    expect(d.ennemis.mecha).toBeDefined();
+    expect(d.ennemis.croiseur).toBeDefined();
+  });
+});
+
+describe('grands moments de la chute', () => {
+  it('le flash monte vite puis retombe, plus sobre en Effets réduits', () => {
+    expect(flashBossAlpha(-1, false)).toBe(0);
+    expect(flashBossAlpha(FLASH_BOSS_DUREE + 0.1, false)).toBe(0);
+    expect(flashBossAlpha(0.12, false)).toBeGreaterThan(0.9);
+    expect(flashBossAlpha(1.2, false)).toBeLessThan(flashBossAlpha(0.4, false));
+    for (let a = 0; a < 2; a += 0.05) expect(flashBossAlpha(a, true)).toBeLessThanOrEqual(0.35);
+    expect(flashBossAlpha(FLASH_BOSS_DUREE * 0.7, true)).toBe(0);
+  });
+  it('la séquence finale enchaîne des explosions de plus en plus fortes puis la déflagration centrale', () => {
+    const seq = sequenceFinale(3.2, false);
+    expect(seq.length).toBeGreaterThanOrEqual(8);
+    for (let i = 1; i < seq.length; i++) expect(seq[i].delai).toBeGreaterThan(seq[i - 1].delai);
+    for (let i = 1; i < seq.length - 1; i++) expect(seq[i].taille).toBeGreaterThanOrEqual(seq[i - 1].taille);
+    const last = seq[seq.length - 1];
+    expect(last.taille).toBe(1);
+    expect(last.dx).toBe(0);
+    for (const e of seq) expect(Math.hypot(e.dx, e.dy)).toBeLessThanOrEqual(3.2);
+    // déterministe, et réduite à la seule déflagration en Effets réduits
+    expect(sequenceFinale(3.2, false)).toEqual(seq);
+    expect(sequenceFinale(3.2, true)).toHaveLength(1);
+  });
+});
+
+describe('sons des boss', () => {
+  it('l\'arrivée et la chute dominent, les pas et le canon restent sous les alertes', () => {
+    expect(echelleSfx('boss')).toBeGreaterThan(1);
+    expect(echelleSfx('bossChute')).toBeGreaterThan(1);
+    expect(echelleSfx('bossPas')).toBeLessThanOrEqual(1);
+    expect(echelleSfx('bossCanon')).toBeLessThanOrEqual(1);
+  });
+});

@@ -38,6 +38,8 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'animaux-50', nom: 'Fin gourmet', description: 'Dévore 50 animaux.', test: (s) => s.stats.animalsEaten >= 50 },
   { id: 'assaut-5', nom: 'Tenir bon', description: 'Survis à l’assaut 5.', test: (s) => survecu(s, 5) },
   { id: 'assaut-10', nom: 'Titan terrassé', description: 'Survis à l’assaut 10.', test: (s) => survecu(s, 10) },
+  { id: 'boss-mecha', nom: 'Goliath à terre', description: 'Terrasse un Mécha-goliath.', test: (s) => (s.bossSlain ?? []).includes('mecha') },
+  { id: 'boss-croiseur', nom: 'Ciel dégagé', description: 'Abats un Croiseur aérien.', test: (s) => (s.bossSlain ?? []).includes('croiseur') },
   { id: 'humains-500', nom: 'Moissonneur', description: 'Tue 500 humains.', test: (s) => s.stats.humansKilled >= 500 },
   { id: 'avant-poste', nom: 'Premier sang', description: 'Détruis un avant-poste humain.', test: (s) => s.stats.outpostsDestroyed > 0 },
   { id: 'ganglion-vite', nom: 'Éclair', description: 'Atteins le stade Ganglion avant 15 minutes de jeu.', test: (s) => s.evo.stage >= 3 && s.tick / TPS < 15 * 60 },

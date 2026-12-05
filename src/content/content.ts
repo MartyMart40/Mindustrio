@@ -494,7 +494,9 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur';
+  role?: 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'mecha' | 'croiseur';
+  /** boss : rare, annoncé à l'avance, barre de vie en haut de l'écran, grosse récompense à sa chute. */
+  boss?: boolean;
   /** rayon de recherche de cible (tuiles), 7 par défaut. */
   vision?: number;
   /** une créature plus près que ça l'empêche de tirer (artilleur). */
@@ -511,6 +513,17 @@ export interface HumanDef {
   reveal?: number;
 }
 export const HUMANS: Record<HumanId, HumanDef> = {
+  // BOSS : voir BOSS plus bas (calendrier, canon, bombardement, récompenses)
+  mecha: {
+    name: 'Mécha-goliath', hp: 30000, damage: 38, cooldown: 7, range: 3.4, speed: 0.38, color: '#2c4aa0', flying: false, cost: 0, fromWave: 10, vsStructure: 1.6,
+    role: 'mecha', boss: true, vision: 17, splash: 2,
+    desc: 'Boss : marcheur géant, lent comme une montagne. Son canon lourd détruit un organe par tir, de très loin. De près, son lance-flammes brûle tentacules et créatures. Il arrive tous les 20 assauts à partir du 10e, annoncé à l\'avance.',
+  },
+  croiseur: {
+    name: 'Croiseur aérien', hp: 22000, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#4a5878', flying: true, cost: 0, fromWave: 15, vsStructure: 1,
+    role: 'croiseur', boss: true,
+    desc: 'Boss : énorme vaisseau qui plane au-dessus de tout. Il largue des soldats en route et bombarde une ligne entière. Seuls les aiguillons et les créatures qui touchent les volants l\'atteignent. Il arrive à l\'assaut 20 et tous les 20 assauts, et dès l\'assaut 15 sur les planètes difficiles.',
+  },
   /** colosse des assauts de boss (tous les 10 assauts). */
   titan:        { name: 'Titan',        hp: 4500, damage: 50, cooldown: 40, range: 5.5, speed: 0.6, color: '#1f3fa8', flying: false, cost: 80, fromWave: 10, vsStructure: 1.5, desc: 'Colosse blindé qui mène les grands assauts : il abat un organe en quelques coups.' },
   soldat:       { name: 'Soldat',       hp: 35,  damage: 3,  cooldown: 15, range: 4,   speed: 1.5, color: '#5fb0ff', flying: false, cost: 1,  fromWave: 1,  vsStructure: 1, desc: 'Fantassin ordinaire : il marche vers le cerveau et tire sur ce qu\'il croise.' },
@@ -564,12 +577,50 @@ export const RIPOSTE = {
 };
 
 /**
+ * BOSS humains. Mécha-goliath : assauts 10, 30, 50... (un assaut de boss sur deux) ; Croiseur aérien : assauts 20, 40...
+ * et, dès la planète croiseurPlanet, aussi aux assauts 15, 35, 55... Un boss s'ajoute à la file hors budget et
+ * remplace un titan de l'escorte. Chacun a une récompense versée à sa chute.
+ */
+export const BOSS = {
+  /** période des assauts de boss (la même que celle des titans). */
+  every: 10,
+  croiseurPlanet: 3,
+  /** séjour maximal (tics) avant repli : bien plus long que celui d'un humain ordinaire. */
+  stayTicks: 700 * TPS,
+  mecha: {
+    /** canon lourd : portée (tuiles), tics entre deux tirs, premier tir après l'arrivée. */
+    cannonRange: 17, cannonEvery: 5 * TPS, cannonFirst: 4 * TPS,
+    /** le canon préfère les organes de défense : leur distance compte pour cette part. */
+    cannonPrefer: 0.45,
+    /** lance-flammes : dégâts de zone aux créatures au sol autour du boss, en part de ses dégâts. */
+    flameCreature: 1.0,
+    /** un pas retentit tous les stepEvery tics de marche. */
+    stepEvery: 26,
+  },
+  croiseur: {
+    /** se fige à cette distance (tuiles) du bord du cerveau pour bombarder. */
+    holdDist: 7,
+    /** largage : tics entre deux largages, soldats par largage (dont des incinérateurs dès l'assaut mixFromWave), nombre maximal de largages. */
+    dropEvery: 14 * TPS, dropN: 5, dropMax: 6, mixFromWave: 25, mix: 2,
+    /** bombardement d'une ligne : tics entre deux passes, bombes par passe, écart entre bombes (tuiles), tics entre bombes, rayon et dégâts de chaque bombe. */
+    bombEvery: 16 * TPS, bombs: 9, bombGap: 1.5, bombTics: 4, bombRadius: 1.5, bombDamage: 85, bombCreature: 60,
+    /** premières bombes après l'arrivée. */
+    bombFirst: 8 * TPS,
+  },
+  /** récompense à la chute (ressources rares). */
+  reward: {
+    mecha: { or: 400, chitine: 300, methane: 300, neurogel: 200, ichor: 40 } as Cost,
+    croiseur: { or: 300, chitine: 400, methane: 400, neurogel: 300, ichor: 40 } as Cost,
+  },
+};
+
+/**
  * Ailes : un humain touche une créature volante s'il tire à distance (portée d'au moins 3 tuiles),
  * sauf l'artilleur (obus lent, il ne vise que les organes). Ni l'incinérateur ni le sapeur ni la barge.
  */
 export const AIR_MIN_RANGE = 3;
 export function humanHitsAir(d: HumanDef): boolean {
-  return d.range >= AIR_MIN_RANGE && d.role !== 'artilleur';
+  return d.range >= AIR_MIN_RANGE && d.role !== 'artilleur' && d.role !== 'mecha';
 }
 
 /** sim-01 : réglages des tactiques humaines. */

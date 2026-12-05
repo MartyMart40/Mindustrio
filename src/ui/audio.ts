@@ -14,7 +14,7 @@ export { getVibrations, peutVibrer, setVibrations } from './vibre';
 
 export type SfxName =
   | 'pousse' | 'organe' | 'retire' | 'absorbe' | 'tir' | 'tirHumain' | 'acide' | 'mort'
-  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil' | 'coupe' | 'avantPoste' | 'adaptation' | 'mega' | 'surgit' | 'bombe' | 'nuee';
+  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil' | 'coupe' | 'avantPoste' | 'adaptation' | 'mega' | 'surgit' | 'bombe' | 'nuee' | 'boss' | 'bossChute' | 'bossPas' | 'bossCanon';
 
 const MUTE_KEY = 'voracine.muet';
 const VOLUME_KEY = 'voracine.volume';
@@ -26,9 +26,10 @@ const GAP: Record<SfxName, number> = {
   pousse: 70, organe: 120, retire: 120, absorbe: 260, tir: 75, tirHumain: 95, acide: 200, mort: 110,
   assaut: 3000, repousse: 3000, cerveau: 700, evolution: 300, stade: 1000, defaite: 4000, refus: 250, famine: 6000, croissance: 1500, jonction: 400, essaim: 3000, bastion: 1500, forteresse: 3000, conquete: 3000,
   ui: 60, pose: 120, alerte: 3000, gain: 400, explosion: 120, site: 1200, debarque: 2500, conseil: 4000, coupe: 1200, avantPoste: 2000, adaptation: 1500, mega: 4000, surgit: 160, bombe: 110, nuee: 900,
+  boss: 6000, bossChute: 6000, bossPas: 700, bossCanon: 1500,
 };
 /** sons qui passent même quand toutes les voix sont prises */
-const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega']);
+const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega', 'boss', 'bossChute']);
 
 type Ctor = typeof AudioContext;
 
@@ -39,6 +40,7 @@ const HAPTIC: Partial<Record<SfxName, number | number[]>> = {
   forteresse: [20, 30, 60], conquete: [20, 40, 20, 40, 20, 40, 80], defaite: 120,
   croissance: [10, 30, 20, 30, 40], explosion: 20, site: [15, 40, 30], debarque: [20, 40, 20],
   coupe: [25, 30, 25], avantPoste: [15, 40, 30], adaptation: [10, 30, 20], mega: [40, 50, 80, 50, 120], bombe: 25,
+  boss: [60, 40, 60, 40, 140], bossChute: [40, 30, 40, 30, 40, 30, 160], bossPas: 18, bossCanon: 30,
 };
 /** sons qui baissent la musique le temps de passer */
 const JINGLES = new Set<SfxName>(['conquete', 'defaite', 'stade', 'essaim']);
@@ -555,6 +557,37 @@ export class Sfx {
           this.tone('sawtooth', 70 * r, 38, 1.7, 0.12 * vol, 0.9);
           this.tone('sawtooth', 73 * r, 40, 1.7, 0.1 * vol, 0.92);
           this.tone('sine', 36, 30, 1.5, 0.32 * vol, 0.95);
+          break;
+        case 'boss':
+          // arrivée d'un boss : trois coups de sirène qui descendent, grondement qui monte, claquement de métal
+          for (let i = 0; i < 3; i++) {
+            this.tone('sawtooth', 440, 247, 0.5, 0.13, i * 0.55);
+            this.tone('square', 220, 123, 0.5, 0.05, i * 0.55);
+          }
+          this.tone('sine', 40, 78, 1.9, 0.42 * vol, 0.1);
+          this.noise('lowpass', 420, 120, 1.7, 0.22 * vol, 0.15);
+          this.tone('sine', 55, 33, 1.2, 0.34 * vol, 1.7);
+          break;
+        case 'bossChute':
+          // chute d'un boss : déflagration, longue ruine qui s'effondre, puis un accord de victoire
+          this.noise('lowpass', 2600, 90, 2.4, 0.4 * vol);
+          this.tone('sine', 120 * r, 28, 2.2, 0.55 * vol);
+          this.tone('sawtooth', 90 * r, 30, 1.8, 0.12 * vol, 0.1);
+          this.noise('highpass', 3000, 900, 0.5, 0.18 * vol, 0.05);
+          this.noise('bandpass', 700, 200, 1.2, 0.2 * vol, 0.6, 2);
+          [262, 330, 392, 523, 659].forEach((fq, i) => this.tone('triangle', fq, fq * 1.003, 0.55, 0.12, 1.6 + i * 0.1));
+          break;
+        case 'bossPas':
+          // un pas du mécha : choc sourd qui fait trembler le sol
+          this.tone('sine', 62 * r, 30, 0.34, 0.5 * vol);
+          this.noise('lowpass', 260, 70, 0.22, 0.22 * vol);
+          break;
+        case 'bossCanon':
+          // coup de canon lourd : claquement, grosse détonation, écho
+          this.noise('highpass', 2200, 700, 0.1, 0.22 * vol);
+          this.tone('sine', 150 * r, 38, 0.6, 0.5 * vol);
+          this.noise('lowpass', 1400, 90, 0.6, 0.26 * vol, 0.02);
+          this.tone('sine', 70, 34, 0.7, 0.2 * vol, 0.25);
           break;
         case 'surgit':
           // la fouisseuse jaillit : choc sourd de terre, éboulis, raclement de griffes

@@ -181,35 +181,44 @@ describe('assauts', () => {
     expect(units).toEqual(real);
     expect(etaSeconds).toBeGreaterThanOrEqual(0);
   });
-  it('assauts de boss : floor(n / 10) titans en fin de file, hors budget, jamais ailleurs', () => {
-    const count = (q: HumanId[]): number => q.filter((t) => t === 'titan').length;
+  it('assauts de boss : floor(n / 10) - 1 titans puis le boss en fin de file, hors budget, jamais ailleurs', () => {
+    const count = (q: HumanId[], t: HumanId = 'titan'): number => q.filter((x) => x === t).length;
     const q10 = startWave(makeState(), 10);
-    expect(count(q10)).toBe(1);
-    expect(q10[q10.length - 1]).toBe('titan');
+    expect(count(q10)).toBe(0);
+    expect(q10[q10.length - 1]).toBe('mecha');
     const q20 = startWave(makeState(), 20);
-    expect(count(q20)).toBe(2);
-    expect(q20.slice(-2)).toEqual(['titan', 'titan']);
+    expect(count(q20)).toBe(1);
+    expect(q20.slice(-2)).toEqual(['titan', 'croiseur']);
     expect(q20.slice(0, -2)).not.toContain('titan');
-    expect(count(startWave(makeState(), 30))).toBe(3);
-    // hors budget : le reste de la file est le même tirage que sans titan
+    const q30 = startWave(makeState(), 30);
+    expect(count(q30)).toBe(2);
+    expect(q30.slice(-3)).toEqual(['titan', 'titan', 'mecha']);
+    // hors budget : le reste de la file est le même tirage que sans boss
     const rest = q10.slice(0, -1);
     expect(cost(rest)).toBeGreaterThan(1.7 * cost(startWave(makeState(), 9)));
     // jamais dans le tirage ordinaire, même avec un budget énorme
-    for (const n of [9, 11, 15, 19, 21, 25, 39]) {
+    for (const n of [9, 11, 14, 16, 19, 21, 25, 39]) {
       const s = makeState(n);
       for (let i = 0; i < 400; i++) addSegment(s, 3 + i, 0, true);
-      expect(count(startWave(s, n))).toBe(0);
+      const q = startWave(s, n);
+      expect(count(q) + count(q, 'mecha') + count(q, 'croiseur'), 'assaut ' + n).toBe(0);
     }
   });
-  it('previewWave montre les titans du prochain assaut de boss', () => {
+  it('previewWave montre le titan et le boss du prochain assaut de boss', () => {
     const s = makeState(7);
     s.waves.number = 20;
-    expect(previewWave(s).titan).toBe(2);
+    expect(previewWave(s).titan).toBe(1);
+    expect(previewWave(s).croiseur).toBe(1);
+    expect(previewWave(s).mecha).toBe(0);
     s.waves.number = 19;
     expect(previewWave(s).titan).toBe(0);
+    expect(previewWave(s).croiseur).toBe(0);
     // pendant l'assaut 19, le prochain est le 20
     s.waves.phase = 'assaut';
-    expect(previewWave(s).titan).toBe(2);
+    expect(previewWave(s).titan).toBe(1);
+    expect(previewWave(s).croiseur).toBe(1);
+    s.waves.number = 9;
+    expect(previewWave(s).mecha).toBe(1);
   });
   it('déterminisme', () => {
     const play = (): string => {

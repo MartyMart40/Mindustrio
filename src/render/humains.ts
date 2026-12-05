@@ -15,7 +15,9 @@ const TAU = Math.PI * 2;
 
 export type FormeHumain =
   | 'fantassin' | 'coureur' | 'lanceFlammes' | 'quadrirotor' | 'marcheur'
-  | 'sapeur' | 'mortier' | 'colosse' | 'aeronef' | 'lanceur' | 'chien';
+  | 'sapeur' | 'mortier' | 'colosse' | 'aeronef' | 'lanceur' | 'chien'
+  // boss : marcheur géant (Mécha-goliath), énorme volant (Croiseur aérien)
+  | 'goliath' | 'croiseur';
 
 /** Réglages qui coupent ou simplifient l'animation : Effets réduits, prefers-reduced-motion, qualité. */
 export interface ReglagesMarche {
@@ -28,6 +30,7 @@ export interface ReglagesMarche {
 const FORMES: Record<HumanId, FormeHumain> = {
   soldat: 'fantassin', eclaireur: 'coureur', incinerateur: 'lanceFlammes', drone: 'quadrirotor',
   marcheur: 'marcheur', sapeur: 'sapeur', artilleur: 'mortier', titan: 'colosse', barge: 'aeronef', lancefilets: 'lanceur', renifleur: 'chien',
+  mecha: 'goliath', croiseur: 'croiseur',
 };
 export function formeHumain(type: HumanId): FormeHumain { return FORMES[type]; }
 
@@ -35,18 +38,26 @@ export function formeHumain(type: HumanId): FormeHumain { return FORMES[type]; }
 const RAYONS: Record<FormeHumain, number> = {
   fantassin: 0.44, coureur: 0.38, lanceFlammes: 0.5, quadrirotor: 0.5, marcheur: 0.85,
   sapeur: 0.46, mortier: 0.56, colosse: 1.6, aeronef: 0.85, lanceur: 0.5, chien: 0.4,
+  goliath: 3.4, croiseur: 3.8,
 };
 export function rayonHumain(type: HumanId): number { return RAYONS[FORMES[type]]; }
 
 /** Demi-côté (tuiles) du lutin : doit contenir tout le dessin, canon du titan compris. */
 export function demiLutin(type: HumanId): number {
   const f = FORMES[type];
+  if (f === 'goliath') return 5.6;
+  if (f === 'croiseur') return 6.2;
   return f === 'colosse' ? 2.2 : f === 'marcheur' || f === 'aeronef' ? 1.15 : f === 'mortier' ? 1.15 : f === 'lanceur' ? 1.0 : 0.8;
 }
 
-/** Les trois types qui menacent le plus les organes : titan, artilleur, incinérateur. */
+/** Les types qui menacent le plus les organes : boss, titan, artilleur, incinérateur. */
 export function estDangereux(type: HumanId): boolean {
-  return type === 'titan' || type === 'artilleur' || type === 'incinerateur';
+  return estBoss(type) || type === 'titan' || type === 'artilleur' || type === 'incinerateur';
+}
+
+/** Les deux boss : Mécha-goliath et Croiseur aérien. */
+export function estBoss(type: HumanId): boolean {
+  return type === 'mecha' || type === 'croiseur';
 }
 
 /** Les deux types de riposte aux armes du joueur : lance-filets (contre les volants), chien renifleur (contre les fouisseuses). */
@@ -76,7 +87,7 @@ export function reperDanger(type: HumanId, mode: ModeCouleurs): ReperDanger | nu
     return { couleur: '#5fe3a8', largeur: 0.05, alpha: 0.65 };
   }
   if (!estDangereux(type)) return null;
-  const g = type === 'titan' ? 1.4 : 1;
+  const g = estBoss(type) ? 2.4 : type === 'titan' ? 1.4 : 1;
   if (mode === 'daltonisme') return { couleur: '#ffffff', largeur: 0.07 * g, alpha: 0.75 };
   if (mode === 'contraste') return { couleur: '#ffe066', largeur: 0.12 * g, alpha: 1 };
   return { couleur: '#ff8a3c', largeur: 0.06 * g, alpha: 0.7 };
@@ -104,6 +115,8 @@ export function balancementMarche(type: HumanId, r: ReglagesMarche): Balancement
   if (r.calm || r.reduced) return AUCUN;
   let b: Balancement;
   switch (FORMES[type]) {
+    case 'goliath': b = { rot: 0.006, bob: 0.03, freq: 3.2 }; break;
+    case 'croiseur': b = { rot: 0, bob: 0.05, freq: 1.4 }; break;
     case 'colosse': b = { rot: 0.012, bob: 0.015, freq: 5 }; break;
     case 'marcheur': b = { rot: 0.035, bob: 0.03, freq: 7 }; break;
     case 'mortier': b = { rot: 0.07, bob: 0.015, freq: 7 }; break;
@@ -139,6 +152,8 @@ export function contourLointain(type: HumanId): number[] {
     case 'marcheur': return [1, 0, 0.5, 0.87, -0.5, 0.87, -1, 0, -0.5, -0.87, 0.5, -0.87];
     case 'sapeur': return [0.6, 0.8, -0.8, 0.8, -0.8, -0.8, 0.6, -0.8, 1, 0];
     case 'mortier': return [1.3, 0.25, 0.3, 0.9, -0.9, 0.5, -0.9, -0.5, 0.3, -0.9, 1.3, -0.25];
+    case 'goliath': return [1.5, 0.3, 0.7, 0.45, 0.6, 1, -0.4, 1, -1, 0.6, -1, -0.6, -0.4, -1, 0.6, -1, 0.7, -0.45, 1.5, -0.3];
+    case 'croiseur': return [1.4, 0, 0.5, 0.55, -0.4, 1, -1, 0.6, -1, -0.6, -0.4, -1, 0.5, -0.55];
     case 'colosse': return [1.6, 0.55, 0.6, 0.55, 0.6, 1, -0.8, 1, -1, 0.5, -1, -0.5, -0.8, -1, 0.6, -1, 0.6, -0.55, 1.6, -0.55];
     case 'aeronef': return [1.2, 0, 0.3, 0.9, -0.9, 0.7, -0.9, -0.7, 0.3, -0.9];
     case 'lanceur': return [1.2, 0.8, 0.3, 0.3, -0.8, 0.8, -0.8, -0.8, 0.3, -0.3, 1.2, -0.8];
@@ -150,6 +165,8 @@ export function contourLointain(type: HumanId): number[] {
 /** Rayon de la silhouette éloignée (tuiles) : un peu plus petit que le corps, pour rester net. */
 export function rayonLointain(type: HumanId): number {
   const f = FORMES[type];
+  if (f === 'goliath') return 3.2;
+  if (f === 'croiseur') return 3.6;
   return f === 'colosse' ? 1.5 : f === 'marcheur' || f === 'aeronef' ? 0.7 : f === 'mortier' ? 0.5 : f === 'coureur' ? 0.32 : 0.38;
 }
 

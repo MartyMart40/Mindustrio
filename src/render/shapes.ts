@@ -1563,6 +1563,131 @@ export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number
       disc(g, x, y, 0.12 * u); g.fill();
       break;
     }
+    case 'mecha': {
+      // Mécha-goliath : quatre jambes de pylône, énorme coque blindée rayée de jaune, canon lourd sur le dos,
+      // deux lance-flammes à l'avant, verrière rouge, cheminée du réacteur
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+      const st = Math.sin(t * 1.6) * 0.35;
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      // jambes : hanche, genou saillant, pied plat
+      for (const [dx, dy, o] of [[1.5, 1.5, st], [-1.5, 1.5, -st], [1.5, -1.5, -st], [-1.5, -1.5, st]] as const) {
+        const [ax, ay] = P(dx * 0.7, dy * 0.7), [kx, ky] = P(dx * 1.45 + o * 0.6, dy * 1.5), [fx, fy] = P(dx * 1.35 + o, dy * 2.15);
+        g.strokeStyle = '#0a1420'; g.lineWidth = 0.95 * u;
+        g.beginPath(); g.moveTo(ax, ay); g.lineTo(kx, ky); g.lineTo(fx, fy); g.stroke();
+        g.strokeStyle = '#34487a'; g.lineWidth = 0.6 * u;
+        g.beginPath(); g.moveTo(ax, ay); g.lineTo(kx, ky); g.lineTo(fx, fy); g.stroke();
+        g.fillStyle = '#9db0d4'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.1 * u;
+        disc(g, kx, ky, 0.42 * u); g.fill(); g.stroke();
+        poly(g, fx, fy, [0.62, 0.55, -0.62, 0.55, -0.62, -0.55, 0.62, -0.55], u, ang + 0.0); g.fill(); g.stroke();
+        if (fin) { g.fillStyle = '#ffcf4a'; poly(g, fx, fy, [0.62, 0.55, 0.2, 0.55, 0.2, -0.55, 0.62, -0.55], u, ang); g.fill(); }
+      }
+      g.lineCap = 'butt';
+      // chenille de blindage et flancs
+      g.strokeStyle = '#0a1420'; g.lineWidth = 0.14 * u;
+      g.fillStyle = shade(col, -0.25);
+      poly(g, x, y, [2.5, 1.2, 1.5, 2.3, -1.6, 2.3, -2.6, 1.2, -2.6, -1.2, -1.6, -2.3, 1.5, -2.3, 2.5, -1.2], u, ang); g.fill(); g.stroke();
+      // coque
+      g.fillStyle = col; g.lineWidth = 0.12 * u;
+      poly(g, x, y, [2.3, 0.9, 1.4, 1.9, -1.4, 1.9, -2.3, 0.9, -2.3, -0.9, -1.4, -1.9, 1.4, -1.9, 2.3, -0.9], u, ang); g.fill(); g.stroke();
+      g.fillStyle = shade(col, 0.2); g.lineWidth = 0.07 * u;
+      poly(g, x, y, [1.6, 0.6, 1.0, 1.4, -1.0, 1.4, -1.6, 0.6, -1.6, -0.6, -1.0, -1.4, 1.0, -1.4, 1.6, -0.6], u, ang); g.fill(); g.stroke();
+      // bande d'avertissement à l'avant
+      g.fillStyle = '#ffcf4a';
+      for (const k of [-0.9, -0.3, 0.3, 0.9]) {
+        poly(g, x, y, [2.05, k - 0.14, 2.4, k - 0.14, 2.3, k + 0.14, 1.95, k + 0.14], u, ang); g.fill();
+      }
+      // rivets des plaques
+      if (fin) {
+        g.fillStyle = '#c9d6ee';
+        for (const [fx, fy] of [[1.2, 1.1], [1.2, -1.1], [-0.2, 1.4], [-0.2, -1.4], [-1.3, 0.9], [-1.3, -0.9]] as const) { const [px, py] = P(fx, fy); disc(g, px, py, 0.12 * u); g.fill(); }
+      }
+      // deux lance-flammes à l'avant, flammes pilotes qui dansent
+      g.strokeStyle = '#0a1420'; g.lineWidth = 0.09 * u;
+      for (const side of [-1, 1]) {
+        g.fillStyle = '#7d8ba6';
+        poly(g, x, y, [3.4, side * 1.5, 2.2, side * 1.7, 2.2, side * 1.2, 3.4, side * 1.12], u, ang); g.fill(); g.stroke();
+        const fl = 0.7 + Math.sin(t * 9 + side) * 0.3;
+        g.fillStyle = `rgba(255,${130 + (fl * 80) | 0},50,0.95)`;
+        poly(g, x, y, [3.4 + fl * 0.5, side * 1.31, 3.4, side * 1.5, 3.4, side * 1.12], u, ang); g.fill();
+      }
+      // grand canon lourd : culasse, long fût, frein de bouche incandescent
+      g.fillStyle = '#c9d6ee'; g.lineWidth = 0.1 * u;
+      poly(g, x, y, [-0.4, 0.55, 4.7, 0.42, 4.7, -0.42, -0.4, -0.55], u, ang); g.fill(); g.stroke();
+      g.fillStyle = '#8ea3c8';
+      poly(g, x, y, [0.4, 0.5, 1.2, 0.5, 1.2, -0.5, 0.4, -0.5], u, ang); g.fill(); g.stroke();
+      poly(g, x, y, [2.6, 0.48, 3.0, 0.48, 3.0, -0.48, 2.6, -0.48], u, ang); g.fill(); g.stroke();
+      const glow = 0.6 + Math.sin(t * 3) * 0.4;
+      g.fillStyle = `rgba(255,${100 + (glow * 90) | 0},40,1)`;
+      poly(g, x, y, [4.15, 0.62, 5.0, 0.55, 5.0, -0.55, 4.15, -0.62], u, ang); g.fill(); g.stroke();
+      g.fillStyle = '#fff1d0';
+      poly(g, x, y, [4.9, 0.3, 5.0, 0.3, 5.0, -0.3, 4.9, -0.3], u, ang); g.fill();
+      // tourelle du canon, cheminée du réacteur et verrière
+      g.fillStyle = shade(col, 0.1); g.strokeStyle = '#0a1420'; g.lineWidth = 0.1 * u;
+      const [tx, ty] = P(0.2, 0); disc(g, tx, ty, 0.95 * u); g.fill(); g.stroke();
+      g.fillStyle = '#0a1420';
+      const [rx, ry] = P(-1.5, 0); disc(g, rx, ry, 0.6 * u); g.fill();
+      const p = 0.6 + Math.sin(t * 4) * 0.4;
+      g.fillStyle = `rgba(255,${80 + (p * 90) | 0},50,1)`;
+      disc(g, rx, ry, (0.36 + p * 0.06) * u); g.fill();
+      g.fillStyle = '#fff1d0'; disc(g, rx, ry, 0.14 * u); g.fill();
+      g.fillStyle = '#0a1420';
+      poly(g, x, y, [2.0, 0.35, 1.35, 0.5, 1.35, -0.5, 2.0, -0.35], u, ang); g.fill();
+      g.fillStyle = `rgba(255,${60 + (glow * 70) | 0},50,1)`;
+      poly(g, x, y, [1.9, 0.2, 1.55, 0.3, 1.55, -0.3, 1.9, -0.2], u, ang); g.fill();
+      break;
+    }
+    case 'croiseur': {
+      // Croiseur aérien : coque allongée blindée, ailes en flèche, soutes à bombes lumineuses, quatre tuyères, tourelles
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+      g.lineJoin = 'round';
+      g.strokeStyle = '#0a1420'; g.lineWidth = 0.14 * u;
+      // ailes
+      g.fillStyle = shade(col, -0.2);
+      for (const side of [-1, 1]) {
+        poly(g, x, y, [1.4, side * 1.2, -1.2, side * 3.7, -3.2, side * 3.7, -2.6, side * 1.1], u, ang); g.fill(); g.stroke();
+        g.fillStyle = '#ffcf4a';
+        poly(g, x, y, [-1.4, side * 3.4, -2.8, side * 3.4, -2.9, side * 3.7, -1.2, side * 3.7], u, ang); g.fill();
+        g.fillStyle = shade(col, -0.2);
+      }
+      // tuyères arrière : quatre réacteurs qui crachent
+      const fl = 0.6 + Math.sin(t * 12) * 0.4;
+      for (const k of [-1.4, -0.5, 0.5, 1.4]) {
+        g.fillStyle = `rgba(255,${120 + (fl * 80) | 0},60,0.85)`;
+        poly(g, x, y, [-4.6 - fl * 1.0, k, -4.0, k + 0.28, -4.0, k - 0.28], u, ang); g.fill();
+        g.fillStyle = '#2b3d66'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.08 * u;
+        poly(g, x, y, [-3.5, k + 0.32, -4.1, k + 0.32, -4.1, k - 0.32, -3.5, k - 0.32], u, ang); g.fill(); g.stroke();
+      }
+      // fuselage
+      g.fillStyle = col; g.lineWidth = 0.14 * u;
+      poly(g, x, y, [5.6, 0, 4.2, 0.9, 2.2, 1.6, -3.6, 1.7, -4.2, 1.2, -4.2, -1.2, -3.6, -1.7, 2.2, -1.6, 4.2, -0.9], u, ang); g.fill(); g.stroke();
+      g.fillStyle = shade(col, 0.18); g.lineWidth = 0.07 * u;
+      poly(g, x, y, [4.8, 0, 3.6, 0.6, 1.8, 1.1, -3.4, 1.15, -3.4, -1.15, 1.8, -1.1, 3.6, -0.6], u, ang); g.fill(); g.stroke();
+      // soutes à bombes : fentes sombres, lueur orange
+      for (const k of [-1.9, -1.0, -0.1, 0.8, 1.7]) {
+        g.fillStyle = '#0a1420';
+        poly(g, x, y, [k + 0.6, 0.75, k, 0.75, k, -0.75, k + 0.6, -0.75], u, ang); g.fill();
+        g.fillStyle = `rgba(255,${120 + (fl * 60) | 0},50,0.8)`;
+        poly(g, x, y, [k + 0.5, 0.5, k + 0.1, 0.5, k + 0.1, -0.5, k + 0.5, -0.5], u, ang); g.fill();
+      }
+      // pont de commandement et verrière
+      g.fillStyle = shade(col, 0.3); g.strokeStyle = '#0a1420'; g.lineWidth = 0.1 * u;
+      poly(g, x, y, [3.6, 0.5, 2.7, 0.8, 2.7, -0.8, 3.6, -0.5], u, ang); g.fill(); g.stroke();
+      g.fillStyle = '#ff5a3c';
+      poly(g, x, y, [3.5, 0.28, 3.0, 0.4, 3.0, -0.4, 3.5, -0.28], u, ang); g.fill();
+      // tourelles et feux de position qui clignotent
+      g.fillStyle = '#9db0d4';
+      for (const [fx, fy] of [[1.5, 1.35], [1.5, -1.35], [-2.8, 1.45], [-2.8, -1.45]] as const) { const [px, py] = P(fx, fy); disc(g, px, py, 0.26 * u); g.fill(); g.stroke(); }
+      if (fin) {
+        const on = Math.sin(t * 5) > 0;
+        g.fillStyle = on ? '#ff3030' : '#601010';
+        { const [px, py] = P(-1.2, 3.55); disc(g, px, py, 0.14 * u); g.fill(); }
+        g.fillStyle = on ? '#601010' : '#30ff60';
+        { const [px, py] = P(-1.2, -3.55); disc(g, px, py, 0.14 * u); g.fill(); }
+      }
+      break;
+    }
   }
 }
 

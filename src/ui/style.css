@@ -1382,5 +1382,21 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-hf-off { opacity: 0.5; filter: grayscale(0.8); border-left-color: var(--ink-faint); }
 .vx-hf-on .vx-card-name { color: var(--flesh-hi); }
 
+/* barre de vie de boss : en haut de l'écran, lisible au téléphone */
+.vx-boss { display: flex; align-items: center; gap: 8px; align-self: center; width: min(100%, 460px); box-sizing: border-box; padding: 5px 10px; border-radius: 10px; background: rgba(40, 10, 8, 0.94); border: 2px solid #ff7a3c; color: #fff1e0; box-shadow: 0 0 22px rgba(255, 90, 40, 0.45); pointer-events: none; animation: vx-boss-in 0.5s ease-out; }
+.vx-boss[hidden] { display: none; }
+.vx-boss.vx-croiseur { border-color: #ffcf4a; box-shadow: 0 0 22px rgba(255, 207, 74, 0.4); }
+.vx-boss-name { flex: none; font: 800 calc(14px * var(--ts, 1))/1.1 var(--display); letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
+.vx-boss-bar { flex: 1; min-width: 60px; height: 16px; border-radius: 8px; background: rgba(0, 0, 0, 0.7); border: 1px solid rgba(255, 255, 255, 0.35); overflow: hidden; }
+.vx-boss-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(180deg, #ff9a4a, #d8381c); transition: width 0.25s linear; }
+.vx-boss.vx-croiseur .vx-boss-bar i { background: linear-gradient(180deg, #ffe27a, #d89a1c); }
+.vx-boss.vx-critique .vx-boss-bar i { background: linear-gradient(180deg, #ffffff, #ff5a3c); animation: vx-boss-pouls 0.7s ease-in-out infinite alternate; }
+.vx-boss-pct { flex: none; min-width: 3.2em; text-align: right; font: 800 calc(14px * var(--ts, 1))/1 var(--display); }
+@keyframes vx-boss-in { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes vx-boss-pouls { to { filter: brightness(1.45); } }
+@media (prefers-reduced-motion: reduce) { .vx-boss, .vx-boss.vx-critique .vx-boss-bar i { animation: none; } .vx-boss-bar i { transition: none; } }
+.vx-fxcalm .vx-boss, .vx-fxcalm .vx-boss.vx-critique .vx-boss-bar i { animation: none; }
+.vx-fxcalm .vx-boss-bar i { transition: none; }
+
 /* voiles de nuit et d'aube (cycle jour et nuit) : mélangés par le compositeur, sans toucher au canvas */
 .vx-voile { position: absolute; inset: 0; pointer-events: none; will-change: opacity; }

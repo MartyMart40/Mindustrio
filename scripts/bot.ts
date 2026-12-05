@@ -15,7 +15,7 @@ import { garrisonMax } from '../src/sim/scale';
 import { assaultRoute } from '../src/sim/path';
 import { ECONOMY, MILIEU, OVERDRIVE, PULSIONS } from '../src/content/content';
 import { adaptOffer, adaptPending } from '../src/sim/milieu';
-import { BRAIN, CONQUEST, CORPSE_BIOMASS, CREATURES, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
+import { BOSS, BRAIN, CONQUEST, CORPSE_BIOMASS, CREATURES, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
 import type { CreatureId, PostureId } from '../src/sim/types';
 import { economieAdvice } from '../src/ui/economie';
 import { planUsine } from '../src/sim/auto';
@@ -37,6 +37,8 @@ if (process.argv.includes('--x-puls')) MILIEU.pulsions = false;
 if (process.argv.includes('--x-pal')) MILIEU.paliers2 = false;
 { const k = process.argv.find((a) => a.startsWith('--x-pr='))?.split('=')[1]; if (k !== undefined) for (const d of PULSIONS) for (const r in d.reward) d.reward[r as keyof typeof d.reward] = Math.round((d.reward[r as keyof typeof d.reward] as number) * Number(k)); }
 const sansAdaptations = process.argv.includes('--sans-adaptations');
+/** --x-boss=N : un assaut de boss tous les N assauts au lieu de 10 (essai d'équilibrage des boss) ; --sans-boss : aucun boss. */
+{ const k = process.argv.find((a) => a.startsWith('--x-boss='))?.split('=')[1]; if (k !== undefined) BOSS.every = Number(k); if (process.argv.includes('--sans-boss')) BOSS.every = 1e9; }
 /** --x-sans-priorite : coupe la priorité des matières rares sur les tentacules (comparaison). */
 if (process.argv.includes('--x-sans-priorite')) TENTACLE.priorite = false;
 /** --x-sans-garde : garde la priorité aux jonctions mais les cases vides du tronc absorbent toujours. */
@@ -1042,6 +1044,8 @@ function ledgerLine(i: number): void {
 
 /** sim-01 : compte des unités humaines apparues (voir la ligne UNITES). */
 /** sim-02 : doctrines annoncées et incidents survenus (ligne DOCTRINES). */
+const bossMemo = new Map<number, { tick: number; organs: number; cuts: number; cree: number; canon: number }>();
+let bossShots = 0;
 const raids = { doctrines: {} as Record<string, number>, incidents: {} as Record<string, number>, pille: 0 };
 const units = { planet: 0, maxId: 0, nextId: 0, n: {} as Record<string, number>, explosions: 0, drops: 0, dropped: 0 };
 /** --epuise=MIN : à la minute MIN, tous les arbres des morceaux chargés disparaissent (cas d'économie faible). */
@@ -1131,6 +1135,9 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'adaptPrise') { journal.push(`P${s.planet} adaptation ${e.id} ${now(i)}`); carriere.adapt++; }
     else if (e.type === 'pulsion' && e.etat !== 'debut') { journal.push(`P${s.planet} pulsion ${e.id} ${e.etat === 'reussie' ? 'ok' : 'ratée'} ${now(i)}`); if (e.etat === 'reussie') carriere.reussies++; }
     else if (e.type === 'pulsion') carriere.tirees++;
+    else if (e.type === 'bossArrive') { journal.push(`P${s.planet} boss ${e.boss} arrive ${now(i)} (assaut ${s.waves.number})`); bossMemo.set(e.id, { tick: s.tick, organs: stats.organsLost, cuts: stats.cuts, cree: creaturesLost, canon: bossShots }); }
+    else if (e.type === 'bossCanon') bossShots++;
+    else if (e.type === 'bossTombe') { const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}, cerveau ${Math.round(s.brain.hp)})` : '')); }
     else if (e.type === 'siteCapture') { journal.push(`P${s.planet} site ${e.kind} ${now(i)}`); siteCaptures++; }
   }
   if (check && i % 300 === 0) verify(i);

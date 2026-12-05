@@ -186,7 +186,9 @@ export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   // sim-01 : unités à tactique propre (voir HumanDef.role)
   | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge'
   // riposte : lance-filets (anti-aérien) et chien renifleur (révèle les fouisseuses)
-  | 'lancefilets' | 'renifleur';
+  | 'lancefilets' | 'renifleur'
+  // BOSS : marcheur géant et énorme volant
+  | 'mecha' | 'croiseur';
 export interface Human {
   id: number; type: HumanId; x: number; y: number;
   hp: number; maxHp: number; cooldown: number;
@@ -212,6 +214,12 @@ export interface Human {
   far?: boolean;
   /** nuée : tics restants de ralentissement (piqûre de moucheron) ; absent ou 0 : marche normalement. */
   slow?: number;
+  /** boss : minuteries du canon (mécha) ou des largages (croiseur), des pas (mécha) ou des bombes (croiseur). */
+  cd2?: number; cd3?: number;
+  /** croiseur : largages déjà faits ; bombes restant à lâcher dans la passe en cours. */
+  drops?: number; bombs?: number;
+  /** croiseur : départ et cap de la passe de bombardement en cours. */
+  bx?: number; by?: number; ba?: number;
 }
 
 /** Désigne une chose attaquable de l'infestation. */
@@ -369,7 +377,7 @@ export type SimEvent =
   | { type: 'pulsion'; etat: 'debut' | 'reussie' | 'ratee'; id: string; gain?: Cost }
   | { type: 'assautDebut'; number: number; doctrine?: DoctrineId }
   // sim-02 : doctrine tirée pour l'assaut à venir ; incident surprise ; premier butin d'un convoi
-  | { type: 'assautAnnonce'; number: number; doctrine: DoctrineId; src: number; src2?: number }
+  | { type: 'assautAnnonce'; number: number; doctrine: DoctrineId; src: number; src2?: number; boss?: HumanId }
   | { type: 'incident'; kind: IncidentId; x: number; y: number }
   | { type: 'convoiPille'; x: number; y: number }
   | { type: 'assautFin'; number: number }
@@ -398,6 +406,12 @@ export type SimEvent =
   /** un filet cloue une créature volante au sol. */
   | { type: 'filet'; x: number; y: number }
   | { type: 'debarquement'; x: number; y: number; n: number }
+  /** boss : arrivée (id de l'humain), pas du mécha (tremblement), tir du canon (de (x,y) vers (tx,ty)), passe de bombes (ligne), chute (récompense versée). */
+  | { type: 'bossArrive'; boss: HumanId; id: number; x: number; y: number }
+  | { type: 'bossPas'; x: number; y: number }
+  | { type: 'bossCanon'; x: number; y: number; tx: number; ty: number }
+  | { type: 'bossBombe'; x: number; y: number; r: number }
+  | { type: 'bossTombe'; boss: HumanId; x: number; y: number; reward: Cost }
   | { type: 'defaite' }
   /** une méga-bibitte vient d'éclore (annonce) : creature = son type, (x,y) : l'endroit. */
   | { type: 'megaEclot'; creature: CreatureId; x: number; y: number }
@@ -547,6 +561,9 @@ export interface GameState {
   alarm?: { x: number; y: number; tick: number };
   /** débit du cerveau : crédit de paquets avalables (absent tant que le plafond est neutre). */
   intake?: number;
+
+  /** boss humains terrassés sur cette planète (ids des types, un par chute). Absent = aucun. */
+  bossSlain?: HumanId[];
 
   stats: {
     absorbed: Stock;          // total absorbé depuis le début

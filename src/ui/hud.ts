@@ -50,6 +50,7 @@ import { CODEX_FLASH_MS, Fiche, TOOL_HOLD_MS, TRAY_DESC_LINES } from './fiche';
 import type { FicheModel } from './fiche';
 import { VOIE_IDS, raisonExclue, voiesStatiques, voiesVue } from './voies';
 import { VOILE, meteoBadge } from './regles';
+import { bossBarre, bossProchain, bossResume } from './boss';
 
 export type Tool =
   | { kind: 'aucun' }
@@ -273,6 +274,8 @@ export class Hud {
   private head!: HTMLElement; private under!: HTMLElement;
   private rateEl!: HTMLElement; private bioChip!: HTMLElement;
   private famineEl!: HTMLElement; private famineText!: HTMLElement; private famineKey = '';
+  /** barre de vie de boss, en haut de l'écran pendant le combat */
+  private bossEl!: HTMLElement; private bossName!: HTMLElement; private bossFill!: HTMLElement; private bossPct!: HTMLElement; private bossKey = '';
   private soundBtn!: HTMLButtonElement; private prodBtn!: HTMLButtonElement; private codexBtn!: HTMLButtonElement;
   private toolKey = '?';
   private modeEl!: HTMLElement; private modeRhythm!: HTMLElement; private modeRhythmLong!: HTMLElement; private modeRhythmShort!: HTMLElement; private modeH = 0; private modePose!: HTMLButtonElement; private lastSlow = 'ralenti'; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
@@ -381,6 +384,14 @@ export class Hud {
     this.famineText = h('span', 'vx-famine-text', '', this.famineEl);
     const fb = h('button', 'vx-btn vx-btn-danger', 'Outil Retirer', this.famineEl);
     fb.addEventListener('click', () => this.act.selectTool({ kind: 'retirer' }));
+    this.bossEl = h('div', 'vx-boss', undefined, this.head);
+    this.bossEl.hidden = true;
+    this.bossEl.setAttribute('role', 'progressbar');
+    this.bossEl.setAttribute('aria-valuemin', '0'); this.bossEl.setAttribute('aria-valuemax', '100');
+    this.bossName = h('span', 'vx-boss-name', '', this.bossEl);
+    const bossBar = h('span', 'vx-boss-bar', undefined, this.bossEl);
+    this.bossFill = h('i', undefined, undefined, bossBar);
+    this.bossPct = h('b', 'vx-boss-pct', '', this.bossEl);
     this.under = h('div', 'vx-under', undefined, this.head);
 
     const status = h('div', 'vx-status vx-panel', undefined, top);
@@ -2124,6 +2135,7 @@ export class Hud {
       }
     }
     this.lastState = state;
+    this.updateBoss(state);
     this.updateMeteo(state);
     this.updateSoucis(state);
     this.updateMilieu(state);
@@ -2421,7 +2433,7 @@ export class Hud {
     } else {
       setText(this.wavePhase, fmtTime(w.timer / TPS));
       setText(this.waveShort, compass(w.dir, true));
-      setText(this.waveDir, this.waveSource(state) + 'Arrivera par ' + compass(w.dir) + ' dans ' + fmtTime(w.timer / TPS) + (w.hurry ? ' (répit raccourci : la forteresse a appelé à l’aide)' : '') + '. Alerte ' + fmt(w.alerte) + (w.number % 10 === 0 ? '. Assaut de colosse : un Titan mène la charge.' : '.'));
+      setText(this.waveDir, this.waveSource(state) + 'Arrivera par ' + compass(w.dir) + ' dans ' + fmtTime(w.timer / TPS) + (w.hurry ? ' (répit raccourci : la forteresse a appelé à l’aide)' : '') + '. Alerte ' + fmt(w.alerte) + (this.bossLine(state)));
     }
     let comp: Record<HumanId, number> | null = null;
     try { comp = previewWave(state); } catch { comp = null; }
@@ -2444,6 +2456,13 @@ export class Hud {
         h('span', undefined, pluriel(HUMANS[id].name, n), c);
       }
     }
+  }
+
+  /** Fin de la ligne d'état du prochain assaut : annonce du boss s'il y en a un. */
+  private bossLine(state: GameState): string {
+    const p = bossProchain(state);
+    if (p !== null && p.assaut === state.waves.number) return '. BOSS : ' + bossResume(p.boss);
+    return state.waves.number % 10 === 0 ? '. Assaut de colosse : un Titan mène la charge.' : '.';
   }
 
   private updateObjectives(state: GameState): void {
@@ -2623,6 +2642,26 @@ export class Hud {
   }
 
   /** Badge météo du bandeau et voile de rendu : ne touche au DOM que si l'état change. */
+  /** Barre de vie du boss en haut de l'écran : nom, jauge et pourcentage ; cachée quand aucun boss n'est là. */
+  private updateBoss(state: GameState): void {
+    const b = bossBarre(state);
+    if (b === null) {
+      if (!this.bossEl.hidden) { this.bossEl.hidden = true; this.bossKey = ''; }
+      return;
+    }
+    if (this.bossEl.hidden) this.bossEl.hidden = false;
+    const key = b.type + ':' + b.pct + ':' + b.autres;
+    if (key === this.bossKey) return;
+    this.bossKey = key;
+    setText(this.bossName, b.nom + (b.autres > 0 ? ' +' + b.autres : ''));
+    setText(this.bossPct, b.pct + ' %');
+    this.bossFill.style.width = (b.frac * 100).toFixed(1) + '%';
+    setClass(this.bossEl, 'vx-critique', b.critique);
+    setClass(this.bossEl, 'vx-croiseur', b.type === 'croiseur');
+    this.bossEl.setAttribute('aria-valuenow', String(b.pct));
+    this.bossEl.setAttribute('aria-label', b.nom + ', ' + b.pct + ' % de vie');
+  }
+
   private updateMeteo(state: GameState): void {
     const b = meteoBadge(state);
     const key = b ? b.etat + b.text : '';
