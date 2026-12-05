@@ -1007,7 +1007,17 @@ const units = { planet: 0, maxId: 0, nextId: 0, n: {} as Record<string, number>,
 /** --epuise=MIN : à la minute MIN, tous les arbres des morceaux chargés disparaissent (cas d'économie faible). */
 const epuise = Number(process.argv.find((a) => a.startsWith('--epuise='))?.split('=')[1] ?? -1);
 const epuiseTo = Number(process.argv.find((a) => a.startsWith('--epuise-jusqua='))?.split('=')[1] ?? -1);
+/** --debit : matière absorbée par minute (tous genres), rangée par stade, pour régler le plafond de débit du cerveau. */
+const debit = process.argv.includes('--debit');
+const debitParStade: number[][] = [[], [], [], [], []];
+let debitAvant = 0, debitPlanete = s.planet;
+const totalAbsorbe = (): number => { let n = 0; for (const k in s.stats.absorbed) n += (s.stats.absorbed as Record<string, number>)[k] || 0; return n; };
 for (let i = 0; i < total && !s.gameOver; i++) {
+  if (debit && i % (60 * TPS) === 0) {
+    const t = totalAbsorbe();
+    if (i > 0 && s.planet === debitPlanete && t >= debitAvant) debitParStade[s.evo.stage]?.push(t - debitAvant);
+    debitAvant = t; debitPlanete = s.planet;
+  }
   if (epuise >= 0 && i % TPS === 0 && i >= epuise * 60 * TPS && (epuiseTo < 0 || i < epuiseTo * 60 * TPS)) {
     for (const c of s.chunks.values()) for (let k = 0; k < c.nodeKind.length; k++) if (c.nodeKind[k] === NodeKind.Arbre) { c.nodeKind[k] = NodeKind.Aucun; c.nodeAmount[k] = 0; }
   }
@@ -1135,4 +1145,5 @@ if (!quiet) console.log(s.gameOver ? `DÉFAITE à ${(s.tick / TPS / 60).toFixed(
 console.log(`JOURNAL graine ${seed} | ${journal.join(' | ')}`);
 console.log(`UNITES graine ${seed} | ${Object.keys(HUMANS).map((t) => `${t} ${units.n[t] ?? 0}`).join(' ')} | explosions ${units.explosions} | débarquements ${units.drops} (${units.dropped} humains)`);
 console.log(`DOCTRINES graine ${seed} | ${Object.entries(raids.doctrines).map(([k, v]) => `${k} ${v}`).join(' ')} | incidents ${Object.entries(raids.incidents).map(([k, v]) => `${k} ${v}`).join(' ') || 'aucun'} | convois pillés ${raids.pille}`);
+if (debit) console.log('DEBIT graine ' + seed + ' | ' + debitParStade.map((l, k) => { if (!l.length) return ''; const t = [...l].sort((a, b) => a - b); return 'stade ' + k + ' moy ' + Math.round(l.reduce((a, b) => a + b, 0) / l.length) + ' p90 ' + t[Math.floor(t.length * 0.9)] + ' max ' + t[t.length - 1] + ' (' + l.length + ' min)'; }).filter((x) => x).join(' | '));
 console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives} | voies ${s.evo.done.filter((d) => d.startsWith('voie_')).join(',') || 'aucune'} | créatures perdues ${creaturesLost} | adaptations ${s.adapt?.taken.join(',') || 'aucune'} | pulsions ${s.pulsions?.done ?? 0}/${s.pulsions?.n ?? 0} | carrière adaptations ${carriere.adapt} pulsions ${carriere.reussies}/${carriere.tirees}`);

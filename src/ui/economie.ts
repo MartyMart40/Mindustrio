@@ -4,9 +4,10 @@
  * le HUD l'affiche dans la pastille Objectifs quand le guide de défense n'a rien de plus pressant.
  */
 import { EVOLUTIONS, ORGANS } from '../content/content';
-import { canEvolve, evolutionCost } from '../sim/evolution';
+import { canEvolve, canOverdrive, evolutionCost } from '../sim/evolution';
+import { OVERDRIVE } from '../content/content';
 import { nodeAt } from '../sim/world';
-import { NodeKind } from '../sim/types';
+import { NodeKind, TPS } from '../sim/types';
 import type { GameState, ItemId } from '../sim/types';
 import type { DefenseAdvice } from './defense';
 import { tutorialActive } from './objectives';
@@ -22,6 +23,8 @@ export const ECO = {
   maxPoses: 3,
   /** biomasse au stock à partir de laquelle elle « déborde » : l'Offrande au cerveau-mère est proposée */
   deborde: 2500,
+  /** biomasse au stock à partir de laquelle le surrégime est proposé quand l'or ou le fer traîne */
+  surregime: 1500,
   /** tuiles de gisement d'or ou de fer absorbées sous lesquelles on conseille d'en relier un autre */
   tuilesMin: 6,
 };
@@ -120,7 +123,18 @@ export function economieAdvice(state: GameState): DefenseAdvice | null {
         : 'Bouton Gisement : il choisit ' + (genre === 'or' ? 'l’or' : 'le fer') + ' le plus proche. Ta biomasse paie la pousse.'),
     };
   }
-  // 4. la biomasse déborde et rien d'autre ne la réclame : l'offrande au cerveau-mère, en gardant de quoi passer le stade
+  // 4. l'or ou le fer arrive déjà, mais trop lentement : le surrégime l'accélère en brûlant la biomasse qui dort
+  let surregime = false;
+  try { surregime = canOverdrive(state).ok; } catch { surregime = false; }
+  const lent: 'or' | 'fer' | null = m.or && vifs.or > 0 ? 'or' : m.fer && vifs.fer > 0 ? 'fer' : null;
+  if (lent && surregime && state.stock.biomasse >= ECO.surregime) {
+    return {
+      id: 'eco-surregime', test: never,
+      text: 'Le stade ' + st.nom.replace(/^Stade /, '') + ' attend ' + m[lent] + ' ' + (lent === 'or' ? 'd’or' : 'de fer') + ' : lance le Surrégime',
+      step: () => 'Touche le bouton Surrégime : absorption plus rapide de moitié pendant ' + Math.round(OVERDRIVE.ticks / TPS) + ' s, pour ' + OVERDRIVE.cost + ' de biomasse.',
+    };
+  }
+  // 5. la biomasse déborde et rien d'autre ne la réclame : l'offrande au cerveau-mère, en gardant de quoi passer le stade
   const garde = (EVOLUTIONS.find((e) => e.toStage === stage + 1 && e.stage === stage)?.cost.biomasse || 0);
   let offrande = false;
   try { offrande = canEvolve(state, 'm_offrande').ok && (state.stock.biomasse - (evolutionCost(state, 'm_offrande').biomasse || 0)) >= Math.max(garde, ECO.deborde - 1000); } catch { offrande = false; }

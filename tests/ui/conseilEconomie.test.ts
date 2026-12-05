@@ -6,7 +6,8 @@ import { planUsine } from '../../src/sim/auto';
 import { ECO, economieAdvice, manqueStade } from '../../src/ui/economie';
 import { bilanGeste, gesteDuGuide, texteGeste } from '../../src/ui/auto';
 import type { GameState } from '../../src/sim/types';
-import { tkey } from '../../src/sim/types';
+import { NodeKind, tkey } from '../../src/sim/types';
+import { nodeAt } from '../../src/sim/world';
 
 /** Stade 2, tutoriel fini, tapis élargi, biomasse qui dort, ni or ni chitine. */
 function partie(): GameState {
@@ -69,6 +70,30 @@ describe('economieAdvice', () => {
     expect(a?.cible).toBe('or');
     expect(a?.text).toMatch(/relie un gisement d’or/);
     expect(gesteDuGuide(s, 'eco-or')).toBeNull();
+  });
+});
+
+describe('surrégime', () => {
+  it('proposé quand l’or arrive déjà mais manque encore', () => {
+    const s = partie();
+    s.stock.chitine = 600; s.stock.fer = 600; s.stock.or = 100;
+    expect(economieAdvice(s)?.id).toBe('eco-or');
+    expect(economieAdvice(s)?.text).toMatch(/relie un gisement d’or/);
+    // assez de tuiles d'or absorbées par des tentacules reliés : l'or arrive, le surrégime l'accélère
+    let n = 0;
+    for (let r = 0; r < 140 && n < 14; r++) for (let dx = -r; dx <= r && n < 14; dx++) for (const dy of [-r, r]) {
+      const x = s.brain.x + dx, y = s.brain.y + dy;
+      if (n < 14 && nodeAt(s, x, y)?.kind === NodeKind.GisementOr && !s.segments.has(tkey(x, y))) {
+        s.segments.set(tkey(x, y), { x, y, parent: -1, hp: 10, maxHp: 10, flowed: 0, level: 1, item: null, progress: 0, rooted: true, absorbTimer: 0, connected: true, organ: 0, rr: 0 });
+        n++;
+      }
+    }
+    expect(n).toBe(14);
+    const a = economieAdvice(s);
+    expect(a?.id).toBe('eco-surregime');
+    expect(a?.text).toMatch(/attend 600 d’or : lance le Surrégime$/);
+    s.stock.biomasse = 1400;
+    expect(economieAdvice(s)).toBeNull();
   });
 });
 
