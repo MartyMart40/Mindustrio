@@ -1,7 +1,7 @@
 /**
  * ASSAUTS : niveau d'alerte, minuterie, direction annoncée, composition, apparition.
  */
-import { CONQUEST, DIFFICULTIES, creatureLoad, DOCTRINES, DOCTRINE_ORDER, HUMANS, ORGANS, WAVES } from '../content/content';
+import { CONQUEST, CREATURES, DIFFICULTIES, creatureLoad, creatureWeight, DOCTRINES, DOCTRINE_ORDER, HUMANS, ORGANS, RIPOSTE, WAVES } from '../content/content';
 import { adaptBudget } from './milieu';
 import { planetScale, reprisalLevel, traitOf } from './scale';
 import { spawnHuman } from './combat';
@@ -13,11 +13,13 @@ import { NodeKind, TPS } from './types';
 import { nodeAt } from './world';
 
 /** types du tirage ordinaire : le titan n'en fait jamais partie. */
-const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur', 'eclaireur', 'sapeur', 'artilleur', 'barge'];
+const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur', 'eclaireur', 'sapeur', 'artilleur', 'barge', 'lancefilets', 'renifleur'];
 /** poids de tirage de base de chaque type. */
 const BASE_WEIGHT: Record<HumanId, number> = {
   soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0,
   eclaireur: 2, sapeur: 1.2, artilleur: 0.8, barge: 0.5,
+  // riposte : nuls de base, ils ne sont tirés que si le joueur a des volants ou des fouisseuses (voir weights)
+  lancefilets: 0, renifleur: 0,
 };
 /** tics entre deux recalculs de l'alerte. */
 const ALERTE_EVERY = 30;
@@ -85,6 +87,15 @@ function weights(state: GameState, budget: number, doctrine: DoctrineId): Record
   if (ground > 12) w.artilleur *= 1 + Math.min(2, (ground - 12) / 10);
   if (linked > 400) w.eclaireur *= 1 + Math.min(2, (linked - 400) / 400);
   if (air >= 6) { w.barge *= 0.5; w.drone *= 0.7; } else w.barge *= 1.5;
+  // riposte : plus le joueur a de volants (lance-filets) ou de fouisseuses (chiens renifleurs), plus ils viennent
+  let wings = 0, diggers = 0;
+  for (const c of state.creatures.values()) {
+    const d = CREATURES[c.type];
+    if (d.flying) wings += d.mega ? RIPOSTE.dca.mega : creatureWeight(c.type);
+    if (d.burrower) diggers++;
+  }
+  w.lancefilets = Math.min(RIPOSTE.dca.max, RIPOSTE.dca.perUnit * wings);
+  w.renifleur = Math.min(RIPOSTE.renifleur.max, RIPOSTE.renifleur.perUnit * diggers);
   // doctrine annoncée : multiplicateurs par type (les types absents de la table sont ignorés)
   const mix = DOCTRINES[doctrine].mix;
   for (const t in mix) if (t in w) w[t as HumanId] *= mix[t as HumanId] ?? 1;
@@ -99,7 +110,8 @@ function compose(state: GameState, n: number, alerte: number, rnd: () => number,
   let budget = Math.floor(budgetFor(n, alerte) * planetScale(state).budget * (1 + CONQUEST.reprisal.budget * reprisalLevel(state)) * (DOCTRINES[doctrine].budget ?? 1) * (traitOf(state)?.budget ?? 1) * adaptBudget(state)); // sim-08 : caractère ; contenu-01 : adaptations
   const w = weights(state, budget, doctrine);
   const early = traitOf(state)?.fromWave ?? {};
-  const avail = TYPES.filter((t) => Math.min(HUMANS[t].fromWave, early[t] ?? Infinity) <= n);
+  // (un type de riposte au poids nul est absent du tirage : sans volants ni fouisseuses, rien ne change)
+  const avail = TYPES.filter((t) => Math.min(HUMANS[t].fromWave, early[t] ?? Infinity) <= n && (w[t] > 0 || HUMANS[t].vsAir === undefined && HUMANS[t].reveal === undefined));
   const queue: HumanId[] = [];
   for (;;) {
     // une fois le plafond d'unités proche, seuls les types assez chers pour écouler le reste sont tirés

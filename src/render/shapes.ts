@@ -1383,6 +1383,60 @@ export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number
       poly(g, x, y, [0.7, 0, 0.5, 0.12, 0.5, -0.12], u, ang); g.fill();
       break;
     }
+    case 'lancefilets': {
+      // fantassin à lanceur de filets : large tube évasé vers le ciel (embouchure en trompette), tambour de filet rond sur le dos
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+      g.lineJoin = 'round';
+      g.fillStyle = col;
+      poly(g, x, y, [0.3, 0.22, -0.2, 0.26, -0.2, -0.26, 0.3, -0.22], u, ang); g.fill(); g.stroke();
+      // tambour de filet sur le dos, quadrillé
+      const [dx, dy] = P(-0.22, 0);
+      g.fillStyle = '#2a3a52';
+      disc(g, dx, dy, 0.27 * u); g.fill(); g.stroke();
+      if (fin) {
+        g.strokeStyle = col; g.lineWidth = 0.035 * u;
+        g.beginPath();
+        for (let k = 0; k < 3; k++) { const a = ang + k * 1.0472; g.moveTo(dx + Math.cos(a) * 0.25 * u, dy + Math.sin(a) * 0.25 * u); g.lineTo(dx - Math.cos(a) * 0.25 * u, dy - Math.sin(a) * 0.25 * u); }
+        g.stroke();
+        disc(g, dx, dy, 0.15 * u); g.stroke();
+        g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
+      }
+      // tube puis embouchure évasée
+      g.fillStyle = '#c9d6ee';
+      poly(g, x, y, [0.62, 0.08, 0.1, 0.1, 0.1, -0.1, 0.62, -0.08], u, ang); g.fill(); g.stroke();
+      g.fillStyle = col;
+      poly(g, x, y, [0.9, 0.34, 0.62, 0.1, 0.62, -0.1, 0.9, -0.34], u, ang); g.fill(); g.stroke();
+      g.fillStyle = '#eaf6ff';
+      const [hx, hy] = P(0.05, 0);
+      disc(g, hx, hy, 0.07 * u); g.fill();
+      break;
+    }
+    case 'renifleur': {
+      // chien bas et long : museau pointu, oreilles dressées, queue en fouet, quatre pattes qui trottent
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+      const tr = Math.sin(t * 16) * 0.07;
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      g.strokeStyle = '#0a1420'; g.lineWidth = 0.1 * u;
+      g.beginPath();
+      for (const [fx, fy, o] of [[0.2, 0.2, tr], [0.2, -0.2, -tr], [-0.22, 0.2, -tr], [-0.22, -0.2, tr]] as const) { const [ax, ay] = P(fx, fy * 0.6), [bx, by] = P(fx + o, fy * 1.3); g.moveTo(ax, ay); g.lineTo(bx, by); }
+      g.stroke();
+      const [t0x, t0y] = P(-0.34, 0), [t1x, t1y] = P(-0.62, 0.12 + tr);
+      g.beginPath(); g.moveTo(t0x, t0y); g.lineTo(t1x, t1y); g.stroke();
+      g.lineCap = 'butt';
+      g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
+      g.fillStyle = col;
+      poly(g, x, y, [0.3, 0.14, 0.08, 0.2, -0.3, 0.17, -0.38, 0, -0.3, -0.17, 0.08, -0.2, 0.3, -0.14], u, ang); g.fill(); g.stroke();
+      // tête, museau, oreilles
+      poly(g, x, y, [0.64, 0, 0.36, 0.14, 0.3, 0, 0.36, -0.14], u, ang); g.fill(); g.stroke();
+      g.fillStyle = '#6b4626';
+      for (const side of [-1, 1]) poly(g, x, y, [0.3, side * 0.1, 0.2, side * 0.3, 0.14, side * 0.12], u, ang), g.fill();
+      g.fillStyle = '#0a1420';
+      const [nx, ny] = P(0.64, 0);
+      disc(g, nx, ny, 0.05 * u); g.fill();
+      break;
+    }
     case 'marcheur': {
       // machine lourde sur quatre pattes articulées (genou, pied), large coque et long canon
       const c = Math.cos(ang), s = Math.sin(ang);

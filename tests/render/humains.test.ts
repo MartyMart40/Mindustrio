@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HUMANS } from '../../src/content/content';
 import type { HumanId } from '../../src/sim/types';
 import {
-  balancementMarche, contourLointain, demiLutin, estDangereux, formeHumain, lutinServi, phaseHumain,
+  balancementMarche, contourLointain, demiLutin, estDangereux, estRiposte, formeHumain, lutinServi, phaseHumain,
   poseMarche, rayonHalo, rayonHumain, rayonLointain, reperDanger,
 } from '../../src/render/humains';
 import { MODES_COULEURS } from '../../src/render/couleurs';
@@ -47,9 +47,15 @@ describe('repère de danger', () => {
       for (const t of TYPES) {
         const r = reperDanger(t, m);
         if (estDangereux(t)) { expect(r).not.toBeNull(); expect(r!.alpha).toBeGreaterThan(0); expect(r!.largeur).toBeGreaterThan(0); }
+        else if (estRiposte(t)) { expect(r).not.toBeNull(); expect(r!.alpha).toBeGreaterThan(0); }
         else expect(r).toBeNull();
       }
     }
+  });
+  it('la riposte (lance-filets, renifleur) a son propre repère, plus discret que celui du titan', () => {
+    expect(TYPES.filter(estRiposte).sort()).toEqual(['lancefilets', 'renifleur']);
+    for (const m of MODES_COULEURS) expect(reperDanger('lancefilets', m)!.largeur).toBeLessThan(reperDanger('titan', m)!.largeur);
+    expect(new Set(MODES_COULEURS.map((m) => reperDanger('renifleur', m)!.couleur)).size).toBe(3);
   });
   it('la couleur du repère change avec le mode et reste discrète en Normales', () => {
     const n = reperDanger('titan', 'normales')!, d = reperDanger('titan', 'daltonisme')!, c = reperDanger('titan', 'contraste')!;

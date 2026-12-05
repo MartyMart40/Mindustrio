@@ -47,7 +47,7 @@ export const GROUP_LEVEL: Record<string, Level> = {
   cmd: 'geste', depart: 'geste', 'depart-refus': 'geste', retire: 'geste', outil: 'geste', but: 'geste',
   route: 'geste', voir: 'geste', jonction: 'geste', import: 'geste',
   coupe: 'combat', perte: 'combat', 'jonction-ratee': 'combat', 'jonction-ok': 'combat',
-  'garnison-vide': 'combat', represailles: 'combat',
+  'garnison-vide': 'combat', represailles: 'combat', riposte: 'combat',
   // sim-08 : la météo a son badge dans le bandeau, ses messages restent au journal (ou en info avec « Tous »)
   meteo: 'combat',
   palier: 'info', adapt: 'info', pulsion: 'info', heritage: 'info', 'site-capture': 'info', ichor: 'info', surregime: 'info', stade: 'info', evolution: 'info',

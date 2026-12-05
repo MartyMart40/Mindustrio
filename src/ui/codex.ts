@@ -281,13 +281,15 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     const d = HUMANS[id];
     const k = id === 'titan' ? 0.26 : id === 'marcheur' || id === 'barge' ? 0.5 : 0.95;
     const e = entry(hu, icon((g, x, y, u) => drawHuman(g, id, x, y, u * k, -0.5, 0, d.color), 96), d.name,
-      id === 'titan' ? 'Colosse, tous les 10 assauts' : 'Dès l’assaut ' + d.fromWave);
+      id === 'titan' ? 'Colosse, tous les 10 assauts' : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
     const rows: [string, string][] = [];
     rows.push(['Vie', String(d.hp)]);
     rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + num(d.range) + ' tuiles'
       + (d.vsStructure !== 1 ? ', dégâts x' + num(d.vsStructure) + ' contre tentacules et organes' : '')]);
     rows.push(['Déplacement', (d.flying ? 'vole (les parois ne l’arrêtent pas ; l’aiguillon, la cracheuse et tes créatures volantes l’atteignent), ' : 'au sol, ') + num(d.speed) + ' tuile par seconde']);
     rows.push(['Tire sur les volants', humanHitsAir(d) ? 'oui : arme à distance (portée d’au moins ' + AIR_MIN_RANGE + ' tuiles)' : 'non : il ne voit que ce qui marche']);
+    if (d.vsAir !== undefined) rows.push(['Contre les volants', 'dégâts x' + num(d.vsAir) + ' sur les créatures volantes ; son filet les cloue au sol ' + num((d.net ?? 0) / TPS) + ' s (ni mouvement ni tir ; les méga-bibittes y échappent). Il ne vient que si tu as des volants : plus tu en as, plus il est nombreux.']);
+    if (d.reveal !== undefined) rows.push(['Flair', 'toute fouisseuse sous terre à moins de ' + num(d.reveal) + ' tuiles est révélée : visible, et touchée par les tirs et les épines. Il ne vient que si tu as des fouisseuses.']);
     if (d.desc) rows.push(['Tactique', d.desc]);
     facts(e, rows);
   }

@@ -488,7 +488,7 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'eclaireur' | 'sapeur' | 'artilleur' | 'barge';
+  role?: 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur';
   /** rayon de recherche de cible (tuiles), 7 par défaut. */
   vision?: number;
   /** une créature plus près que ça l'empêche de tirer (artilleur). */
@@ -497,6 +497,12 @@ export interface HumanDef {
   splash?: number;
   /** humains débarqués (barge). */
   carry?: { type: HumanId; n: number };
+  /** riposte : multiplicateur des dégâts contre une créature volante (lance-filets). */
+  vsAir?: number;
+  /** riposte : tics pendant lesquels un coup au but cloue au sol une créature volante (hors méga-bibittes). */
+  net?: number;
+  /** riposte : rayon (tuiles) dans lequel les fouisseuses sous terre sont révélées (chien renifleur). */
+  reveal?: number;
 }
 export const HUMANS: Record<HumanId, HumanDef> = {
   /** colosse des assauts de boss (tous les 10 assauts). */
@@ -526,6 +532,29 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     role: 'barge', carry: { type: 'soldat', n: 6 },
     desc: 'Vole par-dessus tes parois et pose des soldats près du cerveau. Abattue en route, personne ne débarque ; trop abîmée, elle se pose où elle peut avec moins d\'hommes.',
   },
+  // riposte aux armes du joueur : ils n'apparaissent que si ces armes existent (voir RIPOSTE)
+  lancefilets: {
+    name: 'Lance-filets', hp: 45, damage: 2, cooldown: 18, range: 6, speed: 1.3, color: '#5fe3a8', flying: false, cost: 3, fromWave: 5, vsStructure: 0.5,
+    role: 'dca', vsAir: 6, net: 2 * TPS, vision: 9,
+    desc: 'Servant de DCA mobile : ses tirs sont très forts contre ce qui vole et ses filets clouent la créature au sol quelques secondes. Presque inoffensif contre le sol. Il arrive quand tes ailes se multiplient.',
+  },
+  renifleur: {
+    name: 'Renifleur', hp: 30, damage: 4, cooldown: 12, range: 1.3, speed: 2.8, color: '#e8c89a', flying: false, cost: 2, fromWave: 4, vsStructure: 1,
+    role: 'renifleur', reveal: 7,
+    desc: 'Chien dressé à flairer les fouisseuses : toute créature sous terre à moins de 7 tuiles est révélée, donc visible et touchable. Fragile. Il arrive quand tes terriers se multiplient.',
+  },
+};
+
+/**
+ * Riposte : les humains s'adaptent aux armes du joueur. Le poids de tirage d'un lance-filets croît avec la charge
+ * volante vivante (somme des poids des créatures qui volent, un méga compte `mega`), celui d'un chien renifleur avec le
+ * nombre de fouisseuses ; nul tant que le joueur n'a ni l'une ni l'autre. perUnit : poids par unité de charge ; max : plafond.
+ */
+export const RIPOSTE = {
+  dca: { perUnit: 0.4, max: 3, mega: 4 },
+  renifleur: { perUnit: 0.8, max: 2.5 },
+  /** chien renifleur : tics entre deux sondages, et durée de la révélation (plus longue que l'écart). */
+  revealEvery: 5, revealTicks: 8,
 };
 
 /**

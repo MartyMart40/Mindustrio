@@ -172,11 +172,17 @@ export interface Creature {
   ambush?: boolean;
   /** bombe vivante : tics avant l'explosion une fois la mèche allumée (absent : pas allumée). */
   fuse?: number;
+  /** filet : tics restants pendant lesquels la créature volante, clouée au sol, ne bouge ni ne tire (lance-filets). */
+  net?: number;
+  /** renifleur : tics restants pendant lesquels une fouisseuse sous terre est révélée (visible et touchable). */
+  revealed?: number;
 }
 
 export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   // sim-01 : unités à tactique propre (voir HumanDef.role)
-  | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge';
+  | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge'
+  // riposte : lance-filets (anti-aérien) et chien renifleur (révèle les fouisseuses)
+  | 'lancefilets' | 'renifleur';
 export interface Human {
   id: number; type: HumanId; x: number; y: number;
   hp: number; maxHp: number; cooldown: number;
@@ -377,6 +383,10 @@ export type SimEvent =
   | { type: 'surgit'; x: number; y: number }
   | { type: 'bombe'; x: number; y: number; r: number }
   | { type: 'nuee'; x: number; y: number; n: number }
+  /** riposte : un lance-filets ou un chien renifleur vient d'entrer en jeu. */
+  | { type: 'riposte'; kind: 'lancefilets' | 'renifleur'; x: number; y: number }
+  /** un filet cloue une créature volante au sol. */
+  | { type: 'filet'; x: number; y: number }
   | { type: 'debarquement'; x: number; y: number; n: number }
   | { type: 'defaite' }
   /** une méga-bibitte vient d'éclore (annonce) : creature = son type, (x,y) : l'endroit. */
@@ -406,7 +416,7 @@ export type SimEvent =
 
 /** Effet visuel éphémère. La simulation les crée, sim.ts décompte ttl. */
 export interface Fx {
-  kind: 'tir' | 'acide' | 'flamme' | 'mort' | 'morsure' | 'absorbe';
+  kind: 'tir' | 'acide' | 'flamme' | 'mort' | 'morsure' | 'absorbe' | 'filet';
   x1: number; y1: number; x2: number; y2: number;
   ttl: number;
   /** vrai si l'effet vient des humains (pour la couleur). */

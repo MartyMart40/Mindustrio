@@ -93,7 +93,7 @@ describe('contenu des ailes', () => {
   });
   it('seuls les humains à distance touchent les volants (ni incinérateur, ni sapeur, ni artilleur, ni barge)', () => {
     const touche = (Object.keys(HUMANS) as HumanId[]).filter((k) => humanHitsAir(HUMANS[k])).sort();
-    expect(touche).toEqual(['drone', 'eclaireur', 'marcheur', 'soldat', 'titan']);
+    expect(touche).toEqual(['drone', 'eclaireur', 'lancefilets', 'marcheur', 'soldat', 'titan']);
   });
 });
 

@@ -5,7 +5,7 @@
  * chaque tic : elles ne font pas partie de l'état et n'ont aucune mémoire.
  */
 import { outpostFell } from './sites';
-import { WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, TACTICS, humanHitsAir } from '../content/content';
+import { WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -67,6 +67,7 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
   const ttl = (type === 'titan' ? WAVES.titanStayTicks : WAVES.stayTicks) + Math.round(walk);
   const h: Human = { id, type, x, y, hp, maxHp: hp, cooldown: 0, retarget: 1 + (id % RETARGET), target: null, ttl };
   state.humans.set(id, h);
+  if (type === 'lancefilets' || type === 'renifleur') state.events.push({ type: 'riposte', kind: type, x, y });
   return h;
 }
 
@@ -126,9 +127,36 @@ const isAir = (h: Human): boolean => HUMANS[h.type].flying;
 /** ailes : vrai si la créature marche (les humains sans arme à distance ne touchent que celles-là). */
 const onGround = (c: Creature): boolean => CREATURES[c.type].flying !== true;
 
-/** Créatures hors de terre : une fouisseuse qui creuse n'est ni visible ni touchable (ni des tirs, ni des explosions, ni du souffle). */
+/** Créatures hors de terre : une fouisseuse qui creuse n'est ni visible ni touchable (ni des tirs, ni des explosions, ni du souffle), sauf si un chien renifleur la révèle. */
 function* surfaced(state: GameState): Generator<Creature> {
-  for (const c of state.creatures.values()) if (c.burrow !== true) yield c;
+  for (const c of state.creatures.values()) if (c.burrow !== true || c.revealed !== undefined) yield c;
+}
+
+/** Vrai si la créature vole (les lance-filets la visent en priorité). */
+const isWinged = (c: Creature): boolean => !onGround(c);
+
+/**
+ * Chiens renifleurs : toutes les RIPOSTE.revealEvery tics, une fouisseuse sous terre à moins de `reveal` tuiles
+ * d'un chien est révélée pour RIPOSTE.revealTicks tics (elle redevient visible et touchable). Le compte à rebours
+ * de chaque révélation descend à chaque tic.
+ */
+function revealBurrowers(state: GameState): void {
+  for (const c of state.creatures.values()) if (c.revealed !== undefined && --c.revealed <= 0) delete c.revealed;
+  if (state.tick % RIPOSTE.revealEvery !== 0) return;
+  let dogs: Human[] | null = null;
+  for (const h of state.humans.values()) {
+    if (h.hp <= 0 || HUMANS[h.type].role !== 'renifleur') continue;
+    (dogs ??= []).push(h);
+  }
+  if (dogs === null) return;
+  for (const c of state.creatures.values()) {
+    if (c.burrow !== true || c.hp <= 0) continue;
+    for (const h of dogs) {
+      const r = HUMANS[h.type].reveal ?? 0;
+      const dx = h.x - c.x, dy = h.y - c.y;
+      if (dx * dx + dy * dy <= r * r) { c.revealed = RIPOSTE.revealTicks; break; }
+    }
+  }
 }
 
 function fx(state: GameState, kind: Fx['kind'], x1: number, y1: number, x2: number, y2: number, ttl: number, humain: boolean): void {
@@ -407,6 +435,11 @@ function tickCreatures(state: GameState): void {
     if (c.hp <= 0) continue;
     const def = CREATURES[c.type];
     if (c.cooldown > 0) c.cooldown--;
+    // filet : clouée au sol, la créature ne bouge ni ne tire
+    if (c.net !== undefined) {
+      if (--c.net <= 0) delete c.net;
+      else { separate(occ, c, c.id, state, false); continue; }
+    }
     // sim-06 : la posture se lit sur le foyer (absent ou disparu : 'chasse')
     const home = c.home !== undefined ? state.organs.get(c.home) : undefined;
     const posture: PostureId = home?.posture ?? 'chasse';
@@ -635,7 +668,7 @@ function locate(state: GameState, t: TargetRef, x: number, y: number): boolean {
     }
     case 'creature': {
       const c = state.creatures.get(t.id);
-      if (!c || c.hp <= 0 || c.burrow === true) return false;
+      if (!c || c.hp <= 0 || (c.burrow === true && c.revealed === undefined)) return false;
       tgX = c.x; tgY = c.y;
       break;
     }
@@ -985,6 +1018,11 @@ function tickHumans(state: GameState): void {
         if (g !== undefined && Math.hypot(g.x + 0.5 - h.x, g.y + 0.5 - h.y) > vision) vision = def.range;
       }
       h.target = findTarget(state, h.x, h.y, vision, role === undefined ? T_ALL : targetMode(h, def), humanHitsAir(def));
+      // lance-filets : une créature volante à portée de vue passe avant tout le reste
+      if (role === 'dca') {
+        const f = nearest(cGrid, h.x, h.y, vision, isWinged);
+        if (f) h.target = { kind: 'creature', id: f.id };
+      }
       // sim-07 : la contre-attaque de la forteresse marche sur le camp (l'organe visé, puis le plus proche)
       if (h.target === null && h.hunt !== undefined) {
         if (!state.organs.has(h.hunt)) h.hunt = nearestOrgan(state, h.x, h.y, CONQUEST.fortressPhases.counterReach) || undefined;
@@ -1012,7 +1050,19 @@ function tickHumans(state: GameState): void {
           fx(state, h.type === 'incinerateur' ? 'flamme' : 'tir', h.x, h.y, gx, gy, 6, true);
           // sim-03 : Ronces, Écorce urticante : frapper un tentacule de près fait mal
           if (thorns > 0 && h.target.kind === 'segment' && tgD <= THORNS_REACH && !def.flying) h.hp -= thorns;
-          strike(state, h.target, def.damage * enemy, def.vsStructure);
+          let dmg = def.damage * enemy;
+          if (def.vsAir !== undefined && h.target.kind === 'creature') {
+            // lance-filets : très fort contre ce qui vole, et le filet cloue la créature au sol (sauf les méga-bibittes)
+            const c = state.creatures.get(h.target.id);
+            if (c !== undefined && CREATURES[c.type].flying === true) {
+              dmg *= def.vsAir;
+              if (def.net !== undefined && CREATURES[c.type].mega !== true) {
+                if (c.net === undefined) { fx(state, 'filet', h.x, h.y, c.x, c.y, 14, true); state.events.push({ type: 'filet', x: c.x, y: c.y }); }
+                c.net = def.net;
+              }
+            }
+          }
+          strike(state, h.target, dmg, def.vsStructure);
         }
       }
     } else {
@@ -1384,6 +1434,7 @@ function cleanup(state: GameState): void {
 // ---------------------------------------------------------------- tic
 export function tickCombat(state: GameState): void {
   siegeMemo = null; inCombatTick = true;
+  revealBurrowers(state);
   hGrid = buildGrid(state.humans.values());
   cGrid = buildGrid(surfaced(state));
   groundHumans = [];

@@ -1864,6 +1864,17 @@ export function mount(root: HTMLElement): void {
           hud.toast(d.name + ' vient d’éclore. Une seule à la fois : prends-en soin.', 'good', { x: ev.x, y: ev.y }, 'mega');
           break;
         }
+        case 'riposte':
+          // première fois : une explication au journal ; ensuite, un message court (les suivants se regroupent)
+          if (ev.kind === 'lancefilets') {
+            adviseOnce('riposte-dca', 'Les humains ripostent à tes ailes : des lance-filets cloueront tes volants au sol. Abats-les en premier.');
+            hud.toast('Lance-filets en vue : ils visent tes volants.', 'bad', { x: ev.x, y: ev.y }, 'riposte');
+          } else {
+            adviseOnce('riposte-flair', 'Les humains ripostent à tes terriers : des renifleurs révèlent tes fouisseuses sous terre. Abats-les avant qu’elles ne surgissent.');
+            hud.toast('Renifleurs en vue : ils révèlent tes fouisseuses.', 'bad', { x: ev.x, y: ev.y }, 'riposte');
+          }
+          overlay.alertAt = { x: ev.x + 0.5, y: ev.y + 0.5, until: now + 4000 };
+          break;
         case 'debarquement':
           hud.toast('Des soldats débarquent près du cerveau.', 'bad', { x: ev.x, y: ev.y }, 'debarque');
           sfx.play('debarque');

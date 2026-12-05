@@ -15,7 +15,7 @@ const TAU = Math.PI * 2;
 
 export type FormeHumain =
   | 'fantassin' | 'coureur' | 'lanceFlammes' | 'quadrirotor' | 'marcheur'
-  | 'sapeur' | 'mortier' | 'colosse' | 'aeronef';
+  | 'sapeur' | 'mortier' | 'colosse' | 'aeronef' | 'lanceur' | 'chien';
 
 /** Réglages qui coupent ou simplifient l'animation : Effets réduits, prefers-reduced-motion, qualité. */
 export interface ReglagesMarche {
@@ -27,26 +27,31 @@ export interface ReglagesMarche {
 /** Silhouette de chaque type : choisit forme de lutin et gabarit. */
 const FORMES: Record<HumanId, FormeHumain> = {
   soldat: 'fantassin', eclaireur: 'coureur', incinerateur: 'lanceFlammes', drone: 'quadrirotor',
-  marcheur: 'marcheur', sapeur: 'sapeur', artilleur: 'mortier', titan: 'colosse', barge: 'aeronef',
+  marcheur: 'marcheur', sapeur: 'sapeur', artilleur: 'mortier', titan: 'colosse', barge: 'aeronef', lancefilets: 'lanceur', renifleur: 'chien',
 };
 export function formeHumain(type: HumanId): FormeHumain { return FORMES[type]; }
 
 /** Rayon (en tuiles) du corps : sert au socle, à l'ombre et au repère de danger. */
 const RAYONS: Record<FormeHumain, number> = {
   fantassin: 0.44, coureur: 0.38, lanceFlammes: 0.5, quadrirotor: 0.5, marcheur: 0.85,
-  sapeur: 0.46, mortier: 0.56, colosse: 1.6, aeronef: 0.85,
+  sapeur: 0.46, mortier: 0.56, colosse: 1.6, aeronef: 0.85, lanceur: 0.5, chien: 0.4,
 };
 export function rayonHumain(type: HumanId): number { return RAYONS[FORMES[type]]; }
 
 /** Demi-côté (tuiles) du lutin : doit contenir tout le dessin, canon du titan compris. */
 export function demiLutin(type: HumanId): number {
   const f = FORMES[type];
-  return f === 'colosse' ? 2.2 : f === 'marcheur' || f === 'aeronef' ? 1.15 : f === 'mortier' ? 1.15 : 0.8;
+  return f === 'colosse' ? 2.2 : f === 'marcheur' || f === 'aeronef' ? 1.15 : f === 'mortier' ? 1.15 : f === 'lanceur' ? 1.0 : 0.8;
 }
 
 /** Les trois types qui menacent le plus les organes : titan, artilleur, incinérateur. */
 export function estDangereux(type: HumanId): boolean {
   return type === 'titan' || type === 'artilleur' || type === 'incinerateur';
+}
+
+/** Les deux types de riposte aux armes du joueur : lance-filets (contre les volants), chien renifleur (contre les fouisseuses). */
+export function estRiposte(type: HumanId): boolean {
+  return type === 'lancefilets' || type === 'renifleur';
 }
 
 export interface ReperDanger {
@@ -64,6 +69,12 @@ export interface ReperDanger {
  * le blanc se détache par la clarté). Contraste élevé : halo jaune plus épais, en plus de l'anneau blanc.
  */
 export function reperDanger(type: HumanId, mode: ModeCouleurs): ReperDanger | null {
+  // riposte : un halo vert menthe discret (blanc en daltonisme, jaune en contraste) pour les repérer dans la foule
+  if (estRiposte(type)) {
+    if (mode === 'daltonisme') return { couleur: '#ffffff', largeur: 0.05, alpha: 0.6 };
+    if (mode === 'contraste') return { couleur: '#ffe066', largeur: 0.1, alpha: 1 };
+    return { couleur: '#5fe3a8', largeur: 0.05, alpha: 0.65 };
+  }
   if (!estDangereux(type)) return null;
   const g = type === 'titan' ? 1.4 : 1;
   if (mode === 'daltonisme') return { couleur: '#ffffff', largeur: 0.07 * g, alpha: 0.75 };
@@ -99,6 +110,8 @@ export function balancementMarche(type: HumanId, r: ReglagesMarche): Balancement
     case 'coureur': b = { rot: 0.14, bob: 0.03, freq: 17 }; break;
     case 'quadrirotor': case 'aeronef': b = { rot: 0, bob: 0.06, freq: 4 }; break;
     case 'lanceFlammes': b = { rot: 0.09, bob: 0.02, freq: 9 }; break;
+    case 'chien': b = { rot: 0.1, bob: 0.03, freq: 15 }; break;
+    case 'lanceur': b = { rot: 0.06, bob: 0.02, freq: 8 }; break;
     default: b = { rot: 0.1, bob: 0.025, freq: 11 };
   }
   return r.lowDetail ? { rot: b.rot * 0.5, bob: 0, freq: b.freq } : b;
@@ -128,6 +141,8 @@ export function contourLointain(type: HumanId): number[] {
     case 'mortier': return [1.3, 0.25, 0.3, 0.9, -0.9, 0.5, -0.9, -0.5, 0.3, -0.9, 1.3, -0.25];
     case 'colosse': return [1.6, 0.55, 0.6, 0.55, 0.6, 1, -0.8, 1, -1, 0.5, -1, -0.5, -0.8, -1, 0.6, -1, 0.6, -0.55, 1.6, -0.55];
     case 'aeronef': return [1.2, 0, 0.3, 0.9, -0.9, 0.7, -0.9, -0.7, 0.3, -0.9];
+    case 'lanceur': return [1.2, 0.8, 0.3, 0.3, -0.8, 0.8, -0.8, -0.8, 0.3, -0.3, 1.2, -0.8];
+    case 'chien': return [1.3, 0, 0.3, 0.45, -0.7, 0.3, -1.1, 0, -0.7, -0.3, 0.3, -0.45];
     default: return [1.1, 0, -0.8, 0.8, -0.4, 0, -0.8, -0.8];
   }
 }
