@@ -1904,7 +1904,10 @@ export function mount(root: HTMLElement): void {
         }
         case 'riposte':
           // première fois : une explication au journal ; ensuite, un message court (les suivants se regroupent)
-          if (ev.kind === 'lancefilets') {
+          if (ev.kind === 'chasseur') {
+            forgeHarpons({ x: ev.x, y: ev.y });
+            hud.toast('Chasseur de colosses en vue : il vise tes méga-bibittes.', 'bad', { x: ev.x, y: ev.y }, 'riposte');
+          } else if (ev.kind === 'lancefilets') {
             adviseOnce('riposte-dca', 'Les humains ripostent à tes ailes : des lance-filets cloueront tes volants au sol. Abats-les en premier.');
             hud.toast('Lance-filets en vue : ils visent tes volants.', 'bad', { x: ev.x, y: ev.y }, 'riposte');
           } else {
@@ -1912,6 +1915,10 @@ export function mount(root: HTMLElement): void {
             hud.toast('Renifleurs en vue : ils révèlent tes fouisseuses.', 'bad', { x: ev.x, y: ev.y }, 'riposte');
           }
           overlay.alertAt = { x: ev.x + 0.5, y: ev.y + 0.5, until: now + 4000 };
+          break;
+        case 'baliste':
+          forgeHarpons({ x: ev.x, y: ev.y });
+          hud.toast('Un bastion arme une baliste lourde contre tes colosses.', 'bad', { x: ev.x, y: ev.y }, 'riposte');
           break;
         case 'assautAnnonce':
           // un boss est annoncé à l'avance : alerte spéciale, et le conseil d'affrontement la première fois
@@ -2050,6 +2057,14 @@ export function mount(root: HTMLElement): void {
     const t = cibleRepere(game, cur);
     if (t !== null) glide(t.x, t.y, cam.zoom < 13 ? 14 : undefined);
   }
+  /** Riposte aux méga-bibittes (chasseurs, balistes) : la première fois, une annonce et une ligne au journal. */
+  function forgeHarpons(at: { x: number; y: number }): void {
+    if (uiState(game).done.includes('riposte-harpon')) return;
+    hud.banner('Les humains forgent des harpons contre tes colosses');
+    adviseOnce('riposte-harpon', 'Les humains forgent des harpons contre tes colosses : des chasseurs lents mais redoutables, et une baliste lourde sur chaque bastion, visent tes méga-bibittes. Garde-les à l’abri et abats les chasseurs en premier.');
+    overlay.alertAt = { x: at.x + 0.5, y: at.y + 0.5, until: performance.now() + 4000 };
+  }
+
   function adviseOnce(id: string, text: string): void {
     const ui = uiState(game);
     if (ui.done.includes(id)) return;

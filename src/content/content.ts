@@ -608,7 +608,7 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'mecha' | 'croiseur' | 'camion';
+  role?: 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'camion';
   /** boss : rare, annoncé à l'avance, barre de vie en haut de l'écran, grosse récompense à sa chute. */
   boss?: boolean;
   /** rayon de recherche de cible (tuiles), 7 par défaut. */
@@ -625,6 +625,12 @@ export interface HumanDef {
   net?: number;
   /** riposte : rayon (tuiles) dans lequel les fouisseuses sous terre sont révélées (chien renifleur). */
   reveal?: number;
+  /** riposte : multiplicateur des dégâts contre une méga-bibitte (chasseur de colosses). */
+  vsMega?: number;
+  /** riposte : multiplicateur des dégâts contre toute créature qui n'est pas une méga (faible, chasseur de colosses). */
+  vsLight?: number;
+  /** riposte : tics de ralentissement d'une méga touchée par le harpon, et part de vitesse retirée. */
+  harpon?: { ticks: number; slow: number };
 }
 export const HUMANS: Record<HumanId, HumanDef> = {
   // BOSS : voir BOSS plus bas (calendrier, canon, bombardement, récompenses)
@@ -676,6 +682,11 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     role: 'renifleur', reveal: 7,
     desc: 'Chien dressé à flairer les fouisseuses : toute créature sous terre à moins de 7 tuiles est révélée, donc visible et touchable. Fragile. Il arrive quand tes terriers se multiplient.',
   },
+  chasseur: {
+    name: 'Chasseur de colosses', hp: 170, damage: 6, cooldown: 60, range: 8, speed: 0.7, color: '#d98a3a', flying: false, cost: 8, fromWave: 6, vsStructure: 0.3,
+    role: 'harponneur', vision: 14, vsMega: 5, vsLight: 0.25, harpon: { ticks: 4 * TPS, slow: 0.5 },
+    desc: 'Chasseur à pied, lent, armé d\'un lance-harpon : ses tirs font cinq fois plus de dégâts aux méga-bibittes et son câble les ralentit de moitié quatre secondes. Presque inoffensif contre tout le reste. Il arrive quand tu alignes des colosses.',
+  },
   // convoi de ravitaillement : jamais tiré dans un assaut (voir CONVOI et sim/convoi.ts)
   camion: {
     name: 'Camion blindé', hp: 260, damage: 0, cooldown: 30, range: 0, speed: 2.3, color: '#7d93b4', flying: false, cost: 0, fromWave: 99, vsStructure: 0,
@@ -694,7 +705,19 @@ export const RIPOSTE = {
   renifleur: { perUnit: 0.8, max: 2.5 },
   /** chien renifleur : tics entre deux sondages, et durée de la révélation (plus longue que l'écart). */
   revealEvery: 5, revealTicks: 8,
+  /**
+   * chasseur de colosses : poids de tirage par méga-bibitte vivante, plus `arbre` si un Arbre-monde achevé est debout, plafonné à
+   * `max` ; nombre maximal par assaut : `capBase` par méga (et `capArbre` de plus avec l'arbre), jamais plus de `cap`. Nul sans méga.
+   */
+  chasseur: { perMega: 1.2, arbre: 1.0, max: 3.5, capPerMega: 2, capArbre: 2, cap: 6 },
 };
+
+/**
+ * Baliste lourde : dès que le joueur a une méga-bibitte vivante, chaque bastion et la forteresse gagnent (une fois, pour de bon)
+ * une baliste. Elle tire rarement mais très fort sur la méga la plus proche, de plus loin que le canon du bastion.
+ * check : tics entre deux vérifications ; range : portée (tuiles) ; damage : dégâts par trait (avant représailles) ; cooldown : tics entre deux traits.
+ */
+export const BALISTE = { check: 3 * TPS, range: 22, damage: 500, cooldown: 12 * TPS, first: 5 * TPS };
 
 /**
  * BOSS humains. Mécha-goliath : assauts 10, 30, 50... (un assaut de boss sur deux) ; Croiseur aérien : assauts 20, 40...

@@ -732,7 +732,13 @@ let siteCaptures = 0;
 const convoiStats = { annonces: 0, tues: 0, arrives: 0, pilles: 0 };
 let megaBorn = 0;
 const T = NodeKind;
-
+/** suivi des méga-bibittes (seulement avec --x-ailes, --x-reine ou --x-portenuee) : naissance, mort, durée de vie, par id. */
+const megaVie = new Map<number, { type: string; born: number; died?: number; planet: number }>();
+function suiviMegas(i: number): void {
+  const vivantes = new Set<number>();
+  for (const c of s.creatures.values()) if (CREATURES[c.type].mega && c.hp > 0) { vivantes.add(c.id); if (!megaVie.has(c.id)) megaVie.set(c.id, { type: c.type, born: i, planet: s.planet }); }
+  for (const [id, m] of megaVie) if (m.died === undefined && !vivantes.has(id)) m.died = i;
+}
 function think(i: number): void {
   const min = i / TPS / 60;
   const st = s.stock;
@@ -1107,6 +1113,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   let corpses = 0;
   const humansBefore = b0 ? new Map([...s.humans].map(([id, h]) => [id, { type: h.type, x: h.x, y: h.y, ttl: h.ttl }])) : null;
   tick(s);
+  if (i % TPS === 0 && (ailes || reine || portenuee)) suiviMegas(i);
   if (b0 && humansBefore && s.planet === b0.planet) {
     for (const [id, h] of humansBefore) {
       if (s.humans.has(id) || (h.ttl ?? 99) <= 1) continue; // (un repli n'est pas une dépouille)
@@ -1247,6 +1254,12 @@ if (ouvrieres) console.log(`OUVRIERES nids ${[...s.organs.values()].filter((o) =
 if (terrier) {
   const vivants = (t: string): number => [...s.creatures.values()].filter((c) => c.type === t).length;
   console.log(`TERRIER graine ${seed} | terriers ${[...s.organs.values()].filter((o) => o.type === 'terrier').length} ruches ${[...s.organs.values()].filter((o) => o.type === 'ruche').length} | surgissements ${ter.surgit} explosions de bombe ${ter.bombes} nuées ${ter.nuees} (${ter.moucherons} moucherons) | vivants : fouisseuses ${vivants('fouisseuse')} bombes ${vivants('bombe')} moucherons ${vivants('moucheron')} | tués ${s.stats.humansKilled} | planète ${s.planet} | assaut ${s.waves.number} | conquise ${s.conquered ? 'oui' : 'non'}`);
+}
+if (ailes || reine || portenuee) {
+  const l = [...megaVie.values()];
+  const mort = l.filter((m) => m.died !== undefined);
+  const vie = (m: { born: number; died?: number }): number => ((m.died ?? total) - m.born) / TPS / 60;
+  console.log(`MEGAS graine ${seed} | écloses ${l.length} | mortes ${mort.length} | vie moyenne ${l.length ? (l.reduce((a, m) => a + vie(m), 0) / l.length).toFixed(1) : '-'} min | vie moyenne des mortes ${mort.length ? (mort.reduce((a, m) => a + vie(m), 0) / mort.length).toFixed(1) : '-'} min | détail ${l.map((m) => m.type + ' P' + m.planet + ' ' + vie(m).toFixed(1) + (m.died === undefined ? '+' : '')).join(', ') || 'aucune'}`);
 }
 if (portenuee) console.log(`PORTENUEE graine ${seed} | aérodromes ${[...s.organs.values()].filter((o) => o.type === 'aerodrome').length} | Porte-nuée éclos ${journal.filter((l) => l.includes('mega portenuee')).length} vivant ${[...s.creatures.values()].filter((c) => c.type === 'portenuee').length} | libellules ${[...s.creatures.values()].filter((c) => c.type === 'libellule').length} frelons ${[...s.creatures.values()].filter((c) => c.type === 'frelon').length} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} neuro ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0} | stade ${s.evo.stage} | planète ${s.planet} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'}`);
 if (arbre) console.log(`ARBRE graine ${seed} | posés ${arb.poses} | achevés ${arb.acheves} | abattus ${arb.abattus} (dont achevés ${arb.achevesFinis}) | spores lâchées ${arb.spores} | debout à la fin ${s.arbre?.on ? 'oui' : 'non'} | planète ${s.planet} | assaut ${s.waves.number} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} neuro ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0}`);

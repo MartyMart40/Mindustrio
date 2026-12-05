@@ -52,8 +52,8 @@ describe('repère de danger', () => {
       }
     }
   });
-  it('la riposte (lance-filets, renifleur) a son propre repère, plus discret que celui du titan', () => {
-    expect(TYPES.filter(estRiposte).sort()).toEqual(['lancefilets', 'renifleur']);
+  it('la riposte (lance-filets, renifleur, chasseur) a son propre repère, plus discret que celui du titan', () => {
+    expect(TYPES.filter(estRiposte).sort()).toEqual(['chasseur', 'lancefilets', 'renifleur']);
     for (const m of MODES_COULEURS) expect(reperDanger('lancefilets', m)!.largeur).toBeLessThan(reperDanger('titan', m)!.largeur);
     expect(new Set(MODES_COULEURS.map((m) => reperDanger('renifleur', m)!.couleur)).size).toBe(3);
   });

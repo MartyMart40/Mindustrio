@@ -220,6 +220,8 @@ export interface Creature {
   fuse?: number;
   /** filet : tics restants pendant lesquels la créature volante, clouée au sol, ne bouge ni ne tire (lance-filets). */
   net?: number;
+  /** harpon : tics restants pendant lesquels la méga touchée avance à moitié moins vite (chasseur de colosses). */
+  harpon?: number;
   /** renifleur : tics restants pendant lesquels une fouisseuse sous terre est révélée (visible et touchable). */
   revealed?: number;
   /** reine-mère : tics avant la prochaine ponte d'un rampant. */
@@ -235,6 +237,8 @@ export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge'
   // riposte : lance-filets (anti-aérien) et chien renifleur (révèle les fouisseuses)
   | 'lancefilets' | 'renifleur'
+  // riposte aux méga-bibittes : chasseur de colosses (lance-harpon)
+  | 'chasseur'
   // BOSS : marcheur géant et énorme volant
   | 'mecha' | 'croiseur'
   // convoi de ravitaillement : camion blindé (jamais tiré dans un assaut, voir convoi.ts)
@@ -311,6 +315,10 @@ export interface Outpost {
   regen?: number;
   /** convoi de ravitaillement : nombre de convois arrivés ici (plafonné, voir CONVOI.renfort). */
   renfort?: number;
+  /** baliste lourde forgée contre les méga-bibittes (bastion et forteresse, une fois pour toutes). */
+  baliste?: boolean;
+  /** baliste : tics avant le prochain trait. */
+  baliCd?: number;
 }
 
 // ---------------------------------------------------------------- convoi de ravitaillement
@@ -495,7 +503,9 @@ export type SimEvent =
   | { type: 'bombe'; x: number; y: number; r: number }
   | { type: 'nuee'; x: number; y: number; n: number }
   /** riposte : un lance-filets ou un chien renifleur vient d'entrer en jeu. */
-  | { type: 'riposte'; kind: 'lancefilets' | 'renifleur'; x: number; y: number }
+  | { type: 'riposte'; kind: 'lancefilets' | 'renifleur' | 'chasseur'; x: number; y: number }
+  /** une méga-bibitte vivante pousse les humains à armer une baliste lourde sur ce bastion. */
+  | { type: 'baliste'; x: number; y: number }
   /** un filet cloue une créature volante au sol. */
   | { type: 'filet'; x: number; y: number }
   | { type: 'debarquement'; x: number; y: number; n: number }
@@ -540,7 +550,7 @@ export type SimEvent =
 
 /** Effet visuel éphémère. La simulation les crée, sim.ts décompte ttl. */
 export interface Fx {
-  kind: 'tir' | 'acide' | 'flamme' | 'mort' | 'morsure' | 'absorbe' | 'filet' | 'oeuf';
+  kind: 'tir' | 'acide' | 'flamme' | 'mort' | 'morsure' | 'absorbe' | 'filet' | 'oeuf' | 'harpon';
   x1: number; y1: number; x2: number; y2: number;
   ttl: number;
   /** vrai si l'effet vient des humains (pour la couleur). */

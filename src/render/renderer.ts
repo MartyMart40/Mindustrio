@@ -2295,6 +2295,23 @@ export class Renderer {
     g.setLineDash([]);
   }
 
+  /** Méga harponnée (ralentie) : trois barbes plantées autour du corps et un cercle de câble tendu. Fixe, donc identique en Effets réduits. */
+  private drawHarponnee(x: number, y: number, r: number): void {
+    const g = this.g;
+    const clair = this.pal.mode === 'daltonisme' ? '#ffffff' : this.pal.mode === 'contraste' ? '#ffe066' : '#f0c878';
+    g.save();
+    g.strokeStyle = clair; g.lineWidth = 0.06; g.globalAlpha = 0.85;
+    g.setLineDash([0.18, 0.12]);
+    g.beginPath(); g.arc(x, y, r * 0.95, 0, TAU); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = '#eaf6ff'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.04; g.globalAlpha = 1;
+    for (let i = 0; i < 3; i++) {
+      const a = 0.6 + i * 2.0944, px = x + Math.cos(a) * r * 0.95, py = y + Math.sin(a) * r * 0.95;
+      g.beginPath(); g.moveTo(px + Math.cos(a) * 0.3, py + Math.sin(a) * 0.3); g.lineTo(px + Math.cos(a + 2.4) * 0.14, py + Math.sin(a + 2.4) * 0.14); g.lineTo(px + Math.cos(a - 2.4) * 0.14, py + Math.sin(a - 2.4) * 0.14); g.closePath(); g.fill(); g.stroke();
+    }
+    g.restore();
+  }
+
   /** Filet de lance-filets : maillage clair (anneau, rayons, mailles) sur la créature clouée. Fixe, donc identique en Effets réduits. */
   private drawFilet(x: number, y: number, r: number, a: number): void {
     const g = this.g;
@@ -2427,6 +2444,7 @@ export class Renderer {
         drawMarquesBibitte(g, x, y, Math.max(0.3, rayonCreature(c.type)), ang, this.calm || this.reduced ? 0 : time, evoPlaques, evoVenin, couleurVenin(this.pal));
       }
       if (c.net !== undefined) this.drawFilet(x, y, cd.flying && !cd.swarm ? 0.62 : 0.4, 1);
+      if (c.harpon !== undefined) this.drawHarponnee(x, y, Math.max(0.5, rayonCreature(c.type)));
       if (c.burrow === true && c.revealed !== undefined) this.drawRevelee(x, y);
       if ((c.hp < c.maxHp || cd.mega) && (c.burrow !== true || c.revealed !== undefined) && !cd.swarm) { const rc = rayonCreature(c.type); this.bar(x, y - (rc >= 1 ? rc + 0.25 : 0.6), rc >= 1 ? rc * 1.8 : 0.7, c.hp / c.maxHp, false); }
     }
@@ -2690,6 +2708,18 @@ export class Renderer {
           g.strokeStyle = '#eafff0'; g.lineWidth = 0.06;
           g.beginPath(); g.moveTo(f.x1, f.y1); g.lineTo(f.x1 + (f.x2 - f.x1) * q, f.y1 + (f.y2 - f.y1) * q); g.stroke();
           this.drawFilet(f.x2, f.y2, 0.25 + 0.4 * q, 1 - p * 0.4);
+          break;
+        }
+        case 'harpon': {
+          // câble tendu du harpon : un trait sombre doublé d'un fil clair, et une barbe plantée dans la méga. Fixe, donc identique en Effets réduits
+          const q = Math.min(1, (1 - a) / 0.15);
+          const ex = f.x1 + (f.x2 - f.x1) * q, ey = f.y1 + (f.y2 - f.y1) * q;
+          g.globalAlpha = 0.9 * Math.min(1, a * 3);
+          g.strokeStyle = '#0a1420'; g.lineWidth = 0.1;
+          g.beginPath(); g.moveTo(f.x1, f.y1); g.lineTo(ex, ey); g.stroke();
+          g.strokeStyle = this.pal.mode === 'daltonisme' ? '#ffffff' : this.pal.mode === 'contraste' ? '#ffe066' : '#f0c878'; g.lineWidth = 0.045;
+          g.beginPath(); g.moveTo(f.x1, f.y1); g.lineTo(ex, ey); g.stroke();
+          if (q >= 1) { g.fillStyle = '#eaf6ff'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.04; g.beginPath(); g.arc(f.x2, f.y2, 0.13, 0, TAU); g.fill(); g.stroke(); }
           break;
         }
         case 'oeuf': {
