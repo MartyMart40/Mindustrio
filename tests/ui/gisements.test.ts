@@ -52,7 +52,7 @@ describe('gisements, câblage (lecture de source, valable après le lot 2)', () 
     const hud = src('src/ui/hud.ts');
     for (const m of ['vx-prop-alt', 'nextDeposit', 'vx-soucis']) expect(hud).toContain(m);
     const app = src('src/ui/app.ts');
-    expect(app).toContain('gisementsLibres');
+    expect(app).toContain('gisementsVoulus');
     expect(app).toContain('souciSuivant');
     expect(NOUVEAUTES[0].version).toBeGreaterThanOrEqual(16);
   });
