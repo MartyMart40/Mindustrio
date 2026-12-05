@@ -6,6 +6,7 @@ import { brainR } from './brain';
 import { assaultRoute } from '../sim/path';
 import { terrainAt } from '../sim/world';
 import { Camera } from './camera';
+import { couleurTrajet } from './convoi';
 import { teinter as tc } from './teintes';
 
 interface Summary { cells: Uint8Array; nodes: number[] }
@@ -20,6 +21,8 @@ export class Minimap {
   readonly size: number;
   /** dessine la route de l'assaut annoncé */
   showRoute = false;
+  /** mode de couleurs : le trajet du convoi change de teinte (daltonisme, contraste élevé) */
+  modeCouleurs = 'normales';
   /** « Montrer » : les organes de ces types ressortent en points clairs de 3 px, les autres sont atténués */
   focus: { types: ReadonlySet<string>; until: number } | null = null;
 
@@ -216,6 +219,29 @@ export class Minimap {
         for (let i = 0; i < pts.length; i++) { const x = X(pts[i].x - 0.5), y = Y(pts[i].y - 0.5); if (i) g.lineTo(x, y); else g.moveTo(x, y); }
         g.stroke();
         g.setLineDash([]);
+      }
+    }
+    // convoi de ravitaillement : trajet annoncé (pointillé ambre), puis camions en points ambre cernés de sombre
+    const cv = state.convoi?.cur;
+    if (cv !== undefined && cv.route.length > 1) {
+      const col = couleurTrajet(this.modeCouleurs);
+      g.strokeStyle = col; g.lineWidth = 1.4;
+      g.setLineDash([3, 2]);
+      g.beginPath();
+      for (let i = 0; i < cv.route.length; i++) { const x = X(cv.route[i].x - 0.5), y = Y(cv.route[i].y - 0.5); if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+      g.stroke();
+      g.setLineDash([]);
+      const a = cv.route[0];
+      g.fillStyle = '#140a04'; g.fillRect(X(a.x - 0.5) - 3.5, Y(a.y - 0.5) - 3.5, 7, 7);
+      g.fillStyle = col; g.fillRect(X(a.x - 0.5) - 2.5, Y(a.y - 0.5) - 2.5, 5, 5);
+      for (const pass of [0, 1]) {
+        g.fillStyle = pass ? col : '#140a04';
+        for (const h of state.humans.values()) {
+          if (h.conv !== cv.id || h.type !== 'camion') continue;
+          const x = Math.max(2, Math.min(S - 2, X(h.x))), y = Math.max(2, Math.min(S - 2, Y(h.y)));
+          const r = pass ? 2.5 : 3.5;
+          g.fillRect(x - r, y - r, r * 2, r * 2);
+        }
       }
     }
     // direction de l'assaut

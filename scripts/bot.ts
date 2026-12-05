@@ -725,6 +725,8 @@ function verify(i: number): void {
 }
 let lastAbs = 0, lastTrees = 0, lastGold = '';
 let siteCaptures = 0;
+/** convoi de ravitaillement : annoncés, camions détruits, camions arrivés, convois pillés en entier (le bot ne les attaque jamais lui-même). */
+const convoiStats = { annonces: 0, tues: 0, arrives: 0, pilles: 0 };
 let megaBorn = 0;
 const T = NodeKind;
 
@@ -1163,6 +1165,12 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'bossTombe') { const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}, cerveau ${Math.round(s.brain.hp)}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
     else if (e.type === 'siteCapture') { journal.push(`P${s.planet} site ${e.kind} ${now(i)}`); siteCaptures++; }
   }
+  for (const e of s.events) {
+    if (e.type === 'convoiAnnonce') convoiStats.annonces++;
+    else if (e.type === 'convoiCamion') convoiStats.tues++;
+    else if (e.type === 'convoiArrive') convoiStats.arrives++;
+    else if (e.type === 'convoiFin' && e.detruit) convoiStats.pilles++;
+  }
   if (check && i % 300 === 0) verify(i);
   if (s.organs.size > organs) stats.placed += s.organs.size - organs;
   s.events.length = 0;
@@ -1220,7 +1228,7 @@ console.log(`JOURNAL graine ${seed} | ${journal.join(' | ')}`);
 console.log(`UNITES graine ${seed} | ${Object.keys(HUMANS).map((t) => `${t} ${units.n[t] ?? 0}`).join(' ')} | explosions ${units.explosions} | débarquements ${units.drops} (${units.dropped} humains)`);
 console.log(`DOCTRINES graine ${seed} | ${Object.entries(raids.doctrines).map(([k, v]) => `${k} ${v}`).join(' ')} | incidents ${Object.entries(raids.incidents).map(([k, v]) => `${k} ${v}`).join(' ') || 'aucun'} | convois pillés ${raids.pille}`);
 if (debit) console.log('DEBIT graine ' + seed + ' | ' + debitParStade.map((l, k) => { if (!l.length) return ''; const t = [...l].sort((a, b) => a - b); return 'stade ' + k + ' moy ' + Math.round(l.reduce((a, b) => a + b, 0) / l.length) + ' p90 ' + t[Math.floor(t.length * 0.9)] + ' max ' + t[t.length - 1] + ' (' + l.length + ' min)'; }).filter((x) => x).join(' | '));
-console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives} | voies ${s.evo.done.filter((d) => d.startsWith('voie_')).join(',') || 'aucune'} | créatures perdues ${creaturesLost} | adaptations ${s.adapt?.taken.join(',') || 'aucune'} | pulsions ${s.pulsions?.done ?? 0}/${s.pulsions?.n ?? 0} | carrière adaptations ${carriere.adapt} pulsions ${carriere.reussies}/${carriere.tirees}`);
+console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives} | voies ${s.evo.done.filter((d) => d.startsWith('voie_')).join(',') || 'aucune'} | créatures perdues ${creaturesLost} | adaptations ${s.adapt?.taken.join(',') || 'aucune'} | pulsions ${s.pulsions?.done ?? 0}/${s.pulsions?.n ?? 0} | convois ${convoiStats.annonces} (camions tués ${convoiStats.tues}, arrivés ${convoiStats.arrives}, pillés ${convoiStats.pilles}) | carrière adaptations ${carriere.adapt} pulsions ${carriere.reussies}/${carriere.tirees}`);
 if (ouvrieres) console.log(`OUVRIERES nids ${[...s.organs.values()].filter((o) => o.type === 'ouvrieres').length} | ouvrières vivantes ${[...s.organs.values()].reduce((n, o) => n + ouvrieresVivantes(o).length, 0)}`);
 if (terrier) {
   const vivants = (t: string): number => [...s.creatures.values()].filter((c) => c.type === t).length;

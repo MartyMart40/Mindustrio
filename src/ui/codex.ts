@@ -3,7 +3,7 @@
  * Si un chiffre change dans les données, l'aide suit toute seule.
  */
 import {
-  AIR_MIN_RANGE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
+  AIR_MIN_RANGE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
   BOONS, CARACTERES, MEDUSE, OUVRIERES, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
@@ -299,8 +299,21 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     const d = HUMANS[id];
     const k = id === 'mecha' ? 0.15 : id === 'croiseur' ? 0.13 : id === 'titan' ? 0.26 : id === 'marcheur' || id === 'barge' ? 0.5 : 0.95;
     const e = entry(hu, icon((g, x, y, u) => drawHuman(g, id, x, y, u * k, -0.5, 0, d.color), 96), d.name,
-      id === 'mecha' ? 'BOSS, assauts 10, 30, 50...' : id === 'croiseur' ? 'BOSS, assauts 20, 40... (et 15, 35... dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'titan' ? 'Colosse, dès l’assaut 20 et aux sorties de la forteresse' : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
+      id === 'mecha' ? 'BOSS, assauts 10, 30, 50...' : id === 'croiseur' ? 'BOSS, assauts 20, 40... (et 15, 35... dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'titan' ? 'Colosse, dès l’assaut 20 et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
     const rows: [string, string][] = [];
+    if (id === 'camion') {
+      // convoi de ravitaillement : pas d'arme, des règles propres
+      rows.push(['Vie', String(d.hp)]);
+      rows.push(['Déplacement', 'au sol, ' + num(CONVOI.speed) + ' tuiles par seconde, tout le convoi à la même allure']);
+      rows.push(['Convoi', CONVOI.trucks.min + ' à ' + CONVOI.trucks.max + ' camions et ' + CONVOI.escort.min + ' à ' + CONVOI.escort.max + ' soldats d’escorte, un convoi toutes les ' + Math.round(CONVOI.gapMin / TPS / 60) + ' à ' + Math.round(CONVOI.gapMax / TPS / 60) + ' minutes dès le stade ' + CONVOI.fromStage + ', jamais pendant un assaut. Trajet annoncé ' + Math.round(CONVOI.announce / TPS) + ' s à l’avance, en pointillé jaune sur la carte et la minicarte.']);
+      rows.push(['Il ne cherche pas le combat', 'il roule d’un bout à l’autre ; l’escorte riposte seulement si on l’attaque. Tes créatures en posture Chasse le rejoignent.']);
+      rows.push(['Butin', costWords(CONVOI.loot) + ' par camion détruit, et parfois ' + CONVOI.neurogel.n + ' de neurogel']);
+      rows.push(['Pillard', 'un convoi entièrement détruit rapporte en plus ' + costWords(CONVOI.bonus) + ' et le haut fait Pillard']);
+      rows.push(['S’il arrive', 'le bastion visé gagne un peu de vie et de garnison par camion arrivé (modéré, limité par bastion)']);
+      if (d.desc) rows.push(['Tactique', d.desc]);
+      facts(e, rows);
+      continue;
+    }
     rows.push(['Vie', String(d.hp)]);
     rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + num(d.range) + ' tuiles'
       + (d.vsStructure !== 1 ? ', dégâts x' + num(d.vsStructure) + ' contre tentacules et organes' : '')]);

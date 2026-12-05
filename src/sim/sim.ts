@@ -16,6 +16,7 @@ import { awakenLegacy, evolve, overdrive, tickBrain } from './evolution';
 import { tickWeather } from './weather';
 import { tickCombat } from './combat';
 import { tickWaves } from './waves';
+import { tickConvoi } from './convoi';
 import { seedSites, tickSites } from './sites';
 import { adapter, tickMilieu } from './milieu';
 import { setOrders } from './orders';
@@ -53,6 +54,8 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
     evo: { stage: 1, done: [], levels: {}, mods, crossWater: false, crossRock: false },
     stats: { absorbed: emptyStock(), produced: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
     sites: [], boons: [], paliers: [], calmBonus: 1, paliersV: PALIERS_V,
+    // convoi de ravitaillement : présent dès le départ (position stable dans l'état), minuterie tirée au stade 2 (next < 0)
+    convoi: { next: -1, count: 0, pillages: 0 },
     events: [], fx: [], gameOver: false,
     // sim-08 : champs optionnels propres à une planète, posés explicitement (l'essaimage
     // recopie cet état sur l'ancien : rien de la planète précédente ne doit survivre)
@@ -84,6 +87,7 @@ export function tick(state: GameState): void {
   tickBrain(state);
   tickCombat(state);
   tickWaves(state);
+  tickConvoi(state); // convoi de ravitaillement
   tickWeather(state); // sim-08
   if (state.legacy !== undefined && state.tick % TPS === 0) awakenLegacy(state); // sim-08 : par sûreté
   for (let i = state.fx.length - 1; i >= 0; i--) if (--state.fx[i].ttl <= 0) state.fx.splice(i, 1);

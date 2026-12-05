@@ -78,6 +78,8 @@ import { Hud, TOOL_KEYS, nodeLabel } from './hud';
 import { bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien } from './boss';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
+import { CONSEIL_CONVOI, GROUPE_CONVOI, aDesBibittesDAttaque, convoiAnnonceJournal, convoiAnnonceTexte, convoiArriveTexte, convoiBilan, convoiCamionTexte } from './convoi';
+import { cibleRepere } from '../render/convoi';
 import type { TipLine, Tool } from './hud';
 
 const SAVE_KEY = 'voracine.sauvegarde.v1';
@@ -1920,6 +1922,25 @@ export function mount(root: HTMLElement): void {
             sfx.play('alerte');
           }
           break;
+        case 'convoiAnnonce':
+          // trajet visible 20 s avant le départ : bouton « Voir » sur l'annonce, conseil si le joueur a des bibittes d'attaque
+          hud.toast(convoiAnnonceTexte(ev.side), 'info', { x: ev.x, y: ev.y }, GROUPE_CONVOI + ':annonce', false, 'critique', convoiAnnonceJournal(ev.side, ev.trucks), { label: 'Voir', run: seeConvoy });
+          if (aDesBibittesDAttaque(game)) adviseOnce('convoi-bibittes', CONSEIL_CONVOI);
+          sfx.play('alerte');
+          break;
+        case 'convoiCamion':
+          hud.toast(convoiCamionTexte(ev.loot), 'good', { x: ev.x, y: ev.y }, GROUPE_CONVOI + ':camion');
+          sfx.play('gain');
+          break;
+        case 'convoiArrive':
+          hud.toast(convoiArriveTexte(ev.renfort), 'bad', { x: ev.x, y: ev.y }, GROUPE_CONVOI + ':arrive');
+          break;
+        case 'convoiFin': {
+          const b = convoiBilan(ev);
+          hud.toast(b.court, b.bon ? 'good' : 'info', undefined, GROUPE_CONVOI + ':fin', false, undefined, b.long);
+          if (ev.detruit) { hud.banner('Convoi pillé en entier : Pillard !'); sfx.play('bossChute'); }
+          break;
+        }
         case 'bossArrive':
           hud.banner(bossArrivee(ev.boss), true);
           hud.toast('Boss en jeu : ' + HUMANS[ev.boss].name, 'bad', { x: ev.x, y: ev.y }, 'boss');
@@ -1997,6 +2018,13 @@ export function mount(root: HTMLElement): void {
     if (best) glide(best.x, best.y, cam.zoom < 13 ? 16 : undefined);
     else if (overlay.alertAt) glide(overlay.alertAt.x, overlay.alertAt.y);
     else hud.toast('Aucun humain en vue pour l’instant : ils arrivent par ' + compass(game.waves.dir) + '.', 'info', undefined, 'voir');
+  }
+  /** Bouton « Voir » de l'annonce du convoi : la caméra va au départ, puis suit le camion de tête. */
+  function seeConvoy(): void {
+    const cur = game.convoi?.cur;
+    if (cur === undefined) { hud.toast('Le convoi est passé.', 'info', undefined, 'voir'); return; }
+    const t = cibleRepere(game, cur);
+    if (t !== null) glide(t.x, t.y, cam.zoom < 13 ? 14 : undefined);
   }
   function adviseOnce(id: string, text: string): void {
     const ui = uiState(game);
@@ -2676,6 +2704,7 @@ export function mount(root: HTMLElement): void {
       overlay.showRoute = !game.gameOver && (hud.waveVisible() || (attack && !hud.waveHidden()));
       overlay.showWave = overlay.showRoute;
       minimap.showRoute = overlay.showRoute;
+      minimap.modeCouleurs = normMode(getPref('couleurs'));
       const od = tool.kind === 'organe' ? ORGANS[tool.organ] : null;
       // (les organes greffés sur un tentacule, comme le nodule, ne se posent pas « sur la route »)
       overlay.routeHints = !!od && !!od.range && !!od.damage && od.place !== 'ligne' && !game.gameOver;

@@ -230,7 +230,9 @@ export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   // riposte : lance-filets (anti-aérien) et chien renifleur (révèle les fouisseuses)
   | 'lancefilets' | 'renifleur'
   // BOSS : marcheur géant et énorme volant
-  | 'mecha' | 'croiseur';
+  | 'mecha' | 'croiseur'
+  // convoi de ravitaillement : camion blindé (jamais tiré dans un assaut, voir convoi.ts)
+  | 'camion';
 export interface Human {
   id: number; type: HumanId; x: number; y: number;
   hp: number; maxHp: number; cooldown: number;
@@ -250,6 +252,10 @@ export interface Human {
   loot?: Cost;
   /** destination d'un humain de convoi : il y marche tout droit et disparaît à moins de 6 tuiles. */
   dest?: Pt;
+  /** convoi de ravitaillement : numéro du convoi dont il fait partie (camion ou escorte) ; absent = humain ordinaire. */
+  conv?: number;
+  /** convoi : indice du prochain point de passage de la route du convoi, et tics passés bloqué. */
+  wp?: number; jam?: number;
   /** sim-07 : contre-attaque de la forteresse, id de l'organe du joueur sur lequel il marche. */
   hunt?: number;
   /** sim-06 : vrai s'il est à plus de CREATURE_RULES.leash tuiles du tapis (les créatures en chasse ne le poursuivent pas) ; absent = à recalculer. */
@@ -297,6 +303,37 @@ export interface Outpost {
   phase?: 1 | 2 | 3;
   /** sim-07 : tics avant le prochain homme regagné par la garnison laissée tranquille. */
   regen?: number;
+  /** convoi de ravitaillement : nombre de convois arrivés ici (plafonné, voir CONVOI.renfort). */
+  renfort?: number;
+}
+
+// ---------------------------------------------------------------- convoi de ravitaillement
+/** Un convoi annoncé ou en route (voir convoi.ts). */
+export interface ConvoiEnCours {
+  id: number;
+  /** annonce : tracé visible, rien ne roule encore ; route : les camions roulent. */
+  phase: 'annonce' | 'route';
+  /** tic du départ. */
+  departAt: number;
+  /** tracé (centres de tuiles), du point de départ à la destination, un point toutes les 3 tuiles environ. */
+  route: Pt[];
+  /** id du site (bastion ou forteresse) qui reçoit le renfort ; départ : id du site d'où il part, 0 si un bord de la carte. */
+  to: number; from: number;
+  /** nombre de camions et de soldats d'escorte au départ. */
+  trucks: number; escort: number;
+  /** côté annoncé (« nord », « sud-est »...), pour le message. */
+  side: string;
+  /** camions détruits, camions arrivés, butin déjà versé. */
+  killed: number; arrived: number; loot: Cost;
+}
+export interface ConvoiState {
+  /** tic à partir duquel un prochain convoi peut être annoncé ; -1 : minuterie pas encore tirée (stade 2 non atteint). */
+  next: number;
+  /** convois lancés depuis le début de la partie (sert de numéro). */
+  count: number;
+  /** convois entièrement détruits : haut fait Pillard. */
+  pillages: number;
+  cur?: ConvoiEnCours;
 }
 
 // ---------------------------------------------------------------- assauts
@@ -424,6 +461,12 @@ export type SimEvent =
   | { type: 'assautAnnonce'; number: number; doctrine: DoctrineId; src: number; src2?: number; boss?: HumanId }
   | { type: 'incident'; kind: IncidentId; x: number; y: number }
   | { type: 'convoiPille'; x: number; y: number }
+  /** convoi de ravitaillement : annoncé (x,y : départ, side : côté), parti, camion détruit (butin versé), arrivé à destination (renfort), terminé (bilan). */
+  | { type: 'convoiAnnonce'; x: number; y: number; side: string; trucks: number }
+  | { type: 'convoiDepart'; x: number; y: number }
+  | { type: 'convoiCamion'; x: number; y: number; loot: Cost }
+  | { type: 'convoiArrive'; x: number; y: number; camions: number; renfort: boolean }
+  | { type: 'convoiFin'; detruit: boolean; camions: number; tues: number; butin: Cost; bonus: Cost }
   | { type: 'assautFin'; number: number }
   | { type: 'stade'; stage: number }
   | { type: 'evolution'; id: string }
@@ -614,6 +657,9 @@ export interface GameState {
 
   /** boss humains terrassés sur cette planète (ids des types, un par chute). Absent = aucun. */
   bossSlain?: HumanId[];
+
+  /** convoi de ravitaillement : minuterie (next < 0 : pas encore tirée, stade 2 non atteint), convoi annoncé ou en route, haut fait. Absent d'une ancienne sauvegarde. */
+  convoi?: ConvoiState;
 
   stats: {
     absorbed: Stock;          // total absorbé depuis le début

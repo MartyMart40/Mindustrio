@@ -36,6 +36,7 @@ import { eclairageActif, forceEclair, niveauEclairage, reglagesEclairage } from 
 import type { ReglagesEclairage } from './eclairageMath';
 import { dessinerMeduses } from './meduse';
 import { dessinerOuvrieres } from './ouvrieres';
+import { RenduConvoi, cibleRepere, convoiVisible, couleurTrajet } from './convoi';
 import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
 import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
@@ -226,6 +227,8 @@ export class Renderer {
   private sprites = new OrganSprites();
   /** lutins des humains par type et par couleur (voir humains.ts) */
   private humSprites = new HumanSprites();
+  /** convoi de ravitaillement : trajet annoncé, traces de roues, poussière */
+  private convoi = new RenduConvoi();
   /** banquise : traces de pas dans la neige, et habillage d'hiver des humains */
   private pas = new Pas();
   private neige = false;
@@ -501,6 +504,7 @@ export class Renderer {
     if (!this.reduced && z >= ZOOM_EAU) this.drawEau(state, x0, y0, x1, y1, time, z);
     if (!this.reduced && z >= ZOOM_AMBIANCE) this.drawAmbiance(state, x0, y0, x1, y1, time, z);
     if (ov.showRoute || ov.routeHints) this.drawRoute(state, ov, time);
+    if (state.convoi?.cur !== undefined) this.convoi.trajet(g, state, time, this.zoomNow, this.calm || this.reduced, this.lowDetail, this.pal.mode);
     this.drawGrowth(state, time);
     if (!sk.has('seg')) this.drawFlow(state, x0, y0, x1, y1, time, lod);
     this.drawTraces(state);
@@ -586,6 +590,12 @@ export class Renderer {
       if (px !== undefined && py !== undefined && Math.abs(h.x - px) < 2 && Math.abs(h.y - py) < 2) { hx = px + (h.x - px) * ov.alpha; hy = py + (h.y - py) * ov.alpha; }
       const ang = this.dir(h.id, hx, hy, px, py);
       t.ajouter('humain', sx(hx), sy(hy), Math.max(1.6 * z, 16), 0.8, 0, 0, h.id);
+      if (h.type === 'camion') {
+        // convoi : deux phares, deux longs cônes qui éclairent la route devant le camion
+        const c = Math.cos(ang), si = Math.sin(ang);
+        for (const lat of [-0.17, 0.17]) t.ajouter('lampe', sx(hx + c * 0.6 - si * lat), sy(hy + si * 0.6 + c * lat), 9 * z, 0.95, ang, 0.24, h.id + (lat > 0 ? 1 : 0));
+        continue;
+      }
       if (!HUMANS[h.type].flying && ++nh <= 40) t.ajouter('lampe', sx(hx), sy(hy), 5 * z, 0.85, ang, 0.38, h.id);
     }
     // projecteurs des bastions : cônes qui éclairent vraiment le sol
@@ -2434,6 +2444,7 @@ export class Renderer {
       const bal = balancementMarche(h.type, reg);
       const moving = ov.prevX.get(h.id) !== h.x || ov.prevY.get(h.id) !== h.y;
       const pose = poseMarche(bal, time, phaseHumain(h.id), moving || !!HUMANS[h.type].flying);
+      if (h.type === 'camion' && moving) this.convoi.poussiere(g, x, y, ha[i], h.id, time, this.zoomNow, this.calm || this.reduced, this.lowDetail);
       if (this.neige && moving && !HUMANS[h.type].flying && !estBoss(h.type)) this.pas.note(h.id, x, y, ha[i], time);
       if (droit && hs.get(h.type, col, tm.a, !this.lowDetail)) {
         // lutin pré-rendu tourné vers l'est : posé avec cap et balancement
@@ -3252,6 +3263,12 @@ export class Renderer {
     // 2. l'attaque en cours hors de la vue, puis l'objectif
     if (ov.alertAt && !inView(ov.alertAt.x, ov.alertAt.y)) marks.push({ d: 0, x: ov.alertAt.x, y: ov.alertAt.y, col: '#ff6b4a', r: 10, label: 'attaque ' + cases(ov.alertAt.x, ov.alertAt.y) + ' cases', wave: false, dirx: 0, diry: 0, hit: true });
     if (ov.goal && !inView(ov.goal.x + 0.5, ov.goal.y + 0.5)) marks.push({ d: 0.5, x: ov.goal.x + 0.5, y: ov.goal.y + 0.5, col: '#d6ff6a', r: 9, label: 'objectif ' + cases(ov.goal.x + 0.5, ov.goal.y + 0.5) + ' cases', wave: false, dirx: 0, diry: 0, hit: true });
+    // 2 bis. le convoi de ravitaillement annoncé ou en route : son départ, puis son camion de tête
+    const cv = ov.hideTargets ? null : convoiVisible(state);
+    if (cv !== null) {
+      const t = cibleRepere(state, cv);
+      if (t !== null && !inView(t.x, t.y)) marks.push({ d: 0.6, x: t.x, y: t.y, col: couleurTrajet(this.pal.mode), r: 10, label: 'convoi ' + cases(t.x, t.y) + ' cases', wave: false, dirx: 0, diry: 0, hit: true });
+    }
     // 3. les bastions et la forteresse
     const list: Mark[] = [];
     for (const o of state.outposts.values()) {
@@ -3326,7 +3343,7 @@ export class Renderer {
       lx = Math.max(tw / 2 + 2, Math.min(w - tw / 2 - 2, lx));
       // le repère lui-même est un obstacle ; l'étiquette cède la place selon sa nature (assaut, attaque, objectif, bastion)
       this.addObst(p.x - it.r - 1, p.y - it.r - 1, p.x + it.r + 1, p.y + it.r + 1);
-      this.addLab(3, it.label, lx, ly, tw, 16 * tsm, it.d < 0 ? 8 : it.d === 0 ? 7 : it.d === 0.5 ? 6 : 3, it.d > 0.5, it.col, false);
+      this.addLab(3, it.label, lx, ly, tw, 16 * tsm, it.d < 0 ? 8 : it.d === 0 ? 7 : it.d === 0.5 ? 6 : it.d === 0.6 ? 5 : 3, it.d > 0.5, it.col, false);
       if (it.hit) hits.push({ sx: p.x, sy: p.y, wx: it.x, wy: it.y });
     }
   }

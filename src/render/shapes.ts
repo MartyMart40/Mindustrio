@@ -1730,6 +1730,40 @@ function drawHumanBase(g: Ctx, type: HumanId, x: number, y: number, u: number, a
       disc(g, x, y, 0.12 * u); g.fill();
       break;
     }
+    case 'camion': {
+      // camion blindé vu de dessus, tourné vers l'est : roues qui dépassent, caisse à plaques rivetées, cabine
+      // à pare-brise, phares à l'avant, trappe de toit
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+      g.lineJoin = 'round';
+      g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
+      g.fillStyle = '#1b2433';
+      for (const fx of [0.38, -0.3]) for (const fy of [0.38, -0.38]) {
+        poly(g, x, y, [fx + 0.14, fy + 0.07, fx - 0.14, fy + 0.07, fx - 0.14, fy - 0.07, fx + 0.14, fy - 0.07], u, ang); g.fill(); g.stroke();
+      }
+      // caisse arrière
+      g.fillStyle = col;
+      poly(g, x, y, [0.02, 0.33, -0.66, 0.33, -0.66, -0.33, 0.02, -0.33], u, ang); g.fill(); g.stroke();
+      // cabine blindée, plus étroite, nez incliné
+      g.fillStyle = '#566a8c';
+      poly(g, x, y, [0.62, 0.2, 0.62, -0.2, 0.46, -0.3, 0.05, -0.3, 0.05, 0.3, 0.46, 0.3], u, ang); g.fill(); g.stroke();
+      g.fillStyle = '#c9e4ff';
+      poly(g, x, y, [0.5, 0.17, 0.5, -0.17, 0.4, -0.22, 0.4, 0.22], u, ang); g.fill();
+      if (fin) {
+        // plaques de blindage et rivets sur la caisse
+        g.strokeStyle = '#0a1420'; g.lineWidth = 0.035 * u;
+        g.beginPath();
+        for (const fx of [-0.22, -0.44]) { const [ax, ay] = P(fx, 0.33), [bx, by] = P(fx, -0.33); g.moveTo(ax, ay); g.lineTo(bx, by); }
+        g.stroke();
+        g.fillStyle = '#e6c24a';
+        const [ax, ay] = P(-0.33, 0), [bx, by] = P(-0.55, 0);
+        disc(g, ax, ay, 0.06 * u); g.fill(); disc(g, bx, by, 0.06 * u); g.fill();
+      }
+      // phares
+      g.fillStyle = '#fff3b0';
+      for (const fy of [0.15, -0.15]) { const [hx, hy] = P(0.65, fy); disc(g, hx, hy, 0.05 * u); g.fill(); }
+      break;
+    }
     case 'mecha': {
       // Mécha-goliath : quatre jambes de pylône, énorme coque blindée rayée de jaune, canon lourd sur le dos,
       // deux lance-flammes à l'avant, verrière rouge, cheminée du réacteur
