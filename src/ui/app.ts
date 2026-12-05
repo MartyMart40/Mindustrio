@@ -71,6 +71,7 @@ import { Cinematique } from './cinematique';
 import type { Palette } from './cinematique';
 import { planetReport } from './bilan';
 import { reglagesAmbiance } from '../render/ambiance';
+import { reglagesEau } from '../render/eau';
 import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
 import { Hud, TOOL_KEYS, nodeLabel } from './hud';
 import { bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien } from './boss';
@@ -576,6 +577,7 @@ export function mount(root: HTMLElement): void {
     renderer.jourNuit = getPref('jourNuit') !== 'non';
     juice.calm = fx.calm;
     renderer.setAmbiance(reglagesAmbiance(getPref('qualite'), getPref('effets'), false, qs.lowDetail, getPref('jourNuit') !== 'non'));
+    renderer.setEau(reglagesEau(getPref('qualite'), getPref('effets'), false, qs.lowDetail));
     renderer.chunks.setHaze(fx.haze);
     juice.setLowDetail(qs.lowDetail);
     juice.setParticleLevel(fx.particleLevel);

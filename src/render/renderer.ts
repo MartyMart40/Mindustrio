@@ -13,6 +13,8 @@ import { SegIndex, segChunkKey } from './segindex';
 import { DecorCache, addTrees, decorStep, fillTrees } from './decor';
 import { Ambiance, ZOOM_AMBIANCE, forceVent } from './ambiance';
 import type { ReglagesAmbiance } from './ambiance';
+import { Eau, ZOOM_EAU } from './eau';
+import type { ReglagesEau } from './eau';
 import { OrganSprites, SHADOW } from './sprites';
 import { cadenceCerveau, formeCerveau, fractionVie, stadeAffiche, stadeValide } from './cerveau';
 import { dessinerParureArriere, dessinerParureAvant } from './cerveauDessin';
@@ -198,6 +200,23 @@ export class Renderer {
   /** détails animés du sol par biome (lucioles, herbes, bulles...) : rendu seulement */
   private ambiance = new Ambiance();
   setAmbiance(r: ReglagesAmbiance): void { this.ambiance.reglages = r; }
+  /** eau et herbe vivantes (voir eau.ts) : un changement de qualité refait aussi les textures du sol */
+  private eau = new Eau();
+  setEau(r: ReglagesEau): void {
+    this.eau.reglages = r;
+    this.ambiance.sansHerbe = r.herbe;
+    if (this.chunks.setJolie(r.jolie)) { this.decor.reset(); this.staticAt.ok = false; }
+  }
+  private drawEau(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, z: number): void {
+    const wt = state.weather;
+    const storm = wt !== undefined && wt.kind === 'poussiere';
+    const crue = wt !== undefined && wt.kind === 'crue' ? forceMeteo(state.tick, wt, METEO.crue.duree, METEO_WARN).force : 0;
+    const f = storm ? forceMeteo(state.tick, wt, METEO.poussiere.duree, METEO_WARN).force : 0;
+    this.eau.draw(this.g, this.chunks, state, x0, y0, x1, y1, time, {
+      biome: biomeOf(state.planet || 1).id, nuit: this.jourNuit ? teinteCycle(state.tick).nuit : 0, vent: forceVent(storm, f), crue, zoom: z,
+      segs: this.segIdx.buckets, bx: state.brain.x + 0.5, by: state.brain.y + 0.5, br: this.br, herbe: [this.chunks.treeLight, this.chunks.treeMid],
+    });
+  }
   /** lutins des organes animés (voir OrganSprites) */
   private sprites = new OrganSprites();
   /** lutins des humains par type et par couleur (voir humains.ts) */
@@ -371,7 +390,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.sprites.reset(); this.humSprites.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
+  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -441,6 +460,7 @@ export class Renderer {
       this.drawStatic(state, x0, y0, x1, y1, time, ov, lod, far);
     }
     // ---- ce qui bouge à chaque image
+    if (!this.reduced && z >= ZOOM_EAU) this.drawEau(state, x0, y0, x1, y1, time, z);
     if (!this.reduced && z >= ZOOM_AMBIANCE) this.drawAmbiance(state, x0, y0, x1, y1, time, z);
     if (ov.showRoute || ov.routeHints) this.drawRoute(state, ov, time);
     this.drawGrowth(state, time);

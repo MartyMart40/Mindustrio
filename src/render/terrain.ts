@@ -9,6 +9,7 @@ import { generateChunk } from '../sim/world';
 import { biomeOf } from '../content/content';
 import { biomeStyle } from './palette';
 import { ajouterFixes, remplirFixes } from './ambiance';
+import { semerBords, semerSol } from './eau';
 import type { BiomeStyle, DetailKind, TreeShape } from './palette';
 import { teinter as tc } from './teintes';
 
@@ -284,6 +285,17 @@ export class ChunkCache {
     this.tex.clear();
   }
 
+  /** détails fixes soignés (eau trouble du marais, rives irrégulières, cailloux, feuilles) ; faux en qualité Basse */
+  jolie = false;
+  private biomeId = 'prairie';
+  /** Retourne vrai si le réglage a changé (les textures du sol sont alors refaites : le décor composé doit l'être aussi). */
+  setJolie(on: boolean): boolean {
+    if (on === this.jolie) return false;
+    this.jolie = on;
+    this.tex.clear();
+    return true;
+  }
+
   reset(seed: number, planet = 1): void {
     this.seed = seed;
     this.planet = planet;
@@ -291,6 +303,7 @@ export class ChunkCache {
       const biome = biomeOf(planet);
       const pal = biome.palette;
       this.style = biomeStyle(biome.id);
+      this.biomeId = biome.id;
       this.treeShape = this.style.tree;
       const sol = hexRgb(pal.sol), sol2 = hexRgb(pal.sol2), roche = hexRgb(pal.roche), eau = hexRgb(pal.eau), arbre = hexRgb(pal.arbre);
       this.solA = scale(sol, 1.12); this.solB = scale(sol2, 1.12);
@@ -474,6 +487,9 @@ export class ChunkCache {
       }
     }
 
+    // 5c. rives irrégulières, cailloux et feuilles mortes (qualité au-dessus de Basse)
+    if (this.jolie) this.drawBords(g, state, cx, cy, gt);
+
     // 6. grain fin, périodique sur 16 tuiles : se raccorde d'un morceau à l'autre
     const pat = g.createPattern(grainTex(), 'repeat');
     if (pat) { g.fillStyle = pat; g.fillRect(0, 0, SIZE, SIZE); }
@@ -605,11 +621,18 @@ export class ChunkCache {
       depthBuf[j * SG + i] = best;
     }
     const sh = this.eauShallow, dp = this.eauB;
+    const jolie = this.jolie, murk = jolie && this.biomeId === 'marais';
     this.paintField(ox, oy, (i, j, wx, wy, out) => {
       const d = depthBuf[j * SG + i];
       const t = d === 0 ? 0 : Math.min(1, Math.max(0, (d - 1) / 2.4));
-      const m = 0.94 + this.vnoise(wx / 3.5 + 7, wy / 3.5 - 3, s + 8) * 0.12;
+      let m = 0.94 + this.vnoise(wx / 3.5 + 7, wy / 3.5 - 3, s + 8) * 0.12;
+      if (jolie) m = 0.88 + this.vnoise(wx / 3.5 + 7, wy / 3.5 - 3, s + 8) * 0.14 + this.vnoise(wx / 1.7 + 3, wy / 1.7 + 11, s + 9) * 0.1;
       out[0] = (sh[0] + (dp[0] - sh[0]) * t) * m; out[1] = (sh[1] + (dp[1] - sh[1]) * t) * m; out[2] = (sh[2] + (dp[2] - sh[2]) * t) * m;
+      if (murk) {
+        // eau trouble : vers un vert-brun de vase, plus fort en profondeur
+        const q = 0.12 + 0.22 * this.vnoise(wx / 5 + 31, wy / 5 - 8, s + 10) + 0.1 * t;
+        out[0] += (50 * m - out[0]) * q; out[1] += (74 * m - out[1]) * q; out[2] += (52 * m - out[2]) * q;
+      }
     });
     g.save();
     g.clip(water);
@@ -620,6 +643,23 @@ export class ChunkCache {
     const f = this.style.foam;
     g.fillStyle = `rgba(${f[0]},${f[1]},${f[2]},0.4)`;
     g.fill(this.doubled(water, -2, -2), 'evenodd');
+    if (murk) {
+      // vase en suspension et lentilles d'eau
+      const vase = new Path2D(), lent = new Path2D();
+      for (let ly = -1; ly <= CHUNK; ly++) for (let lx = -1; lx <= CHUNK; lx++) {
+        if (gt(lx, ly) !== Terrain.Eau) continue;
+        const wx = ox + lx, wy = oy + ly;
+        const h = hash2(wx, wy, s + 171);
+        if (h < 0.22) { const x = (lx + hash2(wx, wy, s + 172)) * TP, y = (ly + hash2(wx, wy, s + 173)) * TP, r = 4 + h * 22; vase.moveTo(x + r, y); vase.ellipse(x, y, r, r * 0.6, h * 6, 0, TAU); }
+        const h2 = hash2(wx, wy, s + 174);
+        if (h2 < 0.12) {
+          const x = (lx + 0.2 + hash2(wx, wy, s + 175) * 0.6) * TP, y = (ly + 0.2 + hash2(wx, wy, s + 176) * 0.6) * TP;
+          for (let q = 0; q < 4; q++) lent.rect(x + (hash2(wx, wy, s + 177 + q) - 0.5) * 9, y + (hash2(wx, wy, s + 181 + q) - 0.5) * 6, 2.2, 1.6);
+        }
+      }
+      g.fillStyle = 'rgba(30,46,18,0.2)'; g.fill(vase);
+      g.fillStyle = 'rgba(150,180,80,0.5)'; g.fill(lent);
+    }
     // quelques reflets, loin des rives
     g.strokeStyle = `rgba(${f[0]},${f[1]},${f[2]},0.2)`; g.lineWidth = 1;
     g.beginPath();
@@ -634,6 +674,41 @@ export class ChunkCache {
     }
     g.stroke();
     g.restore();
+  }
+
+  /** Taches de terre humide et petits cailloux le long des rives et de la roche, puis cailloux et feuilles du sol nu. */
+  private drawBords(g: CanvasRenderingContext2D, state: GameState, cx: number, cy: number, gt: (lx: number, ly: number) => number): void {
+    const s = this.seed, ox = cx * CHUNK, oy = cy * CHUNK;
+    const type = (x: number, y: number): number => gt(x - ox, y - oy);
+    const b = semerBords(type, ox, oy, CHUNK, s);
+    const sombre = new Path2D(), humide = new Path2D(), clair = new Path2D();
+    const pt = (p: Path2D, x: number, y: number, rx: number, ry: number, rot: number): void => { p.moveTo((x - ox) * TP + rx * TP, (y - oy) * TP); p.ellipse((x - ox) * TP, (y - oy) * TP, rx * TP, ry * TP, rot, 0, TAU); };
+    for (let i = 0; i < b.length; i += 5) {
+      const x = b[i], y = b[i + 1], r = b[i + 2], k = b[i + 3], v = b[i + 4];
+      if (k === 0) pt(humide, x, y, r, r * 0.65, v * 3);
+      else if (k === 1) pt(clair, x, y, r, r * 0.7, v * 3);
+      else pt(sombre, x, y, r, r * 0.7, v * 3);
+    }
+    g.fillStyle = 'rgba(28,24,12,0.22)'; g.fill(humide);
+    g.fillStyle = 'rgba(14,12,10,0.34)'; g.fill(sombre);
+    g.fillStyle = 'rgba(206,196,164,0.5)'; g.fill(clair);
+    // sol nu : quelques cailloux (avec ombre) et feuilles mortes selon le biome
+    const ch = this.chunk(state, cx, cy);
+    const id = this.biomeId;
+    const feuilles = id === 'prairie' || id === 'marais' || id === 'jungle';
+    const cailloux = id === 'massif' ? 0.03 : id === 'cendres' ? 0.015 : 0.022;
+    const nu = (x: number, y: number): boolean => ch.nodeKind[(y - oy) * CHUNK + (x - ox)] === 0;
+    const l = semerSol(type, nu, ox, oy, CHUNK, s, feuilles, cailloux);
+    const ombre = new Path2D(), pierre = new Path2D(), vert = new Path2D(), brun = new Path2D();
+    for (let i = 0; i < l.length; i += 5) {
+      const x = l[i], y = l[i + 1], t = l[i + 2], sz = l[i + 3], v = l[i + 4];
+      if (t === 0) { pt(ombre, x + 0.02, y + 0.03, sz * 1.1, sz * 0.7, 0); pt(pierre, x, y, sz, sz * 0.68, v * 3); }
+      else pt(v < 0.5 ? vert : brun, x, y, sz, sz * 0.4, v * 6);
+    }
+    g.fillStyle = 'rgba(8,6,6,0.3)'; g.fill(ombre);
+    g.fillStyle = id === 'massif' ? 'rgba(176,184,200,0.5)' : 'rgba(176,170,156,0.45)'; g.fill(pierre);
+    g.fillStyle = id === 'jungle' ? 'rgba(96,170,70,0.42)' : 'rgba(128,150,60,0.4)'; g.fill(vert);
+    g.fillStyle = 'rgba(160,104,48,0.42)'; g.fill(brun);
   }
 
   private drawRock(g: CanvasRenderingContext2D, ox: number, oy: number, gt: (lx: number, ly: number) => number): void {
