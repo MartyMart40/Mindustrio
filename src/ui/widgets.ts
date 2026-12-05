@@ -3,6 +3,25 @@ import { ITEMS, ITEM_ORDER } from '../content/content';
 import type { Cost, ItemId } from '../sim/types';
 import { fmt, h } from './dom';
 import { messageLife } from './messages';
+import { couleurMatiere, normMode, paletteCouleurs } from '../render/couleurs';
+import { getPref } from './confort';
+
+/** Couleur d'une matière selon la préférence Couleurs. */
+function couleurItem(id: ItemId): string {
+  const mode = normMode(getPref('couleurs'));
+  return mode === 'daltonisme' ? couleurMatiere(paletteCouleurs(mode), id, ITEMS[id].color) : ITEMS[id].color;
+}
+
+/** Pastille de matière : suit la préférence Couleurs, y compris quand elle change en cours de partie. */
+export function colorDot(dot: HTMLElement, id: ItemId): void {
+  dot.dataset.item = id;
+  dot.style.background = couleurItem(id);
+}
+try {
+  window.addEventListener('voracine-confort', () => {
+    for (const d of Array.from(document.querySelectorAll('i.vx-dot[data-item]')) as HTMLElement[]) d.style.background = couleurItem(d.dataset.item as ItemId);
+  });
+} catch { /* sans fenêtre */ }
 
 /** Nombre court à la française : 0,05 ; 1,5 ; 12. */
 export function num(n: number, digits = 2): string {
@@ -35,7 +54,7 @@ export function costChips(parent: HTMLElement, cost: Cost, exact = false): Map<I
     const c = h('span', 'vx-cost', undefined, parent);
     c.title = ITEMS[id].name;
     const dot = h('i', 'vx-dot', undefined, c);
-    dot.style.background = ITEMS[id].color;
+    colorDot(dot, id);
     h('b', undefined, exact && n < 10 ? num(n) : fmt(Math.ceil(n)), c);
     h('small', 'vx-cost-name', SHORT_ITEM[id] || ITEMS[id].name.toLowerCase(), c);
     map.set(id, c);

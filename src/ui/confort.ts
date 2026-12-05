@@ -76,6 +76,11 @@ export const PREFS: PrefDef[] = [
     defTouch: 'oui', defMouse: 'non',
   },
   {
+    key: 'couleurs', label: 'Couleurs',
+    choices: [{ value: 'normales', label: 'Normales' }, { value: 'daltonisme', label: 'Daltonisme (rouge-vert)' }, { value: 'contraste', label: 'Contraste élevé' }],
+    defTouch: 'normales', defMouse: 'normales',
+  },
+  {
     key: 'autoRemplace', label: 'Remplacer seul les organes détruits',
     choices: [{ value: 'non', label: 'Non' }, { value: 'oui', label: 'Oui' }],
     defTouch: 'oui', defMouse: 'non',

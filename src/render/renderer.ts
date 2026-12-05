@@ -11,6 +11,9 @@ import { ChunkCache, hash2 } from './terrain';
 import { SegIndex, segChunkKey } from './segindex';
 import { DecorCache, addTrees, decorStep, fillTrees } from './decor';
 import { OrganSprites, SHADOW } from './sprites';
+import { couleurAmi, couleurEnnemi, couleurMatiere, normMode, paletteCouleurs } from './couleurs';
+import type { PaletteCouleurs } from './couleurs';
+import { getPref } from '../ui/confort';
 import { canAfford } from '../sim/stock';
 import { FOCUS_RING_MIN_PX, FOCUS_VEIL, problemOf } from '../ui/trouver';
 import { LABEL_PX, PLAN_MIN_PX, PLAN_W } from '../ui/pousse';
@@ -245,6 +248,24 @@ export class Renderer {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.g = canvas.getContext('2d', { alpha: false })!;
+    this.majCouleurs();
+    // la préférence Couleurs s'applique sans recharger
+    try { window.addEventListener('voracine-confort', () => this.majCouleurs()); } catch { /* sans fenêtre */ }
+  }
+
+  /** Palette des couleurs clés (préférence Confort « Couleurs ») ; vide les lutins s'ils dépendent d'elle. */
+  private pal: PaletteCouleurs = paletteCouleurs('normales');
+  majCouleurs(): void {
+    const mode = normMode(getPref('couleurs'));
+    if (mode === this.pal.mode) return;
+    const col = (src: Record<string, { color: string }>): Record<string, string> => {
+      const o: Record<string, string> = {};
+      for (const k of Object.keys(src)) o[k] = src[k].color;
+      return o;
+    };
+    this.pal = paletteCouleurs(mode, { matieres: col(ITEMS), amis: col(CREATURES), ennemis: col(HUMANS) });
+    this.sprites.reset();
+    this.staticAt.ok = false;
   }
 
   resize(w: number, h: number, dpr: number): void {
@@ -1040,11 +1061,12 @@ export class Renderer {
       g.globalAlpha = 1;
     }
     // paquets
-    g.lineWidth = 0.045; g.strokeStyle = 'rgba(10,5,10,0.85)';
+    g.lineWidth = this.pal.largeurPaquet; g.strokeStyle = this.pal.contourPaquet;
     for (const item of ITEM_ORDER) {
       const pp = packets.get(item);
       if (!pp) continue;
-      g.fillStyle = fine ? satColor(ITEMS[item].color) : ITEMS[item].color;
+      const ic = couleurMatiere(this.pal, item, ITEMS[item].color);
+      g.fillStyle = fine ? satColor(ic) : ic;
       g.fill(pp);
       if (!this.lowDetail) g.stroke(pp);
     }
@@ -1061,9 +1083,9 @@ export class Renderer {
         (f > 0.5 ? hi : f > 0.25 ? mid : low).rect(X, Y, 0.7 * Math.max(0, f), 0.1);
       }
       g.fillStyle = 'rgba(8,4,8,0.85)'; g.fill(bg);
-      g.fillStyle = '#8fd14f'; g.fill(hi);
-      g.fillStyle = '#f0b64a'; g.fill(mid);
-      g.fillStyle = '#ff6b4a'; g.fill(low);
+      g.fillStyle = this.pal.barre.bon; g.fill(hi);
+      g.fillStyle = this.pal.barre.moyen; g.fill(mid);
+      g.fillStyle = this.pal.barre.bas; g.fill(low);
     }
   }
 
@@ -1251,6 +1273,10 @@ export class Renderer {
     }
     g.fillStyle = OUTLINE;
     g.beginPath(); g.arc(x, y, 1.66 * k * pulse, 0, TAU); g.fill();
+    if (this.pal.contourCerveau) {
+      g.strokeStyle = this.pal.contourCerveau; g.lineWidth = 0.1 * Math.sqrt(k);
+      g.beginPath(); g.arc(x, y, 1.72 * k * pulse, 0, TAU); g.stroke();
+    }
     // lobes : de plus en plus nombreux
     const lobes = 8 + (R - 1) * 3;
     const lr = 0.6 * k * (8 / lobes) * 1.12;
@@ -1577,12 +1603,21 @@ export class Renderer {
     g.setLineDash([]);
   }
 
+  /** Contraste élevé : anneau clair sous un ennemi pour le détacher du terrain. */
+  private anneauEnnemi(x: number, y: number, type: string): void {
+    const g = this.g;
+    const r = type === 'titan' ? 1.6 : type === 'marcheur' || type === 'barge' ? 0.85 : 0.5;
+    g.strokeStyle = this.pal.contourEnnemi!; g.lineWidth = this.pal.largeurEnnemi;
+    g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
+  }
+
   private bar(x: number, y: number, w: number, f: number, human: boolean): void {
     const g = this.g;
     f = Math.max(0, Math.min(1, f));
     g.fillStyle = 'rgba(8,4,8,0.85)';
     g.fillRect(x - w / 2 - 0.03, y - 0.03, w + 0.06, 0.16);
-    g.fillStyle = human ? '#5fb0ff' : f > 0.5 ? '#8fd14f' : f > 0.25 ? '#f0b64a' : '#ff6b4a';
+    const pb = this.pal.barre;
+    g.fillStyle = human ? pb.ennemi : f > 0.5 ? pb.bon : f > 0.25 ? pb.moyen : pb.bas;
     g.fillRect(x - w / 2, y, w * f, 0.1);
   }
 
@@ -1636,7 +1671,7 @@ export class Renderer {
     for (const c of state.creatures.values()) {
       if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
       const [x, y, ang] = pos(c.id, c.x, c.y);
-      drawCreature(g, c.type, x, y, 1, ang, time, CREATURES[c.type].color);
+      drawCreature(g, c.type, x, y, 1, ang, time, couleurAmi(this.pal, c.type, CREATURES[c.type].color));
       // sim-06 : repli vers le foyer, un anneau clair pointillé
       if (c.retreat) {
         g.save();
@@ -1664,7 +1699,8 @@ export class Renderer {
     }
     for (let i = 0; i < list.length; i++) {
       const h = list[i], x = hx[i], y = hy[i];
-      drawHuman(g, h.type, x, y, 1, ha[i], time, HUMANS[h.type].color);
+      if (this.pal.contourEnnemi) this.anneauEnnemi(x, y, h.type);
+      drawHuman(g, h.type, x, y, 1, ha[i], time, couleurEnnemi(this.pal, h.type, HUMANS[h.type].color));
       if (h.type === 'titan') this.bar(x, y - 1.85, 2.8, h.hp / h.maxHp, true);
       else if (h.hp < h.maxHp) { const big = h.type === 'marcheur' || h.type === 'barge'; this.bar(x, y - (big ? 0.95 : 0.55), big ? 1.2 : 0.6, h.hp / h.maxHp, true); }
     }
@@ -1718,7 +1754,7 @@ export class Renderer {
       if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
       const [x, y] = lerp(c.id, c.x, c.y);
       const r = c.type === 'colosse' ? 1.1 : c.type === 'broyeur' ? 0.5 : 0.3;
-      const p = get(CREATURES[c.type].color);
+      const p = get(couleurAmi(this.pal, c.type, CREATURES[c.type].color));
       p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
       // repli vers le foyer : anneau clair, lisible aussi en vue éloignée
       if (c.retreat) { const q = get('#8fe0ff'); const rr = r + 0.35; q.moveTo(x + rr, y); q.arc(x, y, rr, 0, TAU); retreatRings.push([x, y, rr]); }
@@ -1728,11 +1764,12 @@ export class Renderer {
       const [x, y] = lerp(h.id, h.x, h.y);
       const titan = h.type === 'titan';
       const r = titan ? 1.5 : h.type === 'marcheur' || h.type === 'barge' ? 0.6 : 0.34;
-      const p = get(HUMANS[h.type].color);
+      const p = get(couleurEnnemi(this.pal, h.type, HUMANS[h.type].color));
       p.moveTo(x, y - r); p.lineTo(x + r, y); p.lineTo(x, y + r); p.lineTo(x - r, y); p.closePath();
       if (titan) { const q = get('#ff7a3c'); q.moveTo(x + 0.5, y); q.arc(x, y, 0.5, 0, TAU); }
     }
-    g.strokeStyle = '#0a0a10'; g.lineWidth = 0.09;
+    const ce = this.pal.contourEnnemi;
+    g.strokeStyle = ce ?? '#0a0a10'; g.lineWidth = ce ? 0.16 : 0.09;
     for (const [col, p] of batch) { if (col === '#8fe0ff') continue; g.fillStyle = col; g.stroke(p); g.fill(p); }
     if (retreatRings.length) {
       g.save();
@@ -1772,7 +1809,7 @@ export class Renderer {
             const bp = f.humain ? tirH : tirO!; bp.moveTo(f.x1, f.y1); bp.lineTo(f.x2, f.y2); break;
           }
           g.globalAlpha = a;
-          g.strokeStyle = f.humain ? '#ffe2a8' : '#ff8fc0';
+          g.strokeStyle = f.humain ? this.pal.tir.ennemi : this.pal.tir.ami;
           g.lineWidth = f.humain ? 0.07 : 0.09;
           g.beginPath(); g.moveTo(f.x1, f.y1); g.lineTo(f.x2, f.y2); g.stroke();
           g.fillStyle = f.humain ? '#ffb45c' : '#ffd0ee';
@@ -1855,8 +1892,8 @@ export class Renderer {
     }
     g.globalAlpha = 1;
     if (tirH && tirO) {
-      g.lineWidth = 0.07; g.strokeStyle = '#ffe2a8'; g.stroke(tirH);
-      g.lineWidth = 0.09; g.strokeStyle = '#ff8fc0'; g.stroke(tirO);
+      g.lineWidth = 0.07; g.strokeStyle = this.pal.tir.ennemi; g.stroke(tirH);
+      g.lineWidth = 0.09; g.strokeStyle = this.pal.tir.ami; g.stroke(tirO);
     }
   }
 

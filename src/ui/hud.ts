@@ -29,7 +29,7 @@ import { marchSeconds } from '../sim/path';
 import { History, Meter } from './stats';
 import { HAUTS_FAITS, lireMemoire } from './hautsFaits';
 import { NOUVEAUTES, dateFr, marquerVue, nouveauAVoir, type Nouveaute } from './nouveautes';
-import { costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
+import { colorDot, costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
 import { Journal, LIFE_MAX_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, levelOf, messageLife } from './messages';
 import type { JournalFilter, Kind, Level } from './messages';
 import { causesDefaite } from './fin';
@@ -405,7 +405,7 @@ export class Hud {
       const chip = h('span', 'vx-chip', undefined, stock);
       chip.title = ITEMS[id].name + ' : ' + ITEMS[id].desc;
       const dot = h('i', 'vx-dot', undefined, chip);
-      dot.style.background = ITEMS[id].color;
+      colorDot(dot, id);
       const num = h('b', undefined, '0', chip);
       if (id === 'biomasse') { this.bioChip = chip; this.rateEl = h('em', 'vx-rate', '', chip); }
       this.stockEls.set(id, { chip, num });
@@ -1287,7 +1287,7 @@ export class Hud {
       const row = h('div', 'vx-prod-row', undefined, table);
       const nm = h('span', 'vx-prod-name', undefined, row);
       const dot = h('i', 'vx-dot', undefined, nm);
-      dot.style.background = ITEMS[id].color;
+      colorDot(dot, id);
       h('span', undefined, ITEMS[id].name, nm);
       const stock = h('b', undefined, '0', row);
       const rate = h('span', 'vx-prod-rate', '0', row);
