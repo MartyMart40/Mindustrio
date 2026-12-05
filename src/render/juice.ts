@@ -9,7 +9,8 @@ import type { OrganId } from '../sim/types';
 import { brainR } from './brain';
 import { bulleAutorisee, bulleDue } from './vie';
 import type { Camera } from './camera';
-import { ONDE_PORTEE, couleurStade, lisereAlpha, lueurAlpha, poidsBords } from './moments';
+import { ONDE_PORTEE, couleurStade, flashBossAlpha, lisereAlpha, lueurAlpha, poidsBords, sequenceFinale } from './moments';
+import type { ExplosionFinale } from './moments';
 import { NODES } from '../content/content';
 import { nodeAt } from '../sim/world';
 
@@ -121,6 +122,9 @@ export class Juice {
   // grands moments (horloge t en secondes ; -100 = rien en cours)
   private alertAt = -100; private alertDir = 0; private alertDir2: number | null = null;
   private lueurAt = -100; private lueurCol = 0;
+  // chute d'un boss : flash blanc et série d'explosions (retards en secondes depuis `finaleAt`)
+  private flashBossAt = -100;
+  private finaleAt = -100; private finaleX = 0; private finaleY = 0; private finaleIdx = 0; private finaleSeq: ExplosionFinale[] = [];
   private lit = new Set<number>();
   private bx = 0; private by = 0; private br = 1;
   // vue courante (monde), mise à jour par observe
@@ -161,6 +165,7 @@ export class Juice {
     this.needSync = true;
     this.burstUntil = 0;
     this.alertAt = -100; this.lueurAt = -100;
+    this.flashBossAt = -100; this.finaleSeq = []; this.finaleIdx = 0;
     this.lit.clear();
     this.lastHit.clear();
   }
@@ -284,6 +289,46 @@ export class Juice {
         this.alertAt = this.t; this.alertDir = s.waves.dir;
         this.alertDir2 = typeof s.waves.dir2 === 'number' ? s.waves.dir2 : null;
         break;
+      case 'bossArrive': {
+        // le boss paraît : liseré rouge du côté d'où il vient, onde de choc sur son point d'arrivée
+        this.alertAt = this.t; this.alertDir = Math.atan2(ev.y - s.brain.y, ev.x - s.brain.x); this.alertDir2 = null;
+        this.ring(ev.x, ev.y, 0.5, 7, 1, C_ROUGE, 0.3, true);
+        if (this.vis(ev.x, ev.y, 10)) this.shake(3);
+        break;
+      }
+      case 'bossPas': {
+        // pas du mécha : le sol tremble (rien en Effets réduits), un nuage de poussière brune
+        if (this.calm || this.reduced) break;
+        this.ring(ev.x, ev.y, 0.8, 3.4, 0.5, C_TERRE, 0.2, true);
+        this.burst(ev.x, ev.y, 10, 0.8, 2.6, 0.7, 0.14, C_TERRE, C_TERRE2, 2);
+        if (this.vis(ev.x, ev.y, 14)) this.shake(2.6);
+        break;
+      }
+      case 'bossCanon': {
+        // coup de canon : flamme à la bouche, onde et gerbe d'éclats sur l'organe détruit
+        this.ring(ev.tx, ev.ty, 0.3, 2.4, 0.5, C_ORANGE, 0.22, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 10, 1, 4, 0.4, 0.14, C_FEU, C_ORANGE, 0);
+        this.burst(ev.tx, ev.ty, 24, 1.5, 6, 0.8, 0.11, C_FEU, C_DEBRIS, 6);
+        if (this.vis(ev.tx, ev.ty, 6) || this.vis(ev.x, ev.y, 6)) this.shake(3.4);
+        break;
+      }
+      case 'bossBombe': {
+        // une bombe du croiseur : onde orange, éclats
+        this.ring(ev.x, ev.y, 0.3, ev.r * 1.5, 0.4, C_ORANGE, 0.2, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 10, 1.2, 4, 0.5, 0.1, C_FEU, C_DEBRIS, 5);
+        if (this.vis(ev.x, ev.y, 4)) this.shake(1.8);
+        break;
+      }
+      case 'bossTombe': {
+        // chute d'un boss : flash blanc, puis explosions en chaîne sur la carcasse, déflagration centrale
+        const sobre = this.calm || this.reduced;
+        this.flashBossAt = this.t;
+        this.finaleAt = this.t; this.finaleX = ev.x; this.finaleY = ev.y; this.finaleIdx = 0;
+        this.finaleSeq = sequenceFinale(ev.boss === 'croiseur' ? 3.6 : 3.2, sobre);
+        break;
+      }
       case 'planeteConquise':
         this.blast(s.brain.x + 0.5, s.brain.y + 0.5);
         this.burstUntil = this.t + 3;
@@ -410,6 +455,18 @@ export class Juice {
     if (speed <= 0) return;
     this.density = (speed >= 4 ? 0.5 : 1) * (this.lowDetail ? 0.6 : 1) * (this.level >= 2 ? 0.5 : this.level === 1 ? 0.7 : 1);
 
+    // chute d'un boss : explosions en chaîne
+    while (this.finaleIdx < this.finaleSeq.length && this.t - this.finaleAt >= this.finaleSeq[this.finaleIdx].delai) {
+      const e = this.finaleSeq[this.finaleIdx++];
+      const x = this.finaleX + e.dx, y = this.finaleY + e.dy, last = this.finaleIdx === this.finaleSeq.length;
+      this.ring(x, y, 0.5, 2 + 6 * e.taille, 0.5 + 0.5 * e.taille, C_ORANGE, 0.28, true);
+      if (last) this.ring(x, y, 0.5, 14, 1.4, C_CLAIR, 0.4, true);
+      if (!(this.calm || this.reduced)) {
+        this.burst(x, y, Math.round(10 + 40 * e.taille), 1.5, 4 + 6 * e.taille, 0.7 + 0.6 * e.taille, 0.14, C_FEU, C_ORANGE, 5);
+        this.burst(x, y, Math.round(4 + 14 * e.taille), 1, 6 + 4 * e.taille, 1 + 0.6 * e.taille, 0.16, C_DEBRIS, C_DEBRIS, 9);
+        if (this.vis(x, y, 14)) this.shake(last ? 5 : 2 + 2.5 * e.taille);
+      }
+    }
     // organes terminés
     for (const o of s.organs.values()) {
       const p = this.orgBuild.get(o.id);
@@ -728,6 +785,12 @@ export class Juice {
       g.globalAlpha = la * (sobre ? 0.3 : 0.5);
       g.fillStyle = gr;
       g.fillRect(sx - R, sy - R, R * 2, R * 2);
+    }
+    const fb = flashBossAlpha(this.t - this.flashBossAt, sobre);
+    if (fb > 0) {
+      g.globalAlpha = fb * 0.7;
+      g.fillStyle = '#fff3d6';
+      g.fillRect(0, 0, cam.w, cam.h);
     }
     const aa = lisereAlpha(this.t - this.alertAt, sobre);
     if (aa > 0) {

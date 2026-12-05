@@ -51,3 +51,38 @@ export function couleurStade(stade: number): string {
   const i = Math.max(0, Math.min(COULEURS_STADE.length - 1, Math.floor(stade) - 1));
   return COULEURS_STADE[i];
 }
+
+// ------------------------------------------------------------------ boss
+/** Durée du flash blanc d'une chute de boss, en secondes. */
+export const FLASH_BOSS_DUREE = 1.5;
+/**
+ * Intensité (0 à 1) du flash `age` secondes après la chute d'un boss : éclair blanc, puis fondu.
+ * Version sobre (Effets réduits) : fondu seul, plus faible et plus court, sans éclair.
+ */
+export function flashBossAlpha(age: number, sobre: boolean): number {
+  const duree = sobre ? FLASH_BOSS_DUREE * 0.6 : FLASH_BOSS_DUREE;
+  if (!(age >= 0) || age >= duree) return 0;
+  const t = age / duree;
+  if (sobre) return 0.35 * (1 - t);
+  return t < 0.08 ? t / 0.08 : Math.pow(1 - (t - 0.08) / 0.92, 2);
+}
+
+/** Une explosion de la séquence finale : retard (s), décalage depuis le centre du boss (tuiles) et taille (0 à 1). */
+export interface ExplosionFinale { delai: number; dx: number; dy: number; taille: number }
+
+/**
+ * Séquence finale d'un boss : `rayon` est la demi-taille du colosse (tuiles). Une série d'explosions qui s'enchaînent
+ * sur sa carcasse, de plus en plus fortes, puis la déflagration centrale. Pure et déterministe.
+ * Version sobre : la seule déflagration centrale.
+ */
+export function sequenceFinale(rayon: number, sobre: boolean): ExplosionFinale[] {
+  if (sobre) return [{ delai: 0, dx: 0, dy: 0, taille: 1 }];
+  const out: ExplosionFinale[] = [];
+  const n = 9;
+  for (let k = 0; k < n; k++) {
+    const a = k * 2.399963229728653, r = rayon * 0.8 * Math.sqrt((k + 0.5) / n);
+    out.push({ delai: k * 0.17, dx: Math.cos(a) * r, dy: Math.sin(a) * r, taille: 0.35 + 0.35 * (k / n) });
+  }
+  out.push({ delai: n * 0.17 + 0.2, dx: 0, dy: 0, taille: 1 });
+  return out;
+}

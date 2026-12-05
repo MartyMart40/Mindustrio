@@ -113,7 +113,7 @@ const ALL: Objective[] = [
   { id: 'mutation', base: true, text: 'Acquiers une mutation sans fin', test: (s) => Object.keys(s.evo.levels).some((k) => (s.evo.levels[k] || 0) > 0) },
   { id: 'vers-bastion', cible: 'bastion', text: 'Étends ton réseau vers un bastion : suis une flèche bleue au bord de l’écran', test: nearBastion },
   { id: 'bastion', jalon: true, cible: 'bastion', text: 'Bâtis un camp à 12 cases du bastion : bombardes, épines et couveuses (bouton Fais-le)', test: (s) => conquest(s).bastions >= 1 },
-  { id: 'assaut10', text: "Survis à l'assaut 10 et à son Titan", test: (s) => survived(s, 10) },
+  { id: 'assaut10', text: "Survis à l'assaut 10 et à son Mécha-goliath", test: (s) => survived(s, 10) },
   { id: 'bastions', jalon: true, cible: 'bastion', text: 'Détruis tous les bastions : attention, les humains ripostent à chaque fois', test: (s) => { const c = conquest(s); return c.bastionsTotal > 0 && c.bastions >= c.bastionsTotal; } },
   { id: 'forteresse', jalon: true, cible: 'forteresse', text: 'Le bouclier est tombé : détruis la forteresse', test: (s) => conquest(s).conquered },
   { id: 'essaimer', text: 'Essaime vers la planète suivante (panneau Domination)', test: () => false },

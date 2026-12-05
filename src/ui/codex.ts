@@ -3,7 +3,7 @@
  * Si un chiffre change dans les données, l'aide suit toute seule.
  */
 import {
-  AIR_MIN_RANGE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BRAIN, CONQUEST, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
+  AIR_MIN_RANGE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
   BOONS, CARACTERES, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
@@ -183,7 +183,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
   rule('L’alerte monte quand tu absorbes des gisements.',
     'Chaque segment enraciné compte (les arbres très peu), ainsi que les organes, les créatures, les évolutions, les avant-postes détruits et le temps qui passe. Plus l’alerte est haute, plus l’assaut suivant est lourd.');
   rule('La direction de l’assaut est annoncée.',
-    'Une flèche au bord de l’écran et sur la mini-carte montre d’où viendront les humains, et le panneau Assaut détaille ce qui arrive. Premier assaut après ' + num(WAVES.firstDelay / TPS / 60, 1) + ' min, puis ' + Math.round(WAVES.calm / TPS) + ' s de répit entre deux assauts. Tous les 10 assauts, un Titan mène la charge.');
+    'Une flèche au bord de l’écran et sur la mini-carte montre d’où viendront les humains, et le panneau Assaut détaille ce qui arrive. Premier assaut après ' + num(WAVES.firstDelay / TPS / 60, 1) + ' min, puis ' + Math.round(WAVES.calm / TPS) + ' s de répit entre deux assauts. Tous les 10 assauts, un boss mène la charge : un Mécha-goliath aux assauts 10, 30, 50, un Croiseur aérien aux assauts 20, 40. Il est annoncé à l’avance dans le panneau Assaut et sa vie s’affiche en haut de l’écran.');
   try {
     const cq = CONQUEST, rp = CONQUEST.reprisal;
     rule('Conquérir la planète : bastions, puis forteresse.',
@@ -279,9 +279,9 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
   const hs = (Object.keys(HUMANS) as HumanId[]).sort((a, b) => HUMANS[a].fromWave - HUMANS[b].fromWave);
   for (const id of hs) {
     const d = HUMANS[id];
-    const k = id === 'titan' ? 0.26 : id === 'marcheur' || id === 'barge' ? 0.5 : 0.95;
+    const k = id === 'mecha' ? 0.15 : id === 'croiseur' ? 0.13 : id === 'titan' ? 0.26 : id === 'marcheur' || id === 'barge' ? 0.5 : 0.95;
     const e = entry(hu, icon((g, x, y, u) => drawHuman(g, id, x, y, u * k, -0.5, 0, d.color), 96), d.name,
-      id === 'titan' ? 'Colosse, tous les 10 assauts' : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
+      id === 'mecha' ? 'BOSS, assauts 10, 30, 50...' : id === 'croiseur' ? 'BOSS, assauts 20, 40... (et 15, 35... dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'titan' ? 'Colosse, dès l’assaut 20 et aux sorties de la forteresse' : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
     const rows: [string, string][] = [];
     rows.push(['Vie', String(d.hp)]);
     rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + num(d.range) + ' tuiles'
@@ -291,6 +291,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     if (d.vsAir !== undefined) rows.push(['Contre les volants', 'dégâts x' + num(d.vsAir) + ' sur les créatures volantes ; son filet les cloue au sol ' + num((d.net ?? 0) / TPS) + ' s (ni mouvement ni tir ; les méga-bibittes y échappent). Il ne vient que si tu as des volants : plus tu en as, plus il est nombreux.']);
     if (d.reveal !== undefined) rows.push(['Flair', 'toute fouisseuse sous terre à moins de ' + num(d.reveal) + ' tuiles est révélée : visible, et touchée par les tirs et les épines. Il ne vient que si tu as des fouisseuses.']);
     if (d.desc) rows.push(['Tactique', d.desc]);
+    if (d.boss) rows.push(['Récompense', costWords(BOSS.reward[id as 'mecha' | 'croiseur']) + ', versés à sa chute, et un haut fait']);
     facts(e, rows);
   }
   const eo = entry(hu, null, 'Avant-poste', 'Structure fixe');

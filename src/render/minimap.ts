@@ -161,18 +161,21 @@ export class Minimap {
     for (const pass of [0, 1]) {
       g.fillStyle = pass ? (atk ? '#ff8a1e' : '#ffb45c') : '#140a04';
       for (const h of state.humans.values()) {
-        if (h.type === 'titan') continue;
+        if (h.type === 'titan' || h.type === 'mecha' || h.type === 'croiseur') continue;
         const x = Math.max(2, Math.min(S - 2, X(h.x))), y = Math.max(2, Math.min(S - 2, Y(h.y)));
         const r = pass ? hs / 2 : hs / 2 + 1;
         g.fillRect(x - r, y - r, r * 2, r * 2);
       }
     }
     for (const h of state.humans.values()) {
-      if (h.type !== 'titan') continue;
-      // le titan se repère de loin
-      const x = Math.max(5, Math.min(S - 5, X(h.x))), y = Math.max(5, Math.min(S - 5, Y(h.y)));
-      g.fillStyle = '#0a1420'; g.fillRect(x - 4.5, y - 4.5, 9, 9);
-      g.fillStyle = '#ff5a1e'; g.fillRect(x - 3.5, y - 3.5, 7, 7);
+      if (h.type !== 'titan' && h.type !== 'mecha' && h.type !== 'croiseur') continue;
+      // le titan se repère de loin, un boss plus encore (carré énorme, cœur blanc qui clignote)
+      const boss = h.type !== 'titan';
+      const m = boss ? 8 : 5, hh = boss ? 7 : 4.5, ii = boss ? 5.5 : 3.5;
+      const x = Math.max(m, Math.min(S - m, X(h.x))), y = Math.max(m, Math.min(S - m, Y(h.y)));
+      g.fillStyle = '#0a1420'; g.fillRect(x - hh, y - hh, hh * 2, hh * 2);
+      g.fillStyle = '#ff5a1e'; g.fillRect(x - ii, y - ii, ii * 2, ii * 2);
+      if (boss) { g.fillStyle = Math.floor(state.tick / 8) % 2 === 0 ? '#ffffff' : '#ffd23c'; g.fillRect(x - 2, y - 2, 4, 4); }
     }
     // cerveau : disque rose cerné de sombre
     g.fillStyle = '#170a18';

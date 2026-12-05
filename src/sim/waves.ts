@@ -1,7 +1,7 @@
 /**
  * ASSAUTS : niveau d'alerte, minuterie, direction annoncée, composition, apparition.
  */
-import { CONQUEST, CREATURES, DIFFICULTIES, creatureLoad, creatureWeight, DOCTRINES, DOCTRINE_ORDER, HUMANS, ORGANS, RIPOSTE, WAVES } from '../content/content';
+import { BOSS, CONQUEST, CREATURES, DIFFICULTIES, creatureLoad, creatureWeight, DOCTRINES, DOCTRINE_ORDER, HUMANS, ORGANS, RIPOSTE, WAVES } from '../content/content';
 import { adaptBudget } from './milieu';
 import { planetScale, reprisalLevel, traitOf } from './scale';
 import { spawnHuman } from './combat';
@@ -16,7 +16,7 @@ import { nodeAt } from './world';
 const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur', 'eclaireur', 'sapeur', 'artilleur', 'barge', 'lancefilets', 'renifleur'];
 /** poids de tirage de base de chaque type. */
 const BASE_WEIGHT: Record<HumanId, number> = {
-  soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0,
+  soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0, mecha: 0, croiseur: 0,
   eclaireur: 2, sapeur: 1.2, artilleur: 0.8, barge: 0.5,
   // riposte : nuls de base, ils ne sont tirés que si le joueur a des volants ou des fouisseuses (voir weights)
   lancefilets: 0, renifleur: 0,
@@ -27,8 +27,17 @@ const ALERTE_EVERY = 30;
 const ASSAULT_TIMEOUT = 90 * TPS;
 /** écart latéral maximal des apparitions (tuiles). */
 const LATERAL = 8;
-/** un assaut sur BOSS_EVERY est un assaut de boss. */
-export const BOSS_EVERY = 10;
+
+/**
+ * Boss de l'assaut n (ou null) : Mécha-goliath aux assauts 10, 30, 50... ; Croiseur aérien aux assauts 20, 40...
+ * et, sur les planètes difficiles (BOSS.croiseurPlanet et plus), aussi aux assauts 15, 35, 55... Pur.
+ */
+export function bossOf(planet: number, n: number): HumanId | null {
+  if (n >= BOSS.every && n % BOSS.every === 0) return (n / BOSS.every) % 2 === 1 ? 'mecha' : 'croiseur';
+  if (planet >= BOSS.croiseurPlanet && n >= 15 && n % 20 === 15) return 'croiseur';
+  return null;
+}
+
 /** plafond d'unités par assaut : au-delà, le budget part en unités plus lourdes. */
 const MAX_UNITS = 300;
 
@@ -141,8 +150,10 @@ function compose(state: GameState, n: number, alerte: number, rnd: () => number,
     queue.push(pick);
     budget -= HUMANS[pick].cost;
   }
-  // assaut de boss : les titans ferment la marche, hors budget
-  if (n % BOSS_EVERY === 0) for (let i = Math.floor(n / BOSS_EVERY); i > 0; i--) queue.push('titan');
+  // assaut de boss : les titans ferment la marche, hors budget (le boss prend la place de l'un d'eux), puis le boss
+  const boss = bossOf(state.planet, n);
+  if (n % BOSS.every === 0) for (let i = Math.floor(n / BOSS.every) - 1; i > 0; i--) queue.push('titan');
+  if (boss !== null) queue.push(boss);
   return queue;
 }
 
@@ -242,7 +253,7 @@ function drawDoctrine(state: GameState, src: Outpost | null): void {
   const prev = w.doctrine ?? 'standard';
   w.mixSeed = (rand(state) * 4294967296) | 0;
   let pick: DoctrineId = 'standard';
-  if (n > 2 && n % BOSS_EVERY !== 0) {
+  if (n > 2 && bossOf(state.planet, n) === null) {
     const pool = DOCTRINE_ORDER.filter((id) => DOCTRINES[id].fromWave <= n
       && !(id === prev && id !== 'standard')
       && (id !== 'tenaille' || (src !== null && secondFront(state, src) !== null)));
@@ -277,7 +288,10 @@ function announce(state: GameState): void {
       w.dir2 = Math.atan2(o2.y + 0.5 - (state.brain.y + 0.5), o2.x + 0.5 - (state.brain.x + 0.5));
     }
   }
-  if (fresh) state.events.push({ type: 'assautAnnonce', number: w.number, doctrine: w.doctrine ?? 'standard', src: w.src, ...(w.src2 ? { src2: w.src2 } : {}) });
+  if (fresh) {
+    const boss = bossOf(state.planet, w.number);
+    state.events.push({ type: 'assautAnnonce', number: w.number, doctrine: w.doctrine ?? 'standard', src: w.src, ...(w.src2 ? { src2: w.src2 } : {}), ...(boss !== null ? { boss } : {}) });
+  }
 }
 
 export function tickWaves(state: GameState): void {

@@ -71,6 +71,7 @@ import { planetReport } from './bilan';
 import { reglagesAmbiance } from '../render/ambiance';
 import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
 import { Hud, TOOL_KEYS, nodeLabel } from './hud';
+import { bossAnnonce, bossArrivee, bossChute, bossConseil } from './boss';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
 import type { TipLine, Tool } from './hud';
@@ -559,6 +560,7 @@ export function mount(root: HTMLElement): void {
     renderer.resize(w, hh, Math.min(2, window.devicePixelRatio || 1) * qs.resolution);
     renderer.lowDetail = qs.lowDetail;
     renderer.calm = fx.calm;
+    wrap.classList.toggle('vx-fxcalm', fx.calm);
     renderer.jourNuit = getPref('jourNuit') !== 'non';
     juice.calm = fx.calm;
     renderer.setAmbiance(reglagesAmbiance(getPref('qualite'), getPref('effets'), false, qs.lowDetail, getPref('jourNuit') !== 'non'));
@@ -1882,6 +1884,32 @@ export function mount(root: HTMLElement): void {
           }
           overlay.alertAt = { x: ev.x + 0.5, y: ev.y + 0.5, until: now + 4000 };
           break;
+        case 'assautAnnonce':
+          // un boss est annoncé à l'avance : alerte spéciale, et le conseil d'affrontement la première fois
+          if (ev.boss !== undefined) {
+            hud.toast('BOSS annoncé : ' + HUMANS[ev.boss].name + ', assaut ' + ev.number, 'bad', undefined, 'boss:annonce', false, undefined, bossAnnonce(ev.boss, ev.number));
+            adviseOnce('boss-' + ev.boss, bossConseil(ev.boss));
+            sfx.play('alerte');
+          }
+          break;
+        case 'bossArrive':
+          hud.banner(bossArrivee(ev.boss), true);
+          hud.toast('Boss en jeu : ' + HUMANS[ev.boss].name, 'bad', { x: ev.x, y: ev.y }, 'boss');
+          overlay.alertAt = { x: ev.x, y: ev.y, until: now + 9000 };
+          sfx.play('boss');
+          break;
+        case 'bossTombe':
+          hud.banner(HUMANS[ev.boss].name + ' terrassé !', true);
+          hud.toast(HUMANS[ev.boss].name + ' terrassé, butin versé', 'good', { x: ev.x, y: ev.y }, 'boss', false, undefined, bossChute(ev.boss, ev.reward));
+          sfx.play('bossChute');
+          writeSave();
+          break;
+        case 'bossPas':
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 45) sfx.play('bossPas');
+          break;
+        case 'bossCanon':
+          if (Math.hypot(ev.tx - cam.x, ev.ty - cam.y) < 45) sfx.play('bossCanon');
+          break;
         case 'debarquement':
           hud.toast('Des soldats débarquent près du cerveau.', 'bad', { x: ev.x, y: ev.y }, 'debarque');
           sfx.play('debarque');
@@ -2148,6 +2176,13 @@ export function mount(root: HTMLElement): void {
     let bestD = 0.75 * 0.75, found = false;
     let unit: TipLine[] = [];
     for (const u of game.humans.values()) {
+      if (u.type === 'mecha' || u.type === 'croiseur') {
+        if ((u.x - wx) * (u.x - wx) + (u.y - wy) * (u.y - wy) < 3.6 * 3.6) {
+          found = true; bestD = 0;
+          unit = [{ t: HUMANS[u.type].name + ' (BOSS)', cls: 'vx-tip-h' }, { t: hp(u.hp, u.maxHp), cls: 'vx-tip-dim' }, { t: HUMANS[u.type].desc ?? '', cls: 'vx-tip-bad' }];
+        }
+        continue;
+      }
       if (u.type !== 'titan') continue;
       if ((u.x - wx) * (u.x - wx) + (u.y - wy) * (u.y - wy) < 1.6 * 1.6) {
         found = true; bestD = 0;

@@ -5,7 +5,7 @@
  * chaque tic : elles ne font pas partie de l'état et n'ont aucune mémoire.
  */
 import { outpostFell } from './sites';
-import { WAVES, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { WAVES, BOSS, BRAIN, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -64,9 +64,15 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
   if (!HUMANS[type].flying && nearestFooting(state, x, y)) { x = stepX; y = stepY; }
   const far = HUMANS[type].flying ? FAR : walkDistance(state, x, y);
   const walk = (far === FAR ? Math.hypot(x - state.brain.x, y - state.brain.y) : far) / HUMANS[type].speed * TPS;
-  const ttl = (type === 'titan' ? WAVES.titanStayTicks : WAVES.stayTicks) + Math.round(walk);
+  const boss = HUMANS[type].boss === true;
+  const ttl = (boss ? BOSS.stayTicks : type === 'titan' ? WAVES.titanStayTicks : WAVES.stayTicks) + Math.round(walk);
   const h: Human = { id, type, x, y, hp, maxHp: hp, cooldown: 0, retarget: 1 + (id % RETARGET), target: null, ttl };
   state.humans.set(id, h);
+  if (boss) {
+    h.cd2 = type === 'mecha' ? BOSS.mecha.cannonFirst : BOSS.croiseur.dropEvery;
+    h.cd3 = type === 'mecha' ? BOSS.mecha.stepEvery : BOSS.croiseur.bombFirst;
+    state.events.push({ type: 'bossArrive', boss: type, id, x, y });
+  }
   if (type === 'lancefilets' || type === 'renifleur') state.events.push({ type: 'riposte', kind: type, x, y });
   return h;
 }
@@ -998,6 +1004,74 @@ function artilleryPinned(state: GameState, h: Human, def: HumanDef): boolean {
   return true;
 }
 
+/** Mécha-goliath : canon lourd. Tous les cannonEvery tics, détruit d'un tir l'organe le plus proche à portée (les défenses d'abord). */
+function mechaCannon(state: GameState, h: Human): void {
+  const M = BOSS.mecha;
+  if (state.organs.size === 0) return;
+  if ((h.cd2 ?? 0) > 0) { h.cd2 = (h.cd2 as number) - 1; return; }
+  const r2 = M.cannonRange * M.cannonRange;
+  let best = 0, bs = Infinity;
+  for (const o of state.organs.values()) {
+    const dx = o.x + 0.5 - h.x, dy = o.y + 0.5 - h.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 > r2) continue;
+    const def = ORGANS[o.type];
+    const score = (def.range !== undefined || def.lash !== undefined) ? d2 * M.cannonPrefer : d2;
+    if (score < bs) { bs = score; best = o.id; }
+  }
+  if (best === 0) { h.cd2 = 15; return; } // rien à portée : il garde son obus et regarde de nouveau dans une demi-seconde
+  const o = state.organs.get(best) as { x: number; y: number };
+  h.cd2 = M.cannonEvery;
+  fx(state, 'tir', h.x, h.y, o.x + 0.5, o.y + 0.5, 16, true);
+  state.events.push({ type: 'bossCanon', x: h.x, y: h.y, tx: o.x + 0.5, ty: o.y + 0.5 });
+  damageOrgan(state, best, 1e9);
+}
+
+/** Croiseur aérien : vole vers le cerveau et s'y fige, largue des soldats, bombarde une ligne. Toujours en l'air. */
+function croiseurStep(state: GameState, h: Human, def: HumanDef, enemy: number): void {
+  const C = BOSS.croiseur;
+  const b = state.brain, br = b.r ?? 1;
+  const ex = Math.max(b.x - br, Math.min(h.x, b.x + br + 1)) - h.x;
+  const ey = Math.max(b.y - br, Math.min(h.y, b.y + br + 1)) - h.y;
+  const dEdge = Math.sqrt(ex * ex + ey * ey);
+  const dx = b.x + 0.5 - h.x, dy = b.y + 0.5 - h.y;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  if (dEdge > C.holdDist && d > 1e-6) {
+    const step = Math.min(def.speed / TPS, d);
+    h.x += (dx / d) * step; h.y += (dy / d) * step;
+  }
+  // largage de soldats en route
+  if ((h.cd2 ?? 0) > 0) h.cd2 = (h.cd2 as number) - 1;
+  else if ((h.drops ?? 0) < C.dropMax && state.humans.size < PATROL_HUMAN_CAP) {
+    h.cd2 = C.dropEvery;
+    h.drops = (h.drops ?? 0) + 1;
+    const burners = state.waves.number >= C.mixFromWave ? C.mix : 0;
+    for (let i = 0; i < C.dropN; i++) {
+      const a = rand(state) * Math.PI * 2, r = 0.5 + rand(state) * 1.5;
+      spawnHuman(state, i >= C.dropN - burners ? 'incinerateur' : 'soldat', h.x + Math.cos(a) * r, h.y + Math.sin(a) * r);
+    }
+    state.events.push({ type: 'debarquement', x: h.x, y: h.y, n: C.dropN });
+  }
+  // bombardement d'une ligne : la passe part du croiseur vers le cerveau
+  if ((h.bombs ?? 0) > 0) {
+    if (h.cooldown > 0) return;
+    h.cooldown = C.bombTics;
+    const i = C.bombs - (h.bombs as number);
+    h.bombs = (h.bombs as number) - 1;
+    const px = (h.bx as number) + Math.cos(h.ba as number) * C.bombGap * (i + 1), py = (h.by as number) + Math.sin(h.ba as number) * C.bombGap * (i + 1);
+    blastStructures(state, px, py, C.bombRadius, C.bombDamage * enemy, 0, false);
+    const cd = C.bombCreature * enemy;
+    within(cGrid, px, py, C.bombRadius, (c) => { c.hp -= cd; });
+    if (Math.max(Math.abs(px - (b.x + 0.5)), Math.abs(py - (b.y + 0.5))) <= br + 0.5 + C.bombRadius * 0.5) damageBrain(state, C.bombDamage * 0.35 * enemy);
+    fx(state, 'flamme', px, py, px, py, 14, true);
+    state.events.push({ type: 'bossBombe', x: px, y: py, r: C.bombRadius });
+  } else if ((h.cd3 ?? 0) > 0) h.cd3 = (h.cd3 as number) - 1;
+  else if (d < 24) {
+    h.cd3 = C.bombEvery;
+    h.bombs = C.bombs; h.bx = h.x; h.by = h.y; h.ba = Math.atan2(dy, dx);
+  }
+}
+
 function tickHumans(state: GameState): void {
   const enemy = planetScale(state).enemy;
   // sim-03 : Ronces (thorns) et Tapis gluant (slow)
@@ -1020,6 +1094,7 @@ function tickHumans(state: GameState): void {
       continue;
     }
     const def = HUMANS[h.type];
+    const x0 = h.x, y0 = h.y;
     if (h.cooldown > 0) h.cooldown--;
     if (h.slow !== undefined && --h.slow <= 0) delete h.slow; // nuée : fin du ralentissement
     // sim-06 : le sondage « loin du réseau » est oublié de temps en temps (recalculé à la demande)
@@ -1032,6 +1107,8 @@ function tickHumans(state: GameState): void {
     }
     if (role !== undefined) {
       if (role === 'barge') { bargeStep(state, h, def); continue; }
+      if (role === 'croiseur') { croiseurStep(state, h, def, enemy); continue; }
+      if (role === 'mecha') mechaCannon(state, h);
       if (role === 'sapeur' && sapperBlast(state, h, def, enemy)) continue;
       if (role === 'artilleur' && artilleryPinned(state, h, def)) { separate(occ, h, h.id, state, true); continue; }
     }
@@ -1079,7 +1156,13 @@ function tickHumans(state: GameState): void {
           strike(state, h.target, dmg, def.vsStructure);
           blastStructures(state, gx, gy, def.splash ?? 1.2, dmg * TACTICS.artilleur.splashFrac, skip, false);
         } else {
-          fx(state, h.type === 'incinerateur' ? 'flamme' : 'tir', h.x, h.y, gx, gy, 6, true);
+          fx(state, h.type === 'incinerateur' || role === 'mecha' ? 'flamme' : 'tir', h.x, h.y, gx, gy, 6, true);
+          if (role === 'mecha') {
+            // lance-flammes géant : tout ce qui est près du boss brûle (créatures au sol, tentacules et organes voisins)
+            const fd = def.damage * enemy;
+            within(cGrid, h.x, h.y, def.range, (c) => { if (onGround(c)) c.hp -= fd * BOSS.mecha.flameCreature; });
+            blastStructures(state, gx, gy, def.splash ?? 2, fd * 0.5, h.target.kind === 'organe' ? h.target.id : 0, false);
+          }
           // sim-03 : Ronces, Écorce urticante : frapper un tentacule de près fait mal
           if (thorns > 0 && h.target.kind === 'segment' && tgD <= THORNS_REACH && !def.flying) h.hp -= thorns;
           let dmg = def.damage * enemy;
@@ -1155,6 +1238,11 @@ function tickHumans(state: GameState): void {
       }
     }
     separate(occ, h, h.id, state, !def.flying);
+    // mécha : un pas qui fait trembler le sol, tous les stepEvery tics de marche
+    if (role === 'mecha' && (h.x !== x0 || h.y !== y0) && --(h.cd3 as number) <= 0) {
+      h.cd3 = BOSS.mecha.stepEvery;
+      state.events.push({ type: 'bossPas', x: h.x, y: h.y });
+    }
   }
 }
 
@@ -1417,6 +1505,13 @@ function cleanup(state: GameState): void {
     state.humans.delete(h.id);
     state.stats.humansKilled++;
     fx(state, 'mort', h.x, h.y, h.x, h.y, 12, true);
+    if (HUMANS[h.type].boss === true) {
+      // un boss tombé : grosse récompense en matières rares, versée tout de suite
+      const reward = BOSS.reward[h.type as 'mecha' | 'croiseur'];
+      gain(state, reward);
+      (state.bossSlain ??= []).push(h.type);
+      state.events.push({ type: 'bossTombe', boss: h.type, x: h.x, y: h.y, reward });
+    }
     // tombé sur le tapis vivant : la dépouille est digérée sur place
     const onTapis = nearTapis(state, Math.floor(h.x), Math.floor(h.y));
     if (onTapis) {

@@ -28,6 +28,8 @@ export const DEFENSE = {
   matriceKill: 420,
   /** part de la vie d'un Titan comptée dans la menace (le cerveau et les créatures aident, il avance lentement) */
   titanShare: 0.2,
+  /** part de la vie d'un boss comptée dans la menace (le conseil de défense ne doit pas s'affoler : un boss se combat à part) */
+  bossShare: 0.05,
   /** marge : la défense doit valoir cette fois la menace annoncée */
   margin: 1.15,
   /** revenu net de biomasse (par seconde) sous lequel le guide demande de le relever */
@@ -87,6 +89,7 @@ export function defenseReport(state: GameState): DefenseReport | null {
     units += n;
     let hp = HUMANS[id].hp * n;
     if (id === 'titan') hp *= DEFENSE.titanShare;
+    else if (HUMANS[id].boss) hp *= DEFENSE.bossShare;
     if (HUMANS[id].flying) air += hp; else ground += hp;
   }
   const w = state.waves;

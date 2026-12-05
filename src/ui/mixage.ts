@@ -23,13 +23,18 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   mort: 0.85,
   // tonnerre de l'orage (voir ambiance, curseur Ambiance) : rare, long, jamais au niveau de l'alerte d'assaut
   tonnerre: 0.8,
+  // boss : arrivée et chute dominent tout, les pas et le canon restent sous les alertes
+  boss: 2.2,
+  bossChute: 2.2,
+  bossPas: 0.9,
+  bossCanon: 0.9,
 };
 
 /** Sons d'alerte, qui doivent rester plus forts que tout bruitage fréquent. */
-export const SONS_ALERTE: readonly string[] = ['assaut', 'alerte', 'repousse', 'stade', 'conquete', 'mega'];
+export const SONS_ALERTE: readonly string[] = ['assaut', 'alerte', 'repousse', 'stade', 'conquete', 'mega', 'boss', 'bossChute'];
 
 /** Bruitages fréquents (tir, absorption, mort, pose...), jamais plus forts que les alertes. */
-export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'ui', 'tonnerre'];
+export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'bossPas', 'bossCanon', 'ui', 'tonnerre'];
 
 /** Facteur de gain d'un bruitage, borné entre 0 et 4 (un nom inconnu vaut 1). */
 export function echelleSfx(nom: string): number {

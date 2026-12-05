@@ -43,7 +43,7 @@ export const GROUPE_ANNULE = 'annule';
 /** Niveau de chaque groupe. Un groupe « a:b » prend le niveau de « a » ; « epuise* » est de niveau combat. */
 export const GROUP_LEVEL: Record<string, Level> = {
   cerveau: 'critique', debarque: 'critique', preavis: 'critique', poche: 'critique', quota: 'critique',
-  conquise: 'critique', mega: 'critique', forteresse: 'critique', bilan: 'critique', planete: 'critique',
+  conquise: 'critique', mega: 'critique', boss: 'critique', forteresse: 'critique', bilan: 'critique', planete: 'critique',
   cmd: 'geste', depart: 'geste', 'depart-refus': 'geste', retire: 'geste', outil: 'geste', but: 'geste',
   route: 'geste', voir: 'geste', jonction: 'geste', import: 'geste',
   coupe: 'combat', perte: 'combat', 'jonction-ratee': 'combat', 'jonction-ok': 'combat',

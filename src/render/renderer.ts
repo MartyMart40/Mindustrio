@@ -16,7 +16,7 @@ import type { ReglagesAmbiance } from './ambiance';
 import { OrganSprites, SHADOW } from './sprites';
 import { cadenceCerveau, formeCerveau, fractionVie, stadeAffiche, stadeValide } from './cerveau';
 import { dessinerParureArriere, dessinerParureAvant } from './cerveauDessin';
-import { HumanSprites, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
+import { HumanSprites, estBoss, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
 import { couleurAmi, couleurEnnemi, couleurMatiere, couleurVenin, normMode, paletteCouleurs } from './couleurs';
 import type { PaletteCouleurs } from './couleurs';
 import { getPref } from '../ui/confort';
@@ -1827,7 +1827,7 @@ export class Renderer {
   /** Contraste élevé : anneau clair sous un ennemi pour le détacher du terrain. */
   private anneauEnnemi(x: number, y: number, type: string): void {
     const g = this.g;
-    const r = type === 'titan' ? 1.6 : type === 'marcheur' || type === 'barge' ? 0.85 : 0.5;
+    const r = type === 'mecha' ? 3.4 : type === 'croiseur' ? 3.8 : type === 'titan' ? 1.6 : type === 'marcheur' || type === 'barge' ? 0.85 : 0.5;
     g.strokeStyle = this.pal.contourEnnemi!; g.lineWidth = this.pal.largeurEnnemi;
     g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
   }
@@ -1923,22 +1923,30 @@ export class Renderer {
     }
     // humains : ombre portée et socle clair sous chaque unité au sol, repère discret des plus dangereux
     const list: Human[] = [], hx: number[] = [], hy: number[] = [], ha: number[] = [];
-    const socle = new Path2D(), ombre = new Path2D();
+    const socle = new Path2D(), ombre = new Path2D(), ombreBoss = new Path2D();
+    let bossVu = false;
     for (const h of state.humans.values()) {
+      if (estBoss(h.type)) bossVu = true;
       if (h.x < x0 - 3 || h.x > x1 + 3 || h.y < y0 - 3 || h.y > y1 + 3) continue;
       const [x, y, ang] = pos(h.id, h.x, h.y);
       list.push(h); hx.push(x); hy.push(y); ha.push(ang);
       const r = rayonHumain(h.type);
+      if (h.type === 'croiseur') {
+        // l'ombre du croiseur : immense, étirée dans le sens du vol, qui glisse sur le sol sous lui
+        ombreBoss.moveTo(x + 1.4 + r * 0.95, y + 2.4); ombreBoss.ellipse(x + 1.4, y + 2.4, r * 0.95, r * 0.42, ang, 0, TAU);
+        continue;
+      }
       if (HUMANS[h.type].flying) {
         // volant : ombre décalée, plus petite, loin sous l'appareil
         ombre.moveTo(x + 0.3 + r * 0.55, y + 0.5); ombre.ellipse(x + 0.3, y + 0.5, r * 0.55, r * 0.28, 0, 0, TAU);
         continue;
       }
       ombre.moveTo(x + 0.07 + r * 0.8, y + 0.1); ombre.ellipse(x + 0.07, y + 0.1, r * 0.8, r * 0.62, 0, 0, TAU);
-      if (h.type === 'titan') continue;
+      if (h.type === 'titan' || h.type === 'mecha') continue;
       const rs = h.type === 'marcheur' ? 0.82 : 0.44;
       socle.moveTo(x + rs, y + 0.04); socle.ellipse(x, y + 0.04, rs, rs * 0.86, 0, 0, TAU);
     }
+    if (bossVu) { g.fillStyle = this.calm ? 'rgba(6,3,10,0.28)' : 'rgba(6,3,10,0.42)'; g.fill(ombreBoss); }
     if (list.length) {
       g.fillStyle = 'rgba(8,3,12,0.3)'; g.fill(ombre);
       g.fillStyle = 'rgba(120,190,255,0.16)'; g.fill(socle);
@@ -1974,7 +1982,8 @@ export class Renderer {
         g.drawImage(hs.canvas!, -S / 2, -S / 2, S, S);
         g.restore();
       } else drawHuman(g, h.type, x, y + pose.dy, 1, ha[i] + pose.rot, time, col, !this.lowDetail);
-      if (h.type === 'titan') this.bar(x, y - 1.85, 2.8, h.hp / h.maxHp, true);
+      if (estBoss(h.type)) this.bar(x, y - rayonHumain(h.type) - 0.7, 6, h.hp / h.maxHp, true);
+      else if (h.type === 'titan') this.bar(x, y - 1.85, 2.8, h.hp / h.maxHp, true);
       else if (h.hp < h.maxHp) { const big = h.type === 'marcheur' || h.type === 'barge'; this.bar(x, y - (big ? 0.95 : 0.55), big ? 1.2 : 0.6, h.hp / h.maxHp, true); }
     }
   }
@@ -2038,14 +2047,14 @@ export class Renderer {
     for (const h of state.humans.values()) {
       if (h.x < x0 - 2 || h.x > x1 + 2 || h.y < y0 - 2 || h.y > y1 + 2) continue;
       const [x, y] = lerp(h.id, h.x, h.y);
-      const titan = h.type === 'titan';
+      const titan = h.type === 'titan' || estBoss(h.type);
       const r = rayonLointain(h.type);
       const p = get(couleurEnnemi(this.pal, h.type, HUMANS[h.type].color));
       // une silhouette propre à chaque type, lisible même de loin ; pointe vers l'est
       const pts = contourLointain(h.type);
       for (let k = 0; k < pts.length; k += 2) { if (k === 0) p.moveTo(x + pts[0] * r, y + pts[1] * r); else p.lineTo(x + pts[k] * r, y + pts[k + 1] * r); }
       p.closePath();
-      if (titan) { const q = get('#ff7a3c'); q.moveTo(x + 0.5, y); q.arc(x, y, 0.5, 0, TAU); }
+      if (titan) { const q = get('#ff7a3c'); const rq = estBoss(h.type) ? 1.1 : 0.5; q.moveTo(x + rq, y); q.arc(x, y, rq, 0, TAU); }
       const rep = reperDanger(h.type, this.pal.mode);
       if (rep) { let a2 = dangers.get(rep.couleur); if (!a2) { a2 = new Path2D(); dangers.set(rep.couleur, a2); } const rh = r + 0.2; a2.moveTo(x + rh, y); a2.arc(x, y, rh, 0, TAU); }
     }
