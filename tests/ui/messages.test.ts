@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BUDGET_PER_MIN, GROUP_LEVEL, GROUP_WINDOW_MS, JOURNAL_MAX, Journal, LIFE_MAX_MS, LIFE_MIN_MS, MIN_GAP_MS, OBJECTIF_GAP_MS, Router,
-  TOAST_TEXT_MAX, levelOf, messageLife, waveShort,
+  BUDGET_PER_MIN, FileAttente, GROUP_LEVEL, GROUP_WINDOW_MS, JOURNAL_MAX, Journal, LIFE_MAX_MS, LIFE_MIN_MS, MIN_GAP_MS, MIN_READ_MS, OBJECTIF_GAP_MS, QUEUE_MAX, QUEUE_TTL_MS, Router,
+  TOAST_TEXT_MAX, estPatient, peutAttendre, prioriteFile, levelOf, messageLife, waveShort,
 } from '../../src/ui/messages';
 import type { RouteCtx } from '../../src/ui/messages';
 import { PREFS, defaultPref } from '../../src/ui/confort';
@@ -86,6 +86,89 @@ describe('budget et regroupement', () => {
     // hors fenêtre ou disparu : nouvelle notification
     const n = r.decide('critique', 'cerveau', GROUP_WINDOW_MS + 6000, ctx({ live: () => true }));
     expect(n).toEqual({ to: 'toast', merge: false });
+  });
+});
+
+describe('messages patients : conseils et hauts faits', () => {
+  it('conseil et haut fait attendent au lieu d\'aller au journal, pendant la bannière', () => {
+    expect(new Router().decide('info', 'conseil', 0, ctx({ banner: true })).to).toBe('defer');
+    expect(new Router().decide('critique', 'haut-fait', 0, ctx({ banner: true })).to).toBe('defer');
+  });
+  it('un message tout juste affiché n\'est pas écrasé, puis il l\'est après la lecture minimale', () => {
+    expect(new Router().decide('critique', 'haut-fait', 0, ctx({ visible: 1, youngestAge: 400 })).to).toBe('defer');
+    expect(new Router().decide('info', 'conseil', 0, ctx({ visible: 1, youngestAge: MIN_READ_MS - 1 })).to).toBe('defer');
+    expect(new Router().decide('info', 'conseil', 0, ctx({ visible: 1, youngestAge: MIN_READ_MS })).to).toBe('toast');
+    expect(new Router().decide('critique', 'haut-fait', 0, ctx()).to).toBe('toast');
+  });
+  it('un message urgent passe toujours par-dessus', () => {
+    expect(new Router().decide('critique', 'cerveau', 0, ctx({ visible: 1, youngestAge: 100 })).to).toBe('toast');
+    expect(new Router().decide('critique', 'preavis', 0, ctx({ visible: 1, youngestAge: 100 })).to).toBe('toast');
+  });
+  it('un bilan ou une annonce de convoi attend aussi, sauf danger immédiat', () => {
+    expect(new Router().decide('critique', 'bilan', 0, ctx({ visible: 1, youngestAge: 400 })).to).toBe('defer');
+    expect(new Router().decide('critique', 'convoi:annonce', 0, ctx({ visible: 1, youngestAge: 400 })).to).toBe('defer');
+    expect(new Router().decide('critique', 'boss', 0, ctx({ visible: 1, youngestAge: 400 })).to).toBe('toast');
+    expect(new Router().decide('critique', 'debarque', 0, ctx({ visible: 1, youngestAge: 400 })).to).toBe('toast');
+    expect(peutAttendre('critique', 'bilan')).toBe(true);
+    expect(peutAttendre('info', 'palier')).toBe(false);
+  });
+  it('conseil hors budget et sans écart minimal', () => {
+    const r = new Router();
+    for (let i = 0; i < BUDGET_PER_MIN + 2; i++) expect(r.decide('info', 'conseil', i * 10, ctx()).to).toBe('toast');
+  });
+  it('deux conseils de suite ne fusionnent pas en un « x2 »', () => {
+    const r = new Router();
+    expect(r.decide('info', 'conseil', 0, ctx()).to).toBe('toast');
+    expect(r.decide('info', 'conseil', 4000, ctx({ live: () => true })).to).toBe('toast');
+  });
+  it('ordinateur : inchangé, plusieurs notifications visibles', () => {
+    expect(new Router().decide('info', 'conseil', 0, ctx({ phone: false, visible: 2, youngestAge: 10 })).to).toBe('toast');
+  });
+  it('reconnaît les groupes patients', () => {
+    expect(estPatient('conseil')).toBe(true);
+    expect(estPatient('haut-fait')).toBe(true);
+    expect(estPatient('conseil:x')).toBe(true);
+    expect(estPatient('cerveau')).toBe(false);
+    expect(estPatient(undefined)).toBe(false);
+    expect(prioriteFile('conseil')).toBeGreaterThan(prioriteFile('haut-fait'));
+    expect(prioriteFile('cerveau')).toBeGreaterThan(prioriteFile('conseil'));
+  });
+});
+
+describe('file d\'attente', () => {
+  it('sert le plus prioritaire d\'abord, puis le plus ancien', () => {
+    const f = new FileAttente<string>();
+    f.push('haut', 'haut-fait', 1, 0);
+    f.push('conseil A', 'conseil', 2, 100);
+    f.push('conseil B', 'conseil', 2, 200);
+    expect(f.take(300)).toBe('conseil A');
+    expect(f.take(300)).toBe('conseil B');
+    expect(f.take(300)).toBe('haut');
+    expect(f.take(300)).toBeNull();
+  });
+  it('déborde sur le moins prioritaire et le plus ancien', () => {
+    const f = new FileAttente<string>();
+    f.push('h1', 'haut-fait', 1, 0);
+    f.push('c1', 'conseil', 2, 10);
+    f.push('c2', 'conseil', 2, 20);
+    f.push('c3', 'conseil', 2, 30);
+    expect(f.size()).toBe(QUEUE_MAX);
+    const out: string[] = [];
+    for (let m = f.take(40); m; m = f.take(40)) out.push(m);
+    expect(out).toEqual(['c1', 'c2', 'c3']);
+  });
+  it('abandonne ce qui a trop attendu', () => {
+    const f = new FileAttente<string>();
+    f.push('vieux', 'conseil', 2, 0);
+    f.push('frais', 'conseil', 2, QUEUE_TTL_MS);
+    expect(f.take(QUEUE_TTL_MS + 1)).toBe('frais');
+    expect(f.take(QUEUE_TTL_MS + 1)).toBeNull();
+  });
+  it('un groupe peut être retiré', () => {
+    const f = new FileAttente<string>();
+    f.push('a', 'cerveau', 3, 0);
+    f.dropGroup('cerveau');
+    expect(f.size()).toBe(0);
   });
 });
 
