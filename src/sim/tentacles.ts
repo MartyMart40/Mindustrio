@@ -1124,7 +1124,8 @@ function leave(state: GameState, s: Segment): void {
   s.item = null;
   s.progress = 0;
   s.flowed++;
-  if (s.level < 3 && s.flowed >= TENTACLE.thicken[s.level + 1]) {
+  if (s.level < 3 && s.aerien !== true && // une liane aérienne ne grossit jamais : elle reste fragile
+ s.flowed >= TENTACLE.thicken[s.level + 1]) {
     s.level++;
     const maxHp = TENTACLE.hp[s.level] * state.evo.mods.organHp;
     if (maxHp > s.maxHp) { s.hp += maxHp - s.maxHp; s.maxHp = maxHp; }
@@ -1185,7 +1186,7 @@ export function tickTentacles(state: GameState): void {
   const regen = 1 / TPS;
   // sim-08 : crue, les segments posés sur l'eau transportent plus vite ; forêt vorace
   const wet = weatherMult(state, 'waterFlow');
-  const fl = (c: Segment): number => (wet !== 1 && terrainAt(state, c.x, c.y) === Terrain.Eau ? flow * wet : flow);
+  const fl = (c: Segment): number => (wet !== 1 && c.aerien !== true && terrainAt(state, c.x, c.y) === Terrain.Eau ? flow * wet : flow);
   if (state.tick % TPS === 0 && (biomeRules(state).devour ?? 0) > 0) devour(state);
 
   // débit du cerveau : le crédit de paquets se recharge à chaque tic (réserve d'au plus 10 s de débit)

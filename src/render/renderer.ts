@@ -11,6 +11,8 @@ import { assaultRoute, routeVersion } from '../sim/path';
 import { Camera } from './camera';
 import { ChunkCache, hash2 } from './terrain';
 import { SegIndex, segChunkKey } from './segindex';
+import { dessinerPontAerien, dessinerVisee } from './pontAerien';
+import type { VisePont } from './pontAerien';
 import { DecorCache, addTrees, decorStep, fillTrees } from './decor';
 import { Ambiance, ZOOM_AMBIANCE, forceVent } from './ambiance';
 import type { ReglagesAmbiance } from './ambiance';
@@ -127,6 +129,8 @@ export interface Overlay {
   cornerH: number;
   /** masque les repères des bastions et de la forteresse au bord de l'écran (premières minutes : ils distraient) */
   hideTargets?: boolean;
+  /** Pont aérien : visée en cours (portée, tracé proposé), ou null */
+  visePont?: VisePont | null;
 }
 
 interface Lab extends Etiquette { kind: number; text: string; col: string; bad: boolean }
@@ -160,7 +164,7 @@ const PROBLEM_REFRESH = 8;
 const PROBLEM_MARGIN = 6;
 const CAT_COL = { recolte: '#9be564', digestion: '#ffb347', defense: '#45dcd0', attaque: '#c77dff' };
 const ORGAN_CAT: Record<string, string> = {
-  nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, spawner: CAT_COL.recolte, vortex: CAT_COL.recolte, poche: CAT_COL.digestion,
+  nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, spawner: CAT_COL.recolte, vortex: CAT_COL.recolte, pont: CAT_COL.recolte, poche: CAT_COL.digestion,
   digesteur: CAT_COL.digestion, glande: CAT_COL.digestion,
   epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, meduse: CAT_COL.defense, ouvrieres: CAT_COL.defense, nid: CAT_COL.defense,
   couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, terrier: CAT_COL.attaque, cocon_royal: CAT_COL.attaque, aerodrome: CAT_COL.attaque,
@@ -539,7 +543,8 @@ export class Renderer {
     if (ov.showRoute || ov.routeHints) this.drawRoute(state, ov, time);
     if (state.convoi?.cur !== undefined) this.convoi.trajet(g, state, time, this.zoomNow, this.calm || this.reduced, this.lowDetail, this.pal.mode);
     this.drawGrowth(state, time);
-    if (!sk.has('seg')) this.drawFlow(state, x0, y0, x1, y1, time, lod);
+    if (!sk.has('seg')) { dessinerPontAerien(g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); this.drawFlow(state, x0, y0, x1, y1, time, lod); }
+    if (ov.visePont) dessinerVisee(g, state, ov.visePont, time, this.calm || this.reduced);
     this.drawTraces(state);
     if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); dessinerMeduses(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerOuvrieres(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); }
     this.drawFx(state, x0, y0, x1, y1, time);
@@ -1126,7 +1131,7 @@ export class Renderer {
     const bx = state.brain.x + 0.5, by = state.brain.y + 0.5, br = this.br;
     const vis = (x: number, y: number): boolean => x > x0 && x < x1 && y > y0 && y < y1;
     const walk = (k: number, s0: Segment): void => {
-      if (s0.connected === live) return; // pas le bon lot
+      if (s0.connected === live || s0.aerien === true) return; // pas le bon lot (une liane aérienne se dessine à part, jamais dans la texture)
       if (!vis(s0.x + 0.5, s0.y + 0.5)) return;
       const pk = primary.get(k);
       if (pk !== undefined) {
@@ -2168,7 +2173,7 @@ export class Renderer {
             const px = Math.round(ta * x + te - S / 2), py = Math.round(ta * y + tf - S / 2);
             g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, (px - te) / ta, (py - tf) / ta, S / ta, S / ta);
           }
-        } else drawOrgan(g, o.type, x, y, sc, tk + o.id, def.color);
+        } else drawOrgan(g, o.type, x, y, sc, tk + o.id, def.color, o.type === 'pont' && o.pont !== undefined ? 1 : 0); // pont : kick = ballon parti
       }
       if (def.maxRate && o.building <= 0) {
         // voyant d'état des organes de traitement : vert actif, orange ralenti, gris à l'arrêt, rouge coupé

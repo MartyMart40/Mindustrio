@@ -47,6 +47,8 @@ import { FICHE_REFRESH_FRAMES, INSPECT_SNAP_PX, MAP_HOLD_MS, nextInList, nextLab
 import type { TouchMemory } from './fiche';
 import type { FicheModel } from './fiche';
 import { RETRAIT_ANNULE_S, UNDO_REFRESH_FRAMES, boutonAnnuler, boutonAnnulerRetrait, retraitDirect, compteARebours, ligneFiche, messageAnnule } from './annulation';
+import { barrePont, conseilPont, indiceTerrain, libellePont, lignesPont } from './pontUi';
+import { planPont } from '../sim/pont';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, prefereCerveau, proposalText } from './pousse';
 import type { Proposition } from './pousse';
 import { stalePointerIds } from './pointeurs';
@@ -439,7 +441,7 @@ export function mount(root: HTMLElement): void {
     return {
       ...overlay, hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFinger: null, dragLabel: null, organ: null, ghost: null, colle: null,
       removeAt: null, organCheck: null, removeKeys: null, removeOrgan: 0, rangeOrgan: 0, selected: null, focus: null, origin: null, brainRange: false, gestePlans: null,
-      rangeAt: null, goal: null, alertAt: null, armed: null, showRoute: false, routeHints: false, showWave: false, free: null, waveLabel: '', alpha: 1, hideTargets: true,
+      rangeAt: null, goal: null, alertAt: null, armed: null, showRoute: false, routeHints: false, showWave: false, free: null, waveLabel: '', alpha: 1, hideTargets: true, visePont: null,
     };
   }
 
@@ -552,7 +554,7 @@ export function mount(root: HTMLElement): void {
   const hud = new Hud(wrap, {
     modePhoto: () => entrerPhoto(),
     setSpeed, selectTool, goto, showTypes, seeType, clearFocus,
-    closeInspect, fichePush, nextDeposit, nextTrouble, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal, ficheSame, ficheCopyPlan, fichePastePlan, ficheNextPlan,
+    closeInspect, fichePush, fichePont, nextDeposit, nextTrouble, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal, ficheSame, ficheCopyPlan, fichePastePlan, ficheNextPlan,
     ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
     newGame: (d, seed) => newGame(seed, d),
@@ -900,7 +902,36 @@ export function mount(root: HTMLElement): void {
   // plans à coller : le carnet (localStorage) et le plan en main
   let carnet = lireCarnet();
   let colle: { items: PlanItem[]; at: Pt | null; plan: CollePlan | null; key: string } | null = null;
-  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; colle = null; };
+  /** Pont aérien : organe dont on vise l'autre rive (0 : aucun) et tuile choisie (confirmée par la barre ou par un second toucher) */
+  let pontVise = 0;
+  let pontCible: Pt | null = null;
+  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; colle = null; pontVise = 0; pontCible = null; };
+  /** « Lancer le pont » : ferme la fiche et attend la tuile de l'autre rive. */
+  function fichePont(): void {
+    const s = sel;
+    const o = s && s.organ ? game.organs.get(s.organ) : undefined;
+    if (!o || game.gameOver || libellePont(o) === undefined) return;
+    closeInspect();
+    selectTool({ kind: 'aucun' });
+    clearPending();
+    pontVise = o.id; pontCible = null;
+  }
+  /** Un toucher en visée : la tuile devient la cible ; retoucher une cible valide lance le ballon. */
+  function actPont(t: Pt): void {
+    const o = game.organs.get(pontVise);
+    if (!o || o.pont !== undefined) { pontVise = 0; pontCible = null; return; }
+    if (pontCible && pontCible.x === t.x && pontCible.y === t.y && planPont(game, pontVise, t.x, t.y).ok) { confirmPont(); return; }
+    pontCible = { x: t.x, y: t.y };
+  }
+  function confirmPont(): void {
+    if (!pontVise || !pontCible || game.gameOver) return;
+    const r = command({ type: 'pont', id: pontVise, x: pontCible.x, y: pontCible.y });
+    if (r.ok) {
+      pontVise = 0; pontCible = null;
+      hud.toast('Le ballon s’envole vers l’autre rive.', 'good', undefined, 'pont');
+      sfx.play('organe');
+    }
+  }
   function prendrePlan(items: PlanItem[] | null, at: Pt | null): void {
     if (!items || !items.length) return;
     closeInspect();
@@ -1089,6 +1120,8 @@ export function mount(root: HTMLElement): void {
     if (game.segments.has(tkey(to.x, to.y))) { try { plan = planGrowth(game, from, to) as JoinPlan; } catch { plan = null; } }
     const r = command({ type: 'pousser', from, to });
     if (r.ok) { armUndo(); vibre(VIBRE_POUSSE); }
+    // vers une rive que rien ne laisse franchir : le Pont aérien (et l'évolution) existent
+    { const cp = conseilPont(game, to); if (cp !== null) adviseOnce('conseil-pont', cp); }
     if (r.ok && plan && plan.ok && plan.join !== undefined) {
       hud.toast(plan.joinKind === 'reconnecte' ? 'Rebranchement lancé : la branche grise va revivre.' : 'Jonction lancée : chemin le plus court.', 'good', undefined, 'jonction');
       overlay.origin = null; overlay.originBrain = false;
@@ -1249,6 +1282,7 @@ export function mount(root: HTMLElement): void {
   function act(t0: Pt, p: { x: number; y: number }, touch: boolean): void {
     if (game.gameOver) return;
     if (colle) { colle.at = { x: t0.x, y: t0.y }; colle.key = ''; return; }
+    if (pontVise) { actPont(t0); return; }
     const t = snapLine(t0, cam.wx(p.x), cam.wy(p.y));
     const k = tkey(t.x, t.y);
     if (tool.kind === 'aucun') {
@@ -1409,7 +1443,7 @@ export function mount(root: HTMLElement): void {
         subject: 'o' + o.id, organ: o.type, title: def.name, hp: { cur: Math.ceil(o.hp), max: o.maxHp }, status: sp.status,
         desc: def.desc, more, next: nextLabel(ids, o.id), tune: tunable(o.type), codex: true, remove: true,
         annulable: ficheFraiche(o.id), orders: consigneModel(o, consignesAuxAutres(game.organs, o.id).length),
-        same: true, copier: copierLabel(o.id),
+        same: true, copier: copierLabel(o.id), pont: libellePont(o),
       };
     }
     const k = tkey(s.tx, s.ty);
@@ -1807,10 +1841,11 @@ export function mount(root: HTMLElement): void {
       if (hud.close()) return;
       if (sel || tune.openId) { closeInspect(); return; }
       // d'abord la proposition ou le choix du départ, puis l'outil
-      if (proposal || picking || ghost || removal || geste || colle) { clearPending(); return; }
+      if (proposal || picking || ghost || removal || geste || colle || pontVise) { clearPending(); return; }
       selectTool({ kind: 'aucun' });
       return;
     }
+    if (k === 'Enter' && pontVise && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmPont(); return; }
     if (k === 'Enter' && hud.open === 'aucun' && (proposal || ghost || removal || geste || colle) && !(tg && tg.tagName === 'BUTTON')) {
       e.preventDefault();
       if (colle) confirmColle(); else if (proposal) confirmProposal(); else if (geste) confirmGeste(); else if (ghost) confirmGhost(); else confirmRemoval();
@@ -1942,6 +1977,16 @@ export function mount(root: HTMLElement): void {
           sfx.play('jonction');
           hud.markJoin(game);
           hud.toast(ev.kind === 'reconnecte' ? 'Branche rebranchée : elle revit.' : 'Tentacules joints : chemin raccourci.', 'good', { x: ev.x, y: ev.y }, 'jonction-ok');
+          break;
+        case 'pontRelie':
+          // le ballon est arrivé : la liane est tendue, même son d'arrivée qu'une jonction
+          renderer.joinFx(ev.tx, ev.ty, now / 1000);
+          sfx.play('jonction');
+          hud.toast('Pont aérien tendu : l’autre rive est reliée.', 'good', { x: ev.tx, y: ev.ty }, 'pont');
+          break;
+        case 'pontRate':
+          sfx.play('refus');
+          hud.toast('Le ballon n’a pas pu se poser : la liane est remboursée.', 'bad', { x: ev.x, y: ev.y }, 'pont');
           break;
         case 'bastionDetruit':
           hud.banner('Bastion détruit ! ' + (ev.restants > 0 ? 'Encore ' + ev.restants + ' avant la forteresse' : 'Tous les bastions sont tombés'));
@@ -2491,6 +2536,8 @@ export function mount(root: HTMLElement): void {
       } else if (organ.type === 'poche') {
         dim('Réserve de biomasse : retarde le pourrissement du stock');
         dim('Les humains la visent. Crevée, elle répand ' + POCHE_SPILL + ' de biomasse');
+      } else if (od.pont) {
+        for (const l of lignesPont(game, organ)) lines.push(l);
       } else if (organ.type === 'vortex') {
         dim('Envoie chaque paquet droit au cerveau' + (od.ammo ? ' pour ' + costWords(od.ammo) : ''));
       } else if (od.range && od.damage && od.cooldown) {
@@ -2512,9 +2559,10 @@ export function mount(root: HTMLElement): void {
       }
     }
     if (seg) {
-      head('Tentacule, grosseur ' + seg.level);
+      head(seg.aerien ? 'Liane aérienne' : 'Tentacule, grosseur ' + seg.level);
       dim('Paquets passés : ' + fmt(seg.flowed));
-      if (seg.level < 3) dim('Grossit à ' + fmt(TENTACLE.thicken[seg.level + 1]) + ' paquets');
+      if (seg.aerien) dim('Fragile : les volants et les tireurs antiaériens la coupent');
+      else if (seg.level < 3) dim('Grossit à ' + fmt(TENTACLE.thicken[seg.level + 1]) + ' paquets');
       if (seg.hp < seg.maxHp) dim(hp(seg.hp, seg.maxHp));
       if (!seg.connected) lines.push({ t: 'Coupé du cerveau : il dépérit', cls: 'vx-tip-bad' });
       else if (seg.rooted) lines.push({ t: 'Enraciné : il absorbe', cls: 'vx-tip-ok' });
@@ -2534,8 +2582,8 @@ export function mount(root: HTMLElement): void {
       dim('Reste : ' + fmt(node.amount));
     } else if (!lines.length) {
       const t = renderer.chunks.terrainAt(game, hover.x, hover.y);
-      if (t === Terrain.Eau) dim(game.evo.crossWater ? 'Eau' : 'Eau : infranchissable pour l’instant');
-      else if (t === Terrain.Roche) dim(game.evo.crossRock ? 'Roche' : 'Roche : infranchissable pour l’instant');
+      if (t === Terrain.Eau) dim(game.evo.crossWater ? 'Eau' : indiceTerrain(game, t));
+      else if (t === Terrain.Roche) dim(game.evo.crossRock ? 'Roche' : indiceTerrain(game, t));
     }
     // ligne de l'outil
     if (noTool) return lines;
@@ -2628,7 +2676,7 @@ export function mount(root: HTMLElement): void {
     // simulation à pas fixe : la vitesse effective ralentit ou arrête le temps pendant la pose
     const eff = effectiveSpeed(speed, {
       tool: tool.kind !== 'aucun',
-      pending: !!proposal || !!ghost || !!removal || !!geste || !!colle || tune.openId !== 0,
+      pending: !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || tune.openId !== 0,
       tracing: !!down && down.mode === 'trace',
       pref: getPref('pose') as PosePref,
       assault: game.waves.phase === 'assaut',
@@ -2723,6 +2771,14 @@ export function mount(root: HTMLElement): void {
     }
     if (picking && (tool.kind !== 'tentacule' || game.gameOver)) picking = false;
     if (ghost && (tool.kind !== 'organe' || game.gameOver)) ghost = null;
+    if (pontVise) {
+      const po = game.organs.get(pontVise);
+      if (game.gameOver || !po || po.pont !== undefined || tool.kind !== 'aucun') { pontVise = 0; pontCible = null; }
+    }
+    {
+      const to = pontVise ? (pontCible ?? overlay.hover) : null;
+      overlay.visePont = pontVise ? { id: pontVise, to, ok: to !== null && planPont(game, pontVise, to.x, to.y).ok } : null;
+    }
     if (geste && (game.gameOver || game.waves.phase === 'assaut')) geste = null;
     if (colle && game.gameOver) colle = null;
     if (colle && colle.at) {
@@ -2791,7 +2847,7 @@ export function mount(root: HTMLElement): void {
       }
     }
     // pendant un tracé au doigt ou une proposition, l'étiquette du dessin et la barre suffisent : pas d'infobulle
-    const noTip = !!proposal || !!ghost || !!removal || !!geste || !!colle || (!!down && down.mode === 'trace' && down.type === 'touch') || btnDrag || (!!down && down.mode === 'peinture');
+    const noTip = !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || (!!down && down.mode === 'trace' && down.type === 'touch') || btnDrag || (!!down && down.mode === 'peinture');
     // « Montrer » : la pastille suit, et le voile s'efface après FOCUS_MS (temps réel)
     if (overlay.focus && now > overlay.focus.until) clearFocus();
     hud.showFocus(overlay.focus ? focusInfo : '');
@@ -2821,6 +2877,7 @@ export function mount(root: HTMLElement): void {
           if (g && gis) { bar = texteGisement(g, proposal.plan, game.stock.biomasse); if (gis.liste.length > 1) bar.alt = LIBELLE_AUTRE; onAlt = nextDeposit; }
           else bar = proposalText(proposal.plan, game.stock.biomasse);
         }
+        else if (pontVise) { bar = barrePont(game, pontVise, pontCible); onOk = confirmPont; onNo = clearPending; }
         else if (ghost && tool.kind === 'organe') { bar = poseText(ORGANS[tool.organ].name, ORGANS[tool.organ].cost, ghostCheck(ghost), game.stock); onOk = confirmGhost; onNo = clearPending; }
         else if (removal && tool.kind === 'retirer') { bar = removalText(removal.r); onOk = confirmRemoval; onNo = clearPending; }
       }

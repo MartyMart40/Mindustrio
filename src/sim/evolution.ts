@@ -2,12 +2,13 @@
  * ÉVOLUTION et CERVEAU : achats dans l'arbre, stades, digestion lente du cerveau,
  * régénération, dégâts au cerveau.
  */
-import { BRAIN, CREATURES, creatureLoad, DIGEST, EVOLUTIONS, ORGANS, OVERDRIVE, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { BRAIN, CREATURES, creatureLoad, DIGEST, EVOLUTIONS, ORGANS, OVERDRIVE, PONT, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import type { EvolutionDef } from '../content/content';
 import { arbreChocEntretien, arbreRabais } from './arbre';
 import { canAfford, pay } from './stock';
 import { meduseCharge } from './meduse';
 import { ouvriereCharge } from './ouvrieres';
+import { pontCharge } from './pont';
 import { growBrain, rebuildDerived } from './tentacles';
 import type { CmdResult, Cost, GameState, ItemId, Mods } from './types';
 import { TPS } from './types';
@@ -83,7 +84,7 @@ export function rescaleHp(state: GameState): void {
   const m = state.evo.mods.organHp;
   const wall = state.evo.mods.wallHp ?? 1;
   for (const s of state.segments.values()) {
-    const maxHp = TENTACLE.hp[s.level] * m;
+    const maxHp = (s.aerien === true ? PONT.hp : TENTACLE.hp[s.level]) * m; // la liane aérienne reste fragile
     if (maxHp > s.maxHp) s.hp += maxHp - s.maxHp;
     s.maxHp = maxHp;
     if (s.hp > maxHp) s.hp = maxHp;
@@ -296,7 +297,7 @@ export function tickBrain(state: GameState): void {
   // métabolisme : une fois par seconde
   if (state.tick % TPS === 0) {
     const u = BRAIN.upkeep;
-    const cost = (state.segments.size * u.perSegment + state.organs.size * u.perOrgan + (creatureLoad(state) + meduseCharge(state) + ouvriereCharge(state)) * u.perCreature)
+    const cost = (state.segments.size * u.perSegment + state.organs.size * u.perOrgan + (creatureLoad(state) + meduseCharge(state) + ouvriereCharge(state) + pontCharge(state)) * u.perCreature)
       * state.evo.mods.upkeep * arbreChocEntretien(state) - arbreRabais(state); // Arbre-monde : aura (rabais) et choc de sa chute
     brain.upkeep = cost;
     if (state.stock.biomasse < BRAIN.forage.below) state.stock.biomasse += BRAIN.forage.perSec;

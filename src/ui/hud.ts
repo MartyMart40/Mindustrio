@@ -117,6 +117,8 @@ export interface HudActions {
   ficheSame(): void;
   /** « Pousser ici » de la fiche d'une tuile */
   fichePush(): void;
+  /** Pont aérien : arme la visée de l'autre rive */
+  fichePont?(): void;
   /** bouton Gisement et « Autre » : propose un tracé vers le gisement libre suivant */
   nextDeposit(): void;
   /** pastille Soucis : mène au prochain organe coupé, à sec ou blessé */
@@ -149,7 +151,7 @@ const STOCK_SCROLL_MARGIN = 8;
 const STOCK_DRAG_PX = 8;
 const SHORT: Record<string, string> = {
   nodule: 'Nodule', nid: 'Nid', mycelium: 'Mycélium', epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
-  cracheur: 'Cracheur', aiguillon: 'Aiguillon', meduse: 'Méduse', ouvrieres: 'Ouvrières', matrice: 'Matrice', vortex: 'Vortex', poche: 'Poche', spawner: 'Tapis', bombarde: 'Bombarde', ruche: 'Ruche', terrier: 'Terrier', cocon_royal: 'Cocon', aerodrome: 'Aérodrome', arbremonde: 'Arbre-monde',
+  cracheur: 'Cracheur', aiguillon: 'Aiguillon', meduse: 'Méduse', ouvrieres: 'Ouvrières', pont: 'Pont', matrice: 'Matrice', vortex: 'Vortex', poche: 'Poche', spawner: 'Tapis', bombarde: 'Bombarde', ruche: 'Ruche', terrier: 'Terrier', cocon_royal: 'Cocon', aerodrome: 'Aérodrome', arbremonde: 'Arbre-monde',
 };
 /** Touches des outils, dans l'ordre de la barre : tentacule, organes, retirer. */
 export const TOOL_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
@@ -358,6 +360,7 @@ export class Hud {
       orderAll: () => this.act.ficheOrderAll(),
       same: () => this.act.ficheSame(),
       push: () => this.act.fichePush(),
+      pont: () => { if (this.act.fichePont) this.act.fichePont(); },
       copyPlan: () => this.act.ficheCopyPlan(),
       pastePlan: () => this.act.fichePastePlan(),
       nextPlan: () => this.act.ficheNextPlan(),

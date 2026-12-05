@@ -801,7 +801,11 @@ function findOrgan(state: GameState, x: number, y: number, r: number, mode: numb
 }
 
 /** Chose attaquable la plus proche de (x,y) dans le rayon r, ou null ; `mode` filtre selon la tactique (T_*). */
-function findTarget(state: GameState, x: number, y: number, r: number, mode = T_ALL, air = true): TargetRef | null {
+/**
+ * `air` : il touche ce qui vole ; `lianes` : il voit les lianes aériennes des Ponts aériens (volants et tireurs antiaériens
+ * seulement : un fantassin au corps à corps ou un sapeur ne les atteint pas).
+ */
+function findTarget(state: GameState, x: number, y: number, r: number, mode = T_ALL, air = true, lianes = true): TargetRef | null {
   if (mode === T_ORGANS || mode === T_WALLS) {
     const id = findOrgan(state, x, y, r, mode);
     if (id) return { kind: 'organe', id };
@@ -823,7 +827,7 @@ function findTarget(state: GameState, x: number, y: number, r: number, mode = T_
         if (d2 >= bd) continue;
         const k = tkey(tx, ty);
         const seg = state.segments.get(k);
-        if (seg !== undefined && seg.connected) { bd = d2; key = k; }
+        if (seg !== undefined && seg.connected && (lianes || seg.aerien !== true)) { bd = d2; key = k; }
       }
     }
     return key >= 0 ? { kind: 'segment', key } : null;
@@ -855,7 +859,8 @@ function findTarget(state: GameState, x: number, y: number, r: number, mode = T_
         const oid = state.organAt.get(k);
         // (une paroi n'est pas une cible : on la contourne, ou on l'abat si elle barre vraiment la route)
         if (oid) { if (!isWall(state, oid)) { best = d2; organId = oid; segKey = -1; } continue; }
-        if (state.segments.has(k)) { best = d2; segKey = k; organId = 0; }
+        const sg = state.segments.get(k);
+        if (sg !== undefined && (lianes || sg.aerien !== true)) { best = d2; segKey = k; organId = 0; }
       }
     }
     if (organId) ref = { kind: 'organe', id: organId };
@@ -1199,7 +1204,7 @@ function tickHumans(state: GameState): void {
         // en route, il ne tranche que ce qu'il frôle ; arrivé près de sa ligne, il cherche
         if (g !== undefined && Math.hypot(g.x + 0.5 - h.x, g.y + 0.5 - h.y) > vision) vision = def.range;
       }
-      h.target = findTarget(state, h.x, h.y, vision, role === undefined ? T_ALL : targetMode(h, def), humanHitsAir(def));
+      h.target = findTarget(state, h.x, h.y, vision, role === undefined ? T_ALL : targetMode(h, def), humanHitsAir(def), humanHitsAir(def) || def.flying);
       // Arbre-monde : cible prioritaire des humains qui s'en approchent, et de ceux de l'assaut spécial
       if (state.arbre !== undefined) { const ref = arbreRef(state, h); if (ref !== null) h.target = ref; }
       // chasseur de colosses : une méga-bibitte à portée de vue passe avant tout le reste

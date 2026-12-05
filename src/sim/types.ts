@@ -69,6 +69,8 @@ export interface Segment {
   rr: number;
   /** vrai si le segment a été poussé par un nodule : il se rétracte seul une fois inutile. */
   auto?: boolean;
+  /** vrai si le segment fait partie d'une liane de Pont aérien : fragile, jamais plus gros, visible des seuls tireurs antiaériens (voir pont.ts). */
+  aerien?: boolean;
 }
 
 /** Une pousse en cours : les tuiles de path sont créées une à une. */
@@ -117,6 +119,8 @@ export type OrganId =
   | 'meduse'
   /** nid qui entretient des ouvrières ailées : soin, chantier, coupures. */
   | 'ouvrieres'
+  /** pont aérien : ballon de chair qui porte une liane par-dessus un obstacle (voir pont.ts). */
+  | 'pont'
   /** merveille (stade 4) : l'Arbre-monde, unique par planète (voir ARBRE et arbre.ts). */
   | 'arbremonde';
 
@@ -150,6 +154,9 @@ export interface Ouvriere {
   rb?: true;
 }
 
+/** Vol d'un ballon de Pont aérien : la rive visée, tics restants, durée totale, tuiles de liane payées au lancement. */
+export interface PontVol { tx: number; ty: number; t: number; n: number; p: number }
+
 export interface Organ {
   id: number; type: OrganId;
   x: number; y: number;
@@ -180,6 +187,8 @@ export interface Organ {
   med?: Meduse;
   /** nid d'ouvrières : ses ouvrières (absentes avant le premier tic de travail du nid). */
   ouv?: Ouvriere[];
+  /** pont aérien : le vol en cours (absent : au repos). */
+  pont?: PontVol;
   /** tic de la pose (droit à l'erreur, voir ANNULATION) ; absent = ancienne sauvegarde, jamais remboursé en entier. */
   born?: number;
 }
@@ -489,6 +498,10 @@ export type SimEvent =
   /** une jonction a réussi (x,y : le segment rejoint), ou a été abandonnée en fin de pousse. */
   | { type: 'jonction'; x: number; y: number; kind: 'reconnecte' | 'raccourci' }
   | { type: 'jonctionRatee'; x: number; y: number }
+  /** pont aérien : le ballon s'envole vers (x, y) ; la liane relie les deux rives ; le vol échoue (une liane coupée est l'événement 'coupe'). */
+  | { type: 'pontVol'; x: number; y: number; tx: number; ty: number }
+  | { type: 'pontRelie'; x: number; y: number; tx: number; ty: number; n: number }
+  | { type: 'pontRate'; x: number; y: number }
   | { type: 'epuise'; x: number; y: number; kind: NodeKind }
   | { type: 'ichor'; x: number; y: number }
   | { type: 'avantPosteDetruit'; x: number; y: number }
@@ -743,6 +756,8 @@ export type Command =
   | { type: 'surregime' }
   /** sim-06 : consigne d'une couveuse ou d'une matrice (créature à faire éclore et / ou posture). */
   | { type: 'consigne'; id: number; hatch?: CreatureId; posture?: PostureId }
+  /** pont aérien : le ballon de l'organe `id` part vers la tuile (x, y), sur l'autre rive. */
+  | { type: 'pont'; id: number; x: number; y: number }
   /**
    * droit à l'erreur : annule une pousse en cours ou récente (moins de ANNULATION.windowTicks),
    * désignée par son id (GrowthJob.id) ou par une de ses tuiles (segment poussé ou tuile encore à pousser).
