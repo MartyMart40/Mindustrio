@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 29,
+    titre: 'Grands moments et hauts faits',
+    date: '2026-12-05',
+    points: [
+      'Vingt hauts faits à débloquer, gardés d’une partie à l’autre : Menu, puis Hauts faits.',
+      'Les grands moments se voient : onde de choc au passage de stade, liseré rouge du côté d’où vient l’assaut, éclat quand un gisement est relié, grosse explosion quand un bastion tombe.',
+      'L’Offrande ne coûte plus que de la biomasse (900). Le guide la propose quand ta biomasse déborde, en gardant toujours de quoi passer le stade suivant.',
+    ],
+  },
+  {
     version: 28,
     titre: 'Sons et images à ton goût',
     date: '2026-12-05',
@@ -57,16 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Gisement hors du tapis : la barre propose d’abord un spawner de tapis au bord du tapis, un toucher pour le poser. Pousser garde le tentacule classique. Rien n’est posé sans ton accord.',
       'Retirer un organe est direct : le bouton Retirer de sa fiche (appui long sur l’organe) ou l’outil Retirer le retire aussitôt. Annuler le retrait le remet pendant 5 secondes, au coût normal.',
       'Menu, Confort : tu peux couper la proposition de spawner.',
-    ],
-  },
-  {
-    version: 23,
-    titre: 'Spawner de tapis',
-    date: '2026-12-04',
-    points: [
-      'Nouvel organe, le spawner de tapis (catégorie Récolte, stade 2) : posé sur le tapis vivant, il étale le sien sur 4 tuiles autour de lui. La zone constructible grandit sans pousser de tentacule.',
-      'Un spawner peut en nourrir un autre, plus loin. Coupé du tapis, il s’éteint et son tapis recule.',
-      'Les tentacules qui se touchent forment un réseau maillé : les paquets prennent toujours la route la plus courte vers le cerveau, et couper un maillon ne coupe plus ce qu’une autre branche relie.',
     ],
   },
 ];

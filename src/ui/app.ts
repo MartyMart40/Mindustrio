@@ -2469,7 +2469,10 @@ export function mount(root: HTMLElement): void {
         const neufs = verifier(game, hautsFaits);
         if (neufs.length) {
           ecrireMemoire(hautsFaits);
-          for (const hf of neufs) hud.toast('Haut fait : ' + hf.nom + '. ' + hf.description, 'info', undefined, 'haut-fait:' + hf.id);
+          // un seul message, toujours visible (niveau critique : différé au téléphone si un bandeau occupe l'écran), même si plusieurs tombent d'un coup
+          const titre = neufs.length === 1 ? 'Haut fait : ' + neufs[0].nom + '.' : neufs.length + ' hauts faits : ' + neufs.map((hf) => hf.nom).join(', ') + '.';
+          const detail = neufs.map((hf) => hf.nom + ' : ' + hf.description).join(' ');
+          hud.toast(titre, 'good', undefined, 'haut-fait', true, 'critique', 'Haut fait. ' + detail);
           sfx.play('gain');
         }
       } catch (e) { console.error(e); }

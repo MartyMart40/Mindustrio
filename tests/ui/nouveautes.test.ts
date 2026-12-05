@@ -20,10 +20,10 @@ describe('journal des nouveautés', () => {
     }
   });
 
-  it('la mise à jour la plus récente annonce Sons et images à ton goût, et il reste 6 entrées au plus', () => {
+  it('la mise à jour la plus récente annonce Grands moments et hauts faits, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(28);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Sons et images à ton goût', 'Biomasse au travail', 'Pouce plus libre', 'Six mondes, six ambiances', 'Moins de gestes', 'Spawner de tapis']);
+    expect(NOUVEAUTES[0].version).toBe(29);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Grands moments et hauts faits', 'Sons et images à ton goût', 'Biomasse au travail', 'Pouce plus libre', 'Six mondes, six ambiances', 'Moins de gestes']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
