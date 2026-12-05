@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 30,
+    titre: 'Ciel changeant',
+    date: '2026-12-05',
+    points: [
+      'La météo se voit sur la carte : voile ocre et traînées de la tempête de poussière, flocons de la pluie de cendres, pluie fine de la crue. Un léger voile l’annonce.',
+      'Jour et nuit : une teinte qui change doucement toutes les 8 minutes de jeu, et la nuit le cerveau luit. Menu, Confort : Jour et nuit, Oui ou Non.',
+      'Le guide repère l’or ou le fer qui arrive au compte-gouttes et propose un autre gisement ; s’il arrive assez vite, il propose le Surrégime, sans jamais toucher à la biomasse du stade suivant.',
+    ],
+  },
+  {
     version: 29,
     titre: 'Grands moments et hauts faits',
     date: '2026-12-05',
@@ -57,16 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Chaque planète a maintenant son propre visage : sol plus teinté, brume d’ambiance, eau et roche de couleurs distinctes, motifs de sol propres (dunes de la steppe, vase du marais, strates du massif, litière de la jungle).',
       'Les arbres changent de silhouette selon le monde : feuillus, palétuviers, acacias, sapins, grands houppiers, arbres morts.',
       'La minicarte et le panneau de la planète prennent les couleurs du biome. Les organes, tentacules, ennemis et minerais restent aussi contrastés.',
-    ],
-  },
-  {
-    version: 24,
-    titre: 'Moins de gestes',
-    date: '2026-12-04',
-    points: [
-      'Gisement hors du tapis : la barre propose d’abord un spawner de tapis au bord du tapis, un toucher pour le poser. Pousser garde le tentacule classique. Rien n’est posé sans ton accord.',
-      'Retirer un organe est direct : le bouton Retirer de sa fiche (appui long sur l’organe) ou l’outil Retirer le retire aussitôt. Annuler le retrait le remet pendant 5 secondes, au coût normal.',
-      'Menu, Confort : tu peux couper la proposition de spawner.',
     ],
   },
 ];

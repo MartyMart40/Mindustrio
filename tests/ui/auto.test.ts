@@ -98,7 +98,7 @@ describe('textes du geste', () => {
     }
     expect(messageRegle(1, { biomasse: 25 })).not.toMatch(NO_DASH);
     expect(PREFS.find((p) => p.key === 'autoRemplace')!.label).not.toMatch(NO_DASH);
-    expect(JSON.stringify(NOUVEAUTES.find((n) => n.version === 24))).not.toMatch(NO_DASH);
+    expect(JSON.stringify(NOUVEAUTES)).not.toMatch(NO_DASH);
   });
   it('les messages restent courts', () => {
     expect(messageRegle(2, { biomasse: 50 }).length).toBeLessThanOrEqual(60);
