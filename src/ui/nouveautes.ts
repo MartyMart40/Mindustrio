@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 57,
+    titre: 'Pont aérien et cosmétiques',
+    date: '2026-12-05',
+    points: [
+      'Pont aérien (stade 2) : greffé au bord de l’eau ou d’une crevasse, il gonfle un ballon de chair qui tend une liane jusqu’à l’autre rive, 12 cases au plus. La liane transporte comme un tentacule mais reste fragile : soldats et drones peuvent la couper.',
+      'Menu, Forme du cerveau : Corail, Oursin, Méduse ou Nébuleuse. Motif des tentacules : Annelé, Épineux, Veines dorées ou Bioluminescent. Chacun se débloque par un haut fait, le Classique reste toujours là.',
+      'Les motifs de tentacules se voient de près en qualité Haute.',
+    ],
+  },
+  {
     version: 56,
     titre: 'Mode photo',
     date: '2026-12-05',
@@ -58,16 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Nouvelle planète glacée, la Banquise, toutes les 7 planètes (7, 14, 21...) : neige, plaques de glace, crevasses infranchissables, rochers gelés riches en minerai mais peu de bois.',
       'Grand froid : tes tentacules poussent 30 % moins vite hors du tapis. Sur la glace, les humains courent plus vite mais ratent 30 % de leurs tirs. Le Blizzard aveugle tout le monde et ralentit les humains pendant 40 secondes.',
       'Neige qui tombe, rafales du blizzard, humains en parka, traces de pas dans la neige, musique cristalline. Petites corrections : couleurs de la méduse et des ouvrières en Daltonisme, accords du Codex, bouton de pause qui ne cache plus les tiroirs.',
-    ],
-  },
-  {
-    version: 51,
-    titre: 'Ouvrières ailées, eau vivante',
-    date: '2026-12-05',
-    points: [
-      'Nid d’ouvrières (stade 3, tiroir Défense) : trois ouvrières ailées soignent tes organes blessés, accélèrent les chantiers et vont refermer les tentacules coupés, à moins de 12 cases. Elles rentrent au nid dès qu’un humain approche.',
-      'L’eau bouge : ridules, reflets du ciel, écume le long des berges, bulles qui éclatent dans le marais, crue plus visible.',
-      'En qualité Haute, l’herbe ondule au vent près de l’eau, et les rives ont des cailloux et de la terre humide. Rien ne bouge en Effets réduits.',
     ],
   },
 ];
