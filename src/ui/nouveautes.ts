@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 54,
+    titre: 'Arbre-monde et convois',
+    date: '2026-12-05',
+    points: [
+      'Arbre-monde (stade 4, une seule par planète) : la merveille la plus chère du jeu, 45000 biomasse et beaucoup de toutes les matières, 2 minutes et demie de chantier. Les humains lancent aussitôt un assaut pour l’abattre.',
+      'Debout, il soigne organes et tentacules sur 20 cases, réduit l’entretien, lâche des volées de spores ailées et accélère les sièges. Abattu, il laisse une ruine et un choc de deux minutes.',
+      'Convois de ravitaillement : entre deux assauts, des camions blindés escortés traversent la carte sur un trajet annoncé. Pille-les pour leur or, chitine et méthane ; s’ils arrivent, le bastion visé est renforcé. Haut fait « Pillard ».',
+    ],
+  },
+  {
     version: 53,
     titre: 'Qualité Haute deux fois plus fluide',
     date: '2026-12-05',
@@ -58,16 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Méduse-sentinelle (stade 3, tiroir Défense, pas chère) : son nid fait flotter une méduse qui dérive vers les drones, barges et Croiseurs à moins de 9 cases, les brûle et les ralentit de 40 %, puis rentre. Elle ignore tout ce qui marche au sol.',
       'Si elle meurt, le nid en refait une 25 secondes plus tard pour un peu de biomasse.',
       'Quand un Croiseur aérien est annoncé et que tu n’as aucune défense contre l’air, un conseil te propose l’aiguillon ou la méduse.',
-    ],
-  },
-  {
-    version: 48,
-    titre: 'Champs de bataille et écran titre',
-    date: '2026-12-05',
-    points: [
-      'Les combats laissent des traces : cadavres d’humains, carapaces et ailes arrachées de tes bibittes, flaques d’acide, cratères, brûlures, sève des tentacules coupés, débris de bastions. Tout s’estompe peu à peu. Moins de traces en qualité Basse.',
-      'Écran titre animé : le cerveau pulse, des tentacules rampent depuis les bords, des spores et des bibittes volent au loin. Il suit ta teinte de colonie.',
-      'Après une conquête, la planète quittée se couvre de ta couleur, puis le voyage montre la suivante, son nom et son biome. Touche l’écran pour passer.',
     ],
   },
 ];
