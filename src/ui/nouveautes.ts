@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 41,
+    titre: 'Mixage rééquilibré',
+    date: '2026-12-05',
+    points: [
+      'Le son a été mesuré pour de vrai : la musique, trop forte, écrasait les changements de stade et la couche d’assaut. Elle passe sous les alertes ; monte le curseur Musique si tu la veux plus présente.',
+      'L’alerte d’assaut s’entend mieux, les poses, explosions et morts répétées fatiguent moins l’oreille, et la pluie de la crue est plus douce.',
+    ],
+  },
+  {
     version: 40,
     titre: 'Où poser, en un coup d’oeil',
     date: '2026-12-05',
@@ -57,16 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Les étiquettes de la carte (assaut, attaque, objectif, coût du tracé) ne se chevauchent plus et restent entières à l’écran.',
       'Sans outil en main, Recentrer et Mes organes se rangent sous le bouton « ... » au lieu de disparaître sous la barre rapide.',
       'La bande de matières montre par un fondu qu’elle défile, la pastille Pulsion garde son nom, et importer une partie ne déverse plus une pluie de hauts faits.',
-    ],
-  },
-  {
-    version: 35,
-    titre: 'Colonie vivante',
-    date: '2026-12-05',
-    points: [
-      'Tes organes respirent : glandes et digesteurs battent au rythme de leur production et lâchent une bulle à chaque produit ; un pouls discret remonte les tentacules vers le cerveau. Coupé en Effets réduits.',
-      'Téléphone en paysage : la barre Poser, Annuler ne déborde plus sur Défense et Attaque, et la pastille Objectifs n’est plus écrasée.',
-      'En portrait : le tiroir Récolte et la pastille Objectifs ne se recouvrent plus, et le message de vitesse pendant l’assaut ne cache plus le bouton carte.',
     ],
   },
 ];

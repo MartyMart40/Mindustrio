@@ -16,8 +16,8 @@ export const RACINE = 38;
 export const MODE = [0, 2, 3, 5, 7, 9, 10];
 /** pentatonique mineure (incluse dans le mode) */
 export const PENTA = [0, 3, 5, 7, 10];
-/** gain de bus (la musique reste sous les bruitages) */
-export const GAIN_BUS = 0.07;
+/** gain de bus (la musique reste sous les bruitages) : 0,35 saturait le compresseur maître, 0,07 mesuré idéal mais très discret au téléphone, 0,1 en compromis */
+export const GAIN_BUS = 0.1;
 /** niveau de chaque voix avant le bus */
 export const GAIN_BASSE = 0.32;
 export const GAIN_NAPPE = 0.035;

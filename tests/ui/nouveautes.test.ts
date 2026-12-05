@@ -20,10 +20,10 @@ describe('journal des nouveautés', () => {
     }
   });
 
-  it('la mise à jour la plus récente annonce Où poser, en un coup d’oeil, et il reste 6 entrées au plus', () => {
+  it('la mise à jour la plus récente annonce Mixage rééquilibré, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(40);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Où poser, en un coup d’oeil', 'Voir avant de faire', 'Rebrancher en un geste', 'Siège guidé', 'Écran plus clair', 'Colonie vivante']);
+    expect(NOUVEAUTES[0].version).toBe(41);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Mixage rééquilibré', 'Où poser, en un coup d’oeil', 'Voir avant de faire', 'Rebrancher en un geste', 'Siège guidé', 'Écran plus clair']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
