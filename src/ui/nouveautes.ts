@@ -11,6 +11,17 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 42,
+    titre: 'Bibittes ailées et géantes',
+    date: '2026-12-05',
+    points: [
+      'Ruche ailée (stade 3, tiroir Attaque) : elle fait éclore des libellules rapides qui mordent au sol comme en l’air, ou des guêpes cracheuses. Elles survolent parois, eau et rochers. Seuls les humains armés de loin peuvent les toucher.',
+      'Cocon royal (stade 4) : une méga-bibitte hors de prix, une seule de chaque à la fois. Le Léviathan ailé noie les humains sous l’acide, le Béhémoth brise bastions et forteresse. Leur éclosion s’annonce.',
+      'Le monde bouge : eau qui scintille, herbes au vent, lucioles la nuit, bulles du marais, braises des cendres, papillons qui fuient tes tentacules. Coupé en Effets réduits.',
+      'Menu, Confort, Taille du texte : Normale, Grande ou Très grande.',
+    ],
+  },
+  {
     version: 41,
     titre: 'Mixage rééquilibré',
     date: '2026-12-05',
@@ -56,16 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Prendre un bastion est guidé pas à pas : tentacule jusqu’au camp à 12 cases, épines, bombardes hors de portée des canons, méthane, couveuses, puis la vie du bastion qui baisse. Voir montre le camp, Fais-le trace ou pose pour toi.',
       'Chaque type d’humain a sa silhouette, lisible même de loin : hélices du drone, réservoir de l’incinérateur, pattes du marcheur, canons du titan. Les plus dangereux ont un halo, et tous marchent avec un léger balancement.',
       'Toucher loin de ton réseau ne fait plus pousser un tentacule depuis le cerveau dans la mauvaise direction, et le conseil d’économie n’alterne plus avec « Rebranche ».',
-    ],
-  },
-  {
-    version: 36,
-    titre: 'Écran plus clair',
-    date: '2026-12-05',
-    points: [
-      'Les étiquettes de la carte (assaut, attaque, objectif, coût du tracé) ne se chevauchent plus et restent entières à l’écran.',
-      'Sans outil en main, Recentrer et Mes organes se rangent sous le bouton « ... » au lieu de disparaître sous la barre rapide.',
-      'La bande de matières montre par un fondu qu’elle défile, la pastille Pulsion garde son nom, et importer une partie ne déverse plus une pluie de hauts faits.',
     ],
   },
 ];

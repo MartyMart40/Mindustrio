@@ -20,10 +20,10 @@ describe('journal des nouveautés', () => {
     }
   });
 
-  it('la mise à jour la plus récente annonce Mixage rééquilibré, et il reste 6 entrées au plus', () => {
+  it('la mise à jour la plus récente annonce Bibittes ailées et géantes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(41);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Mixage rééquilibré', 'Où poser, en un coup d’oeil', 'Voir avant de faire', 'Rebrancher en un geste', 'Siège guidé', 'Écran plus clair']);
+    expect(NOUVEAUTES[0].version).toBe(42);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Bibittes ailées et géantes', 'Mixage rééquilibré', 'Où poser, en un coup d’oeil', 'Voir avant de faire', 'Rebrancher en un geste', 'Siège guidé']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
