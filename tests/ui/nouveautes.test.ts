@@ -20,10 +20,10 @@ describe('journal des nouveautés', () => {
     }
   });
 
-  it('la mise à jour la plus récente annonce Les humains ripostent, et il reste 6 entrées au plus', () => {
+  it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(44);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Les humains ripostent', 'Terrier et nuées', 'Bibittes ailées et géantes', 'Mixage rééquilibré', 'Où poser, en un coup d’oeil', 'Voir avant de faire']);
+    expect(NOUVEAUTES[0].version).toBe(45);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Reine-mère et bibittes plus fortes', 'Les humains ripostent', 'Terrier et nuées', 'Bibittes ailées et géantes', 'Mixage rééquilibré', 'Où poser, en un coup d’oeil']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {

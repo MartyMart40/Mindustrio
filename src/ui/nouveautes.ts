@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 45,
+    titre: 'Reine-mère et bibittes plus fortes',
+    date: '2026-12-05',
+    points: [
+      'Cocon royal, troisième méga-bibitte : la Reine-mère, lente et énorme, pond un rampant toutes les 5 secondes en marchant, douze au plus.',
+      'Évolution, colonne Créatures : Crocs venimeux, Plaques chitineuses, Ailes puissantes, Couvée rapide et Instinct de meute, chacune à plusieurs niveaux. Les plaques et le venin se voient sur tes bibittes.',
+      'Bastions, forteresse et avant-postes redessinés : tourelles qui suivent leur cible, drapeaux, projecteurs la nuit, fissures, fumée et flammes quand ils souffrent, effondrement et ruines.',
+    ],
+  },
+  {
     version: 44,
     titre: 'Les humains ripostent',
     date: '2026-12-05',
@@ -57,16 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Quand le guide attend une glande, un digesteur, un aiguillon ou une couveuse et que tu tiens cet organe, trois cercles marquent les meilleures places près du cerveau. Touche-en un pour poser.',
       'Le bouton Voir de ces conseils centre la vue sur la première place.',
-    ],
-  },
-  {
-    version: 39,
-    titre: 'Voir avant de faire',
-    date: '2026-12-05',
-    points: [
-      'Quand tu touches Fais-le, la carte montre le tracé et les organes prévus, cadrés à l’écran. Annuler te rend ta vue d’avant.',
-      'Premiers pas plus clairs : plus de « puis Poser » quand le toucher pose directement, le guide dit combien de biomasse manque, et il nomme les boutons comme ta barre (« Digest. »).',
-      'Épine : le bouton Voir vise une case de tapis libre sur la route d’assaut. Gisement cherche l’or ou le fer voulu jusqu’à 64 cases, et chaque stade dit ce qui lui manque.',
     ],
   },
 ];
