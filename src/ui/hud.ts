@@ -792,7 +792,9 @@ export class Hud {
     try { window.localStorage.setItem(RAPIDE_KEY, JSON.stringify(this.rapideRecents)); } catch { /* stockage indisponible */ }
   }
   private syncRapide(state: GameState, tool: Tool): void {
-    const on = rapideVisible(getPref('rapide'), modeDoigt(getPref('doigt'))) && !state.gameOver && this.open === 'aucun';
+    const on = rapideVisible(getPref('rapide'), modeDoigt(getPref('doigt'))) && !state.gameOver && this.open === 'aucun'
+      // ni sur le tiroir des organes, ni sur la liste d'objectifs dépliée, ni sur la carte d'accueil : elle y cacherait des lignes et des boutons
+      && this.cat === '' && !this.introEl && !this.objPanel?.classList.contains('vx-unfolded');
     if (this.rapideEl.hidden === on) this.rapideEl.hidden = !on;
     if (!on) return;
     const list = boutonsRapides(this.rapideRecents, (c) => c === 'tentacule' || (c in ORGANS && ORGANS[c as OrganId].stage <= state.evo.stage));

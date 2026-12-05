@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 26,
+    titre: 'Pouce plus libre',
+    date: '2026-12-05',
+    points: [
+      'La barre rapide ne cache plus rien : elle monte au-dessus du bandeau d’outil (Annuler, Changer, la croix) et s’efface devant le tiroir des organes, la liste d’objectifs dépliée et la carte d’accueil.',
+      'Après un assaut, la vitesse que tu avais choisie revient toute seule au lieu de rester à x1. Deux touchers de moins à chaque assaut.',
+      'Le bouton Gisement propose d’abord le genre de gisement que l’objectif demande (le fer, puis l’or...). Le rappel d’assaut ne fige plus un compte à rebours périmé, et le message de pose directe tient en deux lignes.',
+    ],
+  },
+  {
     version: 25,
     titre: 'Six mondes, six ambiances',
     date: '2026-12-05',
@@ -60,17 +70,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'L’encart de départ parle de la pose directe et du glisser depuis le réseau.',
       'Deux astuces courtes apparaissent une seule fois : la première pose, puis la première épine ou paroi.',
       'Pose directe, Annuler, peinture en série, Fais-le et collage de plan ont chacun leur son bref et leur vibration.',
-    ],
-  },
-  {
-    version: 20,
-    titre: 'Barre rapide',
-    date: '2026-12-04',
-    points: [
-      'Au doigt, une barre de quatre boutons au bord de l’écran garde tes derniers outils : un toucher prend l’outil.',
-      'Glisse depuis un de ses boutons jusqu’à la carte : un aperçu avec le coût te suit, lâche pour poser à cet endroit.',
-      'Épine et paroi : maintiens le doigt puis glisse, jusqu’à 8 organes sont posés le long du trajet. Un seul bouton Annuler les rend tous.',
-      'Pendant un glisser, approcher le bord de l’écran fait défiler la vue. Menu, Confort, Barre rapide pour la cacher.',
     ],
   },
 ];

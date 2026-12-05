@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import type { Gisement } from '../../src/sim/gisements';
 import type { GrowthPlan, NodeKind } from '../../src/sim/types';
 import {
-  AUCUN_GISEMENT, LIBELLE_AUTRE, LIBELLE_GISEMENT, LIBELLE_POUSSER_ICI, estGisement, gisementSuivant, nomGisement, texteGisement,
+  AUCUN_GISEMENT, LIBELLE_AUTRE, LIBELLE_GISEMENT, LIBELLE_POUSSER_ICI, estGisement, genreDeCible, gisementSuivant, nomGisement, prioriserGenre, texteGisement,
 } from '../../src/ui/gisements';
 import { NOUVEAUTES } from '../../src/ui/nouveautes';
 
@@ -55,5 +55,20 @@ describe('gisements, câblage (lecture de source, valable après le lot 2)', () 
     expect(app).toContain('gisementsLibres');
     expect(app).toContain('souciSuivant');
     expect(NOUVEAUTES[0].version).toBeGreaterThanOrEqual(16);
+  });
+});
+
+describe('gisements, priorité de l\'objectif', () => {
+  it('le genre demandé passe en tête, ordre relatif conservé', () => {
+    const l = [g(1, 1, 1), g(2, 2, 2), g(3, 3, 1), g(4, 4, 2)];
+    expect(prioriserGenre(l, 'fer').map((x) => x.x)).toEqual([2, 4, 1, 3]);
+    expect(genreDeCible('or')).toBe(3);
+    expect(genreDeCible('route')).toBeNull();
+  });
+  it('liste inchangée sans objectif de gisement ou sans gisement de ce genre', () => {
+    const l = [g(1, 1, 1), g(2, 2, 2)];
+    expect(prioriserGenre(l, undefined)).toBe(l);
+    expect(prioriserGenre(l, 'route')).toBe(l);
+    expect(prioriserGenre(l, 'ichor')).toBe(l);
   });
 });

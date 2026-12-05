@@ -9,7 +9,7 @@ import { canSwarm } from '../sim/planet';
 import { planetName, targetList } from './planet';
 import { organFacts } from './codex';
 import { FOCUS_MS, comfortZoom, focusText, nextOrgan, orderedOrgans, soucis, souciSuivant } from './trouver';
-import { AUCUN_GISEMENT, LIBELLE_AUTRE, estGisement, gisementSuivant, texteGisement } from './gisements';
+import { AUCUN_GISEMENT, LIBELLE_AUTRE, estGisement, gisementSuivant, prioriserGenre, texteGisement } from './gisements';
 import { gisementsLibres } from '../sim/gisements';
 import type { Gisement } from '../sim/gisements';
 import { TuneSheet, idleReason, organRate, tunable, tuneSummary } from './reglage';
@@ -342,6 +342,8 @@ export function mount(root: HTMLElement): void {
     else if (r.ok && cmd.type === 'retirer') sfx.play('retire');
     return r;
   }
+  /** vitesse choisie avant qu'un assaut la ramène à x1 (0 = rien à rendre) ; pas sauvegardée, purement d'interface */
+  let vitesseAvantAssaut = 0;
   function setSpeed(n: number): void {
     speed = n;
     if (n > 0) lastSpeed = n;
@@ -878,7 +880,8 @@ export function mount(root: HTMLElement): void {
       const centre = { x: Math.floor(cam.wx((f.l + f.r) / 2)), y: Math.floor(cam.wy((f.t + f.b) / 2)) };
       let liste: Gisement[] = [];
       try { liste = gisementsLibres(game, centre); } catch { liste = []; }
-      gis = { liste };
+      // l'objectif en cours demande du fer, de l'or...: ce genre de gisement passe en premier
+      gis = { liste: prioriserGenre(liste, hud.objective ? hud.objective.cible : undefined) };
     }
     let from: Pt | null = estGisement(gis.liste, cur) ? cur : null;
     for (let i = 0; i < gis.liste.length; i++) {
@@ -1608,7 +1611,9 @@ export function mount(root: HTMLElement): void {
         case 'assautDebut':
           if (!hud.waveHidden()) hud.banner('Assaut ' + ev.number + ' : les humains arrivent par ' + compass(game.waves.dir), true);
           losses.startWave(game);
+          vitesseAvantAssaut = 0;
           if (speed > ASSAULT_MAX_SPEED && getPref('assautLent') === 'oui') {
+            vitesseAvantAssaut = speed;
             setSpeed(ASSAULT_MAX_SPEED);
             hud.toast('Vitesse ramenée à x1 pour l’assaut.', 'info', undefined, 'cmd:vitesse');
           }
@@ -1617,6 +1622,9 @@ export function mount(root: HTMLElement): void {
           writeWaveSave(memSave || undefined);
           break;
         case 'assautFin':
+          // la vitesse d'avant l'assaut revient d'elle-même, sauf si le joueur l'a changée entre-temps
+          if (vitesseAvantAssaut > 0 && speed === ASSAULT_MAX_SPEED && !game.gameOver) setSpeed(vitesseAvantAssaut);
+          vitesseAvantAssaut = 0;
           {
             const t = losses.waveTally(game);
             const hurt = t.organs + t.cuts > 0;
@@ -2289,7 +2297,7 @@ export function mount(root: HTMLElement): void {
         // rappel discret : dit ce qu'il manque face à l'aperçu d'assaut, ou que la défense tient
         let wn = { text: 'Assaut ' + wv.number + ' par ' + compass(wv.dir) + '. Renforce ce côté.', short: true };
         try { wn = warning(game); } catch { /* garde le texte simple */ }
-        hud.toast(wn.text.replace(/^Assaut (\d+)/, 'Assaut $1 dans ' + fmtTime(wv.timer / TPS)), wn.short ? 'bad' : 'info', spot || far, 'preavis');
+        hud.toast(wn.text.replace(/^Assaut (\d+)/, 'Assaut $1 sous 1 min'), wn.short ? 'bad' : 'info', spot || far, 'preavis');
         sfx.play('cerveau', 0.5);
       }
     }

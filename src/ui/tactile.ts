@@ -20,7 +20,7 @@ export const ASTUCE_GLISSE = 'Glisse depuis le réseau pour tracer, ou depuis un
 export const ASTUCE_PEINDRE = 'Appuie puis glisse pour peindre plusieurs épines d’un coup.';
 /** Clé localStorage : l'explication du mode Direct a été montrée une fois. */
 export const DIRECT_VU_KEY = 'voracine.tactile.directVu';
-export const DIRECT_BIENVENUE = 'Pose directe : un toucher agit. Annuler reste offert 20 s. Menu, Confort pour revenir à Confirmer.';
+export const DIRECT_BIENVENUE = 'Pose directe : un toucher agit. Annuler reste offert 20 s.';
 
 /** 'confirmer' seulement si la préférence le dit ; toute autre valeur vaut 'direct'. */
 export function modeDoigt(pref: string): ModeDoigt {

@@ -1339,6 +1339,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-rapide-btn .vx-icon { width: 32px; height: 32px; pointer-events: none; }
 .vx-rapide-btn.vx-on { background: rgba(120, 40, 100, 0.95); border-color: #ffb0dc; }
 @media (max-height: 520px) and (min-width: 600px) { .vx-rapide { bottom: calc(60px + var(--sab)); gap: 5px; } }
+/* portrait : la barre rapide monte au-dessus du bandeau d'outil (elle cachait Annuler, Changer et la croix) */
+@media (max-width: 899px) and (min-height: 521px) { .vx-rapide { bottom: calc(132px + var(--sab) + var(--modeoff, 0px)); } }
 
 /* ---------------------------------------------------------------- accueil et fin de partie (v22) */
 .vx-saved { position: absolute; top: calc(var(--sat) + 3px); left: 50%; transform: translateX(-50%); z-index: 4; padding: 1px 9px; border-radius: 9px; font-size: 11px; font-weight: 600; color: var(--ink-dim); background: rgba(14, 8, 14, 0.7); opacity: 0; pointer-events: none; transition: opacity 0.4s ease; }

@@ -39,3 +39,21 @@ export function gisementSuivant(liste: Gisement[], courant: Pt | null): Gisement
 export function estGisement(liste: Gisement[], p: Pt | null): boolean {
   return p !== null && liste.some((g) => g.x === p.x && g.y === p.y);
 }
+
+/** Genre de gisement visé par la cible d'un objectif (« fer », « or », « methane », « ichor »), ou null. */
+export function genreDeCible(cible: string | undefined): NodeKind | null {
+  switch (cible) {
+    case 'fer': return 2 as NodeKind;
+    case 'or': return 3 as NodeKind;
+    case 'methane': return 4 as NodeKind;
+    case 'ichor': return 5 as NodeKind;
+    default: return null;
+  }
+}
+
+/** Remet en tête les gisements du genre demandé par l'objectif, sans changer l'ordre relatif des autres (liste identique sinon). */
+export function prioriserGenre(liste: Gisement[], cible: string | undefined): Gisement[] {
+  const k = genreDeCible(cible);
+  if (k === null || !liste.some((g) => g.kind === k)) return liste;
+  return [...liste.filter((g) => g.kind === k), ...liste.filter((g) => g.kind !== k)];
+}
