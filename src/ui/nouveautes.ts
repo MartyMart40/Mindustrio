@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 43,
+    titre: 'Terrier et nuées',
+    date: '2026-12-05',
+    points: [
+      'Terrier (stade 3, tiroir Attaque) : la Fouisseuse creuse sous les lignes, invisible, et surgit sur les artilleurs et les sapeurs avec un premier coup quatre fois plus fort. Ou la Bombe vivante, qui court au plus gros groupe de soldats et explose.',
+      'Ruche ailée, recette Nuée : 8 à 12 moucherons d’un coup, presque gratuits, qui ralentissent de 40 % les humains qu’ils piquent.',
+      'Le cerveau grandit à chaque stade (circonvolutions, veines lumineuses, tentacules au stade 4), se fissure et rougit quand il est blessé, et bat plus vite pendant l’assaut. En qualité Haute, les organes ont plus de détails.',
+    ],
+  },
+  {
     version: 42,
     titre: 'Bibittes ailées et géantes',
     date: '2026-12-05',
@@ -57,16 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Après un assaut, « Rebranche ce qui a été coupé » a son bouton Fais-le : les branches grises les plus précieuses se reconnectent d’un coup, dans la limite de ta biomasse. S’il est impossible, le conseil dit pourquoi.',
       'Le conseil ne s’affiche plus pour quelques bouts isolés sans organe.',
       'Prendre un outil après Voir ne rezoome plus au point de sortir la cible de l’écran.',
-    ],
-  },
-  {
-    version: 37,
-    titre: 'Siège guidé',
-    date: '2026-12-05',
-    points: [
-      'Prendre un bastion est guidé pas à pas : tentacule jusqu’au camp à 12 cases, épines, bombardes hors de portée des canons, méthane, couveuses, puis la vie du bastion qui baisse. Voir montre le camp, Fais-le trace ou pose pour toi.',
-      'Chaque type d’humain a sa silhouette, lisible même de loin : hélices du drone, réservoir de l’incinérateur, pattes du marcheur, canons du titan. Les plus dangereux ont un halo, et tous marchent avec un léger balancement.',
-      'Toucher loin de ton réseau ne fait plus pousser un tentacule depuis le cerveau dans la mauvaise direction, et le conseil d’économie n’alterne plus avec « Rebranche ».',
     ],
   },
 ];
