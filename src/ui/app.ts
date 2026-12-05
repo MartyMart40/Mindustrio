@@ -61,6 +61,7 @@ import { compass, fmt, fmtDuration, fmtTime, h } from './dom';
 import { Sfx } from './audio';
 import { Cinematique } from './cinematique';
 import { planetReport } from './bilan';
+import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
 import { Hud, TOOL_KEYS, nodeLabel } from './hud';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
@@ -107,6 +108,8 @@ export function mount(root: HTMLElement): void {
   let memSave: string | null = null;
   let lastAutosave = performance.now();
   let defeatShown = false;
+  const hautsFaits = lireMemoire();
+  let hautsFaitsTick = -1e9;
   let fatal = false;
   let version = 0; // augmente à chaque commande : invalide les aperçus
   const losses = new Losses();
@@ -2457,6 +2460,19 @@ export function mount(root: HTMLElement): void {
     if (frameNo % 30 === 3) { try { sfx.setBiome(biomeOf(game.planet || 1).id); } catch { /* rien */ } }
     if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);
     if (frameNo % 30 === 2) refreshInsets();
+
+    // hauts faits : une vérification par seconde de jeu, jamais pendant une cinématique ni après la défaite
+    if (!game.gameOver && !cine.busy && Math.abs(game.tick - hautsFaitsTick) >= TPS) {
+      hautsFaitsTick = game.tick;
+      try {
+        const neufs = verifier(game, hautsFaits);
+        if (neufs.length) {
+          ecrireMemoire(hautsFaits);
+          for (const hf of neufs) hud.toast('Haut fait : ' + hf.nom + '. ' + hf.description, 'info', undefined, 'haut-fait:' + hf.id);
+          sfx.play('gain');
+        }
+      } catch (e) { console.error(e); }
+    }
 
     const w = game.waves;
     overlay.waveLabel = w.phase === 'assaut' ? 'Assaut ' + w.number + ' en cours' : 'Assaut ' + w.number + ' dans ' + fmtTime(w.timer / TPS);
