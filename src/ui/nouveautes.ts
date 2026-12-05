@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 37,
+    titre: 'Siège guidé',
+    date: '2026-12-05',
+    points: [
+      'Prendre un bastion est guidé pas à pas : tentacule jusqu’au camp à 12 cases, épines, bombardes hors de portée des canons, méthane, couveuses, puis la vie du bastion qui baisse. Voir montre le camp, Fais-le trace ou pose pour toi.',
+      'Chaque type d’humain a sa silhouette, lisible même de loin : hélices du drone, réservoir de l’incinérateur, pattes du marcheur, canons du titan. Les plus dangereux ont un halo, et tous marchent avec un léger balancement.',
+      'Toucher loin de ton réseau ne fait plus pousser un tentacule depuis le cerveau dans la mauvaise direction, et le conseil d’économie n’alterne plus avec « Rebranche ».',
+    ],
+  },
+  {
     version: 36,
     titre: 'Écran plus clair',
     date: '2026-12-05',
@@ -56,15 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Menu, Photo de la colonie : toute ta colonie cadrée dans une image, avec planète, stade et temps de jeu. Au téléphone, tu peux la partager directement.',
       'Pendant un assaut, la musique monte : une basse pulsée et des tambours entrent en fondu, puis s’effacent quand l’assaut finit.',
       'Les bruitages varient un peu à chaque fois et ne saturent plus quand beaucoup d’ennemis meurent. Nouveaux sons : tentacule coupé, avant-poste détruit, adaptation prise.',
-    ],
-  },
-  {
-    version: 31,
-    titre: 'L’or passe en premier',
-    date: '2026-12-05',
-    points: [
-      'Sur tes tentacules, le minerai, le méthane et l’ichor passent avant la biomasse : un tronc chargé d’arbres ne bloque plus l’or. Le stade Ganglion arrive plus tôt.',
-      'La météo s’entend : vent et sable de la tempête, grondement des cendres, pluie et clapotis de la crue, avec un petit signal à l’annonce. La nuit, les grillons prennent le relais. Tout suit le curseur Ambiance.',
     ],
   },
 ];
