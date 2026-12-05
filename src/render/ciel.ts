@@ -23,6 +23,8 @@ export const VOILE_FLASH = '#dbe8ff';
 export class Ciel {
   /** préférence « Jour et nuit » */
   jourNuit = true;
+  /** la couche d'éclairage de nuit (eclairage.ts) remplace le voile de nuit simple et la lueur du cerveau */
+  eclActif = false;
   /** Effets réduits : voile fixe, jour et nuit plus doux, aucune particule */
   calm = false;
   /** prefers-reduced-motion : rien qui défile */
@@ -202,8 +204,8 @@ export class Ciel {
     const aOrage = orage && m !== null ? alphaOrage(m.force, m.avant, doux) : 0;
     const age = orage && m !== null && m.force > 0 ? this.ageEclair(state, time) : -1;
     const flash = age >= 0 ? flashEcran(age, doux) : 0;
-    this.majDom(dom && aNuit >= 0.004 ? aNuit : 0, dom && chaud > 0.004 ? chaud : 0, dom ? aOrage : 0, dom ? flash : 0);
-    const lueurOn = cyc !== null && cyc.nuit > 0.3 && !this.calm;
+    this.majDom(dom && !this.eclActif && aNuit >= 0.004 ? aNuit : 0, dom && chaud > 0.004 ? chaud : 0, dom ? aOrage : 0, dom ? flash : 0);
+    const lueurOn = cyc !== null && cyc.nuit > 0.3 && !this.calm && !this.eclActif;
     if (!meteoOn && (dom ? !lueurOn : aNuit < 0.004)) { this.lastT = -1; return; }
     const dt = this.lastT < 0 ? 0 : Math.min(0.1, Math.max(0, time - this.lastT));
     this.lastT = time;
@@ -243,7 +245,7 @@ export class Ciel {
       if (age >= 0) this.foudre(g, cam, state, age, doux);
     }
 
-    if (cyc !== null && cyc.nuit > 0.3 && !this.calm) {
+    if (cyc !== null && cyc.nuit > 0.3 && !this.calm && !this.eclActif) {
       const sp = this.spriteLueur();
       if (sp !== null) {
         const sx = cam.sx(state.brain.x + 0.5), sy = cam.sy(state.brain.y + 0.5);

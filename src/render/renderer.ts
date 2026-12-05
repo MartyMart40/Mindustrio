@@ -26,7 +26,11 @@ import { FOCUS_RING_MIN_PX, FOCUS_VEIL, problemOf } from '../ui/trouver';
 import { placerEtiquettes, type Etiquette } from './etiquettes';
 import { LABEL_PX, PLAN_MIN_PX, PLAN_W } from '../ui/pousse';
 import { drawSiteArrow, drawSites } from './sites';
-import { Forts } from './forts';
+import { Forts, PROJECTEURS } from './forts';
+import { capProjecteur, genreFort } from './fortsMath';
+import { Eclairage } from './eclairage';
+import { eclairageActif, forceEclair, niveauEclairage, reglagesEclairage } from './eclairageMath';
+import type { ReglagesEclairage } from './eclairageMath';
 import { dessinerMeduses } from './meduse';
 import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
@@ -200,6 +204,11 @@ export class Renderer {
   /** constructions humaines : lutins fixes, tourelles, ruines mémorisées (voir forts.ts) */
   private forts = new Forts();
   private cfgForts: CfgForts = { calm: false, reduced: false, lowDetail: false, nuit: 0, mode: 'normales', accent: '#5fb0ff', contour: null, d: 22 };
+  /** éclairage de nuit : couche d'obscurité percée de lumières (voir eclairage.ts) */
+  readonly ecl = new Eclairage();
+  private reglEcl: ReglagesEclairage = reglagesEclairage(0, false, false);
+  /** vrai quand la couche d'éclairage remplace le voile de nuit simple (lu par le ciel) */
+  eclActif = false;
   /** préférence « Jour et nuit » : sans elle, les projecteurs des constructions restent éteints */
   jourNuit = true;
   private glows: (CanvasGradient | null)[] = [null, null];
@@ -453,6 +462,103 @@ export class Renderer {
     const sa = drawSiteArrow(g, state, cam, this.freeRect(cam, ov), this.arrowHits, !!ov.hideTargets);
     if (sa) { this.arrowHits.push(sa); this.addObst(sa.sx - 9, sa.sy - 9, sa.sx + 9, sa.sy + 9); }
     this.flushLabels(cam, ov);
+    this.eclairer(state, cam, ov, time);
+  }
+
+  /** Règle l'éclairage de nuit selon la qualité (Basse : aucun calcul), les effets réduits et le contraste élevé. */
+  reglerEclairage(qualite: string, lowDetail: boolean, resolution: number, calm: boolean, contraste: boolean): void {
+    this.reglEcl = reglagesEclairage(niveauEclairage(qualite, lowDetail, resolution), calm, contraste);
+  }
+
+  /**
+   * Éclairage de nuit : ramasse les lumières visibles (colonie en bioluminescence, projecteurs, lampes,
+   * feux, explosions, éclairs) puis compose la couche. De jour ou en qualité Basse : rien du tout.
+   */
+  private eclairer(state: GameState, cam: Camera, ov: Overlay, time: number): void {
+    const r = this.reglEcl;
+    const nuit = this.jourNuit && r.niveau > 0 ? teinteCycle(state.tick).nuit : 0;
+    if (!eclairageActif(nuit, r)) { this.eclActif = false; this.ecl.eteindre(); return; }
+    this.eclActif = true;
+    const t = this.ecl.tampon, z = cam.zoom, v = this.view;
+    const x0 = v[0], y0 = v[1], x1 = v[2], y1 = v[3];
+    const calm = this.calm || this.reduced;
+    const ctt = calm ? 0 : time;
+    this.ecl.couleurColonie = tc('#ff58c8');
+    t.vider();
+    const sx = (x: number): number => cam.sx(x), sy = (y: number): number => cam.sy(y);
+    // la colonie
+    const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
+    t.ajouter('cerveau', sx(bx), sy(by), (this.br + 4.2) * z, 0.95, 0, 0, 0.3);
+    for (const o of state.organs.values()) {
+      if (o.x < x0 - 3 || o.x > x1 + 3 || o.y < y0 - 3 || o.y > y1 + 3) continue;
+      const ok = o.connected && o.building <= 0;
+      t.ajouter('organe', sx(o.x + 0.5), sy(o.y + 0.5), (ok ? 2.2 : 1.3) * z, ok ? 0.7 : 0.3, 0, 0, o.id);
+    }
+    if (r.fines) {
+      if (z >= 9) {
+        const idx = this.segIdx;
+        const cx0 = Math.floor((x0 - 2) / CHUNK), cy0 = Math.floor((y0 - 2) / CHUNK), cx1 = Math.floor((x1 + 2) / CHUNK), cy1 = Math.floor((y1 + 2) / CHUNK);
+        let n = 0;
+        for (let cy = cy0; cy <= cy1 && n < 90; cy++) for (let cx = cx0; cx <= cx1 && n < 90; cx++) {
+          const b = idx.buckets.get(segChunkKey(cx, cy));
+          if (!b) continue;
+          const bs = b.segs;
+          for (let i = 0; i < bs.length && n < 90; i++) {
+            const s0 = bs[i];
+            if (!s0.connected || ((s0.x * 3 + s0.y * 5) & 3) !== 0) continue;
+            t.ajouter('veine', sx(s0.x + 0.5), sy(s0.y + 0.5), 1.7 * z, 0.5, 0, 0, s0.x + s0.y * 7);
+            n++;
+          }
+        }
+      }
+      let nb = 0;
+      for (const c of state.creatures.values()) {
+        if (c.burrow || c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
+        t.ajouter('bibitte', sx(c.x), sy(c.y), Math.max(0.9 * z, 9), 0.8, 0, 0, c.id);
+        if (++nb >= 60) break;
+      }
+    }
+    // les humains : lueur légère (ils restent lisibles) et lampe frontale
+    let nh = 0;
+    for (const h of state.humans.values()) {
+      if (h.x < x0 - 5 || h.x > x1 + 5 || h.y < y0 - 5 || h.y > y1 + 5) continue;
+      const px = ov.prevX.get(h.id), py = ov.prevY.get(h.id);
+      let hx = h.x, hy = h.y;
+      if (px !== undefined && py !== undefined && Math.abs(h.x - px) < 2 && Math.abs(h.y - py) < 2) { hx = px + (h.x - px) * ov.alpha; hy = py + (h.y - py) * ov.alpha; }
+      const ang = this.dir(h.id, hx, hy, px, py);
+      t.ajouter('humain', sx(hx), sy(hy), Math.max(1.6 * z, 16), 0.8, 0, 0, h.id);
+      if (!HUMANS[h.type].flying && ++nh <= 40) t.ajouter('lampe', sx(hx), sy(hy), 5 * z, 0.85, ang, 0.38, h.id);
+    }
+    // projecteurs des bastions : cônes qui éclairent vraiment le sol
+    for (const o of state.outposts.values()) {
+      if (o.x < x0 - 9 || o.x > x1 + 9 || o.y < y0 - 9 || o.y > y1 + 9) continue;
+      const genre = genreFort(o), list = PROJECTEURS[genre];
+      if (list.length === 0) continue;
+      const ox = Number.isInteger(o.x) ? o.x + 0.5 : o.x, oy = Number.isInteger(o.y) ? o.y + 0.5 : o.y;
+      for (let i = 0; i < list.length; i++) {
+        const [px, py, len] = list[i];
+        t.ajouter('projecteur', sx(ox + px), sy(oy + py), len * 1.05 * z, 0.95, capProjecteur(ctt, o.id * 7 + i), 0.27, o.id + i);
+        t.ajouter('projecteur', sx(ox + px), sy(oy + py), 1.8 * z, 0.8, 0, 0, o.id + i);
+      }
+    }
+    // feux et explosions
+    for (const f of state.fx) {
+      const max = this.fxMax.get(f) ?? Math.max(1, f.ttl), a = Math.max(0, Math.min(1, f.ttl / max));
+      if (f.kind === 'flamme' && f.humain) {
+        t.ajouter('feu', sx((f.x1 + f.x2) / 2), sy((f.y1 + f.y2) / 2), 3.4 * z, 0.9, 0, 0, f.x1 + f.y1);
+        t.ajouter('feu', sx(f.x2), sy(f.y2), 2.2 * z, 0.8, 0, 0, f.x2 + f.y2);
+      } else if (f.kind === 'tir') {
+        const dx = f.x2 - f.x1, dy = f.y2 - f.y1;
+        if (dx * dx + dy * dy < 0.01) t.ajouter('explosion', sx(f.x1), sy(f.y1), 4.5 * z, Math.min(1, a * 1.5), 0, 0, 1);
+        else if (f.humain && max >= 20 && a < 0.12) t.ajouter('explosion', sx(f.x2), sy(f.y2), 4 * z, a / 0.12, 0, 0, 2);
+      }
+    }
+    const e = state.weather?.eclair;
+    if (e !== undefined) {
+      const fe = forceEclair(state.tick - e.t);
+      if (fe > 0) t.ajouter('eclair', sx(e.x), sy(e.y), 11 * z, fe, 0, 0, 0);
+    }
+    this.ecl.dessiner(cam.w, cam.h, nuit, r, time);
   }
 
   /** Traces de bataille : lues dans les effets de la simulation, posées sous les unités. */
