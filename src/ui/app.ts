@@ -123,6 +123,8 @@ export function mount(root: HTMLElement): void {
   let lastGrown = 0, lastAbsorbed = 0, wasFamine = false, lastR = 0;
   let memSave: string | null = null;
   let lastAutosave = performance.now();
+  /** instant de la dernière écriture réussie de la partie (jamais : -Infinity), pour ne pas sauter l'écriture de pagehide à tort */
+  let lastWrite = -Infinity;
   let defeatShown = false;
   const hautsFaits = lireMemoire();
   let hautsFaitsTick = -1e9;
@@ -167,6 +169,7 @@ export function mount(root: HTMLElement): void {
     memSave = text;
     lastAutosave = performance.now();
     const ok = store(SAVE_KEY, text);
+    if (ok) lastWrite = performance.now();
     if (ok && onSaved) onSaved();
     return ok;
   }
@@ -2775,7 +2778,7 @@ export function mount(root: HTMLElement): void {
   // sauvegarde quand la page se cache
   let autoPaused = false;
   // pagehide suit presque toujours visibilitychange : pas de seconde écriture de 150 Ko à quelques ms de la première
-  window.addEventListener('pagehide', () => { if (performance.now() - lastAutosave > 1500) writeSave(); });
+  window.addEventListener('pagehide', () => { if (performance.now() - lastWrite > 1500) writeSave(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       dropGestures();
