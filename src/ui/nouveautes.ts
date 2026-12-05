@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 44,
+    titre: 'Les humains ripostent',
+    date: '2026-12-05',
+    points: [
+      'Si tes bibittes volent, les humains amènent des Lance-filets : six fois plus forts contre ce qui vole, ils clouent une libellule au sol deux secondes. Les méga-bibittes échappent au filet.',
+      'Si tu envoies des fouisseuses, des Renifleurs les flairent sous terre et les rendent visibles. Sans volants ni fouisseuses, rien ne change.',
+      'Tes tentacules grandissent avec la colonie : anneaux au stade 2, épines au stade 3, bulbes et veines lumineuses au stade 4. Ceux qui poussent sont vert tendre, ceux qui souffrent s’assombrissent.',
+    ],
+  },
+  {
     version: 43,
     titre: 'Terrier et nuées',
     date: '2026-12-05',
@@ -57,16 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Quand tu touches Fais-le, la carte montre le tracé et les organes prévus, cadrés à l’écran. Annuler te rend ta vue d’avant.',
       'Premiers pas plus clairs : plus de « puis Poser » quand le toucher pose directement, le guide dit combien de biomasse manque, et il nomme les boutons comme ta barre (« Digest. »).',
       'Épine : le bouton Voir vise une case de tapis libre sur la route d’assaut. Gisement cherche l’or ou le fer voulu jusqu’à 64 cases, et chaque stade dit ce qui lui manque.',
-    ],
-  },
-  {
-    version: 38,
-    titre: 'Rebrancher en un geste',
-    date: '2026-12-05',
-    points: [
-      'Après un assaut, « Rebranche ce qui a été coupé » a son bouton Fais-le : les branches grises les plus précieuses se reconnectent d’un coup, dans la limite de ta biomasse. S’il est impossible, le conseil dit pourquoi.',
-      'Le conseil ne s’affiche plus pour quelques bouts isolés sans organe.',
-      'Prendre un outil après Voir ne rezoome plus au point de sortir la cible de l’écran.',
     ],
   },
 ];
