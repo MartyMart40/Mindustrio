@@ -11,6 +11,8 @@
  */
 import type { OrganId } from '../sim/types';
 import { drawOrgan } from './shapes';
+import { aDetail, drawFinition } from './organesDetail';
+import type { ModeCouleurs } from './couleurs';
 
 const TAU = Math.PI * 2;
 /** période de l'animation de chaque type (secondes), 0 pour un organe immobile */
@@ -35,6 +37,15 @@ const MAX_D = 48;
 const BUILD_MAX = 2;
 const MAX_SHEETS = 40;
 const PURGE_AFTER = 120;
+
+/**
+ * Clé du cache d'une planche : le type, la couleur, la taille (au quart de pixel), la qualité
+ * (détaillée ou simple) et le mode de couleurs en font partie, pour qu'un changement de réglage
+ * ne ressorte jamais une planche d'un autre rendu.
+ */
+export function cleLutin(type: string, col: string, dq: number, detail: boolean, mode: ModeCouleurs): string {
+  return type + '|' + col + '|' + dq + '|' + (detail && aDetail(type) ? 'D' : 'S') + '|' + mode;
+}
 
 interface Sheet { canvas: HTMLCanvasElement; size: number; used: number }
 
@@ -73,11 +84,12 @@ export class OrganSprites {
    * Prépare le lutin de l'organe `type` (couleur col, temps d'animation t) pour d pixels réels par
    * tuile. Vrai si canvas, sx, sy et size sont prêts ; faux s'il faut dessiner en direct.
    */
-  get(type: OrganId, col: string, t: number, d: number): boolean {
+  get(type: OrganId, col: string, t: number, d: number, detail = false, mode: ModeCouleurs = 'normales'): boolean {
     const per = PERIOD[type as string];
     if (per === undefined || d > MAX_D || d < 4) return false;
     const dq = Math.round(d * 4) / 4;
-    const key = type + col + dq;
+    const fin = detail && aDetail(type);
+    const key = cleLutin(type, col, dq, detail, mode);
     let s = this.sheets.get(key);
     if (!s) {
       // planche entière d'un coup : modifier une planche après coup obligerait le navigateur à la
@@ -96,6 +108,7 @@ export class OrganSprites {
         g.fillStyle = SHADOW;
         g.beginPath(); g.ellipse(0.06, 0.08, 0.42, 0.36, 0, 0, TAU); g.fill();
         drawOrgan(g, type, 0, 0, 1, (ph / N_PHASES) * per, col);
+        if (fin) drawFinition(g, type, 0, 0, 1, (ph / N_PHASES) * per, col, mode);
       }
       s = { canvas, size, used: 0 };
       this.sheets.set(key, s);

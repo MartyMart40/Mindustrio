@@ -14,6 +14,8 @@ import { DecorCache, addTrees, decorStep, fillTrees } from './decor';
 import { Ambiance, ZOOM_AMBIANCE, forceVent } from './ambiance';
 import type { ReglagesAmbiance } from './ambiance';
 import { OrganSprites, SHADOW } from './sprites';
+import { cadenceCerveau, formeCerveau, fractionVie, stadeAffiche, stadeValide } from './cerveau';
+import { dessinerParureArriere, dessinerParureAvant } from './cerveauDessin';
 import { HumanSprites, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
 import { couleurAmi, couleurEnnemi, couleurMatiere, normMode, paletteCouleurs } from './couleurs';
 import type { PaletteCouleurs } from './couleurs';
@@ -270,6 +272,8 @@ export class Renderer {
   private depthAt = -10;
   /** phase du battement du cerveau (radians), cumulée : sa cadence peut changer sans saut */
   private beatPh = 0;
+  /** stade du cerveau affiché (flottant : rejoint le stade réel en douceur), -1 avant la première image */
+  private stadeF = -1;
   private beatT = -1;
   private beatRate = 1;
   /** somme de stats.absorbed à l'image précédente, et instant de la dernière arrivée de matière */
@@ -324,7 +328,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.sprites.reset(); this.humSprites.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
+  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.sprites.reset(); this.humSprites.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -626,12 +630,13 @@ export class Renderer {
    */
   private pace(state: GameState, time: number): void {
     const k = (brainR(state) + 0.5) / 1.5;
-    let rate = 2.4 / Math.sqrt(k);
-    if (state.waves && state.waves.phase === 'assaut') rate *= 1.55;
     const b = state.brain;
-    if (b.maxHp > 0 && b.hp < b.maxHp * 0.35) rate *= 1.25 + 0.6 * Math.sin(time * 2.3) * Math.sin(time * 0.83);
-    this.beatRate = rate;
+    const frac = fractionVie(b.hp, b.maxHp);
+    const rate = cadenceCerveau(k, !!state.waves && state.waves.phase === 'assaut', frac, Math.sin(time * 2.3) * Math.sin(time * 0.83));
+    const cible = stadeValide(state.evo.stage);
     const dt = this.beatT < 0 ? 0 : Math.max(0, Math.min(0.25, time - this.beatT));
+    this.stadeF = this.stadeF < 0 ? cible : stadeAffiche(this.stadeF, cible, dt);
+    this.beatRate = rate;
     this.beatT = time;
     this.beatPh += dt * rate;
     const ab = state.stats ? state.stats.absorbed : null;
@@ -1345,21 +1350,12 @@ export class Renderer {
       g.beginPath(); g.arc(x, y, 1.7 * k + t * 5 * k, 0, TAU); g.stroke();
       g.globalAlpha = 1;
     }
-    // couronne d'excroissances des gros cerveaux
-    if (R >= 3) {
-      const n = R >= 4 ? 16 : 10;
-      g.fillStyle = '#5a1f52'; g.strokeStyle = OUTLINE; g.lineWidth = 0.07;
-      for (let i = 0; i < n; i++) {
-        const a = (i * TAU) / n + Math.sin(time * 0.5 + i) * 0.04;
-        const len = (1.95 + (i % 2) * 0.22 + Math.sin(bp - i) * 0.05) * k;
-        const ca = Math.cos(a), sa = Math.sin(a), w = 0.2 * k;
-        g.beginPath();
-        g.moveTo(x + ca * len, y + sa * len);
-        g.lineTo(x + ca * 1.4 * k - sa * w, y + sa * 1.4 * k + ca * w);
-        g.lineTo(x + ca * 1.4 * k + sa * w, y + sa * 1.4 * k - ca * w);
-        g.closePath(); g.fill(); g.stroke();
-      }
-    }
+    // excroissances et tentacules courts : plus nombreux à chaque stade, en fondu pendant la transition
+    const forme = formeCerveau(this.stadeF < 0 ? state.evo.stage : this.stadeF, fractionVie(b.hp, b.maxHp));
+    const c0 = R >= 2 ? 0.86 : 1.02;
+    const cr = c0 * k * pulse;
+    const parure = { forme, x, y, k, pulse, time, bp, live, mode: this.pal.mode, cr };
+    dessinerParureArriere(g, parure);
     g.fillStyle = OUTLINE;
     g.beginPath(); g.arc(x, y, 1.66 * k * pulse, 0, TAU); g.fill();
     if (this.pal.contourCerveau) {
@@ -1389,8 +1385,6 @@ export class Renderer {
         g.strokeStyle = 'rgba(23,10,24,0.5)'; g.lineWidth = 0.05; g.stroke();
       }
     }
-    const c0 = R >= 2 ? 0.86 : 1.02;
-    const cr = c0 * k * pulse;
     // noyau : dégradé gardé en cache en coordonnées réduites (voir coreGrad), posé par changement de repère
     g.save();
     g.translate(x, y); g.scale(k * pulse, k * pulse);
@@ -1420,6 +1414,7 @@ export class Renderer {
       }
     }
     g.stroke();
+    dessinerParureAvant(g, parure);
     // ganglions lumineux des stades avancés
     if (R >= 3) {
       const n = R >= 4 ? 6 : 3;
@@ -1550,7 +1545,7 @@ export class Renderer {
         if (o.type === 'bombarde' && kick > 0) {
           // recul du canon : dessiné en direct pendant les quatre tics qui suivent le tir
           drawOrgan(g, o.type, x, y, 1, tk + o.id, def.color, kick);
-        } else if (sp && sp.get(o.type, def.color, tk + o.id, ta)) {
+        } else if (sp && sp.get(o.type, def.color, tk + o.id, ta, !this.lowDetail, this.pal.mode)) {
           // lutin pré-rendu, posé sur le pixel (voir OrganSprites)
           const S = sp.size;
           if (sc !== 1) g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, x - (S / ta) * sc / 2, y - (S / ta) * sc / 2, (S / ta) * sc, (S / ta) * sc);
