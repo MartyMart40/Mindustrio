@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 33,
+    titre: 'Couleurs pour tous les yeux',
+    date: '2026-12-05',
+    points: [
+      'Menu, Confort, Couleurs : Daltonisme (rouge-vert) met tes créatures en bleu et les humains en orange et jaune, et donne aux matières des teintes faciles à distinguer.',
+      'Contraste élevé : matières et ennemis plus lumineux, paquets bien cernés sur les tentacules, anneau blanc sous chaque ennemi et autour du cerveau.',
+    ],
+  },
+  {
     version: 32,
     titre: 'Photo et tambours',
     date: '2026-12-05',
@@ -57,15 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Menu, Confort : choisis la qualité graphique (Auto, Haute, Moyenne, Basse) et les effets (Complets ou Réduits, sans brume ni animations décoratives). Le changement est immédiat.',
       'Chaque monde a sa musique (gamme, tempo, timbres) et son ambiance de fond : vent des herbes, clapotis du marais, sable de la steppe, insectes de la jungle. Un curseur Ambiance rejoint Bruitages et Musique.',
       'Zoom à un doigt : en vue libre, touche deux fois et glisse (vers le bas pour rapprocher). Le stade Ganglion demande 700 d’or au lieu de 900.',
-    ],
-  },
-  {
-    version: 27,
-    titre: 'Biomasse au travail',
-    date: '2026-12-05',
-    points: [
-      'Quand ta biomasse dort au stock et que le stade suivant attend autre chose, le guide te dit quoi en faire : des glandes de plus pour la chitine, des digesteurs pour le minerai en attente, ou un gisement d’or ou de fer à relier.',
-      'Glandes et digesteurs : le bouton Fais-le les pose près du cerveau en un toucher, après confirmation. Pour l’or et le fer, le bouton Gisement trouve le plus proche.',
     ],
   },
 ];
