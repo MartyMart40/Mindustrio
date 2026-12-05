@@ -26,6 +26,7 @@ import { FOCUS_RING_MIN_PX, FOCUS_VEIL, problemOf } from '../ui/trouver';
 import { placerEtiquettes, type Etiquette } from './etiquettes';
 import { LABEL_PX, PLAN_MIN_PX, PLAN_W } from '../ui/pousse';
 import { drawAntenne, drawSiteArrow, drawSites } from './sites';
+import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
 import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
 import { OUTLINE, drawAnimal, drawCreature, rayonCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
 
@@ -221,7 +222,11 @@ export class Renderer {
       bx: state.brain.x + 0.5, by: state.brain.y + 0.5, br: this.br, zoom: z,
     });
   }
-  private segTex = new Map<number, { canvas: HTMLCanvasElement; sig: number; used: number; tp: number }>();
+  private segTex = new Map<number, { canvas: HTMLCanvasElement; sig: number; used: number; tp: number; st: number }>();
+  /** style des tentacules de l'image en cours (stade, zoom, qualité : voir tentacules.ts) */
+  private tstyle: StyleTentacule = styleTentacule({ stade: 1, zoom: 22, lowDetail: false });
+  /** image où la qualité réduite a commencé (-1 : qualité Haute) : les textures détaillées déjà faites sont gardées un temps */
+  private lowSince = -1;
   private segFrame = 0;
   /** forteresses vues sous bouclier (id -> instant où il s'est brisé, ou -1 tant qu'il tient) */
   private shieldSeen = new Map<number, number>();
@@ -700,8 +705,8 @@ export class Renderer {
     }
     g.fillStyle = 'rgba(255,143,192,0.16)'; g.fill(halo);
     g.strokeStyle = OUTLINE; g.lineWidth = SEG_W[1] * 0.6 + 0.13; g.stroke(stem);
-    g.strokeStyle = SEG_COL[1]; g.lineWidth = SEG_W[1] * 0.6; g.stroke(stem);
-    g.fillStyle = '#ffb0d8'; g.strokeStyle = OUTLINE; g.lineWidth = 0.05;
+    g.strokeStyle = '#8fd47a'; g.lineWidth = SEG_W[1] * 0.6; g.stroke(stem);
+    g.fillStyle = '#c4f0a0'; g.strokeStyle = OUTLINE; g.lineWidth = 0.05;
     g.fill(bud); g.stroke(bud);
   }
 
@@ -713,16 +718,26 @@ export class Renderer {
   private drawSwells(state: GameState, time: number): void {
     const sw = this.swells;
     if (!sw.length) return;
-    while (sw.length && time - sw[0].t > SWELL_T) sw.shift();
+    while (sw.length && time - sw[0].t > DUREE_DURCISSEMENT) sw.shift();
     if (!sw.length || this.zoomNow < 9) return;
     const g = this.g;
     g.lineCap = 'round';
+    const lw = largeurTentacule(1, this.tstyle.stade);
     for (const q of sw) {
       const e = Math.max(0, (time - q.t) / SWELL_T);
+      if (e >= 1) continue;
       // un coeur clair qui s'élargit du fil à toute la largeur, en s'effaçant (le tentacule « se remplit »)
       g.globalAlpha = 0.9 * (1 - e * e);
-      g.strokeStyle = '#ffc4e2'; g.lineWidth = SEG_W[1] * (0.25 + 0.85 * e);
+      g.strokeStyle = '#ffc4e2'; g.lineWidth = lw * (0.25 + 0.85 * e);
       g.beginPath(); g.moveTo(q.px, q.py); g.lineTo(q.x, q.y); g.stroke();
+    }
+    // bout vert tendre qui durcit : du milieu du segment neuf vers son bout, de plus en plus pâle
+    g.strokeStyle = '#9be07a'; g.lineWidth = lw * 0.9;
+    for (const q of sw) {
+      const a = alphaVert(time - q.t);
+      if (a <= 0.02) continue;
+      g.globalAlpha = a;
+      g.beginPath(); g.moveTo((q.px + q.x) / 2, (q.py + q.y) / 2); g.lineTo(q.x, q.y); g.stroke();
     }
     g.globalAlpha = 1;
     void state;
@@ -796,10 +811,48 @@ export class Renderer {
     const paths = this.chainPaths(state, ox - 2, oy - 2, ox + CHUNK + 2, oy + CHUNK + 2, false);
     g.setTransform(tp, 0, 0, tp, -ox * tp, -oy * tp);
     g.lineCap = 'round'; g.lineJoin = 'round';
-    for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = SEG_W[lv] + 0.13; g.stroke(paths[lv]); }
-    for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = SEG_COL[lv]; g.lineWidth = SEG_W[lv]; g.stroke(paths[lv]); }
+    const st = this.tstyle;
+    const W = [0, largeurTentacule(1, st.stade), largeurTentacule(2, st.stade), largeurTentacule(3, st.stade)];
+    for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = W[lv] + 0.13; g.stroke(paths[lv]); }
+    // détails du bord, en lots (un tracé par grosseur) : épines au stade 3, bulbes au stade 4
+    if (st.epines) {
+      g.lineCap = 'butt';
+      g.setLineDash([0.07, 0.25]);
+      for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = W[lv] + 0.22; g.stroke(paths[lv]); }
+      g.setLineDash([0.05, 0.27]); g.lineDashOffset = -0.01;
+      for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = '#d8679f'; g.lineWidth = W[lv] + 0.17; g.stroke(paths[lv]); }
+      g.setLineDash([]); g.lineDashOffset = 0; g.lineCap = 'round';
+    }
+    if (st.veines) {
+      g.setLineDash([0.01, 0.43]);
+      for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = W[lv] + 0.3; g.stroke(paths[lv]); }
+      for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = '#e8709f'; g.lineWidth = W[lv] + 0.2; g.stroke(paths[lv]); }
+      g.setLineDash([]);
+    }
+    for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = SEG_COL[lv]; g.lineWidth = W[lv]; g.stroke(paths[lv]); }
     g.strokeStyle = 'rgba(255,170,210,0.28)';
-    for (let lv = 1; lv <= 3; lv++) { g.lineWidth = SEG_W[lv] * 0.3; g.stroke(paths[lv]); }
+    for (let lv = 1; lv <= 3; lv++) { g.lineWidth = W[lv] * 0.3; g.stroke(paths[lv]); }
+    if (st.anneaux) {
+      // anneaux : des barres sombres en travers du tentacule
+      g.lineCap = 'butt'; g.setLineDash([0.06, 0.22]);
+      g.strokeStyle = 'rgba(40,6,28,0.4)';
+      for (let lv = 1; lv <= 3; lv++) { g.lineWidth = W[lv] * 0.9; g.stroke(paths[lv]); }
+      g.setLineDash([]); g.lineCap = 'round';
+    }
+    if (st.epines) {
+      // écailles : de fines stries sombres en travers
+      g.lineCap = 'butt'; g.setLineDash([0.04, 0.17]);
+      g.strokeStyle = 'rgba(30,5,25,0.26)';
+      for (let lv = 1; lv <= 3; lv++) { g.lineWidth = W[lv] * 0.72; g.stroke(paths[lv]); }
+      g.setLineDash([]); g.lineCap = 'round';
+    }
+    if (st.veines) {
+      // veines lumineuses : un halo et un fil chaud au milieu
+      g.strokeStyle = 'rgba(255,170,110,0.2)';
+      for (let lv = 1; lv <= 3; lv++) { g.lineWidth = W[lv] * 0.5; g.stroke(paths[lv]); }
+      g.strokeStyle = 'rgba(255,226,150,0.75)';
+      for (let lv = 1; lv <= 3; lv++) { g.lineWidth = W[lv] * 0.16; g.stroke(paths[lv]); }
+    }
     return canvas;
   }
 
@@ -824,6 +877,8 @@ export class Renderer {
     const g = this.g;
     const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
     const far = this.zoomNow < 8.5;
+    if (!this.lowDetail) this.lowSince = -1; else if (this.lowSince < 0) this.lowSince = this.segFrame;
+    this.tstyle = styleTentacule({ stade: state.evo ? state.evo.stage : 1, zoom: this.zoomNow, lowDetail: this.lowDetail, ronces: state.evo && state.evo.mods ? (state.evo.mods as { thorns?: number }).thorns : 0 });
     const rooted: number[] = [];
     const hurt: number[] = [];
     let autoPath: Path2D | null = null;
@@ -880,10 +935,16 @@ export class Renderer {
       const sig = sigs.get(ck);
       let t = tex.get(ck);
       if (sig === undefined) { if (t) tex.delete(ck); continue; }
-      if (!t || ((t.sig !== sig || t.tp !== tp) && built < (this.lowDetail ? 1 : 2))) {
+      // une texture détaillée n'est pas refaite pour perdre ses détails (zoom éloigné, qualité qui baisse) :
+      // refaire tout le décor au moment où la machine peine coûterait plus que ça ne rend ; en qualité
+      // réduite durable, elle est refaite sans détails au fil des images
+      const cle = this.tstyle.cle;
+      const garde = t !== undefined && t.st !== cle && (t.st >> 4) === (cle >> 4) && (t.st & 8) !== 0 && (cle & 8) === 0
+        && !(this.lowSince >= 0 && this.segFrame - this.lowSince > 600);
+      if (!t || ((t.sig !== sig || t.tp !== tp || (t.st !== cle && !garde)) && built < (this.lowDetail ? 1 : 2))) {
         built++;
         const canvas = this.buildSegTex(state, cx, cy, t ? t.canvas : null, tp);
-        if (t) { t.sig = sig; t.tp = tp; } else { t = { canvas, sig, used: 0, tp }; tex.set(ck, t); }
+        if (t) { t.sig = sig; t.tp = tp; t.st = this.tstyle.cle; } else { t = { canvas, sig, used: 0, tp, st: this.tstyle.cle }; tex.set(ck, t); }
       }
       t.used = this.segFrame;
       g.drawImage(t.canvas, cx * CHUNK, cy * CHUNK, CHUNK, CHUNK);
@@ -909,8 +970,9 @@ export class Renderer {
         any = true;
       }
       if (any) {
-        for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = SEG_W[lv] + 0.13; g.stroke(lp[lv]); }
-        for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = SEG_COL[lv]; g.lineWidth = SEG_W[lv]; g.stroke(lp[lv]); }
+        const stl = this.tstyle.stade;
+        for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = largeurTentacule(lv, stl) + 0.13; g.stroke(lp[lv]); }
+        for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = SEG_COL[lv]; g.lineWidth = largeurTentacule(lv, stl); g.stroke(lp[lv]); }
       }
     }
     // segments coupés du cerveau : gris, hachés, et ils clignotent car ils vont mourir
@@ -1165,6 +1227,29 @@ export class Renderer {
       if (!this.lowDetail) g.stroke(pp);
     }
     if (shine) { g.fillStyle = 'rgba(255,255,255,0.75)'; g.fill(shine); }
+    if (hurt.length) {
+      // segments abîmés : plus sombres, avec des entailles de près (deux tracés d'ombre et un d'entailles)
+      const d1 = new Path2D(), d2 = new Path2D(), cuts = new Path2D();
+      const rd = 0.2 * (this.tstyle.stade > 2 ? 1.2 : 1);
+      const lim = Math.min(hurt.length, 3 * 600);
+      let hasCuts = false;
+      for (let i = 0; i < lim; i += 3) {
+        const f = hurt[i + 2], X = hurt[i], Y = hurt[i + 1];
+        const a = alphaAssombri(f * 100, 100);
+        if (a <= 0) continue;
+        const dab = a > 0.3 ? d2 : d1;
+        dab.moveTo(X + rd, Y); dab.arc(X, Y, rd, 0, TAU);
+        if (entaillesVisibles(f * 100, 100, z, this.lowDetail)) {
+          hasCuts = true;
+          const o = ((X * 7 + Y * 13) % 5) * 0.02;
+          cuts.moveTo(X - 0.13 + o, Y - 0.1); cuts.lineTo(X + 0.04 + o, Y + 0.12);
+          cuts.moveTo(X + 0.02 - o, Y - 0.13); cuts.lineTo(X + 0.14 - o, Y + 0.07);
+        }
+      }
+      g.fillStyle = 'rgba(14,4,16,0.3)'; g.fill(d1);
+      g.fillStyle = 'rgba(14,4,16,0.5)'; g.fill(d2);
+      if (hasCuts) { g.strokeStyle = 'rgba(12,3,10,0.9)'; g.lineWidth = 0.045; g.stroke(cuts); }
+    }
     if (hurt.length) {
       // barres de vie des segments abîmés : quatre tracés en tout, quel que soit leur nombre
       const bg = new Path2D(), hi = new Path2D(), mid = new Path2D(), low = new Path2D();
