@@ -20,6 +20,7 @@ import type { CreatureId, PostureId } from '../src/sim/types';
 import { economieAdvice } from '../src/ui/economie';
 import { planUsine } from '../src/sim/auto';
 import { serialize } from '../src/sim/save';
+import { meduseCharge } from '../src/sim/meduse';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const quiet = process.argv.includes('--quiet');
@@ -60,6 +61,8 @@ const reine = process.argv.includes('--x-reine');
 const portenuee = process.argv.includes('--x-portenuee');
 /** --x-terrier : des terriers près du cerveau (fouisseuses et bombes vivantes tour à tour) et une ruche qui lâche des nuées de moucherons : mesure de leur effet. */
 const terrier = process.argv.includes('--x-terrier');
+/** --x-meduse : au stade 3, 3 méduses-sentinelles (nids antiaériens) du côté de l'assaut : mesure de leur effet sur les drones et le Croiseur. */
+const meduse = process.argv.includes('--x-meduse');
 const ter = { surgit: 0, bombes: 0, nuees: 0, moucherons: 0 };
 const suivreConseils = process.argv.includes('--suivre-conseils');
 const conseils = suivreConseils || process.argv.includes('--conseils');
@@ -840,6 +843,7 @@ function think(i: number): void {
   if (stage >= 3) {
     if (nearBrain('couveuse') < 3 && bio > 400 && canAffordCost(ORGANS.couveuse.cost, reserve)) placeNear('couveuse', 1.2);
     if (nearBrain('matrice') < 1 && bio > 600 && canAffordCost(ORGANS.matrice.cost, reserve)) placeNear('matrice', 1.2);
+    if (meduse && count('meduse') < 3 && bio > 350 && canAffordCost(ORGANS.meduse.cost, reserve)) placeNear('meduse', 1.2);
     if (terrier && nearBrain('terrier') < 3 && bio > 450 && canAffordCost(ORGANS.terrier.cost, reserve)) placeNear('terrier', 1.3);
     if (terrier && !ailes && nearBrain('ruche') < 1 && bio > 500 && canAffordCost(ORGANS.ruche.cost, reserve)) placeNear('ruche', 1.4);
     if (portenuee && stage >= 4 && nearBrain('aerodrome') < 1 && bio > 1500 && canAffordCost(ORGANS.aerodrome.cost, reserve)) placeNear('aerodrome', 1.4);
@@ -1152,7 +1156,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'pulsion') carriere.tirees++;
     else if (e.type === 'bossArrive') { journal.push(`P${s.planet} boss ${e.boss} arrive ${now(i)} (assaut ${s.waves.number})`); bossMemo.set(e.id, { tick: s.tick, organs: stats.organsLost, cuts: stats.cuts, cree: creaturesLost, canon: bossShots }); }
     else if (e.type === 'bossCanon') bossShots++;
-    else if (e.type === 'bossTombe') { const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}, cerveau ${Math.round(s.brain.hp)})` : '')); }
+    else if (e.type === 'bossTombe') { const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}, cerveau ${Math.round(s.brain.hp)}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
     else if (e.type === 'siteCapture') { journal.push(`P${s.planet} site ${e.kind} ${now(i)}`); siteCaptures++; }
   }
   if (check && i % 300 === 0) verify(i);

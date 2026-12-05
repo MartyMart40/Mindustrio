@@ -26,6 +26,8 @@ export const DEFENSE = {
   /** points de vie d'humains qu'une couveuse (et ses rampants) et une matrice (et ses broyeurs) éliminent par assaut */
   couveuseKill: 160,
   matriceKill: 420,
+  /** points de vie de volants qu'une méduse-sentinelle abat (et ralentit) par assaut */
+  meduseKill: 140,
   /** part de la vie d'un Titan comptée dans la menace (le cerveau et les créatures aident, il avance lentement) */
   titanShare: 0.2,
   /** part de la vie d'un boss comptée dans la menace (le conseil de défense ne doit pas s'affoler : un boss se combat à part) */
@@ -109,6 +111,9 @@ export function defenseReport(state: GameState): DefenseReport | null {
       if (o.type === 'cocon_royal' || o.type === 'aerodrome') continue;
       gHave += o.type === 'matrice' ? DEFENSE.matriceKill : DEFENSE.couveuseKill;
       if (o.type === 'ruche') aHave += DEFENSE.couveuseKill;
+    } else if (def.sentinelle) {
+      // méduse-sentinelle : ne touche que l'air, mais elle ralentit autant qu'elle abat
+      aHave += DEFENSE.meduseKill;
     }
   }
   const m = DEFENSE.margin;

@@ -50,7 +50,7 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse']);
 
 /**
  * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût.
@@ -455,6 +455,24 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       g.lineWidth = 0.025 * u;
       for (const side of [-1, 1]) aile(g, x + side * 0.34 * u, y, side === 1 ? -0.5 + bat * 0.2 : Math.PI + 0.5 - bat * 0.2, 0.32 * u, 0.07 * u, 'rgba(255,236,190,0.6)');
       g.lineWidth = 0.055 * u;
+      break;
+    }
+    case 'meduse': {
+      // nid de la méduse : coupelle sombre cerclée de chair, quatre amarres, et un bourgeon translucide qui pulse au centre
+      g.fillStyle = '#1c0f2a';
+      disc(g, x, y, 0.46 * u); g.fill(); g.stroke();
+      g.fillStyle = col;
+      g.beginPath(); g.ellipse(x, y + 0.02 * u, 0.38 * u, 0.3 * u, 0, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = shade(col, -0.4);
+      for (let i = 0; i < 4; i++) {
+        const a = Math.PI / 4 + (i * TAU) / 4;
+        disc(g, x + Math.cos(a) * 0.3 * u, y + Math.sin(a) * 0.24 * u, 0.055 * u); g.fill();
+      }
+      const bat = t === 0 ? 0 : Math.sin(t * 2.4);
+      g.fillStyle = ra(240, 225, 255, 0.55);
+      g.beginPath(); g.ellipse(x, y - 0.02 * u, (0.17 + bat * 0.02) * u, (0.12 - bat * 0.015) * u, 0, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = ra(255, 255, 255, 0.7);
+      disc(g, x - 0.05 * u, y - 0.05 * u, 0.03 * u); g.fill();
       break;
     }
     case 'vortex': {

@@ -2,7 +2,7 @@
  * Boss humains côté interface : barre de vie du haut de l'écran, annonces, alertes (logique pure, sans DOM).
  * Le Mécha-goliath et le Croiseur aérien viennent de BOSS (content.ts) ; la simulation décide de leur calendrier.
  */
-import { BOSS, HUMANS, ITEMS } from '../content/content';
+import { BOSS, HUMANS, ITEMS, MEDUSE, ORGANS } from '../content/content';
 import { bossOf } from '../sim/waves';
 import type { Cost, GameState, HumanId } from '../sim/types';
 
@@ -64,7 +64,28 @@ export function bossResume(boss: HumanId): string {
 export function bossConseil(boss: HumanId): string {
   return boss === 'mecha'
     ? 'Le Mécha-goliath est lent mais son canon porte à ' + BOSS.mecha.cannonRange + ' tuiles : un organe détruit par tir. Lance tes créatures sur lui, en nombre : de près, son lance-flammes brûle tentacules et créatures.'
-    : 'Le Croiseur aérien plane au-dessus des parois. Seuls l’aiguillon, la cracheuse et tes créatures volantes le touchent : pose des défenses antiaériennes autour du cerveau.';
+    : 'Le Croiseur aérien plane au-dessus des parois. Seuls l’aiguillon, la méduse-sentinelle, la cracheuse et tes créatures volantes le touchent : pose des défenses antiaériennes autour du cerveau.';
+}
+
+/** Vrai si le joueur a au moins un organe antiaérien relié et fini : aiguillon, méduse-sentinelle ou ruche ailée. */
+export function aDefenseAerienne(state: GameState): boolean {
+  for (const o of state.organs.values()) {
+    if (!o.connected || o.building > 0) continue;
+    const d = ORGANS[o.type];
+    if (d.hitsAir || d.sentinelle || o.type === 'ruche') return true;
+  }
+  return false;
+}
+
+/**
+ * Conseil de plus quand le Croiseur est annoncé et que le joueur n'a aucune défense antiaérienne : texte, ou null.
+ * La méduse-sentinelle n'est proposée qu'à partir du stade où elle pousse.
+ */
+export function bossConseilAerien(state: GameState, boss: HumanId): string | null {
+  if (boss !== 'croiseur' || aDefenseAerienne(state)) return null;
+  const stade = state.evo.stage >= ORGANS.meduse.stage;
+  return 'Tu n\u2019as aucune défense antiaérienne : le Croiseur passera sans mal. Pose des aiguillons près du cerveau'
+    + (stade ? ', et une méduse-sentinelle (Défense) : elle dérive vers lui dans ' + MEDUSE.guard + ' tuiles, le ralentit et le brûle.' : '.');
 }
 
 /** Alerte à l'arrivée du boss. */

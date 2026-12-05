@@ -5,6 +5,7 @@
 import { BRAIN, CREATURES, creatureLoad, DIGEST, EVOLUTIONS, ORGANS, OVERDRIVE, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import type { EvolutionDef } from '../content/content';
 import { canAfford, pay } from './stock';
+import { meduseCharge } from './meduse';
 import { growBrain, rebuildDerived } from './tentacles';
 import type { CmdResult, Cost, GameState, ItemId, Mods } from './types';
 import { TPS } from './types';
@@ -293,7 +294,7 @@ export function tickBrain(state: GameState): void {
   // métabolisme : une fois par seconde
   if (state.tick % TPS === 0) {
     const u = BRAIN.upkeep;
-    const cost = (state.segments.size * u.perSegment + state.organs.size * u.perOrgan + creatureLoad(state) * u.perCreature)
+    const cost = (state.segments.size * u.perSegment + state.organs.size * u.perOrgan + (creatureLoad(state) + meduseCharge(state)) * u.perCreature)
       * state.evo.mods.upkeep;
     brain.upkeep = cost;
     if (state.stock.biomasse < BRAIN.forage.below) state.stock.biomasse += BRAIN.forage.perSec;

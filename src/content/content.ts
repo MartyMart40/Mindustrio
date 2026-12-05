@@ -175,6 +175,8 @@ export interface OrganDef {
   siege?: true;
   /** sim-06 : créatures que l'organe peut faire éclore (choix par la commande 'consigne', Organ.hatch). */
   spawns?: CreatureId[];
+  /** méduse-sentinelle : le nid fait flotter une méduse (voir MEDUSE) qui ne touche que l'air. */
+  sentinelle?: true;
 }
 
 /** Réserve de biomasse que le cocon royal laisse toujours au stock (en plus de BROOD_RESERVE) : il ne vide pas le cerveau. */
@@ -257,6 +259,23 @@ export const SCAR_MAX = 200;
  */
 export const ANNULATION = { windowTicks: 20 * TPS, removeShare: 0.5 };
 
+/**
+ * Méduse-sentinelle : le nid (organe 'meduse') garde une méduse flottante. Elle dérive à `speed` tuiles par seconde vers
+ * le volant humain le plus proche à moins de `guard` tuiles du nid (jamais au sol), puis revient s'y poser.
+ * Ses filaments touchent tout volant à moins de `reach` tuiles, toutes les `strike` tics : `damage` points, ralentissement
+ * (STING.slow) pendant `slow` tics et brûlure de `burn.dps` points par seconde pendant `burn.ticks` tics.
+ * Elle encaisse le tir de ceux qui touchent l'air (humanHitsAir) à moins de `hitReach` tuiles, à `hitShare` de leur cadence.
+ * Morte, son nid en refait une après `respawn` tics contre `rebirth` (la première est offerte, après `first` tics).
+ */
+export const MEDUSE = {
+  guard: 9, hp: 260, speed: 0.9, reach: 2.2, strike: 15, damage: 7, slow: 60,
+  burn: { dps: 4, ticks: 3 * TPS },
+  hitReach: 5, hitShare: 0.5, hitEvery: 5,
+  respawn: 25 * TPS, first: 4 * TPS, rebirth: { biomasse: 20 } as Cost,
+  /** tics pendant lesquels les filaments restent éclairés après une touche (rendu). */
+  zapTicks: 10,
+};
+
 export const ORGANS: Record<OrganId, OrganDef> = {
   nodule: {
     name: 'Nodule', desc: 'Mini-cerveau greffé sur un tentacule. Il envoie tout seul des tentacules vers les arbres et gisements de son secteur, rétracte les branches vides, et fouette ce qui entre dans son secteur.',
@@ -303,6 +322,11 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     name: 'Aiguillon', desc: 'Dard à longue portée contre tout ce qui vole.',
     cost: { biomasse: 50, fer: 30 }, hp: 140, color: '#6ad8e8', stage: 2, place: 'tapis', buildTicks: 3 * TPS,
     range: 9, damage: 14, cooldown: 12, ammo: { biomasse: 0.2 }, hitsGround: false, hitsAir: true,
+  },
+  meduse: {
+    name: 'Méduse-sentinelle', desc: 'Un nid qui fait flotter une méduse au-dessus de lui. Elle dérive lentement vers le volant humain le plus proche (drone, barge, Croiseur) dans un rayon de 9 tuiles, puis revient. Ses filaments ralentissent et brûlent, mais elle ne touche jamais le sol. Si elle meurt, son nid en refait une après un délai ; le nid, lui, peut être détruit.',
+    cost: { biomasse: 70, chitine: 35, or: 12 }, hp: 170, color: '#b98cff', stage: 3, place: 'tapis', buildTicks: 4 * TPS,
+    sentinelle: true,
   },
   glande: {
     name: 'Glande de synthèse', desc: 'Se pose sur le tapis vivant. Puise dans ton stock et fusionne, selon la recette choisie : fer + biomasse = chitine, ou or + méthane = neurogel. Débit réglable.',
@@ -359,7 +383,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     spawn: 'frelon', spawnTicks: 18 * TPS, spawnCost: { biomasse: 150, chitine: 10, methane: 6 }, brood: 4, spawns: ['frelon', 'portenuee'],
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**
