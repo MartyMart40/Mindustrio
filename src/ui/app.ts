@@ -20,6 +20,7 @@ import { GROUPE_ANNULE, waveShort } from './messages';
 import { methaneBudget } from '../sim/evolution';
 import { conseilStade3 } from './methane';
 import { getPref } from './confort';
+import { QUALITY, fxSettings, qualitySettings } from './qualite';
 import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_ANNULE, VIBRE_LOT, VIBRE_PLAN, VIBRE_POUSSE, VIBRE_TRACE, astuceApresPose, boutonAnnulerOrgane, departGlisser, doubleToucher, facteurZoomDoigt, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
 import type { ModeDoigt } from './tactile';
 import { DECALE_VISEE_PX, PEINTURE_ARME_MS, PEINTURE_MAX, boutonAnnulerLot, defilementBord, etiquetteGlisse, lotPeinture, messageLot, peintureArmable, tuilesEntre } from './rapide';
@@ -477,19 +478,24 @@ export function mount(root: HTMLElement): void {
     }
   }
   // ------------------------------------------------------------ taille
-  const QUALITY = [1, 1, 0.8, 0.65, 0.5];
   let qIndex = 0;
-  let quality = 1;
   function resize(): void {
     const w = wrap.clientWidth || 1, hh = wrap.clientHeight || 1;
     cam.w = w; cam.h = hh;
-    renderer.resize(w, hh, Math.min(2, window.devicePixelRatio || 1) * quality);
-    renderer.lowDetail = qIndex > 0;
-    juice.setLowDetail(qIndex > 0);
+    const qs = qualitySettings(getPref('qualite'), qIndex);
+    const fx = fxSettings(getPref('effets'), getPref('qualite'));
+    renderer.resize(w, hh, Math.min(2, window.devicePixelRatio || 1) * qs.resolution);
+    renderer.lowDetail = qs.lowDetail;
+    renderer.calm = fx.calm;
+    renderer.chunks.setHaze(fx.haze);
+    juice.setLowDetail(qs.lowDetail);
+    juice.setParticleLevel(fx.particleLevel);
   }
   resize();
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(wrap);
   window.addEventListener('resize', resize);
+  // qualité et effets : le changement dans le Menu s'applique tout de suite
+  window.addEventListener('voracine-confort', resize);
 
   // ------------------------------------------------------------ pointeur
   // Règle unique, souris comme doigt : glisser déplace la vue, un clic ou toucher court agit
@@ -2186,10 +2192,11 @@ export function mount(root: HTMLElement): void {
   let slow = 0, fast = 0, qHold = 0;
   function adaptQuality(dt: number): void {
     if (dt > 200 || document.hidden) return;
+    if (!qualitySettings(getPref('qualite'), qIndex).auto) { slow = 0; fast = 0; return; }
     if (qHold > 0) { qHold -= dt; return; }
     if (dt > 30) { slow += dt; fast = 0; } else if (dt < 19) { fast += dt; slow = Math.max(0, slow - dt * 0.5); } else { fast = 0; slow = Math.max(0, slow - dt * 0.25); }
-    if (slow > 1500 && qIndex < QUALITY.length - 1) { qIndex++; slow = 0; fast = 0; qHold = 1200; quality = QUALITY[qIndex]; resize(); }
-    else if (fast > 12000 && qIndex > 0) { qIndex--; slow = 0; fast = 0; qHold = 3000; quality = QUALITY[qIndex]; resize(); }
+    if (slow > 1500 && qIndex < QUALITY.length - 1) { qIndex++; slow = 0; fast = 0; qHold = 1200; resize(); }
+    else if (fast > 12000 && qIndex > 0) { qIndex--; slow = 0; fast = 0; qHold = 3000; resize(); }
   }
 
   /** cumul des temps (ms) pour les mesures de performance : rendu, simulation, image entière */
@@ -2490,7 +2497,7 @@ export function mount(root: HTMLElement): void {
     renderer,
     juice,
     cine,
-    get quality() { return quality; },
+    get quality() { return qualitySettings(getPref('qualite'), qIndex).resolution; },
     setSpeed,
     newGame: (seed?: number) => newGame(seed),
   };

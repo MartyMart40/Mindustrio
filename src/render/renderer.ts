@@ -206,6 +206,8 @@ export class Renderer {
   private links = new Map<number, number>();
   /** qualité réduite : formes simples pour les foules et les paquets */
   lowDetail = false;
+  /** effets réduits : pas de pulsations ni de pointillés qui défilent */
+  calm = false;
   /** le dernier pointeur vu est un doigt (règle le seuil des pastilles) */
   touchView = false;
   private br = 1;
@@ -951,7 +953,7 @@ export class Renderer {
     idx.sync(state, this.br, this.frameNo);
     // onde lumineuse partie du cerveau : une par battement (ou tous les deux battements s'il bat vite),
     // un segment est éclairé quand sa distance au cerveau tombe dans la fenêtre de l'onde
-    const pulseOn = !this.lowDetail && z >= 9 && !far && !this.skip.has('onde');
+    const pulseOn = !this.lowDetail && !this.calm && z >= 9 && !far && !this.skip.has('onde');
     let wave = 0, waveL = 1, pulse: Path2D | null = null;
     if (pulseOn) {
       this.syncDepth(state, time);
@@ -1016,7 +1018,7 @@ export class Renderer {
       if (lod) {
         // vue lointaine : trait clair qui coule vers le cerveau (tirets qui avancent)
         g.strokeStyle = 'rgba(255,226,242,0.75)'; g.lineWidth = Math.max(0.16, 1.7 / z);
-        if (!this.lowDetail) { g.setLineDash([0.55, 0.45]); g.lineDashOffset = -time * 2.2; }
+        if (!this.lowDetail && !this.calm) { g.setLineDash([0.55, 0.45]); g.lineDashOffset = -time * 2.2; }
         g.stroke(act);
         g.setLineDash([]); g.lineDashOffset = 0;
       } else {
@@ -2045,7 +2047,7 @@ export class Renderer {
       g.strokeStyle = 'rgba(10,4,10,0.6)'; g.lineWidth = pw * 1.7; trace(); g.stroke();
       g.strokeStyle = ok ? 'rgba(255,150,200,0.92)' : 'rgba(255,90,60,0.92)';
       g.lineWidth = pw;
-      g.setLineDash([pw * 1.6, pw * 1.3]); g.lineDashOffset = this.lowDetail ? 0 : -time * 1.6;
+      g.setLineDash([pw * 1.6, pw * 1.3]); g.lineDashOffset = this.lowDetail || this.calm ? 0 : -time * 1.6;
       trace(); g.stroke();
       g.setLineDash([]); g.lineDashOffset = 0;
       const col = ok ? '#ffd0ee' : '#ff6b4a';
@@ -2074,7 +2076,7 @@ export class Renderer {
         g.fillStyle = col;
         g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, 0.3, 0, TAU); g.fill();
         if (ov.planFixed) {
-          const rr = 0.6 + (this.lowDetail ? 0 : Math.sin(time * 5) * 0.07);
+          const rr = 0.6 + (this.lowDetail || this.calm ? 0 : Math.sin(time * 5) * 0.07);
           g.strokeStyle = '#1a0b10'; g.lineWidth = 0.16;
           g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, rr, 0, TAU); g.stroke();
           g.strokeStyle = col; g.lineWidth = 0.08;
@@ -2218,7 +2220,7 @@ export class Renderer {
         if (def.sector && organSector(state, ov.organ) > 0) this.zone(h.x + 0.5, h.y + 0.5, organSector(state, ov.organ), ok);
         if (ov.ghost) {
           // anneau qui respire autour de la tuile du fantôme (fixe en détail réduit)
-          const rr = 0.78 + (this.lowDetail ? 0 : Math.sin(time * 5) * 0.08);
+          const rr = 0.78 + (this.lowDetail || this.calm ? 0 : Math.sin(time * 5) * 0.08);
           g.strokeStyle = '#1a0b10'; g.lineWidth = 0.16;
           g.beginPath(); g.arc(h.x + 0.5, h.y + 0.5, rr, 0, TAU); g.stroke();
           g.strokeStyle = ok ? '#c8ffb0' : '#ff9a85'; g.lineWidth = 0.08;
