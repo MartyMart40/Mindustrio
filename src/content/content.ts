@@ -127,6 +127,11 @@ export const TENTACLE = {
   moveTicks: [0, 8, 5, 3],
   /** nombre de paquets passés pour atteindre la grosseur 2 puis 3. */
   thicken: [0, 0, 60, 400],
+  /**
+   * Priorité aux matières rares : à une jonction, un paquet de minerai, méthane ou ichor passe avant la biomasse,
+   * et un arbre enraciné sur le tronc n'insère pas sa biomasse quand un paquet rare attend juste derrière.
+   */
+  priorite: true,
   /** rayon du tapis vivant autour d'un segment relié. */
   tapisRadius: 2,
   /** rayon du tapis autour du cerveau. */

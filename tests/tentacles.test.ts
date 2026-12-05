@@ -1176,3 +1176,33 @@ describe('repousse sur une coupure (revue A1)', () => {
     expect(seg(s, 9, 0)).toBeDefined();
   });
 });
+
+describe('priorité des matières rares', () => {
+  /** Tronc bordé d'arbres jusqu'à un gisement d'or : combien d'or arrive en un temps donné. */
+  function orLivre(priorite: boolean): { or: number; bio: number } {
+    const p0 = TENTACLE.priorite;
+    TENTACLE.priorite = priorite;
+    try {
+      resetWorld();
+      const s = makeState(1000);
+      rebuildDerived(s);
+      setNode(16, 0, NodeKind.GisementOr, 5000);
+      grow(s, { x: 0, y: 0 }, { x: 16, y: 0 });
+      // des branches d'arbres rejoignent le tronc tout du long
+      for (const x of [3, 5, 7, 9, 11, 13]) for (const dy of [-3, 3]) {
+        setNode(x, dy, NodeKind.Arbre, 5000);
+        grow(s, { x, y: 0 }, { x, y: dy });
+      }
+      const or0 = s.stats.absorbed.minerai_or, bio0 = s.stats.absorbed.biomasse;
+      run(s, 60 * TPS);
+      return { or: s.stats.absorbed.minerai_or - or0, bio: s.stats.absorbed.biomasse - bio0 };
+    } finally { TENTACLE.priorite = p0; }
+  }
+  it('l’or passe sur un tronc chargé de biomasse', () => {
+    const avec = orLivre(true), sans = orLivre(false);
+    expect(avec.or).toBeGreaterThan(sans.or * 2);
+    expect(avec.or).toBeGreaterThan(0);
+    // la biomasse continue de passer, seulement après l'or
+    expect(avec.bio).toBeGreaterThan(0);
+  });
+});

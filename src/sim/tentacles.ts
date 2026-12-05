@@ -1223,10 +1223,13 @@ export function tickTentacles(state: GameState): void {
         for (let j = 0; j < n; j++) if (ks[j].item !== null) advance(ks[j], fl(ks[j]));
         if (s.item === null) {
           const start = s.rr % n;
+          // matières rares d'abord : un paquet de biomasse ne passe que si aucun paquet rare n'est prêt
+          let rare = false;
+          if (TENTACLE.priorite) for (let j = 0; j < n; j++) { const c = ks[j]; if (c.item !== null && c.item !== 'biomasse' && ready(c)) { rare = true; break; } }
           for (let j = 0; j < n; j++) {
             const ci = (start + j) % n;
             const c = ks[ci];
-            if (ready(c)) {
+            if (ready(c) && (!rare || c.item !== 'biomasse')) {
               s.item = c.item; s.progress = 0;
               leave(state, c);
               s.rr = (ci + 1) % n;
@@ -1239,7 +1242,10 @@ export function tickTentacles(state: GameState): void {
     }
     if (s.rooted) {
       if (s.absorbTimer > 0) s.absorbTimer--;
-      if (s.item === null && s.absorbTimer <= 0) {
+      // (un paquet rare arrive juste derrière : la case lui est gardée)
+      let garde = false;
+      if (TENTACLE.priorite && ks !== null && s.item === null) for (let j = 0; j < ks.length; j++) { const it = ks[j].item; if (it !== null && it !== 'biomasse') { garde = true; break; } }
+      if (s.item === null && s.absorbTimer <= 0 && !garde) {
         absorb(state, s);
         if (s.organ !== 0 && s.item !== null) arrive(state, s);
       }
