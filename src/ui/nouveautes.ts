@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 51,
+    titre: 'Ouvrières ailées, eau vivante',
+    date: '2026-12-05',
+    points: [
+      'Nid d’ouvrières (stade 3, tiroir Défense) : trois ouvrières ailées soignent tes organes blessés, accélèrent les chantiers et vont refermer les tentacules coupés, à moins de 12 cases. Elles rentrent au nid dès qu’un humain approche.',
+      'L’eau bouge : ridules, reflets du ciel, écume le long des berges, bulles qui éclatent dans le marais, crue plus visible.',
+      'En qualité Haute, l’herbe ondule au vent près de l’eau, et les rives ont des cailloux et de la terre humide. Rien ne bouge en Effets réduits.',
+    ],
+  },
+  {
     version: 50,
     titre: 'Nuits lumineuses et musique de boss',
     date: '2026-12-05',
@@ -58,16 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Boss humains, annoncés à l’avance avec une barre de vie en haut de l’écran : le Mécha-goliath (assauts 10, 30 et 50), canon longue portée et lance-flammes, et le Croiseur aérien, qui largue des soldats et bombarde en ligne. Seuls tes organes et bibittes antiaériens touchent le Croiseur. Gros butin à la chute.',
       'Orage sur la prairie, le massif et la jungle : ciel sombre, pluie battante, éclairs ramifiés et tonnerre qui arrive après le coup selon la distance. La foudre frappe ce qui dépasse, humains compris, et la pluie réduit la vue des humains.',
       'En Effets réduits, l’éclair est adouci et sans clignotement.',
-    ],
-  },
-  {
-    version: 45,
-    titre: 'Reine-mère et bibittes plus fortes',
-    date: '2026-12-05',
-    points: [
-      'Cocon royal, troisième méga-bibitte : la Reine-mère, lente et énorme, pond un rampant toutes les 5 secondes en marchant, douze au plus.',
-      'Évolution, colonne Créatures : Crocs venimeux, Plaques chitineuses, Ailes puissantes, Couvée rapide et Instinct de meute, chacune à plusieurs niveaux. Les plaques et le venin se voient sur tes bibittes.',
-      'Bastions, forteresse et avant-postes redessinés : tourelles qui suivent leur cible, drapeaux, projecteurs la nuit, fissures, fumée et flammes quand ils souffrent, effondrement et ruines.',
     ],
   },
 ];
