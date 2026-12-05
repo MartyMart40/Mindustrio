@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 34,
+    titre: 'Musique qui grandit',
+    date: '2026-12-05',
+    points: [
+      'La musique grandit avec ta colonie : un contre-chant au stade 2, un arpège au stade 3, une nappe grave et un léger accent rythmique au stade 4, chacun en fondu.',
+      'La priorité de l’or reste aux jonctions, mais les arbres du tronc ne lui gardent plus la place : la biomasse ne manque plus au stade 3.',
+    ],
+  },
+  {
     version: 33,
     titre: 'Couleurs pour tous les yeux',
     date: '2026-12-05',
@@ -56,16 +65,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Vingt hauts faits à débloquer, gardés d’une partie à l’autre : Menu, puis Hauts faits.',
       'Les grands moments se voient : onde de choc au passage de stade, liseré rouge du côté d’où vient l’assaut, éclat quand un gisement est relié, grosse explosion quand un bastion tombe.',
       'L’Offrande ne coûte plus que de la biomasse (900). Le guide la propose quand ta biomasse déborde, en gardant toujours de quoi passer le stade suivant.',
-    ],
-  },
-  {
-    version: 28,
-    titre: 'Sons et images à ton goût',
-    date: '2026-12-05',
-    points: [
-      'Menu, Confort : choisis la qualité graphique (Auto, Haute, Moyenne, Basse) et les effets (Complets ou Réduits, sans brume ni animations décoratives). Le changement est immédiat.',
-      'Chaque monde a sa musique (gamme, tempo, timbres) et son ambiance de fond : vent des herbes, clapotis du marais, sable de la steppe, insectes de la jungle. Un curseur Ambiance rejoint Bruitages et Musique.',
-      'Zoom à un doigt : en vue libre, touche deux fois et glisse (vers le bas pour rapprocher). Le stade Ganglion demande 700 d’or au lieu de 900.',
     ],
   },
 ];
