@@ -4,6 +4,8 @@
  */
 import { GAIN_BUS as GAIN_BUS_DEFAUT, Musique } from './musique';
 import { Ambiance } from './ambiance';
+import { VoixBibittes } from './voixBibittes';
+import { hauteurStridulation, type Famille, type Visibles } from './voixBibittesMath';
 import { peutAnnoncer } from './ambianceMath';
 import type { MeteoId } from '../sim/types';
 import { armeVibrations, vibre } from './vibre';
@@ -15,7 +17,8 @@ export { getVibrations, peutVibrer, setVibrations } from './vibre';
 
 export type SfxName =
   | 'pousse' | 'organe' | 'retire' | 'absorbe' | 'tir' | 'tirHumain' | 'acide' | 'mort'
-  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil' | 'coupe' | 'avantPoste' | 'adaptation' | 'mega' | 'surgit' | 'bombe' | 'nuee' | 'boss' | 'bossChute' | 'bossPas' | 'bossCanon' | 'arbre';
+  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil' | 'coupe' | 'avantPoste' | 'adaptation' | 'mega' | 'surgit' | 'bombe' | 'nuee' | 'boss' | 'bossChute' | 'bossPas' | 'bossCanon' | 'arbre'
+  | 'criRampant' | 'criVolant' | 'rugissement' | 'stridule';
 
 const MUTE_KEY = 'voracine.muet';
 const VOLUME_KEY = 'voracine.volume';
@@ -28,6 +31,7 @@ const GAP: Record<SfxName, number> = {
   assaut: 3000, repousse: 3000, cerveau: 700, evolution: 300, stade: 1000, defaite: 4000, refus: 250, famine: 6000, croissance: 1500, jonction: 400, essaim: 3000, bastion: 1500, forteresse: 3000, conquete: 3000,
   ui: 60, pose: 120, alerte: 3000, gain: 400, explosion: 120, site: 1200, debarque: 2500, conseil: 4000, coupe: 1200, avantPoste: 2000, adaptation: 1500, mega: 4000, surgit: 160, bombe: 110, nuee: 900,
   boss: 6000, bossChute: 6000, bossPas: 700, bossCanon: 1500, arbre: 8000,
+  criRampant: 450, criVolant: 450, rugissement: 1500, stridule: 260,
 };
 /** sons qui passent même quand toutes les voix sont prises */
 const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega', 'boss', 'bossChute', 'arbre']);
@@ -97,6 +101,10 @@ export class Sfx {
   private music: Musique | null = null;
   private stade = 1;
   private decor: Ambiance | null = null;
+  /** couche continue des bibittes à l'écran (bourdon, pattes, ronron) : suit le curseur Ambiance */
+  private essaim: VoixBibittes | null = null;
+  private visibles: Visibles = { volants: 0, rampants: 0, megas: 0 };
+  private hauteurStrid = 3300;
   private biome = 'prairie';
   private suspended = false;
   private musicOn = false;
@@ -147,6 +155,7 @@ export class Sfx {
           ctx.addEventListener('statechange', () => { if (ctx.state === 'running' && this.musicOn) this.music?.resync(); });
         } catch { this.music = null; }
         try { this.decor = new Ambiance(ctx, out); this.decor.setBiome(this.biome); } catch { this.decor = null; }
+        try { this.essaim = new VoixBibittes(ctx, out); this.essaim.setVisibles(this.visibles); } catch { this.essaim = null; }
         this.startAmbience();
       }
       if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => { /* rien */ });
@@ -166,6 +175,7 @@ export class Sfx {
   /** Applique les réglages de musique (muet, volume, suspension) : démarre ou arrête la planification. */
   refreshMusic(): void {
     try { this.decor?.setLevel(this.muted || this.suspended ? 0 : ambVol); } catch { /* rien */ }
+    try { this.essaim?.setLevel(this.muted || this.suspended ? 0 : ambVol); } catch { /* rien */ }
     const m = this.music;
     if (!m || !this.ctx) return;
     const on = !this.muted && !this.suspended && musicVol > 0.001;
@@ -226,6 +236,26 @@ export class Sfx {
   setEtat(kind: MeteoId | undefined, force: number, nuit: number, jourNuit: boolean): void {
     try { this.decor?.setEtat(kind, force, nuit, jourNuit); } catch { /* rien */ }
     try { this.music?.setOrage(kind, force); } catch { /* rien */ }
+  }
+
+  /** bibittes visibles à l'écran (volants, rampants, méga) : pilote la couche essaim, quelques fois par seconde */
+  setBibittes(v: Visibles): void {
+    this.visibles = v;
+    try { this.essaim?.setVisibles(v); } catch { /* rien */ }
+  }
+
+  /** stridulation d'une bibitte qui meurt : plus aiguë pour les volants (limitée par l'intervalle du son) */
+  stridule(f: Famille, vol = 1, pan = 0): void {
+    const h = hauteurStridulation(f);
+    if (h === null) return;
+    this.hauteurStrid = h;
+    this.play('stridule', vol, pan);
+  }
+
+  /** libère la couche essaim (arrêt des oscillateurs) */
+  arreterEssaim(): void {
+    try { this.essaim?.dispose(); } catch { /* rien */ }
+    this.essaim = null;
   }
 
   /** thème de boss : vrai tant qu'un boss humain est en jeu (la couche martiale remplace la couche d'assaut) */
@@ -655,6 +685,32 @@ export class Sfx {
           this.tone('sawtooth', 198 * r, 226 * r, 0.3, 0.04 * vol, 0.05);
           this.noise('bandpass', 1500, 2400, 0.3, 0.05 * vol, 0, 3);
           break;
+        case 'criRampant':
+          // petit glapissement de carapace : deux notes brèves qui montent, claquement de pinces
+          this.tone('triangle', 520 * r, 760 * r, 0.09, 0.12 * vol);
+          this.tone('triangle', 640 * r, 980 * r, 0.1, 0.1 * vol, 0.07);
+          this.noise('bandpass', 2600, 1800, 0.05, 0.08 * vol, 0.01, 3);
+          break;
+        case 'criVolant':
+          // trille d'ailes de verre : sifflement aigu qui monte et petit bourdon
+          this.tone('sine', 1500 * r, 2500 * r, 0.14, 0.09 * vol);
+          this.tone('sine', 1800 * r, 2900 * r, 0.12, 0.06 * vol, 0.05);
+          this.tone('sawtooth', 230 * r, 300 * r, 0.16, 0.035 * vol);
+          break;
+        case 'rugissement':
+          // méga qui entre en combat : souffle rauque et grave qui s'effondre
+          this.noise('lowpass', 700, 150, 0.9, 0.22 * vol, 0, 1.2);
+          this.tone('sawtooth', 96 * r, 42, 1.0, 0.12 * vol);
+          this.tone('sawtooth', 100 * r, 44, 1.0, 0.1 * vol, 0.02);
+          this.tone('sine', 52, 34, 1.1, 0.3 * vol, 0.05);
+          break;
+        case 'stridule': {
+          // crissement de pattes et de carapace : six minuscules impulsions rapprochées
+          const f = this.hauteurStrid * r;
+          for (let i = 0; i < 6; i++) this.tone('square', f * (1 + (i % 2) * 0.06), f * 0.92, 0.022, 0.025 * vol, i * 0.03);
+          this.noise('highpass', 4500, 3000, 0.16, 0.04 * vol);
+          break;
+        }
         case 'famine':
           this.tone('sine', 196, 147, 0.5, 0.2);
           this.tone('sine', 147, 98, 0.7, 0.2, 0.45);

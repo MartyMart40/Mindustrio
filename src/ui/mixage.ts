@@ -28,6 +28,11 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   bossChute: 2.2,
   bossPas: 0.9,
   bossCanon: 0.9,
+  // voix des bibittes : brèves, fréquentes ou rares, jamais au niveau d'une alerte
+  criRampant: 0.7,
+  criVolant: 0.65,
+  rugissement: 0.9,
+  stridule: 0.5,
   // l'Arbre-monde dressé : rare et solennel, il domine les bruitages
   arbre: 1.8,
 };
@@ -36,7 +41,7 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
 export const SONS_ALERTE: readonly string[] = ['assaut', 'alerte', 'repousse', 'stade', 'conquete', 'mega', 'boss', 'bossChute', 'arbre'];
 
 /** Bruitages fréquents (tir, absorption, mort, pose...), jamais plus forts que les alertes. */
-export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'bossPas', 'bossCanon', 'ui', 'tonnerre'];
+export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'bossPas', 'bossCanon', 'ui', 'tonnerre', 'criRampant', 'criVolant', 'rugissement', 'stridule'];
 
 /** Facteur de gain d'un bruitage, borné entre 0 et 4 (un nom inconnu vaut 1). */
 export function echelleSfx(nom: string): number {
@@ -51,3 +56,11 @@ export const PIC_TONNERRE = 0.2;
 export const PARTS_TONNERRE: readonly number[] = [0.45, 0.35, 0.2];
 /** Niveau de crête de l'alerte d'assaut (sirène et grave, avant le facteur de mixage) : le tonnerre doit rester dessous. */
 export const PIC_ASSAUT = 0.22;
+
+/**
+ * Couche d'ambiance « essaim » (bourdonnement, pattes, ronron des méga-bibittes) : niveau de crête du bus
+ * (avant le curseur Ambiance), plafond atteint quand tout est à l'écran. Reste sous l'alerte d'assaut et sous la musique.
+ */
+export const PIC_ESSAIM = 0.1;
+/** Part du bus pour chaque voix : bourdon des volants, grouillement des rampants, ronron des méga (somme <= 1). */
+export const PARTS_ESSAIM: readonly number[] = [0.45, 0.3, 0.25];

@@ -68,6 +68,7 @@ import { ORGAN_SHAPES } from '../render/shapes';
 import type { Overlay } from '../render/renderer';
 import { compass, fmt, fmtDuration, fmtTime, h } from './dom';
 import { Sfx } from './audio';
+import { SuiviBibittes } from './bibittesSon';
 import { Cinematique } from './cinematique';
 import type { Palette } from './cinematique';
 import { planetReport } from './bilan';
@@ -119,6 +120,7 @@ export function mount(root: HTMLElement): void {
   let lastSpeed = 1;
   let tool: Tool = { kind: 'aucun' };
   const sfx = new Sfx();
+  const voixBibittes = new SuiviBibittes();
   let dernierConseil = '';
   /** annonce météo déjà signalée au son (genre et début de l'épisode) */
   let annonceCle = '';
@@ -213,6 +215,7 @@ export function mount(root: HTMLElement): void {
   function setGame(state: GameState): void {
     if (!swarming) cine.cancel();
     game = state;
+    voixBibittes.reset();
     emptyNod.clear(); hud.emptyNodules = 0;
     fatal = false;
     defeatShown = false;
@@ -2166,7 +2169,7 @@ export function mount(root: HTMLElement): void {
       const vol = f.x2 >= x0 && f.x2 <= x1 && f.y2 >= y0 && f.y2 <= y1 ? 1 : 0.22;
       if (f.kind === 'tir') sfx.play(f.humain ? 'tirHumain' : 'tir', vol);
       else if (f.kind === 'acide') sfx.play('acide', vol);
-      else if (f.kind === 'mort') sfx.play('mort', vol);
+      else if (f.kind === 'mort') { sfx.play('mort', vol); if (!f.humain) voixBibittes.mort(sfx, f.id, vol === 1, performance.now(), Math.random()); }
     }
   }
 
@@ -2758,6 +2761,13 @@ export function mount(root: HTMLElement): void {
         } else {
           sfx.setEtat(undefined, 0, game.gameOver ? 0 : teinteCycle(game.tick).nuit, jn);
         }
+      } catch { /* rien */ }
+    }
+    if (frameNo % 10 === 7) {
+      // voix des bibittes : décompte de ce qui est à l'écran, cris d'éclosion, rugissements (quelques fois par seconde)
+      try {
+        const cadre = { x0: cam.wx(0) - 1, x1: cam.wx(cam.w) + 1, y0: cam.wy(0) - 1, y1: cam.wy(cam.h) + 1 };
+        voixBibittes.mettreAJour(sfx, game.creatures, cadre, performance.now());
       } catch { /* rien */ }
     }
     if (frameNo % 30 === 3) sfx.setStade(game.evo.stage);
