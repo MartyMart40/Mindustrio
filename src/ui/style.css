@@ -678,7 +678,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-toolbar .vx-key { display: none; }
   .vx-toolfade { display: none !important; }
   .vx-corner { bottom: calc(6px + var(--sab)); }
-  .vx-mode { left: calc(134px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); }
+  /* transform et max-width remis à zéro : au-delà de 900 px de large (grand téléphone couché), le centrage de base décalait le bandeau sous la colonne d'outils */
+  .vx-mode { left: calc(134px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); transform: none; max-width: none; }
   .vx-mode-x { width: 38px; height: 38px; }
   .vx-mode-x::before, .vx-mode-x::after { left: 10px; right: 10px; top: 18px; }
   .vx-tune { left: calc(134px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); }
@@ -686,8 +687,9 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-intro { left: calc(50% + 34px); }
   /* pastilles : une seule ligne, l'objectif à la suite des boutons */
   /* (même sur un grand téléphone de plus de 900 px de large : la colonne du grand écran descendrait sur la barre d'outils) */
-  .vx-side, .vx-side:has(.vx-unfolded) { flex-direction: row; max-width: 100%; width: 100%; flex-wrap: nowrap; position: relative; }
-  .vx-side > .vx-obj, .vx-side > .vx-obj.vx-unfolded { flex: 0 1 auto; order: 5; min-width: 0; max-width: 440px; flex-wrap: nowrap; }
+  .vx-side, .vx-side:has(.vx-unfolded) { flex-direction: row; max-width: 100%; width: 100%; flex-wrap: wrap; position: relative; }
+  /* l'objectif garde au moins 220 px : s'il n'a pas la place à la suite des boutons, il passe à la ligne au lieu de s'écraser */
+  .vx-side > .vx-obj, .vx-side > .vx-obj.vx-unfolded { flex: 0 1 auto; order: 5; min-width: min(220px, 100%); max-width: 440px; flex-wrap: nowrap; }
   .vx-side > .vx-wave, .vx-side > .vx-wave.vx-unfolded { flex: none; max-width: none; }
   .vx-pill { overflow: visible; }
   .vx-pill-head { min-height: 38px; }
@@ -1118,7 +1120,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-mode:has(.vx-mode-serie:not([hidden])) { flex-wrap: nowrap; }
   .vx-mode.vx-prop-on .vx-prop { flex: 1 1 auto; }
   .vx-corner { bottom: calc(76px + var(--sab) + var(--modeoff, 0px)); }
-  .vx-say { right: calc(6px + var(--sar)); }
+  /* le message de la ligne d'outil laisse la colonne de vue (carte, zoom) accessible à sa droite */
 }
 
 /* ---- barre d'outils du portrait étroit : 8 boutons sans défilement, libellés courts ---- */
