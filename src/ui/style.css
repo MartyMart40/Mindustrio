@@ -93,6 +93,7 @@ body { overscroll-behavior: none; }
 .vx-hp.vx-low b { color: var(--danger); }
 .vx-stock { gap: 12px; flex: 0 1 auto; min-width: 0; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; }
 .vx-stock::-webkit-scrollbar { display: none; }
+.vx-stock.vx-more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
 .vx-chip { display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; }
 .vx-chip b { font-size: 14px; font-weight: 700; }
 .vx-rate { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--ink-faint); padding: 1px 5px; border-radius: 9px; background: rgba(0, 0, 0, 0.35); }
@@ -872,8 +873,12 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 @media (max-width: 899px) {
   .vx-say { left: calc(6px + var(--sal)); right: calc(58px + var(--sar)); transform: none; max-width: none; }
 }
+/* portrait : la fiche d'organe occupe le bas (jusqu'à 30 % de la hauteur) : le message passe au-dessus au lieu de couvrir ses boutons */
+@media (max-width: 899px) and (min-height: 521px) {
+  .vx-root:has(.vx-fiche:not([hidden])) .vx-say { bottom: calc(82px + var(--sab) + 30%); }
+}
 @media (max-height: 520px) and (min-width: 600px) {
-  .vx-say { left: calc(134px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); }
+  .vx-say { left: calc(134px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); transform: none; max-width: none; }
 }
 /* notification : un toucher ouvre le journal, « Voir » a sa propre cible de 44 px */
 .vx-toast { cursor: pointer; }

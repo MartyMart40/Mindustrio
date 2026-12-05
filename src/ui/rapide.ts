@@ -34,6 +34,14 @@ export function rapideVisible(pref: string, mode: ModeDoigt): boolean {
   return pref !== 'non' && mode === 'direct';
 }
 
+/**
+ * La colonne de vue (Recentrer, Mes organes, carte) se replie sous « ... » quand un outil est en main ou que la barre rapide
+ * occupe le même bord ; dépliée à la main, elle reste ouverte et la barre rapide s'efface pour ne pas la recouvrir.
+ */
+export function colonneRepliee(outilEnMain: boolean, rapideAffichee: boolean, ouverte: boolean): boolean {
+  return (outilEnMain || rapideAffichee) && !ouverte;
+}
+
 /** Ajoute une clé en tête (sans doublon), garde au plus `max` entrées. */
 export function noterRecent(liste: CleRapide[], cle: CleRapide, max = RAPIDE_N): CleRapide[] {
   return [cle, ...liste.filter((c) => c !== cle)].slice(0, max);
