@@ -19,6 +19,10 @@ import type { ReglagesEau } from './eau';
 import { OrganSprites, SHADOW } from './sprites';
 import { cadenceCerveau, formeCerveau, fractionVie, stadeAffiche, stadeValide } from './cerveau';
 import { dessinerParureArriere, dessinerParureAvant } from './cerveauDessin';
+import { formeCourante, motifCourant, normForme, normMotif, setCosmetiques } from './cosmetiques';
+import { dessinerMotifTentacule, dessinerPointsBio, tracerPointsBio } from './motifsTentacules';
+import { viderFormesCerveau } from './cerveauFormes';
+import { lireMemoire } from '../ui/hautsFaits';
 import { PAS_CAP, PAS_CAP_BASSE, Pas } from './pas';
 import { HumanSprites, estBoss, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
 import { couleurAmi, couleurEnnemi, couleurMatiere, couleurVenin, normMode, paletteCouleurs } from './couleurs';
@@ -294,7 +298,9 @@ export class Renderer {
       bx: state.brain.x + 0.5, by: state.brain.y + 0.5, br: this.br, zoom: z,
     });
   }
-  private segTex = new Map<number, { canvas: HTMLCanvasElement; sig: number; used: number; tp: number; st: number }>();
+  private segTex = new Map<number, { canvas: HTMLCanvasElement; sig: number; used: number; tp: number; st: number; bio?: Path2D | null }>();
+  /** tracé des tentacules du dernier morceau construit, pour les points du motif Bioluminescent */
+  private bioDernier: Path2D | null = null;
   /** style des tentacules de l'image en cours (stade, zoom, qualité : voir tentacules.ts) */
   private tstyle: StyleTentacule = styleTentacule({ stade: 1, zoom: 22, lowDetail: false });
   /** image où la qualité réduite a commencé (-1 : qualité Haute) : les textures détaillées déjà faites sont gardées un temps */
@@ -407,6 +413,10 @@ export class Renderer {
     // apparence de la colonie : la teinte dépend aussi du mode, et tout ce qui est mis en cache avec elle est vidé
     const teinteChangee = setTeinte(normTeinte(getPref('teinte')), mode);
     if (teinteChangee) { this.cores.clear(); this.segTex.clear(); this.chunks.viderTapis(); this.decor.reset(); }
+    // cosmétiques (forme du cerveau, motif des tentacules) : un cosmétique verrouillé retombe sur le Classique
+    const mem = lireMemoire();
+    const cosmChange = setCosmetiques(normForme(String(getPref('cerveauForme')), mem), normMotif(String(getPref('tentaculeMotif')), mem));
+    if (cosmChange) { viderFormesCerveau(); this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; }
     if (mode === this.pal.mode) {
       if (teinteChangee) { this.sprites.reset(); this.humSprites.reset(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; }
       return;
@@ -418,6 +428,7 @@ export class Renderer {
     };
     this.pal = paletteCouleurs(mode, { matieres: col(ITEMS), amis: col(CREATURES), ennemis: col(HUMANS) });
     this.sprites.reset(); this.humSprites.reset(); this.forts.viderLutins();
+    this.segTex.clear(); // les motifs de tentacules dépendent aussi du mode de couleurs
     this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false;
   }
 
@@ -1172,6 +1183,13 @@ export class Renderer {
     const st = this.tstyle;
     const W = [0, largeurTentacule(1, st.stade), largeurTentacule(2, st.stade), largeurTentacule(3, st.stade)];
     for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = W[lv] + 0.13; g.stroke(paths[lv]); }
+    this.bioDernier = null;
+    if (st.motif !== 'classique') {
+      // motif cosmétique (tentacules.ts / motifsTentacules.ts) : remplace les détails du stade
+      dessinerMotifTentacule(g, st.motif, paths, W, ['', tc(SEG_COL[1]), tc(SEG_COL[2]), tc(SEG_COL[3])], this.pal.mode);
+      if (st.motif === 'bio') this.bioDernier = tracerPointsBio(paths);
+      return canvas;
+    }
     // détails du bord, en lots (un tracé par grosseur) : épines au stade 3, bulbes au stade 4
     if (st.epines) {
       g.lineCap = 'butt';
@@ -1236,7 +1254,7 @@ export class Renderer {
     const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
     const far = this.zoomNow < 8.5;
     if (!this.lowDetail) this.lowSince = -1; else if (this.lowSince < 0) this.lowSince = this.segFrame;
-    this.tstyle = styleTentacule({ stade: state.evo ? state.evo.stage : 1, zoom: this.zoomNow, lowDetail: this.lowDetail, ronces: state.evo && state.evo.mods ? (state.evo.mods as { thorns?: number }).thorns : 0 });
+    this.tstyle = styleTentacule({ stade: state.evo ? state.evo.stage : 1, zoom: this.zoomNow, lowDetail: this.lowDetail, ronces: state.evo && state.evo.mods ? (state.evo.mods as { thorns?: number }).thorns : 0, motif: motifCourant() });
     const rooted: number[] = [];
     const hurt: number[] = [];
     let autoPath: Path2D | null = null;
@@ -1311,7 +1329,7 @@ export class Renderer {
       if (!t || ((t.sig !== sig || t.tp !== tp || (t.st !== cle && !garde)) && built < (this.lowDetail ? 1 : 2))) {
         built++;
         const canvas = this.buildSegTex(state, cx, cy, t ? t.canvas : null, tp);
-        if (t) { t.sig = sig; t.tp = tp; t.st = this.tstyle.cle; } else { t = { canvas, sig, used: 0, tp, st: this.tstyle.cle }; tex.set(ck, t); }
+        if (t) { t.sig = sig; t.tp = tp; t.st = this.tstyle.cle; t.bio = this.bioDernier; } else { t = { canvas, sig, used: 0, tp, st: this.tstyle.cle, bio: this.bioDernier }; tex.set(ck, t); }
       }
       t.used = this.segFrame;
       if (couche) {
@@ -1321,6 +1339,14 @@ export class Renderer {
     if (couche) {
       const fx = this.signatureFixes(state, x0 - mgc, y0 - mgc, x1 + mgc, y1 + mgc, time, 0);
       this.coucheSegs(state, x0 - mgc, y0 - mgc, x1 + mgc, y1 + mgc, fx, ccx0 + 1, ccy0 + 1, ccx1 - 1, ccy1 - 1);
+    }
+    // motif Bioluminescent : points lumineux qui défilent (fixes en Effets réduits), par-dessus les textures
+    if (this.tstyle.motif === 'bio') {
+      const ph = this.calm || this.reduced ? 0 : time * 0.9;
+      for (let cy = ccy0; cy <= ccy1; cy++) for (let cx = ccx0; cx <= ccx1; cx++) {
+        const tb = tex.get((cx + 4096) * 8192 + (cy + 4096));
+        if (tb && tb.bio) dessinerPointsBio(g, tb.bio, ph, this.pal.mode);
+      }
     }
     if (tex.size > 20) for (const [ck, t] of tex) if (this.segFrame - t.used > 90) tex.delete(ck);
     while (tex.size > 40) {
@@ -1941,7 +1967,7 @@ export class Renderer {
     const forme = formeCerveau(this.stadeF < 0 ? state.evo.stage : this.stadeF, fractionVie(b.hp, b.maxHp));
     const c0 = R >= 2 ? 0.86 : 1.02;
     const cr = c0 * k * pulse;
-    const parure = { forme, x, y, k, pulse, time, bp, live, mode: this.pal.mode, cr };
+    const parure = { forme, x, y, k, pulse, time, bp, live, mode: this.pal.mode, cr, cosm: formeCourante(), anime: live && !this.calm && !this.reduced };
     dessinerParureArriere(g, parure);
     g.fillStyle = OUTLINE;
     g.beginPath(); g.arc(x, y, 1.66 * k * pulse, 0, TAU); g.fill();

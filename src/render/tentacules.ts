@@ -8,6 +8,8 @@
  * de trafic) sont plus gros que les brindilles. Les évolutions à ronces font ressortir les épines.
  */
 
+import type { MotifId } from './cosmetiques';
+
 export type Texture = 'lisse' | 'anneaux' | 'ecailles' | 'veines';
 
 /** Zoom (pixels par tuile) en dessous duquel les détails sont coupés : ils ne se verraient pas. */
@@ -63,6 +65,8 @@ export interface EntreeStyle {
   lowDetail: boolean;
   /** points de dégâts renvoyés par les ronces (mods.thorns), 0 sinon */
   ronces?: number;
+  /** motif cosmétique choisi (Classique si absent) */
+  motif?: MotifId;
 }
 
 export interface StyleTentacule {
@@ -76,9 +80,13 @@ export interface StyleTentacule {
   epines: boolean;
   /** veines lumineuses et excroissances (stade 4) */
   veines: boolean;
+  /** motif cosmétique dessiné : Classique, ou celui choisi quand les détails sont visibles (sinon Classique) */
+  motif: MotifId;
   /** clé entière du style : sert à invalider le cache des textures quand il change */
   cle: number;
 }
+
+const INDEX_MOTIF: Record<MotifId, number> = { classique: 0, annele: 1, epineux: 2, dore: 3, bio: 4 };
 
 /** Style complet : ce qui se dessine selon le stade, le zoom, la qualité et les ronces. */
 export function styleTentacule(e: EntreeStyle): StyleTentacule {
@@ -88,8 +96,10 @@ export function styleTentacule(e: EntreeStyle): StyleTentacule {
   const anneaux = detail && stade === 2;
   const epines = detail && (stade >= 3 || ronces);
   const veines = detail && stade >= 4;
-  const cle = stade * 16 + (detail ? 8 : 0) + (anneaux ? 1 : 0) + (epines ? 2 : 0) + (veines ? 4 : 0);
-  return { stade, texture: textureStade(stade), detail, anneaux, epines, veines, cle };
+  const motif: MotifId = detail && e.motif ? e.motif : 'classique';
+  // le motif s'ajoute au-dessus des bits du stade (stade * 16 + drapeaux) : Classique garde la clé d'origine
+  const cle = stade * 16 + (detail ? 8 : 0) + (anneaux ? 1 : 0) + (epines ? 2 : 0) + (veines ? 4 : 0) + INDEX_MOTIF[e.motif ?? 'classique'] * 256;
+  return { stade, texture: textureStade(stade), detail, anneaux, epines, veines, motif, cle };
 }
 
 /** Fraction de vie 0..1 (1 si la vie maximale est inconnue). */

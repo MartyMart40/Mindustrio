@@ -38,7 +38,7 @@ import { colorDot, costChips, fmtK, icon, neg, num, refusedMatters } from './wid
 import { FileAttente, Journal, LIFE_MAX_MS, MIN_READ_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, estPatient, levelOf, messageLife, prioriteFile } from './messages';
 import type { JournalFilter, Kind, Level } from './messages';
 import { causesDefaite } from './fin';
-import { buildConfort, getPref, isCoarse, setPref } from './confort';
+import { buildConfort, getPref, isCoarse, majConfort, setPref } from './confort';
 import { GLISSE_BOUTON_PX, RAPIDE_KEY, boutonsRapides, colonneRepliee, lireRecents, noterRecent, rapideVisible } from './rapide';
 import type { CleRapide } from './rapide';
 import { modeDoigt } from './tactile';
@@ -1707,6 +1707,7 @@ export class Hud {
   private hidePanels(): void {
     this.evoPanel.hidden = this.open !== 'evolution';
     this.menuPanel.hidden = this.open !== 'menu';
+    if (this.open === 'menu') majConfort();
     this.defeatPanel.hidden = this.open !== 'defaite';
     this.prodPanel.hidden = this.open !== 'production';
     this.domPanel.el.hidden = this.open !== 'domination';

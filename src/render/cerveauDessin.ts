@@ -8,6 +8,8 @@ import { compteFondu } from './cerveau';
 import type { FormeCerveau } from './cerveau';
 import type { ModeCouleurs } from './couleurs';
 import { teinter as tc, teinterRgba as ra } from './teintes';
+import type { FormeCerveauId } from './cosmetiques';
+import { dessinerFormeArriere, dessinerFormeAvant } from './cerveauFormes';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -28,11 +30,16 @@ export interface ParureEntree {
   mode: ModeCouleurs;
   /** rayon du noyau dessiné, en tuiles */
   cr: number;
+  /** forme cosmétique du cerveau (Classique si absente) */
+  cosm?: FormeCerveauId;
+  /** mouvements autorisés : faux en qualité réduite et en Effets réduits */
+  anime?: boolean;
 }
 
 /** Excroissances sur le contour et tentacules courts, à dessiner AVANT le corps. */
 export function dessinerParureArriere(g: Ctx, e: ParureEntree): void {
   const { forme: f, x, y, k, pulse, time, bp, live } = e;
+  if (e.cosm && e.cosm !== 'classique') { dessinerFormeArriere(g, e); return; }
   g.lineCap = 'round'; g.lineJoin = 'round';
   // tentacules courts de la couronne (stade 4) : ondulent doucement, tracés groupés (3 traits en tout)
   const t = compteFondu(f.tentacules);
@@ -96,6 +103,7 @@ export function dessinerParureAvant(g: Ctx, e: ParureEntree): void {
     g.lineWidth = 0.08 * Math.sqrt(k);
     g.beginPath(); g.arc(x, y, 1.66 * k * e.pulse, 0, TAU); g.stroke();
   }
+  if (e.cosm && e.cosm !== 'classique') dessinerFormeAvant(g, e);
   // circonvolutions : petits plis sinueux de chaque hémisphère, ombre et reflet décalé (relief)
   const c = compteFondu(f.circonvolutions);
   if (c.n > 0) {

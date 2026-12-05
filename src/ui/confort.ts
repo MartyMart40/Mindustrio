@@ -7,8 +7,18 @@ import { h } from './dom';
 import { echelleTexte, echelleCanvas, setEchelleCanvas } from './texte';
 import { normMode } from '../render/couleurs';
 import { DEF_TEINTES, TEINTES, normTeinte, setTeinte } from '../render/teintes';
+import { DEF_FORMES, DEF_MOTIFS, FORMES, MOTIFS, texteVerrou } from '../render/cosmetiques';
+import type { DefCosmetique } from '../render/cosmetiques';
+import { lireMemoire } from './hautsFaits';
+import type { Memoire } from './hautsFaits';
 
-export interface PrefChoice { value: string; label: string; /** couleur d'une pastille d'aperçu devant le libellé */ swatch?: string }
+export interface PrefChoice {
+  value: string; label: string;
+  /** couleur d'une pastille d'aperçu devant le libellé */
+  swatch?: string;
+  /** cosmétique à débloquer : le choix est grisé avec « Débloqué par : ... » tant que son haut fait manque */
+  cosmetique?: DefCosmetique<string>;
+}
 export interface PrefDef {
   key: string;
   label: string;
@@ -89,6 +99,16 @@ export const PREFS: PrefDef[] = [
     defTouch: 'magenta', defMouse: 'magenta',
   },
   {
+    key: 'cerveauForme', label: 'Forme du cerveau',
+    choices: FORMES.map((f) => ({ value: f, label: DEF_FORMES[f].label, swatch: DEF_FORMES[f].pastille, cosmetique: DEF_FORMES[f] })),
+    defTouch: 'classique', defMouse: 'classique',
+  },
+  {
+    key: 'tentaculeMotif', label: 'Motif des tentacules',
+    choices: MOTIFS.map((m) => ({ value: m, label: DEF_MOTIFS[m].label, swatch: DEF_MOTIFS[m].pastille, cosmetique: DEF_MOTIFS[m] })),
+    defTouch: 'classique', defMouse: 'classique',
+  },
+  {
     key: 'texte', label: 'Taille du texte',
     choices: [{ value: 'normale', label: 'Normale' }, { value: 'grande', label: 'Grande' }, { value: 'tres-grande', label: 'Très grande' }],
     defTouch: 'normale', defMouse: 'normale',
@@ -139,14 +159,30 @@ export function appliquerTeinte(): boolean {
 // au chargement ; ensuite c'est le renderer qui l'applique (et vide ses caches) quand la préférence change
 appliquerTeinte();
 
+const rafraichisseurs = new Set<() => void>();
+
+/** Remet à jour les boutons du Menu (choix actifs, cosmétiques verrouillés ou non) : à appeler à l'ouverture du Menu. */
+export function majConfort(): void { for (const f of rafraichisseurs) f(); }
+
 /** Une ligne par préférence : libellé et boutons de choix de 44 px. */
 export function buildConfort(parent: HTMLElement, onChange: (key: string, value: string) => void): HTMLElement {
   const box = h('div', 'vx-confort', undefined, parent);
   const refresh = (): void => {
-    for (const b of Array.from(box.querySelectorAll('button[data-k]')) as HTMLElement[]) {
+    let mem: Memoire | null = null;
+    for (const b of Array.from(box.querySelectorAll('button[data-k]')) as HTMLButtonElement[]) {
       b.classList.toggle('vx-on', getPref(b.dataset.k || '') === b.dataset.v);
+      const def = cosmetiques.get(b);
+      if (def) {
+        if (!mem) mem = lireMemoire();
+        const t = texteVerrou(def, mem);
+        b.disabled = t !== null;
+        b.classList.toggle('vx-verrou', t !== null);
+        const note = b.querySelector('.vx-verrou-note') as HTMLElement | null;
+        if (note) { note.textContent = t ?? ''; note.hidden = t === null; }
+      }
     }
   };
+  const cosmetiques = new Map<HTMLElement, DefCosmetique<string>>();
   for (const p of PREFS) {
     const row = h('div', 'vx-confort-row', undefined, box);
     h('span', 'vx-confort-label', p.label, row);
@@ -160,9 +196,16 @@ export function buildConfort(parent: HTMLElement, onChange: (key: string, value:
         b.insertBefore(dot, b.firstChild);
       }
       b.dataset.k = p.key; b.dataset.v = c.value;
-      b.addEventListener('click', () => { setPref(p.key, c.value); refresh(); onChange(p.key, c.value); });
+      if (c.cosmetique && c.cosmetique.hautFait) {
+        cosmetiques.set(b, c.cosmetique);
+        b.classList.add('vx-confort-cosm');
+        h('small', 'vx-verrou-note', '', b).hidden = true;
+      }
+      b.addEventListener('click', () => { if (b.disabled) return; setPref(p.key, c.value); refresh(); onChange(p.key, c.value); });
     }
   }
   refresh();
+  const suivre = (): void => { if (box.isConnected) refresh(); else rafraichisseurs.delete(suivre); };
+  rafraichisseurs.add(suivre);
   return box;
 }
