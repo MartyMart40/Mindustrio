@@ -20,6 +20,7 @@ import { GROUPE_ANNULE, waveShort } from './messages';
 import { methaneBudget } from '../sim/evolution';
 import { conseilStade3 } from './methane';
 import { getPref } from './confort';
+import { Ciel } from '../render/ciel';
 import { QUALITY, fxSettings, qualitySettings } from './qualite';
 import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_ANNULE, VIBRE_LOT, VIBRE_PLAN, VIBRE_POUSSE, VIBRE_TRACE, astuceApresPose, boutonAnnulerOrgane, departGlisser, doubleToucher, facteurZoomDoigt, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
 import type { ModeDoigt } from './tactile';
@@ -482,6 +483,7 @@ export function mount(root: HTMLElement): void {
     }
   }
   // ------------------------------------------------------------ taille
+  const ciel = new Ciel();
   let qIndex = 0;
   function resize(): void {
     const w = wrap.clientWidth || 1, hh = wrap.clientHeight || 1;
@@ -495,6 +497,9 @@ export function mount(root: HTMLElement): void {
     renderer.chunks.setHaze(fx.haze);
     juice.setLowDetail(qs.lowDetail);
     juice.setParticleLevel(fx.particleLevel);
+    ciel.calm = fx.calm;
+    ciel.level = fx.particleLevel;
+    ciel.jourNuit = getPref('jourNuit') !== 'non';
   }
   resize();
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(wrap);
@@ -2491,6 +2496,7 @@ export function mount(root: HTMLElement): void {
       try {
         renderer.draw(game, cam, overlay, now / 1000);
         juice.draw(jg, cam, renderer.canvas.width / cam.w, now / 1000, renderer.lowDetail);
+        ciel.draw(jg, cam, renderer.canvas.width / cam.w, now / 1000, game);
       } finally { cam.x = cx0; cam.y = cy0; }
       if (frameNo % 12 === 1) { minimap.draw(game, cam); drawMinimapSites(minimap.canvas, game, minimap.radius, minimap.size); }
       if (frameNo % 6 === 1) hud.update(game, speed, tool, eff);
