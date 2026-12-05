@@ -461,7 +461,11 @@ export class Hud {
     const root = h('div', cls + ' vx-pill vx-panel', undefined, parent);
     const head = h('button', 'vx-pill-head', undefined, root);
     const body = h('div', 'vx-pill-body', undefined, root);
-    head.addEventListener('click', () => root.classList.toggle('vx-unfolded'));
+    head.addEventListener('click', () => {
+      root.classList.toggle('vx-unfolded');
+      // une pastille dépliée et le tiroir d'organes se recouvriraient : le dernier ouvert reste seul
+      if (root.classList.contains('vx-unfolded') && this.cat) this.openCat('');
+    });
     return { root, head, body };
   }
 
@@ -742,10 +746,12 @@ export class Hud {
     this.undoFn = onClick;
     const mode = this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0;
     const bottom = 'calc(' + ((this.sideBar() ? 6 : this.toolbar.offsetHeight + 12) + mode) + 'px + var(--sab))';
-    const key = p ? p.text + '|' + p.secs + '|' + bottom : '';
+    // le tiroir d'organes ouvert recouvrirait ses cartes : le bouton se range, et revient à la fermeture
+    const cache = this.cat !== '';
+    const key = p ? p.text + '|' + p.secs + '|' + bottom + '|' + (cache ? 'c' : '') : '';
     if (key === this.undoKey) return;
     this.undoKey = key;
-    this.undoEl.hidden = !p;
+    this.undoEl.hidden = !p || cache;
     if (!p) return;
     this.undoTxt.textContent = p.text;
     this.undoSec.textContent = p.secs;
@@ -865,6 +871,7 @@ export class Hud {
   /** Ouvre le tiroir d'une catégorie, ou le ferme avec ''. */
   private openCat(id: string): void {
     this.cat = id;
+    if (id) for (const pl of Array.from(this.root.querySelectorAll('.vx-pill.vx-unfolded'))) pl.classList.remove('vx-unfolded');
     const list = id ? this.catOrgans(id) : [];
     for (const t of this.tools) if (t.organ) t.btn.hidden = !list.includes(t.organ);
     // dans l'ordre de la liste (utile aux favoris)
