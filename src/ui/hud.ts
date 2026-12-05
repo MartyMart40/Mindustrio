@@ -34,7 +34,7 @@ import { Journal, LIFE_MAX_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, level
 import type { JournalFilter, Kind, Level } from './messages';
 import { causesDefaite } from './fin';
 import { buildConfort, getPref, isCoarse, setPref } from './confort';
-import { GLISSE_BOUTON_PX, RAPIDE_KEY, boutonsRapides, lireRecents, noterRecent, rapideVisible } from './rapide';
+import { GLISSE_BOUTON_PX, RAPIDE_KEY, boutonsRapides, colonneRepliee, lireRecents, noterRecent, rapideVisible } from './rapide';
 import type { CleRapide } from './rapide';
 import { modeDoigt } from './tactile';
 import { PICK_TEXT } from './pousse';
@@ -182,6 +182,8 @@ const ICON_LIST = svg('<path d="M7 5h10M7 10h10M7 15h10"/><circle cx="3.6" cy="5
 const ICON_MAP = svg('<path d="M3 5l4.5-2 5 2L17 3v12l-4.5 2-5-2L3 17zM7.5 3v12M12.5 5v12"/>');
 const INTRO_KEY = 'voracine.intro';
 const MAP_KEY = 'voracine.carte';
+/** Durée (ms) pendant laquelle la colonne de vue reste dépliée hors outil, avant de rendre la place à la barre rapide. */
+const CORNER_OPEN_MS = 8000;
 const OBJ_KEY = 'voracine.voirObjectifs';
 /** La fenêtre Nouveautés ne s'ouvre pas dans les N secondes qui précèdent un assaut. */
 const NEWS_BEFORE_ASSAULT_S = 60;
@@ -245,7 +247,7 @@ export class Hud {
   /** instant du dernier message de refus (l'infobulle lui laisse la place) */
   badAt = 0;
   private prodTune!: HTMLElement; private prodTuneKey = '';
-  private pausedEl!: HTMLElement; private fadeEl!: HTMLElement; private cornerOpen = false; private cornerKey = '';
+  private pausedEl!: HTMLElement; private fadeEl!: HTMLElement; private cornerOpen = false; private cornerKey = ''; private cornerOpenAt = 0;
   private lastSpeed = 1;
   private objKey = '';
   private toasts!: HTMLElement; private msgs!: HTMLElement;
@@ -591,7 +593,7 @@ export class Hud {
     btn('<span style="font-size:17px;line-height:1">⛶</span>', 'Plein écran', () => { void this.toggleFullscreen(); }).classList.add('vx-cam-x');
     const more = btn('<span style="letter-spacing:1px;margin-top:-6px">...</span>', 'Afficher les boutons de vue', () => {
       // outil en main : la colonne repliée se rouvre ; au doigt, « ... » déplie ou replie Zoomer, Dézoomer, Plein écran
-      if (this.corner.classList.contains('vx-compact')) { this.cornerOpen = true; this.corner.classList.remove('vx-compact'); return; }
+      if (this.corner.classList.contains('vx-compact')) { this.cornerOpen = true; this.cornerOpenAt = performance.now(); this.corner.classList.remove('vx-compact'); return; }
       this.corner.classList.toggle('vx-expand');
     });
     more.classList.add('vx-cam-more');
@@ -804,7 +806,9 @@ export class Hud {
   private syncRapide(state: GameState, tool: Tool): void {
     const on = rapideVisible(getPref('rapide'), modeDoigt(getPref('doigt'))) && !state.gameOver && this.open === 'aucun'
       // ni sur le tiroir des organes, ni sur la liste d'objectifs dépliée, ni sur la carte d'accueil : elle y cacherait des lignes et des boutons
-      && this.cat === '' && !this.introEl && !this.objPanel?.classList.contains('vx-unfolded');
+      && this.cat === '' && !this.introEl && !this.objPanel?.classList.contains('vx-unfolded')
+      // ni sur la colonne de vue dépliée, qu'elle cacherait (Recentrer, Mes organes)
+      && !this.cornerOpen;
     if (this.rapideEl.hidden === on) this.rapideEl.hidden = !on;
     if (!on) return;
     const list = boutonsRapides(this.rapideRecents, (c) => c === 'tentacule' || (c in ORGANS && ORGANS[c as OrganId].stage <= state.evo.stage));
@@ -2120,13 +2124,16 @@ export class Hud {
     this.updateBiomass(state);
     const tk = tool.kind + (tool.kind === 'organe' ? tool.organ : '');
     if (tk !== this.toolKey) { this.toolKey = tk; this.showMode(tool); this.noteRapide(tool); }
+    // la colonne de vue repliée se referme seule hors outil, pour rendre la barre rapide qu'elle recouvre
+    if (tool.kind !== this.cornerKey) { this.cornerKey = tool.kind; this.cornerOpen = false; }
+    if (this.cornerOpen && tool.kind === 'aucun' && performance.now() - this.cornerOpenAt > CORNER_OPEN_MS) this.cornerOpen = false;
     this.syncRapide(state, tool);
     if (this.modeChips && this.modeCostDef) for (const [id, el] of this.modeChips) setClass(el, 'vx-lack', state.stock[id] < (this.modeCostDef[id] || 0));
     setClass(this.freeBtn, 'vx-on', tool.kind === 'aucun');
     // outil en main : au téléphone, seules les pastilles utiles restent (voir style.css, ux-07)
     setClass(this.root, 'vx-tooling', tool.kind !== 'aucun');
-    if (tool.kind !== this.cornerKey) { this.cornerKey = tool.kind; this.cornerOpen = false; }
-    setClass(this.corner, 'vx-compact', tool.kind !== 'aucun' && !this.cornerOpen);
+    // sans outil, la barre rapide occupe le bord du pouce : la colonne de vue se replie alors sous « ... »
+    setClass(this.corner, 'vx-compact', colonneRepliee(tool.kind !== 'aucun', !this.rapideEl.hidden, this.cornerOpen));
     if (speed > 0) this.lastSpeed = speed;
     const paused = speed === 0 && this.open === 'aucun' && !this.introEl && !state.gameOver;
     setClass(this.pausedEl, 'vx-show', paused);
@@ -2134,6 +2141,9 @@ export class Hud {
     // indice de défilement de la barre d'outils
     const tb = this.toolbar;
     setClass(this.fadeEl, 'vx-show', tb.scrollWidth - tb.clientWidth - tb.scrollLeft > 12);
+    // la bande de stock défile : un fondu à droite signale les matières cachées (méthane, chitine...)
+    const sk = this.stockEl;
+    setClass(sk, 'vx-more', sk.scrollWidth - sk.clientWidth - sk.scrollLeft > 6);
     setText(this.stage, STAGE_NAMES[state.evo.stage] || 'Stade ' + state.evo.stage);
     const b = state.brain, f = Math.max(0, Math.min(1, b.hp / b.maxHp));
     this.hpFill.style.width = (f * 100).toFixed(1) + '%';

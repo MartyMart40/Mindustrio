@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { PREFS, defaultPref } from '../../src/ui/confort';
 import {
-  BORDURE_PX, PEINTURE_MAX, RAPIDE_N, RAPIDE_PX, boutonAnnulerLot, boutonsRapides, coutLot, defilementBord, lireRecents, lotPeinture,
+  BORDURE_PX, PEINTURE_MAX, RAPIDE_N, RAPIDE_PX, boutonAnnulerLot, boutonsRapides, colonneRepliee, coutLot, defilementBord, lireRecents, lotPeinture,
   messageLot, noterRecent, peignable, peintureArmable, rapideVisible, tuilesEntre,
 } from '../../src/ui/rapide';
 
 const TIRET = new RegExp(String.fromCharCode(8212) + '|' + String.fromCharCode(8211));
 
 describe('barre rapide', () => {
+  it('la colonne de vue se replie sous la barre rapide, et reste ouverte quand on la déplie', () => {
+    expect(colonneRepliee(false, true, false)).toBe(true);
+    expect(colonneRepliee(false, false, false)).toBe(false);
+    expect(colonneRepliee(true, false, false)).toBe(true);
+    expect(colonneRepliee(false, true, true)).toBe(false);
+    expect(colonneRepliee(true, true, true)).toBe(false);
+  });
   it('visible si la préférence le permet et la pose est directe', () => {
     expect(rapideVisible('oui', 'direct')).toBe(true);
     expect(rapideVisible('non', 'direct')).toBe(false);
