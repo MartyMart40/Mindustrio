@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(51);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Ouvrières ailées, eau vivante', 'Nuits lumineuses et musique de boss', 'Méduse-sentinelle', 'Champs de bataille et écran titre', 'Porte-nuée et teintes de colonie', 'Boss humains et orage']);
+    expect(NOUVEAUTES[0].version).toBe(52);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['La Banquise', 'Ouvrières ailées, eau vivante', 'Nuits lumineuses et musique de boss', 'Méduse-sentinelle', 'Champs de bataille et écran titre', 'Porte-nuée et teintes de colonie']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
