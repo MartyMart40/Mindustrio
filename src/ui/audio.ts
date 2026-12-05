@@ -4,6 +4,8 @@
  */
 import { GAIN_BUS as GAIN_BUS_DEFAUT, Musique } from './musique';
 import { Ambiance } from './ambiance';
+import { peutAnnoncer } from './ambianceMath';
+import type { MeteoId } from '../sim/types';
 import { armeVibrations, vibre } from './vibre';
 
 export { getVibrations, peutVibrer, setVibrations } from './vibre';
@@ -93,6 +95,7 @@ export class Sfx {
   private musicOn = false;
   private pan = 0;
   private lastAbsorbe = -1e9;
+  private lastAnnonce = -1e9;
   private chaine = 0;
   private lastVar = new Map<string, number>();
 
@@ -206,6 +209,38 @@ export class Sfx {
     if (id === this.biome) return;
     this.biome = id;
     try { this.music?.setBiome(id); this.decor?.setBiome(id); } catch { /* rien */ }
+  }
+
+  /** météo (genre et force 0..1 du fondu) et nuit (0..1) : couches de l'ambiance, quelques fois par seconde */
+  setEtat(kind: MeteoId | undefined, force: number, nuit: number, jourNuit: boolean): void {
+    try { this.decor?.setEtat(kind, force, nuit, jourNuit); } catch { /* rien */ }
+  }
+
+  /** gains courants de l'ambiance (lecture seule, pour les essais) */
+  get gainsAmbiance(): unknown { return this.decor?.gains ?? null; }
+
+  /** petit signal à l'annonce d'un épisode météo : discret, jamais répété à moins de ECART_ANNONCE_MS */
+  annonceMeteo(kind: MeteoId): void {
+    try {
+      if (this.muted || this.suspended || !this.ctx || !this.out || ambVol <= 0.01) return;
+      if (this.ctx.state !== 'running') return;
+      const now = performance.now();
+      if (!peutAnnoncer(now, this.lastAnnonce)) return;
+      if (this.voices >= MAX_VOICES - 3) return;
+      this.lastAnnonce = now;
+      const v = 0.05 * ambVol;
+      if (kind === 'poussiere') {
+        this.noise('bandpass', 500, 1500, 1.4, v * 1.6, 0, 1.2);
+        this.tone('sine', 330, 300, 0.9, v * 0.8, 0.1);
+      } else if (kind === 'cendres') {
+        this.tone('sine', 110, 85, 1.5, v * 1.8);
+        this.noise('lowpass', 300, 150, 1.2, v * 1.2, 0.1);
+      } else {
+        this.tone('sine', 880, 760, 0.35, v * 0.9);
+        this.tone('sine', 660, 570, 0.5, v * 0.7, 0.28);
+        this.noise('highpass', 3000, 4500, 1.0, v, 0.1, 0.6);
+      }
+    } catch { /* rien */ }
   }
 
   /** 0 : calme. 1 : assaut en cours, la nappe se tend (plus aiguë, plus rapide). */

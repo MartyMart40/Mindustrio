@@ -2,7 +2,7 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
-import { ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { METEO, METEO_WARN, ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, OrganId, PostureId, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
@@ -20,6 +20,7 @@ import { GROUPE_ANNULE, waveShort } from './messages';
 import { methaneBudget } from '../sim/evolution';
 import { conseilStade3 } from './methane';
 import { getPref } from './confort';
+import { forceMeteo, teinteCycle } from '../render/cielMath';
 import { Ciel, VOILE_CHAUD, VOILE_NUIT } from '../render/ciel';
 import { QUALITY, fxSettings, qualitySettings } from './qualite';
 import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_ANNULE, VIBRE_LOT, VIBRE_PLAN, VIBRE_POUSSE, VIBRE_TRACE, astuceApresPose, boutonAnnulerOrgane, departGlisser, doubleToucher, facteurZoomDoigt, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
@@ -104,6 +105,8 @@ export function mount(root: HTMLElement): void {
   let tool: Tool = { kind: 'aucun' };
   const sfx = new Sfx();
   let dernierConseil = '';
+  /** annonce météo déjà signalée au son (genre et début de l'épisode) */
+  let annonceCle = '';
   const seenFx = new WeakSet<Fx>();
   let lastGrown = 0, lastAbsorbed = 0, wasFamine = false, lastR = 0;
   let memSave: string | null = null;
@@ -2478,6 +2481,21 @@ export function mount(root: HTMLElement): void {
       if (frameNo % 20 === 6) hud.setRouteHint(overlay.routeHints && renderer.routeSpots.length > 0);
     }
     if (frameNo % 30 === 3) { try { sfx.setBiome(biomeOf(game.planet || 1).id); } catch { /* rien */ } }
+    if (frameNo % 30 === 9) {
+      // météo et nuit pour l'ambiance : quelques valeurs par seconde, aucun travail à chaque image
+      try {
+        const wt = game.weather;
+        const jn = getPref('jourNuit') !== 'non';
+        if (wt !== undefined && !game.gameOver) {
+          const m = forceMeteo(game.tick, wt, METEO[wt.kind].duree, METEO_WARN);
+          sfx.setEtat(wt.kind, m.force, teinteCycle(game.tick).nuit, jn);
+          const cle = wt.kind + ':' + wt.next;
+          if (m.avant > 0 && cle !== annonceCle) { annonceCle = cle; sfx.annonceMeteo(wt.kind); }
+        } else {
+          sfx.setEtat(undefined, 0, game.gameOver ? 0 : teinteCycle(game.tick).nuit, jn);
+        }
+      } catch { /* rien */ }
+    }
     if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);
     if (frameNo % 30 === 2) refreshInsets();
 
