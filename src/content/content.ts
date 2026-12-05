@@ -598,7 +598,7 @@ export const EVOLUTIONS: EvolutionDef[] = [
   // --- stades : il faut avoir TROUVÉ et consommé la bonne matière pour passer au suivant
   { id: 'stade2', branch: 'cerveau', name: 'Stade Racine', stage: 1, toStage: 2, cost: { biomasse: 300, fer: 60 },
     desc: "Le fer durcit tes tissus. Débloque le digesteur, la glande de synthèse, la paroi osseuse et l'aiguillon." },
-  { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 1800, fer: 500, or: 900, chitine: 600 },
+  { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 1800, fer: 500, or: 700, chitine: 600 },
     desc: "L'or relie tes nerfs, la chitine les protège. Débloque la couveuse, la matrice et le cracheur d'acide." },
   { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { biomasse: 3500, chitine: 600, neurogel: 1500, methane: 700, ichor: 60 },
     desc: "L'ichor éveille le cerveau-mère. Débloque le vortex et les mutations sans fin." },

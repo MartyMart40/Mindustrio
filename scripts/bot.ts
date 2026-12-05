@@ -36,6 +36,9 @@ if (process.argv.includes('--x-puls')) MILIEU.pulsions = false;
 if (process.argv.includes('--x-pal')) MILIEU.paliers2 = false;
 { const k = process.argv.find((a) => a.startsWith('--x-pr='))?.split('=')[1]; if (k !== undefined) for (const d of PULSIONS) for (const r in d.reward) d.reward[r as keyof typeof d.reward] = Math.round((d.reward[r as keyof typeof d.reward] as number) * Number(k)); }
 const sansAdaptations = process.argv.includes('--sans-adaptations');
+/** essais d'équilibrage du stade 2 : --x-succion2 (Succion profonde dès le stade 2, en biomasse et fer), --x-or3=N (or du Ganglion) */
+if (process.argv.includes('--x-succion2')) { const e = EVOLUTIONS.find((x) => x.id === 'succion'); if (e) { e.stage = 2; e.cost = { biomasse: 600, fer: 150 }; } }
+{ const k = process.argv.find((a) => a.startsWith('--x-or3='))?.split('=')[1]; const e = EVOLUTIONS.find((x) => x.id === 'stade3'); if (k !== undefined && e) e.cost.or = Number(k); }
 /** --conseils : affiche le conseil d'économie du guide chaque minute ; --suivre-conseils : le bot pose aussi ce qu'il propose. */
 const suivreConseils = process.argv.includes('--suivre-conseils');
 const conseils = suivreConseils || process.argv.includes('--conseils');

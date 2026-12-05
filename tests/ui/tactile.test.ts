@@ -83,3 +83,21 @@ describe('astuces tactiles contextuelles', () => {
     expect(TIRET.test(ASTUCE_GLISSE + ASTUCE_PEINDRE)).toBe(false);
   });
 });
+
+describe('zoom à un doigt', () => {
+  it('arme sur un second toucher rapide au même endroit seulement', async () => {
+    const { doubleToucher, ZOOM_DOIGT } = await import('../../src/ui/tactile');
+    const prec = { x: 100, y: 100, t: 1000 };
+    expect(doubleToucher(null, 100, 100, 1100)).toBe(false);
+    expect(doubleToucher(prec, 110, 105, 1000 + ZOOM_DOIGT.delai)).toBe(true);
+    expect(doubleToucher(prec, 100, 100, 1001 + ZOOM_DOIGT.delai)).toBe(false);
+    expect(doubleToucher(prec, 100 + ZOOM_DOIGT.ecart + 1, 100, 1100)).toBe(false);
+  });
+  it('glisser vers le bas rapproche, vers le haut éloigne, et le pas est borné', async () => {
+    const { facteurZoomDoigt } = await import('../../src/ui/tactile');
+    expect(facteurZoomDoigt(20)).toBeGreaterThan(1);
+    expect(facteurZoomDoigt(-20)).toBeLessThan(1);
+    expect(facteurZoomDoigt(0)).toBe(1);
+    expect(facteurZoomDoigt(5000)).toBe(facteurZoomDoigt(120));
+  });
+});

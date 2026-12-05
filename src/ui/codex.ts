@@ -377,6 +377,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
   h('p', 'vx-hint', 'Au doigt, le jeu agit tout de suite : un toucher pose ou pousse, sans confirmer. Tout se rattrape avec Annuler.', ge);
   facts(ge, [
     ['Glisser, pincer', 'déplacer la vue, zoomer.'],
+    ['Double toucher et glisser', 'en vue libre, zoomer d’un seul doigt (vers le bas pour rapprocher).'],
     ['Pose directe', 'avec un outil en main, un toucher pose ou pousse tout de suite. Le bouton Annuler rend tout pendant 20 s.'],
     ['Glisser depuis le réseau', 'outil Tentacule : pose le doigt sur ton réseau et glisse, le tracé et son prix te suivent. Lâche pour pousser. Glisser depuis le vide déplace la vue.'],
     ['Barre rapide', 'quatre boutons au bord de l’écran gardent tes derniers outils. Un toucher prend l’outil. Glisse depuis un bouton jusqu’à la carte, lâche pour poser à cet endroit.'],

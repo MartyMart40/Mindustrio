@@ -56,3 +56,24 @@ export function astuceApresPose(dejaVues: string[], peignable: boolean): { id: s
   if (!dejaVues.includes(ASTUCE_GLISSE_ID)) return { id: ASTUCE_GLISSE_ID, texte: ASTUCE_GLISSE };
   return null;
 }
+
+/** Zoom à un doigt : toucher, puis retoucher aussitôt au même endroit et glisser (vers le bas pour rapprocher). */
+export const ZOOM_DOIGT = {
+  /** délai maximal (ms) entre la fin du premier toucher et le second */
+  delai: 300,
+  /** écart maximal (px) entre les deux touchers */
+  ecart: 40,
+  /** sensibilité : facteur de zoom par pixel glissé */
+  parPixel: 0.008,
+};
+
+/** Vrai si ce toucher suit d'assez près le précédent (même endroit, peu de temps) pour armer le zoom à un doigt. */
+export function doubleToucher(prec: { x: number; y: number; t: number } | null, x: number, y: number, t: number): boolean {
+  if (!prec) return false;
+  return t - prec.t >= 0 && t - prec.t <= ZOOM_DOIGT.delai && Math.hypot(x - prec.x, y - prec.y) <= ZOOM_DOIGT.ecart;
+}
+
+/** Facteur de zoom pour un glissé vertical de dy pixels (vers le bas : rapproche), borné par geste d'image. */
+export function facteurZoomDoigt(dy: number): number {
+  return Math.exp(Math.max(-120, Math.min(120, dy)) * ZOOM_DOIGT.parPixel);
+}

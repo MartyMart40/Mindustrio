@@ -20,7 +20,7 @@ import { GROUPE_ANNULE, waveShort } from './messages';
 import { methaneBudget } from '../sim/evolution';
 import { conseilStade3 } from './methane';
 import { getPref } from './confort';
-import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_ANNULE, VIBRE_LOT, VIBRE_PLAN, VIBRE_POUSSE, VIBRE_TRACE, astuceApresPose, boutonAnnulerOrgane, departGlisser, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
+import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_ANNULE, VIBRE_LOT, VIBRE_PLAN, VIBRE_POUSSE, VIBRE_TRACE, astuceApresPose, boutonAnnulerOrgane, departGlisser, doubleToucher, facteurZoomDoigt, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
 import type { ModeDoigt } from './tactile';
 import { DECALE_VISEE_PX, PEINTURE_ARME_MS, PEINTURE_MAX, boutonAnnulerLot, defilementBord, etiquetteGlisse, lotPeinture, messageLot, peintureArmable, tuilesEntre } from './rapide';
 import { vibre } from './vibre';
@@ -498,9 +498,11 @@ export function mount(root: HTMLElement): void {
   interface Ptr { x: number; y: number; type: string; /** dernier appui ou mouvement */ t: number }
   interface Down {
     id: number; x0: number; y0: number; type: string; button: number;
-    mode: 'attente' | 'vue' | 'trace' | 'serie' | 'peinture'; last: number; moved: boolean; from: Pt | null; timer: number; consumed: boolean;
+    mode: 'attente' | 'vue' | 'trace' | 'serie' | 'peinture' | 'zoom'; last: number; moved: boolean; from: Pt | null; timer: number; consumed: boolean;
     /** instant de l'appui, et vrai quand un appui maintenu a armé le tracé au doigt */
     t0: number; armed: boolean;
+    /** second toucher rapide en vue libre : glisser zoome au lieu de déplacer */
+    zoomArme?: boolean;
     /** peinture en série au doigt : organes déjà posés par ce geste, et dernière tuile traitée */
     lot: Pt[]; lastT: Pt | null;
   }
@@ -508,6 +510,8 @@ export function mount(root: HTMLElement): void {
   /** position de la souris sur le canvas (survol), ou du doigt pendant un tracé */
   let mouse: { x: number; y: number } | null = null;
   let pinch: { d: number } | null = null;
+  /** fin du dernier toucher simple, pour le zoom à un doigt */
+  let dernierToucher: { x: number; y: number; t: number } | null = null;
   let down: Down | null = null;
   /** ce que la fiche d'inspection montre : un organe (id), ou ce qui se trouve en un point de la carte */
   interface Sel { organ: number; tx: number; ty: number; wx: number; wy: number; /** réglage ouvert à la place de la fiche */ tuning: boolean; /** vue à recadrer au prochain affichage */ fresh: boolean; /** recadrer même si l'organe est déjà visible */ force?: boolean }
@@ -1425,6 +1429,9 @@ export function mount(root: HTMLElement): void {
         if (down === d && !d.moved) { d.consumed = true; selectAt(tileAt(d.x0, d.y0), { x: d.x0, y: d.y0 }, true); }
       }, MAP_HOLD_MS);
     }
+    // zoom à un doigt : en vue libre, un second toucher aussitôt au même endroit, puis glisser
+    if (touch && e.button === 0 && tool.kind === 'aucun' && doubleToucher(dernierToucher, p.x, p.y, nowPd)) d.zoomArme = true;
+    dernierToucher = null;
     down = d;
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -1447,7 +1454,9 @@ export function mount(root: HTMLElement): void {
       if (!d.moved && Math.hypot(p.x - d.x0, p.y - d.y0) > (d.type === 'touch' ? 9 : 5)) {
         d.moved = true;
         window.clearTimeout(d.timer);
-        if (d.mode === 'attente' && d.armed && !d.from && tool.kind === 'organe' && peintureArmable(d.type === 'touch', doigt(), tool.organ)) {
+        if (d.mode === 'attente' && d.zoomArme) {
+          window.clearTimeout(d.timer); d.mode = 'zoom'; d.consumed = true; hud.dismissIntro();
+        } else if (d.mode === 'attente' && d.armed && !d.from && tool.kind === 'organe' && peintureArmable(d.type === 'touch', doigt(), tool.organ)) {
           d.mode = 'peinture';
         } else if (d.mode === 'attente') {
           d.mode = gesteAuMouvement({ touch: d.type === 'touch', mode: doigt(), from: !!d.from, armed: d.armed, consumed: d.consumed });
@@ -1457,7 +1466,9 @@ export function mount(root: HTMLElement): void {
         if (d.mode === 'serie') d.moved = true;
         if (d.mode === 'vue') { hud.dismissIntro(); canvas.dataset.pan = '1'; }
       }
-      if (d.moved && d.mode === 'vue') {
+      if (d.mode === 'zoom') {
+        cam.zoomAt(d.x0, d.y0, facteurZoomDoigt(p.y - prev.y));
+      } else if (d.moved && d.mode === 'vue') {
         cam.x -= (p.x - prev.x) / cam.zoom; cam.y -= (p.y - prev.y) / cam.zoom;
       } else if (d.mode === 'trace') mouse = p;
       else if (d.mode === 'peinture') { mouse = p; peindre(d, p); }
@@ -1503,6 +1514,7 @@ export function mount(root: HTMLElement): void {
           }
           previewKey = '';
         } else if (d.mode === 'attente' && !d.consumed) {
+          if (d.type === 'touch' && !d.moved) dernierToucher = { x: p.x, y: p.y, t: performance.now() };
           // une flèche de bastion au bord de l'écran : on y va
           let jumped = false;
           // (seulement en vue libre : avec un outil en main, un toucher près du bord doit agir)
