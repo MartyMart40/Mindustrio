@@ -364,12 +364,17 @@ export function coupures(state: GameState): Coupure[] {
     if (!c) { c = { segments: [], organes: 0, valeur: 0 }; groupes.set(r, c); }
     c.segments.push(k);
   }
+  // un organe n'est « coupé » que si rebrancher la branche le réveillerait : posé sur un segment coupé (organe de ligne),
+  // ou dans le tapis d'un segment coupé. Sinon il est hors tapis (le segment qui le portait a disparu) : rebrancher n'y change rien.
+  const rayon = TENTACLE.tapisRadius + Math.max(0, Math.round(state.evo.mods.tapisRadius ?? 0));
   for (const o of state.organs.values()) {
     if (o.connected || o.building > 0) continue;
+    const ligne = ORGANS[o.type].place === 'ligne';
     let best = -1, bd = Infinity;
     for (const k of cut) {
       const g = state.segments.get(k) as { x: number; y: number };
       const d = (g.x - o.x) ** 2 + (g.y - o.y) ** 2;
+      if (ligne ? d !== 0 : d > rayon * rayon) continue;
       if (d < bd) { bd = d; best = k; }
     }
     if (best !== -1) (groupes.get(trouve(best)) as Coupure).organes++;

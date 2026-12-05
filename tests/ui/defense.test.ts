@@ -131,6 +131,22 @@ describe('conseils de défense', () => {
     expect(defenseAdvice(t, ctx)?.id).toBe('def-rebrancher');
   });
 
+  it('ne compte comme inactifs que les organes que rebrancher réveillerait', () => {
+    const s = game(5, 0);
+    branche(s, DEFENSE.cutMin, 20, 20);
+    addOrgan(s, 'epine', 21, 21, { connected: false });                  // dans le tapis de la branche coupée : réveillé par le Fais-le
+    addOrgan(s, 'epine', 22, 40, { connected: false });                  // hors tapis, aucun segment ne le porte : rebrancher n'y change rien
+    addOrgan(s, 'epine', 22, 19, { connected: false, building: 40 });    // en construction : pas coupé
+    const a = defenseAdvice(s, ctx)!;
+    expect(a.id).toBe('def-rebrancher');
+    expect(a.text).toBe('Rebranche ce qui a été coupé (1 organe inactif)');
+    // sans aucun organe réveillable, le conseil ne parle pas d'organes
+    const t = game(5, 0);
+    branche(t, DEFENSE.cutMin, 20, 20);
+    addOrgan(t, 'epine', 22, 40, { connected: false });
+    expect(defenseAdvice(t, ctx)!.text).toBe('Rebranche ce qui a été coupé');
+  });
+
   it('rebrancher impossible : le conseil le dit en clair', () => {
     const s = game(5, 0);
     branche(s, 5, 150, 150);

@@ -245,6 +245,19 @@ describe('planRebrancher', () => {
     expect(vautLaPeine(c[1], 3)).toBe(true);
   });
 
+  it('un organe hors tapis n’est rattaché à aucune branche coupée (rebrancher ne le réveillerait pas)', () => {
+    const s = createGame(7);
+    const bx = s.brain.x, by = s.brain.y;
+    for (let i = 0; i < 3; i++) s.segments.set(tkey(bx + 20 + i, by), { x: bx + 20 + i, y: by, parent: i ? tkey(bx + 19 + i, by) : -1, hp: 10, maxHp: 10, flowed: 0, level: 1, connected: false } as never);
+    const organe = (id: number, x: number, y: number, building = 0): void => { s.organs.set(id, { id, type: 'epine', x: bx + x, y: by + y, hp: 1, maxHp: 1, connected: false, cooldown: 0, building } as never); };
+    organe(90, 21, 1);        // dans le tapis du segment coupé : compté
+    organe(91, 21, 12);       // à 12 cases de tout segment : hors tapis, pas compté
+    organe(92, 22, 1, 30);    // en construction : pas compté
+    const c = coupures(s);
+    expect(c.length).toBe(1);
+    expect(c[0].organes).toBe(1);
+  });
+
   it('pas de biomasse : raison biomasse, aucune pousse ; trop loin : raison loin', () => {
     const { s } = reseauCoupe(16, 5);
     try {

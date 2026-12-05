@@ -148,14 +148,16 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
 
   let cut = 0, cutOrgans = 0;
   for (const g of state.segments.values()) if (!g.connected) cut++;
-  for (const o of state.organs.values()) if (!o.connected) cutOrgans++;
+  // seuls comptent les organes que rebrancher réveillerait : ni ceux en construction, ni ceux hors tapis (leur segment a disparu)
+  const branches = cut > 0 ? coupures(state) : [];
+  for (const c of branches) cutOrgans += c.organes;
   const epineCost = ORGANS.epine.cost.biomasse || 25;
   const broke = state.stock.biomasse < Math.max(DEFENSE.reserve, epineCost * 2);
   const rep = defenseReport(state);
 
   // 1. rebrancher ce qui est coupé : un organe coupé du réseau ne sert plus à rien.
   // Quelques segments isolés sans organe ne valent pas un conseil.
-  if (cut > 0 && (cut >= DEFENSE.cutMin || cutOrgans > 0) && coupures(state).some(c => vautLaPeine(c, DEFENSE.cutMin))) {
+  if (cut > 0 && (cut >= DEFENSE.cutMin || cutOrgans > 0) && branches.some(c => vautLaPeine(c, DEFENSE.cutMin))) {
     const pr = planRebrancher(state, { segMin: DEFENSE.cutMin });
     const rien = pr.pousses.length === 0 ? (pr.raison === 'biomasse'
       ? 'Pas assez de biomasse pour rebrancher : il en faut au moins ' + pr.besoin + '. Attends que le revenu remonte.'
