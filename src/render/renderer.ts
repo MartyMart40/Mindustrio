@@ -17,7 +17,7 @@ import { OrganSprites, SHADOW } from './sprites';
 import { cadenceCerveau, formeCerveau, fractionVie, stadeAffiche, stadeValide } from './cerveau';
 import { dessinerParureArriere, dessinerParureAvant } from './cerveauDessin';
 import { HumanSprites, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
-import { couleurAmi, couleurEnnemi, couleurMatiere, normMode, paletteCouleurs } from './couleurs';
+import { couleurAmi, couleurEnnemi, couleurMatiere, couleurVenin, normMode, paletteCouleurs } from './couleurs';
 import type { PaletteCouleurs } from './couleurs';
 import { getPref } from '../ui/confort';
 import { echelleCanvasCourante } from '../ui/texte';
@@ -28,7 +28,7 @@ import { LABEL_PX, PLAN_MIN_PX, PLAN_W } from '../ui/pousse';
 import { drawAntenne, drawSiteArrow, drawSites } from './sites';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
 import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
-import { OUTLINE, drawAnimal, drawCreature, rayonCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
+import { OUTLINE, drawAnimal, drawCreature, drawMarquesBibitte, rayonCreature, drawHuman, drawNode, drawBastion, drawForteresse, drawOrgan, drawOutpost } from './shapes';
 
 const TAU = Math.PI * 2;
 
@@ -1882,6 +1882,7 @@ export class Renderer {
       const moving = ov.prevX.get(an.id) !== an.x || ov.prevY.get(an.id) !== an.y;
       drawAnimal(g, an.type, x, y, 1, ang, moving ? time : 0, ANIMALS[an.type].color);
     }
+    const evoPlaques = state.evo.levels.cb_plaques ?? 0, evoVenin = state.evo.levels.cb_venin ?? 0;
     for (const c of state.creatures.values()) {
       if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
       const [x, y, ang] = pos(c.id, c.x, c.y);
@@ -1899,6 +1900,10 @@ export class Renderer {
         g.restore();
       }
       // lance-filets : la créature clouée au sol est prise dans un filet ; chien renifleur : la fouisseuse révélée est cernée d'un anneau
+      // évolutions de bibittes : plaques sombres (Plaques chitineuses) et gouttes de venin (Crocs venimeux)
+      if ((evoPlaques > 0 || evoVenin > 0) && !cd.swarm && c.burrow !== true) {
+        drawMarquesBibitte(g, x, y, Math.max(0.3, rayonCreature(c.type)), ang, this.calm || this.reduced ? 0 : time, evoPlaques, evoVenin, couleurVenin(this.pal));
+      }
       if (c.net !== undefined) this.drawFilet(x, y, cd.flying && !cd.swarm ? 0.62 : 0.4, 1);
       if (c.burrow === true && c.revealed !== undefined) this.drawRevelee(x, y);
       if ((c.hp < c.maxHp || cd.mega) && (c.burrow !== true || c.revealed !== undefined) && !cd.swarm) { const rc = rayonCreature(c.type); this.bar(x, y - (rc >= 1 ? rc + 0.25 : 0.6), rc >= 1 ? rc * 1.8 : 0.7, c.hp / c.maxHp, false); }
@@ -2147,6 +2152,19 @@ export class Renderer {
           g.strokeStyle = '#eafff0'; g.lineWidth = 0.06;
           g.beginPath(); g.moveTo(f.x1, f.y1); g.lineTo(f.x1 + (f.x2 - f.x1) * q, f.y1 + (f.y2 - f.y1) * q); g.stroke();
           this.drawFilet(f.x2, f.y2, 0.25 + 0.4 * q, 1 - p * 0.4);
+          break;
+        }
+        case 'oeuf': {
+          // oeuf de la reine-mère : il se pose, luit un instant, puis s'efface
+          const p = 1 - a;
+          const pop = Math.min(1, p / 0.15);
+          g.globalAlpha = Math.min(1, a * 2.2);
+          g.fillStyle = 'rgba(0,0,0,0.25)';
+          g.beginPath(); g.ellipse(f.x1 + 0.04, f.y1 + 0.1, 0.17 * pop, 0.08 * pop, 0, 0, TAU); g.fill();
+          g.fillStyle = '#f6efd0'; g.strokeStyle = 'rgba(70,50,20,0.8)'; g.lineWidth = 0.035;
+          g.beginPath(); g.ellipse(f.x1, f.y1 - 0.02, 0.12 * pop, 0.16 * pop, 0, 0, TAU); g.fill(); g.stroke();
+          g.fillStyle = 'rgba(255,255,255,0.7)';
+          g.beginPath(); g.ellipse(f.x1 - 0.04, f.y1 - 0.07, 0.03, 0.05, 0.4, 0, TAU); g.fill();
           break;
         }
         case 'morsure': {

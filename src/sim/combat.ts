@@ -49,7 +49,7 @@ const STING = CREATURES.moucheron.sting as { slow: number; ticks: number };
 
 // ---------------------------------------------------------------- apparition
 export function spawnCreature(state: GameState, type: CreatureId, x: number, y: number): Creature {
-  const hp = Math.round(CREATURES[type].hp * state.evo.mods.creatureHp);
+  const hp = Math.round(CREATURES[type].hp * (state.evo.mods.creatureHp + state.evo.mods.plates));
   const c: Creature = { id: state.nextId++, type, x, y, hp, maxHp: hp, cooldown: 0, target: 0 };
   state.creatures.set(c.id, c);
   return c;
@@ -422,8 +422,37 @@ function detonate(state: GameState, c: Creature, mult: number): void {
   state.events.push({ type: 'bombe', x: c.x, y: c.y, r: K.radius });
 }
 
+/** Instinct de meute : au plus ce nombre d'autres créatures comptent, dans ce rayon (tuiles) autour de l'attaquante. */
+const PACK_MAX = 6, PACK_RADIUS = 3;
+/** Reine-mère : tics pendant lesquels un oeuf pondu reste visible. */
+const EGG_TTL = 2 * TPS;
+/** Multiplicateur de dégâts de l'Instinct de meute : `bonus` par autre créature qui vise la même cible, tout près. */
+function packMult(c: Creature, bonus: number): number {
+  if (!(bonus > 0) || c.target === 0) return 1;
+  let n = 0;
+  within(cGrid, c.x, c.y, PACK_RADIUS, (o) => { if (o !== c && o.target === c.target && n < PACK_MAX) n++; });
+  return 1 + bonus * n;
+}
+
+/** Reine-mère : pond un rampant à ses pieds à intervalle régulier, tant que sa couvée vivante n'atteint pas le plafond. */
+function layEgg(state: GameState, c: Creature, lays: { type: CreatureId; every: number; cap: number }): void {
+  if (c.lay === undefined) c.lay = lays.every;
+  if (c.lay > 0) c.lay--;
+  if (c.lay > 0) return;
+  let n = 0;
+  for (const o of state.creatures.values()) if (o.mother === c.id) n++;
+  if (n >= lays.cap) return; // plafond atteint : elle reste prête et pond dès qu'une place se libère
+  const a = rand(state) * Math.PI * 2, r = 0.8 + rand(state) * 0.8;
+  const x = c.x + Math.cos(a) * r, y = c.y + Math.sin(a) * r;
+  const egg = spawnCreature(state, lays.type, x, y);
+  egg.mother = c.id;
+  c.lay = lays.every;
+  fx(state, 'oeuf', x, y, x, y, EGG_TTL, false); // l'oeuf reste visible un instant, le rampant en sort aussitôt
+}
+
 function tickCreatures(state: GameState): void {
-  const mult = state.evo.mods.creatureDamage;
+  const mult = state.evo.mods.creatureDamage + state.evo.mods.venom;
+  const wings = state.evo.mods.wingSpeed, pack = state.evo.mods.packBonus;
   const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
   const rx = bx + Math.cos(state.waves.dir) * RALLY_DIST, ry = by + Math.sin(state.waves.dir) * RALLY_DIST;
   const occ = new Map<number, Mobile>();
@@ -435,6 +464,9 @@ function tickCreatures(state: GameState): void {
     if (c.hp <= 0) continue;
     const def = CREATURES[c.type];
     if (c.cooldown > 0) c.cooldown--;
+    // Ailes puissantes : les volants vont plus vite
+    const spd = def.flying ? def.speed * (1 + wings) : def.speed;
+    if (def.lays !== undefined) layEgg(state, c, def.lays);
     // filet : clouée au sol, la créature ne bouge ni ne tire
     if (c.net !== undefined) {
       if (--c.net <= 0) delete c.net;
@@ -457,7 +489,7 @@ function tickCreatures(state: GameState): void {
       const dx = hx - c.x, dy = hy - c.y;
       const d = Math.sqrt(dx * dx + dy * dy);
       if (d > 0.3) {
-        const step = Math.min(def.speed / TPS, d);
+        const step = Math.min(spd / TPS, d);
         c.x += (dx / d) * step; c.y += (dy / d) * step;
       }
       if (Math.hypot(home.x + 0.5 - c.x, home.y + 0.5 - c.y) <= R.retreat.homeDist) {
@@ -565,7 +597,7 @@ function tickCreatures(state: GameState): void {
       }
       if (c.fuse !== undefined && --c.fuse <= 0) { detonate(state, c, mult); continue; }
       if (d > reach) {
-        const step = Math.min(def.speed / TPS, d - reach * 0.9);
+        const step = Math.min(spd / TPS, d - reach * 0.9);
         c.x += (dx / d) * step; c.y += (dy / d) * step;
       }
       separate(occ, c, c.id, state, false);
@@ -585,10 +617,10 @@ function tickCreatures(state: GameState): void {
         } else if (c.burrow === true || d > reach + R.digFrom) {
           // elle creuse : invisible et intouchable, un peu plus vite, tout droit sous les obstacles (elle ne creuse qu'une cible un peu loin : pas d'aller-retour sous terre au corps à corps)
           if (c.burrow !== true) { c.burrow = true; c.ambush = true; }
-          const step = Math.min((def.speed * R.burrowSpeed) / TPS, d - reach * 0.9);
+          const step = Math.min((spd * R.burrowSpeed) / TPS, d - reach * 0.9);
           c.x += (dx / d) * step; c.y += (dy / d) * step;
         } else if (d > reach) {
-          const step = Math.min(def.speed / TPS, d - reach * 0.9);
+          const step = Math.min(spd / TPS, d - reach * 0.9);
           c.x += (dx / d) * step; c.y += (dy / d) * step;
         } else if (c.cooldown <= 0) {
           const dmg = def.damage * mult;
@@ -607,14 +639,14 @@ function tickCreatures(state: GameState): void {
       if (close !== null) {
         const ex = c.x - close.x, ey = c.y - close.y;
         const e = Math.sqrt(ex * ex + ey * ey) || 1;
-        c.x += (ex / e) * (def.speed / TPS); c.y += (ey / e) * (def.speed / TPS);
+        c.x += (ex / e) * (spd / TPS); c.y += (ey / e) * (spd / TPS);
       } else if (d > reach) {
-        const step = Math.min(def.speed / TPS, d - reach * 0.9);
+        const step = Math.min(spd / TPS, d - reach * 0.9);
         c.x += (dx / d) * step; c.y += (dy / d) * step;
       }
       const shoot = (h || op) && d <= def.range + (op ? OUTPOST_RADIUS : 0);
       if (shoot && c.cooldown <= 0) {
-        const dmg = def.damage * mult;
+        const dmg = def.damage * mult * packMult(c, pack);
         if (h) {
           h.hp -= dmg;
           // souffle de zone (léviathan) : tout ce qui est debout autour de la cible, au sol comme en l'air
@@ -624,10 +656,10 @@ function tickCreatures(state: GameState): void {
         fx(state, 'acide', c.x, c.y, gx, gy, def.splash ? 14 : 8, false);
       }
     } else if (d > reach) {
-      const step = Math.min(def.speed / TPS, d - reach * 0.9);
+      const step = Math.min(spd / TPS, d - reach * 0.9);
       c.x += (dx / d) * step; c.y += (dy / d) * step;
     } else if (c.cooldown <= 0 && (h || op)) {
-      const dmg = def.damage * mult;
+      const dmg = def.damage * mult * packMult(c, pack);
       if (h) {
         h.hp -= dmg;
         if (def.sting !== undefined && h.hp > 0) h.slow = Math.max(h.slow ?? 0, def.sting.ticks); // nuée : la piqûre ralentit
@@ -1058,7 +1090,7 @@ function tickHumans(state: GameState): void {
               dmg *= def.vsAir;
               if (def.net !== undefined && CREATURES[c.type].mega !== true) {
                 if (c.net === undefined) { fx(state, 'filet', h.x, h.y, c.x, c.y, 14, true); state.events.push({ type: 'filet', x: c.x, y: c.y }); }
-                c.net = def.net;
+                c.net = Math.max(1, Math.round(def.net * Math.max(0.2, 1 - state.evo.mods.netShort))); // Ailes puissantes : filets plus courts
               }
             }
           }

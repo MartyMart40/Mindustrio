@@ -639,6 +639,7 @@ export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: 
   if (type === 'guepe') { drawGuepe(g, x, y, u, ang, t, col); return; }
   if (type === 'leviathan') { drawLeviathan(g, x, y, u, ang, t, col); return; }
   if (type === 'behemoth') { drawBehemoth(g, x, y, u, ang, t, col); return; }
+  if (type === 'reine') { drawReine(g, x, y, u, ang, t, col); return; }
   const r = 0.23 * u;
   const legs = 3;
   const c = Math.cos(ang), s = Math.sin(ang);
@@ -740,6 +741,7 @@ function drawVeilleur(g: Ctx, x: number, y: number, u: number, ang: number, t: n
 export function rayonCreature(type: CreatureId): number {
   switch (type) {
     case 'leviathan': return 2.2;
+    case 'reine': return 2.0;
     case 'behemoth': return 1.5;
     case 'colosse': return 1.1;
     case 'broyeur': return 0.5;
@@ -1080,6 +1082,106 @@ function drawBehemoth(g: Ctx, x: number, y: number, u: number, ang: number, t: n
   g.fillStyle = `rgba(255,${100 + (glow * 90) | 0},70,1)`;
   for (const side of [-1, 1]) { const [ex, ey] = P(1.3, side * 0.18); disc(g, ex, ey, 0.08 * u); g.fill(); }
   g.lineCap = 'butt';
+}
+
+/**
+ * Reine-mère : énorme fourmi pondeuse. Abdomen gonflé et translucide, d'où l'on devine des oeufs, qui pulse
+ * lentement ; thorax cuirassé, tête à mandibules et petite couronne de pointes, six pattes qui marchent à pas lents.
+ * t = 0 fige tout (Effets réduits) : l'abdomen reste à mi-gonflement.
+ */
+function drawReine(g: Ctx, x: number, y: number, u: number, ang: number, t: number, col: string): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  aura(g, x, y, 2.3 * u, t, '240,200,90');
+  g.fillStyle = 'rgba(0,0,0,0.36)';
+  g.beginPath(); g.ellipse(x + 0.12 * u, y + 0.22 * u, 1.9 * u, 1.05 * u, ang, 0, TAU); g.fill();
+  // six pattes, deux à deux en opposition de phase
+  const st = t === 0 ? 0 : Math.sin(t * 1.6) * 0.14;
+  for (let i = 0; i < 3; i++) {
+    for (const side of [-1, 1]) {
+      const o = ((i + (side > 0 ? 1 : 0)) % 2 === 0 ? st : -st);
+      const fx = 0.55 - i * 0.5;
+      const [ax, ay] = P(fx, side * 0.35), [kx, ky] = P(fx + 0.15 + o, side * 0.95), [bx, by] = P(fx - 0.1 + o * 1.5, side * 1.35);
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.2 * u;
+      g.beginPath(); g.moveTo(ax, ay); g.lineTo(kx, ky); g.lineTo(bx, by); g.stroke();
+      g.strokeStyle = shade(col, -0.2); g.lineWidth = 0.11 * u;
+      g.beginPath(); g.moveTo(ax, ay); g.lineTo(kx, ky); g.lineTo(bx, by); g.stroke();
+    }
+  }
+  // abdomen gonflé : il pulse, les oeufs luisent à travers la peau
+  const pulse = t === 0 ? 0.5 : 0.5 + Math.sin(t * 1.9) * 0.5;
+  const k = 1 + pulse * 0.07;
+  const [ax, ay] = P(-1.0, 0);
+  g.fillStyle = shade(col, 0.12); g.strokeStyle = OUTLINE; g.lineWidth = 0.08 * u;
+  g.beginPath(); g.ellipse(ax, ay, 1.05 * u * k, 0.82 * u * k, ang, 0, TAU); g.fill(); g.stroke();
+  g.fillStyle = shade(col, 0.32);
+  const [hx2, hy2] = P(-0.9, -0.2);
+  g.beginPath(); g.ellipse(hx2, hy2, 0.65 * u * k, 0.34 * u * k, ang - 0.3, 0, TAU); g.fill();
+  g.fillStyle = `rgba(255,244,200,${0.45 + pulse * 0.3})`;
+  for (const [fx, fy, r] of [[-0.7, 0.15, 0.16], [-1.0, -0.2, 0.19], [-1.25, 0.2, 0.15], [-0.95, 0.38, 0.12], [-1.4, -0.1, 0.12]] as const) {
+    const [ex, ey] = P(fx, fy); disc(g, ex, ey, r * u * (0.92 + pulse * 0.16)); g.fill();
+  }
+  // anneaux de l'abdomen
+  g.strokeStyle = shade(col, -0.3); g.lineWidth = 0.04 * u;
+  for (let i = 0; i < 3; i++) {
+    const [rx, ry] = P(-0.55 - i * 0.38, 0);
+    g.beginPath(); g.ellipse(rx, ry, 0.12 * u, (0.7 - i * 0.12) * u * k, ang, -1.2, 1.2); g.stroke();
+  }
+  // thorax cuirassé
+  g.fillStyle = col; g.strokeStyle = OUTLINE; g.lineWidth = 0.07 * u;
+  const [tx, ty] = P(0.1, 0);
+  g.beginPath(); g.ellipse(tx, ty, 0.6 * u, 0.42 * u, ang, 0, TAU); g.fill(); g.stroke();
+  g.fillStyle = shade(col, -0.25);
+  poly(g, x, y, [0.45, 0, 0.1, 0.25, -0.2, 0.12, -0.2, -0.12, 0.1, -0.25], u, ang); g.fill();
+  // tête, mandibules, yeux
+  g.fillStyle = shade(col, -0.1); g.strokeStyle = OUTLINE; g.lineWidth = 0.07 * u;
+  const [hx, hy] = P(0.85, 0); disc(g, hx, hy, 0.36 * u); g.fill(); g.stroke();
+  g.fillStyle = '#f6e7b0';
+  for (const side of [-1, 1]) { poly(g, x, y, [1.05, side * 0.12, 1.55, side * 0.35, 1.4, side * 0.08, 1.15, 0.0], u, ang); g.fill(); g.stroke(); }
+  // petite couronne de pointes
+  g.fillStyle = '#ffe37a';
+  for (const a of [-0.9, -0.45, 0, 0.45, 0.9]) {
+    const by = Math.sin(a) * 0.3;
+    poly(g, x, y, [0.78, by - 0.05, 0.56 - Math.cos(a) * 0.12, by * 1.5, 0.78, by + 0.05], u, ang); g.fill();
+  }
+  const glow = 0.75 + (t === 0 ? 0 : Math.sin(t * 3) * 0.25);
+  g.fillStyle = `rgba(255,${120 + (glow * 80) | 0},60,1)`;
+  for (const side of [-1, 1]) { const [ex, ey] = P(1.0, side * 0.2); disc(g, ex, ey, 0.07 * u); g.fill(); }
+  g.lineCap = 'butt';
+}
+
+/**
+ * Marques des évolutions de bibittes sur une créature de rayon r (tuiles) : Plaques chitineuses (bandes sombres sur
+ * le dos, de plus en plus nombreuses) et Crocs venimeux (gouttes de la couleur `coulVenin` à la gueule).
+ * t = 0 (Effets réduits) : les gouttes ne coulent pas.
+ */
+export function drawMarquesBibitte(g: Ctx, x: number, y: number, r: number, ang: number, t: number, plaques: number, venin: number, coulVenin: string): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * r, y + (fx * s + fy * c) * r];
+  if (plaques > 0) {
+    // 1 à 3 bandes arquées en travers du dos, plus sombres avec les niveaux
+    const n = Math.min(3, 1 + (plaques >> 1));
+    g.strokeStyle = `rgba(12,8,24,${Math.min(0.85, 0.32 + plaques * 0.11)})`;
+    g.lineWidth = Math.max(0.035, r * (0.16 + plaques * 0.02)); g.lineCap = 'butt';
+    for (let i = 0; i < n; i++) {
+      const fx = 0.35 - i * 0.55 * (n > 2 ? 0.75 : 1);
+      const [cx, cy] = P(fx, 0);
+      g.beginPath(); g.ellipse(cx, cy, r * 0.22, r * 0.62, ang, -1.35, 1.35); g.stroke();
+    }
+  }
+  if (venin > 0) {
+    const n = Math.min(3, venin);
+    g.fillStyle = coulVenin;
+    for (let i = 0; i < n; i++) {
+      const drip = t === 0 ? 0.4 : (t * 0.9 + i * 0.37) % 1;
+      const [dx, dy] = P(1.05 + i * 0.1, (i - (n - 1) / 2) * 0.32);
+      const rr = Math.max(0.025, r * (0.1 - drip * 0.04));
+      g.globalAlpha = 0.95 - drip * 0.45;
+      g.beginPath(); g.arc(dx + s * drip * r * 0.1, dy - c * drip * r * 0.1 + drip * r * 0.18, rr, 0, TAU); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
 }
 
 /** Colosse : géant cuirassé, six pattes épaisses, dos hérissé de pointes, deux yeux ardents. Plus grand qu'un titan à l'oeil. */

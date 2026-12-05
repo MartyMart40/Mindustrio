@@ -2,7 +2,7 @@
  * ÉVOLUTION et CERVEAU : achats dans l'arbre, stades, digestion lente du cerveau,
  * régénération, dégâts au cerveau.
  */
-import { BRAIN, creatureLoad, DIGEST, EVOLUTIONS, ORGANS, OVERDRIVE, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { BRAIN, CREATURES, creatureLoad, DIGEST, EVOLUTIONS, ORGANS, OVERDRIVE, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import type { EvolutionDef } from '../content/content';
 import { canAfford, pay } from './stock';
 import { growBrain, rebuildDerived } from './tentacles';
@@ -52,6 +52,7 @@ export function canEvolve(state: GameState, id: string): CmdResult {
   if (!def) return { ok: false, reason: 'Évolution inconnue.' };
   const evo = state.evo;
   if (!def.repeatable && evo.done.includes(id)) return { ok: false, reason: 'Déjà acquise.' };
+  if (def.maxLevel !== undefined && (evo.levels[id] ?? 0) >= def.maxLevel) return { ok: false, reason: 'Niveau maximal atteint.' };
   // sim-03 : drapeau déjà posé (gène Racines amphibies) ; voie exclusive déjà choisie
   if (def.flag && evo[def.flag]) return { ok: false, reason: 'Déjà acquise.' };
   if (def.excludes) {
@@ -92,6 +93,17 @@ export function rescaleHp(state: GameState): void {
   }
 }
 
+/** Plaques chitineuses : les créatures déjà écloses gagnent la vie en plus (la vie gagnée est donnée). */
+function rescaleCreatures(state: GameState): void {
+  const m = state.evo.mods;
+  for (const c of state.creatures.values()) {
+    const maxHp = Math.round(CREATURES[c.type].hp * (m.creatureHp + m.plates));
+    if (maxHp > c.maxHp) c.hp += maxHp - c.maxHp;
+    c.maxHp = maxHp;
+    if (c.hp > maxHp) c.hp = maxHp;
+  }
+}
+
 /** Le cerveau suit son multiplicateur de vie (offrande, sim-04) : la vie gagnée est donnée. */
 function rescaleBrain(state: GameState): void {
   const brain = state.brain;
@@ -118,6 +130,7 @@ export function applyMods(state: GameState, mods: Partial<Mods>): void {
   // sim-03 : le tapis change de largeur, tout ce qui en dépend est recalculé
   if (mods.tapisRadius) { state.dirty = true; rebuildDerived(state); }
   if (mods.brainHp) rescaleBrain(state);
+  if (mods.plates) rescaleCreatures(state);
 }
 
 /** Effets d'une évolution, sans payer : ceux d'un achat (evolve) comme d'un héritage (sim-08). */

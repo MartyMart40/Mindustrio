@@ -179,8 +179,8 @@ describe('nouvelles matières et nouvelles évolutions', () => {
   });
 
   it('toutes les mutations répétables consomment du neurogel et de l\'ichor', () => {
-    // (l'offrande, sim-04, est un puits de biomasse et d'or ouvert dès le stade 2)
-    for (const e of EVOLUTIONS) if (e.repeatable && e.id !== 'm_offrande') {
+    // (l'offrande, sim-04, est un puits de biomasse et d'or ouvert dès le stade 2 ; les évolutions de bibittes cb_ sont à niveaux bornés dès le stade 3)
+    for (const e of EVOLUTIONS) if (e.repeatable && e.id !== 'm_offrande' && !e.id.startsWith('cb_')) {
       expect(e.cost.neurogel, e.id).toBeGreaterThan(0);
       expect(e.cost.ichor, e.id).toBeGreaterThan(0);
     }

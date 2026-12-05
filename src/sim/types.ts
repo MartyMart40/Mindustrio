@@ -152,7 +152,7 @@ export type CreatureId = 'rampant' | 'broyeur' | 'colosse'
   // sim-06 : rôles (tir à distance contre l'air, chasseur des humains dangereux)
   | 'cracheuse' | 'veilleur'
   // ailes : volantes (rapide, à distance) ; méga-bibittes (une seule en vie de chaque)
-  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth'
+  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine'
   // terriers et nuée : fouisseuse (sous terre), bombe vivante (kamikaze), moucheron (nuée qui ralentit)
   | 'fouisseuse' | 'bombe' | 'moucheron';
 /** sim-06 : consigne d'une couveuse ou d'une matrice, suivie par les créatures qu'elle a fait éclore. */
@@ -176,6 +176,10 @@ export interface Creature {
   net?: number;
   /** renifleur : tics restants pendant lesquels une fouisseuse sous terre est révélée (visible et touchable). */
   revealed?: number;
+  /** reine-mère : tics avant la prochaine ponte d'un rampant. */
+  lay?: number;
+  /** rampant pondu : id de la reine-mère qui l'a pondu (elle plafonne sa ponte). */
+  mother?: number;
 }
 
 export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
@@ -335,6 +339,12 @@ export interface Mods {
   stealth: number;       // multiplicateur de l'alerte calculée
   nidHeal: number;       // vitesse de soin des nids
   calm: number;          // durée du répit avant chaque assaut
+  // ---- branche des bibittes (additifs, base 0)
+  venom: number;         // dégâts des créatures en plus (0.1 = +10 %), en plus de creatureDamage
+  plates: number;        // vie des créatures en plus (0.1 = +10 %), en plus de creatureHp
+  wingSpeed: number;     // vitesse de plus des créatures volantes
+  netShort: number;      // part de la durée des filets des lance-filets retirée (0.2 = 20 % plus courts)
+  packBonus: number;     // dégâts en plus par autre créature qui attaque la même cible (0.02 = +2 %)
   // ---- fin sim-03
 }
 
@@ -416,7 +426,7 @@ export type SimEvent =
 
 /** Effet visuel éphémère. La simulation les crée, sim.ts décompte ttl. */
 export interface Fx {
-  kind: 'tir' | 'acide' | 'flamme' | 'mort' | 'morsure' | 'absorbe' | 'filet';
+  kind: 'tir' | 'acide' | 'flamme' | 'mort' | 'morsure' | 'absorbe' | 'filet' | 'oeuf';
   x1: number; y1: number; x2: number; y2: number;
   ttl: number;
   /** vrai si l'effet vient des humains (pour la couleur). */

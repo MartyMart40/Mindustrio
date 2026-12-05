@@ -311,7 +311,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
         for (let i = 0; i < 5; i++) drawCreature(g, id, x + Math.cos(i * 1.9) * u * 0.28, y + Math.sin(i * 1.9) * u * 0.24, u * 2.6, -0.5 + i * 0.7, 0, d.color, { seed: i });
         return;
       }
-      drawCreature(g, id, x, y, u * (id === 'leviathan' ? 0.27 : id === 'behemoth' ? 0.36 : id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : id === 'bombe' ? 1.5 : 1.1), -0.5, 0, d.color, { calm: true });
+      drawCreature(g, id, x, y, u * (id === 'leviathan' ? 0.27 : id === 'reine' ? 0.24 : id === 'behemoth' ? 0.36 : id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : id === 'bombe' ? 1.5 : 1.1), -0.5, 0, d.color, { calm: true });
     }, 96), d.name,
       from ? 'Éclot dans : ' + low(ORGANS[from].name) : id === 'colosse' ? 'Naît d’un cocon capturé' : undefined);
     if (d.desc) h('p', 'vx-cx-desc', d.desc, e);
@@ -331,10 +331,16 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     if (d.kamikaze) rows.push(['Mèche', 'elle gonfle et clignote ' + num(d.kamikaze.fuse / TPS) + ' s avant d’exploser ; abattue avant, elle n’explose pas. Elle vise le plus gros groupe d’humains']);
     if (d.swarm) rows.push(['Nuée', 'chaque éclosion en lâche de ' + d.swarm.min + ' à ' + d.swarm.max + ' d’un coup, et la ruche n’en refait pas tant que la nuée est là']);
     if (d.sting) rows.push(['Piqûre', 'l’humain piqué marche ' + Math.round(d.sting.slow * 100) + ' % moins vite pendant ' + num(d.sting.ticks / TPS) + ' s (les piqûres ne s’additionnent pas)']);
+    if (d.lays) rows.push(['Ponte', 'elle pond un ' + low(CREATURES[d.lays.type].name) + ' toutes les ' + sec(d.lays.every) + ' en marchant, sans rien payer, jusqu’à ' + d.lays.cap + ' pondus en vie à la fois ; la ponte reprend dès qu’une place se libère']);
     if (d.hatchTicks) rows.push(['Éclosion lente', 'l’organe attend ' + num(d.hatchTicks / TPS) + ' s avant la suivante']);
     if (d.cap) rows.push(['Plafond', d.cap === 1 ? 'une seule en vie à la fois, ' + (d.mega ? 'et elle part seule au siège' : 'toutes ruches confondues') : 'au plus ' + d.cap + ' en vie à la fois, toutes ruches confondues']);
     facts(e, rows);
   }
+
+  // ------------------------------------------------------------ évolutions des bibittes
+  const ebb = section(body, nav, body, 'Évolutions des bibittes');
+  h('p', 'vx-cx-desc', 'Dans le panneau Évolution, colonne Créatures : des niveaux à acheter avec tes ressources, plus chers à chaque niveau, qui rendent toute ta meute plus forte. Ils se voient sur les bêtes : plaques sombres pour la vie, goutte verte aux crocs pour les dégâts.', ebb);
+  facts(ebb, EVOLUTIONS.filter((x) => x.id.startsWith('cb_')).map((x): [string, string] => [x.name + ' (' + (x.maxLevel ?? 0) + ' niveaux, dès le stade ' + STAGE_NAMES[x.stage] + ')', x.desc + ' Premier niveau : ' + costWords(x.cost) + '.']));
 
   // ------------------------------------------------------------ voies d'évolution
   const vo = section(body, nav, body, 'Voies d’évolution');
