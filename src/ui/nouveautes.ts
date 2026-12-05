@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 56,
+    titre: 'Mode photo',
+    date: '2026-12-05',
+    points: [
+      'Menu, Mode photo : le jeu se met en pause, l’interface disparaît, la caméra va plus loin et plus près. Six filtres : Naturel, Bioluminescent, Sépia, Noir et blanc, Rêve, Infrarouge.',
+      'Réglages du mode photo : cacher les humains ou les bibittes, vignette, cadre avec planète, stade et date, heure forcée (jour, crépuscule, nuit). Le bouton Photo enregistre l’image.',
+      'Les conseils et hauts faits n’écrasent plus le message que tu es en train de lire : ils attendent leur tour, et ceux qui arrivent pendant une bannière ne se perdent plus.',
+    ],
+  },
+  {
     version: 55,
     titre: 'Voix des bibittes, harpons humains',
     date: '2026-12-05',
@@ -58,16 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Nid d’ouvrières (stade 3, tiroir Défense) : trois ouvrières ailées soignent tes organes blessés, accélèrent les chantiers et vont refermer les tentacules coupés, à moins de 12 cases. Elles rentrent au nid dès qu’un humain approche.',
       'L’eau bouge : ridules, reflets du ciel, écume le long des berges, bulles qui éclatent dans le marais, crue plus visible.',
       'En qualité Haute, l’herbe ondule au vent près de l’eau, et les rives ont des cailloux et de la terre humide. Rien ne bouge en Effets réduits.',
-    ],
-  },
-  {
-    version: 50,
-    titre: 'Nuits lumineuses et musique de boss',
-    date: '2026-12-05',
-    points: [
-      'La nuit, ta colonie luit dans sa teinte : cerveau, organes, veines des tentacules et bibittes percent l’obscurité. Les projecteurs des bastions balaient le sol, les soldats portent une lampe, le feu, les explosions et les éclairs illuminent autour d’eux. Rien en qualité Basse.',
-      'Quand un boss humain arrive, une musique martiale remplace celle de l’assaut, avec un accord de victoire à sa chute.',
-      'Chaque biome a son petit rythme, et la musique s’assourdit pendant l’orage pour laisser passer la pluie et le tonnerre.',
     ],
   },
 ];
