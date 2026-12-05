@@ -3,7 +3,7 @@
  * Tout est PUR ici : lecture seule de l'état (jamais d'écriture dans `state`), aucun
  * `rngNext`, aucun événement. L'interface envoie ensuite des commandes ordinaires.
  */
-import { CONQUEST, ORGANS } from '../content/content';
+import { CONQUEST, ORGANS, TENTACLE } from '../content/content';
 import { canPlaceOrgan } from './organs';
 import { assaultRoute } from './path';
 import { brainRadius, planGrowth } from './tentacles';
@@ -305,4 +305,151 @@ export function planSiege(state: GameState, cible: CibleSiege, organ: OrganeSieg
     plan.poses.push({ organ, x: t.x, y: t.y });
   }
   return plan;
+}
+
+// ------------------------------------------------------------ rebrancher les branches coupées
+/** Une branche coupée du réseau : ses segments (liés par parenté) et les organes inactifs qui en dépendent. */
+export interface Coupure {
+  /** clés des segments de la branche, triées */
+  segments: number[];
+  /** nombre d'organes inactifs rattachés à cette branche (le plus proche segment coupé) */
+  organes: number;
+  /** valeur de la branche : un organe pèse POIDS_ORGANE segments */
+  valeur: number;
+}
+export interface PousseRebranche { from: Pt; to: Pt; plan: GrowthPlan; coupure: Coupure }
+export interface PlanRebranche {
+  /** tentacules à pousser, dans l'ordre (les plus précieuses d'abord) */
+  pousses: PousseRebranche[];
+  /** biomasse totale des pousses */
+  cout: Cost;
+  /** branches coupées examinées */
+  coupures: number;
+  /** pourquoi rien ne peut être rebranché : 'loin' (hors de portée d'un tentacule), 'biomasse' (trop cher), ou null */
+  raison: 'loin' | 'biomasse' | null;
+  /** biomasse du moins cher des rebranchements possibles, si 'biomasse' */
+  besoin: number;
+}
+
+/** Valeur d'un organe inactif, en segments, pour classer les branches. */
+export const POIDS_ORGANE = 8;
+
+/**
+ * Les branches coupées : composantes des segments non reliés, selon leurs liens de parenté, chacune avec les organes
+ * inactifs rattachés au segment coupé le plus proche. Ordre : la plus précieuse d'abord, puis la plus proche du cerveau,
+ * puis la plus petite clé. Lecture seule.
+ */
+export function coupures(state: GameState): Coupure[] {
+  const cut: number[] = [];
+  for (const [k, g] of state.segments) if (!g.connected) cut.push(k);
+  if (cut.length === 0) return [];
+  cut.sort((a, b) => a - b);
+  // union-find sur les liens de parenté entre segments coupés
+  const racine = new Map<number, number>();
+  for (const k of cut) racine.set(k, k);
+  const trouve = (k: number): number => {
+    let r = k;
+    while ((racine.get(r) as number) !== r) r = racine.get(r) as number;
+    while ((racine.get(k) as number) !== r) { const n = racine.get(k) as number; racine.set(k, r); k = n; }
+    return r;
+  };
+  for (const k of cut) {
+    const p = (state.segments.get(k) as { parent: number }).parent;
+    if (p !== -1 && racine.has(p)) { const a = trouve(k), b = trouve(p); if (a !== b) racine.set(Math.max(a, b), Math.min(a, b)); }
+  }
+  const groupes = new Map<number, Coupure>();
+  for (const k of cut) {
+    const r = trouve(k);
+    let c = groupes.get(r);
+    if (!c) { c = { segments: [], organes: 0, valeur: 0 }; groupes.set(r, c); }
+    c.segments.push(k);
+  }
+  for (const o of state.organs.values()) {
+    if (o.connected || o.building > 0) continue;
+    let best = -1, bd = Infinity;
+    for (const k of cut) {
+      const g = state.segments.get(k) as { x: number; y: number };
+      const d = (g.x - o.x) ** 2 + (g.y - o.y) ** 2;
+      if (d < bd) { bd = d; best = k; }
+    }
+    if (best !== -1) (groupes.get(trouve(best)) as Coupure).organes++;
+  }
+  const bx = state.brain.x, by = state.brain.y;
+  const dist = new Map<Coupure, number>();
+  const l = [...groupes.values()];
+  for (const c of l) {
+    c.valeur = c.segments.length + POIDS_ORGANE * c.organes;
+    let d = Infinity;
+    for (const k of c.segments) { const g = state.segments.get(k) as { x: number; y: number }; d = Math.min(d, (g.x - bx) ** 2 + (g.y - by) ** 2); }
+    dist.set(c, d);
+  }
+  l.sort((a, b) => b.valeur - a.valeur || (dist.get(a) as number) - (dist.get(b) as number) || a.segments[0] - b.segments[0]);
+  return l;
+}
+
+/**
+ * Une branche coupée vaut la peine d'être rebranchée si elle porte un organe ou compte au moins `segMin` segments
+ * (quelques segments isolés sans organe ne méritent pas un conseil : la cicatrisation et les nids de larves s'en chargent).
+ */
+export function vautLaPeine(c: Coupure, segMin: number): boolean {
+  return c.organes > 0 || c.segments.length >= segMin;
+}
+
+/**
+ * Tentacules qui reconnectent au réseau les branches coupées les plus précieuses, dans la limite du budget en
+ * biomasse. Pour chaque branche : les couples (segment relié ou cerveau, segment coupé) les plus proches, un tracé
+ * payable (planGrowth, joinKind 'reconnecte'). Les branches sont prises par valeur décroissante ; une branche trop
+ * chère laisse la place à une moins chère. Lecture seule : l'état n'est jamais modifié.
+ */
+export function planRebrancher(state: GameState, opts: AutoOpts & { segMin?: number } = {}): PlanRebranche {
+  const res: PlanRebranche = { pousses: [], cout: {}, coupures: 0, raison: null, besoin: 0 };
+  const liste = coupures(state).filter(c => opts.segMin === undefined || vautLaPeine(c, opts.segMin));
+  res.coupures = liste.length;
+  if (liste.length === 0) return res;
+  const src: Pt[] = [];
+  for (const g of state.segments.values()) if (g.connected) src.push({ x: g.x, y: g.y });
+  src.sort((a, b) => a.y - b.y || a.x - b.x);
+  const b = state.brain, rb = brainRadius(state);
+  const budget = new Budget(state, opts.reserve ?? 0);
+  const max = opts.max ?? AUTO.maxParGeste;
+  let loin = 0, cher = 0, moinsCher = Infinity;
+  for (const c of liste) {
+    if (res.pousses.length >= max) break;
+    const couples: { from: Pt; to: Pt; d: number }[] = [];
+    for (const k of c.segments) {
+      const t = state.segments.get(k) as { x: number; y: number };
+      let bf: Pt | null = null, bd = Infinity;
+      for (const f of src) {
+        const d = Math.abs(f.x - t.x) + Math.abs(f.y - t.y);
+        if (d < bd) { bd = d; bf = f; }
+      }
+      const db = Math.max(Math.abs(t.x - b.x) - rb, 0) + Math.max(Math.abs(t.y - b.y) - rb, 0);
+      if (db < bd) { bd = db; bf = { x: b.x, y: b.y }; }
+      if (bf) couples.push({ from: bf, to: { x: t.x, y: t.y }, d: bd });
+    }
+    couples.sort((p, q) => p.d - q.d || p.to.y - q.to.y || p.to.x - q.to.x);
+    let pris = false, chere = false;
+    for (const cp of couples.slice(0, 3)) {
+      if (cp.d > TENTACLE.maxPath) break;
+      let plan: GrowthPlan;
+      try { plan = planGrowth(state, cp.from, cp.to); } catch { continue; }
+      if (plan.joinKind !== 'reconnecte') continue;
+      const cout = { biomasse: plan.cost } as Cost;
+      if (!plan.ok) {
+        if (plan.reason === 'Pas assez de biomasse.') { chere = true; moinsCher = Math.min(moinsCher, plan.cost); }
+        continue;
+      }
+      if (!budget.payable(cout)) { chere = true; moinsCher = Math.min(moinsCher, plan.cost); continue; }
+      budget.retirer(cout, res.cout);
+      res.pousses.push({ from: cp.from, to: cp.to, plan, coupure: c });
+      pris = true;
+      break;
+    }
+    if (!pris) { if (chere) cher++; else loin++; }
+  }
+  if (res.pousses.length === 0) {
+    res.raison = cher > 0 ? 'biomasse' : loin > 0 ? 'loin' : null;
+    if (res.raison === 'biomasse') res.besoin = Math.ceil(moinsCher);
+  }
+  return res;
 }

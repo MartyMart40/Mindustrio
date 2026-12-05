@@ -1,7 +1,7 @@
 /** Retrouver ses organes : inventaire, ordre de visite, textes. */
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../src/sim/sim';
-import { COMFORT_MIN, COMFORT_ZOOM, comfortZoom, focusText, inventory, nextOrgan, orderedOrgans, problemText, souciSuivant, soucis, soucisTexte } from '../../src/ui/trouver';
+import { COMFORT_MIN, COMFORT_TOUCH_MIN, COMFORT_ZOOM, comfortZoom, decisionZoomConfort, focusText, inventory, nextOrgan, orderedOrgans, problemText, souciSuivant, soucis, soucisTexte } from '../../src/ui/trouver';
 import type { GameState, Organ, OrganId } from '../../src/sim/types';
 
 const NO_DASH = new RegExp('[' + String.fromCharCode(8212) + String.fromCharCode(8211) + ']');
@@ -73,6 +73,25 @@ describe('textes et zoom de confort', () => {
     expect(comfortZoom(12)).toBe(COMFORT_ZOOM);
     expect(comfortZoom(COMFORT_MIN)).toBeNull();
     expect(comfortZoom(30)).toBeNull();
+  });
+  it('zoom de confort : ne perd jamais la cible de Voir ou du conseil', () => {
+    const libre = { l: 0, t: 60, r: 412, b: 780 };
+    const vue = (zoom: number) => ({ cx: 100, cy: 100, zoom, w: 412, h: 860 });
+    // vue assez proche : rien à faire
+    expect(decisionZoomConfort(vue(COMFORT_MIN), null, libre)).toBeNull();
+    // pas de cible : le zoom habituel, centré
+    expect(decisionZoomConfort(vue(10), null, libre)).toEqual({ zoom: COMFORT_ZOOM, ancre: null });
+    // cible à l'écran et vue déjà utile au toucher : on ne rezoome pas (le dézoom de Voir est gardé)
+    expect(decisionZoomConfort(vue(COMFORT_TOUCH_MIN), { x: 105, y: 102 }, libre)).toBeNull();
+    expect(decisionZoomConfort(vue(15), { x: 100, y: 100 }, libre)).toBeNull();
+    // cible à l'écran, vue trop petite : on monte au seuil du toucher en gardant la cible en place
+    const d = decisionZoomConfort(vue(8), { x: 104, y: 103 }, libre)!;
+    expect(d.zoom).toBe(COMFORT_TOUCH_MIN);
+    expect(d.ancre).toEqual({ x: 104, y: 103 });
+    // cible hors de l'écran : comportement habituel
+    expect(decisionZoomConfort(vue(15), { x: 160, y: 100 }, libre)).toEqual({ zoom: COMFORT_ZOOM, ancre: null });
+    // cible sous la barre d'outils (hors zone libre)
+    expect(decisionZoomConfort(vue(15), { x: 100, y: 100 + 400 / 15 }, libre)).toEqual({ zoom: COMFORT_ZOOM, ancre: null });
   });
 });
 

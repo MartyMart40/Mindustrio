@@ -6,6 +6,7 @@ import { createGame } from '../../src/sim/sim';
 import { canOrder } from '../../src/sim/orders';
 import { serialize } from '../../src/sim/save';
 import type { GameState, Organ, OrganId } from '../../src/sim/types';
+import { tkey } from '../../src/sim/types';
 import { bilanGeste, gesteDuGuide, messageRegle, texteGeste } from '../../src/ui/auto';
 import type { Geste } from '../../src/ui/auto';
 import { PREFS, defaultPref } from '../../src/ui/confort';
@@ -40,7 +41,7 @@ describe('gesteDuGuide', () => {
   it('null pour les conseils sans geste et sans conseil', () => {
     const s = game(5);
     expect(gesteDuGuide(s, 'def-revenu')).toBeNull();
-    expect(gesteDuGuide(s, 'def-rebrancher')).toBeNull();
+    expect(gesteDuGuide(s, 'def-rebrancher')).toBeNull(); // rien de coupé
     expect(gesteDuGuide(s, undefined)).toBeNull();
     expect(gesteDuGuide(s, '')).toBeNull();
   });
@@ -191,5 +192,40 @@ describe('spawner suggéré pour un gisement hors du tapis', () => {
   });
   it('la préférence existe et la suggestion est offerte par défaut au doigt', () => {
     expect(defaultPref('suggSpawner', true)).toBe('oui');
+  });
+});
+
+describe('geste Rebrancher', () => {
+  function coupe(s: GameState, n: number, dx = 9, dy = 3): void {
+    const bx = s.brain.x + dx, by = s.brain.y + dy;
+    for (let i = 0; i < n; i++) s.segments.set(tkey(bx + i, by), { x: bx + i, y: by, parent: i ? tkey(bx + i - 1, by) : -1, hp: 10, maxHp: 10, flowed: 0, level: 1, connected: false } as never);
+  }
+  it('propose un tentacule qui reconnecte la branche, sans toucher à l’état, et le dit dans la barre', () => {
+    const s = game(5);
+    coupe(s, 6);
+    const avant = serialize(s);
+    const g = gesteDuGuide(s, 'def-rebrancher')!;
+    expect(g).not.toBeNull();
+    expect(serialize(s)).toEqual(avant);
+    expect(g.genre).toBe('rebrancher');
+    expect(g.rebranche!.pousses.length).toBe(1);
+    const t = texteGeste(g);
+    expect(t.action).toBe('Pousser');
+    expect(t.text).toMatch(/^Rebrancher 1 branche coupée \(6 segments\) : /);
+    expect(t.text).toMatch(/biomasse/);
+    expect(bilanGeste(g, 1)).toMatch(/rebranchée/);
+    expect(bilanGeste(g, 2)).toMatch(/2 branches rebranchées/);
+    expect(bilanGeste(g, 0)).toBe('Rien n’a pu être posé.');
+    for (const x of [t.text, bilanGeste(g, 1), bilanGeste(g, 2)]) expect(x).not.toMatch(NO_DASH);
+  });
+  it('null sans biomasse ou pendant un assaut', () => {
+    const s = game(5);
+    coupe(s, 6);
+    s.stock.biomasse = 0;
+    expect(gesteDuGuide(s, 'def-rebrancher')).toBeNull();
+    const t = game(5);
+    coupe(t, 6);
+    t.waves.phase = 'assaut';
+    expect(gesteDuGuide(t, 'def-rebrancher')).toBeNull();
   });
 });

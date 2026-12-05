@@ -8,7 +8,7 @@ import type { CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, G
 import { canSwarm } from '../sim/planet';
 import { planetName, targetList } from './planet';
 import { organFacts } from './codex';
-import { FOCUS_MS, comfortZoom, focusText, nextOrgan, orderedOrgans, soucis, souciSuivant } from './trouver';
+import { FOCUS_MS, decisionZoomConfort, focusText, nextOrgan, orderedOrgans, soucis, souciSuivant } from './trouver';
 import { AUCUN_GISEMENT, LIBELLE_AUTRE, estGisement, gisementSuivant, prioriserGenre, texteGisement } from './gisements';
 import { gisementsLibres } from '../sim/gisements';
 import type { Gisement } from '../sim/gisements';
@@ -383,10 +383,20 @@ export function mount(root: HTMLElement): void {
     canvas.dataset.tool = t.kind;
     // zoom de confort : au doigt, prendre un outil de construction rapproche la vue (une tuile fait alors COMFORT_ZOOM px)
     if (!sansZoom && (t.kind === 'tentacule' || t.kind === 'organe') && getPref('zoomPose') === 'oui') {
-      const z1 = comfortZoom(cam.zoom);
-      if (z1 !== null) {
-        const f = freeArea(), fx = (f.l + f.r) / 2, fy = (f.t + f.b) / 2;
-        glide(cam.wx(fx) - (fx - cam.w / 2) / z1, cam.wy(fy) - (fy - cam.h / 2) / z1, z1);
+      // la vue qui sera la vraie dans un instant (un glissement est peut-être en cours) et la cible visée par Voir ou le conseil
+      const fin = glideSt ? { cx: glideSt.x1, cy: glideSt.y1, zoom: glideSt.z1 } : { cx: cam.x, cy: cam.y, zoom: cam.zoom };
+      const f = freeArea();
+      const dec = decisionZoomConfort({ ...fin, w: cam.w, h: cam.h }, goal, f);
+      if (dec) {
+        const z1 = dec.zoom;
+        if (dec.ancre) {
+          const sx = cam.w / 2 + (dec.ancre.x + 0.5 - fin.cx) * fin.zoom, sy = cam.h / 2 + (dec.ancre.y + 0.5 - fin.cy) * fin.zoom;
+          glide(dec.ancre.x + 0.5 - (sx - cam.w / 2) / z1, dec.ancre.y + 0.5 - (sy - cam.h / 2) / z1, z1);
+        } else {
+          const fx = (f.l + f.r) / 2, fy = (f.t + f.b) / 2;
+          const wx = fin.cx + (fx - cam.w / 2) / fin.zoom, wy = fin.cy + (fy - cam.h / 2) / fin.zoom;
+          glide(wx - (fx - cam.w / 2) / z1, wy - (fy - cam.h / 2) / z1, z1);
+        }
       }
     }
   }
@@ -815,10 +825,10 @@ export function mount(root: HTMLElement): void {
   }
   function doGoal(): void {
     const g = gesteDuGuide(game, hud.adviceId);
-    if (!g) { hud.toast('Rien à poser pour ce conseil.', 'info', undefined, 'geste'); return; }
+    if (!g) { hud.toast(hud.adviceId === 'def-rebrancher' ? 'Rien à rebrancher pour l’instant : voir le conseil.' : 'Rien à poser pour ce conseil.', 'info', undefined, 'geste'); return; }
     clearPending();
     geste = g;
-    const p = g.pousse ? g.pousse.to : g.plan.poses[0];
+    const p = g.rebranche ? g.rebranche.pousses[0].to : g.pousse ? g.pousse.to : g.plan.poses[0];
     goto(p.x, p.y);
   }
   /** Envoie les poses du plan comme le ferait le doigt ; renvoie le nombre de réussites. */
@@ -849,6 +859,13 @@ export function mount(root: HTMLElement): void {
     }
     const g = gesteDuGuide(game, vu.conseil || (vu.genre === 'remplacer' ? 'def-remplacer' : 'def-renforcer'));
     if (!g) { hud.toast(bilanGeste(vu, 0), 'bad', undefined, 'geste'); return; }
+    if (g.genre === 'rebrancher' && g.rebranche) {
+      let n = 0;
+      for (const p of g.rebranche.pousses) { if (grow(p.from, p.to).ok) n++; }
+      hud.toast(bilanGeste(g, n), n ? 'good' : 'bad', g.rebranche.pousses[0].to, 'geste');
+      gesteRepos = game.tick + AUTO.reposTicks;
+      return;
+    }
     if (g.genre === 'camp' && g.pousse) {
       const r = grow(g.pousse.from, g.pousse.to);
       hud.toast(r.ok ? bilanGeste(g, 1) : (r.reason || bilanGeste(g, 0)), r.ok ? 'good' : 'bad', g.pousse.to, 'geste');

@@ -5,7 +5,7 @@
  */
 import { ORGANS, ORGAN_ORDER } from '../content/content';
 import { canAfford } from '../sim/stock';
-import type { GameState, Organ, OrganId } from '../sim/types';
+import type { GameState, Organ, OrganId, Pt } from '../sim/types';
 import { drawOrgan } from '../render/shapes';
 import { h, setText } from './dom';
 import { icon } from './widgets';
@@ -20,6 +20,8 @@ export const FOCUS_RING_MIN_PX = 12;
 export const COMFORT_MIN = 18;
 /** Zoom visé par le zoom de confort (une tuile fait alors 24 px). */
 export const COMFORT_ZOOM = 24;
+/** Sous ce zoom une tuile fait moins de 13 px : trop petit pour le doigt, même quand la cible est à l'écran. */
+export const COMFORT_TOUCH_MIN = 13;
 /** Un organe sous cette part de sa vie compte comme blessé. */
 export const HURT_BELOW = 0.5;
 
@@ -114,6 +116,28 @@ export function focusText(label: string, n: number): string { return 'Montre : '
 
 /** Zoom de confort : le zoom visé, ou null quand la vue est déjà assez proche. */
 export function comfortZoom(zoom: number): number | null { return zoom < COMFORT_MIN ? COMFORT_ZOOM : null; }
+
+/** Vue (centre en tuiles, zoom en pixels par tuile, taille en pixels) et zone libre de l'écran. */
+export interface VueConfort { cx: number; cy: number; zoom: number; w: number; h: number }
+export interface ZoneLibre { l: number; t: number; r: number; b: number }
+
+/**
+ * Décision du zoom de confort quand on prend un outil de pose. null : on ne touche pas à la vue.
+ * Sans cible visée (Voir, conseil), ou si elle est déjà hors de l'écran : le zoom de confort habituel, centré.
+ * Cible à l'écran : on ne rezoome jamais assez pour la perdre. Si la vue est déjà assez grande pour le doigt
+ * (COMFORT_TOUCH_MIN), on la garde telle quelle (elle venait peut-être d'être dézoomée par Voir) ; sinon on zoome
+ * jusqu'à COMFORT_TOUCH_MIN en gardant la cible au même endroit de l'écran (`ancre`).
+ */
+export function decisionZoomConfort(vue: VueConfort, cible: Pt | null, libre: ZoneLibre): { zoom: number; ancre: Pt | null } | null {
+  if (vue.zoom >= COMFORT_MIN) return null;
+  if (!cible) return { zoom: COMFORT_ZOOM, ancre: null };
+  const sx = vue.w / 2 + (cible.x + 0.5 - vue.cx) * vue.zoom, sy = vue.h / 2 + (cible.y + 0.5 - vue.cy) * vue.zoom;
+  const m = 12;
+  const visible = sx >= libre.l + m && sx <= libre.r - m && sy >= libre.t + m && sy <= libre.b - m;
+  if (!visible) return { zoom: COMFORT_ZOOM, ancre: null };
+  if (vue.zoom >= COMFORT_TOUCH_MIN) return null;
+  return { zoom: COMFORT_TOUCH_MIN, ancre: cible };
+}
 
 /** Organes posés qui ont un problème, chacun compté une seule fois (coupé avant à sec avant blessé). */
 export interface Soucis { total: number; cut: number; dry: number; hurt: number; ids: number[] }

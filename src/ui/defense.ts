@@ -5,6 +5,7 @@
  * Les chiffres sont des estimations : elles servent à dire « il manque environ N épines », pas à prédire un résultat.
  */
 import { HUMANS, ORGANS } from '../content/content';
+import { planRebrancher, vautLaPeine, coupures } from '../sim/auto';
 import { canPlaceOrgan } from '../sim/organs';
 import { previewWave } from '../sim/waves';
 import { TPS } from '../sim/types';
@@ -33,7 +34,7 @@ export const DEFENSE = {
   incomeMin: 0.4,
   /** réserve de biomasse sous laquelle le guide passe le revenu avant les épines (un tentacule et un nodule restent payables) */
   reserve: 100,
-  /** nombre de tentacules coupés qui déclenche « Rebranche » */
+  /** nombre de segments d'une même branche coupée qui déclenche « Rebranche » (une branche avec un organe inactif suffit toujours) */
   cutMin: 3,
 };
 
@@ -152,12 +153,17 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
   const broke = state.stock.biomasse < Math.max(DEFENSE.reserve, epineCost * 2);
   const rep = defenseReport(state);
 
-  // 1. rebrancher ce qui est coupé : un organe coupé du réseau ne sert plus à rien
-  if (cut >= DEFENSE.cutMin || (cutOrgans > 0 && cut > 0)) {
+  // 1. rebrancher ce qui est coupé : un organe coupé du réseau ne sert plus à rien.
+  // Quelques segments isolés sans organe ne valent pas un conseil.
+  if (cut > 0 && (cut >= DEFENSE.cutMin || cutOrgans > 0) && coupures(state).some(c => vautLaPeine(c, DEFENSE.cutMin))) {
+    const pr = planRebrancher(state, { segMin: DEFENSE.cutMin });
+    const rien = pr.pousses.length === 0 ? (pr.raison === 'biomasse'
+      ? 'Pas assez de biomasse pour rebrancher : il en faut au moins ' + pr.besoin + '. Attends que le revenu remonte.'
+      : 'Trop loin du réseau pour rebrancher d’ici. Pousse d’abord un tentacule vers la branche grise.') : '';
     return {
       id: 'def-rebrancher', cible: 'coupure', outil: 'tentacule', test: never,
       text: 'Rebranche ce qui a été coupé' + (cutOrgans ? ' (' + pl(cutOrgans, 'organe inactif', 'organes inactifs') + ')' : ''),
-      step: (tool, touch) => (tool.kind === 'tentacule'
+      step: (tool, touch) => rien || (tool.kind === 'tentacule'
         ? tap(touch) + ' un tentacule relié (départ), puis la branche grise coupée.'
         : 'Outil Tentacule, choisis un départ relié, puis touche la branche grise coupée. Bouton Voir.'),
     };

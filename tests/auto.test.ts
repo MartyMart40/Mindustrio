@@ -152,3 +152,135 @@ describe('pureté, déterminisme, sauvegarde', () => {
     expect(JSON.parse(une).organs.v.length).toBe(JSON.parse(texte).organs.v.length);
   });
 });
+
+// ------------------------------------------------------------ planRebrancher
+import { HEALING } from '../src/content/content';
+import { coupures, planRebrancher, vautLaPeine } from '../src/sim/auto';
+import { damageSegment, planGrowth, rebuildDerived, startGrowth, tickTentacles } from '../src/sim/tentacles';
+
+function marche(s: GameState, n: number): void { for (let i = 0; i < n; i++) { s.tick++; tickTentacles(s); } }
+function pousse(s: GameState, from: { x: number; y: number }, to: { x: number; y: number }): void {
+  expect(startGrowth(s, from, to).ok).toBe(true);
+  for (let g = 0; s.growth.length > 0 && g < 5000; g++) marche(s, 1);
+  expect(s.growth.length).toBe(0);
+}
+/** Un tronc relié vers le bas-droite, coupé en son milieu : renvoie les clés des deux morceaux. */
+function reseauCoupe(len = 16, coupe = 5, avecOrgane = false): { s: GameState; haut: number[]; bas: number[]; brancheOrgane: { x: number; y: number } | null } {
+  const s = createGame(7);
+  s.stock.biomasse = 5000;
+  s.waves.number = 5; s.waves.phase = 'calme';
+  rebuildDerived(s);
+  const b = s.brain;
+  // chercher une direction dégagée
+  const dirs = [{ dx: 1, dy: 0 }, { dx: -1, dy: 0 }, { dx: 0, dy: 1 }, { dx: 0, dy: -1 }];
+  let ok = false;
+  let pts: { x: number; y: number }[] = [];
+  for (const d of dirs) {
+    pts = Array.from({ length: len }, (_, i) => ({ x: b.x + d.dx * (2 + i), y: b.y + d.dy * (2 + i) }));
+    const plan = planGrowth(s, { x: b.x, y: b.y }, pts[pts.length - 1]);
+    if (plan.ok && plan.path.length === len) { ok = true; break; }
+  }
+  expect(ok).toBe(true);
+  pousse(s, { x: b.x, y: b.y }, pts[pts.length - 1]);
+  const kPts = pts.map((p) => tkey(p.x, p.y));
+  let brancheOrgane: { x: number; y: number } | null = null;
+  if (avecOrgane) {
+    for (let i = coupe + 2; i < len; i++) {
+      for (const o of [{ dx: 0, dy: 2 }, { dx: 0, dy: -2 }, { dx: 2, dy: 0 }, { dx: -2, dy: 0 }]) {
+        const x = pts[i].x + o.dx, y = pts[i].y + o.dy;
+        if (!brancheOrgane && canPlaceOrgan(s, 'epine', x, y, true).ok && canPlaceOrgan(s, 'epine', x, y).ok) brancheOrgane = { x, y };
+      }
+    }
+    if (brancheOrgane) applyCommand(s, { type: 'organe', organ: 'epine', x: brancheOrgane.x, y: brancheOrgane.y });
+  }
+  HEALING.perSec = 0;
+  damageSegment(s, kPts[coupe], 1e9);
+  marche(s, 30);
+  return { s, haut: kPts.slice(0, coupe), bas: kPts.slice(coupe + 1), brancheOrgane };
+}
+const connectes = (s: GameState): number => { let n = 0; for (const g of s.segments.values()) if (g.connected) n++; return n; };
+
+describe('planRebrancher', () => {
+  it('une branche coupée : un tentacule qui la reconnecte, sans modifier l’état', () => {
+    const { s, bas } = reseauCoupe(16, 5);
+    try {
+      expect(bas.every((k) => !s.segments.get(k)!.connected)).toBe(true);
+      const avant = serialize(s);
+      const avantConn = connectes(s);
+      const p = planRebrancher(s);
+      expect(serialize(s)).toEqual(avant);
+      expect(p.pousses.length).toBe(1);
+      expect(p.raison).toBeNull();
+      expect(p.pousses[0].plan.joinKind).toBe('reconnecte');
+      expect(p.cout.biomasse).toBe(p.pousses[0].plan.cost);
+      // on exécute : tout le tronc coupé revit
+      pousse(s, p.pousses[0].from, p.pousses[0].to);
+      expect(bas.every((k) => s.segments.get(k)!.connected)).toBe(true);
+      expect(connectes(s)).toBeGreaterThan(avantConn);
+      expect(coupures(s)).toEqual([]);
+    } finally { HEALING.perSec = 4; }
+  });
+
+  it('déterministe : deux appels donnent le même plan', () => {
+    const { s } = reseauCoupe(16, 5);
+    try {
+      expect(JSON.stringify(planRebrancher(s))).toBe(JSON.stringify(planRebrancher(s)));
+    } finally { HEALING.perSec = 4; }
+  });
+
+  it('classe les branches par valeur (un organe vaut plusieurs segments)', () => {
+    const s = createGame(7);
+    const bx = s.brain.x, by = s.brain.y;
+    const seg = (x: number, y: number, parent: number): number => { const k = tkey(bx + x, by + y); s.segments.set(k, { x: bx + x, y: by + y, parent, hp: 10, maxHp: 10, flowed: 0, level: 1, connected: false } as never); return k; };
+    const k1 = seg(20, 0, -1), k2 = seg(21, 0, k1);
+    const k3 = seg(-20, 0, -1), k4 = seg(-21, 0, k3), k5 = seg(-22, 0, k4);
+    s.organs.set(99, { id: 99, type: 'epine', x: s.brain.x + 21, y: s.brain.y + 1, hp: 1, maxHp: 1, connected: false, cooldown: 0, building: 0 } as never);
+    const c = coupures(s);
+    expect(c.length).toBe(2);
+    expect(c[0].segments).toEqual([k1, k2].sort((a, b) => a - b));
+    expect(c[0].organes).toBe(1);
+    expect(c[1].segments).toEqual([k3, k4, k5].sort((a, b) => a - b));
+    expect(vautLaPeine(c[0], 6)).toBe(true);
+    expect(vautLaPeine(c[1], 6)).toBe(false);
+    expect(vautLaPeine(c[1], 3)).toBe(true);
+  });
+
+  it('pas de biomasse : raison biomasse, aucune pousse ; trop loin : raison loin', () => {
+    const { s } = reseauCoupe(16, 5);
+    try {
+      s.stock.biomasse = 0;
+      const p = planRebrancher(s);
+      expect(p.pousses).toEqual([]);
+      expect(p.raison).toBe('biomasse');
+      expect(p.besoin).toBeGreaterThan(0);
+      s.stock.biomasse = 5000;
+      // un morceau isolé très loin du réseau
+      const far = createGame(7);
+      far.stock.biomasse = 5000;
+      for (let i = 0; i < 4; i++) far.segments.set(tkey(far.brain.x + 150 + i, far.brain.y), { x: far.brain.x + 150 + i, y: far.brain.y, parent: i ? tkey(far.brain.x + 149 + i, far.brain.y) : -1, hp: 10, maxHp: 10, flowed: 0, level: 1, connected: false } as never);
+      const q = planRebrancher(far);
+      expect(q.pousses).toEqual([]);
+      expect(q.raison).toBe('loin');
+    } finally { HEALING.perSec = 4; }
+  });
+
+  it('le budget limite le nombre de branches rebranchées (les plus précieuses d’abord)', () => {
+    const s = createGame(7);
+    s.stock.biomasse = 5000;
+    rebuildDerived(s);
+    const b = s.brain;
+    // deux troncs coupés de longueurs différentes, de part et d’autre
+    const ajoute = (k0: number, dir: number, n: number): void => {
+      for (let i = 0; i < n; i++) s.segments.set(tkey(b.x + dir * (12 + i), b.y + k0), { x: b.x + dir * (12 + i), y: b.y + k0, parent: i ? tkey(b.x + dir * (11 + i), b.y + k0) : -1, hp: 10, maxHp: 10, flowed: 0, level: 1, connected: false } as never);
+    };
+    ajoute(8, 1, 4); ajoute(-8, -1, 9);
+    const tout = planRebrancher(s);
+    expect(tout.pousses.length).toBe(2);
+    expect(tout.pousses[0].coupure.segments.length).toBe(9);
+    s.stock.biomasse = Math.ceil(tout.pousses[0].plan.cost) + 1;
+    const peu = planRebrancher(s);
+    expect(peu.pousses.length).toBe(1);
+    expect(peu.pousses[0].coupure.segments.length).toBe(9);
+    expect((peu.cout.biomasse || 0)).toBeLessThanOrEqual(s.stock.biomasse);
+  });
+});

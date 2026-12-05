@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createGame } from '../../src/sim/sim';
 import { canPlaceOrgan } from '../../src/sim/organs';
 import type { GameState, Organ, OrganId, Segment } from '../../src/sim/types';
+import { tkey } from '../../src/sim/types';
 import { DEFENSE, defenseAdvice, defenseReport, organKill, warning } from '../../src/ui/defense';
 import { currentIndex, evaluate, markDone, nextStep, objectiveList, unguardedNodule } from '../../src/ui/objectives';
 import { NOUVEAUTES } from '../../src/ui/nouveautes';
@@ -104,13 +105,40 @@ describe('conseils de défense', () => {
     expect(defenseAdvice(s, ctx)).toBeNull();
   });
 
-  it('des tentacules coupés : rebrancher passe avant tout', () => {
+  /** une branche coupée de n segments en ligne, liés par parenté, à partir de (x0, 20) */
+  function branche(s: GameState, n: number, x0 = 20, y = 20): void {
+    for (let i = 0; i < n; i++) s.segments.set(tkey(x0 + i, y), { x: x0 + i, y, parent: i ? tkey(x0 + i - 1, y) : -1, hp: 10, maxHp: 10, flowed: 0, level: 1, connected: false } as unknown as Segment);
+  }
+
+  it('une branche coupée : rebrancher passe avant tout', () => {
     const s = game(5, 0);
-    for (let i = 0; i < DEFENSE.cutMin; i++) s.segments.set(100 + i, { x: 20 + i, y: 0, parent: -1, hp: 10, maxHp: 10, flowed: 0, level: 1, connected: false } as unknown as Segment);
+    branche(s, DEFENSE.cutMin);
     const a = defenseAdvice(s, ctx)!;
     expect(a.id).toBe('def-rebrancher');
     expect(a.cible).toBe('coupure');
-    expect(a.step({ kind: 'aucun' }, true)).toMatch(/branche grise/);
+    expect(a.step({ kind: 'aucun' }, true)).toMatch(/Trop loin|branche grise/);
+  });
+
+  it('quelques segments isolés sans organe ne valent pas un conseil', () => {
+    const s = game(5, 0);
+    // des bouts de un ou deux segments, sans organe, éparpillés
+    branche(s, 1, 20, 20); branche(s, 2, 30, 25); branche(s, 1, 25, 30); branche(s, 1, -20, -20);
+    expect(defenseAdvice(s, ctx)?.id).not.toBe('def-rebrancher');
+    // une branche qui porte un organe inactif vaut la peine, même courte
+    const t = game(5, 0);
+    branche(t, 2, 20, 20);
+    addOrgan(t, 'epine', 21, 21, { connected: false });
+    expect(defenseAdvice(t, ctx)?.id).toBe('def-rebrancher');
+  });
+
+  it('rebrancher impossible : le conseil le dit en clair', () => {
+    const s = game(5, 0);
+    branche(s, 5, 150, 150);
+    expect(defenseAdvice(s, ctx)!.step({ kind: 'aucun' }, true)).toMatch(/Trop loin/);
+    const t = game(5, 0);
+    branche(t, 5, 20, 20);
+    t.stock.biomasse = 0;
+    expect(defenseAdvice(t, ctx)!.step({ kind: 'aucun' }, true)).toMatch(/Pas assez de biomasse/);
   });
 
   it('des organes détruits : les remplacer pendant le répit, seulement si on peut les reposer', () => {

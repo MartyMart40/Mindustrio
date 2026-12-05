@@ -4,18 +4,18 @@
  * planificateurs de la simulation, puis envoient des commandes ordinaires.
  */
 import { ORGANS } from '../content/content';
-import { planCamp, planRemplacer, planRenfort, planSiege, planSpawner, planUsine } from '../sim/auto';
-import type { AutoPlan } from '../sim/auto';
+import { planCamp, planRebrancher, planRemplacer, planRenfort, planSiege, planSpawner, planUsine } from '../sim/auto';
+import type { AutoPlan, PlanRebranche } from '../sim/auto';
 import type { Cost, GameState, GrowthPlan, OrganId, Pt } from '../sim/types';
 import { nomGisement } from './gisements';
-import { defenseReport } from './defense';
+import { DEFENSE, defenseReport } from './defense';
 import { economieAdvice } from './economie';
 import { besoinSiege } from './conquete';
 import { costText } from './pose';
 import { coutEntier, tuiles } from './pousse';
 
-export type GenreGeste = 'remplacer' | 'renforcer' | 'spawner' | 'usine' | 'siege' | 'camp';
-export interface Geste { genre: GenreGeste; plan: AutoPlan; organ?: OrganId; /** manque annoncé par le guide (renforcer) */ manque?: number; /** spawner : le gisement visé et son nom */ cible?: Pt; nomCible?: string; /** camp : le tentacule à pousser vers le camp de siège */ pousse?: { from: Pt; to: Pt; plan: GrowthPlan }; /** le conseil du guide qui a proposé ce geste */ conseil?: string }
+export type GenreGeste = 'remplacer' | 'renforcer' | 'spawner' | 'usine' | 'siege' | 'camp' | 'rebrancher';
+export interface Geste { genre: GenreGeste; plan: AutoPlan; organ?: OrganId; /** manque annoncé par le guide (renforcer) */ manque?: number; /** spawner : le gisement visé et son nom */ cible?: Pt; nomCible?: string; /** camp : le tentacule à pousser vers le camp de siège */ pousse?: { from: Pt; to: Pt; plan: GrowthPlan }; /** rebrancher : les tentacules qui reconnectent les branches coupées */ rebranche?: PlanRebranche; /** le conseil du guide qui a proposé ce geste */ conseil?: string }
 
 /** Le geste que « Fais-le » ferait pour ce conseil, ou null (conseil sans geste, ou rien de payable). */
 export function gesteDuGuide(state: GameState, adviceId: string | undefined): Geste | null {
@@ -30,6 +30,10 @@ export function gesteDuGuide(state: GameState, adviceId: string | undefined): Ge
     const n = rep.epinesShort > 0 ? rep.epinesShort : rep.aiguillonsShort;
     if (n <= 0) return null;
     g = { genre: 'renforcer', plan: planRenfort(state, organ, n), organ, manque: n };
+  } else if (adviceId === 'def-rebrancher') {
+    const rb = planRebrancher(state, { segMin: DEFENSE.cutMin });
+    if (rb.pousses.length === 0) return null;
+    return { genre: 'rebrancher', plan: { poses: [], cout: rb.cout, valides: rb.pousses.length }, rebranche: rb, conseil: adviceId };
   } else if (adviceId.startsWith('siege-')) {
     const b = besoinSiege(state);
     if (!b || b.id !== adviceId) return null;
@@ -87,6 +91,16 @@ export function texteGeste(g: Geste): { text: string; ok: boolean; action: strin
   if (g.genre === 'camp' && g.pousse) {
     return { text: 'Tentacule vers le camp de siège ' + (g.nomCible || 'de la cible') + ' : ' + tuiles(g.pousse.plan.path.length) + ', ' + coutEntier(g.pousse.plan) + ' de biomasse', ok: true, action: 'Pousser' };
   }
+  if (g.genre === 'rebrancher' && g.rebranche) {
+    const r = g.rebranche, k = r.pousses.length;
+    let seg = 0, org = 0;
+    for (const p of r.pousses) { seg += p.coupure.segments.length; org += p.coupure.organes; }
+    const tot = r.coupures;
+    return {
+      text: 'Rebrancher ' + k + (k > 1 ? ' branches coupées' : ' branche coupée') + (k < tot ? ' sur ' + tot : '') + ' (' + seg + (seg > 1 ? ' segments' : ' segment') + (org ? ', ' + org + (org > 1 ? ' organes' : ' organe') : '') + ') : ' + costText(r.cout),
+      ok: true, action: 'Pousser',
+    };
+  }
   if (g.genre === 'siege') {
     text = compte(g, n) + ' au camp de siège ' + (g.nomCible || 'de la cible') + ' : ' + cout;
     const m = g.manque ?? n;
@@ -111,6 +125,7 @@ export function bilanGeste(g: Geste, n: number): string {
   if (n <= 0) return 'Rien n’a pu être posé.';
   if (g.genre === 'spawner') return 'Spawner posé : le tapis va s’étendre vers le gisement.';
   if (g.genre === 'remplacer') return n + (n > 1 ? ' organes remplacés.' : ' organe remplacé.');
+  if (g.genre === 'rebrancher') return n + (n > 1 ? ' branches rebranchées : elles vont revivre.' : ' branche rebranchée : elle va revivre.');
   if (g.genre === 'camp') return 'Tentacule lancé vers le camp de siège.';
   if (g.genre === 'siege') return n + ' ' + nomOrgane(g.organ as OrganId, n) + (n > 1 ? ' posées' : ' posée') + ' au camp de siège.';
   if (g.genre === 'usine') return n + ' ' + nomOrgane(g.organ as OrganId, n) + ' ' + (g.organ === 'glande' ? 'posée' : 'posé') + (n > 1 ? 's' : '') + ' près du cerveau.';
