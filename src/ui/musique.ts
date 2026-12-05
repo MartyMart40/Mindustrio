@@ -4,6 +4,7 @@
  * (joue la partition en WebAudio avec des voix persistantes : aucun nœud créé par note).
  */
 
+import { FONDU_ENTREE_S, FONDU_SORTIE_S, notesStade, planStade, type NoteStade, type PlanStade, type VoixStade } from './musiqueStade';
 import { avanceIntensite, cibleIntensite, niveauCouche, rythmeAssaut, SEUIL_COUCHE, type CoupCouche } from './musiqueAssaut';
 
 // ---- Réglages faciles à retoucher ----------------------------------------------------------
@@ -22,6 +23,8 @@ export const GAIN_BASSE = 0.32;
 export const GAIN_NAPPE = 0.035;
 export const GAIN_MELODIE = 0.15;
 export const GAIN_PERC = 0.4;
+/** niveaux de base des voix de stade (avant leur niveau relatif et le bus) */
+export const GAIN_STADE: Record<VoixStade, number> = { contre: 0.1, arpege: 0.08, grave: 0.3, accent: 0.2 };
 /** écho de la mélodie */
 export const ECHO_DELAI = 0.33;
 export const ECHO_REINJECTION = 0.3;
@@ -208,6 +211,7 @@ const hz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 const FLOOR = 0.0001;
 
 interface Pending { at: number; note: Note; chord?: number[] }
+interface PendingStade { at: number; note: NoteStade }
 interface PendingCouche { at: number; coup: CoupCouche }
 
 export class Musique {
@@ -250,6 +254,14 @@ export class Musique {
   private assaut = false;
   private dernierTick = 0;
   private mesureCouche = 0;
+  // voix de stade : une voix persistante par couche, avec un gain de fondu et une enveloppe par note
+  private stade = 1;
+  private plan: PlanStade = planStade(1);
+  private stFondu: Record<VoixStade, GainNode>;
+  private stEnv: Record<VoixStade, GainNode>;
+  private stOsc: Record<VoixStade, OscillatorNode>;
+  private queueStade: PendingStade[] = [];
+  private mesureStade = 0;
 
   constructor(private ctx: AudioContext, dest: AudioNode, probe: boolean) {
     this.rng = makeRng((Date.now() ^ 0x5bd1e995) >>> 0);
@@ -327,8 +339,41 @@ export class Musique {
     this.tomOsc = ctx.createOscillator(); n++;
     this.tomOsc.type = 'triangle'; this.tomOsc.frequency.value = 90;
     this.tomOsc.connect(this.tomEnv); this.tomOsc.start();
+    // voix de stade, créées une seule fois et branchées sur le bus (volume et coupure du son respectés)
+    const types: Record<VoixStade, OscillatorType> = { contre: 'sine', arpege: 'triangle', grave: 'sine', accent: 'triangle' };
+    const fondu = {} as Record<VoixStade, GainNode>;
+    const env = {} as Record<VoixStade, GainNode>;
+    const osc = {} as Record<VoixStade, OscillatorNode>;
+    for (const v of ['contre', 'arpege', 'grave', 'accent'] as VoixStade[]) {
+      const f = ctx.createGain(); n++;
+      f.gain.value = FLOOR; f.connect(bus);
+      const e = ctx.createGain(); n++;
+      e.gain.value = FLOOR; e.connect(f);
+      const o = ctx.createOscillator(); n++;
+      o.type = types[v]; o.frequency.value = 110; o.connect(e); o.start();
+      fondu[v] = f; env[v] = e; osc[v] = o;
+    }
+    this.stFondu = fondu; this.stEnv = env; this.stOsc = osc;
     this.nodes = n;
   }
+
+  /** stade de la colonie : les voix s'ajoutent en fondu, le tempo monte très légèrement */
+  setStade(stade: number): void {
+    const plan = planStade(stade);
+    this.stade = stade;
+    this.plan = plan;
+    this.beat = 60 / (TEMPO * this.col.tempo * plan.tempo);
+    try {
+      const now = this.ctx.currentTime;
+      for (const v of ['contre', 'arpege', 'grave', 'accent'] as VoixStade[]) {
+        const cible = plan[v] > 0 ? GAIN_STADE[v] * plan[v] : FLOOR;
+        this.stFondu[v].gain.setTargetAtTime(Math.max(FLOOR, cible), now, plan[v] > 0 ? FONDU_ENTREE_S : FONDU_SORTIE_S);
+      }
+    } catch { /* rien */ }
+  }
+
+  /** niveaux relatifs actuels des voix de stade, pour les essais */
+  get planCourant(): PlanStade { return this.plan; }
 
   /** Active ou coupe la couche d'intensité d'un assaut (fondu d'entrée et de sortie, volume Musique via le bus). */
   setAssaut(on: boolean): void { this.assaut = on; }
@@ -368,7 +413,7 @@ export class Musique {
     if (b === this.biome) return;
     this.biome = b;
     const c = this.col = COULEURS[b];
-    this.beat = 60 / (TEMPO * c.tempo);
+    this.beat = 60 / (TEMPO * c.tempo * this.plan.tempo);
     try {
       for (let i = 0; i < this.padOsc.length; i++) {
         const o = this.padOsc[i];
@@ -396,10 +441,11 @@ export class Musique {
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
     this.queue.length = 0;
     this.queueCouche.length = 0;
+    this.queueStade.length = 0;
     this.dernierTick = 0;
     try {
       const now = this.ctx.currentTime;
-      for (const g of [this.bassEnv, this.melEnv, this.percEnv, this.coucheEnv, this.tomEnv]) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(FLOOR, now, 0.05); }
+      for (const g of [this.bassEnv, this.melEnv, this.percEnv, this.coucheEnv, this.tomEnv, ...Object.values(this.stEnv)]) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(FLOOR, now, 0.05); }
       this.coucheGain.gain.cancelScheduledValues(now); this.coucheGain.gain.setTargetAtTime(FLOOR, now, 0.1);
       this.padGain.gain.cancelScheduledValues(now);
       this.padGain.gain.setTargetAtTime(FLOOR, now, NAPPE_RELACHE / 3);
@@ -411,10 +457,11 @@ export class Musique {
   resync(): void {
     this.queue.length = 0;
     this.queueCouche.length = 0;
+    this.queueStade.length = 0;
     this.dernierTick = 0;
     try {
       const now = this.ctx.currentTime;
-      for (const g of [this.bassEnv, this.melEnv, this.percEnv, this.coucheEnv, this.tomEnv]) { g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(FLOOR, now); }
+      for (const g of [this.bassEnv, this.melEnv, this.percEnv, this.coucheEnv, this.tomEnv, ...Object.values(this.stEnv)]) { g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(FLOOR, now); }
       this.padGain.gain.cancelScheduledValues(now);
       this.padGain.gain.setValueAtTime(FLOOR, now);
       this.nextBarAt = now + 0.15;
@@ -440,6 +487,7 @@ export class Musique {
       }
       if (accord.length) this.queue.push({ at: this.nextBarAt, note: accord[0], chord: accord.map((x) => x.midi) });
       this.planifieCouche(this.nextBarAt);
+      this.planifieStade(this.nextBarAt, r.etat.accord);
       this.nextBarAt += 4 * this.beat;
     }
     this.majCouche(now);
@@ -448,6 +496,12 @@ export class Musique {
     while (this.queueCouche.length && this.queueCouche[0].at < now + HORIZON) {
       const p = this.queueCouche.shift()!;
       this.jouerCoup(p.coup, Math.max(p.at, now));
+    }
+    this.queueStade.sort((a, b) => a.at - b.at);
+    while (this.queueStade.length && this.queueStade[0].at < now - 0.25) this.queueStade.shift();
+    while (this.queueStade.length && this.queueStade[0].at < now + HORIZON) {
+      const p = this.queueStade.shift()!;
+      this.jouerStade(p.note, Math.max(p.at, now));
     }
     this.queue.sort((a, b) => a.at - b.at);
     while (this.queue.length && this.queue[0].at < now + HORIZON) {
@@ -470,6 +524,37 @@ export class Musique {
     if (this.intensite < SEUIL_COUCHE && !this.assaut) { this.mesureCouche = 0; return; }
     const coups = rythmeAssaut(Math.max(this.intensite, this.assaut ? 0.1 : 0), this.col.racine, this.mesureCouche++);
     for (const coup of coups) this.queueCouche.push({ at: debut + coup.t * this.beat, coup });
+  }
+
+  /** met en file les notes des voix de stade pour la mesure qui commence à `debut` */
+  private planifieStade(debut: number, accord: number): void {
+    if (this.plan.contre <= 0) return;
+    const deg = ACCORDS[Math.max(0, accord)] ?? 0;
+    for (const note of notesStade(this.stade, this.col.racine, this.col.mode, deg, this.mesureStade++)) this.queueStade.push({ at: debut + note.t * this.beat, note });
+  }
+
+  private jouerStade(n: NoteStade, T: number): void {
+    const dur = n.dur * this.beat;
+    try {
+      const e = this.stEnv[n.voix].gain, o = this.stOsc[n.voix];
+      if (n.voix === 'accent') {
+        o.frequency.setValueAtTime(hz(n.midi) * 1.5, T);
+        o.frequency.exponentialRampToValueAtTime(hz(n.midi), T + 0.06);
+        e.setValueAtTime(FLOOR, T);
+        e.linearRampToValueAtTime(n.vel, T + 0.005);
+        e.exponentialRampToValueAtTime(FLOOR, T + dur);
+      } else if (n.voix === 'grave') {
+        o.frequency.setTargetAtTime(hz(n.midi), T, 0.2);
+        e.setValueAtTime(FLOOR, T);
+        e.linearRampToValueAtTime(n.vel, T + dur * 0.35);
+        e.linearRampToValueAtTime(FLOOR, T + dur * 0.98);
+      } else {
+        o.frequency.setValueAtTime(hz(n.midi), T);
+        e.setValueAtTime(FLOOR, T);
+        e.linearRampToValueAtTime(n.vel, T + 0.02);
+        e.exponentialRampToValueAtTime(FLOOR, T + dur);
+      }
+    } catch { /* rien */ }
   }
 
   private jouerCoup(c: CoupCouche, T: number): void {

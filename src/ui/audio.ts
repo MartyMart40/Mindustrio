@@ -91,6 +91,7 @@ export class Sfx {
   private dead = false;
   private comp: DynamicsCompressorNode | null = null;
   private music: Musique | null = null;
+  private stade = 1;
   private decor: Ambiance | null = null;
   private biome = 'prairie';
   private suspended = false;
@@ -135,6 +136,7 @@ export class Sfx {
           this.music = new Musique(ctx, comp, probe);
           this.music.setBiome(this.biome);
           this.music.setTension(this.tension);
+          this.music.setStade(this.stade);
           (window as unknown as { __voracineAudio?: unknown }).__voracineAudio = { ctx, music: this.music, analyser: this.music.analyser, sfx: this };
           ctx.addEventListener('statechange', () => { if (ctx.state === 'running' && this.musicOn) this.music?.resync(); });
         } catch { this.music = null; }
@@ -260,6 +262,13 @@ export class Sfx {
       this.amb.high.gain.setTargetAtTime(v * 0.22, now, 1.2);
       this.amb.gain.gain.setTargetAtTime(this.ambTarget(), now, 1.2);
     } catch { /* rien */ }
+  }
+
+  /** Stade de la colonie : la musique s'enrichit d'une voix par stade (le jingle du passage est déjà le bruitage « stade »). */
+  setStade(stade: number): void {
+    if (stade === this.stade) return;
+    this.stade = stade;
+    try { this.music?.setStade(stade); } catch { /* rien */ }
   }
 
   /** Couche d'intensité de la musique : vrai pendant un assaut (fondu d'entrée et de sortie côté Musique). */

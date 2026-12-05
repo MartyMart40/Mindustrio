@@ -2530,6 +2530,7 @@ export function mount(root: HTMLElement): void {
         }
       } catch { /* rien */ }
     }
+    if (frameNo % 30 === 3) sfx.setStade(game.evo.stage);
     if (frameNo % 30 === 3) sfx.setAssaut(!game.gameOver && game.waves.phase === 'assaut');
     if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);
     if (frameNo % 30 === 2) refreshInsets();
