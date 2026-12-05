@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 40,
+    titre: 'Où poser, en un coup d’oeil',
+    date: '2026-12-05',
+    points: [
+      'Quand le guide attend une glande, un digesteur, un aiguillon ou une couveuse et que tu tiens cet organe, trois cercles marquent les meilleures places près du cerveau. Touche-en un pour poser.',
+      'Le bouton Voir de ces conseils centre la vue sur la première place.',
+    ],
+  },
+  {
     version: 39,
     titre: 'Voir avant de faire',
     date: '2026-12-05',
@@ -58,15 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Tes organes respirent : glandes et digesteurs battent au rythme de leur production et lâchent une bulle à chaque produit ; un pouls discret remonte les tentacules vers le cerveau. Coupé en Effets réduits.',
       'Téléphone en paysage : la barre Poser, Annuler ne déborde plus sur Défense et Attaque, et la pastille Objectifs n’est plus écrasée.',
       'En portrait : le tiroir Récolte et la pastille Objectifs ne se recouvrent plus, et le message de vitesse pendant l’assaut ne cache plus le bouton carte.',
-    ],
-  },
-  {
-    version: 34,
-    titre: 'Musique qui grandit',
-    date: '2026-12-05',
-    points: [
-      'La musique grandit avec ta colonie : un contre-chant au stade 2, un arpège au stade 3, une nappe grave et un léger accent rythmique au stade 4, chacun en fondu.',
-      'La priorité de l’or reste aux jonctions, mais les arbres du tronc ne lui gardent plus la place : la biomasse ne manque plus au stade 3.',
     ],
   },
 ];
