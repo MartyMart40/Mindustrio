@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 39,
+    titre: 'Voir avant de faire',
+    date: '2026-12-05',
+    points: [
+      'Quand tu touches Fais-le, la carte montre le tracé et les organes prévus, cadrés à l’écran. Annuler te rend ta vue d’avant.',
+      'Premiers pas plus clairs : plus de « puis Poser » quand le toucher pose directement, le guide dit combien de biomasse manque, et il nomme les boutons comme ta barre (« Digest. »).',
+      'Épine : le bouton Voir vise une case de tapis libre sur la route d’assaut. Gisement cherche l’or ou le fer voulu jusqu’à 64 cases, et chaque stade dit ce qui lui manque.',
+    ],
+  },
+  {
     version: 38,
     titre: 'Rebrancher en un geste',
     date: '2026-12-05',
@@ -57,15 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'La musique grandit avec ta colonie : un contre-chant au stade 2, un arpège au stade 3, une nappe grave et un léger accent rythmique au stade 4, chacun en fondu.',
       'La priorité de l’or reste aux jonctions, mais les arbres du tronc ne lui gardent plus la place : la biomasse ne manque plus au stade 3.',
-    ],
-  },
-  {
-    version: 33,
-    titre: 'Couleurs pour tous les yeux',
-    date: '2026-12-05',
-    points: [
-      'Menu, Confort, Couleurs : Daltonisme (rouge-vert) met tes créatures en bleu et les humains en orange et jaune, et donne aux matières des teintes faciles à distinguer.',
-      'Contraste élevé : matières et ennemis plus lumineux, paquets bien cernés sur les tentacules, anneau blanc sous chaque ennemi et autour du cerveau.',
     ],
   },
 ];
