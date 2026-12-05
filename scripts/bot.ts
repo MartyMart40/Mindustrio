@@ -51,6 +51,9 @@ if (process.argv.includes('--x-succion2')) { const e = EVOLUTIONS.find((x) => x.
 /** --conseils : affiche le conseil d'économie du guide chaque minute ; --suivre-conseils : le bot pose aussi ce qu'il propose. */
 /** --x-ailes : construit des ruches ailées près du cerveau, puis un cocon royal au camp de siège au stade 4 (béhémoth d'abord, léviathan ensuite) : mesure de l'effet des méga-bibittes. */
 const ailes = process.argv.includes('--x-ailes');
+/** --x-terrier : des terriers près du cerveau (fouisseuses et bombes vivantes tour à tour) et une ruche qui lâche des nuées de moucherons : mesure de leur effet. */
+const terrier = process.argv.includes('--x-terrier');
+const ter = { surgit: 0, bombes: 0, nuees: 0, moucherons: 0 };
 const suivreConseils = process.argv.includes('--suivre-conseils');
 const conseils = suivreConseils || process.argv.includes('--conseils');
 function conseilEco(): ReturnType<typeof economieAdvice> {
@@ -825,6 +828,8 @@ function think(i: number): void {
   if (stage >= 3) {
     if (nearBrain('couveuse') < 3 && bio > 400 && canAffordCost(ORGANS.couveuse.cost, reserve)) placeNear('couveuse', 1.2);
     if (nearBrain('matrice') < 1 && bio > 600 && canAffordCost(ORGANS.matrice.cost, reserve)) placeNear('matrice', 1.2);
+    if (terrier && nearBrain('terrier') < 3 && bio > 450 && canAffordCost(ORGANS.terrier.cost, reserve)) placeNear('terrier', 1.3);
+    if (terrier && !ailes && nearBrain('ruche') < 1 && bio > 500 && canAffordCost(ORGANS.ruche.cost, reserve)) placeNear('ruche', 1.4);
     if (ailes) {
       if (nearBrain('ruche') < 2 && bio > 500 && canAffordCost(ORGANS.ruche.cost, reserve)) placeNear('ruche', 1.4);
     }
@@ -903,8 +908,10 @@ function setPostures(): void {
     if ((o.posture ?? 'chasse') === posture && (o.hatch ?? ORGANS[o.type].spawn) === want) return;
     applyCommand(s, { type: 'consigne', id: o.id, posture, hatch: want });
   };
-  let n = 0;
+  let n = 0, tn = 0;
   for (const o of s.organs.values()) {
+    if (o.type === 'terrier') { order(o, 'chasse', (tn++ & 1) === 0 ? 'fouisseuse' : 'bombe'); continue; }
+    if (o.type === 'ruche' && terrier && !ailes) { order(o, 'chasse', 'moucheron'); continue; }
     if (o.type === 'ruche') { order(o, 'chasse', (n++ & 1) === 0 ? 'libellule' : 'guepe'); continue; }
     if (o.type === 'cocon_royal') {
       // un béhémoth d'abord (il brise bastions et forteresse), un léviathan ensuite ; en assaut sur les camps de siège
@@ -1105,6 +1112,9 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'incident') raids.incidents[e.kind] = (raids.incidents[e.kind] ?? 0) + 1;
     else if (e.type === 'convoiPille') raids.pille++;
     else if (e.type === 'debarquement') { units.drops++; units.dropped += e.n; }
+    else if (e.type === 'surgit') ter.surgit++;
+    else if (e.type === 'bombe') ter.bombes++;
+    else if (e.type === 'nuee') { ter.nuees++; ter.moucherons += e.n; }
   }
   for (const e of s.events) {
     if (e.type === 'coupe') stats.cuts++;
@@ -1178,4 +1188,8 @@ console.log(`UNITES graine ${seed} | ${Object.keys(HUMANS).map((t) => `${t} ${un
 console.log(`DOCTRINES graine ${seed} | ${Object.entries(raids.doctrines).map(([k, v]) => `${k} ${v}`).join(' ')} | incidents ${Object.entries(raids.incidents).map(([k, v]) => `${k} ${v}`).join(' ') || 'aucun'} | convois pillés ${raids.pille}`);
 if (debit) console.log('DEBIT graine ' + seed + ' | ' + debitParStade.map((l, k) => { if (!l.length) return ''; const t = [...l].sort((a, b) => a - b); return 'stade ' + k + ' moy ' + Math.round(l.reduce((a, b) => a + b, 0) / l.length) + ' p90 ' + t[Math.floor(t.length * 0.9)] + ' max ' + t[t.length - 1] + ' (' + l.length + ' min)'; }).filter((x) => x).join(' | '));
 console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives} | voies ${s.evo.done.filter((d) => d.startsWith('voie_')).join(',') || 'aucune'} | créatures perdues ${creaturesLost} | adaptations ${s.adapt?.taken.join(',') || 'aucune'} | pulsions ${s.pulsions?.done ?? 0}/${s.pulsions?.n ?? 0} | carrière adaptations ${carriere.adapt} pulsions ${carriere.reussies}/${carriere.tirees}`);
+if (terrier) {
+  const vivants = (t: string): number => [...s.creatures.values()].filter((c) => c.type === t).length;
+  console.log(`TERRIER graine ${seed} | terriers ${[...s.organs.values()].filter((o) => o.type === 'terrier').length} ruches ${[...s.organs.values()].filter((o) => o.type === 'ruche').length} | surgissements ${ter.surgit} explosions de bombe ${ter.bombes} nuées ${ter.nuees} (${ter.moucherons} moucherons) | vivants : fouisseuses ${vivants('fouisseuse')} bombes ${vivants('bombe')} moucherons ${vivants('moucheron')} | tués ${s.stats.humansKilled} | planète ${s.planet} | assaut ${s.waves.number} | conquise ${s.conquered ? 'oui' : 'non'}`);
+}
 if (ailes) console.log(`AILES graine ${seed} | méga écloses ${megaBorn} | méga vivantes ${[...s.creatures.values()].filter((c) => CREATURES[c.type].mega).map((c) => c.type).join(',') || 'aucune'} | libellules ${[...s.creatures.values()].filter((c) => c.type === 'libellule').length} guêpes ${[...s.creatures.values()].filter((c) => c.type === 'guepe').length} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} | cocons ${[...s.organs.values()].filter((o) => o.type === 'cocon_royal').length} | planète ${s.planet} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'}`);

@@ -1,7 +1,7 @@
 /**
  * ASSAUTS : niveau d'alerte, minuterie, direction annoncée, composition, apparition.
  */
-import { CONQUEST, DIFFICULTIES, DOCTRINES, DOCTRINE_ORDER, HUMANS, ORGANS, WAVES } from '../content/content';
+import { CONQUEST, DIFFICULTIES, creatureLoad, DOCTRINES, DOCTRINE_ORDER, HUMANS, ORGANS, WAVES } from '../content/content';
 import { adaptBudget } from './milieu';
 import { planetScale, reprisalLevel, traitOf } from './scale';
 import { spawnHuman } from './combat';
@@ -43,7 +43,7 @@ export function computeAlerte(state: GameState): number {
   for (const k in state.evo.levels) evolutions += state.evo.levels[k];
   return (w.perRooted * rooted
     + w.perOrgan * state.organs.size
-    + w.perCreature * state.creatures.size
+    + w.perCreature * creatureLoad(state)
     + w.perStage * (state.evo.stage - 1)
     + w.perEvolution * evolutions
     + w.perMinute * (state.tick / TPS / 60)

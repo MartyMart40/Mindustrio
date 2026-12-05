@@ -16,6 +16,10 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   organe: 0.7,
   pose: 0.5,
   explosion: 0.55,
+  // terriers et nuée : brefs et nombreux, ils restent sous les alertes
+  surgit: 0.8,
+  bombe: 0.6,
+  nuee: 0.7,
   mort: 0.85,
 };
 
@@ -23,7 +27,7 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
 export const SONS_ALERTE: readonly string[] = ['assaut', 'alerte', 'repousse', 'stade', 'conquete', 'mega'];
 
 /** Bruitages fréquents (tir, absorption, mort, pose...), jamais plus forts que les alertes. */
-export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'ui'];
+export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'ui'];
 
 /** Facteur de gain d'un bruitage, borné entre 0 et 4 (un nom inconnu vaut 1). */
 export function echelleSfx(nom: string): number {

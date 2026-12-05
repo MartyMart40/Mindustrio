@@ -14,7 +14,7 @@ export { getVibrations, peutVibrer, setVibrations } from './vibre';
 
 export type SfxName =
   | 'pousse' | 'organe' | 'retire' | 'absorbe' | 'tir' | 'tirHumain' | 'acide' | 'mort'
-  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil' | 'coupe' | 'avantPoste' | 'adaptation' | 'mega';
+  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil' | 'coupe' | 'avantPoste' | 'adaptation' | 'mega' | 'surgit' | 'bombe' | 'nuee';
 
 const MUTE_KEY = 'voracine.muet';
 const VOLUME_KEY = 'voracine.volume';
@@ -25,7 +25,7 @@ const MAX_VOICES = 10;
 const GAP: Record<SfxName, number> = {
   pousse: 70, organe: 120, retire: 120, absorbe: 260, tir: 75, tirHumain: 95, acide: 200, mort: 110,
   assaut: 3000, repousse: 3000, cerveau: 700, evolution: 300, stade: 1000, defaite: 4000, refus: 250, famine: 6000, croissance: 1500, jonction: 400, essaim: 3000, bastion: 1500, forteresse: 3000, conquete: 3000,
-  ui: 60, pose: 120, alerte: 3000, gain: 400, explosion: 120, site: 1200, debarque: 2500, conseil: 4000, coupe: 1200, avantPoste: 2000, adaptation: 1500, mega: 4000,
+  ui: 60, pose: 120, alerte: 3000, gain: 400, explosion: 120, site: 1200, debarque: 2500, conseil: 4000, coupe: 1200, avantPoste: 2000, adaptation: 1500, mega: 4000, surgit: 160, bombe: 110, nuee: 900,
 };
 /** sons qui passent même quand toutes les voix sont prises */
 const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega']);
@@ -38,7 +38,7 @@ const HAPTIC: Partial<Record<SfxName, number | number[]>> = {
   assaut: [30, 60, 30, 60, 60], stade: [15, 40, 15, 40, 40], evolution: 15, bastion: 40,
   forteresse: [20, 30, 60], conquete: [20, 40, 20, 40, 20, 40, 80], defaite: 120,
   croissance: [10, 30, 20, 30, 40], explosion: 20, site: [15, 40, 30], debarque: [20, 40, 20],
-  coupe: [25, 30, 25], avantPoste: [15, 40, 30], adaptation: [10, 30, 20], mega: [40, 50, 80, 50, 120],
+  coupe: [25, 30, 25], avantPoste: [15, 40, 30], adaptation: [10, 30, 20], mega: [40, 50, 80, 50, 120], bombe: 25,
 };
 /** sons qui baissent la musique le temps de passer */
 const JINGLES = new Set<SfxName>(['conquete', 'defaite', 'stade', 'essaim']);
@@ -555,6 +555,26 @@ export class Sfx {
           this.tone('sawtooth', 70 * r, 38, 1.7, 0.12 * vol, 0.9);
           this.tone('sawtooth', 73 * r, 40, 1.7, 0.1 * vol, 0.92);
           this.tone('sine', 36, 30, 1.5, 0.32 * vol, 0.95);
+          break;
+        case 'surgit':
+          // la fouisseuse jaillit : choc sourd de terre, éboulis, raclement de griffes
+          this.tone('sine', 120 * r, 55, 0.16, 0.34 * vol);
+          this.noise('lowpass', 900 * r, 220, 0.2, 0.2 * vol);
+          this.noise('highpass', 2800, 1500, 0.07, 0.1 * vol, 0.03);
+          break;
+        case 'bombe':
+          // la bombe éclate : pet mouillé, grondement qui s'effondre, éclaboussures
+          this.noise('bandpass', 1900 * r, 260, 0.28, 0.3 * vol);
+          this.tone('sine', 130 * r, 38, 0.5, 0.42 * vol);
+          this.tone('triangle', 320 * r, 85, 0.22, 0.14 * vol, 0.02);
+          this.noise('highpass', 3200, 1200, 0.14, 0.12 * vol, 0.06);
+          break;
+        case 'nuee':
+          // bourdonnement bref : trois ailes un peu désaccordées et un souffle fin
+          this.tone('sawtooth', 205 * r, 235 * r, 0.34, 0.05 * vol);
+          this.tone('sawtooth', 212 * r, 248 * r, 0.34, 0.045 * vol, 0.02);
+          this.tone('sawtooth', 198 * r, 226 * r, 0.3, 0.04 * vol, 0.05);
+          this.noise('bandpass', 1500, 2400, 0.3, 0.05 * vol, 0, 3);
           break;
         case 'famine':
           this.tone('sine', 196, 147, 0.5, 0.2);

@@ -139,7 +139,7 @@ const ORGAN_CAT: Record<string, string> = {
   nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, spawner: CAT_COL.recolte, vortex: CAT_COL.recolte, poche: CAT_COL.digestion,
   digesteur: CAT_COL.digestion, glande: CAT_COL.digestion,
   epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, nid: CAT_COL.defense,
-  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, cocon_royal: CAT_COL.attaque,
+  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, terrier: CAT_COL.attaque, cocon_royal: CAT_COL.attaque,
 };
 /** onde du réseau : vitesse (tuiles par seconde) et épaisseur de la fenêtre (tuiles de réseau) */
 const PULSE_SPEED = 9;
@@ -1768,8 +1768,10 @@ export class Renderer {
       if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
       const [x, y, ang] = pos(c.id, c.x, c.y);
       // ailes et méga : en Effets réduits, battements et halo restent figés (t = 0)
-      const vivant = (CREATURES[c.type].flying || CREATURES[c.type].mega) && (this.calm || this.reduced) ? 0 : time;
-      drawCreature(g, c.type, x, y, 1, ang, vivant, couleurAmi(this.pal, c.type, CREATURES[c.type].color));
+      const cd = CREATURES[c.type];
+      const vivant = (cd.flying || cd.mega || cd.burrower || cd.kamikaze) && (this.calm || this.reduced) ? 0 : time;
+      const etat = cd.burrower || cd.kamikaze || cd.swarm ? { burrow: c.burrow, fuse: c.fuse, seed: c.id, calm: this.calm || this.reduced } : undefined;
+      drawCreature(g, c.type, x, y, 1, ang, vivant, couleurAmi(this.pal, c.type, cd.color), etat);
       // sim-06 : repli vers le foyer, un anneau clair pointillé
       if (c.retreat) {
         g.save();
@@ -1778,7 +1780,7 @@ export class Renderer {
         g.beginPath(); g.arc(x, y, c.type === 'colosse' ? 1.15 : Math.max(0.46, rayonCreature(c.type) + 0.15), 0, TAU); g.stroke();
         g.restore();
       }
-      if (c.hp < c.maxHp || CREATURES[c.type].mega) { const rc = rayonCreature(c.type); this.bar(x, y - (rc >= 1 ? rc + 0.25 : 0.6), rc >= 1 ? rc * 1.8 : 0.7, c.hp / c.maxHp, false); }
+      if ((c.hp < c.maxHp || cd.mega) && c.burrow !== true && !cd.swarm) { const rc = rayonCreature(c.type); this.bar(x, y - (rc >= 1 ? rc + 0.25 : 0.6), rc >= 1 ? rc * 1.8 : 0.7, c.hp / c.maxHp, false); }
     }
     // humains : ombre portée et socle clair sous chaque unité au sol, repère discret des plus dangereux
     const list: Human[] = [], hx: number[] = [], hy: number[] = [], ha: number[] = [];
@@ -1881,9 +1883,11 @@ export class Renderer {
     for (const c of state.creatures.values()) {
       if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
       const [x, y] = lerp(c.id, c.x, c.y);
-      const r = c.type === 'libellule' || c.type === 'guepe' ? 0.34 : rayonCreature(c.type);
-      const p = get(couleurAmi(this.pal, c.type, CREATURES[c.type].color));
+      const r = c.type === 'libellule' || c.type === 'guepe' ? 0.34 : c.type === 'moucheron' ? 0.2 : rayonCreature(c.type);
+      // fouisseuse sous terre : une motte brune ; bombe à la mèche allumée : un anneau rouge
+      const p = get(c.burrow ? '#6b4626' : couleurAmi(this.pal, c.type, CREATURES[c.type].color));
       p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
+      if (c.fuse !== undefined) { const q = get('#ff5a3c'); const rr = r + 0.25; q.moveTo(x + rr, y); q.arc(x, y, rr, 0, TAU); }
       // repli vers le foyer : anneau clair, lisible aussi en vue éloignée
       if (c.retreat) { const q = get('#8fe0ff'); const rr = r + 0.35; q.moveTo(x + rr, y); q.arc(x, y, rr, 0, TAU); retreatRings.push([x, y, rr]); }
     }
@@ -1903,7 +1907,9 @@ export class Renderer {
     }
     const ce = this.pal.contourEnnemi;
     g.strokeStyle = ce ?? '#0a0a10'; g.lineWidth = ce ? 0.16 : 0.09;
-    for (const [col, p] of batch) { if (col === '#8fe0ff') continue; g.fillStyle = col; g.stroke(p); g.fill(p); }
+    for (const [col, p] of batch) { if (col === '#8fe0ff' || col === '#ff5a3c') continue; g.fillStyle = col; g.stroke(p); g.fill(p); }
+    const meche = batch.get('#ff5a3c');
+    if (meche) { g.strokeStyle = '#ff5a3c'; g.lineWidth = Math.max(0.1, 1.4 / this.zoomNow); g.stroke(meche); }
     if (dangers.size) {
       g.lineWidth = Math.max(0.08, 1.3 / this.zoomNow);
       for (const [col, p] of dangers) { g.strokeStyle = col; g.stroke(p); }

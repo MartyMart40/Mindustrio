@@ -1852,6 +1852,11 @@ export function mount(root: HTMLElement): void {
         case 'explosion':
           { const sx = cam.sx(ev.x), sy = cam.sy(ev.y); const on = sx > 0 && sx < cam.w && sy > 0 && sy < cam.h; sfx.play('explosion', on ? 0.8 : 0.3, on ? (sx / cam.w) * 2 - 1 : 0); }
           break;
+        case 'surgit': case 'bombe': case 'nuee': {
+          const sx = cam.sx(ev.x), sy = cam.sy(ev.y); const on = sx > 0 && sx < cam.w && sy > 0 && sy < cam.h;
+          sfx.play(ev.type, on ? 0.8 : 0.3, on ? (sx / cam.w) * 2 - 1 : 0);
+          break;
+        }
         case 'megaEclot': {
           sfx.play('mega');
           const d = CREATURES[ev.creature];
