@@ -7,12 +7,13 @@ import { Ambiance } from './ambiance';
 import { peutAnnoncer } from './ambianceMath';
 import type { MeteoId } from '../sim/types';
 import { armeVibrations, vibre } from './vibre';
+import { autoriseDepart, facteurHauteur, facteurVolume } from './sonVariation';
 
 export { getVibrations, peutVibrer, setVibrations } from './vibre';
 
 export type SfxName =
   | 'pousse' | 'organe' | 'retire' | 'absorbe' | 'tir' | 'tirHumain' | 'acide' | 'mort'
-  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil';
+  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil' | 'coupe' | 'avantPoste' | 'adaptation';
 
 const MUTE_KEY = 'voracine.muet';
 const VOLUME_KEY = 'voracine.volume';
@@ -23,10 +24,10 @@ const MAX_VOICES = 10;
 const GAP: Record<SfxName, number> = {
   pousse: 70, organe: 120, retire: 120, absorbe: 260, tir: 75, tirHumain: 95, acide: 200, mort: 110,
   assaut: 3000, repousse: 3000, cerveau: 700, evolution: 300, stade: 1000, defaite: 4000, refus: 250, famine: 6000, croissance: 1500, jonction: 400, essaim: 3000, bastion: 1500, forteresse: 3000, conquete: 3000,
-  ui: 60, pose: 120, alerte: 3000, gain: 400, explosion: 120, site: 1200, debarque: 2500, conseil: 4000,
+  ui: 60, pose: 120, alerte: 3000, gain: 400, explosion: 120, site: 1200, debarque: 2500, conseil: 4000, coupe: 1200, avantPoste: 2000, adaptation: 1500,
 };
 /** sons qui passent même quand toutes les voix sont prises */
-const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque']);
+const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation']);
 
 type Ctor = typeof AudioContext;
 
@@ -36,6 +37,7 @@ const HAPTIC: Partial<Record<SfxName, number | number[]>> = {
   assaut: [30, 60, 30, 60, 60], stade: [15, 40, 15, 40, 40], evolution: 15, bastion: 40,
   forteresse: [20, 30, 60], conquete: [20, 40, 20, 40, 20, 40, 80], defaite: 120,
   croissance: [10, 30, 20, 30, 40], explosion: 20, site: [15, 40, 30], debarque: [20, 40, 20],
+  coupe: [25, 30, 25], avantPoste: [15, 40, 30], adaptation: [10, 30, 20],
 };
 /** sons qui baissent la musique le temps de passer */
 const JINGLES = new Set<SfxName>(['conquete', 'defaite', 'stade', 'essaim']);
@@ -98,6 +100,7 @@ export class Sfx {
   private lastAnnonce = -1e9;
   private chaine = 0;
   private lastVar = new Map<string, number>();
+  private departs = new Map<SfxName, number[]>();
 
   constructor() {
     try { this.muted = window.localStorage.getItem(MUTE_KEY) === '1'; } catch { this.muted = false; }
@@ -259,6 +262,11 @@ export class Sfx {
     } catch { /* rien */ }
   }
 
+  /** Couche d'intensité de la musique : vrai pendant un assaut (fondu d'entrée et de sortie côté Musique). */
+  setAssaut(on: boolean): void {
+    try { this.music?.setAssaut(on); } catch { /* rien */ }
+  }
+
   /** Suspend ou reprend tout le son (application en arrière-plan). */
   setSuspended(s: boolean): void {
     this.suspended = s;
@@ -331,10 +339,14 @@ export class Sfx {
     const prev = this.last.get(name);
     if (prev !== undefined && now - prev < GAP[name]) return;
     if (this.voices >= MAX_VOICES && !PRIORITY.has(name)) return;
+    // pas plus de 3 départs du même son en 100 ms (beaucoup de morts d'un coup)
+    let hist = this.departs.get(name);
+    if (!hist) { hist = []; this.departs.set(name, hist); }
+    if (!autoriseDepart(hist, now)) return;
     this.last.set(name, now);
     if (JINGLES.has(name)) this.music?.duck();
     this.pan = Number.isFinite(pan) ? pan : 0;
-    try { this.synth(name, vol, now); } catch { /* un son raté ne doit jamais gêner le jeu */ }
+    try { this.synth(name, vol * facteurVolume(Math.random()), now); } catch { /* un son raté ne doit jamais gêner le jeu */ }
     this.pan = 0;
   }
 
@@ -347,12 +359,12 @@ export class Sfx {
   }
 
   private synth(name: SfxName, vol: number, now: number): void {
-    const r = 0.92 + Math.random() * 0.16; // légère variation de hauteur
+    const r = facteurHauteur(Math.random()); // légère variation de hauteur, quelques pour cent
     {
       switch (name) {
         case 'pousse': {
           const m = VAR_POUSSE[this.variante('pousse')];
-          this.tone('sine', hz(m - 7), hz(m), 0.09, 0.16 * vol);
+          this.tone('sine', hz(m - 7) * r, hz(m) * r, 0.09, 0.16 * vol);
           this.noise('bandpass', 700, 1500, 0.06, 0.05 * vol, 0, 2);
           break;
         }
@@ -391,12 +403,12 @@ export class Sfx {
           // une ligne qui débite bien monte d'un degré à chaque absorption rapprochée
           this.chaine = now - this.lastAbsorbe < 600 ? Math.min(this.chaine + 1, CHAINE_ABSORBE.length - 1) : 0;
           this.lastAbsorbe = now;
-          const f = hz(CHAINE_ABSORBE[this.chaine]);
+          const f = hz(CHAINE_ABSORBE[this.chaine]) * r;
           this.tone('sine', f, f * 1.06, 0.05, 0.035 * vol);
           break;
         }
         case 'tir': {
-          const f = hz(VAR_TIR[this.variante('tir')]);
+          const f = hz(VAR_TIR[this.variante('tir')]) * r;
           this.tone('square', f, f * 0.32, 0.07, 0.05 * vol);
           this.noise('highpass', 2400, 1400, 0.04, 0.05 * vol);
           break;
@@ -409,7 +421,7 @@ export class Sfx {
           this.tone('sine', 230, 120, 0.22, 0.1 * vol);
           break;
         case 'mort': {
-          const f = hz(VAR_MORT[this.variante('mort')]);
+          const f = hz(VAR_MORT[this.variante('mort')]) * r;
           this.noise('lowpass', 1100 * (f / 130), 180, 0.2, 0.17 * vol);
           this.tone('sine', f, f * 0.42, 0.18, 0.16 * vol);
           break;
@@ -426,7 +438,7 @@ export class Sfx {
           this.tone('triangle', 523, 523, 0.3, 0.14, 0.14);
           break;
         case 'cerveau':
-          this.tone('sine', 105, 42, 0.32, 0.42 * vol);
+          this.tone('sine', 105 * r, 42 * r, 0.32, 0.42 * vol);
           this.noise('lowpass', 500, 110, 0.22, 0.2 * vol);
           break;
         case 'evolution':
@@ -484,8 +496,8 @@ export class Sfx {
           break;
         case 'explosion':
           // souffle sourd, claquement, grondement
-          this.noise('lowpass', 2400, 120, 0.5, 0.34);
-          this.tone('sine', 140, 38, 0.45, 0.4);
+          this.noise('lowpass', 2400 * r, 120, 0.5, 0.34 * vol);
+          this.tone('sine', 140 * r, 38, 0.45, 0.4 * vol);
           this.noise('highpass', 3000, 900, 0.12, 0.14);
           break;
         case 'site':
@@ -498,6 +510,26 @@ export class Sfx {
           this.noise('bandpass', 180, 700, 0.8, 0.16);
           this.tone('sawtooth', 110, 80, 0.6, 0.07);
           this.tone('sine', 90, 42, 0.35, 0.28, 0.65);
+          break;
+        case 'coupe':
+          // un tentacule est tranché : claquement sec, chute grave, petite plainte descendante
+          this.noise('highpass', 3600 * r, 1200, 0.07, 0.2 * vol);
+          this.tone('triangle', 330 * r, 120 * r, 0.22, 0.16 * vol);
+          this.tone('sine', 110 * r, 55, 0.3, 0.22 * vol, 0.04);
+          break;
+        case 'avantPoste':
+          // avant-poste détruit : choc sourd puis deux notes de victoire
+          this.tone('sine', 130 * r, 50, 0.3, 0.3 * vol);
+          this.noise('lowpass', 1500, 150, 0.3, 0.16 * vol);
+          this.tone('triangle', hz(74) * r, hz(74) * r, 0.2, 0.1 * vol, 0.2);
+          this.tone('triangle', hz(81) * r, hz(81) * r, 0.34, 0.1 * vol, 0.3);
+          break;
+        case 'adaptation':
+          // l'essaim mute : glissando organique montant, puis tierce brillante
+          this.tone('sine', 140 * r, 420 * r, 0.4, 0.16 * vol);
+          this.noise('bandpass', 400, 1800, 0.35, 0.07 * vol, 0.02, 2);
+          this.tone('triangle', hz(77) * r, hz(77) * r, 0.22, 0.1 * vol, 0.34);
+          this.tone('triangle', hz(81) * r, hz(81) * r, 0.3, 0.1 * vol, 0.42);
           break;
         case 'famine':
           this.tone('sine', 196, 147, 0.5, 0.2);

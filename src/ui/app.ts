@@ -1707,6 +1707,7 @@ export function mount(root: HTMLElement): void {
           losses.noteCut(ev.x, ev.y);
           renderer.hitFx(ev.x, ev.y, now / 1000, true);
           juice.hit(ev.x, ev.y, true);
+          sfx.play('coupe');
           adviseOnce('conseil-epines', 'Conseil : pose des épines là où ils attaquent.');
           break;
         case 'epuise':
@@ -1717,6 +1718,7 @@ export function mount(root: HTMLElement): void {
           break;
         case 'avantPosteDetruit':
           hud.toast('Avant-poste humain détruit. Butin absorbé.', 'good', { x: ev.x, y: ev.y }, 'avantposte');
+          sfx.play('avantPoste');
           break;
         case 'defaite':
           sfx.play('defaite');
@@ -1807,6 +1809,7 @@ export function mount(root: HTMLElement): void {
         case 'adaptPrise': {
           const a = ADAPTS[ev.id];
           hud.toast('Adaptation : ' + (a ? a.name + '. ' + a.desc : ev.id), 'good', undefined, 'adapt');
+          sfx.play('adaptation');
           writeSave();
           break;
         }
@@ -1819,6 +1822,7 @@ export function mount(root: HTMLElement): void {
         }
         case 'jonctionRatee':
           hud.toast('Jonction abandonnée : la pousse a échoué.', 'bad', { x: ev.x, y: ev.y }, 'jonction-ratee');
+          sfx.play('refus');
           break;
       }
     }
@@ -2496,6 +2500,7 @@ export function mount(root: HTMLElement): void {
         }
       } catch { /* rien */ }
     }
+    if (frameNo % 30 === 3) sfx.setAssaut(!game.gameOver && game.waves.phase === 'assaut');
     if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);
     if (frameNo % 30 === 2) refreshInsets();
 

@@ -4,6 +4,8 @@
  * (joue la partition en WebAudio avec des voix persistantes : aucun nœud créé par note).
  */
 
+import { avanceIntensite, cibleIntensite, niveauCouche, rythmeAssaut, SEUIL_COUCHE, type CoupCouche } from './musiqueAssaut';
+
 // ---- Réglages faciles à retoucher ----------------------------------------------------------
 /** tempo, battements par minute (56 à 64 conseillé) */
 export const TEMPO = 60;
@@ -206,6 +208,7 @@ const hz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 const FLOOR = 0.0001;
 
 interface Pending { at: number; note: Note; chord?: number[] }
+interface PendingCouche { at: number; coup: CoupCouche }
 
 export class Musique {
   /** nombre de nœuds créés (voix persistantes), pour les essais */
@@ -236,6 +239,17 @@ export class Musique {
   private melOsc: OscillatorNode;
   private melEnv: GainNode;
   private percEnv: GainNode;
+  // couche d'assaut : basse pulsée et toms, avec son propre gain pour le fondu
+  private coucheGain: GainNode;
+  private coucheOsc: OscillatorNode;
+  private coucheEnv: GainNode;
+  private tomOsc: OscillatorNode;
+  private tomEnv: GainNode;
+  private queueCouche: PendingCouche[] = [];
+  private intensite = 0;
+  private assaut = false;
+  private dernierTick = 0;
+  private mesureCouche = 0;
 
   constructor(private ctx: AudioContext, dest: AudioNode, probe: boolean) {
     this.rng = makeRng((Date.now() ^ 0x5bd1e995) >>> 0);
@@ -297,8 +311,30 @@ export class Musique {
     this.percEnv = ctx.createGain(); n++;
     this.percEnv.gain.value = FLOOR;
     src.connect(pf); pf.connect(this.percEnv); this.percEnv.connect(bus); src.start();
+    // couche d'assaut, créée une seule fois : branchée sur le bus, donc soumise au volume Musique
+    this.coucheGain = ctx.createGain(); n++;
+    this.coucheGain.gain.value = FLOOR;
+    this.coucheGain.connect(bus);
+    this.coucheEnv = ctx.createGain(); n++;
+    this.coucheEnv.gain.value = FLOOR;
+    this.coucheEnv.connect(this.coucheGain);
+    this.coucheOsc = ctx.createOscillator(); n++;
+    this.coucheOsc.type = 'sine'; this.coucheOsc.frequency.value = 36;
+    this.coucheOsc.connect(this.coucheEnv); this.coucheOsc.start();
+    this.tomEnv = ctx.createGain(); n++;
+    this.tomEnv.gain.value = FLOOR;
+    this.tomEnv.connect(this.coucheGain);
+    this.tomOsc = ctx.createOscillator(); n++;
+    this.tomOsc.type = 'triangle'; this.tomOsc.frequency.value = 90;
+    this.tomOsc.connect(this.tomEnv); this.tomOsc.start();
     this.nodes = n;
   }
+
+  /** Active ou coupe la couche d'intensité d'un assaut (fondu d'entrée et de sortie, volume Musique via le bus). */
+  setAssaut(on: boolean): void { this.assaut = on; }
+
+  /** niveau courant de l'intensité de la couche (0..1), pour les essais */
+  get intensiteCouche(): number { return this.intensite; }
 
   /** niveau du bus (0 coupe tout) */
   setLevel(v: number): void { this.level = Math.max(0, v); this.applyLevel(); }
@@ -359,9 +395,12 @@ export class Musique {
   stop(): void {
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
     this.queue.length = 0;
+    this.queueCouche.length = 0;
+    this.dernierTick = 0;
     try {
       const now = this.ctx.currentTime;
-      for (const g of [this.bassEnv, this.melEnv, this.percEnv]) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(FLOOR, now, 0.05); }
+      for (const g of [this.bassEnv, this.melEnv, this.percEnv, this.coucheEnv, this.tomEnv]) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(FLOOR, now, 0.05); }
+      this.coucheGain.gain.cancelScheduledValues(now); this.coucheGain.gain.setTargetAtTime(FLOOR, now, 0.1);
       this.padGain.gain.cancelScheduledValues(now);
       this.padGain.gain.setTargetAtTime(FLOOR, now, NAPPE_RELACHE / 3);
     } catch { /* rien */ }
@@ -371,9 +410,11 @@ export class Musique {
   /** repart proprement sur une nouvelle mesure, sans notes en retard */
   resync(): void {
     this.queue.length = 0;
+    this.queueCouche.length = 0;
+    this.dernierTick = 0;
     try {
       const now = this.ctx.currentTime;
-      for (const g of [this.bassEnv, this.melEnv, this.percEnv]) { g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(FLOOR, now); }
+      for (const g of [this.bassEnv, this.melEnv, this.percEnv, this.coucheEnv, this.tomEnv]) { g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(FLOOR, now); }
       this.padGain.gain.cancelScheduledValues(now);
       this.padGain.gain.setValueAtTime(FLOOR, now);
       this.nextBarAt = now + 0.15;
@@ -398,7 +439,15 @@ export class Musique {
         this.queue.push({ at: this.nextBarAt + note.t * this.beat, note });
       }
       if (accord.length) this.queue.push({ at: this.nextBarAt, note: accord[0], chord: accord.map((x) => x.midi) });
+      this.planifieCouche(this.nextBarAt);
       this.nextBarAt += 4 * this.beat;
+    }
+    this.majCouche(now);
+    this.queueCouche.sort((a, b) => a.at - b.at);
+    while (this.queueCouche.length && this.queueCouche[0].at < now - 0.25) this.queueCouche.shift();
+    while (this.queueCouche.length && this.queueCouche[0].at < now + HORIZON) {
+      const p = this.queueCouche.shift()!;
+      this.jouerCoup(p.coup, Math.max(p.at, now));
     }
     this.queue.sort((a, b) => a.at - b.at);
     while (this.queue.length && this.queue[0].at < now + HORIZON) {
@@ -406,6 +455,41 @@ export class Musique {
       if (p.chord) this.playPad(p.chord, Math.max(p.at, now), p.note.vel);
       else this.play(p.note, Math.max(p.at, now));
     }
+  }
+
+  /** fait avancer l'intensité vers sa cible et règle le gain de la couche (fondu) */
+  private majCouche(now: number): void {
+    const dt = this.dernierTick > 0 ? Math.min(1, Math.max(0, now - this.dernierTick)) : 0;
+    this.dernierTick = now;
+    this.intensite = avanceIntensite(this.intensite, cibleIntensite(this.assaut ? 'assaut' : 'calme'), dt);
+    try { this.coucheGain.gain.setTargetAtTime(Math.max(FLOOR, niveauCouche(this.intensite)), now, 0.25); } catch { /* rien */ }
+  }
+
+  /** met en file les coups de la couche pour la mesure qui commence à `debut` (rien si éteinte) */
+  private planifieCouche(debut: number): void {
+    if (this.intensite < SEUIL_COUCHE && !this.assaut) { this.mesureCouche = 0; return; }
+    const coups = rythmeAssaut(Math.max(this.intensite, this.assaut ? 0.1 : 0), this.col.racine, this.mesureCouche++);
+    for (const coup of coups) this.queueCouche.push({ at: debut + coup.t * this.beat, coup });
+  }
+
+  private jouerCoup(c: CoupCouche, T: number): void {
+    const dur = c.dur * this.beat;
+    try {
+      if (c.voix === 'pulse') {
+        const e = this.coucheEnv.gain;
+        this.coucheOsc.frequency.setValueAtTime(hz(c.midi), T);
+        e.setValueAtTime(FLOOR, T);
+        e.linearRampToValueAtTime(c.vel, T + 0.015);
+        e.exponentialRampToValueAtTime(FLOOR, T + dur);
+      } else {
+        const e = this.tomEnv.gain;
+        this.tomOsc.frequency.setValueAtTime(hz(c.midi) * 1.5, T);
+        this.tomOsc.frequency.exponentialRampToValueAtTime(hz(c.midi), T + 0.08);
+        e.setValueAtTime(FLOOR, T);
+        e.linearRampToValueAtTime(c.vel * 0.6, T + 0.006);
+        e.exponentialRampToValueAtTime(FLOOR, T + dur);
+      }
+    } catch { /* rien */ }
   }
 
   private play(n: Note, T: number): void {
