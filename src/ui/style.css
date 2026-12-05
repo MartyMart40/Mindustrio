@@ -873,6 +873,10 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 @media (max-width: 899px) {
   .vx-say { left: calc(6px + var(--sal)); right: calc(58px + var(--sar)); transform: none; max-width: none; }
 }
+/* portrait : la fiche d'organe occupe le bas (jusqu'à 30 % de la hauteur) : le message passe au-dessus au lieu de couvrir ses boutons */
+@media (max-width: 899px) and (min-height: 521px) {
+  .vx-root:has(.vx-fiche:not([hidden])) .vx-say { bottom: calc(82px + var(--sab) + 30%); }
+}
 @media (max-height: 520px) and (min-width: 600px) {
   .vx-say { left: calc(134px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); transform: none; max-width: none; }
 }
