@@ -4,7 +4,7 @@
 import { ANIMALS, BRAIN, CREATURES, CREATURE_RULES, HUMANS, ITEMS, ITEM_ORDER, METEO, METEO_WARN, ORGANS, TENTACLE, biomeOf } from '../content/content';
 import { forceMeteo, teinteCycle } from './cielMath';
 import { CHUNK, NodeKind, tkey, tkeyX, tkeyY } from '../sim/types';
-import type { CmdResult, Fx, GameState, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
+import type { CmdResult, CreatureId, Fx, GameState, HumanId, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
 import { brainR, lashRange, organSector } from './brain';
 import { assaultRoute, routeVersion } from '../sim/path';
 import { Camera } from './camera';
@@ -31,7 +31,9 @@ import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
 import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
 import { OUTLINE, drawAnimal, drawCreature, drawMarquesBibitte, rayonCreature, drawHuman, drawNode, drawOrgan } from './shapes';
-import { normTeinte, setTeinte, teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
+import { normTeinte, setTeinte, teinteCourante, teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
+import { Traces, reglagesTraces } from './traces';
+import type { ResolveurCouleurs } from './tracesDessin';
 
 const TAU = Math.PI * 2;
 
@@ -309,7 +311,18 @@ export class Renderer {
 
   /** Palette des couleurs clés (préférence Confort « Couleurs ») ; vide les lutins s'ils dépendent d'elle. */
   private pal: PaletteCouleurs = paletteCouleurs('normales');
+  /** traces de bataille au sol (cadavres, flaques, cratères...) : purement visuelles */
+  readonly traces = new Traces();
+  private qualPref = 'auto';
+  private sigTraces = '';
+  private coulTraces: ResolveurCouleurs = {
+    ami: (id) => te(couleurAmi(this.pal, id, CREATURES[id as CreatureId]?.color ?? '#c77dff')),
+    ennemi: (id) => couleurEnnemi(this.pal, id, HUMANS[id as HumanId]?.color ?? '#9fd0ff'),
+    venin: () => couleurVenin(this.pal),
+    seve: () => tc('#d94a9c'),
+  };
   majCouleurs(): void {
+    this.qualPref = String(getPref('qualite') ?? 'auto');
     const mode = normMode(getPref('couleurs'));
     // apparence de la colonie : la teinte dépend aussi du mode, et tout ce qui est mis en cache avec elle est vidé
     const teinteChangee = setTeinte(normTeinte(getPref('teinte')), mode);
@@ -347,7 +360,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.sprites.reset(); this.humSprites.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
+  reset(seed: number, planet = 1): void { this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.sprites.reset(); this.humSprites.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     const g = this.g, z = cam.zoom, dpr = this.dpr;
@@ -421,6 +434,7 @@ export class Renderer {
     if (ov.showRoute || ov.routeHints) this.drawRoute(state, ov, time);
     this.drawGrowth(state, time);
     if (!sk.has('seg')) this.drawFlow(state, x0, y0, x1, y1, time, lod);
+    this.drawTraces(state);
     if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); }
     this.drawFx(state, x0, y0, x1, y1, time);
     this.drawAlarm(state, x0, y0, x1, y1, time);
@@ -438,6 +452,17 @@ export class Renderer {
     const sa = drawSiteArrow(g, state, cam, this.freeRect(cam, ov), this.arrowHits, !!ov.hideTargets);
     if (sa) { this.arrowHits.push(sa); this.addObst(sa.sx - 9, sa.sy - 9, sa.sx + 9, sa.sy + 9); }
     this.flushLabels(cam, ov);
+  }
+
+  /** Traces de bataille : lues dans les effets de la simulation, posées sous les unités. */
+  private drawTraces(state: GameState): void {
+    const T = this.traces;
+    const sig = this.qualPref + '|' + this.lowDetail + '|' + (this.calm || this.reduced);
+    if (sig !== this.sigTraces) { this.sigTraces = sig; T.regler(reglagesTraces(this.qualPref, this.lowDetail, this.calm || this.reduced)); }
+    T.observer(state.fx, state.tick);
+    if (!T.liste.length || this.skip.has('unit')) return;
+    const v = this.view, p = this.pal;
+    T.dessiner(this.g, v[0], v[1], v[2], v[3], this.zoomNow, this.dpr, this.coulTraces, p.mode + '|' + teinteCourante(), p.mode === 'contraste');
   }
 
   /** Enregistre une étiquette de l'image (pose et dessin dans flushLabels). Les objets sont réutilisés d'une image à l'autre. */
