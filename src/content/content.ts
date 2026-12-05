@@ -348,9 +348,9 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   },
   // méga-bibittes : stade 4, éclosion très longue et très chère, une seule vivante de chaque
   cocon_royal: {
-    name: 'Cocon royal', desc: 'Couve une méga-bibitte, une seule de chaque à la fois : Léviathan ailé ou Béhémoth. Éclosion très lente et prix énorme (voir sa fiche et le Codex).',
+    name: 'Cocon royal', desc: 'Couve une méga-bibitte, une seule de chaque à la fois : Léviathan ailé, Béhémoth ou Reine-mère. Éclosion très lente et prix énorme (voir sa fiche et le Codex).',
     cost: { biomasse: 900, chitine: 300, or: 100 }, hp: 900, color: '#3fd6b8', stage: 4, place: 'tapis', buildTicks: 14 * TPS,
-    spawn: 'leviathan', spawnTicks: 180 * TPS, spawnCost: { biomasse: 18000, chitine: 800, or: 500, methane: 700 }, brood: 2, spawns: ['leviathan', 'behemoth'],
+    spawn: 'leviathan', spawnTicks: 180 * TPS, spawnCost: { biomasse: 18000, chitine: 800, or: 500, methane: 700 }, brood: 3, spawns: ['leviathan', 'behemoth', 'reine'],
   },
 };
 export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'bombarde'];
@@ -387,6 +387,8 @@ export interface CreatureDef {
   sting?: { slow: number; ticks: number };
   /** poids dans l'alerte des humains et l'entretien (absent : 1). Une nuée de moucherons pèse peu. */
   weight?: number;
+  /** ponte : toutes les `every` tics, une créature `type` naît à ses pieds ; au plus `cap` pondues vivantes à la fois. */
+  lays?: { type: CreatureId; every: number; cap: number };
 }
 /** Poids d'une créature dans l'alerte et l'entretien (1 sauf mention contraire). */
 export function creatureWeight(type: CreatureId): number { return CREATURES[type].weight ?? 1; }
@@ -437,6 +439,10 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
   behemoth: { name: 'Béhémoth', hp: 28000, damage: 150, cooldown: 60, range: 2.6, speed: 0.9, color: '#6a1fa0', aggro: 70, mega: true, cap: 1, vsPost: 1.2, splash: 1.6,
     cost: { biomasse: 15000, chitine: 700, or: 400, methane: 400, ichor: 6 },
     desc: 'Méga-bibitte du sol, cuirassée comme une forteresse. Ses coups brisent bastions et forteresse. Une seule à la fois, et elle coûte une fortune.' },
+  reine: { name: 'Reine-mère', hp: 24000, damage: 70, cooldown: 60, range: 2.4, speed: 0.5, color: '#d6a640', aggro: 70, mega: true, cap: 1, vsPost: 1,
+    lays: { type: 'rampant', every: 5 * TPS, cap: 12 }, hatchTicks: 200 * TPS,
+    cost: { biomasse: 17000, chitine: 750, or: 450, methane: 500, neurogel: 400 },
+    desc: 'Méga-bibitte pondeuse. Très lente, énorme, elle marche avec la meute et pond un rampant toutes les 5 secondes, jusqu\'à douze en vie. Ses propres coups sont faibles : sa force, c\'est la couvée. Une seule à la fois, et elle coûte une fortune.' },
 };
 
 /** sim-06 : consignes des couveuses et matrices (Organ.posture ; absent = 'chasse'). */
@@ -699,6 +705,7 @@ export const BASE_MODS: Mods = {
   // sim-03 : additifs à 0, multiplicatifs à 1 (voir Mods)
   thorns: 0, tapisRadius: 0, leech: 0, deathBurst: 0, slow: 0,
   fungus: 1, hatch: 1, hatchCost: 1, fireRate: 1, wallHp: 1, corpse: 1, corpseReach: 1, stealth: 1, nidHeal: 1, calm: 1,
+  venom: 0, plates: 0, wingSpeed: 0, netShort: 0, packBonus: 0,
 };
 
 export interface EvolutionDef {
@@ -711,6 +718,8 @@ export interface EvolutionDef {
   toStage?: number;
   /** répétable : le coût est multiplié par costGrowth^niveau. */
   repeatable?: boolean; costGrowth?: number;
+  /** répétable : nombre de niveaux au plus (absent : sans fin). */
+  maxLevel?: number;
   /** effets : multiplicateurs ajoutés (0.15 = +15 %) aux Mods, ou drapeaux. */
   mods?: Partial<Mods>;
   flag?: 'crossWater' | 'crossRock';
@@ -790,6 +799,23 @@ export const EVOLUTIONS: EvolutionDef[] = [
     desc: 'Créatures 30 % plus résistantes et plus fortes.' },
   { id: 'couvees', branch: 'creatures', name: 'Couvées nombreuses', stage: 3, cost: { biomasse: 300, chitine: 60, neurogel: 20 }, mods: { brood: 0.5 },
     desc: 'Chaque couveuse et chaque matrice entretient 50 % de créatures en plus.' },
+
+  // --- branche des bibittes : niveaux achetés avec les ressources, coût croissant (stade Ganglion, comme les couveuses)
+  { id: 'cb_venin', branch: 'creatures', name: 'Crocs venimeux', stage: 3, repeatable: true, maxLevel: 5, costGrowth: 1.5,
+    cost: { biomasse: 500, chitine: 80, methane: 30 }, mods: { venom: 0.08 },
+    desc: 'Les créatures frappent 8 % plus fort par niveau (jusqu\'à 5 niveaux). Elles gardent une goutte verte aux crocs.' },
+  { id: 'cb_plaques', branch: 'creatures', name: 'Plaques chitineuses', stage: 3, repeatable: true, maxLevel: 5, costGrowth: 1.5,
+    cost: { biomasse: 450, chitine: 100 }, mods: { plates: 0.1 },
+    desc: 'Les créatures ont 10 % de vie en plus par niveau (jusqu\'à 5 niveaux), même celles déjà écloses. Elles se couvrent de plaques sombres.' },
+  { id: 'cb_ailes', branch: 'creatures', name: 'Ailes puissantes', stage: 3, repeatable: true, maxLevel: 5, costGrowth: 1.5,
+    cost: { chitine: 80, or: 60, methane: 20 }, mods: { wingSpeed: 0.08, netShort: 0.1 },
+    desc: 'Les volants vont 8 % plus vite par niveau et les filets des lance-filets durent 10 % moins longtemps (jusqu\'à 5 niveaux).' },
+  { id: 'cb_couvee', branch: 'creatures', name: 'Couvée rapide', stage: 3, repeatable: true, maxLevel: 4, costGrowth: 1.5,
+    cost: { biomasse: 400, chitine: 60, neurogel: 15 }, mods: { hatch: 0.12 },
+    desc: 'Les couveuses, matrices, ruches, terriers et cocons incubent 12 % plus vite par niveau (jusqu\'à 4 niveaux).' },
+  { id: 'cb_meute', branch: 'creatures', name: 'Instinct de meute', stage: 3, repeatable: true, maxLevel: 5, costGrowth: 1.5,
+    cost: { biomasse: 600, chitine: 80, or: 80, neurogel: 20 }, mods: { packBonus: 0.02 },
+    desc: 'Chaque créature frappe 2 % plus fort par niveau pour chaque autre créature qui attaque la même cible tout près, jusqu\'à six autres (jusqu\'à 5 niveaux).' },
 
   // --- mutations répétables (stade Cortex) : le côté sans fin, payé en neurogel et en ichor
   { id: 'm_degats', branch: 'defense', name: 'Mutation : venin', stage: 4, repeatable: true, costGrowth: 1.6,

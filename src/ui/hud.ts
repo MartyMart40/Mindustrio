@@ -2548,9 +2548,10 @@ export class Hud {
     }
     for (const c of this.evoCards) {
       const def = c.def;
-      const done = !def.repeatable && state.evo.done.includes(def.id);
       const lvl = state.evo.levels[def.id] || 0;
-      setText(c.name, def.name + (def.repeatable ? ', niveau ' + lvl : ''));
+      const maxed = def.maxLevel !== undefined && lvl >= def.maxLevel;
+      const done = (!def.repeatable && state.evo.done.includes(def.id)) || maxed;
+      setText(c.name, def.name + (def.repeatable ? ', niveau ' + lvl + (def.maxLevel !== undefined ? ' sur ' + def.maxLevel : '') : ''));
       let cost: Cost = def.cost;
       try { cost = evolutionCost(state, def.id); } catch { /* garde le coût de base */ }
       const ck = JSON.stringify(cost) + (done ? 'd' : '');
@@ -2564,7 +2565,7 @@ export class Hud {
       let st = '', cls = '';
       let can = false;
       const closed = !done && voieEtat.get(def.id) === 'exclue';
-      if (done) { st = 'Acquise'; cls = 'vx-st-done'; }
+      if (done) { st = maxed ? 'Niveau maximal' : 'Acquise'; cls = 'vx-st-done'; }
       else if (closed) { st = raisonExclue(state, def.id); cls = 'vx-st-lock'; }
       else {
         const stageLow = state.evo.stage < def.stage;

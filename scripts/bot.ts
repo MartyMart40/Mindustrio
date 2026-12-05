@@ -51,6 +51,9 @@ if (process.argv.includes('--x-succion2')) { const e = EVOLUTIONS.find((x) => x.
 /** --conseils : affiche le conseil d'économie du guide chaque minute ; --suivre-conseils : le bot pose aussi ce qu'il propose. */
 /** --x-ailes : construit des ruches ailées près du cerveau, puis un cocon royal au camp de siège au stade 4 (béhémoth d'abord, léviathan ensuite) : mesure de l'effet des méga-bibittes. */
 const ailes = process.argv.includes('--x-ailes');
+/** --x-bibittes : le bot achète aussi la branche des évolutions de bibittes (cb_*), sinon il les ignore ; --x-reine : le cocon royal fait aussi éclore la Reine-mère. */
+const bibittes = process.argv.includes('--x-bibittes');
+const reine = process.argv.includes('--x-reine');
 /** --x-terrier : des terriers près du cerveau (fouisseuses et bombes vivantes tour à tour) et une ruche qui lâche des nuées de moucherons : mesure de leur effet. */
 const terrier = process.argv.includes('--x-terrier');
 const ter = { surgit: 0, bombes: 0, nuees: 0, moucherons: 0 };
@@ -672,7 +675,7 @@ function evolveStep(reserve: Cost, saving: boolean): void {
   if (saving) return;
   reserve = { ...reserve, biomasse: 150 };
   for (const e of EVOLUTIONS) {
-    if (e.toStage !== undefined || e.id === 'm_offrande' || !voieWanted(e.id) || !canEvolve(s, e.id).ok) continue;
+    if (e.toStage !== undefined || e.id === 'm_offrande' || (e.id.startsWith('cb_') && !bibittes) || !voieWanted(e.id) || !canEvolve(s, e.id).ok) continue;
     if (!canAffordCost(evolutionCost(s, e.id), reserve)) continue;
     applyCommand(s, { type: 'evoluer', id: e.id });
     return;
@@ -915,9 +918,9 @@ function setPostures(): void {
     if (o.type === 'ruche') { order(o, 'chasse', (n++ & 1) === 0 ? 'libellule' : 'guepe'); continue; }
     if (o.type === 'cocon_royal') {
       // un béhémoth d'abord (il brise bastions et forteresse), un léviathan ensuite ; en assaut sur les camps de siège
-      let behemoth = false;
-      for (const c of s.creatures.values()) if (c.type === 'behemoth') behemoth = true;
-      order(o, 'siege', behemoth ? 'leviathan' : 'behemoth');
+      let behemoth = false, leviathan = false, queen = false;
+      for (const c of s.creatures.values()) { if (c.type === 'behemoth') behemoth = true; else if (c.type === 'leviathan') leviathan = true; else if (c.type === 'reine') queen = true; }
+      order(o, 'siege', behemoth ? (reine && leviathan && !queen ? 'reine' : 'leviathan') : 'behemoth');
       continue;
     }
     if (o.type !== 'couveuse' && o.type !== 'matrice') continue;
