@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 32,
+    titre: 'Photo et tambours',
+    date: '2026-12-05',
+    points: [
+      'Menu, Photo de la colonie : toute ta colonie cadrée dans une image, avec planète, stade et temps de jeu. Au téléphone, tu peux la partager directement.',
+      'Pendant un assaut, la musique monte : une basse pulsée et des tambours entrent en fondu, puis s’effacent quand l’assaut finit.',
+      'Les bruitages varient un peu à chaque fois et ne saturent plus quand beaucoup d’ennemis meurent. Nouveaux sons : tentacule coupé, avant-poste détruit, adaptation prise.',
+    ],
+  },
+  {
     version: 31,
     titre: 'L’or passe en premier',
     date: '2026-12-05',
@@ -56,16 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Quand ta biomasse dort au stock et que le stade suivant attend autre chose, le guide te dit quoi en faire : des glandes de plus pour la chitine, des digesteurs pour le minerai en attente, ou un gisement d’or ou de fer à relier.',
       'Glandes et digesteurs : le bouton Fais-le les pose près du cerveau en un toucher, après confirmation. Pour l’or et le fer, le bouton Gisement trouve le plus proche.',
-    ],
-  },
-  {
-    version: 26,
-    titre: 'Pouce plus libre',
-    date: '2026-12-05',
-    points: [
-      'La barre rapide ne cache plus rien : elle monte au-dessus du bandeau d’outil (Annuler, Changer, la croix) et s’efface devant le tiroir des organes, la liste d’objectifs dépliée et la carte d’accueil.',
-      'Après un assaut, la vitesse que tu avais choisie revient toute seule au lieu de rester à x1. Deux touchers de moins à chaque assaut.',
-      'Le bouton Gisement propose d’abord le genre de gisement que l’objectif demande (le fer, puis l’or...). Le rappel d’assaut ne fige plus un compte à rebours périmé, et le message de pose directe tient en deux lignes.',
     ],
   },
 ];
