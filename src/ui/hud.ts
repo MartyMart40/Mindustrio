@@ -21,6 +21,9 @@ import { etatSurregime } from './siege';
 import { currentIndex, evaluate, markDone, nextStep, objectiveList, tutorialActive } from './objectives';
 import type { Objective } from './objectives';
 import { economieAdvice } from './economie';
+
+/** secondes de jeu pendant lesquelles le conseil d'économie attend après un conseil de défense, pour ne pas alterner avec lui */
+const GARDE_DEFENSE = { attente: 10 };
 import { defenseAdvice } from './defense';
 import type { DefenseAdvice } from './defense';
 import { DominationPanel, StartScreen, planetName, targetList } from './planet';
@@ -240,6 +243,8 @@ export class Hud {
   /** nodules reliés sans aucune ressource dans leur secteur (renseigné par l'application) */
   emptyNodules = 0;
   private advice: DefenseAdvice | null = null; private adviceTick = -100;
+  /** dernier tic où le guide de défense avait un conseil : l'économie attend un peu après, pour ne pas clignoter */
+  private defenseSeen = -1e9;
   private objGo!: HTMLButtonElement;
   private objDo!: HTMLButtonElement;
   private sideEl!: HTMLElement; private objTog!: HTMLButtonElement; private objShown = false; private objPref: '' | '0' | '1' = '';
@@ -2446,7 +2451,8 @@ export class Hud {
     if (Math.abs(state.tick - this.adviceTick) >= 15) {
       this.adviceTick = state.tick;
       try { this.advice = defenseAdvice(state, { net: this.net, empty: this.emptyNodules, wasLow: !!this.advice && this.advice.id === 'def-revenu' }); } catch { this.advice = null; }
-      if (!this.advice) try { this.advice = economieAdvice(state, { parMin: { or: this.meter.rate('or', 60) * 60, fer: this.meter.rate('fer', 60) * 60 } }); } catch { this.advice = null; }
+      if (this.advice) this.defenseSeen = state.tick;
+      if (!this.advice && state.tick - this.defenseSeen >= GARDE_DEFENSE.attente * TPS) try { this.advice = economieAdvice(state, { parMin: { or: this.meter.rate('or', 60) * 60, fer: this.meter.rate('fer', 60) * 60 } }); } catch { this.advice = null; }
     }
     const adv = this.advice;
     const key = (state.planet || 1) + ':' + done.map((d) => (d ? '1' : '0')).join('') + (adv ? '|' + adv.id + '|' + adv.text : '');
