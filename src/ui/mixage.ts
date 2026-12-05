@@ -1,0 +1,31 @@
+/**
+ * Mixage des bruitages : logique pure (aucun DOM, aucun WebAudio).
+ * Mesuré en vrai (sortie maîtresse, fenêtres de 400 ms) : les sons d'alerte doivent dominer
+ * la musique, l'ambiance et les bruitages fréquents. Ces facteurs corrigent les écarts constatés,
+ * sans toucher au caractère des sons (même hauteur, même enveloppe, seul le niveau change).
+ */
+
+/** Facteur de gain par bruitage (1 si absent). */
+export const ECHELLE_SFX: Readonly<Record<string, number>> = {
+  // alertes : ils étaient plus discrets que la mort ou la pose, ils passent devant
+  alerte: 2.5,
+  repousse: 1.8,
+  // bruitages très fréquents : ils ne doivent pas couvrir les alertes
+  organe: 0.7,
+  pose: 0.5,
+  explosion: 0.55,
+  mort: 0.85,
+};
+
+/** Sons d'alerte, qui doivent rester plus forts que tout bruitage fréquent. */
+export const SONS_ALERTE: readonly string[] = ['assaut', 'alerte', 'repousse', 'stade', 'conquete'];
+
+/** Bruitages fréquents (tir, absorption, mort, pose...), jamais plus forts que les alertes. */
+export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'ui'];
+
+/** Facteur de gain d'un bruitage, borné entre 0 et 4 (un nom inconnu vaut 1). */
+export function echelleSfx(nom: string): number {
+  const v = ECHELLE_SFX[nom];
+  if (v === undefined || !Number.isFinite(v)) return 1;
+  return Math.max(0, Math.min(4, v));
+}

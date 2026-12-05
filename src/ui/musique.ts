@@ -17,14 +17,14 @@ export const MODE = [0, 2, 3, 5, 7, 9, 10];
 /** pentatonique mineure (incluse dans le mode) */
 export const PENTA = [0, 3, 5, 7, 10];
 /** gain de bus (la musique reste sous les bruitages) */
-export const GAIN_BUS = 0.35;
+export const GAIN_BUS = 0.07;
 /** niveau de chaque voix avant le bus */
 export const GAIN_BASSE = 0.32;
 export const GAIN_NAPPE = 0.035;
 export const GAIN_MELODIE = 0.15;
 export const GAIN_PERC = 0.4;
 /** niveaux de base des voix de stade (avant leur niveau relatif et le bus) */
-export const GAIN_STADE: Record<VoixStade, number> = { contre: 0.1, arpege: 0.08, grave: 0.3, accent: 0.2 };
+export const GAIN_STADE: Record<VoixStade, number> = { contre: 0.1, arpege: 0.08, grave: 0.22, accent: 0.2 };
 /** écho de la mélodie */
 export const ECHO_DELAI = 0.33;
 export const ECHO_REINJECTION = 0.3;

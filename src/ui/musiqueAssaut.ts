@@ -8,7 +8,7 @@
 export const MONTEE_S = 3;
 export const DESCENTE_S = 4;
 /** niveau maximal de la couche (avant le bus de la musique) */
-export const GAIN_COUCHE = 0.5;
+export const GAIN_COUCHE = 0.75;
 /** en dessous de ce seuil, la couche est considérée comme éteinte (plus de notes planifiées) */
 export const SEUIL_COUCHE = 0.02;
 

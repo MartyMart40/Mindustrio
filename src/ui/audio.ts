@@ -8,6 +8,7 @@ import { peutAnnoncer } from './ambianceMath';
 import type { MeteoId } from '../sim/types';
 import { armeVibrations, vibre } from './vibre';
 import { autoriseDepart, facteurHauteur, facteurVolume } from './sonVariation';
+import { echelleSfx } from './mixage';
 
 export { getVibrations, peutVibrer, setVibrations } from './vibre';
 
@@ -97,6 +98,8 @@ export class Sfx {
   private suspended = false;
   private musicOn = false;
   private pan = 0;
+  /** facteur de mixage du son en cours de synthèse (voir mixage.ts) */
+  private echelle = 1;
   private lastAbsorbe = -1e9;
   private lastAnnonce = -1e9;
   private chaine = 0;
@@ -170,7 +173,7 @@ export class Sfx {
   }
 
   /** niveau de la nappe grave : baissée de moitié quand la musique joue */
-  private ambTarget(): number { return (0.055 + this.tension * 0.03) * (this.musicOn ? 0.5 : 1); }
+  private ambTarget(): number { return (0.012 + this.tension * 0.007) * (this.musicOn ? 0.5 : 1); }
 
   private applyAmbience(): void {
     if (!this.amb || !this.ctx) return;
@@ -304,6 +307,7 @@ export class Sfx {
     const ctx = this.ctx, out = this.out;
     if (!ctx || !out) return;
     const t = ctx.currentTime + delay;
+    vol *= this.echelle;
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type;
     o.frequency.setValueAtTime(Math.max(20, f0), t);
@@ -322,6 +326,7 @@ export class Sfx {
     const ctx = this.ctx, out = this.out;
     if (!ctx || !out || !this.noiseBuf) return;
     const t = ctx.currentTime + delay;
+    vol *= this.echelle;
     const src = ctx.createBufferSource(), flt = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = this.noiseBuf;
     flt.type = kind; flt.Q.value = q;
@@ -355,8 +360,10 @@ export class Sfx {
     this.last.set(name, now);
     if (JINGLES.has(name)) this.music?.duck();
     this.pan = Number.isFinite(pan) ? pan : 0;
+    this.echelle = echelleSfx(name);
     try { this.synth(name, vol * facteurVolume(Math.random()), now); } catch { /* un son raté ne doit jamais gêner le jeu */ }
     this.pan = 0;
+    this.echelle = 1;
   }
 
   /** variante parmi 3 (jamais deux fois la même de suite) */
