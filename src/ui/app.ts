@@ -34,6 +34,8 @@ import { AUTO, planRemplacer, pointDuCamp } from '../sim/auto';
 import { cibleDeSiege } from './conquete';
 import { LIBELLE_POUSSER_PLUTOT, bilanGeste, gesteDuGuide, gesteSpawner, messageRegle, texteGeste } from './auto';
 import type { Geste } from './auto';
+import { apercuDuGeste, boiteCadrable, cadrerApercu } from './apercu';
+import type { Vue } from './apercu';
 import { capturerPlan, planColler, reglagesDuPlan } from '../sim/plans';
 import type { CollePlan, PlanItem } from '../sim/plans';
 import { ajouterPlan, bilanColle, ecrireCarnet, libelleColler, libelleCopier, lireCarnet, planCourant, planSuivant, resumePlan, texteColle } from './plans';
@@ -127,7 +129,7 @@ export function mount(root: HTMLElement): void {
   let warnedWave = 0;
 
   const overlay: Overlay = {
-    hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFixed: false, planFinger: null, dragLabel: null, organ: null, ghost: null, colle: null, removeAt: null, organCheck: null,
+    hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFixed: false, planFinger: null, dragLabel: null, organ: null, ghost: null, colle: null, gestePlans: null, removeAt: null, organCheck: null,
     removeKeys: null, removeOrgan: 0, rangeOrgan: 0, selected: null, focus: null,
     prevX: new Map(), prevY: new Map(), alpha: 1, waveLabel: '',
     origin: null, originBrain: false, brainRange: false, rangeAt: null, goal: null, alertAt: null, armed: null, safeTop: 70, safeBottom: 80, sideW: 0, sideBottom: 70, cornerH: 0, showRoute: false, routeHints: false, showWave: false, free: null,
@@ -223,7 +225,7 @@ export function mount(root: HTMLElement): void {
     hud.resetGame();
     lastAutosave = performance.now();
     if (speed === 0) speed = lastSpeed || 1;
-    goal = null; goalKey = ''; ghost = null; removal = null; remKey = ''; undo = null; undoOrg = null; undoRet = null; geste = null; colle = null; gesteRepos = 0; dernierAuto = 0;
+    goal = null; goalKey = ''; ghost = null; removal = null; remKey = ''; undo = null; undoOrg = null; undoRet = null; geste = null; vueAvant = null; colle = null; gesteRepos = 0; dernierAuto = 0;
     tune.close();
     overlay.goal = null; overlay.alertAt = null; overlay.armed = null;
     const v = uiState(state).view as { x?: number; y?: number; z?: number; v?: number } | undefined;
@@ -370,7 +372,7 @@ export function mount(root: HTMLElement): void {
     }
     tool = t;
     down = null;
-    ghost = null; removal = null; remKey = ''; serie = false; geste = null; colle = null;
+    ghost = null; removal = null; remKey = ''; serie = false; geste = null; vueAvant = null; colle = null;
     proposal = null; picking = false; propKey = '';
     if (t.kind !== 'tentacule') gis = null;
     hud.dropToast('cmd:retirer'); hud.dropToast('depart'); hud.dropToast('depart-refus');
@@ -421,7 +423,7 @@ export function mount(root: HTMLElement): void {
     const cadre = cadrer(boite, cam.w, cam.h, margePour(boite));
     const propre: Overlay = {
       ...overlay, hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFinger: null, dragLabel: null, organ: null, ghost: null, colle: null,
-      removeAt: null, organCheck: null, removeKeys: null, removeOrgan: 0, rangeOrgan: 0, selected: null, focus: null, origin: null, brainRange: false,
+      removeAt: null, organCheck: null, removeKeys: null, removeOrgan: 0, rangeOrgan: 0, selected: null, focus: null, origin: null, brainRange: false, gestePlans: null,
       rangeAt: null, goal: null, alertAt: null, armed: null, showRoute: false, routeHints: false, showWave: false, free: null, waveLabel: '', alpha: 1,
     };
     let image: HTMLCanvasElement;
@@ -760,6 +762,8 @@ export function mount(root: HTMLElement): void {
   /** Efface toute proposition en attente (tentacule, fantôme, retrait) : rien n'est dépensé. */
   // « Fais-le » : le geste proposé (confirmation dans la barre), et le tic avant lequel le bouton reste caché
   let geste: Geste | null = null;
+  /** la vue d'avant le cadrage de l'aperçu : rendue si le joueur annule, oubliée s'il confirme */
+  let vueAvant: Vue | null = null;
   let gesteRepos = 0;
   let dernierAuto = 0;
   // plans à coller : le carnet (localStorage) et le plan en main
@@ -826,10 +830,18 @@ export function mount(root: HTMLElement): void {
   function doGoal(): void {
     const g = gesteDuGuide(game, hud.adviceId);
     if (!g) { hud.toast(hud.adviceId === 'def-rebrancher' ? 'Rien à rebrancher pour l’instant : voir le conseil.' : 'Rien à poser pour ce conseil.', 'info', undefined, 'geste'); return; }
+    const avant = vueAvant;
     clearPending();
-    geste = g;
-    const p = g.rebranche ? g.rebranche.pousses[0].to : g.pousse ? g.pousse.to : g.plan.poses[0];
-    goto(p.x, p.y);
+    geste = g; vueAvant = avant;
+    // l'aperçu du geste doit tenir à l'écran, dans la zone que la barre de confirmation laisse libre
+    const boite = boiteCadrable(apercuDuGeste(g), freeArea());
+    const fin = glideSt ? { x: glideSt.x1, y: glideSt.y1, zoom: glideSt.z1 } : { x: cam.x, y: cam.y, zoom: cam.zoom };
+    const cadre = boite ? cadrerApercu(boite, fin, cam.w, cam.h, freeArea()) : null;
+    if (cadre) { vueAvant = avant || fin; glide(cadre.x, cadre.y, cadre.zoom); }
+    else if (!boite) {
+      const p = g.rebranche ? g.rebranche.pousses[0].to : g.pousse ? g.pousse.to : g.plan.poses[0];
+      goto(p.x, p.y);
+    }
   }
   /** Envoie les poses du plan comme le ferait le doigt ; renvoie le nombre de réussites. */
   function poserPlan(poses: { organ: OrganId; x: number; y: number }[], sons: boolean): number {
@@ -847,7 +859,7 @@ export function mount(root: HTMLElement): void {
   }
   function confirmGeste(): void {
     const vu = geste;
-    geste = null;
+    geste = null; vueAvant = null;
     if (!vu) return;
     if (vu.genre === 'spawner') {
       const sg = vu.cible ? gesteSpawner(game, vu.cible, 0) : null;
@@ -2439,6 +2451,17 @@ export function mount(root: HTMLElement): void {
     overlay.colle = colle && colle.at && colle.plan
       ? [...colle.plan.poses.map((p) => ({ organ: p.organ, x: p.x, y: p.y, ok: true })), ...colle.plan.refus.map((p) => ({ organ: p.organ, x: p.x, y: p.y, ok: false }))]
       : null;
+    // aperçu du geste en attente : fantômes des organes (comme un plan collé) et tracés des tentacules
+    overlay.gestePlans = null;
+    if (geste) {
+      const ap = apercuDuGeste(geste);
+      if (ap.organes.length) overlay.colle = [...(overlay.colle || []), ...ap.organes];
+      if (ap.traces.length) overlay.gestePlans = ap.traces;
+    } else if (vueAvant) {
+      // geste annulé (ou abandonné) : la vue d'avant revient
+      glide(vueAvant.x, vueAvant.y, vueAvant.zoom);
+      vueAvant = null;
+    }
     if (removal) {
       // le retrait proposé suit l'état : comptes recalculés, effacé si la chose a disparu
       if (tool.kind !== 'retirer' || game.gameOver) { removal = null; remKey = ''; }

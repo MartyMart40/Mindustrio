@@ -47,6 +47,8 @@ export interface Overlay {
   ghost: Pt | null;
   /** plan en train d'être collé : un fantôme par organe, vert si l'emplacement est valide, rouge sinon */
   colle: { organ: OrganId; x: number; y: number; ok: boolean }[] | null;
+  /** tentacules d'un geste « Fais-le » en attente de confirmation : tracés dessinés comme une proposition de pousse, ou null */
+  gestePlans: { plan: GrowthPlan; from: Pt; to: Pt }[] | null;
   /** tuile à surligner en rouge pour un retrait proposé qui n'est ni un organe ni un tentacule (cicatrice) */
   removeAt: Pt | null;
   organCheck: CmdResult | null;
@@ -2134,6 +2136,77 @@ export class Renderer {
     g.globalAlpha = 1;
   }
 
+  /** Tracé proposé d'un tentacule : trait pointillé, départ, bout (ou jonction), ou croix quand il est impossible. */
+  private drawPlan(g: CanvasRenderingContext2D, plan: GrowthPlan | null, from: Pt | null, to: Pt | null, fixed: boolean, time: number): void {
+    const joinKey = plan ? (plan as { join?: number }).join : undefined;
+    if (plan && from && (plan.path.length || joinKey !== undefined)) {
+      const ok = plan.ok;
+      const path = plan.path;
+      const jx = joinKey !== undefined ? tkeyX(joinKey) + 0.5 : 0, jy = joinKey !== undefined ? tkeyY(joinKey) + 0.5 : 0;
+      const trace = (): void => {
+        g.beginPath();
+        g.moveTo(from.x + 0.5, from.y + 0.5);
+        for (const p of path) g.lineTo(p.x + 0.5, p.y + 0.5);
+        if (joinKey !== undefined) g.lineTo(jx, jy);
+      };
+      // trait épais : PLAN_W tuile, jamais moins de PLAN_MIN_PX pixels à l'écran
+      const pw = Math.max(PLAN_W, PLAN_MIN_PX / this.zoomNow);
+      g.strokeStyle = 'rgba(10,4,10,0.6)'; g.lineWidth = pw * 1.7; trace(); g.stroke();
+      g.strokeStyle = ok ? 'rgba(255,150,200,0.92)' : 'rgba(255,90,60,0.92)';
+      g.lineWidth = pw;
+      g.setLineDash([pw * 1.6, pw * 1.3]); g.lineDashOffset = this.lowDetail || this.calm ? 0 : -time * 1.6;
+      trace(); g.stroke();
+      g.setLineDash([]); g.lineDashOffset = 0;
+      const col = ok ? '#ffd0ee' : '#ff6b4a';
+      if (joinKey !== undefined) {
+        // jonction : une agrafe sur le segment visé, deux anneaux qui se resserrent
+        const pr = 0.5 + ((time * 1.4) % 1) * 0.35;
+        g.strokeStyle = '#1a0b10'; g.lineWidth = 0.2;
+        g.beginPath(); g.arc(jx, jy, 0.46, 0, TAU); g.stroke();
+        g.strokeStyle = ok ? '#9dff8a' : '#ff6b4a'; g.lineWidth = 0.1;
+        g.beginPath(); g.arc(jx, jy, 0.46, 0, TAU); g.stroke();
+        g.globalAlpha = 1 - (pr - 0.5) / 0.35;
+        g.lineWidth = 0.06;
+        g.beginPath(); g.arc(jx, jy, 1.35 - pr, 0, TAU); g.stroke();
+        g.globalAlpha = 1;
+        g.lineWidth = 0.09; g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(jx - 0.2, jy - 0.2); g.lineTo(jx + 0.2, jy + 0.2);
+        g.moveTo(jx + 0.2, jy - 0.2); g.lineTo(jx - 0.2, jy + 0.2);
+        if (ok) { g.strokeStyle = '#eaffe0'; }
+        g.stroke();
+      } else {
+        // bout du tracé : disque plein, et anneau qui respire quand la proposition est posée
+        const e = path[path.length - 1];
+        g.fillStyle = '#1a0b10';
+        g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, 0.36, 0, TAU); g.fill();
+        g.fillStyle = col;
+        g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, 0.3, 0, TAU); g.fill();
+        if (fixed) {
+          const rr = 0.6 + (this.lowDetail || this.calm ? 0 : Math.sin(time * 5) * 0.07);
+          g.strokeStyle = '#1a0b10'; g.lineWidth = 0.16;
+          g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, rr, 0, TAU); g.stroke();
+          g.strokeStyle = col; g.lineWidth = 0.08;
+          g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, rr, 0, TAU); g.stroke();
+        }
+      }
+      g.strokeStyle = col; g.lineWidth = 0.07;
+      g.beginPath(); g.arc(from.x + 0.5, from.y + 0.5, 0.42, 0, TAU); g.stroke();
+    } else if (plan && from && to && !plan.ok) {
+      // tracé impossible et vide : un trait fin vers la cible et une croix rouge, pour que la raison ait un endroit
+      const fx = from.x + 0.5, fy = from.y + 0.5, tx = to.x + 0.5, ty = to.y + 0.5;
+      g.setLineDash([0.2, 0.25]); g.strokeStyle = 'rgba(255,90,60,0.75)'; g.lineWidth = Math.max(0.1, 2 / this.zoomNow);
+      g.beginPath(); g.moveTo(fx, fy); g.lineTo(tx, ty); g.stroke();
+      g.setLineDash([]);
+      g.strokeStyle = '#1a0b10'; g.lineWidth = 0.22;
+      g.beginPath(); g.moveTo(tx - 0.3, ty - 0.3); g.lineTo(tx + 0.3, ty + 0.3); g.moveTo(tx + 0.3, ty - 0.3); g.lineTo(tx - 0.3, ty + 0.3); g.stroke();
+      g.strokeStyle = '#ff6b4a'; g.lineWidth = 0.11;
+      g.beginPath(); g.moveTo(tx - 0.3, ty - 0.3); g.lineTo(tx + 0.3, ty + 0.3); g.moveTo(tx + 0.3, ty - 0.3); g.lineTo(tx - 0.3, ty + 0.3); g.stroke();
+      g.strokeStyle = '#ff6b4a'; g.lineWidth = 0.07;
+      g.beginPath(); g.arc(fx, fy, 0.42, 0, TAU); g.stroke();
+    }
+  }
+
   // ------------------------------------------------------------ aperçus des outils
   private drawOverlay(state: GameState, ov: Overlay, time: number): void {
     const g = this.g;
@@ -2177,73 +2250,8 @@ export class Renderer {
       g.fillStyle = 'rgba(255,90,60,0.45)'; g.strokeStyle = '#ff6b4a'; g.lineWidth = 0.08;
       g.fillRect(ov.removeAt.x, ov.removeAt.y, 1, 1); g.strokeRect(ov.removeAt.x, ov.removeAt.y, 1, 1);
     }
-    const joinKey = ov.plan ? (ov.plan as { join?: number }).join : undefined;
-    if (ov.plan && ov.planFrom && (ov.plan.path.length || joinKey !== undefined)) {
-      const ok = ov.plan.ok;
-      const path = ov.plan.path;
-      const jx = joinKey !== undefined ? tkeyX(joinKey) + 0.5 : 0, jy = joinKey !== undefined ? tkeyY(joinKey) + 0.5 : 0;
-      const trace = (): void => {
-        g.beginPath();
-        g.moveTo(ov.planFrom!.x + 0.5, ov.planFrom!.y + 0.5);
-        for (const p of path) g.lineTo(p.x + 0.5, p.y + 0.5);
-        if (joinKey !== undefined) g.lineTo(jx, jy);
-      };
-      // trait épais : PLAN_W tuile, jamais moins de PLAN_MIN_PX pixels à l'écran
-      const pw = Math.max(PLAN_W, PLAN_MIN_PX / this.zoomNow);
-      g.strokeStyle = 'rgba(10,4,10,0.6)'; g.lineWidth = pw * 1.7; trace(); g.stroke();
-      g.strokeStyle = ok ? 'rgba(255,150,200,0.92)' : 'rgba(255,90,60,0.92)';
-      g.lineWidth = pw;
-      g.setLineDash([pw * 1.6, pw * 1.3]); g.lineDashOffset = this.lowDetail || this.calm ? 0 : -time * 1.6;
-      trace(); g.stroke();
-      g.setLineDash([]); g.lineDashOffset = 0;
-      const col = ok ? '#ffd0ee' : '#ff6b4a';
-      if (joinKey !== undefined) {
-        // jonction : une agrafe sur le segment visé, deux anneaux qui se resserrent
-        const pr = 0.5 + ((time * 1.4) % 1) * 0.35;
-        g.strokeStyle = '#1a0b10'; g.lineWidth = 0.2;
-        g.beginPath(); g.arc(jx, jy, 0.46, 0, TAU); g.stroke();
-        g.strokeStyle = ok ? '#9dff8a' : '#ff6b4a'; g.lineWidth = 0.1;
-        g.beginPath(); g.arc(jx, jy, 0.46, 0, TAU); g.stroke();
-        g.globalAlpha = 1 - (pr - 0.5) / 0.35;
-        g.lineWidth = 0.06;
-        g.beginPath(); g.arc(jx, jy, 1.35 - pr, 0, TAU); g.stroke();
-        g.globalAlpha = 1;
-        g.lineWidth = 0.09; g.lineCap = 'round';
-        g.beginPath();
-        g.moveTo(jx - 0.2, jy - 0.2); g.lineTo(jx + 0.2, jy + 0.2);
-        g.moveTo(jx + 0.2, jy - 0.2); g.lineTo(jx - 0.2, jy + 0.2);
-        if (ok) { g.strokeStyle = '#eaffe0'; }
-        g.stroke();
-      } else {
-        // bout du tracé : disque plein, et anneau qui respire quand la proposition est posée
-        const e = path[path.length - 1];
-        g.fillStyle = '#1a0b10';
-        g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, 0.36, 0, TAU); g.fill();
-        g.fillStyle = col;
-        g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, 0.3, 0, TAU); g.fill();
-        if (ov.planFixed) {
-          const rr = 0.6 + (this.lowDetail || this.calm ? 0 : Math.sin(time * 5) * 0.07);
-          g.strokeStyle = '#1a0b10'; g.lineWidth = 0.16;
-          g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, rr, 0, TAU); g.stroke();
-          g.strokeStyle = col; g.lineWidth = 0.08;
-          g.beginPath(); g.arc(e.x + 0.5, e.y + 0.5, rr, 0, TAU); g.stroke();
-        }
-      }
-      g.strokeStyle = col; g.lineWidth = 0.07;
-      g.beginPath(); g.arc(ov.planFrom.x + 0.5, ov.planFrom.y + 0.5, 0.42, 0, TAU); g.stroke();
-    } else if (ov.plan && ov.planFrom && ov.planTo && !ov.plan.ok) {
-      // tracé impossible et vide : un trait fin vers la cible et une croix rouge, pour que la raison ait un endroit
-      const fx = ov.planFrom.x + 0.5, fy = ov.planFrom.y + 0.5, tx = ov.planTo.x + 0.5, ty = ov.planTo.y + 0.5;
-      g.setLineDash([0.2, 0.25]); g.strokeStyle = 'rgba(255,90,60,0.75)'; g.lineWidth = Math.max(0.1, 2 / this.zoomNow);
-      g.beginPath(); g.moveTo(fx, fy); g.lineTo(tx, ty); g.stroke();
-      g.setLineDash([]);
-      g.strokeStyle = '#1a0b10'; g.lineWidth = 0.22;
-      g.beginPath(); g.moveTo(tx - 0.3, ty - 0.3); g.lineTo(tx + 0.3, ty + 0.3); g.moveTo(tx + 0.3, ty - 0.3); g.lineTo(tx - 0.3, ty + 0.3); g.stroke();
-      g.strokeStyle = '#ff6b4a'; g.lineWidth = 0.11;
-      g.beginPath(); g.moveTo(tx - 0.3, ty - 0.3); g.lineTo(tx + 0.3, ty + 0.3); g.moveTo(tx + 0.3, ty - 0.3); g.lineTo(tx - 0.3, ty + 0.3); g.stroke();
-      g.strokeStyle = '#ff6b4a'; g.lineWidth = 0.07;
-      g.beginPath(); g.arc(fx, fy, 0.42, 0, TAU); g.stroke();
-    }
+    this.drawPlan(g, ov.plan, ov.planFrom, ov.planTo, ov.planFixed, time);
+    if (ov.gestePlans) for (const q of ov.gestePlans) this.drawPlan(g, q.plan, q.from, q.to, true, time);
     if (this.joins.length) {
       // soudure réussie : éclat vert qui s'ouvre
       while (this.joins.length && time - this.joins[0].t > 0.9) this.joins.shift();
