@@ -13,8 +13,8 @@ import type { OrganId } from '../sim/types';
 import { drawOrgan } from './shapes';
 import { aDetail, drawFinition } from './organesDetail';
 import type { ModeCouleurs } from './couleurs';
-import { teinteCourante } from './teintes';
-import type { Teinte } from './teintes';
+import { styleCourant } from './style';
+import { apparenceCourante } from './teintes';
 
 const TAU = Math.PI * 2;
 /** période de l'animation de chaque type (secondes), 0 pour un organe immobile */
@@ -45,7 +45,7 @@ const PURGE_AFTER = 120;
  * (détaillée ou simple) et le mode de couleurs en font partie, pour qu'un changement de réglage
  * ne ressorte jamais une planche d'un autre rendu.
  */
-export function cleLutin(type: string, col: string, dq: number, detail: boolean, mode: ModeCouleurs, teinte: Teinte = teinteCourante()): string {
+export function cleLutin(type: string, col: string, dq: number, detail: boolean, mode: ModeCouleurs, teinte: string = apparenceCourante()): string {
   return type + '|' + col + '|' + dq + '|' + (detail && aDetail(type) ? 'D' : 'S') + '|' + mode + '|' + teinte;
 }
 
@@ -107,11 +107,25 @@ export class OrganSprites {
         // centre de l'organe au milieu exact de sa case, une unité = une tuile
         g.setTransform(dq, 0, 0, dq, (ph % COLS) * size + size / 2, Math.floor(ph / COLS) * size + size / 2);
         // ombre portée douce, cuite dans le lutin (gratuite à l'écran)
-        g.fillStyle = SHADOW;
-        g.beginPath(); g.ellipse(0.06, 0.08, 0.42, 0.36, 0, 0, TAU); g.fill();
+        const st = styleCourant();
+        if (st === 'classique') {
+          g.fillStyle = SHADOW;
+          g.beginPath(); g.ellipse(0.06, 0.08, 0.42, 0.36, 0, 0, TAU); g.fill();
+        } else if (st === 'encre') {
+          // Encre : l'ombre est faite de hachures obliques à la plume, sans transparence (le liseré suit la silhouette)
+          g.save();
+          g.beginPath(); g.ellipse(0.06, 0.1, 0.42, 0.36, 0, 0, TAU); g.clip();
+          g.strokeStyle = '#2a2018'; g.lineWidth = 0.028; g.lineCap = 'round';
+          g.beginPath();
+          for (let k = -4; k <= 4; k++) { g.moveTo(k * 0.11 - 0.2, 0.55); g.lineTo(k * 0.11 + 0.3, -0.35); }
+          g.stroke();
+          g.restore();
+        }
         drawOrgan(g, type, 0, 0, 1, (ph / N_PHASES) * per, col);
         if (fin) drawFinition(g, type, 0, 0, 1, (ph / N_PHASES) * per, col, mode);
       }
+      // (style visuel : pas de halo cuit dans ces planches, y toucher les rend plus lentes à poser ; le Néon éclaire
+      // les organes par leur socle, voir drawBases du renderer)
       s = { canvas, size, used: 0 };
       this.sheets.set(key, s);
     }

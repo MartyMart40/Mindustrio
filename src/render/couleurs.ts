@@ -7,6 +7,9 @@
  * Contraste élevé : couleurs éclaircies, contours blancs sur les ennemis, les paquets et le cerveau.
  */
 
+import { ennemiRefStyle, ennemisStyle } from './style';
+import type { Style } from './style';
+
 export type ModeCouleurs = 'normales' | 'daltonisme' | 'contraste';
 
 export const MODES_COULEURS: ModeCouleurs[] = ['normales', 'daltonisme', 'contraste'];
@@ -82,7 +85,7 @@ export interface BaseCouleurs { matieres?: Record<string, string>; amis?: Record
  * Palette d'un mode. `base` donne les couleurs du contenu (matières, humains) que le contraste
  * élevé éclaircit ; sans lui, le contraste élevé ne touche que contours et barres.
  */
-export function paletteCouleurs(mode: ModeCouleurs, base?: BaseCouleurs): PaletteCouleurs {
+export function paletteCouleurs(mode: ModeCouleurs, base?: BaseCouleurs, style: Style = 'classique'): PaletteCouleurs {
   if (mode === 'daltonisme') {
     return {
       mode, matieres: { ...MATIERES_DALTONIEN }, amis: { ...AMIS_DALTONIEN }, ennemis: { ...ENNEMIS_DALTONIEN },
@@ -107,6 +110,12 @@ export function paletteCouleurs(mode: ModeCouleurs, base?: BaseCouleurs): Palett
       contourPaquet: 'rgba(255,255,255,0.95)', largeurPaquet: 0.075,
       contourEnnemi: '#ffffff', largeurEnnemi: 0.1, contourCerveau: '#ffffff',
     };
+  }
+  // Normales : le style peut imposer les couleurs des humains (Néon : cyan et rouge électrique)
+  const en = ennemisStyle(style, mode, base?.ennemis);
+  if (Object.keys(en).length > 0) {
+    const ref = ennemiRefStyle(style, mode) ?? NORMALES.ennemi;
+    return { ...NORMALES, ennemis: en, ennemi: ref, barre: { ...NORMALES.barre, ennemi: ref }, tir: { ...NORMALES.tir, ennemi: style === 'neon' ? '#9ff6ff' : NORMALES.tir.ennemi } };
   }
   return NORMALES;
 }

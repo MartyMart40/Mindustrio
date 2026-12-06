@@ -12,6 +12,8 @@
  * Effets réduits et prefers-reduced-motion coupent le mouvement (tourelles figées sur leur cible, drapeaux
  * droits, pas de fumée mouvante ni de projecteur) ; la qualité Basse retire en plus fissures fines et débris.
  */
+import { habillerLutin } from './styleLutin';
+import { cleStyle, styleCourant } from './style';
 import { CREATURES } from '../content/content';
 import type { Fx, GameState, Outpost } from '../sim/types';
 import type { ModeCouleurs } from './couleurs';
@@ -271,7 +273,8 @@ function bakerCorps(genre: GenreFort, level: number, t: Teinte, dq: number): { c
   canvas.width = size; canvas.height = size;
   const g = canvas.getContext('2d')!;
   g.setTransform(dq, 0, 0, dq, size / 2, size / 2);
-  ombre(g, genre);
+  // l'ombre translucide fausserait la silhouette du halo ou du liseré (voir styleLutin.ts)
+  if (styleCourant() === 'classique') ombre(g, genre);
   if (genre === 'avant-poste') corpsAvantPoste(g, t, level);
   else if (genre === 'bastion') corpsBastion(g, t);
   else if (genre === 'forteresse') corpsForteresse(g, t);
@@ -376,12 +379,12 @@ export class Forts {
   private lutinCorps(genre: GenreFort, level: number, cfg: CfgForts): Lutin | null {
     const dq = Math.max(8, Math.min(40, Math.round(cfg.d / 2) * 2));
     const lv = genre === 'avant-poste' ? Math.min(level, 6) : 0;
-    const key = genre + '|' + lv + '|' + cfg.mode + '|' + dq + '|' + (cfg.contour === null ? 0 : 1) + '|' + cfg.accent;
+    const key = genre + '|' + lv + '|' + cfg.mode + '|' + dq + '|' + (cfg.contour === null ? 0 : 1) + '|' + cfg.accent + cleStyle();
     let s = this.corps.get(key);
     if (s === undefined) {
       if (this.corps.size > 40) this.corps.clear();
       const b = bakerCorps(genre, lv, this.tint(cfg), dq);
-      s = { canvas: b.canvas, w: b.w, used: this.frame };
+      s = { canvas: habillerLutin(b.canvas, dq, styleCourant(), cfg.accent), w: b.w, used: this.frame };
       this.corps.set(key, s);
     }
     s.used = this.frame;
@@ -390,7 +393,7 @@ export class Forts {
 
   private lutinRuine(genre: GenreFort, cfg: CfgForts): Lutin {
     const dq = Math.max(8, Math.min(40, Math.round(cfg.d / 2) * 2));
-    const key = genre + '|' + cfg.mode + '|' + dq + '|' + cfg.accent;
+    const key = genre + '|' + cfg.mode + '|' + dq + '|' + cfg.accent + cleStyle();
     let s = this.ruinesLutins.get(key);
     if (s === undefined) {
       if (this.ruinesLutins.size > 24) this.ruinesLutins.clear();

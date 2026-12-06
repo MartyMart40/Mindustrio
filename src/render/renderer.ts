@@ -45,6 +45,8 @@ import { drawSiteArrow, drawSites } from './sites';
 import { Forts, PROJECTEURS } from './forts';
 import { capProjecteur, genreFort } from './fortsMath';
 import { Eclairage } from './eclairage';
+import { normStyle, paramsStyle, styleCourant } from './style';
+import type { Style } from './style';
 import { eclairageActif, forceEclair, niveauEclairage, reglagesEclairage } from './eclairageMath';
 import type { ReglagesEclairage } from './eclairageMath';
 import { dessinerMeduses } from './meduse';
@@ -62,7 +64,7 @@ import { FERME, LutinsEscadrille, VOL_ARME, VOL_VIDE, drawBombe, drawFlaque, dra
 import { purgerLutinsSerpent } from './serpentDessin';
 import type { EtatCreature } from './shapes';
 import { serpentAlt, serpentAnneaux } from '../sim/serpent';
-import { normTeinte, setTeinte, teinteCourante, teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
+import { normTeinte, setTeinte, apparenceCourante, teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
 import { Traces, reglagesTraces } from './traces';
 import type { ResolveurCouleurs } from './tracesDessin';
 
@@ -245,7 +247,7 @@ export class Renderer {
     const f = storm ? forceMeteo(state.tick, wt, METEO.poussiere.duree, METEO_WARN).force : 0;
     this.eau.draw(this.g, this.chunks, state, x0, y0, x1, y1, time, {
       biome: biomeOf(state.planet || 1).id, nuit: this.nuitDe(state), vent: forceVent(storm, f), crue, zoom: z,
-      segs: this.segIdx.buckets, bx: state.brain.x + 0.5, by: state.brain.y + 0.5, br: this.br, herbe: [this.chunks.treeLight, this.chunks.treeMid],
+      neon: styleCourant() === 'neon', segs: this.segIdx.buckets, bx: state.brain.x + 0.5, by: state.brain.y + 0.5, br: this.br, herbe: [this.chunks.treeLight, this.chunks.treeMid],
     });
   }
   /** lutins des organes animés (voir OrganSprites) */
@@ -421,6 +423,8 @@ export class Renderer {
 
   /** Palette des couleurs clés (préférence Confort « Couleurs ») ; vide les lutins s'ils dépendent d'elle. */
   private pal: PaletteCouleurs = paletteCouleurs('normales');
+  /** style visuel (Confort), post-traitement et ses réglages (voir style.ts, postStyle.ts) */
+  private styleVu: Style = 'classique';
   /** traces de bataille au sol (cadavres, flaques, cratères...) : purement visuelles */
   readonly traces = new Traces();
   private qualPref = 'auto';
@@ -434,14 +438,22 @@ export class Renderer {
   majCouleurs(): void {
     this.qualPref = String(getPref('qualite') ?? 'auto');
     const mode = normMode(getPref('couleurs'));
-    // apparence de la colonie : la teinte dépend aussi du mode, et tout ce qui est mis en cache avec elle est vidé
-    const teinteChangee = setTeinte(normTeinte(getPref('teinte')), mode);
+    const style = normStyle(getPref('style'));
+    // apparence de la colonie : la teinte dépend aussi du mode et du style, et tout ce qui est mis en cache avec elle est vidé
+    const teinteChangee = setTeinte(normTeinte(getPref('teinte')), mode, style);
+    const styleChange = style !== this.styleVu;
+    this.styleVu = style;
     if (teinteChangee) { this.cores.clear(); this.segTex.clear(); this.chunks.viderTapis(); this.decor.reset(); purgerLutinsSerpent(); }
+    if (styleChange) {
+      // style visuel : sol (fond, arbres, textures), lutins et post-traitement refaits
+      this.chunks.setStyle(style); this.decor.reset(); this.sprites.reset(); this.humSprites.reset(); this.forts.viderLutins();
+      this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.segTex.clear();
+    }
     // cosmétiques (forme du cerveau, motif des tentacules) : un cosmétique verrouillé retombe sur le Classique
     const mem = lireMemoire();
     const cosmChange = setCosmetiques(normForme(String(getPref('cerveauForme')), mem), normMotif(String(getPref('tentaculeMotif')), mem));
     if (cosmChange) { viderFormesCerveau(); this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; }
-    if (mode === this.pal.mode) {
+    if (mode === this.pal.mode && !styleChange) {
       if (teinteChangee) { this.sprites.reset(); this.humSprites.reset(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; }
       return;
     }
@@ -450,7 +462,7 @@ export class Renderer {
       for (const k of Object.keys(src)) o[k] = src[k].color;
       return o;
     };
-    this.pal = paletteCouleurs(mode, { matieres: col(ITEMS), amis: col(CREATURES), ennemis: col(HUMANS) });
+    this.pal = paletteCouleurs(mode, { matieres: col(ITEMS), amis: col(CREATURES), ennemis: col(HUMANS) }, style);
     this.sprites.reset(); this.humSprites.reset(); this.forts.viderLutins();
     this.segTex.clear(); // les motifs de tentacules dépendent aussi du mode de couleurs
     this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false;
@@ -590,7 +602,9 @@ export class Renderer {
 
   /** Règle l'éclairage de nuit selon la qualité (Basse : aucun calcul), les effets réduits et le contraste élevé. */
   reglerEclairage(qualite: string, lowDetail: boolean, resolution: number, calm: boolean, contraste: boolean): void {
-    this.reglEcl = reglagesEclairage(niveauEclairage(qualite, lowDetail, resolution), calm, contraste);
+    // Encre : pas de lumière de nuit colorée (le ciel pose un voile sépia à la place)
+    const ps = paramsStyle(normStyle(getPref('style')));
+    this.reglEcl = reglagesEclairage(ps.nuit.eclairage ? niveauEclairage(qualite, lowDetail, resolution) : 0, calm, contraste);
   }
 
   /**
@@ -738,7 +752,7 @@ export class Renderer {
     T.observer(state.fx, state.tick);
     if (!T.liste.length || this.skip.has('unit')) return;
     const v = this.view, p = this.pal;
-    T.dessiner(this.g, v[0], v[1], v[2], v[3], this.zoomNow, this.dpr, this.coulTraces, p.mode + '|' + teinteCourante(), p.mode === 'contraste');
+    T.dessiner(this.g, v[0], v[1], v[2], v[3], this.zoomNow, this.dpr, this.coulTraces, p.mode + '|' + apparenceCourante(), p.mode === 'contraste');
   }
 
   /** Enregistre une étiquette de l'image (pose et dessin dans flushLabels). Les objets sont réutilisés d'une image à l'autre. */
@@ -1241,7 +1255,23 @@ export class Renderer {
     g.lineCap = 'round'; g.lineJoin = 'round';
     const st = this.tstyle;
     const W = [0, largeurTentacule(1, st.stade), largeurTentacule(2, st.stade), largeurTentacule(3, st.stade)];
-    for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = OUTLINE; g.lineWidth = W[lv] + 0.13; g.stroke(paths[lv]); }
+    const sty = paramsStyle(styleCourant());
+    if (sty.id === 'neon' && st.motif === 'classique') {
+      // Néon : tube sombre au bord lumineux et au coeur vif (la lueur vient du post-traitement)
+      const T = sty.tentacule;
+      this.bioDernier = null;
+      // halo cuit dans la texture (gratuit à l'écran) : deux traits larges et pâles sous le tube
+      g.strokeStyle = tc(T.bord!);
+      g.globalAlpha = 0.09; for (let lv = 1; lv <= 3; lv++) { g.lineWidth = W[lv] + 0.8; g.stroke(paths[lv]); }
+      g.globalAlpha = 0.2; for (let lv = 1; lv <= 3; lv++) { g.lineWidth = W[lv] + 0.42; g.stroke(paths[lv]); }
+      g.globalAlpha = 1;
+      for (let lv = 1; lv <= 3; lv++) { g.lineWidth = W[lv] + 0.1; g.stroke(paths[lv]); }
+      for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = tc(T.corps!); g.lineWidth = W[lv] * 0.72; g.stroke(paths[lv]); }
+      for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = tc(T.coeur!); g.globalAlpha = 0.55 + 0.15 * lv; g.lineWidth = Math.max(0.05, W[lv] * 0.2); g.stroke(paths[lv]); }
+      g.globalAlpha = 1;
+      return canvas;
+    }
+    for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = sty.contour; g.lineWidth = W[lv] + sty.contourPlus; g.stroke(paths[lv]); }
     this.bioDernier = null;
     if (st.motif !== 'classique') {
       // motif cosmétique (tentacules.ts / motifsTentacules.ts) : remplace les détails du stade
@@ -1265,6 +1295,13 @@ export class Renderer {
       g.setLineDash([]);
     }
     for (let lv = 1; lv <= 3; lv++) { g.strokeStyle = tc(SEG_COL[lv]); g.lineWidth = W[lv]; g.stroke(paths[lv]); }
+    if (sty.tentacule.hachure) {
+      // Encre : hachures à la plume en travers du tentacule, et un trait d'ombre sur le dessous
+      g.lineCap = 'butt'; g.setLineDash([0.035, 0.1]);
+      g.strokeStyle = 'rgba(30,20,12,0.5)';
+      for (let lv = 1; lv <= 3; lv++) { g.lineWidth = W[lv] * 0.8; g.stroke(paths[lv]); }
+      g.setLineDash([]); g.lineCap = 'round';
+    }
     g.strokeStyle = tc('rgba(255,170,210,0.28)');
     for (let lv = 1; lv <= 3; lv++) { g.lineWidth = W[lv] * 0.3; g.stroke(paths[lv]); }
     if (st.anneaux) {
@@ -1765,8 +1802,12 @@ export class Renderer {
       }
     }
     g.lineCap = 'round'; g.lineJoin = 'round';
+    const neon = styleCourant() === 'neon';
+    if (neon) g.globalCompositeOperation = 'lighter';
     if (pulse) {
       // un voile clair à 25 % sur toute la largeur du tentacule, et un fil plus vif au milieu
+      // (Néon : additif et plus fort, l'onde du battement fait briller les tentacules)
+      if (neon) { g.strokeStyle = tc('rgba(255,110,225,0.45)'); g.lineWidth = 0.7; g.stroke(pulse); }
       g.strokeStyle = tc('rgba(255,226,244,0.25)'); g.lineWidth = 0.55;
       g.stroke(pulse);
       g.strokeStyle = tc('rgba(255,236,248,0.5)'); g.lineWidth = 0.12;
@@ -1788,6 +1829,7 @@ export class Renderer {
         g.stroke(act);
       }
     }
+    if (neon) g.globalCompositeOperation = 'source-over';
     if (lod && idx.cutKeys.length) this.drawCutHeads(state, x0, y0, x1, y1, time);
     if (this.puffs.length) {
       while (this.puffs.length && time - this.puffs[0].t > 0.45) this.puffs.shift();
@@ -2307,9 +2349,17 @@ export class Renderer {
     }
     const lw = Math.max(BASE_EDGE_PX / this.zoomNow, 0.04);
     g.lineWidth = lw;
+    const neon = styleCourant() === 'neon';
     const paint = (p: Path2D, col: string): void => {
-      g.globalAlpha = BASE_ALPHA; g.fillStyle = col; g.fill(p);
-      g.globalAlpha = 1; g.strokeStyle = col; g.stroke(p);
+      g.globalAlpha = neon ? 0.42 : BASE_ALPHA; g.fillStyle = col; g.fill(p);
+      g.strokeStyle = col;
+      if (neon) {
+        // Néon : le socle de chaque organe brille (deux traits larges et pâles autour de l'anneau)
+        g.globalAlpha = 0.14; g.lineWidth = lw * 6; g.stroke(p);
+        g.globalAlpha = 0.28; g.lineWidth = lw * 3; g.stroke(p);
+        g.lineWidth = lw;
+      }
+      g.globalAlpha = 1; g.stroke(p);
     };
     for (const [col, p] of cats) paint(p, col);
     if (grey) paint(grey, '#857a82');
