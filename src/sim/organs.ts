@@ -6,6 +6,7 @@
 import { CREATURES, CREATURE_RULES, ECONOMY, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL } from '../content/content';
 import { defiMult } from './defi';
 import { overdriveOn } from './evolution';
+import { denseOf } from './dense';
 import { arbreAbattu, arbreChocEclosion, arbrePose } from './arbre';
 import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
 import { spawnCreature } from './combat';
@@ -73,7 +74,7 @@ export function placeOrgan(state: GameState, organ: OrganId, x: number, y: numbe
   };
   state.organs.set(o.id, o);
   const k = tkey(x, y);
-  state.organAt.set(k, o.id);
+  denseOf(state.organAt).put(k, o.id);
   for (let i = state.scars.length - 1; i >= 0; i--) if (state.scars[i].x === x && state.scars[i].y === y) state.scars.splice(i, 1);
   if (def.blocks) invalidatePath(state);
   if (def.place === 'ligne') {
@@ -88,7 +89,7 @@ function removeOrgan(state: GameState, o: Organ): void {
   state.organs.delete(o.id);
   if (ORGANS[o.type].blocks) invalidatePath(state);
   const k = tkey(o.x, o.y);
-  if (state.organAt.get(k) === o.id) state.organAt.delete(k);
+  if (state.organAt.get(k) === o.id) denseOf(state.organAt).drop(k);
   const seg = state.segments.get(k);
   if (seg && seg.organ === o.id) seg.organ = 0;
   if (o.type === 'spawner') state.dirty = true; // son tapis disparaît : tout est recalculé au prochain tic
@@ -215,6 +216,22 @@ function tickPlants(state: GameState, plants: Organ[]): void {
 }
 
 // ---------------------------------------------------------------- nodules
+/** Tuiles d'un secteur circulaire (dy puis dx croissants, comme les boucles d'origine), mémorisées par rayon. */
+interface Sector { n: number; dx: Int32Array; dy: Int32Array; dk: Float64Array; d2: Int32Array }
+const SECTORS = new Map<number, Sector>();
+function sectorOf(radius: number): Sector {
+  let s = SECTORS.get(radius);
+  if (s !== undefined) return s;
+  const r = Math.floor(radius), r2 = radius * radius;
+  const dxs: number[] = [], dys: number[] = [];
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r2) { dxs.push(dx); dys.push(dy); }
+  const n = dxs.length;
+  s = { n, dx: Int32Array.from(dxs), dy: Int32Array.from(dys), dk: new Float64Array(n), d2: new Int32Array(n) };
+  for (let i = 0; i < n; i++) { s.dk[i] = dxs[i] * 65536 + dys[i]; s.d2[i] = dxs[i] * dxs[i] + dys[i] * dys[i]; }
+  SECTORS.set(radius, s);
+  return s;
+}
+
 /** Rayon effectif du secteur d'un nodule (par défaut) ou d'un nid, en tuiles. */
 export function sectorRadius(state: GameState, type: OrganId = 'nodule'): number {
   return (ORGANS[type].sector ?? 0) * state.evo.mods.sector;
@@ -283,42 +300,41 @@ function glutted(state: GameState, kind: NodeKind, rooted: Record<number, number
 /** Lance la pousse du nodule vers le meilleur nœud de son secteur. Renvoie la clé visée, ou -1. */
 function sprout(state: GameState, o: Organ, radius: number, aimed: Set<number>): number {
   if (state.stock.biomasse < NODULE_RESERVE) return -1;
-  const r = Math.floor(radius), r2 = radius * radius;
   // segments reliés du secteur (points de départ possibles) et nœuds libres
   const segs: Segment[] = [];
   let nodes: number[] = []; // x, y à plat, pour la meilleure priorité rencontrée
   let rank = -1;
   const rooted: Record<number, number> = {}; // nœuds déjà enracinés dans le secteur, par type
-  for (let dy = -r; dy <= r; dy++) {
-    for (let dx = -r; dx <= r; dx++) {
-      if (dx * dx + dy * dy > r2) continue;
-      const x = o.x + dx, y = o.y + dy;
-      const k = tkey(x, y);
-      const seg = state.segments.get(k);
-      if (seg !== undefined) {
-        if (!seg.connected) continue;
-        segs.push(seg);
-        if (seg.rooted) {
-          const under = nodeAt(state, x, y);
-          if (under !== null) rooted[under.kind] = (rooted[under.kind] ?? 0) + 1;
-        }
-        continue;
+  const sec = sectorOf(radius);
+  const base = tkey(o.x, o.y);
+  const segIx = denseOf(state.segments), orgIx = denseOf(state.organAt);
+  for (let i = 0; i < sec.n; i++) {
+    const k = base + sec.dk[i];
+    const seg = segIx.get(o.x + sec.dx[i], o.y + sec.dy[i]);
+    if (seg !== undefined) {
+      if (!seg.connected) continue;
+      segs.push(seg);
+      if (seg.rooted) {
+        const under = nodeAt(state, o.x + sec.dx[i], o.y + sec.dy[i]);
+        if (under !== null) rooted[under.kind] = (rooted[under.kind] ?? 0) + 1;
       }
-      const node = nodeAt(state, x, y);
-      if (node === null || node.amount <= 0 || NODES[node.kind] === undefined) continue;
-      const nr = NODE_RANK[node.kind] ?? 0;
-      if (nr > 0 && glutted(state, node.kind, rooted)) continue;
-      if (nr < rank || aimed.has(k) || state.organAt.has(k)) continue;
-      if (o.avoid !== undefined) {
-        const until = o.avoid[k];
-        if (until !== undefined) {
-          if (until > state.tick) continue;
-          delete o.avoid[k];
-        }
-      }
-      if (nr > rank) { rank = nr; nodes = []; }
-      nodes.push(x, y);
+      continue;
     }
+    const x = o.x + sec.dx[i], y = o.y + sec.dy[i];
+    const node = nodeAt(state, x, y);
+    if (node === null || node.amount <= 0 || NODES[node.kind] === undefined) continue;
+    const nr = NODE_RANK[node.kind] ?? 0;
+    if (nr > 0 && glutted(state, node.kind, rooted)) continue;
+    if (nr < rank || aimed.has(k) || orgIx.get(x, y) !== undefined) continue;
+    if (o.avoid !== undefined) {
+      const until = o.avoid[k];
+      if (until !== undefined) {
+        if (until > state.tick) continue;
+        delete o.avoid[k];
+      }
+    }
+    if (nr > rank) { rank = nr; nodes = []; }
+    nodes.push(x, y);
   }
   if (rank < 0 || segs.length === 0) return -1;
   if (rank === 0 && (rooted[NodeKind.Arbre] ?? 0) >= NODULE_MAX_TREES) return -1; // la ligne a déjà de quoi faire
@@ -362,23 +378,23 @@ const NEIGHBOURS = [1, 0, -1, 0, 0, 1, 0, -1];
 
 /** Rétracte un segment automatique du secteur devenu inutile (un seul par appel). */
 function retractOne(state: GameState, o: Organ, radius: number, held: Set<number>): void {
-  const r = Math.floor(radius), r2 = radius * radius;
   let best = -1, bd = -1;
-  for (let dy = -r; dy <= r; dy++) {
-    for (let dx = -r; dx <= r; dx++) {
-      const d = dx * dx + dy * dy;
-      if (d > r2 || d <= bd) continue;
-      const x = o.x + dx, y = o.y + dy;
-      const k = tkey(x, y);
-      const seg = state.segments.get(k);
-      if (seg === undefined || seg.auto !== true || seg.rooted || seg.item !== null || seg.organ !== 0 || held.has(k)) continue;
-      let leaf = true;
-      for (let n = 0; n < 8 && leaf; n += 2) {
-        const c = state.segments.get(tkey(x + NEIGHBOURS[n], y + NEIGHBOURS[n + 1]));
-        if (c !== undefined && c.parent === k) leaf = false;
-      }
-      if (leaf) { best = k; bd = d; }
+  const sec = sectorOf(radius);
+  const base = tkey(o.x, o.y);
+  const segIx = denseOf(state.segments);
+  for (let i = 0; i < sec.n; i++) {
+    const d = sec.d2[i];
+    if (d <= bd) continue;
+    const k = base + sec.dk[i];
+    const x = o.x + sec.dx[i], y = o.y + sec.dy[i];
+    const seg = segIx.get(x, y);
+    if (seg === undefined || seg.auto !== true || seg.rooted || seg.item !== null || seg.organ !== 0 || held.has(k)) continue;
+    let leaf = true;
+    for (let n = 0; n < 8 && leaf; n += 2) {
+      const c = segIx.get(x + NEIGHBOURS[n], y + NEIGHBOURS[n + 1]);
+      if (c !== undefined && c.parent === k) leaf = false;
     }
+    if (leaf) { best = k; bd = d; }
   }
   if (best >= 0) retractSegment(state, best);
 }
@@ -395,27 +411,26 @@ const NID_RETRY_TICKS = 15 * TPS;
  */
 function tickNids(state: GameState, nids: Organ[]): void {
   const radius = sectorRadius(state, 'nid');
-  const r = Math.floor(radius), r2 = radius * radius;
+  const r2 = radius * radius;
+  const sec = sectorOf(radius);
+  const segIx = denseOf(state.segments), orgIx = denseOf(state.organAt);
   const heal = (NID_REPAIR_PER_SEC * NID_TICKS * (state.evo.mods.nidHeal ?? 1)) / TPS; // sim-03 : Symbiose
   for (const o of nids) {
     if ((state.tick + o.id * 7) % NID_TICKS !== 0) continue;
     const linked: Segment[] = [], cut: Segment[] = [];
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (dx * dx + dy * dy > r2) continue;
-        const k = tkey(o.x + dx, o.y + dy);
-        const seg = state.segments.get(k);
-        if (seg !== undefined) {
-          if (seg.connected) {
-            linked.push(seg);
-            if (seg.hp < seg.maxHp) seg.hp = Math.min(seg.maxHp, seg.hp + heal);
-          } else cut.push(seg);
-        }
-        const oid = state.organAt.get(k);
-        if (oid !== undefined) {
-          const other = state.organs.get(oid);
-          if (other !== undefined && other.connected && other.hp < other.maxHp) other.hp = Math.min(other.maxHp, other.hp + heal);
-        }
+    for (let i = 0; i < sec.n; i++) {
+      const x = o.x + sec.dx[i], y = o.y + sec.dy[i];
+      const seg = segIx.get(x, y);
+      if (seg !== undefined) {
+        if (seg.connected) {
+          linked.push(seg);
+          if (seg.hp < seg.maxHp) seg.hp = Math.min(seg.maxHp, seg.hp + heal);
+        } else cut.push(seg);
+      }
+      const oid = orgIx.get(x, y);
+      if (oid !== undefined) {
+        const other = state.organs.get(oid);
+        if (other !== undefined && other.connected && other.hp < other.maxHp) other.hp = Math.min(other.maxHp, other.hp + heal);
       }
     }
     let busy = false;

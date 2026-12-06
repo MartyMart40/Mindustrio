@@ -12,6 +12,7 @@ import { biomeRules, planetRichness, rawTargets, traitOf } from './scale';
 import type { PlanetTarget } from './scale';
 import { hash2, rand } from './rng';
 import { deliver } from './stock';
+import { tapisVersion } from './tapisVersion';
 import type { Animal, AnimalId, Chunk, GameState } from './types';
 import { CHUNK, NodeKind, TPS, Terrain, ckey, tkey } from './types';
 
@@ -655,12 +656,32 @@ function repopulate(state: GameState): void {
 }
 
 /** Faune : errance, fuite, repeuplement lent loin de l'infestation. */
+/**
+ * Mémo (propriété à clé symbole, non énumérable : ni sauvegardée ni comparée) de la dernière tuile vérifiée « hors
+ * tapis » et de la version du tapis à ce moment : tant que la tuile et le tapis n'ont pas changé, la vérification
+ * est inutile (le résultat est le même).
+ */
+const CHK_TILE = Symbol('tuileVerifiee'), CHK_VER = Symbol('versionTapis');
+type Memo = { [CHK_TILE]?: number; [CHK_VER]?: number };
+
 export function tickWorld(state: GameState): void {
   const tapis = state.tapis;
   const hasTapis = tapis.size > 0;
+  const ver = tapisVersion;
   for (const a of state.animals.values()) {
     const tx = Math.floor(a.x), ty = Math.floor(a.y);
-    if (hasTapis && tapis.has(tkey(tx, ty))) {
+    let onTapis = false;
+    if (hasTapis) {
+      const tk = tkey(tx, ty), m = a as Animal & Memo;
+      if (m[CHK_TILE] === tk && m[CHK_VER] === ver) onTapis = false;
+      else if (tapis.has(tk)) onTapis = true;
+      else if (CHK_TILE in m) { m[CHK_TILE] = tk; m[CHK_VER] = ver; }
+      else {
+        Object.defineProperty(m, CHK_TILE, { value: tk, writable: true, enumerable: false, configurable: true });
+        Object.defineProperty(m, CHK_VER, { value: ver, writable: true, enumerable: false, configurable: true });
+      }
+    }
+    if (onTapis) {
       // happé par le tapis vivant
       deliver(state, 'biomasse', ANIMALS[a.type].biomasse);
       state.stats.animalsEaten++;
@@ -698,6 +719,25 @@ export function tickWorld(state: GameState): void {
 }
 
 /**
+ * Morceau d'origine (pur, donc mémorisable) et son nombre d'arbres : generateChunk coûte cher et regrow le
+ * demandait à chaque passage. La mémoire est liée à la graine et à la planète (au plus un morceau par morceau chargé).
+ */
+let baseMemo: { seed: number; planet: number; chunks: Map<string, { base: Chunk; nb: number }> } | null = null;
+function baseTrees(state: GameState, c: Chunk): { base: Chunk; nb: number } {
+  if (baseMemo === null || baseMemo.seed !== state.seed || baseMemo.planet !== state.planet) baseMemo = { seed: state.seed, planet: state.planet, chunks: new Map() };
+  const k = ckey(c.cx, c.cy);
+  let e = baseMemo.chunks.get(k);
+  if (e === undefined) {
+    const base = generateChunk(state.seed, c.cx, c.cy, state.planet);
+    let nb = 0;
+    for (let i = 0; i < CHUNK * CHUNK; i++) if (base.nodeKind[i] === NodeKind.Arbre) nb++;
+    e = { base, nb };
+    baseMemo.chunks.set(k, e);
+  } else { BIO = biomeOf(state.planet); RICH = planetRichness(state.planet); } // (generateChunk les posait)
+  return e;
+}
+
+/**
  * La forêt repousse lentement là où le tapis vivant ne l'étouffe pas : quelques
  * tuiles tirées au hasard retrouvent l'arbre que la génération y avait mis.
  */
@@ -707,13 +747,11 @@ function regrow(state: GameState): void {
   const tries = Math.round(3 * (biomeRules(state).regrow ?? 1)); // sim-08 : forêt vorace
   for (let n = 0; n < tries; n++) {
     const c = chunks[Math.floor(rand(state) * chunks.length)];
-    const base = generateChunk(state.seed, c.cx, c.cy, state.planet);
+    const { base, nb } = baseTrees(state, c);
     // forêt épuisée (moins du quart des arbres d'origine) : la repousse y est multipliée
-    let nb = 0, nc = 0;
+    let nc = 0;
     for (let i = 0; i < CHUNK * CHUNK; i++) {
-      if (base.nodeKind[i] !== NodeKind.Arbre) continue;
-      nb++;
-      if (c.nodeKind[i] === NodeKind.Arbre) nc++;
+      if (c.nodeKind[i] === NodeKind.Arbre && base.nodeKind[i] === NodeKind.Arbre) nc++;
     }
     for (let t = 0; t < (nc * 4 < nb ? 10 * REGROW_DEPLETED : 10); t++) {
       const i = Math.floor(rand(state) * CHUNK * CHUNK);

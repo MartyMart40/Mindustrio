@@ -21,6 +21,7 @@ import { convoyArrived, convoyDied, nearestTruck } from './convoi';
 import { tickOuvrieres } from './ouvrieres';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
+import { denseOf } from './dense';
 import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, PostureId, TargetRef } from './types';
 import { TPS, tkey, tkeyX, tkeyY } from './types';
 
@@ -88,27 +89,64 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
 // ---------------------------------------------------------------- grille spatiale
 const CELL = 4;
 type Mobile = { x: number; y: number; hp: number };
-type Grid<T> = Map<number, T[]>;
+/**
+ * Grille de voisinage : la boîte englobante des cellules occupées est gardée ; si elle est petite, les cellules
+ * sont rangées dans un tableau dense (sans hachage), sinon dans une Map. Les cellules vides hors de la boîte
+ * ne sont jamais visitées : l'ordre de visite des éléments (cy, cx, puis ordre d'insertion) est inchangé.
+ */
+interface Grid<T> { cells: Map<number, T[]> | null; dense: (T[] | undefined)[] | null; cx0: number; cx1: number; cy0: number; cy1: number; w: number; n: number }
+const DENSE_MAX = 4096;
+const emptyGrid = <T,>(): Grid<T> => ({ cells: null, dense: null, cx0: 0, cx1: -1, cy0: 0, cy1: -1, w: 0, n: 0 });
 
-function buildGrid<T extends Mobile>(items: Iterable<T>): Grid<T> {
-  const g: Grid<T> = new Map();
+function buildGrid<T extends Mobile>(items: readonly T[]): Grid<T> {
+  const g: Grid<T> = emptyGrid();
+  let cx0 = Infinity, cx1 = -Infinity, cy0 = Infinity, cy1 = -Infinity, n = 0;
+  for (const it of items) {
+    const cx = Math.floor(it.x / CELL), cy = Math.floor(it.y / CELL);
+    if (cx < cx0) cx0 = cx;
+    if (cx > cx1) cx1 = cx;
+    if (cy < cy0) cy0 = cy;
+    if (cy > cy1) cy1 = cy;
+    n++;
+  }
+  if (n === 0) return g;
+  g.cx0 = cx0; g.cx1 = cx1; g.cy0 = cy0; g.cy1 = cy1; g.n = n;
+  const w = cx1 - cx0 + 1, h = cy1 - cy0 + 1;
+  g.w = w;
+  if (w * h <= DENSE_MAX) {
+    const dense: (T[] | undefined)[] = new Array(w * h);
+    for (const it of items) {
+      const i = (Math.floor(it.y / CELL) - cy0) * w + (Math.floor(it.x / CELL) - cx0);
+      const cell = dense[i];
+      if (cell) cell.push(it); else dense[i] = [it];
+    }
+    g.dense = dense;
+    return g;
+  }
+  const cells = new Map<number, T[]>();
   for (const it of items) {
     const k = tkey(Math.floor(it.x / CELL), Math.floor(it.y / CELL));
-    const cell = g.get(k);
-    if (cell) cell.push(it); else g.set(k, [it]);
+    const cell = cells.get(k);
+    if (cell) cell.push(it); else cells.set(k, [it]);
   }
+  g.cells = cells;
   return g;
 }
 
 /** Appelle fn pour chaque élément vivant à moins de r de (x,y), avec la distance au carré. */
 function within<T extends Mobile>(grid: Grid<T>, x: number, y: number, r: number, fn: (t: T, d2: number) => void): void {
-  if (grid.size === 0) return;
+  if (grid.n === 0) return;
   const r2 = r * r;
-  const cx0 = Math.floor((x - r) / CELL), cx1 = Math.floor((x + r) / CELL);
-  const cy0 = Math.floor((y - r) / CELL), cy1 = Math.floor((y + r) / CELL);
+  let cx0 = Math.floor((x - r) / CELL), cx1 = Math.floor((x + r) / CELL);
+  let cy0 = Math.floor((y - r) / CELL), cy1 = Math.floor((y + r) / CELL);
+  if (cx0 < grid.cx0) cx0 = grid.cx0;
+  if (cx1 > grid.cx1) cx1 = grid.cx1;
+  if (cy0 < grid.cy0) cy0 = grid.cy0;
+  if (cy1 > grid.cy1) cy1 = grid.cy1;
+  const dense = grid.dense;
   for (let cy = cy0; cy <= cy1; cy++) {
     for (let cx = cx0; cx <= cx1; cx++) {
-      const cell = grid.get(tkey(cx, cy));
+      const cell = dense !== null ? dense[(cy - grid.cy0) * grid.w + (cx - grid.cx0)] : (grid.cells as Map<number, T[]>).get(tkey(cx, cy));
       if (!cell) continue;
       for (let i = 0; i < cell.length; i++) {
         const t = cell[i];
@@ -130,8 +168,8 @@ function nearest<T extends Mobile>(grid: Grid<T>, x: number, y: number, r: numbe
   return best;
 }
 
-let hGrid: Grid<Human> = new Map();
-let cGrid: Grid<Creature> = new Map();
+let hGrid: Grid<Human> = emptyGrid();
+let cGrid: Grid<Creature> = emptyGrid();
 let groundHumans: Human[] = [];
 /** sim-06 : tous les humains vivants (pour les créatures qui touchent l'air). */
 let allHumans: Human[] = [];
@@ -787,9 +825,10 @@ function findOrgan(state: GameState, x: number, y: number, r: number, mode: numb
     return id;
   }
   const fx0 = Math.floor(x), fy0 = Math.floor(y);
+  const orgIx = denseOf(state.organAt);
   for (let ty = fy0 - n; ty <= fy0 + n; ty++) {
     for (let tx = fx0 - n; tx <= fx0 + n; tx++) {
-      const oid = state.organAt.get(tkey(tx, ty));
+      const oid = orgIx.get(tx, ty);
       if (!oid) continue;
       const dx = tx + 0.5 - x, dy = ty + 0.5 - y;
       const d2 = dx * dx + dy * dy;
@@ -821,14 +860,14 @@ function findTarget(state: GameState, x: number, y: number, r: number, mode = T_
     if (state.segments.size === 0) return null;
     let bd = r * r, key = -1;
     const fx0 = Math.floor(x), fy0 = Math.floor(y), n = Math.ceil(r);
+    const segIx = denseOf(state.segments);
     for (let ty = fy0 - n; ty <= fy0 + n; ty++) {
       for (let tx = fx0 - n; tx <= fx0 + n; tx++) {
         const dx = tx + 0.5 - x, dy = ty + 0.5 - y;
         const d2 = dx * dx + dy * dy;
         if (d2 >= bd) continue;
-        const k = tkey(tx, ty);
-        const seg = state.segments.get(k);
-        if (seg !== undefined && seg.connected && (lianes || seg.aerien !== true)) { bd = d2; key = k; }
+        const seg = segIx.get(tx, ty);
+        if (seg !== undefined && seg.connected && (lianes || seg.aerien !== true)) { bd = d2; key = tkey(tx, ty); }
       }
     }
     return key >= 0 ? { kind: 'segment', key } : null;
@@ -848,6 +887,7 @@ function findTarget(state: GameState, x: number, y: number, r: number, mode = T_
     const fx0 = Math.floor(x), fy0 = Math.floor(y);
     const n = Math.ceil(r);
     let organId = 0, segKey = -1;
+    const segIx = denseOf(state.segments), orgIx = denseOf(state.organAt);
     for (let ty = fy0 - n; ty <= fy0 + n; ty++) {
       const dy = ty + 0.5 - y;
       const dy2 = dy * dy;
@@ -856,12 +896,11 @@ function findTarget(state: GameState, x: number, y: number, r: number, mode = T_
         const dx = tx + 0.5 - x;
         const d2 = dx * dx + dy2;
         if (d2 >= best) continue;
-        const k = tkey(tx, ty);
-        const oid = state.organAt.get(k);
+        const oid = orgIx.get(tx, ty);
         // (une paroi n'est pas une cible : on la contourne, ou on l'abat si elle barre vraiment la route)
         if (oid) { if (!isWall(state, oid)) { best = d2; organId = oid; segKey = -1; } continue; }
-        const sg = state.segments.get(k);
-        if (sg !== undefined && (lianes || sg.aerien !== true)) { best = d2; segKey = k; organId = 0; }
+        const sg = segIx.get(tx, ty);
+        if (sg !== undefined && (lianes || sg.aerien !== true)) { best = d2; segKey = tkey(tx, ty); organId = 0; }
       }
     }
     if (organId) ref = { kind: 'organe', id: organId };
@@ -1567,15 +1606,15 @@ function findStructure(state: GameState, x: number, y: number, r: number): Targe
   let best = r * r;
   let ref: TargetRef | null = null;
   const fx0 = Math.floor(x), fy0 = Math.floor(y), n = Math.ceil(r);
+  const segIx = denseOf(state.segments), orgIx = denseOf(state.organAt);
   for (let ty = fy0 - n; ty <= fy0 + n; ty++) {
     for (let tx = fx0 - n; tx <= fx0 + n; tx++) {
       const dx = tx + 0.5 - x, dy = ty + 0.5 - y;
       const d2 = dx * dx + dy * dy;
       if (d2 >= best) continue;
-      const k = tkey(tx, ty);
-      const oid = state.organAt.get(k);
+      const oid = orgIx.get(tx, ty);
       if (oid) { best = d2; ref = { kind: 'organe', id: oid }; }
-      else if (state.segments.has(k)) { best = d2; ref = { kind: 'segment', key: k }; }
+      else if (segIx.get(tx, ty) !== undefined) { best = d2; ref = { kind: 'segment', key: tkey(tx, ty) }; }
     }
   }
   return ref;
@@ -1693,11 +1732,13 @@ function cleanup(state: GameState): void {
 export function tickCombat(state: GameState): void {
   siegeMemo = null; inCombatTick = true;
   revealBurrowers(state);
-  hGrid = buildGrid(state.humans.values());
-  cGrid = buildGrid(surfaced(state));
   groundHumans = [];
   allHumans = [];
   for (const h of state.humans.values()) { allHumans.push(h); if (isGround(h)) groundHumans.push(h); }
+  hGrid = buildGrid(allHumans);
+  const surf: Creature[] = [];
+  for (const c of surfaced(state)) surf.push(c);
+  cGrid = buildGrid(surf);
 
   tickDefense(state);
   tickMeduses(state, allHumans);
@@ -1708,6 +1749,6 @@ export function tickCombat(state: GameState): void {
   cleanup(state);
 
   // rien ne doit survivre au tic hors de l'état
-  hGrid = new Map(); cGrid = new Map(); groundHumans = []; allHumans = [];
+  hGrid = emptyGrid(); cGrid = emptyGrid(); groundHumans = []; allHumans = [];
   siegeMemo = null; inCombatTick = false;
 }
