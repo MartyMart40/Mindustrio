@@ -3,7 +3,7 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { BOSS, CREATURES, CREATURE_RULES, ECONOMY, KRAKEN, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL, SERPENT } from '../content/content';
+import { BOSS, CREATURES, CREATURE_RULES, ECONOMY, KRAKEN, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL, SERPENT, TEMPETE } from '../content/content';
 import { defiMult } from './defi';
 import { epargneNee, epargneOrganePose, epargneLaisse, epargneVise, glandeLaisse, reserveEpargne } from './epargne';
 import { overdriveOn } from './evolution';
@@ -596,6 +596,8 @@ export function tickOrgans(state: GameState): void {
       if (!serpentDebloque(state)) continue;
       if (o.couve !== true) { o.couve = true; o.cooldown = SERPENT.couvaison / Math.max(0.1, state.evo.mods.hatch ?? 1); continue; }
     }
+    // Reine des tempêtes : une longue couvaison, avant le paiement
+    if (cdef.tempete === true && o.couve !== true) { o.couve = true; o.cooldown = TEMPETE.couvaison / Math.max(0.1, state.evo.mods.hatch ?? 1); continue; }
     // Kraken des lacs : il naît dans l'eau du grand lac voisin (sans lac, pas d'éclosion) après une longue couvaison, avant le paiement
     let nage: { x: number; y: number } | null = null;
     if (cdef.kraken === true) {

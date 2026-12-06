@@ -48,7 +48,7 @@ export interface CtxPortrait {
 
 /** Pixels par tuile (pour 90 px de haut) des créatures dans leur portrait : les silhouettes très grandes sont réduites. */
 const ECHELLE_CREATURE: Partial<Record<CreatureId, number>> = {
-  kraken: 0.42, serpent: 0.115, portenuee: 0.22, frelon: 1.5, irisee: 1.7, scarabee: 1.2, leviathan: 0.27, reine: 0.24,
+  kraken: 0.42, serpent: 0.115, tempete: 0.2, portenuee: 0.22, frelon: 1.5, irisee: 1.7, scarabee: 1.2, leviathan: 0.27, reine: 0.24,
   behemoth: 0.36, colosse: 0.45, broyeur: 0.6, bombe: 1.5,
 };
 const ECHELLE_HUMAIN: Partial<Record<HumanId, number>> = { mecha: 0.12, croiseur: 0.11, zeppelin: 0.085, titan: 0.26, marcheur: 0.5, barge: 0.5 };

@@ -28,7 +28,7 @@ export type SfxName =
   // escadrille : bourdonnement aigu de la libellule irisée, sifflement de chute et « ploc » acide de la bombe du scarabée
   | 'libelluleBourdon' | 'bombeChute' | 'bombePloc'
   // Kraken des lacs : grondement sous-marin (éveil, remontée) et claquement de tentacule (saisie, fouet)
-  | 'krakenGronde' | 'krakenClaque'
+  | 'krakenGronde' | 'krakenClaque' | 'tempeteEclair' | 'tempeteVent'
   // Arche volante : battement d'ailes grave et lent, souffle de l'envol
   | 'archeAiles' | 'archeEnvol'
   // Zeppelin-forteresse : sifflement des bombes qui annoncent le tapis, détonation sourde d'une bombe
@@ -49,7 +49,7 @@ const GAP: Record<SfxName, number> = {
   boss: 6000, bossChute: 6000, bossPas: 700, bossCanon: 1500, arbre: 8000, chute: 4000, impact: 4000, serpent: 2500,
   criRampant: 450, criVolant: 450, rugissement: 1500, stridule: 260, ruche: 2000, dard: 220,
   libelluleBourdon: 900, bombeChute: 300, bombePloc: 150,
-  krakenGronde: 3500, krakenClaque: 220,
+  krakenGronde: 3500, krakenClaque: 220, tempeteEclair: 420, tempeteVent: 1800,
   archeAiles: 2200, archeEnvol: 6000,
   zepSiffle: 1200, zepBombe: 90,
   fwoump: 130,
@@ -730,6 +730,21 @@ export class Sfx {
           this.tone('sine', 104 * r, 36, 1.6, 0.32 * vol, 0.6);
           this.tone('sawtooth', 107 * r, 40, 1.5, 0.09 * vol, 0.62);
           this.noise('bandpass', 260, 1100, 1.3, 0.12 * vol, 0.1, 2);
+          break;
+        case 'tempeteEclair':
+          // éclair de la Reine des tempêtes : crépitement sec, claquement, puis un court roulement de tonnerre
+          this.noise('highpass', 5200 * r, 2400, 0.09, 0.16 * vol);
+          this.noise('bandpass', 2600 * r, 700, 0.2, 0.2 * vol, 0.02, 0.9);
+          this.tone('square', 1400 * r, 220, 0.07, 0.05 * vol, 0.01);
+          this.tone('sine', 70 * r, 38, 0.9, 0.3 * vol, 0.06);
+          this.noise('lowpass', 600, 90, 1.1, 0.2 * vol, 0.08, 0.7);
+          break;
+        case 'tempeteVent':
+          // Cyclone : un vent qui monte en hurlant puis retombe, sur un souffle grave
+          this.noise('bandpass', 320, 1500, 1.2, 0.2 * vol, 0, 2.2);
+          this.noise('bandpass', 1500, 420, 1.4, 0.16 * vol, 1.0, 2);
+          this.noise('lowpass', 260, 120, 2.4, 0.2 * vol, 0.05);
+          this.tone('sine', 48, 62, 2.2, 0.16 * vol, 0.1);
           break;
         case 'krakenGronde':
           // grondement sous-marin du Kraken : un souffle étouffé sous la surface, une pulsation très grave qui monte, des bulles qui éclatent

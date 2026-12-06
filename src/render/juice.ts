@@ -403,6 +403,26 @@ export class Juice {
         if (this.vis(ev.x, ev.y, 6)) this.shake(3.5);
         break;
       }
+      case 'tempeteEclair': {
+        // impact d'un éclair de la Reine : un anneau bref, quelques étincelles claires (rien qu'un anneau en Effets réduits)
+        this.ring(ev.x, ev.y, 0.2, 1.4, 0.3, C_BLEU, 0.1, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 6, 1.5, 4.5, 0.4, 0.06, C_CLAIR, C_BLEU, 2);
+        break;
+      }
+      case 'tempeteCyclone': {
+        // le Cyclone se forme : un large anneau de vent
+        this.ring(ev.x, ev.y, 0.6, 4, 0.6, C_CLAIR, 0.16, true);
+        break;
+      }
+      case 'tempeteCycloneFin': {
+        // il se dissipe : onde, poussière et débris projetés (pas de secousse en Effets réduits : shake() la coupe)
+        this.ring(ev.x, ev.y, 0.5, 4.6, 0.6, C_CLAIR, 0.2, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 16, 1.2, 5, 0.8, 0.1, C_DEBRIS, C_TERRE, 5);
+        if (this.vis(ev.x, ev.y, 6)) this.shake(2.5);
+        break;
+      }
       case 'krakenSurgit': {
         // le Kraken remonte : grandes ondes, gerbe d'eau (rien que les ondes en Effets réduits)
         this.ring(ev.x, ev.y, 0.8, 5.2, 0.9, C_EAU, 0.1);

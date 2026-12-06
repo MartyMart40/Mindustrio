@@ -17,6 +17,7 @@ import { lancerPont, tickPont } from './pont';
 import { deplacerRuche } from './ruche';
 import { deplacerArche } from './arche';
 import { ordonnerKraken } from './kraken';
+import { lancerCyclone } from './tempete';
 import { tickArbre } from './arbre';
 import { awakenLegacy, evolve, overdrive, stadeDepart, tickBrain } from './evolution';
 import { tickWeather } from './weather';
@@ -137,6 +138,7 @@ export function applyCommand(state: GameState, cmd: Command): CmdResult {
     case 'ruche': return deplacerRuche(state, cmd.id, cmd.x, cmd.y);
     case 'arche': return deplacerArche(state, cmd.x, cmd.y);
     case 'kraken': return ordonnerKraken(state, cmd.x, cmd.y);
+    case 'cyclone': return lancerCyclone(state, cmd.x, cmd.y);
     case 'annulerPousse': return cancelGrowth(state, cmd.id, cmd.x, cmd.y);
     case 'epargne': return epargner(state, cmd.cible);
     case 'epargneLancer': return lancerEpargne(state);

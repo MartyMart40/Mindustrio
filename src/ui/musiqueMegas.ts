@@ -21,10 +21,10 @@ const borne = (v: number, a: number, b: number): number => (Number.isFinite(v) ?
 // ---------------------------------------------------------------------------------------------
 // 1. Thème des mégas
 
-export type MegaId = 'leviathan' | 'behemoth' | 'reine' | 'portenuee' | 'serpent' | 'kraken';
+export type MegaId = 'leviathan' | 'behemoth' | 'reine' | 'portenuee' | 'serpent' | 'kraken' | 'tempete';
 
 /** Ordre de priorité (le plus imposant d'abord) : décide qui ouvre la rotation des thèmes. */
-export const MEGAS: readonly MegaId[] = ['serpent', 'kraken', 'behemoth', 'leviathan', 'reine', 'portenuee'];
+export const MEGAS: readonly MegaId[] = ['serpent', 'tempete', 'kraken', 'behemoth', 'leviathan', 'reine', 'portenuee'];
 
 export function estMega(t: string): t is MegaId { return (MEGAS as readonly string[]).includes(t); }
 
@@ -62,6 +62,8 @@ export const PROFILS_MEGA: Readonly<Record<MegaId, ProfilMega>> = {
   portenuee: { voix: 'nappe', degres: [5, 9, 12], temps: [0, 1, 2], durees: [1.6, 1.6, 1.8], octave: 0, vel: 0.65, fanfare: { degres: [5, 9, 12], pas: 0.4, dur: 1.5 } },
   // Serpent céleste : nappe aérienne, notes très lentes et ouvertes
   serpent: { voix: 'nappe', degres: [0, 7, 14], temps: [0, 2, 3], durees: [2.6, 2.4, 3], octave: 12, vel: 0.7, fanfare: { degres: [0, 7, 14, 19], pas: 0.5, dur: 2 } },
+  // Reine des tempêtes : cordes graves (dents de scie sourdes) en tierce mineure et triton, un roulement de tonnerre leur répond (voir tonnerreMega)
+  tempete: { voix: 'cuivre', degres: [0, 3, 6, 3], temps: [0, 1, 2, 3], durees: [1.1, 1.1, 1.1, 0.9], octave: -24, vel: 0.85, fanfare: { degres: [0, 3, 6, 12], pas: 0.35, dur: 1.6 } },
   // Kraken : grondement sous-marin, deux longues notes graves
   kraken: { voix: 'grondement', degres: [0, -2], temps: [0, 2], durees: [2.2, 2.2], octave: -12, vel: 0.95, fanfare: { degres: [0, -2, -7], pas: 0.7, dur: 1.8 } },
 };
@@ -81,6 +83,18 @@ export function motifMega(mega: MegaId, racine: number, mesure: number): NoteCou
   if (Math.floor(Math.max(0, mesure)) % MESURES_PAR_THEME !== 0) return [];
   const p = PROFILS_MEGA[mega];
   return p.degres.map((d, i) => ({ t: p.temps[i], dur: p.durees[i], midi: racine + p.octave + d, vel: p.vel, voix: p.voix }));
+}
+
+/**
+ * Tonnerre de la Reine des tempêtes : sur la mesure qui respire (celle où le motif se tait), un long roulement grave puis
+ * un second plus sourd, joués par la voix de grondement. Vide pour les autres mégas.
+ */
+export function tonnerreMega(mega: MegaId, racine: number, mesure: number): NoteCouche[] {
+  if (mega !== 'tempete' || Math.floor(Math.max(0, mesure)) % MESURES_PAR_THEME !== 1) return [];
+  return [
+    { t: 0, dur: 2.4, midi: racine - 24, vel: 0.9, voix: 'grondement' },
+    { t: 2.5, dur: 1.4, midi: racine - 29, vel: 0.6, voix: 'grondement' },
+  ];
 }
 
 /** Fanfare brève de l'éclosion : les notes montent en arpège serré, tenues ensemble. */
@@ -307,7 +321,7 @@ export function choixCouches(e: EntreeCouches): Couches {
 export function notesDeLaMesure(e: EntreeCouches, racine: number): NoteCouche[] {
   const c = choixCouches(e);
   const notes: NoteCouche[] = [];
-  if (c.mega !== null) notes.push(...motifMega(c.mega, racine, e.mesure));
+  if (c.mega !== null) notes.push(...motifMega(c.mega, racine, e.mesure), ...tonnerreMega(c.mega, racine, e.mesure));
   if (c.arpege) notes.push(...arpegeStyle(e.style, racine, e.mesure));
   if (c.cristal > 0.02) notes.push(...notesCristal(racine, e.mesure));
   if (c.meteores === 'retombee') notes.push(...etincellesRetombee(racine, e.mesure, 1 - borne(e.meteores.reste / RETOMBEE_S, 0, 1)));
