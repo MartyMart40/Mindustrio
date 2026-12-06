@@ -28,6 +28,8 @@ export interface PlanetActions {
   /** ouvre un panneau (Nouveautés, Confort, Aide) depuis l'accueil */
   openPanel(which: 'nouveautes' | 'confort' | 'codex'): void;
   toast(text: string): void;
+  /** ouvre la carte galactique */
+  carte(): void;
 }
 
 export function planetName(state: GameState): string {
@@ -385,6 +387,11 @@ export class StartScreen {
       this.bacErr.hidden = true;
       act.lancerBac(Number(this.bacPlanete.value) || 1, Number(this.bacStade.value) || 1, g === null ? undefined : g);
     });
+    // carte galactique : les planètes conquises, celle où l'on est, celles qui attendent
+    const carteBox = h('div', 'vx-start-bac vx-start-carte', undefined, this.el);
+    h('span', 'vx-label', 'Carte galactique', carteBox);
+    h('p', 'vx-defi-desc', 'Les 33 planètes de la spirale : biome, règle, météo, boss attendus et tes records sur chacune.', carteBox);
+    h('button', 'vx-btn', 'Carte galactique', carteBox).addEventListener('click', () => act.carte());
     this.newTitle = h('h3', 'vx-start-new', 'Nouvelle partie', this.el);
     this.warn = h('p', 'vx-start-warn', 'Commencer une nouvelle partie remplace la partie principale et sa sauvegarde (le défi du jour et le bac à sable ont la leur).', this.el);
     h('h3', undefined, 'Difficulté', this.el);

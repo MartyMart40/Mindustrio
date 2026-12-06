@@ -154,6 +154,8 @@ export interface HudActions {
   photo(): Promise<string>;
   /** entre dans le mode photo (pause, HUD caché, filtres) */
   modePhoto(): void;
+  /** ouvre la carte galactique par-dessus le menu ou l'accueil */
+  carteGalactique(): void;
 }
 
 export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes' | 'journal' | 'organes' | 'hautsfaits' | 'defifin';
@@ -1361,6 +1363,7 @@ export class Hud {
         else this.toggle(which);
       },
       toast: (t: string): void => this.toast(t, 'bad'),
+      carte: (): void => this.act.carteGalactique(),
     };
     this.domPanel = new DominationPanel(this.modal, pa);
     this.startScreen = new StartScreen(this.modal, GAME_NAME, pa);
@@ -1483,6 +1486,8 @@ export class Hud {
     this.newsDots.push(h('i', 'vx-news-tag', 'nouveau', mn));
     const mh2 = h('button', 'vx-btn', 'Hauts faits', nav);
     mh2.addEventListener('click', () => this.toggle('hautsfaits'));
+    const mcg = h('button', 'vx-btn', 'Carte galactique', nav);
+    mcg.addEventListener('click', () => this.act.carteGalactique());
     const mf = h('button', 'vx-btn', 'Plein écran', nav);
     mf.addEventListener('click', () => { this.close(); void this.toggleFullscreen(); });
     const mph = h('button', 'vx-btn', 'Photo de la colonie', nav);

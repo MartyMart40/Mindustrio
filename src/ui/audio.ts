@@ -12,7 +12,9 @@ import { peutAnnoncer } from './ambianceMath';
 import type { MeteoId } from '../sim/types';
 import { armeVibrations, vibre } from './vibre';
 import { autoriseDepart, facteurHauteur, facteurVolume } from './sonVariation';
-import { PARTS_IMPACT, PARTS_TONNERRE, PIC_IMPACT, PIC_TONNERRE, echelleSfx } from './mixage';
+import { PARTS_COMETE, PARTS_IMPACT, PARTS_TONNERRE, PIC_COMETE, PIC_IMPACT, PIC_TONNERRE, echelleSfx } from './mixage';
+import { NappeSpatiale, niveauNappe } from './nappeSpatiale';
+import { CHRONO_VOYAGE } from './galaxie';
 import { CHRONO_CHUTE } from './chute';
 
 /** durée du sifflement de chute : il atteint son aigu à l'instant de l'impact */
@@ -27,6 +29,8 @@ export type SfxName =
   | 'criRampant' | 'criVolant' | 'rugissement' | 'stridule' | 'ruche' | 'dard'
   // escadrille : bourdonnement aigu de la libellule irisée, sifflement de chute et « ploc » acide de la bombe du scarabée
   | 'libelluleBourdon' | 'bombeChute' | 'bombePloc'
+  // carte galactique : souffle de la comète de spores entre deux planètes
+  | 'comete'
   // Kraken des lacs : grondement sous-marin (éveil, remontée) et claquement de tentacule (saisie, fouet)
   | 'krakenGronde' | 'krakenClaque'
   // Arche volante : battement d'ailes grave et lent, souffle de l'envol
@@ -53,6 +57,7 @@ const GAP: Record<SfxName, number> = {
   archeAiles: 2200, archeEnvol: 6000,
   zepSiffle: 1200, zepBombe: 90,
   fwoump: 130,
+  comete: 3000,
 };
 /** sons qui passent même quand toutes les voix sont prises */
 const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega', 'boss', 'bossChute', 'arbre', 'chute', 'impact', 'serpent', 'krakenGronde']);
@@ -126,6 +131,9 @@ export class Sfx {
   private essaim: VoixBibittes | null = null;
   /** ronflement des moteurs du Zeppelin : créé seulement quand l'un d'eux est assez près */
   private moteurs: MoteursZeppelin | null = null;
+  /** nappe spatiale de la carte galactique : n'existe que tant que la carte est à l'écran */
+  private nappe: NappeSpatiale | null = null;
+  private nappeVoulue = false;
   private visibles: Visibles = { volants: 0, rampants: 0, megas: 0 };
   private hauteurStrid = 3300;
   private biome = 'prairie';
@@ -199,6 +207,7 @@ export class Sfx {
   refreshMusic(): void {
     try { this.decor?.setLevel(this.muted || this.suspended ? 0 : ambVol); } catch { /* rien */ }
     try { this.essaim?.setLevel(this.muted || this.suspended ? 0 : ambVol); } catch { /* rien */ }
+    if (this.nappeVoulue || this.nappe !== null) this.setNappeSpatiale(this.nappeVoulue);
     const m = this.music;
     if (!m || !this.ctx) return;
     const on = !this.muted && !this.suspended && musicVol > 0.001;
@@ -315,6 +324,24 @@ export class Sfx {
       if (!this.ctx || !this.out || this.ctx.state !== 'running') return;
       if (this.moteurs === null) this.moteurs = new MoteursZeppelin(this.ctx, this.out);
       this.moteurs.regle(niv, Math.max(0.35, ambVol / 0.4), this.ctx.currentTime);
+    } catch { /* rien */ }
+  }
+
+  /**
+   * Carte galactique à l'écran ou non : la nappe spatiale s'installe en fondu et s'éteint à la fermeture. À rappeler
+   * sans crainte (par exemple après un changement de volume) : rien ne se crée deux fois.
+   */
+  setNappeSpatiale(on: boolean): void {
+    this.nappeVoulue = on;
+    try {
+      const niv = on ? niveauNappe(ambVol, this.muted || this.suspended) : 0;
+      if (niv <= 0) {
+        if (this.nappe !== null) { this.nappe.dispose(); this.nappe = null; }
+        return;
+      }
+      if (!this.ctx || !this.out || this.ctx.state !== 'running') return;
+      if (this.nappe === null) this.nappe = new NappeSpatiale(this.ctx, this.out, this.noiseBuf);
+      this.nappe.regle(niv, this.ctx.currentTime);
     } catch { /* rien */ }
   }
 
@@ -779,6 +806,16 @@ export class Sfx {
           this.noise('bandpass', 400, 3600, DUREE_CHUTE, 0.1 * vol, 0, 1.8);
           this.tone('sine', 50, 90, DUREE_CHUTE, 0.07 * vol);
           break;
+        case 'comete': {
+          // la comète de spores file : souffle qui s'ouvre puis se referme, sifflement doux qui glisse, grave qui porte
+          const dc = CHRONO_VOYAGE.arrivee - CHRONO_VOYAGE.depart;
+          this.noise('bandpass', 500, 2600, dc * 0.55, PIC_COMETE * PARTS_COMETE[0] * vol, 0, 1.2);
+          this.noise('bandpass', 2600, 420, dc * 0.5, PIC_COMETE * PARTS_COMETE[0] * 0.8 * vol, dc * 0.5, 1.2);
+          this.tone('sine', 520 * r, 1240 * r, dc, PIC_COMETE * PARTS_COMETE[1] * vol, 0.03);
+          this.tone('sine', 62, 92, dc, PIC_COMETE * PARTS_COMETE[2] * vol);
+          [hz(76), hz(81), hz(88)].forEach((fq, i) => this.tone('triangle', fq, fq * 1.002, 0.5, 0.035 * vol, dc - 0.15 + i * 0.09));
+          break;
+        }
         case 'impact':
           // choc grave sous le niveau de l'alerte d'assaut : coup sourd, éboulis, queue qui s'effondre
           this.tone('sine', 85 * r, 28, 0.95, PIC_IMPACT * PARTS_IMPACT[0] * vol);

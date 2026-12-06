@@ -94,3 +94,13 @@ export const PARTS_ESSAIM: readonly number[] = [0.45, 0.3, 0.25];
  */
 export const PIC_IMPACT = 0.2;
 export const PARTS_IMPACT: readonly number[] = [0.6, 0.3, 0.1];
+
+/**
+ * Carte galactique. Nappe spatiale : niveau de crête du bus (avant le curseur Ambiance), bien sous la musique et sous
+ * la couche essaim, et part de l'accord et du souffle. Souffle de la comète de spores (voyage entre deux planètes) :
+ * niveau de crête, toutes couches ensemble, sous l'impact de la chute qui le suit.
+ */
+export const PIC_NAPPE = 0.06;
+export const PARTS_NAPPE: readonly number[] = [0.7, 0.3];
+export const PIC_COMETE = 0.14;
+export const PARTS_COMETE: readonly number[] = [0.5, 0.3, 0.2];

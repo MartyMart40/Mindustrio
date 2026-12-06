@@ -55,7 +55,8 @@ import type { Vue } from './apercu';
 import { capturerPlan, planColler, reglagesDuPlan } from '../sim/plans';
 import type { CollePlan, PlanItem } from '../sim/plans';
 import { ajouterPlan, bilanColle, ecrireCarnet, libelleColler, libelleCopier, lireCarnet, planCourant, planSuivant, resumePlan, texteColle } from './plans';
-import { heritageMessage, meteoMessage } from './regles';
+import { heritageMessage, meteoMessage, premierePhrase } from './regles';
+import { apparenceCourante } from '../render/teintes';
 import { FICHE_REFRESH_FRAMES, INSPECT_SNAP_PX, MAP_HOLD_MS, nextInList, nextLabel, pickTouch, splitLines } from './fiche';
 import type { TouchMemory } from './fiche';
 import type { FicheModel } from './fiche';
@@ -96,6 +97,8 @@ import { compass, fmt, fmtDuration, fmtTime, h } from './dom';
 import { Sfx } from './audio';
 import { SuiviBibittes } from './bibittesSon';
 import { Cinematique } from './cinematique';
+import { CarteGalactique } from './carteGalactique';
+import { ecrireRecords, jouerVoyage, lireRecords, noterConquete } from './galaxie';
 import { jouerChute } from './chute';
 import type { Palette } from './cinematique';
 import { planetReport } from './bilan';
@@ -123,7 +126,7 @@ const MAX_TICKS_PER_FRAME = 12;
 /** en départ automatique, le cerveau est préféré s'il ne coûte pas plus que ce nombre de tuiles en plus */
 const BRAIN_BONUS = 4;
 
-interface TestHook { readonly proposal: Proposition | null; readonly overlay: Overlay; readonly state: GameState; readonly cam: Camera; readonly tool: Tool; readonly renderer: Renderer; readonly juice: Juice; readonly cine: { readonly busy: boolean; readonly rafs: number; readonly gray: boolean; readonly started: number }; readonly quality: number; readonly perf: { draw: number; draws: number; tick: number; ticks: number; frame: number; frames: number }; setSpeed(n: number): void; newGame(seed?: number): void }
+interface TestHook { readonly proposal: Proposition | null; readonly overlay: Overlay; readonly state: GameState; readonly cam: Camera; readonly tool: Tool; readonly renderer: Renderer; readonly juice: Juice; readonly carte: CarteGalactique; readonly cine: { readonly busy: boolean; readonly rafs: number; readonly gray: boolean; readonly started: number }; readonly quality: number; readonly perf: { draw: number; draws: number; tick: number; ticks: number; frame: number; frames: number }; setSpeed(n: number): void; newGame(seed?: number): void }
 /** données conservées par le rechargement à chaud de la page publiée */
 interface HotData { save?: string; speed?: number }
 interface HotApi { snapshot?(fn: () => HotData): void; ready?(fn: (data?: HotData | null) => void): void; data?: HotData | null }
@@ -141,6 +144,17 @@ export function mount(root: HTMLElement): void {
   const renderer = new Renderer(canvas);
   const juice = new Juice();
   const cine = new Cinematique(wrap, canvas, { lowDetail: () => renderer.lowDetail, recenter: () => { cam.x = game.brain.x + 0.5; cam.y = game.brain.y + 0.5; } });
+  // carte galactique (Menu, accueil) et voyage de la comète à l'essaimage : purement visuel, lit l'état sans y toucher
+  const carte = new CarteGalactique(wrap, {
+    etat: () => ({ actuelle: game ? game.planet || 1 : 1, conquise: !!game && game.conquered === true, tics: game ? game.tick : 0, tps: TPS, records: lireRecords() }),
+    style: () => normStyle(getPref('style')),
+    mode: () => normMode(getPref('couleurs')),
+    apparence: () => apparenceCourante(),
+    leger: () => renderer.lowDetail || getPref('qualite') === 'basse',
+    reduit: () => getPref('effets') === 'reduits' || (() => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } })(),
+    nappe: (on) => { try { sfx.setNappeSpatiale(on); } catch { /* rien */ } },
+    son: (nom) => { try { sfx.play(nom); } catch { /* rien */ } },
+  });
   let chutant = false; // la chute du cerveau-mère est à l'écran : le temps du jeu est suspendu, rien d'autre ne change
   let swarming = false; // le changement de monde de l'essaimage appelle setGame sans couper sa propre cinématique
   const jg = canvas.getContext('2d')!; // le même contexte que le moteur de rendu
@@ -254,7 +268,7 @@ export function mount(root: HTMLElement): void {
     return kind === 'bac' ? memBac : kind === 'defi' ? memDefi : memSave;
   }
   function setGame(state: GameState): void {
-    if (!swarming) cine.cancel();
+    if (!swarming) { cine.cancel(); carte.annuler(); }
     game = state;
     voixBibittes.reset();
     emptyNod.clear(); hud.emptyNodules = 0;
@@ -479,30 +493,43 @@ export function mount(root: HTMLElement): void {
     // la chute s'enchaîne après l'arrivée (nom de la planète) au lieu de l'ouverture en iris ; pas si l'essaimage a échoué
     const swarmChute = jouerChute({ nouvellePartie: true, preference: getPref('chute') });
     let arrive = false;
+    const milieu = (): { title: string; sub: string; gene: string; palette: Palette; water: number; planet: number } | null => {
+      swarming = true;
+      try {
+        const r = command({ type: 'essaimer', gene } as Command, true);
+        if (!r.ok) { hud.toast(r.reason || 'Essaimage impossible.', 'bad'); return null; }
+        game.events.length = 0;
+        (game as { ui?: unknown }).ui = {}; // nouvelle planète : objectifs, historique et vue repartent de zéro
+        clearWaveSaves();
+        setGame(game); // même objet, nouveau monde : tous les caches repartent de zéro
+        setSpeed(0); // la vitesse revient à la fin de la séquence
+        writeSave();
+      } finally { swarming = false; }
+      hud.toast('Nouvelle planète. Tu repars de zéro, avec un gène de plus.', 'good', undefined, 'planete');
+      arrive = true;
+      const bi = biomeOf(game.planet || 1);
+      const gd = GENES.find((x) => x.id === gene);
+      return { title: planetName(game).replace(', ', ' : '), sub: bi.desc, gene: gd ? 'Gène : ' + gd.name : '', palette: bi.palette, water: bi.water, planet: game.planet || 1 };
+    };
+    const fin = (): void => { if (speed === 0 && game && !game.gameOver) setSpeed(lastSpeed || 1); if (swarmChute && arrive && game && !game.gameOver) chuteCerveau(); };
+    if (jouerVoyage(getPref('chute'))) {
+      // carte galactique : la comète de spores file de la planète conquise à la suivante, puis la chute prend la suite
+      carte.voyage({
+        de: game.planet || 1,
+        enchaine: swarmChute,
+        phrase: 'L’essaim quitte ' + (depart ? depart.nom : 'la planète') + '...',
+        mid: () => { const r = milieu(); return r ? { titre: r.title, sub: premierePhrase(r.sub), gene: r.gene } : null; },
+        end: fin,
+      });
+      return { ok: true };
+    }
     cine.swarm({
       depart,
       enchaine: swarmChute,
       phrase: 'Le cerveau-mère s’arrache du sol...',
       center: () => ({ x: cam.sx(bc.x + 0.5), y: cam.sy(bc.y + 0.5) }),
-      mid: () => {
-        swarming = true;
-        try {
-          const r = command({ type: 'essaimer', gene } as Command, true);
-          if (!r.ok) { hud.toast(r.reason || 'Essaimage impossible.', 'bad'); return null; }
-          game.events.length = 0;
-          (game as { ui?: unknown }).ui = {}; // nouvelle planète : objectifs, historique et vue repartent de zéro
-          clearWaveSaves();
-          setGame(game); // même objet, nouveau monde : tous les caches repartent de zéro
-          setSpeed(0); // la vitesse revient à la fin de la séquence
-          writeSave();
-        } finally { swarming = false; }
-        hud.toast('Nouvelle planète. Tu repars de zéro, avec un gène de plus.', 'good', undefined, 'planete');
-        arrive = true;
-        const bi = biomeOf(game.planet || 1);
-        const gd = GENES.find((x) => x.id === gene);
-        return { title: planetName(game).replace(', ', ' : '), sub: bi.desc, gene: gd ? 'Gène : ' + gd.name : '', palette: bi.palette, water: bi.water, planet: game.planet || 1 };
-      },
-      end: () => { if (speed === 0 && game && !game.gameOver) setSpeed(lastSpeed || 1); if (swarmChute && arrive && game && !game.gameOver) chuteCerveau(); },
+      mid: milieu,
+      end: fin,
     });
     return { ok: true };
   }
@@ -718,6 +745,7 @@ export function mount(root: HTMLElement): void {
 
   const hud = new Hud(wrap, {
     modePhoto: () => entrerPhoto(),
+    carteGalactique: () => carte.ouvrir(),
     setSpeed, selectTool, goto, showTypes, seeType, clearFocus,
     epargner, epargneAnnuler, epargneLancer,
     closeInspect, fichePush, fichePont, nextDeposit, nextTrouble, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal, ficheSame, ficheCopyPlan, fichePastePlan, ficheNextPlan,
@@ -2472,6 +2500,8 @@ export function mount(root: HTMLElement): void {
         }
         case 'planeteConquise':
           sfx.play('conquete');
+          // record personnel de la planète (carte galactique) : la partie principale seulement
+          if (game.bac === undefined && game.defi === undefined) { try { const rec = lireRecords(); noterConquete(rec, game.planet || 1, game.tick, Math.max(0, game.waves.number - 1)); ecrireRecords(rec); } catch { /* rien */ } }
           hud.toast('La planète est à toi. Ouvre Domination pour essaimer.', 'good', undefined, 'conquise');
           writeSave();
           if (speed > 1) setSpeed(1);
@@ -3666,6 +3696,7 @@ export function mount(root: HTMLElement): void {
     renderer,
     juice,
     cine,
+    carte,
     get quality() { return qualitySettings(getPref('qualite'), qIndex).resolution; },
     setSpeed,
     newGame: (seed?: number) => newGame(seed),
