@@ -24,7 +24,9 @@ export type SfxName =
   | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil' | 'coupe' | 'avantPoste' | 'adaptation' | 'mega' | 'surgit' | 'bombe' | 'nuee' | 'boss' | 'bossChute' | 'bossPas' | 'bossCanon' | 'arbre' | 'chute' | 'impact' | 'serpent'
   | 'criRampant' | 'criVolant' | 'rugissement' | 'stridule' | 'ruche' | 'dard'
   // escadrille : bourdonnement aigu de la libellule irisée, sifflement de chute et « ploc » acide de la bombe du scarabée
-  | 'libelluleBourdon' | 'bombeChute' | 'bombePloc';
+  | 'libelluleBourdon' | 'bombeChute' | 'bombePloc'
+  // Kraken des lacs : grondement sous-marin (éveil, remontée) et claquement de tentacule (saisie, fouet)
+  | 'krakenGronde' | 'krakenClaque';
 
 const MUTE_KEY = 'voracine.muet';
 const VOLUME_KEY = 'voracine.volume';
@@ -39,9 +41,10 @@ const GAP: Record<SfxName, number> = {
   boss: 6000, bossChute: 6000, bossPas: 700, bossCanon: 1500, arbre: 8000, chute: 4000, impact: 4000, serpent: 2500,
   criRampant: 450, criVolant: 450, rugissement: 1500, stridule: 260, ruche: 2000, dard: 220,
   libelluleBourdon: 900, bombeChute: 300, bombePloc: 150,
+  krakenGronde: 3500, krakenClaque: 220,
 };
 /** sons qui passent même quand toutes les voix sont prises */
-const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega', 'boss', 'bossChute', 'arbre', 'chute', 'impact', 'serpent']);
+const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega', 'boss', 'bossChute', 'arbre', 'chute', 'impact', 'serpent', 'krakenGronde']);
 
 type Ctor = typeof AudioContext;
 
@@ -641,6 +644,21 @@ export class Sfx {
           this.tone('sine', 104 * r, 36, 1.6, 0.32 * vol, 0.6);
           this.tone('sawtooth', 107 * r, 40, 1.5, 0.09 * vol, 0.62);
           this.noise('bandpass', 260, 1100, 1.3, 0.12 * vol, 0.1, 2);
+          break;
+        case 'krakenGronde':
+          // grondement sous-marin du Kraken : un souffle étouffé sous la surface, une pulsation très grave qui monte, des bulles qui éclatent
+          this.noise('lowpass', 380, 90, 1.9, 0.26 * vol, 0.02);
+          this.tone('sine', 34 * r, 58 * r, 1.8, 0.4 * vol, 0.05);
+          this.tone('sawtooth', 48 * r, 30, 1.7, 0.09 * vol, 0.3);
+          this.noise('bandpass', 180, 520, 1.2, 0.1 * vol, 0.5, 3);
+          this.noise('highpass', 1800, 700, 0.18, 0.06 * vol, 1.1);
+          break;
+        case 'krakenClaque':
+          // claquement d'un tentacule : fouet mouillé (bruit sec qui chute), plouf sourd de la proie qui passe sous l'eau
+          this.noise('highpass', 2400 * r, 900, 0.1, 0.2 * vol);
+          this.tone('triangle', 260 * r, 90 * r, 0.16, 0.14 * vol, 0.01);
+          this.noise('lowpass', 700, 120, 0.4, 0.2 * vol, 0.08);
+          this.tone('sine', 90 * r, 40, 0.35, 0.26 * vol, 0.12);
           break;
         case 'boss':
           // arrivée d'un boss : trois coups de sirène qui descendent, grondement qui monte, claquement de métal

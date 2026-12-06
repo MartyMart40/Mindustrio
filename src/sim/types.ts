@@ -126,7 +126,9 @@ export type OrganId =
   /** pont aérien : ballon de chair qui porte une liane par-dessus un obstacle (voir pont.ts). */
   | 'pont'
   /** merveille (stade 4) : l'Arbre-monde, unique par planète (voir ARBRE et arbre.ts). */
-  | 'arbremonde';
+  | 'arbremonde'
+  /** méga aquatique (stade 4) : se pose au bord d'un grand lac, couve le Kraken des lacs (voir kraken.ts). */
+  | 'abysse';
 
 /** Ruche flottante en l'air (voir RUCHE et sim/ruche.ts) : position, hauteur d'envol, destination, vie. */
 export interface Ruche {
@@ -230,7 +232,7 @@ export type CreatureId = 'rampant' | 'broyeur' | 'colosse'
   // sim-06 : rôles (tir à distance contre l'air, chasseur des humains dangereux)
   | 'cracheuse' | 'veilleur'
   // ailes : volantes (rapide, à distance) ; méga-bibittes (une seule en vie de chaque)
-  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine' | 'frelon' | 'portenuee' | 'serpent'
+  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine' | 'frelon' | 'portenuee' | 'serpent' | 'kraken'
   // escadrille de l'Aérodrome : libellule irisée (éclaireuse) et scarabée-bombardier
   | 'irisee' | 'scarabee'
   // terriers et nuée : fouisseuse (sous terre), bombe vivante (kamikaze), moucheron (nuée qui ralentit)
@@ -268,6 +270,8 @@ export interface Creature {
   ttl?: number;
   /** Serpent céleste : cap, plongeon en cours et anneaux du corps (voir serpent.ts). */
   sp?: SerpentEtat;
+  /** Kraken des lacs : route à la nage, tentacules, ordre du joueur (voir kraken.ts). */
+  kr?: KrakenEtat;
   /** scarabée-bombardier : tics de recharge restants une fois sa bombe lâchée ; il rentre au foyer, et ne compte qu'une fois près de lui (absent : armé). */
   rec?: number;
 }
@@ -282,6 +286,16 @@ export interface Flaque { x: number; y: number; r: number; ttl: number; max: num
  * `imp` tics avant l'impact (absent une fois passé), `ring` positions (x, y) à plat des anneaux derrière la tête, de la tête vers la queue.
  */
 export interface SerpentEtat { ha: number; dive: number; len: number; imp?: number; ring: number[] }
+
+/**
+ * Kraken des lacs. `route` : points d'eau (x, y à plat, de l'arrivée vers le départ : on dépile par la fin) ; `ord` : lac où le joueur l'envoie
+ * (tuile d'eau) ; `up` : tic jusqu'auquel il reste hors de l'eau ; `ta` : tentacules, 5 nombres chacun [mode, x, y, t0, id]
+ * (mode 0 : au repos, 1 : jaillit sur un humain saisi (id), 2 : fouette (x, y)), x et y du but, t0 tic du geste ; `pl` : tic du prochain calcul de route.
+ * `ig` : id d'un humain qu'aucune route n'atteint, ignoré jusqu'à `igt`.
+ */
+export interface KrakenEtat {
+  route: number[]; ord?: { x: number; y: number }; up: number; ta: number[]; pl: number; ig?: number; igt?: number; ha: number;
+}
 
 export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   // sim-01 : unités à tactique propre (voir HumanDef.role)
@@ -319,6 +333,8 @@ export interface Human {
   wp?: number; jam?: number;
   /** Pluie de météores : id du fragment céleste que cette escouade va récupérer (elle y marche tout droit). */
   frag?: number;
+  /** Kraken des lacs : tic jusqu'auquel un tentacule le tient (il ne bouge ni ne tire, voir kraken.ts). */
+  pris?: number;
   /** sim-07 : contre-attaque de la forteresse, id de l'organe du joueur sur lequel il marche. */
   hunt?: number;
   /** sim-06 : vrai s'il est à plus de CREATURE_RULES.leash tuiles du tapis (les créatures en chasse ne le poursuivent pas) ; absent = à recalculer. */
@@ -621,6 +637,11 @@ export type SimEvent =
   | { type: 'serpentPret' }
   | { type: 'serpentPlonge'; x: number; y: number }
   | { type: 'serpentImpact'; x: number; y: number }
+  /** Kraken des lacs : il jaillit (x, y), un tentacule saisit un humain en (tx, ty), l'entraîne sous l'eau (x, y), fouette un bastion en (tx, ty). */
+  | { type: 'krakenSurgit'; x: number; y: number }
+  | { type: 'krakenSaisit'; x: number; y: number; tx: number; ty: number }
+  | { type: 'krakenNoie'; x: number; y: number }
+  | { type: 'krakenFouet'; x: number; y: number; tx: number; ty: number }
   // économie (sim-04) : surrégime lancé (on = true) ou terminé (on = false) ;
   // poche de réserve crevée par les humains (perte = biomasse retirée du stock)
   | { type: 'surregime'; on: boolean }
@@ -843,6 +864,8 @@ export interface GameState {
   flaques?: Flaque[];
   /** ruche flottante : plus grande distance (tuiles) franchie depuis une souche, pour le haut fait « Ciel peuplé ». */
   rucheLoin?: number;
+  /** Kraken des lacs : humains entraînés sous l'eau depuis le début de la planète (haut fait « Seigneur des abysses »). Absent : aucun. */
+  krakenNoyes?: number;
 
   events: SimEvent[];
   fx: Fx[];
@@ -867,6 +890,8 @@ export type Command =
   | { type: 'pont'; id: number; x: number; y: number }
   /** ruche flottante : l'organe `id` dérive vers la tuile (x, y). */
   | { type: 'ruche'; id: number; x: number; y: number }
+  /** Kraken des lacs : l'envoyer vers le lac de la tuile d'eau (x, y). */
+  | { type: 'kraken'; x: number; y: number }
   /**
    * droit à l'erreur : annule une pousse en cours ou récente (moins de ANNULATION.windowTicks),
    * désignée par son id (GrowthJob.id) ou par une de ses tuiles (segment poussé ou tuile encore à pousser).

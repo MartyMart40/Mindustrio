@@ -51,6 +51,8 @@ const C_BIO = colorIndex('#9be564');
 const C_TERRE = colorIndex('#8c6034');
 const C_TERRE2 = colorIndex('#5a3a1c');
 const C_ACIDE = colorIndex('#d8e04a');
+const C_EAU = colorIndex('#c6ecf6');
+const C_EAU2 = colorIndex('#6fb4cc');
 /** nombre de couleurs de base (les fixes ci-dessus) : seules celles-ci suivent la teinte de la colonie */
 const N_BASE = palette.length;
 /** couleur d'une particule : la teinte de la colonie s'applique aux couleurs de base (mémo dans teinter) */
@@ -363,6 +365,38 @@ export class Juice {
         if (this.calm || this.reduced) break;
         this.burst(ev.x, ev.y, 12, 0.8, 3.6, 0.8, 0.12, C_DEBRIS, C_TERRE, 6);
         if (this.vis(ev.x, ev.y, 6)) this.shake(3.5);
+        break;
+      }
+      case 'krakenSurgit': {
+        // le Kraken remonte : grandes ondes, gerbe d'eau (rien que les ondes en Effets réduits)
+        this.ring(ev.x, ev.y, 0.8, 5.2, 0.9, C_EAU, 0.1);
+        this.ring(ev.x, ev.y, 0.5, 3.4, 0.7, C_EAU2, 0.12);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 22, 1.2, 4.8, 0.9, 0.09, C_EAU, C_EAU2, 5);
+        if (this.vis(ev.x, ev.y, 8)) this.shake(2);
+        break;
+      }
+      case 'krakenSaisit': {
+        // un tentacule jaillit sur sa proie : éclaboussure à la proie
+        this.ring(ev.tx, ev.ty, 0.2, 1.7, 0.45, C_EAU, 0.1);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.tx, ev.ty, 10, 1, 3.4, 0.6, 0.07, C_EAU, C_EAU2, 5);
+        break;
+      }
+      case 'krakenNoie': {
+        // la proie passe sous l'eau : ondes qui se referment, bulles qui remontent
+        this.ring(ev.x, ev.y, 0.2, 2.1, 0.7, C_EAU, 0.1);
+        this.ring(ev.x, ev.y, 0.1, 1.2, 0.5, C_EAU2, 0.12);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 12, 0.4, 1.6, 1, 0.05, C_EAU, C_CLAIR, -1);
+        break;
+      }
+      case 'krakenFouet': {
+        // fouet sur un bastion ou un boss : éclats et poussière à l'impact
+        this.ring(ev.tx, ev.ty, 0.3, 2.2, 0.4, C_DEBRIS, 0.14, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.tx, ev.ty, 14, 1.2, 4.2, 0.6, 0.08, C_DEBRIS, C_EAU, 4);
+        if (this.vis(ev.tx, ev.ty, 5)) this.shake(1.6);
         break;
       }
       case 'surgit': {

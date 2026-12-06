@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, BOONS, ESCADRILLE, CARACTERES, SERPENT, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, BOONS, ESCADRILLE, CARACTERES, KRAKEN, SERPENT, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -148,6 +148,12 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Ralliement', 'les frelons de l’Aérodrome qui n’ont pas de cible patrouillent autour de la ruche en l’air la plus proche']);
     rows.push(['Fragile', RUCHE.hp + ' points de vie en l’air ; les tireurs qui visent l’air (et les drones) l’abattent. Elle s’écrase alors : ' + RUCHE.crash + ' dégâts en zone aux humains dessous, et la souche au sol est perdue']);
     rows.push(['Limite', RUCHE.cap + ' ruches flottantes au plus. Chacune pèse ' + num(RUCHE.upkeep) + ' créatures dans l’entretien du cerveau une fois envolée']);
+  }
+  if (d.abysse) {
+    const min = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
+    rows.push(['Pose', 'sur le tapis, à ' + KRAKEN.rayonPose + ' tuiles au plus d’un grand lac : au moins ' + KRAKEN.lacMin + ' tuiles d’eau reliées. Un seul par planète, réservé au stade 4. Chantier de ' + min(d.buildTicks) + ' min']);
+    rows.push(['Le Kraken', 'couvé par l’Abysse après ' + min(KRAKEN.couvaison) + ' minutes d’attente, puis le prix de l’éclosion est payé : ' + costWords(d.spawnCost ?? {}) + '. Il naît dans l’eau du lac voisin ; un seul en vie à la fois']);
+    rows.push(['Ordre', 'sélectionne l’Abysse et touche « Envoyer le Kraken » puis une tuile d’eau : il nage jusqu’à ce lac s’il est relié à l’eau où il se trouve, et le garde. Les consignes de l’organe valent aussi (Assaut : il va vers la rive la plus proche d’un bastion)']);
   }
   if (id === 'arbremonde') {
     const min = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
@@ -376,7 +382,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
         for (let i = 0; i < 5; i++) drawCreature(g, id, x + Math.cos(i * 1.9) * u * 0.28, y + Math.sin(i * 1.9) * u * 0.24, u * 2.6, -0.5 + i * 0.7, 0, d.color, { seed: i });
         return;
       }
-      drawCreature(g, id, x, y, u * (id === 'serpent' ? 0.15 : id === 'portenuee' ? 0.22 : id === 'frelon' ? 1.5 : id === 'irisee' ? 1.7 : id === 'scarabee' ? 1.2 : id === 'leviathan' ? 0.27 : id === 'reine' ? 0.24 : id === 'behemoth' ? 0.36 : id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : id === 'bombe' ? 1.5 : 1.1), -0.5, 0, d.color, { calm: true });
+      drawCreature(g, id, x, y, u * (id === 'kraken' ? 0.34 : id === 'serpent' ? 0.15 : id === 'portenuee' ? 0.22 : id === 'frelon' ? 1.5 : id === 'irisee' ? 1.7 : id === 'scarabee' ? 1.2 : id === 'leviathan' ? 0.27 : id === 'reine' ? 0.24 : id === 'behemoth' ? 0.36 : id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : id === 'bombe' ? 1.5 : 1.1), -0.5, 0, d.color, { calm: true });
     }, 96), d.name,
       from ? 'Éclot dans : ' + low(ORGANS[from].name) : id === 'colosse' ? 'Naît d’un cocon capturé' : undefined);
     if (d.desc) h('p', 'vx-cx-desc', d.desc, e);
@@ -384,12 +390,14 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
       ['Vie', String(d.hp)],
       d.bombardier
         ? ['Attaque', 'une bombe d’acide en cloche, lâchée à ' + num(d.range) + ' tuiles de sa cible : ' + ESCADRILLE.bombe.degats + ' dégâts de zone (la moitié au bord) sur ' + num(ESCADRILLE.bombe.rayon) + ' tuiles, puis une flaque']
+        : d.kraken
+        ? ['Attaque', 'huit tentacules qui saisissent et fouettent depuis les rives (voir plus bas)']
         : d.serpent
         ? ['Attaque', 'par plongeons : tout ce qui est sous son corps est écrasé (voir plus bas)']
         : d.kamikaze
         ? ['Attaque', 'une seule fois : elle explose près des humains, ' + d.kamikaze.damage + ' dégâts au centre et la moitié au bord, sur ' + num(d.kamikaze.radius) + ' tuiles']
         : ['Attaque', d.damage + (d.damage > 1 ? ' dégâts' : ' dégât') + ' toutes les ' + sec(d.cooldown) + (d.ranged ? ', à ' + num(d.range) + ' tuiles' + (d.hitsAir ? ', touche aussi ce qui vole' : '') : ', au contact')],
-      ['Déplacement', (d.flying ? 'vole au-dessus des parois, de l’eau et des rochers, ' : '') + num(d.speed) + ' tuile par seconde, part seule vers les humains à moins de ' + d.aggro + ' tuiles'],
+      ['Déplacement', d.kraken ? 'nage sous la surface, sans jamais quitter l’eau (voir plus bas)' : (d.flying ? 'vole au-dessus des parois, de l’eau et des rochers, ' : '') + num(d.speed) + ' tuile par seconde, part seule vers les humains à moins de ' + d.aggro + ' tuiles'],
       ['Entretien', num(up.perCreature * (d.weight ?? 1)) + ' de biomasse par seconde' + (d.swarm ? ' chacun' : '')],
     ];
     if (d.flying) rows.push(['Face aux humains', 'seuls ceux qui tirent à distance la touchent (soldat, drone, marcheur, titan, éclaireur), ni l’incinérateur, ni le sapeur, ni l’artilleur']);
@@ -421,6 +429,16 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
       rows.push(['Plongeon', 'à moins de ' + SERPENT.portee + ' tuiles de sa cible (bastion, forteresse, humain), il fonce tout droit à ' + SERPENT.vitesse + ' tuiles par seconde et la dépasse de ' + SERPENT.depassement + ' tuiles. Chaque anneau frappe tout ce qui est dessous : ' + SERPENT.degats + ' dégâts par seconde et par anneau (x' + num(d.vsPost ?? 1, 1).replace('.', ',') + ' sur les structures), au sol comme en l’air']);
       rows.push(['Recharge', 'après chaque plongeon il remonte, vole et se recharge ' + sec(SERPENT.recharge) + ' avant le suivant. Il obéit aux postures de son Cocon royal, comme les autres méga-bibittes']);
       rows.push(['Ses ennemis', 'il vole au-dessus de tout, mais la défense antiaérienne, les balistes lourdes des bastions et les chasseurs de colosses le visent comme n’importe quelle méga-bibitte']);
+    }
+    if (d.kraken) {
+      const mn = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
+      rows.push(['Déblocage', 'à l’Abysse (organe de stade 4 posé au bord d’un grand lac de ' + KRAKEN.lacMin + ' tuiles d’eau reliées au moins). Couvaison de ' + mn(KRAKEN.couvaison) + ' minutes, puis le prix est payé']);
+      rows.push(['Nage', 'il ne quitte jamais l’eau : il nage à ' + num(d.speed) + ' tuiles par seconde d’un lac relié à l’autre, vers les humains à moins de ' + KRAKEN.vision + ' tuiles, ou là où tu l’envoies (« Envoyer le Kraken » sur la fiche de l’Abysse)']);
+      rows.push(['Tentacules', KRAKEN.tentacules + ' tentacules géants jaillissent des rives : tout humain, véhicule ou barge à ' + String(KRAKEN.portee.jour).replace('.', ',') + ' tuiles de son corps est saisi et entraîné sous l’eau (' + KRAKEN.noie + ' dégâts), ' + KRAKEN.simultanes.jour + ' à la fois. Les boss ne sont pas saisis, ils sont fouettés']);
+      rows.push(['Bastions', 'les avant-postes, bastions et la forteresse à portée des rives sont fouettés : ' + KRAKEN.fouet + ' dégâts par coup. Un lac qui touche une route ou un bastion rend le Kraken terrifiant']);
+      rows.push(['La nuit', 'il remonte : portée de ' + String(KRAKEN.portee.nuit).replace('.', ',') + ' tuiles, ' + KRAKEN.simultanes.nuit + ' prises à la fois, et il fouette aussi les humains ordinaires']);
+      rows.push(['Faiblesse', 'hors de portée des rives il est inutile. Sous l’eau il est intouchable (il regagne ' + num(KRAKEN.soin * 100, 1).replace('.', ',') + ' % de sa vie par seconde) ; il émerge ' + sec(KRAKEN.emerge) + ' pour frapper, et les chasseurs de colosses et les balistes le visent alors comme n’importe quelle méga-bibitte']);
+      rows.push(['Haut fait', 'Seigneur des abysses : ' + KRAKEN.hautFait + ' humains entraînés sous l’eau']);
     }
     if (d.hatchTicks) rows.push(['Éclosion lente', 'l’organe attend ' + num(d.hatchTicks / TPS) + ' s avant la suivante']);
     if (d.cap) rows.push(['Plafond', d.cap === 1 ? 'une seule en vie à la fois, ' + (d.mega ? 'et elle part seule au siège' : 'toutes ruches confondues') : 'au plus ' + d.cap + ' en vie à la fois, toutes ruches confondues']);

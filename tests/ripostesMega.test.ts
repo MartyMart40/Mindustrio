@@ -274,6 +274,6 @@ describe('sauvegarde de la riposte aux mégas', () => {
 
   it('toutes les méga-bibittes existantes sont bien marquées', () => {
     const ids = (Object.keys(CREATURES) as CreatureId[]).filter((c) => CREATURES[c].mega);
-    expect(ids.sort()).toEqual(['behemoth', 'leviathan', 'portenuee', 'reine', 'serpent']);
+    expect(ids.sort()).toEqual(['behemoth', 'kraken', 'leviathan', 'portenuee', 'reine', 'serpent']);
   });
 });

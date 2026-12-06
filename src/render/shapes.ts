@@ -7,6 +7,7 @@ import { NodeKind } from '../sim/types';
 import type { AnimalId, CreatureId, HumanId, OrganId } from '../sim/types';
 import { teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
 import { drawSerpent } from './serpentDessin';
+import { dessinerIconeKraken } from './krakenDessin';
 import type { EtatSerpent } from './serpentDessin';
 
 type Ctx = CanvasRenderingContext2D;
@@ -52,7 +53,7 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'ruchevol', 'arbremonde']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'ruchevol', 'arbremonde', 'abysse']);
 
 /**
  * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût ; pour le pont, > 0 veut dire « ballon parti ».
@@ -442,6 +443,31 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       g.lineCap = 'butt';
       break;
     }
+    case 'abysse': {
+      // gouffre d'eau sombre cerclé de chair, ondes qui s'élargissent et un tentacule qui s'enroule hors du trou, deux yeux au fond
+      g.fillStyle = '#06161c';
+      disc(g, x, y, 0.48 * u); g.fill(); g.stroke();
+      g.fillStyle = col;
+      g.beginPath(); g.ellipse(x, y, 0.4 * u, 0.36 * u, 0, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = '#04141a';
+      g.beginPath(); g.ellipse(x, y + 0.02 * u, 0.3 * u, 0.26 * u, 0, 0, TAU); g.fill();
+      for (let j = 0; j < 2; j++) {
+        const p = t === 0 ? 0.35 + j * 0.4 : (t * 0.5 + j * 0.5) % 1;
+        g.strokeStyle = `rgba(190,235,245,${(1 - p) * 0.55})`; g.lineWidth = 0.025 * u;
+        g.beginPath(); g.ellipse(x, y + 0.02 * u, (0.06 + p * 0.22) * u, (0.05 + p * 0.19) * u, 0, 0, TAU); g.stroke();
+      }
+      const w = t === 0 ? 0 : Math.sin(t * 1.8) * 0.05;
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.12 * u; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x + 0.18 * u, y + 0.1 * u); g.quadraticCurveTo(x + (0.34 + w) * u, y - 0.2 * u, x + (0.14 + w) * u, y - 0.38 * u); g.stroke();
+      g.strokeStyle = shade(col, 0.1); g.lineWidth = 0.08 * u;
+      g.beginPath(); g.moveTo(x + 0.18 * u, y + 0.1 * u); g.quadraticCurveTo(x + (0.34 + w) * u, y - 0.2 * u, x + (0.14 + w) * u, y - 0.38 * u); g.stroke();
+      g.fillStyle = '#e0fff4';
+      for (const f of [0.3, 0.55, 0.8]) { g.beginPath(); g.arc(x + (0.2 + f * 0.04) * u, y + (0.1 - f * 0.4) * u, 0.016 * u, 0, TAU); g.fill(); }
+      g.fillStyle = '#d6ff4a';
+      for (const s of [-1, 1]) { g.beginPath(); g.ellipse(x - 0.08 * u + s * 0.07 * u, y + 0.05 * u, 0.028 * u, 0.014 * u, 0, 0, TAU); g.fill(); }
+      g.lineCap = 'butt';
+      break;
+    }
     case 'aerodrome': {
       // piste d'envol : socle sombre, deux hangars qui luisent et une paire d'ailes de verre qui battent
       g.fillStyle = '#2a1a08';
@@ -784,6 +810,7 @@ export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: 
   if (type === 'scarabee') { drawScarabee(g, x, y, u, ang, t, col, etat?.ferme === true, etat?.arme !== false, etat?.sansOmbre === true); return; }
   if (type === 'spore') { drawSpore(g, x, y, u, ang, t, col); return; }
   if (type === 'serpent') { drawSerpent(g, x, y, u, ang, t, col, etat?.serpent); return; }
+  if (type === 'kraken') { dessinerIconeKraken(g, x, y, u, ang, t, col); return; }
   const r = 0.23 * u;
   const legs = 3;
   const c = Math.cos(ang), s = Math.sin(ang);
@@ -885,6 +912,7 @@ function drawVeilleur(g: Ctx, x: number, y: number, u: number, ang: number, t: n
 export function rayonCreature(type: CreatureId): number {
   switch (type) {
     case 'serpent': return 2.4;
+    case 'kraken': return 2.6;
     case 'portenuee': return 2.6;
     case 'leviathan': return 2.2;
     case 'frelon': return 0.5;

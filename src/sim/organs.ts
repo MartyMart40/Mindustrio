@@ -3,7 +3,7 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { CREATURES, CREATURE_RULES, ECONOMY, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL, SERPENT } from '../content/content';
+import { CREATURES, CREATURE_RULES, ECONOMY, KRAKEN, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL, SERPENT } from '../content/content';
 import { defiMult } from './defi';
 import { overdriveOn } from './evolution';
 import { denseOf } from './dense';
@@ -13,6 +13,7 @@ import { spawnCreature } from './combat';
 import { rand } from './rng';
 import { hatchOf } from './orders';
 import { noterMega, serpentDebloque } from './serpent';
+import { krakenNaissance, lacProche } from './kraken';
 import { invalidatePath } from './path';
 import { biomeRules } from './scale';
 import { canAfford, deliver, pay } from './stock';
@@ -32,6 +33,9 @@ export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: nu
   }
   if (!gratis && !canAfford(state, def.cost)) return { ok: false, reason: 'Ressources insuffisantes.' };
   if (def.merveille === true) {
+    for (const o of state.organs.values()) if (o.type === organ) return { ok: false, reason: `Un seul ${def.name} par planète.` };
+  }
+  if (def.abysse === true) {
     for (const o of state.organs.values()) if (o.type === organ) return { ok: false, reason: `Un seul ${def.name} par planète.` };
   }
   if (def.ruchevol === true) {
@@ -55,6 +59,7 @@ export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: nu
   if (!state.tapis.has(k)) return { ok: false, reason: 'Hors du tapis vivant.' };
   if (terrainAt(state, x, y) !== Terrain.Sol) return { ok: false, reason: 'Terrain impraticable.' };
   if (nodeAt(state, x, y) !== null) return { ok: false, reason: 'Une ressource occupe cette tuile.' };
+  if (def.abysse === true && lacProche(state, x, y) === null) return { ok: false, reason: `Il faut un grand lac (${KRAKEN.lacMin} tuiles d'eau reliées) à ${KRAKEN.rayonPose} tuiles au plus.` };
   if (organ === 'mycelium') {
     const n = MYCELIUM_SPACING - 1;
     for (let dy = -n; dy <= n; dy++) {
@@ -112,7 +117,7 @@ export function damageOrgan(state: GameState, id: number, dmg: number): void {
   o.hp -= dmg;
   if (o.hp <= 0) {
     // détruit par les humains : un nid pourra le refaire pousser (sauf une merveille, trop chère pour un geste automatique)
-    if (ORGANS[o.type].merveille !== true && ORGANS[o.type].ruchevol !== true) addScar(state, o);
+    if (ORGANS[o.type].merveille !== true && ORGANS[o.type].ruchevol !== true && ORGANS[o.type].abysse !== true) addScar(state, o);
     removeOrgan(state, o);
     if (o.type === 'arbremonde') arbreAbattu(state, o);
     // poche de réserve crevée : une part du stock se répand (sim-04)
@@ -573,6 +578,13 @@ export function tickOrgans(state: GameState): void {
       if (!serpentDebloque(state)) continue;
       if (o.couve !== true) { o.couve = true; o.cooldown = SERPENT.couvaison / Math.max(0.1, state.evo.mods.hatch ?? 1); continue; }
     }
+    // Kraken des lacs : il naît dans l'eau du grand lac voisin (sans lac, pas d'éclosion) après une longue couvaison, avant le paiement
+    let nage: { x: number; y: number } | null = null;
+    if (cdef.kraken === true) {
+      nage = krakenNaissance(state, o);
+      if (nage === null) continue;
+      if (o.couve !== true) { o.couve = true; o.cooldown = KRAKEN.couvaison / Math.max(0.1, state.evo.mods.hatch ?? 1); continue; }
+    }
     const price = t === def.spawn ? def.spawnCost : cdef.cost ?? def.spawnCost;
     if (price) {
       // sim-03 : Essaim, éclosions moins chères (hatchCost)
@@ -594,7 +606,7 @@ export function tickOrgans(state: GameState): void {
       o.cooldown = (cdef.hatchTicks ?? def.spawnTicks ?? 0) / Math.max(0.1, state.evo.mods.hatch ?? 1);
       continue;
     }
-    const born = spawnCreature(state, t, o.x + 0.5, o.y + 0.5);
+    const born = spawnCreature(state, t, nage !== null ? nage.x : o.x + 0.5, nage !== null ? nage.y : o.y + 0.5);
     born.home = o.id;
     alive.set(o.id, n + 1);
     if (cdef.cap !== undefined) byType.set(t, (byType.get(t) ?? 0) + 1);
