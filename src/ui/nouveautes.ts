@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 72,
+    titre: 'Nuée-mère',
+    date: '2026-12-06',
+    points: [
+      'Nouveau méga, le plus cher de tous : la Nuée-mère, une immense raie organique qui éclot au Cocon royal. Elle plane vers les humains et largue des salves de libellules et de frelons. Son dos cuirassé encaisse, mais quand elle ouvre le ventre pour larguer, elle devient très vulnérable.',
+      'Les nuages projettent leurs ombres qui glissent sur la carte avec le vent (qualité Moyenne et Haute).',
+      'Les organes poussent comme un cœur qui bat, avec un petit rebond à l’achèvement, et éclatent en morceaux quand ils sont détruits. Les tirs en vol luisent la nuit.',
+    ],
+  },
+  {
     version: 71,
     titre: 'Méduse céleste',
     date: '2026-12-06',
@@ -56,15 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Accueil, Bac à sable : une partie à part (ta partie principale et le défi ne sont jamais écrasés). Choisis la planète (jusqu’à 33, Banquise et Volcan compris) et le stade, puis fais apparaître ce que tu veux : Serpent céleste, Kraken, boss, assaut, météores, météo, Arbre-monde ou Arche volante achevés. Ressources illimitées, humains coupés, vitesse x8, jour ou nuit. Les hauts faits n’y comptent pas.',
       'Codex, Bestiaire : chaque fiche a son portrait animé, dessiné avec le vrai rendu du jeu, dans ton style visuel. Une grille réunit toutes les créatures, unités humaines et merveilles ; celles que tu n’as pas encore croisées restent des silhouettes.',
-    ],
-  },
-  {
-    version: 66,
-    titre: 'Arche volante et Volcan',
-    date: '2026-12-06',
-    points: [
-      'Arche volante : merveille du stade 4 (64 000 biomasse et matières rares, cible d’épargne possible). Achevée, elle s’envole en île de chair ailée que tu déplaces partout : sous elle, tu fais pousser tentacules et organes même très loin du cerveau, reliés par un cordon aérien. Elle soigne et pique ce qui est dessous, mais la DCA la vise. Haut fait « Arche des cieux ».',
-      'Nouveau biome, le Volcan (planètes 11, 22, 33...) : coulées de lave infranchissables qui brûlent ce qui les longe, champs d’obsidienne riches en fer et en or, fumerolles qui crachent leur vapeur. Règle Chaleur : près de la lave, les organes produisent 30 % de plus mais s’usent. Météo Éruption : bombes de lave annoncées par une ombre rouge.',
     ],
   },
 ];
