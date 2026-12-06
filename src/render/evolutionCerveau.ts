@@ -10,11 +10,14 @@
  * contour du corps (rayon 1,66 k), les yeux et le relief sur le noyau, quelle que soit la parure.
  * Sans animation (Effets réduits, qualité réduite) : pas d'ondulation ni de clignement.
  * Les tracés du relief sont construits une fois ; couronne et filaments sont de quelques tracés groupés.
+ * Quand le stade est fixe, la couronne (seize pointes pré-tournées) et le relief (une variante par pas de
+ * pulsation) sont posés depuis des lutins (voir cerveauCache.ts) ; filaments et yeux restent tracés à chaque image.
  */
 import type { ParureEntree } from './cerveauDessin';
+import type { LutinOeil } from './cerveauCache';
 import { ouvertureOeil } from './evolutionVisuelle';
 import { styleCourant } from './style';
-import { teinter as tc, teinterRgba as ra } from './teintes';
+import { apparenceCourante, teinter as tc, teinterRgba as ra } from './teintes';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -104,15 +107,27 @@ export function dessinerFilaments(g: Ctx, e: ParureEntree): void {
 export function dessinerCouronne(g: Ctx, e: ParureEntree): void {
   const ev = e.evo;
   if (!ev || ev.couronne <= 0.01) return;
+  // stade fixe : pointes cachées dans de petits lutins, posées au pixel près (voir cerveauCache.ts)
+  if (e.cache && e.stable) {
+    const p = { k: e.k, forme: ev.forme, cosm: e.cosm ?? 'classique', style: styleCourant(), apparence: apparenceCourante(), mode: e.mode };
+    if (e.cache.couronne(g, g.getTransform(), p, e.x, e.y, e.pulse, ev.forme === 'cristaux', (og, i) => tracerCouronne(og, { ...e, x: 0, y: 0, pulse: 1, evo: { ...ev, couronne: 1 } }, i))) return;
+  }
+  tracerCouronne(g, e);
+}
+
+/** Couronne complète (`seule` < 0) ou la seule pointe `seule`, pied sur (0, 0), déjà tournée (pour son lutin). */
+function tracerCouronne(g: Ctx, e: ParureEntree, seule = -1): void {
+  const ev = e.evo!;
   const { x, y, k, pulse } = e;
   const st = styleCourant();
   const n = 16, f = ev.couronne;
   const corps = new Path2D(), reflet = new Path2D();
   const cristaux = ev.forme === 'cristaux';
   for (let i = 0; i < n; i++) {
+    if (seule >= 0 && i !== seule) continue;
     const a = (i * TAU) / n + 0.17;
     const ca = Math.cos(a), sa = Math.sin(a), na = -sa, nb = ca;
-    const r0 = 1.55 * k * pulse;
+    const r0 = seule >= 0 ? 0 : 1.55 * k * pulse;
     const len = (0.42 + (i % 3) * 0.17) * k * f;
     const hw = (cristaux ? 0.1 : 0.12) * k;
     const bx = x + ca * r0, by = y + sa * r0;
@@ -160,6 +175,17 @@ export function dessinerCouronne(g: Ctx, e: ParureEntree): void {
 export function dessinerRelief(g: Ctx, e: ParureEntree): void {
   const ev = e.evo;
   if (!ev || ev.relief <= 0.01) return;
+  // stade fixe : sillons et veinules cuits dans un lutin par variante de pulsation, posé au pixel près (voir
+  // cerveauCache.ts). L'éclat des veinules y est fixé à sa valeur moyenne (0,9 au lieu de 0,8 à 1).
+  if (e.cache && e.stable) {
+    const r = { k: e.k, relief: ev.relief, style: styleCourant(), apparence: apparenceCourante(), mode: e.mode };
+    if (e.cache.reliefPose(g, g.getTransform(), r, e.x, e.y, e.pulse, (og, pulse) => tracerRelief(og, { ...e, x: 0, y: 0, pulse, anime: false }))) return;
+  }
+  tracerRelief(g, e);
+}
+
+function tracerRelief(g: Ctx, e: ParureEntree): void {
+  const ev = e.evo!;
   if (!reliefSillons || !reliefVeinules) construireRelief();
   const { x, y, k, pulse, bp } = e;
   const st = styleCourant();
@@ -204,8 +230,16 @@ export function dessinerYeux(g: Ctx, e: ParureEntree): void {
       g.beginPath(); g.moveTo(ex - rx, ey); g.quadraticCurveTo(ex, ey + rx * 0.22, ex + rx, ey); g.stroke();
       continue;
     }
-    g.beginPath(); g.ellipse(ex, ey, rx, ry, 0, 0, TAU);
-    g.fillStyle = encre ? '#f1e5c4' : e.mode === 'contraste' ? '#ffffff' : '#fff0f8'; g.fill();
+    // œil grand ouvert (hors clignement) : fond du globe et contour posés depuis deux petits lutins (cerveauCache.ts)
+    let oeil: LutinOeil | null = null;
+    if (e.cache && e.stable && o >= 0.999) {
+      oeil = e.cache.oeil(g.getTransform(), { k, cru: cr / e.pulse, style: st, mode: e.mode }, (og, couche) => tracerOeil(og, e, couche));
+    }
+    if (oeil) g.drawImage(oeil.fond, ex + oeil.x0 * e.pulse, ey + oeil.y0 * e.pulse, oeil.w * e.pulse, oeil.h * e.pulse);
+    else {
+      g.beginPath(); g.ellipse(ex, ey, rx, ry, 0, 0, TAU);
+      g.fillStyle = encre ? '#f1e5c4' : e.mode === 'contraste' ? '#ffffff' : '#fff0f8'; g.fill();
+    }
     const dr = live ? Math.sin(time * 0.7 + i * 2.1) * 0.07 * cr : 0;
     const ix = ex + dr, iy = ey + (live ? Math.cos(time * 0.5 + i) * 0.03 * cr : 0);
     const ir = Math.min(rx * 0.4, ry * 0.8);
@@ -215,11 +249,30 @@ export function dessinerYeux(g: Ctx, e: ParureEntree): void {
     g.beginPath(); g.ellipse(ix, iy, ir * 0.32, ir * 0.88, 0, 0, TAU); g.fill();
     g.fillStyle = 'rgba(255,255,255,0.9)';
     g.beginPath(); g.arc(ix - ir * 0.35, iy - ir * 0.35, ir * 0.2, 0, TAU); g.fill();
+    if (oeil) { g.drawImage(oeil.contour, ex + oeil.x0 * e.pulse, ey + oeil.y0 * e.pulse, oeil.w * e.pulse, oeil.h * e.pulse); continue; }
     g.beginPath(); g.ellipse(ex, ey, rx, ry, 0, 0, TAU); g.stroke();
     // paupière du haut : ombre sur le tiers haut, plus marquée quand l'œil se ferme
     if (!encre) {
       g.fillStyle = 'rgba(40,6,34,0.35)';
       g.beginPath(); g.ellipse(ex, ey, rx, ry, 0, Math.PI * 1.05, Math.PI * 1.95); g.closePath(); g.fill();
     }
+  }
+}
+
+/** Un œil grand ouvert centré sur l'origine, pour son lutin : couche 0 le fond du globe, couche 1 le contour et la paupière. */
+function tracerOeil(g: Ctx, e: ParureEntree, couche: number): void {
+  const st = styleCourant(), encre = st === 'encre';
+  const rx = 0.23 * (e.cr / e.pulse), ry = rx * 0.62;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  if (couche === 0) {
+    g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, TAU);
+    g.fillStyle = encre ? '#f1e5c4' : e.mode === 'contraste' ? '#ffffff' : '#fff0f8'; g.fill();
+    return;
+  }
+  g.strokeStyle = encre ? ENCRE : OUT; g.lineWidth = 0.05 * e.k;
+  g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, TAU); g.stroke();
+  if (!encre) {
+    g.fillStyle = 'rgba(40,6,34,0.35)';
+    g.beginPath(); g.ellipse(0, 0, rx, ry, 0, Math.PI * 1.05, Math.PI * 1.95); g.closePath(); g.fill();
   }
 }

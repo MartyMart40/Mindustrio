@@ -11,6 +11,7 @@ import { teinter as tc, teinterRgba as ra } from './teintes';
 import type { FormeCerveauId } from './cosmetiques';
 import { dessinerFormeArriere, dessinerFormeAvant } from './cerveauFormes';
 import type { EvolutionCerveau } from './evolutionVisuelle';
+import type { CacheCerveau } from './cerveauCache';
 import { dessinerCouronne, dessinerFilaments, dessinerRelief } from './evolutionCerveau';
 
 type Ctx = CanvasRenderingContext2D;
@@ -38,6 +39,10 @@ export interface ParureEntree {
   anime?: boolean;
   /** évolution visuelle selon le stade (relief, couronne, filaments, yeux), voir evolutionCerveau.ts */
   evo?: EvolutionCerveau;
+  /** lutins de la couronne et du relief, servis quand `stable` (voir cerveauCache.ts) */
+  cache?: CacheCerveau;
+  /** stade fixe et pas de croissance en cours : les lutins peuvent servir */
+  stable?: boolean;
 }
 
 /** Excroissances sur le contour et tentacules courts, à dessiner AVANT le corps. */
