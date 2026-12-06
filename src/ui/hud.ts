@@ -33,6 +33,7 @@ import { conquestStatus } from '../sim/planet';
 import { marchSeconds } from '../sim/path';
 import { History, Meter } from './stats';
 import { HAUTS_FAITS, lireMemoire } from './hautsFaits';
+import type { PartieKind } from './defiJour';
 import { NOUVEAUTES, dateFr, marquerVue, nouveauAVoir, type Nouveaute } from './nouveautes';
 import { colorDot, costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
 import { FileAttente, Journal, LIFE_MAX_MS, MIN_READ_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, estPatient, levelOf, messageLife, prioriteFile } from './messages';
@@ -75,7 +76,10 @@ export interface HudActions {
   newGame(difficulty?: Difficulty, seed?: number): void;
   /** défi du jour : lance celui de la date donnée (aujourd'hui par défaut), reprend l'autre partie, infos de l'accueil */
   newDefi(date?: string): void;
-  reprendre(kind: 'principale' | 'defi'): boolean;
+  /** bac à sable : lance une partie séparée (planète, stade, graine facultative) ; ouvre ou ferme son panneau d'outils */
+  newBac(planete: number, stade: number, seed?: number): void;
+  bacOuvrir(): void;
+  reprendre(kind: PartieKind): boolean;
   infoDefi(): InfoDefiAccueil;
   swarm(gene: string): CmdResult;
   adapter(id: string): CmdResult;
@@ -336,7 +340,7 @@ export class Hud {
   private router = new Router();
   private journal = new Journal();
   private journalFilter: JournalFilter = 'tout';
-  private dfPanel!: HTMLElement; private dfBody!: HTMLElement; private defiEl!: HTMLElement; private defiTxt = ''; private defiRetryDate = ''; private hfPanel!: HTMLElement; private hfBody!: HTMLElement; private journalPanel!: HTMLElement; private journalList!: HTMLElement; private bellBtn!: HTMLButtonElement; private bellNum!: HTMLElement;
+  private dfPanel!: HTMLElement; private dfBody!: HTMLElement; private defiEl!: HTMLElement; private defiTxt = ''; private defiRetryDate = ''; private bacRetry: { planete: number; stade: number; seed: number } | null = null; private bacEl!: HTMLButtonElement; private bacTxt = ''; private hfPanel!: HTMLElement; private hfBody!: HTMLElement; private journalPanel!: HTMLElement; private journalList!: HTMLElement; private bellBtn!: HTMLButtonElement; private bellNum!: HTMLElement;
   private journalFilters: Partial<Record<JournalFilter, HTMLButtonElement>> = {};
   private refreshGuideBtns: () => void = () => { /* construit avec le menu */ };
   /** notifications critiques en attente de la fin de la bannière (téléphone) */
@@ -766,6 +770,7 @@ export class Hud {
     const fi = seen(this.fiche && this.fiche.shown ? this.fiche.el : null); if (fi) fb = Math.min(fb, fi.top - rr.top);
     // le compteur du défi du jour, posé au-dessus de la barre du bas : les repères « attaque N cases » ne passent pas dessous
     const df = seen(this.defiEl.hidden ? null : this.defiEl); if (df) fb = Math.min(fb, df.top - rr.top);
+    const bb = seen(this.bacEl.hidden ? null : this.bacEl); if (bb) fb = Math.min(fb, bb.top - rr.top);
     const co = seen(this.corner); if (co) fr = Math.min(fr, co.left - rr.left);
     const free = { l: fl + 14, t: ft + 14, r: fr - 10, b: fb - 14 };
     return {
@@ -1342,7 +1347,8 @@ export class Hud {
       adapter: (id: string): CmdResult => this.act.adapter(id),
       infoDefi: (): InfoDefiAccueil => this.act.infoDefi(),
       lancerDefi: (): void => { this.firstStart = false; this.backToStart = false; this.open = 'aucun'; this.applyOpen(); this.act.newDefi(); },
-      reprendre: (kind: 'principale' | 'defi'): void => { if (this.act.reprendre(kind)) { this.firstStart = false; this.backToStart = false; this.close(true); } else this.toast('Cette sauvegarde est introuvable.', 'bad'); },
+      lancerBac: (planete: number, stade: number, seed?: number): void => { this.firstStart = false; this.backToStart = false; this.open = 'aucun'; this.applyOpen(); this.act.newBac(planete, stade, seed); },
+      reprendre: (kind: PartieKind): void => { if (this.act.reprendre(kind)) { this.firstStart = false; this.backToStart = false; this.close(true); } else this.toast('Cette sauvegarde est introuvable.', 'bad'); },
       start: (d: Difficulty, seed?: number): void => { this.firstStart = false; this.backToStart = false; this.open = 'aucun'; this.applyOpen(); this.act.newGame(d, seed); },
       openPanel: (which: 'nouveautes' | 'confort' | 'codex'): void => {
         this.backToStart = true; this.open = 'aucun';
@@ -1423,6 +1429,13 @@ export class Hud {
     this.defiEl = h('div', 'vx-defi-compteur', '', this.root);
     this.defiEl.hidden = true;
     this.defiEl.setAttribute('aria-live', 'off');
+    // bandeau discret du bac à sable : il reste affiché, et ouvre le panneau d'outils
+    this.bacEl = h('button', 'vx-bac-bandeau', 'Bac à sable', this.root);
+    this.bacEl.hidden = true;
+    this.bacEl.type = 'button';
+    this.bacEl.title = 'Bac à sable : ouvrir ou fermer le panneau d’outils';
+    this.bacEl.setAttribute('aria-label', 'Bac à sable : panneau d’outils');
+    this.bacEl.addEventListener('click', () => this.act.bacOuvrir());
 
     // ---- journal
     this.journalPanel = h('div', 'vx-dialog vx-journal', undefined, this.modal);
@@ -1579,7 +1592,7 @@ export class Hud {
     this.defeatCauses = h('ul', 'vx-defeat-causes', undefined, this.defeatPanel);
     const dr0 = h('div', 'vx-defeat-main', undefined, this.defeatPanel);
     this.defeatRetry = h('button', 'vx-btn vx-btn-swarm', 'Réessayer, même graine', dr0);
-    this.defeatRetry.addEventListener('click', () => { const s = this.defeatSeed; this.close(true); if (this.defiRetryDate) this.act.newDefi(this.defiRetryDate); else this.act.newGame(s.d, s.seed); });
+    this.defeatRetry.addEventListener('click', () => { const s = this.defeatSeed; this.close(true); const b = this.bacRetry; if (b) this.act.newBac(b.planete, b.stade, b.seed); else if (this.defiRetryDate) this.act.newDefi(this.defiRetryDate); else this.act.newGame(s.d, s.seed); });
     const dn0 = h('button', 'vx-btn', 'Nouvelle partie', dr0);
     dn0.addEventListener('click', () => { this.close(true); this.showStart(false); });
     this.defeatDefi = h('p', 'vx-record vx-new', '', this.defeatPanel);
@@ -1783,6 +1796,7 @@ export class Hud {
   showDefeat(state: GameState, defi: ResultatDefi | null = null): void {
     this.open = 'defaite';
     this.defiRetryDate = state.defi ? state.defi.date : '';
+    this.bacRetry = state.bac ? { planete: state.planet || 1, stade: state.bac.depart ?? 1, seed: state.seed } : null;
     this.defeatDefi.hidden = !defi;
     if (defi) this.defeatDefi.textContent = 'Défi du ' + defi.date + ' (' + defi.modNom + ') : ' + nombreEspaces(defi.score.total) + ' points' + (defi.record ? ', meilleur score du jour.' : '.');
     this.defeatStats.textContent = '';
@@ -1846,6 +1860,8 @@ export class Hud {
 
   /** Record personnel : le plus grand nombre d'assauts survécus, gardé dans le navigateur. */
   private updateRecord(state: GameState): void {
+    // bac à sable : le record personnel ne compte pas (ni lu, ni écrit)
+    if (state.bac !== undefined) { this.defeatRecord.textContent = ''; this.defeatRecord.classList.remove('vx-new'); return; }
     const waves = Math.max(0, state.waves.number - 1);
     const planet = (state as { planet?: number }).planet || 1;
     const score = (planet - 1) * 1000 + waves;
@@ -2305,6 +2321,7 @@ export class Hud {
 
   /** Petit compteur discret du défi du jour : temps restant et score, ou score figé une fois le défi fini. */
   private majDefi(state: GameState): void {
+    if (this.bacEl.hidden !== (state.bac === undefined)) this.bacEl.hidden = state.bac === undefined;
     const d = state.defi;
     if (d === undefined) { if (!this.defiEl.hidden) { this.defiEl.hidden = true; this.defiTxt = ''; } return; }
     const pts = nombreEspaces(scoreDe(state).total) + ' pts';

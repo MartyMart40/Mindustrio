@@ -317,6 +317,7 @@ function announce(state: GameState): void {
 
 export function tickWaves(state: GameState): void {
   const w = state.waves;
+  if (state.bac?.sansHumains === true && w.phase === 'calme') return; // bac à sable : plus d'assaut, ni incident, ni minuterie
   // la source annoncée doit exister ; sinon on en choisit une autre (vérification une fois par seconde)
   if (w.phase === 'calme' && state.tick % TPS === 0
     && (!(w.src && state.outposts.has(w.src)) || w.drawnFor !== w.number

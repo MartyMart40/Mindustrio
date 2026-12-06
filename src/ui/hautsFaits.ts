@@ -105,6 +105,7 @@ export function dateDuJour(d: Date = new Date()): string {
  */
 export function verifier(s: GameState, memoire: Memoire, date: string = dateDuJour()): HautFait[] {
   const neufs: HautFait[] = [];
+  if (s.bac !== undefined) return neufs; // bac à sable : les hauts faits ne comptent pas (et ne s'écrivent pas)
   for (const hf of HAUTS_FAITS) {
     if (memoire[hf.id]) continue;
     let ok = false;

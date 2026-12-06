@@ -214,6 +214,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   };
   rule('Épargner pour une merveille.',
     'Serpent céleste, Kraken, Arbre-monde, Porte-nuée coûtent des dizaines de milliers de biomasse, et la colonie dépense sans cesse. Touche « Épargner » sur leur fiche ou leur entrée du Codex : le prix est mis de côté, nodules, glandes et méga-bibittes concurrentes n’y touchent plus (réparations, défense et entretien continuent), une pastille suit l’avancement, puis « Lancer ».');
+  rule('Bac à sable.', 'Pour essayer les contenus très chers sans les mériter : bouton « Bac à sable » de l’accueil (menu, Nouvelle partie). Planète, stade et graine au choix, ressources illimitées, mégas, boss, météos et merveilles posées achevées. C’est une partie à part : rien n’y compte pour les hauts faits ni les records.');
   rule('Rien ne pousse sans biomasse.',
     'Chaque tuile de tentacule coûte ' + costWords(TENTACLE.cost) + ', chaque organe a son prix. Commence par les arbres et la faune, étends-toi ensuite.');
   if ('nodule' in (ORGANS as Record<string, unknown>)) {

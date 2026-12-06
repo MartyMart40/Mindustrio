@@ -22,7 +22,9 @@ export interface PlanetActions {
   /** défi du jour : infos de l'accueil, lancement, reprise de l'autre partie */
   infoDefi(): InfoDefiAccueil;
   lancerDefi(): void;
-  reprendre(kind: 'principale' | 'defi'): void;
+  reprendre(kind: PartieKind): void;
+  /** bac à sable : nouvelle partie séparée sur la planète et au stade choisis (graine facultative) */
+  lancerBac(planete: number, stade: number, seed?: number): void;
   /** ouvre un panneau (Nouveautés, Confort, Aide) depuis l'accueil */
   openPanel(which: 'nouveautes' | 'confort' | 'codex'): void;
   toast(text: string): void;
@@ -322,7 +324,8 @@ export class DominationPanel {
 }
 
 import { nombreEspaces } from '../sim/defi';
-import type { InfoDefiAccueil } from './defiJour';
+import type { InfoDefiAccueil, PartieKind } from './defiJour';
+import { planetesBac, stadesBac } from './bacUi';
 
 /** Écran de départ : titre, ambiance, choix de la difficulté. Sert aussi à « Nouvelle partie ». */
 export class StartScreen {
@@ -331,9 +334,9 @@ export class StartScreen {
   private resumeBox: HTMLElement; private resumeText: HTMLElement; private newTitle: HTMLElement; private go: HTMLButtonElement;
   private warn: HTMLElement; private seedIn!: HTMLInputElement; private seedErr!: HTMLElement;
   private cards: { id: Difficulty; el: HTMLButtonElement }[] = [];
-  private defiBox: HTMLElement; private defiTitre: HTMLElement; private defiMod: HTMLElement; private defiDesc: HTMLElement; private defiBest: HTMLElement; private defiGo: HTMLButtonElement; private autreBox: HTMLElement; private autreTitre: HTMLElement; private autreText: HTMLElement; private autreBtn: HTMLButtonElement;
+  private defiBox: HTMLElement; private defiTitre: HTMLElement; private defiMod: HTMLElement; private defiDesc: HTMLElement; private defiBest: HTMLElement; private defiGo: HTMLButtonElement; private autresBox: HTMLElement;
   private resumeLabel: HTMLElement;
-  private autreKind: 'principale' | 'defi' = 'defi';
+  private bacOpen!: HTMLButtonElement; private bacForm!: HTMLElement; private bacPlanete!: HTMLSelectElement; private bacStade!: HTMLSelectElement; private bacSeed!: HTMLInputElement; private bacErr!: HTMLElement;
   private act: PlanetActions;
   private picked: Difficulty = 'normal';
 
@@ -347,12 +350,8 @@ export class StartScreen {
     this.resumeText = h('p', undefined, '', this.resumeBox);
     const cont = h('button', 'vx-btn vx-btn-swarm', 'Continuer', this.resumeBox);
     cont.addEventListener('click', () => act.close());
-    // l'autre partie sauvegardée (défi si la principale est en cours, et inversement)
-    this.autreBox = h('div', 'vx-start-resume vx-start-autre', undefined, this.el);
-    this.autreTitre = h('span', 'vx-label', '', this.autreBox);
-    this.autreText = h('p', undefined, '', this.autreBox);
-    this.autreBtn = h('button', 'vx-btn', '', this.autreBox);
-    this.autreBtn.addEventListener('click', () => act.reprendre(this.autreKind));
+    // les autres parties sauvegardées (principale, défi, bac à sable : celles qui ne sont pas en cours)
+    this.autresBox = h('div', 'vx-start-autres', undefined, this.el);
     // défi du jour
     this.defiBox = h('div', 'vx-start-defi', undefined, this.el);
     this.defiTitre = h('span', 'vx-label', 'Défi du jour', this.defiBox);
@@ -361,8 +360,33 @@ export class StartScreen {
     this.defiBest = h('p', 'vx-defi-best', '', this.defiBox);
     this.defiGo = h('button', 'vx-btn vx-btn-swarm', 'Défi du jour', this.defiBox);
     this.defiGo.addEventListener('click', () => act.lancerDefi());
+    // bac à sable : une partie séparée où tout est permis (planète, stade et graine au choix)
+    const bacBox = h('div', 'vx-start-bac', undefined, this.el);
+    h('span', 'vx-label', 'Bac à sable', bacBox);
+    h('p', 'vx-defi-desc', 'Essaie tout sans enjeu : ressources à volonté, mégas, boss, merveilles, météos, biomes lointains. Partie séparée : elle n’écrase pas ta partie, et ne compte ni pour les hauts faits ni pour les records.', bacBox);
+    const bacOpen = this.bacOpen = h('button', 'vx-btn', 'Bac à sable', bacBox);
+    this.bacForm = h('div', 'vx-start-bacform', undefined, bacBox);
+    this.bacForm.hidden = true;
+    bacOpen.addEventListener('click', () => { this.bacForm.hidden = !this.bacForm.hidden; bacOpen.setAttribute('aria-expanded', this.bacForm.hidden ? 'false' : 'true'); });
+    bacOpen.setAttribute('aria-expanded', 'false');
+    const champ = (titre: string): HTMLLabelElement => { const l = h('label', 'vx-start-seed', undefined, this.bacForm); h('span', undefined, titre, l); return l; };
+    this.bacPlanete = h('select', 'vx-start-seedin', undefined, champ('Planète (le biome change tout)'));
+    for (const p of planetesBac()) { const o = h('option', undefined, p.nom, this.bacPlanete); o.value = String(p.n); }
+    this.bacStade = h('select', 'vx-start-seedin', undefined, champ('Stade de départ'));
+    for (const s of stadesBac()) { const o = h('option', undefined, s.nom, this.bacStade); o.value = String(s.n); }
+    this.bacSeed = h('input', 'vx-start-seedin', undefined, champ('Graine (facultatif)'));
+    this.bacSeed.type = 'text'; this.bacSeed.inputMode = 'text'; this.bacSeed.maxLength = 24; this.bacSeed.autocomplete = 'off'; this.bacSeed.placeholder = 'vide = au hasard';
+    this.bacErr = h('p', 'vx-start-warn', 'Graine invalide : un nombre positif ou un mot de 24 signes au plus.', this.bacForm);
+    this.bacErr.hidden = true;
+    const bacGo = h('button', 'vx-btn vx-btn-swarm', 'Lancer le bac à sable', this.bacForm);
+    bacGo.addEventListener('click', () => {
+      const g = lireGraine(this.bacSeed.value);
+      if (g === undefined) { this.bacErr.hidden = false; this.bacSeed.focus(); return; }
+      this.bacErr.hidden = true;
+      act.lancerBac(Number(this.bacPlanete.value) || 1, Number(this.bacStade.value) || 1, g === null ? undefined : g);
+    });
     this.newTitle = h('h3', 'vx-start-new', 'Nouvelle partie', this.el);
-    this.warn = h('p', 'vx-start-warn', 'Commencer une nouvelle partie remplace la partie principale et sa sauvegarde (le défi du jour a la sienne).', this.el);
+    this.warn = h('p', 'vx-start-warn', 'Commencer une nouvelle partie remplace la partie principale et sa sauvegarde (le défi du jour et le bac à sable ont la leur).', this.el);
     h('h3', undefined, 'Difficulté', this.el);
     const list = h('div', 'vx-start-list', undefined, this.el);
     for (const id of Object.keys(DIFFICULTIES) as Difficulty[]) {
@@ -413,21 +437,23 @@ export class StartScreen {
     let info: InfoDefiAccueil | null = null;
     try { info = this.act.infoDefi(); } catch { info = null; }
     this.defiBox.hidden = !info;
-    this.autreBox.hidden = !info || !info.autre;
+    this.autresBox.textContent = '';
+    this.bacSeed.value = ''; this.bacErr.hidden = true; this.bacForm.hidden = true; this.bacOpen.setAttribute('aria-expanded', 'false');
     if (info) {
       this.defiTitre.textContent = 'Défi du jour, ' + info.date;
       this.defiMod.textContent = info.modNom;
       this.defiDesc.textContent = info.modDesc + ' Graine fixe, difficulté Normal, le plus de points en 20 minutes de jeu.';
       this.defiBest.textContent = info.meilleur === null ? 'Pas encore tenté aujourd’hui.' : 'Ton meilleur score du jour : ' + nombreEspaces(info.meilleur) + ' points.';
       this.defiGo.textContent = 'Lancer le défi du jour';
-      if (info.autre) {
-        this.autreKind = info.autre.kind;
-        this.autreTitre.textContent = info.autre.kind === 'defi' ? 'Défi sauvegardé' : 'Partie principale sauvegardée';
-        this.autreText.textContent = info.autre.resume;
-        this.autreBtn.textContent = info.autre.kind === 'defi' ? 'Reprendre le défi' : 'Reprendre la partie principale';
+      for (const a of info.autres) {
+        const box = h('div', 'vx-start-resume vx-start-autre', undefined, this.autresBox);
+        h('span', 'vx-label', a.kind === 'defi' ? 'Défi sauvegardé' : a.kind === 'bac' ? 'Bac à sable sauvegardé' : 'Partie principale sauvegardée', box);
+        h('p', undefined, a.resume, box);
+        const btn = h('button', 'vx-btn', a.kind === 'defi' ? 'Reprendre le défi' : a.kind === 'bac' ? 'Reprendre le bac à sable' : 'Reprendre la partie principale', box);
+        btn.addEventListener('click', () => this.act.reprendre(a.kind));
       }
     }
-    this.resumeLabel.textContent = info && info.courante === 'defi' ? 'Défi en cours' : 'Partie sauvegardée';
+    this.resumeLabel.textContent = info && info.courante === 'defi' ? 'Défi en cours' : info && info.courante === 'bac' ? 'Bac à sable en cours' : 'Partie sauvegardée';
     this.resumeBox.hidden = !resume;
     this.seedIn.value = ''; this.seedErr.hidden = true;
     this.resumeText.textContent = resume || '';

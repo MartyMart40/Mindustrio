@@ -9,7 +9,7 @@ import { biomeRules } from './scale';
 import { damageOrgan } from './organs';
 import { rand } from './rng';
 import { damageSegment } from './tentacles';
-import type { GameState } from './types';
+import type { GameState, MeteoId } from './types';
 
 /** Effet météo lisible par weatherMult. */
 export type WeatherKey = keyof MeteoDef['effets'];
@@ -92,9 +92,22 @@ function tickFoudre(state: GameState, w: NonNullable<GameState['weather']>, debu
   w.foudre = state.tick + FOUDRE.ecart[0] + Math.floor(rand(state) * (FOUDRE.ecart[1] - FOUDRE.ecart[0] + 1));
 }
 
+/** Bac à sable : lance tout de suite un épisode de `kind`, même hors de son biome (il suit son cours jusqu'à sa fin). */
+export function imposerMeteo(state: GameState, kind: MeteoId): void {
+  const def = METEO[kind];
+  const w: NonNullable<GameState['weather']> = { kind, until: state.tick + def.duree, next: 0 };
+  w.next = w.until + pauseOf(state, def);
+  state.weather = w;
+  state.events.push({ type: 'meteo', kind, phase: 'debut' });
+  if (kind === 'orage') tickFoudre(state, w, true);
+}
+
 /** Tire, annonce, commence et termine les épisodes du biome (rien sur un biome sans météo). */
 export function tickWeather(state: GameState): void {
-  const kind = biomeRules(state).meteo;
+  let kind = biomeRules(state).meteo;
+  // bac à sable : un épisode imposé hors de son biome va jusqu'au bout (fin comprise) avant que la météo du biome reprenne
+  const w0 = state.weather;
+  if (state.bac !== undefined && w0 !== undefined && w0.kind !== kind && state.tick <= w0.until) kind = w0.kind;
   if (kind === undefined) return;
   const def = METEO[kind];
   let w = state.weather;

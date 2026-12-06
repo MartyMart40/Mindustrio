@@ -153,6 +153,15 @@ function applyEvolution(state: GameState, def: EvolutionDef): void {
   state.events.push({ type: 'evolution', id: def.id });
 }
 
+/** Bac à sable : amène le cerveau au stade `n` (1 à 4) gratuitement, par les mêmes effets que les évolutions de stade. */
+export function stadeDepart(state: GameState, n: number): void {
+  for (const def of EVOLUTIONS) {
+    if (def.toStage === undefined || def.toStage > n || def.toStage <= state.evo.stage) continue;
+    applyEvolution(state, def);
+  }
+  awakenLegacy(state);
+}
+
 // ================================================================ héritage (sim-08)
 /** Coût du stade Racine sur les planètes suivantes. */
 export const LATER_STADE2 = 0.5;

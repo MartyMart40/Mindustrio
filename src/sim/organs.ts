@@ -27,10 +27,10 @@ import { nodeAt, terrainAt } from './world';
 
 
 /** Vérifie sans rien modifier : stade, coût, emplacement. */
-export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: number, gratis = false): CmdResult {
+export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: number, gratis = false, ignorerStade = false): CmdResult {
   const def = ORGANS[organ];
   if (!def) return { ok: false, reason: 'Organe inconnu.' };
-  if (state.evo.stage < def.stage) {
+  if (!ignorerStade && state.evo.stage < def.stage) {
     return { ok: false, reason: `Stade ${STAGE_NAMES[def.stage] ?? def.stage} requis.` };
   }
   if (!gratis && !canAfford(state, def.cost)) return { ok: false, reason: 'Ressources insuffisantes.' };
@@ -80,16 +80,17 @@ export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: nu
   return { ok: true };
 }
 
-export function placeOrgan(state: GameState, organ: OrganId, x: number, y: number): CmdResult {
-  const check = canPlaceOrgan(state, organ, x, y);
+/** `bac` : pose du bac à sable, achevée d'emblée, sans prix ni condition de stade (voir bac.ts). */
+export function placeOrgan(state: GameState, organ: OrganId, x: number, y: number, bac = false): CmdResult {
+  const check = canPlaceOrgan(state, organ, x, y, bac, bac);
   if (!check.ok) return check;
   const def = ORGANS[organ];
-  if (!pay(state, def.cost)) return { ok: false, reason: 'Ressources insuffisantes.' };
+  if (!bac && !pay(state, def.cost)) return { ok: false, reason: 'Ressources insuffisantes.' };
   // sim-03 : les parois suivent aussi wallHp (Citadelle), comme dans rescaleHp
   const maxHp = def.hp * state.evo.mods.organHp * (def.blocks ? state.evo.mods.wallHp ?? 1 : 1) * defiMult(state, 'organHp');
   const o: Organ = {
     id: state.nextId++, type: organ, x, y,
-    hp: maxHp, maxHp, connected: true, cooldown: 0, building: def.buildTicks, born: state.tick,
+    hp: maxHp, maxHp, connected: true, cooldown: 0, building: bac ? 0 : def.buildTicks, born: state.tick,
   };
   state.organs.set(o.id, o);
   const k = tkey(x, y);
@@ -100,7 +101,10 @@ export function placeOrgan(state: GameState, organ: OrganId, x: number, y: numbe
     const seg = state.segments.get(k);
     if (seg) seg.organ = o.id;
   }
-  if (def.merveille === true && organ === 'arbremonde') arbrePose(state, o);
+  if (def.merveille === true && organ === 'arbremonde') {
+    arbrePose(state, o);
+    if (bac && state.arbre !== undefined) { o.hp = o.maxHp; state.arbre.raid = undefined; } // bac à sable : l'Arbre-monde naît achevé, sans assaut de chantier
+  }
   epargneOrganePose(state, organ);
   if (state.arche !== undefined) noterArcheLoin(state, x, y); // posé sur le tapis de l'Arche volante : haut fait « Arche des cieux »
   return { ok: true };
