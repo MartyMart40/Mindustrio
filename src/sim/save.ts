@@ -5,6 +5,7 @@ import { krakenSain } from './kraken';
 import { tempeteSain } from './tempete';
 import { nueeSaine } from './nueemere';
 import { epargneSaine } from './epargne';
+import { ralliementSain } from './ralliement';
 import { assainirChutes } from './zeppelin';
 import { BASE_MODS, CREATURES, DIFFICULTIES, PALIERS_V, SERPENT, WAVES } from '../content/content';
 import { fortressPhaseOf, garrisonMax, seedTargets } from './scale';
@@ -248,6 +249,8 @@ export function deserialize(text: string): GameState {
   }
   // objectif d'épargne : absent d'une ancienne sauvegarde ; un état abîmé (ou une cible disparue) est oublié
   if (state.epargne !== undefined && !epargneSaine(state.epargne)) delete state.epargne;
+  // drapeau de ralliement : absent d'une ancienne sauvegarde ; un drapeau abîmé est levé
+  if (state.ralliement !== undefined && !ralliementSain(state.ralliement)) delete state.ralliement;
   // sauvegarde d'avant la croissance du cerveau : il prend la taille de son stade
   if (raw.brain.r === undefined) {
     state.brain.r = 1;

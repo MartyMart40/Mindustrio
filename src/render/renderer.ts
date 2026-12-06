@@ -68,6 +68,8 @@ import type { ViseArche } from './arche';
 import { filamentsActifs, phaseSoin } from '../sim/meduseCeleste';
 import { dessinerRuches, dessinerViseeRuche, hauteurEnvol } from './ruche';
 import type { ViseRuche } from './ruche';
+import { dessinerRalliement } from './drapeau';
+import type { OptionsDrapeau } from './drapeau';
 import { ARBRE_DIM, drawArbreLoin, drawArbreMonde, drawArbreRuine } from './arbre';
 import { dessinerOuvrieres } from './ouvrieres';
 import { RenduConvoi, cibleRepere, convoiVisible, couleurTrajet } from './convoi';
@@ -175,6 +177,8 @@ export interface Overlay {
   visePont?: VisePont | null;
   /** Ruche flottante : visée en cours (trajectoire vers la tuile survolée), ou null */
   viseRuche?: ViseRuche | null;
+  /** outil Ralliement en main : la tuile survolée, où le drapeau serait posé */
+  viseRalliement?: Pt | null;
   /** Arche volante : visée en cours (trajectoire vers la tuile survolée), ou null */
   viseArche?: ViseArche | null;
   /** Kraken des lacs : visée en cours (trajectoire vers la tuile d'eau survolée), ou null */
@@ -664,6 +668,14 @@ export class Renderer {
     if (ov.visePont) dessinerVisee(g, state, ov.visePont, time, this.calm || this.reduced);
     this.drawTraces(state);
     if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); dessinerMeduses(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerOuvrieres(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerRuches(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal, dpr }); dessinerArche(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal, dpr }); }
+    // drapeau de ralliement : posé, puis aperçu translucide sous le doigt quand l'outil est en main
+    if (state.ralliement !== undefined || ov.viseRalliement) {
+      const od: OptionsDrapeau = { calm: this.calm || this.reduced, lowDetail: this.lowDetail, zoom: z, time, alpha: 1 };
+      const rl = state.ralliement;
+      if (rl !== undefined && rl.x > x0 - 10 && rl.x < x1 + 10 && rl.y > y0 - 10 && rl.y < y1 + 10) dessinerRalliement(g, rl, od);
+      const vr = ov.viseRalliement;
+      if (vr && (rl === undefined || rl.x !== vr.x || rl.y !== vr.y)) { od.alpha = 0.45; od.calm = true; dessinerRalliement(g, vr, od); }
+    }
     if (ov.viseRuche) dessinerViseeRuche(g, state, ov.viseRuche, time, this.calm || this.reduced);
     if (ov.viseArche) dessinerViseeArche(g, state, ov.viseArche, time, this.calm || this.reduced);
     if (ov.viseKraken) dessinerViseeKraken(g, state, ov.viseKraken, time, this.calm || this.reduced);

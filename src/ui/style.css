@@ -47,6 +47,7 @@ body { overscroll-behavior: none; }
 .vx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; cursor: default; }
 .vx-canvas[data-tool='tentacule'], .vx-canvas[data-tool='organe'] { cursor: crosshair; }
 .vx-canvas[data-tool='retirer'] { cursor: not-allowed; }
+.vx-canvas[data-tool='ralliement'] { cursor: crosshair; }
 .vx-canvas[data-tool='aucun'] { cursor: grab; }
 
 .vx-panel {
@@ -1182,6 +1183,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-toolbar .vx-key { display: none; }
   .vx-toolfade { display: none !important; }
 }
+/* neuf boutons (Ralliement ajouté) : libellés courts un peu plus petits pour qu’ils ne se touchent pas */
+@media (max-width: 430px) { .vx-toolbar .vx-tool-short { font-size: calc(10px * var(--tsb, 1)); letter-spacing: -0.3px; } }
 /* écran de 360 px : huit boutons de 44 px n'y tiennent plus, Favoris (les 5 organes les plus posés) passe dans le tiroir de chaque catégorie */
 @media (max-width: 375px) {
   .vx-toolbar .vx-cat[data-cat='fav'] { display: none; }

@@ -938,6 +938,8 @@ export interface GameState {
   legacyLevels?: Record<string, number>;
   /** sim-06 : dernier segment relié frappé (au plus une mise à jour par seconde) ; les créatures en 'escorte' y courent. */
   alarm?: { x: number; y: number; tick: number };
+  /** drapeau de ralliement posé par le joueur (tuile) ; absent : aucun. Les créatures en Chasse et en Assaut s'y rendent. */
+  ralliement?: Pt;
   /** débit du cerveau : crédit de paquets avalables (absent tant que le plafond est neutre). */
   intake?: number;
 
@@ -1015,6 +1017,8 @@ export type Command =
   | { type: 'surregime' }
   /** sim-06 : consigne d'une couveuse ou d'une matrice (créature à faire éclore et / ou posture). */
   | { type: 'consigne'; id: number; hatch?: CreatureId; posture?: PostureId }
+  /** drapeau de ralliement : pose (ou déplace) l'unique drapeau sur la tuile `pt`, ou le lève avec `pt: null`. */
+  | { type: 'ralliement'; pt: Pt | null }
   /** pont aérien : le ballon de l'organe `id` part vers la tuile (x, y), sur l'autre rive. */
   | { type: 'pont'; id: number; x: number; y: number }
   /** ruche flottante : l'organe `id` dérive vers la tuile (x, y). */

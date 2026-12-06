@@ -17,6 +17,7 @@ import { biomeRules, fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, r
 import { defiMult } from './defi';
 import { weatherMult } from './weather';
 import { tickMeduses } from './meduse';
+import { RAYON_RALLIEMENT } from './ralliement';
 import { ruchePatrouille, tickRuches } from './ruche';
 import { tickArche } from './arche';
 import { convoyArrived, convoyDied, nearestTruck } from './convoi';
@@ -585,6 +586,9 @@ function tickCreatures(state: GameState): void {
   const rx = bx + Math.cos(state.waves.dir) * RALLY_DIST, ry = by + Math.sin(state.waves.dir) * RALLY_DIST;
   const occ = new Map<number, Mobile>();
   const R = CREATURE_RULES;
+  // drapeau de ralliement (centre de sa tuile) : suivi par les créatures en Chasse et en Assaut
+  const flag = state.ralliement;
+  const rlx = flag !== undefined ? flag.x + 0.5 : 0, rly = flag !== undefined ? flag.y + 0.5 : 0;
   // sim-06 : alarme encore fraîche (escorte)
   const al = state.alarm;
   const alarm = al !== undefined && state.tick >= al.tick && state.tick - al.tick < R.alarmTicks ? al : undefined;
@@ -647,6 +651,8 @@ function tickCreatures(state: GameState): void {
       continue;
     }
 
+    // suit le drapeau : Chasse ou Assaut (le repli est déjà passé), hors spores de l'Arbre-monde
+    const ralliee = flag !== undefined && (posture === 'chasse' || posture === 'siege') && c.ttl === undefined;
     let h: Human | undefined = c.target ? state.humans.get(c.target) : undefined;
     if (h && (h.hp <= 0 || (!def.hitsAir && !isGround(h)))) h = undefined;
     let op: Outpost | undefined = !h && c.target ? state.outposts.get(c.target) : undefined;
@@ -692,7 +698,29 @@ function tickCreatures(state: GameState): void {
         if (leash && g.conv === undefined && (g.far ?? (g.far = farFromNet(state, g.x, g.y)))) continue;
         best = score; h = g;
       }
-      if (!h && (mode === 'chasse' || mode === 'siege')) {
+      // drapeau de ralliement : sans ennemi à portée, on frappe ce qui est dans son rayon (humains, puis avant-postes, bastions, forteresses)
+      if (!h && flag !== undefined && ralliee) {
+        const rr2 = RAYON_RALLIEMENT * RAYON_RALLIEMENT;
+        let bd = Infinity;
+        for (let i = 0; i < list.length; i++) {
+          const g = list[i];
+          if (g.hp <= 0) continue;
+          const ex = g.x - rlx, ey = g.y - rly;
+          if (ex * ex + ey * ey > rr2) continue;
+          const d2 = (g.x - c.x) * (g.x - c.x) + (g.y - c.y) * (g.y - c.y);
+          if (d2 < bd) { bd = d2; h = g; }
+        }
+        if (!h) {
+          for (const p of state.outposts.values()) {
+            if (p.hp <= 0 || p.shielded) continue;
+            const ex = p.x + 0.5 - rlx, ey = p.y + 0.5 - rly;
+            if (ex * ex + ey * ey > rr2) continue;
+            const d2 = (p.x + 0.5 - c.x) * (p.x + 0.5 - c.x) + (p.y + 0.5 - c.y) * (p.y + 0.5 - c.y);
+            if (d2 < bd) { bd = d2; op = p; }
+          }
+        }
+      }
+      if (!h && !op && (mode === 'chasse' || mode === 'siege')) {
         // un petit avant-poste pas trop loin, ou une cible de conquête que le réseau assiège
         let bo = OUTPOST_SEEK * OUTPOST_SEEK;
         if (mode === 'chasse') {
@@ -727,11 +755,14 @@ function tickCreatures(state: GameState): void {
       const r = 1 + (c.id % 5);
       // convoi de ravitaillement en route : une créature en Chasse sans cible le rejoint si elle est assez près
       const truck = posture === 'chasse' && state.convoi?.cur !== undefined ? nearestTruck(state, c.x, c.y, CONVOI.rally) : null;
-      const muster = truck !== null || posture === 'garde' || def.hunter || (posture === 'escorte' && alarm !== undefined) ? null : musterPoint(state, c);
+      const muster = truck !== null || ralliee || posture === 'garde' || def.hunter || (posture === 'escorte' && alarm !== undefined) ? null : musterPoint(state, c);
       const tree = truck === null && c.ttl !== undefined ? arbreOrganeProche(state) : undefined;
       // ruche flottante : un frelon sans cible patrouille autour de la ruche en l'air la plus proche
-      const ruche = truck === null && tree === undefined && c.type === 'frelon' && posture !== 'garde' ? ruchePatrouille(state, c.x, c.y) : null;
-      if (ruche !== null) {
+      const ruche = truck === null && tree === undefined && !ralliee && c.type === 'frelon' && posture !== 'garde' ? ruchePatrouille(state, c.x, c.y) : null;
+      if (ralliee && truck === null) {
+        // drapeau de ralliement : elle converge vers lui, dispersée autour
+        gx = rlx + Math.cos(a) * r * 0.5; gy = rly + Math.sin(a) * r * 0.5; reach = 0.3;
+      } else if (ruche !== null) {
         const an = a + state.tick * 0.012;
         gx = ruche.x + Math.cos(an) * (2.2 + r * 0.45); gy = ruche.y - 0.8 + Math.sin(an) * (1.6 + r * 0.3); reach = 0.3;
       } else if (truck !== null) {

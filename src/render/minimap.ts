@@ -4,6 +4,7 @@ import { CHUNK, NodeKind, Terrain, tkeyX, tkeyY } from '../sim/types';
 import type { Chunk, GameState } from '../sim/types';
 import { brainR } from './brain';
 import { assaultRoute } from '../sim/path';
+import { RAYON_RALLIEMENT } from '../sim/ralliement';
 import { terrainAt } from '../sim/world';
 import { Camera } from './camera';
 import { couleurTrajet } from './convoi';
@@ -235,6 +236,22 @@ export class Minimap {
         g.beginPath(); g.arc(ax, ay, 4 + ph * 6, 0, Math.PI * 2); g.stroke();
         g.restore();
       }
+    }
+    // drapeau de ralliement : cercle du rayon et petit fanion de la couleur de la colonie (ramené au bord si hors carte)
+    const rl = state.ralliement;
+    if (rl) {
+      const rx = X(rl.x), ry = Y(rl.y), rr = RAYON_RALLIEMENT * sc;
+      g.save();
+      if (rx + rr > 0 && rx - rr < S && ry + rr > 0 && ry - rr < S) {
+        g.strokeStyle = '#140a04'; g.lineWidth = 2.6; g.beginPath(); g.arc(rx, ry, Math.max(3, rr), 0, Math.PI * 2); g.stroke();
+        g.strokeStyle = tc('#ff9ccb'); g.lineWidth = 1.2; g.beginPath(); g.arc(rx, ry, Math.max(3, rr), 0, Math.PI * 2); g.stroke();
+      }
+      const fx = Math.max(5, Math.min(S - 8, rx)), fy = Math.max(9, Math.min(S - 3, ry));
+      g.fillStyle = '#140a04'; g.fillRect(fx - 1.5, fy - 9, 3, 11);
+      g.fillStyle = '#efe4c8'; g.fillRect(fx - 0.5, fy - 8, 1.2, 9);
+      g.fillStyle = '#140a04'; g.beginPath(); g.moveTo(fx + 0.5, fy - 9.5); g.lineTo(fx + 8, fy - 6.5); g.lineTo(fx + 0.5, fy - 3.5); g.closePath(); g.fill();
+      g.fillStyle = tc('#d4488c'); g.beginPath(); g.moveTo(fx + 0.7, fy - 8.3); g.lineTo(fx + 6, fy - 6.5); g.lineTo(fx + 0.7, fy - 4.7); g.closePath(); g.fill();
+      g.restore();
     }
     // route de l'assaut annoncé
     if (this.showRoute) {

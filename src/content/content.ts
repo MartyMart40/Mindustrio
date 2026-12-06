@@ -836,6 +836,9 @@ export const POSTURES: Record<PostureId, { name: string; desc: string }> = {
   siege: { name: 'Assaut', desc: 'Les créatures ignorent les humains au loin et marchent en meute sur le bastion ou la forteresse la plus proche.' },
 };
 
+/** Drapeau de ralliement : rayon (tuiles) autour du drapeau où les créatures en Chasse et en Assaut attaquent tout ce qui est hostile. */
+export const RALLIEMENT = { radius: 8, name: 'Ralliement' };
+
 /** sim-06 : règles des rôles, postures et du repli. */
 export const CREATURE_RULES = {
   /** garde : rayon autour de la couveuse. */

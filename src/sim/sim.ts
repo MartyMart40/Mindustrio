@@ -29,6 +29,7 @@ import { tickMeteores } from './meteores';
 import { seedSites, tickSites } from './sites';
 import { adapter, tickMilieu } from './milieu';
 import { setOrders } from './orders';
+import { setRalliement } from './ralliement';
 import { epargner, lancerEpargne, tickEpargne } from './epargne';
 import { actionBac, tickBac } from './bac';
 import { WAVES } from '../content/content';
@@ -72,7 +73,7 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
     events: [], fx: [], gameOver: false,
     // sim-08 : champs optionnels propres à une planète, posés explicitement (l'essaimage
     // recopie cet état sur l'ancien : rien de la planète précédente ne doit survivre)
-    young: undefined, weather: undefined, alarm: undefined, adapt: undefined, pulsions: undefined, arbre: undefined, megasEclos: undefined, epargne: undefined,
+    young: undefined, weather: undefined, alarm: undefined, ralliement: undefined, adapt: undefined, pulsions: undefined, arbre: undefined, megasEclos: undefined, epargne: undefined,
     ...(opts.defi ? { defi: { date: opts.defi.date, mod: opts.defi.mod } } : {}), // défi du jour (absent d'une partie normale)
     ...(opts.bac ? { bac: { depart: Math.max(1, Math.min(4, Math.floor(opts.bac.stade ?? 1))) } } : {}), // bac à sable (absent d'une partie normale)
     legacy: opts.legacy && opts.legacy.length > 0 ? [...opts.legacy] : undefined,
@@ -134,6 +135,7 @@ export function applyCommand(state: GameState, cmd: Command): CmdResult {
     case 'regler': return tuneOrgan(state, cmd.id, cmd.rate, cmd.recipe);
     case 'surregime': return overdrive(state);
     case 'consigne': return setOrders(state, cmd.id, cmd.hatch, cmd.posture); // sim-06
+    case 'ralliement': return setRalliement(state, cmd.pt);
     case 'pont': return lancerPont(state, cmd.id, cmd.x, cmd.y);
     case 'ruche': return deplacerRuche(state, cmd.id, cmd.x, cmd.y);
     case 'arche': return deplacerArche(state, cmd.x, cmd.y);
