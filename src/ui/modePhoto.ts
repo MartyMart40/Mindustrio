@@ -301,7 +301,7 @@ export function unitesChaudes(state: { humans: Map<number, { x: number; y: numbe
 export interface EntreesPrise {
   /** rendu du jeu à la résolution de la prise */
   source: HTMLCanvasElement;
-  /** calques posés sur la carte, dans l'ordre (voiles de nuit, éclairage) */
+  /** calques posés sur la carte, dans l'ordre (voiles de nuit, éclairage, ambiance du ciel, voile de météo) */
   couches: Element[];
   etat: EtatPhoto;
   echelle: number;
@@ -310,7 +310,18 @@ export interface EntreesPrise {
   chaleur?: (g: CanvasRenderingContext2D, echelle: number) => void;
 }
 
-/** Image finale : carte, calques de nuit, filtre, vignette, chaleur, puis bandeau. */
+/**
+ * Opacité d'un calque HTML dans la prise : son opacité en ligne quand il en a une (voiles de nuit), sinon tout ou rien
+ * selon sa classe d'état (le voile de météo de l'interface, allumé par `vx-on`), fois son atténuation de nuit (`--vx-veil-a`).
+ */
+export function opaciteCalque(opaciteEnLigne: string, allume: boolean, attenuation = ''): number {
+  if (opaciteEnLigne !== '') { const a = parseFloat(opaciteEnLigne); return a > 0 ? Math.min(1, a) : 0; }
+  if (!allume) return 0;
+  const k = parseFloat(attenuation);
+  return Number.isFinite(k) ? Math.max(0, Math.min(1, k)) : 1;
+}
+
+/** Image finale : carte, calques de nuit et de météo, filtre, vignette, chaleur, puis bandeau. */
 export function composerPrise(e: EntreesPrise): HTMLCanvasElement {
   const W = e.source.width, H = e.source.height;
   const base = document.createElement('canvas');
@@ -323,8 +334,8 @@ export function composerPrise(e: EntreesPrise): HTMLCanvasElement {
       if (s.display === 'none') continue;
       g.drawImage(el, 0, 0, W, H);
     } else {
-      const a = parseFloat(s.opacity);
-      if (!(a > 0)) continue;
+      const a = opaciteCalque(s.opacity, el.classList.contains('vx-on'), s.getPropertyValue ? s.getPropertyValue('--vx-veil-a') : '');
+      if (!(a > 0) || !s.background) continue;
       g.globalAlpha = a; g.fillStyle = s.background; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
     }
   }

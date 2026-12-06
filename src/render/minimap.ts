@@ -7,7 +7,7 @@ import { assaultRoute } from '../sim/path';
 import { terrainAt } from '../sim/world';
 import { Camera } from './camera';
 import { couleurTrajet } from './convoi';
-import { couleurDanger, couleurFragment, traceEtoile } from './meteores';
+import { couleurDanger, couleurFragment, formeFragment, traceFragment } from './meteores';
 import { teinter as tc } from './teintes';
 
 interface Summary { cells: Uint8Array; nodes: number[] }
@@ -288,8 +288,10 @@ export class Minimap {
       }
       for (const f of pl.frags) {
         const x = Math.max(3, Math.min(S - 3, X(f.x))), y = Math.max(3, Math.min(S - 3, Y(f.y)));
-        g.fillStyle = '#140a04'; traceEtoile(g, x, y, 5.2); g.fill();
-        g.fillStyle = couleurFragment(f.kind, this.modeCouleurs); traceEtoile(g, x, y, 4); g.fill();
+        // la forme dit la matière (goutte, étoile, losange) : lisible sans la couleur
+        const forme = formeFragment(f.kind);
+        g.fillStyle = '#140a04'; traceFragment(g, forme, x, y, 6.2); g.fill();
+        g.fillStyle = couleurFragment(f.kind, this.modeCouleurs); traceFragment(g, forme, x, y, 4.8); g.fill();
       }
     }
     // direction de l'assaut

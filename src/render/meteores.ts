@@ -209,7 +209,7 @@ function dessinerFlash(g: CanvasRenderingContext2D, im: ImpactMeteore, a: number
   g.restore();
 }
 
-/** Un fragment céleste : cristal à facettes dans la couleur de sa matière, halo qui pulse, éclat qui scintille. */
+/** Un fragment céleste : cristal dont la forme et la couleur disent la matière, halo qui pulse, éclat qui scintille. */
 function dessinerFragment(g: CanvasRenderingContext2D, f: FragmentCeleste, tic: number, time: number, o: OptionsMeteores): void {
   const alpha = opaciteFragment(f, tic, o.calme);
   if (alpha <= 0) return;
@@ -225,18 +225,27 @@ function dessinerFragment(g: CanvasRenderingContext2D, f: FragmentCeleste, tic: 
     gr.addColorStop(0, rgba(col, 0.35 + 0.3 * pulse)); gr.addColorStop(1, rgba(col, 0));
     g.fillStyle = gr; g.beginPath(); g.arc(x, y, 0.95, 0, TAU); g.fill();
   }
-  // ombre au sol puis cristal : losange allongé, deux facettes
+  // ombre au sol puis cristal : la FORME dit la matière (goutte d'ichor, étoile de neurogel, losange d'or), la couleur la confirme
   g.fillStyle = 'rgba(8,6,14,0.45)';
-  g.beginPath(); g.ellipse(x + 0.05, y + 0.26, 0.3, 0.1, 0, 0, TAU); g.fill();
+  g.beginPath(); g.ellipse(x + 0.05, y + 0.32, 0.3, 0.1, 0, 0, TAU); g.fill();
   g.lineJoin = 'round';
   // Encre : fond clair, le cristal pâle disparaîtrait : contour d'encre plus épais, un peu plus grand
-  const e = styleCourant() === 'encre' ? 1.3 : 1;
-  g.fillStyle = e > 1 ? '#15100c' : '#1a1226';
-  g.beginPath(); g.moveTo(x, y - 0.42 * e); g.lineTo(x + 0.27 * e, y); g.lineTo(x, y + 0.3 * e); g.lineTo(x - 0.27 * e, y); g.closePath(); g.fill();
+  const encre = styleCourant() === 'encre';
+  const forme = formeFragment(f.kind);
+  const cy = y - 0.04;
+  g.fillStyle = encre ? '#15100c' : '#1a1226';
+  traceFragment(g, forme, x, cy, encre ? 0.46 : 0.41);
+  g.fill();
+  g.strokeStyle = g.fillStyle; g.lineWidth = encre ? 0.09 : 0.05; g.stroke();
   g.fillStyle = col;
-  g.beginPath(); g.moveTo(x, y - 0.36); g.lineTo(x + 0.21, y); g.lineTo(x, y + 0.24); g.lineTo(x - 0.21, y); g.closePath(); g.fill();
-  g.fillStyle = 'rgba(255,255,255,0.55)';
-  g.beginPath(); g.moveTo(x, y - 0.36); g.lineTo(x - 0.21, y); g.lineTo(x - 0.02, y + 0.02); g.closePath(); g.fill();
+  traceFragment(g, forme, x, cy, 0.33);
+  g.fill();
+  // facette claire : la moitié gauche de la forme
+  g.save();
+  g.clip();
+  g.fillStyle = 'rgba(255,255,255,0.5)';
+  g.beginPath(); g.moveTo(x - 0.4, cy - 0.4); g.lineTo(x + 0.03, cy - 0.4); g.lineTo(x - 0.09, cy + 0.4); g.lineTo(x - 0.4, cy + 0.4); g.closePath(); g.fill();
+  g.restore();
   if (!o.calme) {
     const tw = 0.5 + 0.5 * Math.sin(time * 5.2 + ph * 2);
     if (tw > 0.2) {
@@ -246,6 +255,51 @@ function dessinerFragment(g: CanvasRenderingContext2D, f: FragmentCeleste, tic: 
     }
   }
   g.restore();
+}
+
+export type FormeFragment = 'goutte' | 'etoile' | 'losange';
+
+/**
+ * Forme d'un fragment selon sa matière : goutte pour l'ichor, étoile pour le neurogel, losange pour l'or.
+ * En daltonisme et en contraste élevé les trois matières ont la même couleur : seule la forme les distingue.
+ */
+export function formeFragment(kind: NodeKind): FormeFragment {
+  return kind === NodeKind.FragmentIchor ? 'goutte' : kind === NodeKind.FragmentNeurogel ? 'etoile' : 'losange';
+}
+
+/** Sommets du contour d'une forme (centre 0,0, rayon 1, y vers le bas). La goutte est tracée en arc par traceFragment. */
+export function contourFragment(forme: FormeFragment): { x: number; y: number }[] {
+  if (forme === 'losange') return [{ x: 0, y: -1 }, { x: 0.7, y: 0 }, { x: 0, y: 1 }, { x: -0.7, y: 0 }];
+  const pts: { x: number; y: number }[] = [];
+  if (forme === 'etoile') {
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 4, r = i % 2 === 0 ? 1 : 0.42;
+      pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+    }
+    return pts;
+  }
+  // goutte : pointe en haut, ventre rond en bas
+  pts.push({ x: 0, y: -1 });
+  for (let i = 0; i <= 8; i++) {
+    const a = -Math.PI * 0.18 + (i / 8) * Math.PI * 1.36;
+    pts.push({ x: Math.cos(a) * 0.72, y: 0.28 + Math.sin(a) * 0.72 });
+  }
+  return pts;
+}
+
+/** Trace (beginPath compris) la forme d'un fragment : centre (cx, cy), rayon r. */
+export function traceFragment(g: CanvasRenderingContext2D, forme: FormeFragment, cx: number, cy: number, r: number): void {
+  g.beginPath();
+  if (forme === 'goutte') {
+    g.moveTo(cx, cy - r);
+    g.arc(cx, cy + 0.28 * r, 0.72 * r, -Math.PI * 0.18, Math.PI * 1.18);
+    g.closePath();
+    return;
+  }
+  const pts = contourFragment(forme);
+  g.moveTo(cx + pts[0].x * r, cy + pts[0].y * r);
+  for (let i = 1; i < pts.length; i++) g.lineTo(cx + pts[i].x * r, cy + pts[i].y * r);
+  g.closePath();
 }
 
 /** Étoile à quatre branches pour la minicarte et les repères (centre cx,cy, rayon r). */

@@ -74,7 +74,7 @@ import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsReto
 import { OUTLINE, drawAnimal, drawCreature, drawMarquesBibitte, ombreEscadrille, rayonCreature, drawHuman, drawNode, drawOrgan } from './shapes';
 import { AnglesLanceCiel, dessinerLance, kickLanceCiel } from './lanceCielDessin';
 import { FERME, LutinsEscadrille, VOL_ARME, VOL_VIDE, drawBombe, drawFlaque, drawMarque, estEscadrille } from './escadrille';
-import { purgerLutinsSerpent } from './serpentDessin';
+import { purgerLutinsSerpent, rayonAnneauLointain } from './serpentDessin';
 import { KRAKEN_R, dessinerKrakenCorps, dessinerKrakenTentacules, dessinerViseeKraken } from './krakenDessin';
 import type { CtxKraken, ViseKraken } from './krakenDessin';
 import type { EtatCreature } from './shapes';
@@ -3055,6 +3055,7 @@ export class Renderer {
     const get = (col: string): Path2D => { let p = batch.get(col); if (!p) { p = new Path2D(); batch.set(col, p); } return p; };
     const retreatRings: [number, number, number][] = [];
     const dangers = new Map<string, Path2D>();
+    let segments: Path2D | undefined;
     const lerp = (id: number, x: number, y: number): [number, number] => {
       const px = ov.prevX.get(id), py = ov.prevY.get(id);
       if (px === undefined || py === undefined || Math.abs(x - px) > 2 || Math.abs(y - py) > 2) return [x, y];
@@ -3066,12 +3067,24 @@ export class Renderer {
       get(ANIMALS[an.type].color).rect(x - 0.24, y - 0.16, 0.48, 0.32);
     }
     for (const c of state.creatures.values()) {
-      if (c.x < x0 - (c.kr !== undefined ? 12 : 1) || c.x > x1 + (c.kr !== undefined ? 12 : 1) || c.y < y0 - (c.kr !== undefined ? 12 : 1) || c.y > y1 + (c.kr !== undefined ? 12 : 1)) continue;
+      // le serpent est long : sa tête peut être hors de la vue alors que sa queue y est encore
+      const mg = c.sp !== undefined ? 16 : c.kr !== undefined ? 12 : 1;
+      if (c.x < x0 - mg || c.x > x1 + mg || c.y < y0 - mg || c.y > y1 + mg) continue;
       const [x, y] = lerp(c.id, c.x, c.y);
       if (CREATURES[c.type].kraken === true) { this.krakenCorps(state, c, x, y, time); continue; }
       const r = c.type === 'libellule' || c.type === 'guepe' ? 0.34 : c.type === 'moucheron' ? 0.2 : rayonCreature(c.type);
       // fouisseuse sous terre : une motte brune ; bombe à la mèche allumée : un anneau rouge
       const p = get(c.net !== undefined ? '#e8ffe8' : c.burrow && c.revealed === undefined ? '#6b4626' : c.revealed !== undefined ? '#ffe8a0' : te(couleurAmi(this.pal, c.type, CREATURES[c.type].color)));
+      // Serpent céleste : de loin aussi, un corps d'anneaux qui s'amenuise derrière la tête (pas un simple disque)
+      if (c.sp !== undefined) {
+        const ring = c.sp.ring, n = Math.min(serpentAnneaux(c.hp / c.maxHp), ring.length >> 1);
+        for (let i = n - 1; i >= 0; i--) {
+          const rx = ring[2 * i], ry = ring[2 * i + 1], rr = r * rayonAnneauLointain(i, n);
+          p.moveTo(rx + rr, ry); p.arc(rx, ry, rr, 0, TAU);
+          // un anneau sur deux garde son trait : le corps se lit segmenté
+          if (i % 2 === 1) { segments ??= new Path2D(); segments.moveTo(rx + rr, ry); segments.arc(rx, ry, rr, 0, TAU); }
+        }
+      }
       p.moveTo(x + r, y); p.arc(x, y, r, 0, TAU);
       if (c.fuse !== undefined) { const q = get('#ff5a3c'); const rr = r + 0.25; q.moveTo(x + rr, y); q.arc(x, y, rr, 0, TAU); }
       // repli vers le foyer : anneau clair, lisible aussi en vue éloignée
@@ -3094,6 +3107,7 @@ export class Renderer {
     const ce = this.pal.contourEnnemi;
     g.strokeStyle = ce ?? '#0a0a10'; g.lineWidth = ce ? 0.16 : 0.09;
     for (const [col, p] of batch) { if (col === '#8fe0ff' || col === '#ff5a3c') continue; g.fillStyle = col; g.stroke(p); g.fill(p); }
+    if (segments) { g.save(); g.globalAlpha = 0.45; g.lineWidth = Math.max(0.06, 1 / this.zoomNow); g.stroke(segments); g.restore(); }
     const meche = batch.get('#ff5a3c');
     if (meche) { g.strokeStyle = '#ff5a3c'; g.lineWidth = Math.max(0.1, 1.4 / this.zoomNow); g.stroke(meche); }
     if (dangers.size) {

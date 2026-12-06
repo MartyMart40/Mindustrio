@@ -140,7 +140,7 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Entretien', 'une méduse vivante brûle comme une créature, ' + num(BRAIN.upkeep.perCreature) + ' de biomasse par seconde, en plus de l’organe']);
   }
   if (d.lanceciel) {
-    rows.push(['Tir en cloche', 'la tige se tourne vers le volant le plus proche, son bulbe se contracte ' + sec(LANCECIEL.charge) + ', puis une grappe de ' + LANCECIEL.epines + ' épines monte en cloche et suit sa cible : ' + d.damage + ' dégâts à l’arrivée, à tous les volants dans ' + String(LANCECIEL.rayon).replace('.', ',') + ' tuiles du point d’impact']);
+    rows.push(['Tir en cloche', 'la tige se tourne vers le volant le plus proche, son bulbe se contracte ' + sec(LANCECIEL.charge) + ', puis une grappe de ' + LANCECIEL.epines + ' épines monte en cloche et suit sa cible : ' + d.damage + ' dégâts à l’arrivée, à tous les volants dans ' + String(LANCECIEL.rayon).replace('.', ',') + (LANCECIEL.rayon < 2 ? ' tuile' : ' tuiles') + ' du point d’impact']);
     rows.push(['Longue portée', 'elle porte à ' + d.range + ' tuiles, bien plus loin que l’aiguillon (' + ORGANS.aiguillon.range + '), et ne touche jamais ce qui marche : garde des épines et des cracheurs pour le sol']);
     rows.push(['Contre le Zeppelin', 'dégâts x' + String(LANCECIEL.vsZepNacelle).replace('.', ',') + ' sur ses nacelles-canons, x' + String(LANCECIEL.vsZepEnveloppe).replace('.', ',') + ' sur l’enveloppe une fois les nacelles tombées : quelques lance-ciel suffisent à l’abattre. Il pousse dès le stade ' + d.stage + ', celui à partir duquel le Zeppelin peut venir : tu as de quoi le toucher à temps']);
   }
@@ -424,8 +424,10 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       continue;
     }
     rows.push(['Vie', String(d.hp)]);
-    rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + num(d.range) + ' tuiles'
+    // Croiseur et Zeppelin n'ont pas d'arme de corps (dégâts et portée à 0) : leurs bombes et largages sont détaillés plus bas
+    if (d.damage > 0) rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + num(d.range) + ' tuiles'
       + (d.vsStructure !== 1 ? ', dégâts x' + num(d.vsStructure) + ' contre tentacules et organes' : '')]);
+    else rows.push(['Attaque', d.role === 'zeppelin' ? 'aucun tir direct : tapis de bombes, parachutistes, projecteur et canons des nacelles (voir plus bas)' : 'aucun tir direct : il largue ' + BOSS.croiseur.dropN + ' soldats toutes les ' + sec(BOSS.croiseur.dropEvery) + ' (' + BOSS.croiseur.dropMax + ' largages au plus) et bombarde une ligne de ' + BOSS.croiseur.bombs + ' bombes toutes les ' + sec(BOSS.croiseur.bombEvery) + ' (' + BOSS.croiseur.bombDamage + ' dégâts de zone chacune)']);
     rows.push(['Déplacement', (d.flying ? 'vole (les parois ne l’arrêtent pas ; le lance-ciel, l’aiguillon, la méduse-sentinelle, la cracheuse et tes créatures volantes l’atteignent), ' : 'au sol, ') + vitesseTexte(d.speed)]);
     rows.push(['Tire sur les volants', humanHitsAir(d) ? 'oui : arme à distance (portée d’au moins ' + AIR_MIN_RANGE + ' tuiles)' : 'non : il ne voit que ce qui marche']);
     if (d.vsAir !== undefined) rows.push(['Contre les volants', 'dégâts x' + num(d.vsAir) + ' sur les créatures volantes ; son filet les cloue au sol ' + num((d.net ?? 0) / TPS) + ' s (ni mouvement ni tir ; les méga-bibittes y échappent). Il ne vient que si tu as des volants : plus tu en as, plus il est nombreux.']);

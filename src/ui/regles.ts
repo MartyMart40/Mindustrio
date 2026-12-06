@@ -141,6 +141,15 @@ export const VOILE: Record<MeteoId, string> = {
   eruption: 'rgba(190, 52, 24, 0.2)',
 };
 
+/**
+ * Part du voile de météo gardée selon la nuit (0 : plein jour, 1 : nuit noire). De nuit la scène est sombre : le même
+ * voile y pèserait bien plus qu'en plein jour, jusqu'à noyer la lave et les bombes d'une éruption.
+ */
+export function attenuationVoile(nuit: number): number {
+  const n = Number.isFinite(nuit) ? Math.max(0, Math.min(1, nuit)) : 0;
+  return 1 - 0.65 * n;
+}
+
 // ------------------------------------------------------------ héritage
 const nomEvo = (id: string): string => EVOLUTIONS.find((e) => e.id === id)?.name ?? id;
 

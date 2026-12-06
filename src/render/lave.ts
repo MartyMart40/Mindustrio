@@ -9,7 +9,7 @@
  * un fondu entre deux images. Moyenne : une couche. Basse et Effets réduits : rien (la texture cuite suffit).
  *
  * Styles : Classique (additif, orange et jaune), Néon (additif, rose et blanc, la lave reste un tube de lumière malgré le voile
- * de nuit du sol), Encre (traits d'encre brune, sans lumière). Contraste élevé : jaune franc.
+ * de nuit du sol), Encre (traits d'encre sanguine, sans lumière). Contraste élevé : jaune franc.
  * Les lumières de nuit (voir eclairage.ts) sont données par `lumieres` : un point toutes les quatre tuiles, au cœur des coulées.
  */
 import { CHUNK } from '../sim/types';
@@ -63,7 +63,8 @@ function fabriquer(v: VarianteLave): Motifs | null {
       const h = chaleurMotif(x / P, y / P, phase);
       const o = (y * P + x) * 4;
       if (v === 'neon') { d[o] = 255; d[o + 1] = 70 + 150 * h * h; d[o + 2] = 190 + 65 * h; d[o + 3] = 255 * Math.min(1, h * 1.05); }
-      else if (v === 'encre') { d[o] = 52; d[o + 1] = 22; d[o + 2] = 12; d[o + 3] = 255 * Math.min(0.85, h * 0.9); }
+      // Encre : une encre sanguine (rouge brique) pour que la coulée se lise comme de la lave et non comme un relief de plus
+      else if (v === 'encre') { d[o] = 158; d[o + 1] = 40; d[o + 2] = 14; d[o + 3] = 255 * Math.min(0.95, h * 1.15); }
       else if (v === 'contraste') { d[o] = 255; d[o + 1] = 232 + 23 * h; d[o + 2] = 60 + 150 * h * h; d[o + 3] = 255 * Math.min(1, h * 1.1); }
       else { d[o] = 255; d[o + 1] = 110 + 140 * h; d[o + 2] = 18 + 90 * h * h; d[o + 3] = 255 * Math.min(1, h * 0.95); }
     }
@@ -183,7 +184,7 @@ export class Lave {
     if (a === null || b === null) return;
     const additif = variante !== 'encre';
     // la nuit la lave brille plus (elle perce l'obscurité) ; le jour elle reste franche
-    const force = (variante === 'encre' ? 0.7 : 0.62 + 0.25 * Math.max(0, Math.min(1, nuit))) * (0.86 + 0.14 * Math.sin(time * 1.4));
+    const force = (variante === 'encre' ? 0.9 : 0.62 + 0.25 * Math.max(0, Math.min(1, nuit))) * (0.86 + 0.14 * Math.sin(time * 1.4));
     const s1 = TUILES / P;
     g.save();
     g.globalCompositeOperation = additif ? 'lighter' : 'source-over';

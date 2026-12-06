@@ -13,6 +13,7 @@ import { drawCreature, drawHuman, drawOrgan } from '../render/shapes';
 import { cadenceVol, imageDePhase, marcheAnimee, niveauAnimation, tempsImage } from '../render/animations';
 import { demiLutin } from '../render/humains';
 import { surcoucheZeppelin } from '../render/zeppelinDessin';
+import { portraitArche } from '../render/arche';
 import { BOSS } from '../content/content';
 import type { Human } from '../sim/types';
 import { habillerLutin } from '../render/styleLutin';
@@ -48,10 +49,15 @@ export interface CtxPortrait {
 
 /** Pixels par tuile (pour 90 px de haut) des créatures dans leur portrait : les silhouettes très grandes sont réduites. */
 const ECHELLE_CREATURE: Partial<Record<CreatureId, number>> = {
-  kraken: 0.42, serpent: 0.115, portenuee: 0.22, frelon: 1.5, irisee: 1.7, scarabee: 1.2, leviathan: 0.27, reine: 0.24,
-  behemoth: 0.36, colosse: 0.45, broyeur: 0.6, bombe: 1.5,
+  kraken: 0.48, serpent: 0.115, portenuee: 0.22, frelon: 1.0, irisee: 1.0, scarabee: 0.74, libellule: 0.95, leviathan: 0.27, reine: 0.24,
+  behemoth: 0.36, colosse: 0.45, broyeur: 0.6, bombe: 1.15, rampant: 0.95, veilleur: 0.9, moucheron: 0.7,
 };
-const ECHELLE_HUMAIN: Partial<Record<HumanId, number>> = { mecha: 0.12, croiseur: 0.11, zeppelin: 0.085, titan: 0.26, marcheur: 0.5, barge: 0.5 };
+const ECHELLE_HUMAIN: Partial<Record<HumanId, number>> = {
+  mecha: 0.12, croiseur: 0.11, zeppelin: 0.085, titan: 0.26, marcheur: 0.5, barge: 0.5,
+  lancefilets: 0.64, artilleur: 0.66, chasseur: 0.66, camion: 0.72, drone: 0.8, incinerateur: 0.85,
+};
+/** Envergure de l'Arche en vol, marges comprises (tuiles) : son portrait tient dans la largeur du cadre. */
+const ENVERGURE_ARCHE = 17.5;
 
 /** Pixels par tuile d'une fiche, avant l'ajustement à la hauteur du cadre. */
 export function echelleFiche(f: FicheBestiaire): number {
@@ -267,6 +273,8 @@ export function dessinerSujet(g: Ctx, f: FicheBestiaire, c: CtxPortrait): void {
   }
   const id = f.id as OrganId;
   const col = couleurAmi(c.pal, id, ORGANS[id].color);
+  // l'Arche volante : la vraie île ailée en vol, pas l'icône de son chantier (ses lutins demandent un vrai canevas)
+  if (id === 'arche' && typeof document !== 'undefined') { portraitArche(g, cx, cy, c.w / ENVERGURE_ARCHE, t, c.fige, col, c.mode, c.dpr); return; }
   drawOrgan(g, id, cx, cy, u, t * 0.7, col);
 }
 

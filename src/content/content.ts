@@ -679,7 +679,7 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
   kraken: { name: 'Kraken des lacs', hp: 70000, damage: 0, cooldown: 30, range: 6.5, speed: 2.2, color: '#14606e', aggro: 34,
     mega: true, cap: 1, vsPost: 1, weight: 7, kraken: true, hatchTicks: 420 * TPS,
     cost: { biomasse: 62000, chitine: 2700, or: 1800, methane: 1700, neurogel: 1600, ichor: 24 },
-    desc: 'Méga aquatique : une masse sombre qui nage sous la surface d\'un lac et de tous les lacs reliés au sien, sans jamais en sortir. Ses huit tentacules jaillissent des rives : tout humain, véhicule ou barge à six tuiles de l\'eau est saisi et entraîné sous la surface, et les bastions du bord sont fouettés. La nuit il remonte et frappe bien plus loin. Hors de portée des rives il est inutile. Une seule à la fois, très chère.' },
+    desc: 'Méga aquatique : une masse sombre qui nage sous la surface d\'un lac et de tous les lacs reliés au sien, sans jamais en sortir. Ses huit tentacules jaillissent des rives : tout humain, véhicule ou barge à six tuiles et demie de l\'eau est saisi et entraîné sous la surface, et les bastions du bord sont fouettés. La nuit il remonte et frappe bien plus loin. Hors de portée des rives il est inutile. Une seule à la fois, très chère.' },
   reine: { name: 'Reine-mère', hp: 24000, damage: 70, cooldown: 60, range: 2.4, speed: 0.5, color: '#d6a640', aggro: 70, mega: true, cap: 1, vsPost: 1,
     lays: { type: 'rampant', every: 5 * TPS, cap: 12 }, hatchTicks: 200 * TPS,
     cost: { biomasse: 17000, chitine: 750, or: 450, methane: 500, neurogel: 400 },
