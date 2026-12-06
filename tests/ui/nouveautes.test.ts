@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(63);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Kraken des lacs et ciel vivant', 'Styles visuels et escadrille', 'Serpent céleste et Ruche flottante', 'Pluie de météores', 'Le cerveau tombe du ciel', 'Défi du jour']);
+    expect(NOUVEAUTES[0].version).toBe(64);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Épargne et colonie qui mûrit', 'Kraken des lacs et ciel vivant', 'Styles visuels et escadrille', 'Serpent céleste et Ruche flottante', 'Pluie de météores', 'Le cerveau tombe du ciel']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {

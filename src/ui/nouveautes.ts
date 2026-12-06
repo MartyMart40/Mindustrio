@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 64,
+    titre: 'Épargne et colonie qui mûrit',
+    date: '2026-12-06',
+    points: [
+      'Épargner pour : choisis une cible chère (Serpent céleste, Kraken, Arbre-monde, Porte-nuée, gros organe) depuis sa fiche, le Codex ou le bandeau d’outil. La colonie cesse ses dépenses automatiques facultatives sur cette part du stock, une pastille montre chaque matière et le temps restant, puis « Lancer » quand tout est réuni.',
+      'Le cerveau change avec le stade : veines, couronne d’épines ou de cristaux selon tes gènes, puis halo de filaments et yeux qui clignent au stade 4.',
+      'Les organes vieillissent (taches, excroissances, mousse lumineuse), portent la marque de tes gènes et montrent leurs blessures : fissures, puis suintement, refermées par la réparation.',
+    ],
+  },
+  {
     version: 63,
     titre: 'Kraken des lacs et ciel vivant',
     date: '2026-12-06',
@@ -57,16 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Au début d’une nouvelle partie et à chaque nouvelle planète, le cerveau-mère tombe du ciel en météorite de chair enflammée : traînée de feu, impact, onde de choc, cratère, humains projetés, puis il se déploie. Un tap pour passer.',
       'Neige qui vole sur la banquise, braises dans les cendres, eau qui gicle près d’un lac. Version courte et calme en Effets réduits, et option « Cinématique d’arrivée » dans Confort.',
       'Correction : une partie rechargée et la même partie jouée d’une traite restent désormais parfaitement identiques, même juste après une coupe de tentacule.',
-    ],
-  },
-  {
-    version: 58,
-    titre: 'Défi du jour',
-    date: '2026-12-06',
-    points: [
-      'Accueil, Défi du jour : même graine pour tout le monde ce jour-là, difficulté Normal, et une règle du jour (Humains pressés, Terre riche, Nuit éternelle, Colonie fragile, Essaims, Sève vive ou Garde-manger).',
-      'Fais le plus de points en 20 minutes : biomasse absorbée, humains tués, sites conquis et stade. Ton meilleur score du jour et les 7 derniers jours sont gardés, et un bouton copie ton résultat pour le partager.',
-      'Le défi a sa propre sauvegarde : ta partie principale n’est jamais écrasée. La simulation tourne aussi environ un tiers plus vite en fin de partie, sans rien changer à son déroulement.',
     ],
   },
 ];
