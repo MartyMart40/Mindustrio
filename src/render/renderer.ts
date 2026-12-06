@@ -5,7 +5,7 @@ import { ANIMALS, ARBRE, BRAIN, CREATURES, CREATURE_RULES, HUMANS, ITEMS, ITEM_O
 import { forceMeteo, teinteCycle } from './cielMath';
 import type { TeinteCycle } from './cielMath';
 import { CHUNK, NodeKind, tkey, tkeyX, tkeyY } from '../sim/types';
-import type { CmdResult, CreatureId, Fx, GameState, HumanId, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
+import type { CmdResult, Creature, CreatureId, Fx, GameState, HumanId, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
 import { brainR, lashRange, organSector } from './brain';
 import { assaultRoute, routeVersion } from '../sim/path';
 import { Camera } from './camera';
@@ -56,6 +56,9 @@ import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
 import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
 import { OUTLINE, drawAnimal, drawCreature, drawMarquesBibitte, rayonCreature, drawHuman, drawNode, drawOrgan } from './shapes';
+import { purgerLutinsSerpent } from './serpentDessin';
+import type { EtatCreature } from './shapes';
+import { serpentAlt, serpentAnneaux } from '../sim/serpent';
 import { normTeinte, setTeinte, teinteCourante, teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
 import { Traces, reglagesTraces } from './traces';
 import type { ResolveurCouleurs } from './tracesDessin';
@@ -426,7 +429,7 @@ export class Renderer {
     const mode = normMode(getPref('couleurs'));
     // apparence de la colonie : la teinte dépend aussi du mode, et tout ce qui est mis en cache avec elle est vidé
     const teinteChangee = setTeinte(normTeinte(getPref('teinte')), mode);
-    if (teinteChangee) { this.cores.clear(); this.segTex.clear(); this.chunks.viderTapis(); this.decor.reset(); }
+    if (teinteChangee) { this.cores.clear(); this.segTex.clear(); this.chunks.viderTapis(); this.decor.reset(); purgerLutinsSerpent(); }
     // cosmétiques (forme du cerveau, motif des tentacules) : un cosmétique verrouillé retombe sur le Classique
     const mem = lireMemoire();
     const cosmChange = setCosmetiques(normForme(String(getPref('cerveauForme')), mem), normMotif(String(getPref('tentaculeMotif')), mem));
@@ -613,6 +616,13 @@ export class Renderer {
       const prog = fin ? 1 : 1 - Math.min(1, ar.building / (ORGANS.arbremonde.buildTicks || 1));
       t.ajouter('cerveau', sx(ar.x + 0.5), sy(ar.y + 0.5 - ARBRE_DIM.tronc * (0.4 + 0.6 * prog)), (fin ? 11 : 5 + 4 * prog) * z, fin ? 1 : 0.7, 0, 0, 7.7);
       if (fin) t.ajouter('organe', sx(ar.x + 0.5), sy(ar.y + 0.5), 5 * z, 0.8, 0, 0, 7.9);
+    }
+    // le Serpent céleste : sa tête luit fort, son corps de loin en loin (de nuit, on le voit venir)
+    for (const c of state.creatures.values()) {
+      if (c.sp === undefined || c.x < x0 - 16 || c.x > x1 + 16 || c.y < y0 - 16 || c.y > y1 + 16) continue;
+      t.ajouter('cerveau', sx(c.x), sy(c.y), 7 * z, 0.9, 0, 0, c.id + 0.5);
+      const rg = c.sp.ring;
+      for (let i = 4; i < rg.length; i += 6) t.ajouter('organe', sx(rg[i]), sy(rg[i + 1]), 2.4 * z, 0.5, 0, 0, c.id + i);
     }
     if (r.fines) {
       if (z >= 9) {
@@ -2457,6 +2467,15 @@ export class Renderer {
     return this.facing.get(id) ?? 0;
   }
 
+  /** Ce que le dessin du serpent lit de lui (objet réutilisé : rien n'est alloué par image). */
+  private serpentLu: EtatCreature = { serpent: { ring: [], n: 0, alt: 1, dive: false, px: 0, dx: 0, dy: 0, calm: false } };
+  private etatSerpent(c: Creature, sp: NonNullable<Creature['sp']>, x: number, y: number): EtatCreature {
+    const e = this.serpentLu.serpent as NonNullable<EtatCreature['serpent']>;
+    e.ring = sp.ring; e.n = serpentAnneaux(c.hp / c.maxHp); e.alt = serpentAlt(sp); e.dive = sp.dive > 0;
+    e.px = this.zoomNow * this.dpr; e.dx = x - c.x; e.dy = y - c.y; e.calm = this.calm || this.reduced;
+    return this.serpentLu;
+  }
+
   private drawUnits(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, ov: Overlay): void {
     const g = this.g, a = ov.alpha;
     if (this.facing.size > 4000) this.facing.clear();
@@ -2508,12 +2527,15 @@ export class Renderer {
     }
     const evoPlaques = state.evo.levels.cb_plaques ?? 0, evoVenin = state.evo.levels.cb_venin ?? 0;
     for (const c of state.creatures.values()) {
-      if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
+      // le serpent est long : sa tête peut être hors de la vue alors que sa queue y est encore
+      const mg = c.sp !== undefined ? 16 : 1;
+      if (c.x < x0 - mg || c.x > x1 + mg || c.y < y0 - mg || c.y > y1 + mg) continue;
       const [x, y, ang] = pos(c.id, c.x, c.y);
       // ailes et méga : en Effets réduits, battements et halo restent figés (t = 0)
       const cd = CREATURES[c.type];
       const ccol = couleurAmi(this.pal, c.type, cd.color);
-      const etat = cd.burrower || cd.kamikaze || cd.swarm ? { burrow: c.burrow, fuse: c.fuse, seed: c.id, calm: this.calm || this.reduced } : undefined;
+      const etat = cd.burrower || cd.kamikaze || cd.swarm ? { burrow: c.burrow, fuse: c.fuse, seed: c.id, calm: this.calm || this.reduced }
+        : c.sp !== undefined ? this.etatSerpent(c, c.sp, x, y) : undefined;
       if (niv === 'ancien') {
         const vivant = (cd.flying || cd.mega || cd.burrower || cd.kamikaze) && (this.calm || this.reduced) ? 0 : time;
         drawCreature(g, c.type, x, y, 1, ang, vivant, ccol, etat);

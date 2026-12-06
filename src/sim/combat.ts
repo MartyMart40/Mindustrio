@@ -6,7 +6,7 @@
  */
 import { outpostFell } from './sites';
 import { arbreOrgane as arbreOrganeProche, arbreRef, arbreSiege } from './arbre';
-import { BALISTE, CONVOI, GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { BALISTE, CONVOI, SERPENT, GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -20,6 +20,7 @@ import { tickMeduses } from './meduse';
 import { convoyArrived, convoyDied, nearestTruck } from './convoi';
 import { escouadeTick } from './meteores';
 import { tickOuvrieres } from './ouvrieres';
+import { serpentAnneaux, serpentTic } from './serpent';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
 import { denseOf } from './dense';
@@ -508,6 +509,29 @@ function layEgg(state: GameState, c: Creature, lays: { type: CreatureId; every: 
   else fx(state, 'oeuf', x, y, x, y, EGG_TTL, false);
 }
 
+/** Serpent céleste : dégâts d'un tic, par anneau et par seconde, aux humains sous le corps (les volants aussi) et aux avant-postes. */
+let serpDps = 0;
+const serpHumain = (o: Human): void => { o.hp -= serpDps; };
+function serpentFrappe(state: GameState, c: Creature, sp: NonNullable<Creature['sp']>, mult: number, siegeMult: number): void {
+  const n = serpentAnneaux(c.hp / c.maxHp);
+  const R = SERPENT.rayon;
+  const par = (CREATURES.serpent.damage * mult) / TPS;
+  const vp = par * (CREATURES.serpent.vsPost ?? 1) * siegeMult;
+  const near = 30;
+  for (let k = 0; k <= n; k++) {
+    const x = k === 0 ? c.x : sp.ring[2 * (k - 1)], y = k === 0 ? c.y : sp.ring[2 * (k - 1) + 1];
+    serpDps = par;
+    within(hGrid, x, y, R, serpHumain);
+    for (const p of state.outposts.values()) {
+      if (p.hp <= 0 || p.shielded) continue;
+      const dx = p.x + 0.5 - x, dy = p.y + 0.5 - y;
+      if (dx > near || dx < -near || dy > near || dy < -near) continue;
+      const r = R + (p.kind === 'forteresse' ? 2.2 : p.kind === 'bastion' ? 1.4 : OUTPOST_RADIUS);
+      if (dx * dx + dy * dy <= r * r) p.hp -= vp;
+    }
+  }
+}
+
 function tickCreatures(state: GameState): void {
   const mult = state.evo.mods.creatureDamage + state.evo.mods.venom;
   const wings = state.evo.mods.wingSpeed, pack = state.evo.mods.packBonus;
@@ -546,7 +570,7 @@ function tickCreatures(state: GameState): void {
     // sim-06 : repli vers le foyer sous 30 % de vie (sauf en pleine charge de siège), retour au combat à 80 %
     if (c.retreat && home === undefined) c.retreat = undefined;
     // (en assaut, ou près d'une cible de conquête assiégée, elle ne recule pas : la meute frappe ensemble)
-    if (home !== undefined && c.type !== 'colosse' && def.swarm === undefined && def.kamikaze === undefined && (c.retreat === true || (c.hp < c.maxHp * R.retreat.below && posture !== 'siege'
+    if (home !== undefined && c.type !== 'colosse' && def.serpent !== true && def.swarm === undefined && def.kamikaze === undefined && (c.retreat === true || (c.hp < c.maxHp * R.retreat.below && posture !== 'siege'
       && !charging(state, c) && nearestSiege(state, c) === undefined))) {
       c.retreat = true;
       c.target = 0;
@@ -664,6 +688,16 @@ function tickCreatures(state: GameState): void {
     }
     const dx = gx - c.x, dy = gy - c.y;
     const d = Math.sqrt(dx * dx + dy * dy);
+    if (def.serpent === true) {
+      // Serpent céleste : vol en anneaux, plongeon en ligne sur sa cible ; chaque anneau frappe ce qui est dessous
+      const evt = serpentTic(state, c, gx, gy, h !== undefined || op !== undefined, d, spd);
+      const sp = c.sp as NonNullable<Creature['sp']>;
+      if (evt === 1) state.events.push({ type: 'serpentPlonge', x: c.x, y: c.y });
+      if (sp.dive > 0 || evt === 3) serpentFrappe(state, c, sp, mult, siegeMult);
+      if (evt === 2) state.events.push({ type: 'serpentImpact', x: c.x, y: c.y });
+      if (evt === 3) c.cooldown = SERPENT.recharge;
+      continue;
+    }
     if (def.kamikaze !== undefined) {
       // bombe vivante : elle court vers sa cible ; près d'un humain (ou d'un avant-poste) la mèche s'allume, puis elle explose
       const K = def.kamikaze;

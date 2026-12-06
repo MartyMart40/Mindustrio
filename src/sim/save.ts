@@ -1,7 +1,7 @@
-import { BASE_MODS, DIFFICULTIES, PALIERS_V, WAVES } from '../content/content';
+import { BASE_MODS, CREATURES, DIFFICULTIES, PALIERS_V, SERPENT, WAVES } from '../content/content';
 import { fortressPhaseOf, garrisonMax, seedTargets } from './scale';
 import { emptyStock } from './stock';
-import type { Chunk, GameState, ItemId, Segment } from './types';
+import type { Chunk, CreatureId, GameState, ItemId, Segment } from './types';
 import { tkey } from './types';
 import { growBrain, rebuildDerived } from './tentacles';
 import { generateChunk, planetTargets } from './world';
@@ -197,6 +197,12 @@ export function deserialize(text: string): GameState {
     if (!Number.isFinite(a.id) || !Number.isFinite(a.volee) || !Array.isArray(a.couv) || a.couv.length !== 2) delete state.arbre;
     else if (a.id !== 0 && state.organs.get(a.id)?.type !== 'arbremonde') { a.id = 0; a.on = false; a.raid = undefined; }
   }
+  // Serpent céleste : une chaîne abîmée est oubliée (elle se reforme au tic suivant), la liste des mégas écloses est assainie
+  for (const c of state.creatures.values()) {
+    const sp = c.sp;
+    if (sp !== undefined && !(Number.isFinite(sp.ha) && Number.isFinite(sp.dive) && Array.isArray(sp.ring) && sp.ring.length === 2 * SERPENT.anneaux && sp.ring.every((v) => Number.isFinite(v)))) delete c.sp;
+  }
+  if (state.megasEclos !== undefined) state.megasEclos = Array.isArray(raw.megasEclos) ? (raw.megasEclos as unknown[]).filter((v): v is CreatureId => typeof v === 'string' && v in CREATURES) : undefined;
   // sauvegarde d'avant la croissance du cerveau : il prend la taille de son stade
   if (raw.brain.r === undefined) {
     state.brain.r = 1;

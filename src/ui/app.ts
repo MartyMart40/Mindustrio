@@ -1565,7 +1565,7 @@ export function mount(root: HTMLElement): void {
       return {
         subject: 'o' + o.id, organ: o.type, title: def.name, hp: { cur: Math.ceil(o.hp), max: o.maxHp }, status: sp.status,
         desc: def.desc, more, next: nextLabel(ids, o.id), tune: tunable(o.type), codex: true, remove: true,
-        annulable: ficheFraiche(o.id), orders: consigneModel(o, consignesAuxAutres(game.organs, o.id).length),
+        annulable: ficheFraiche(o.id), orders: consigneModel(o, consignesAuxAutres(game.organs, o.id).length, game),
         same: true, copier: copierLabel(o.id), pont: libellePont(o),
       };
     }
@@ -2169,8 +2169,30 @@ export function mount(root: HTMLElement): void {
         case 'megaEclot': {
           sfx.play('mega');
           const d = CREATURES[ev.creature];
+          if (ev.creature === 'serpent') {
+            // l'ultime : cri grave, annonce plus solennelle
+            sfx.play('serpent');
+            hud.banner('Le Serpent céleste s’éveille', true);
+            hud.toast(d.name + ' vient d’éclore : il plonge sur les bastions et écrase tout sous son corps, puis se recharge longuement. Une seule barre de vie, mais son corps raccourcit quand elle baisse.', 'good', { x: ev.x, y: ev.y }, 'mega');
+            break;
+          }
           hud.banner(d.name + ' vient d’éclore');
           hud.toast(d.name + ' vient d’éclore. Une seule à la fois : prends-en soin.', 'good', { x: ev.x, y: ev.y }, 'mega');
+          break;
+        }
+        case 'serpentPret':
+          // deux méga-bibittes différentes sont écloses : le Cocon royal peut couver le Serpent céleste
+          adviseOnce('serpent-pret', 'Deux méga-bibittes différentes sont écloses : sur la fiche d’un Cocon royal, choisis maintenant le Serpent céleste. Couvaison de plusieurs minutes et prix colossal (or, neurogel, ichor), mais c’est la plus terrible de toutes.');
+          break;
+        case 'serpentPlonge': {
+          // cri grave du plongeon, plus fort s'il est dans la vue
+          const sx = cam.sx(ev.x), sy = cam.sy(ev.y); const on = sx > 0 && sx < cam.w && sy > 0 && sy < cam.h;
+          sfx.play('serpent', on ? 0.9 : 0.35, on ? (sx / cam.w) * 2 - 1 : 0);
+          break;
+        }
+        case 'serpentImpact': {
+          const sx = cam.sx(ev.x), sy = cam.sy(ev.y); const on = sx > 0 && sx < cam.w && sy > 0 && sy < cam.h;
+          sfx.play('bossCanon', on ? 0.8 : 0.3, on ? (sx / cam.w) * 2 - 1 : 0);
           break;
         }
         case 'riposte':

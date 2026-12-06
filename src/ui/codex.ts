@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, BOONS, CARACTERES, MEDUSE, OUVRIERES, PONT, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, BOONS, CARACTERES, SERPENT, MEDUSE, OUVRIERES, PONT, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -366,13 +366,15 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
         for (let i = 0; i < 5; i++) drawCreature(g, id, x + Math.cos(i * 1.9) * u * 0.28, y + Math.sin(i * 1.9) * u * 0.24, u * 2.6, -0.5 + i * 0.7, 0, d.color, { seed: i });
         return;
       }
-      drawCreature(g, id, x, y, u * (id === 'portenuee' ? 0.22 : id === 'frelon' ? 1.5 : id === 'leviathan' ? 0.27 : id === 'reine' ? 0.24 : id === 'behemoth' ? 0.36 : id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : id === 'bombe' ? 1.5 : 1.1), -0.5, 0, d.color, { calm: true });
+      drawCreature(g, id, x, y, u * (id === 'serpent' ? 0.15 : id === 'portenuee' ? 0.22 : id === 'frelon' ? 1.5 : id === 'leviathan' ? 0.27 : id === 'reine' ? 0.24 : id === 'behemoth' ? 0.36 : id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : id === 'bombe' ? 1.5 : 1.1), -0.5, 0, d.color, { calm: true });
     }, 96), d.name,
       from ? 'Éclot dans : ' + low(ORGANS[from].name) : id === 'colosse' ? 'Naît d’un cocon capturé' : undefined);
     if (d.desc) h('p', 'vx-cx-desc', d.desc, e);
     const rows: [string, string][] = [
       ['Vie', String(d.hp)],
-      d.kamikaze
+      d.serpent
+        ? ['Attaque', 'par plongeons : tout ce qui est sous son corps est écrasé (voir plus bas)']
+        : d.kamikaze
         ? ['Attaque', 'une seule fois : elle explose près des humains, ' + d.kamikaze.damage + ' dégâts au centre et la moitié au bord, sur ' + num(d.kamikaze.radius) + ' tuiles']
         : ['Attaque', d.damage + (d.damage > 1 ? ' dégâts' : ' dégât') + ' toutes les ' + sec(d.cooldown) + (d.ranged ? ', à ' + num(d.range) + ' tuiles' + (d.hitsAir ? ', touche aussi ce qui vole' : '') : ', au contact')],
       ['Déplacement', (d.flying ? 'vole au-dessus des parois, de l’eau et des rochers, ' : '') + num(d.speed) + ' tuile par seconde, part seule vers les humains à moins de ' + d.aggro + ' tuiles'],
@@ -388,6 +390,14 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     if (d.swarm) rows.push(['Nuée', 'chaque éclosion en lâche de ' + d.swarm.min + ' à ' + d.swarm.max + ' d’un coup, et la ruche n’en refait pas tant que la nuée est là']);
     if (d.sting) rows.push(['Piqûre', 'l’humain piqué marche ' + Math.round(d.sting.slow * 100) + ' % moins vite pendant ' + num(d.sting.ticks / TPS) + ' s (les piqûres ne s’additionnent pas)']);
     if (d.lays) rows.push(['Ponte', 'elle ' + (d.lays.verb ?? 'pond') + ' ' + (d.lays.article ?? 'un') + ' ' + low(CREATURES[d.lays.type].name) + ' toutes les ' + sec(d.lays.every) + ' en marchant, sans rien payer, jusqu’à ' + d.lays.cap + ' pondus en vie à la fois ; la ponte reprend dès qu’une place se libère']);
+    if (d.serpent) {
+      const mn = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
+      rows.push(['Déblocage', 'au Cocon royal, seulement après avoir fait éclore ' + SERPENT.debloque + ' méga-bibittes différentes dans la partie (le choix reste grisé avant). Couvaison de ' + mn(SERPENT.couvaison + (ORGANS.cocon_royal.spawnTicks ?? 0)) + ' minutes, puis le prix est payé']);
+      rows.push(['Corps', 'une tête et ' + SERPENT.anneaux + ' anneaux qui la suivent et ondulent. Une seule barre de vie : plus elle baisse, plus le corps raccourcit (jusqu’à ' + SERPENT.minAnneaux + ' anneaux), et moins il y a d’anneaux qui frappent']);
+      rows.push(['Plongeon', 'à moins de ' + SERPENT.portee + ' tuiles de sa cible (bastion, forteresse, humain), il fonce tout droit à ' + SERPENT.vitesse + ' tuiles par seconde et la dépasse de ' + SERPENT.depassement + ' tuiles. Chaque anneau frappe tout ce qui est dessous : ' + SERPENT.degats + ' dégâts par seconde et par anneau (x' + num(d.vsPost ?? 1, 1).replace('.', ',') + ' sur les structures), au sol comme en l’air']);
+      rows.push(['Recharge', 'après chaque plongeon il remonte, vole et se recharge ' + sec(SERPENT.recharge) + ' avant le suivant. Il obéit aux postures de son Cocon royal, comme les autres méga-bibittes']);
+      rows.push(['Ses ennemis', 'il vole au-dessus de tout, mais la défense antiaérienne, les balistes lourdes des bastions et les chasseurs de colosses le visent comme n’importe quelle méga-bibitte']);
+    }
     if (d.hatchTicks) rows.push(['Éclosion lente', 'l’organe attend ' + num(d.hatchTicks / TPS) + ' s avant la suivante']);
     if (d.cap) rows.push(['Plafond', d.cap === 1 ? 'une seule en vie à la fois, ' + (d.mega ? 'et elle part seule au siège' : 'toutes ruches confondues') : 'au plus ' + d.cap + ' en vie à la fois, toutes ruches confondues']);
     facts(e, rows);

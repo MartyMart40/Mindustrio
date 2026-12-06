@@ -3,7 +3,8 @@
  * créatures. Les créatures lisent la posture de leur foyer à chaque décision : changer la
  * consigne agit tout de suite sur la meute vivante.
  */
-import { ORGANS, POSTURES } from '../content/content';
+import { CREATURES, ORGANS, POSTURES } from '../content/content';
+import { serpentDebloque } from './serpent';
 import type { CmdResult, CreatureId, GameState, Organ, PostureId } from './types';
 
 /** Créature que cet organe fait éclore (Organ.hatch s'il est permis, sinon OrganDef.spawn). */
@@ -24,6 +25,7 @@ export function canOrder(state: GameState, id: number, hatch?: CreatureId, postu
   if (def.spawn === undefined) return { ok: false, reason: 'Seules les couveuses et les matrices reçoivent une consigne.' };
   if (hatch === undefined && posture === undefined) return { ok: false, reason: 'Consigne vide.' };
   if (hatch !== undefined && !(def.spawns ?? [def.spawn]).includes(hatch)) return { ok: false, reason: `Cet organe ne fait pas éclore ce type de créature.` };
+  if (hatch !== undefined && CREATURES[hatch].serpent === true && !serpentDebloque(state)) return { ok: false, reason: 'Le Serpent céleste se débloque après deux méga-bibittes différentes écloses.' };
   if (posture !== undefined && POSTURES[posture] === undefined) return { ok: false, reason: 'Consigne inconnue.' };
   return { ok: true };
 }
