@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 65,
+    titre: 'Musique des colosses',
+    date: '2026-12-06',
+    points: [
+      'Chaque méga-bibitte vivante ajoute son thème à la musique (cuivres graves, nappe aérienne pour le Serpent, grondement sous-marin pour le Kraken), avec une fanfare à l’éclosion.',
+      'Pluie de météores en musique : la tension monte pendant l’annonce, chaque impact frappe en rythme, puis des étincelles retombent. Nappe cristalline sous les aurores, couleur synthétique en style Néon, acoustique en Encre.',
+      'Finitions : la pastille d’épargne ne bouscule plus les pastilles d’urgence, le compteur du Défi ne cache plus les repères, le Kraken reste dans l’eau, textes du Codex corrigés, Effets réduits plus calmes (battement du cerveau, clignotements).',
+    ],
+  },
+  {
     version: 64,
     titre: 'Épargne et colonie qui mûrit',
     date: '2026-12-06',
@@ -57,16 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Chaque impact laisse un fragment céleste pendant 3 minutes : relie-le d’un tentacule pour de l’ichor, du neurogel ou de l’or, avant que les escouades humaines ne le récupèrent. Haut fait « Chasseur d’étoiles ».',
       'Les personnages s’animent : les humains marchent, reculent au tir et tombent, roues et rotors tournent, les bibittes pédalent, battent des ailes et mordent, les mégas tanguent (selon la qualité graphique).',
       'Correction : les repères au bord de l’écran ne s’affichent plus pour une cible déjà visible sur grand écran.',
-    ],
-  },
-  {
-    version: 59,
-    titre: 'Le cerveau tombe du ciel',
-    date: '2026-12-06',
-    points: [
-      'Au début d’une nouvelle partie et à chaque nouvelle planète, le cerveau-mère tombe du ciel en météorite de chair enflammée : traînée de feu, impact, onde de choc, cratère, humains projetés, puis il se déploie. Un tap pour passer.',
-      'Neige qui vole sur la banquise, braises dans les cendres, eau qui gicle près d’un lac. Version courte et calme en Effets réduits, et option « Cinématique d’arrivée » dans Confort.',
-      'Correction : une partie rechargée et la même partie jouée d’une traite restent désormais parfaitement identiques, même juste après une coupe de tentacule.',
     ],
   },
 ];
