@@ -14,6 +14,8 @@ import type { ExplosionFinale } from './moments';
 import { NODES } from '../content/content';
 import { nodeAt } from '../sim/world';
 import { teinter as tc } from './teintes';
+import { eclat, nbEclats } from './bourgeon';
+import type { Eclat, NiveauBourgeon } from './bourgeon';
 
 export const JUICE_CAP = 600;
 export const JUICE_CAP_LOW = 250;
@@ -42,6 +44,7 @@ const C_BLEU = colorIndex('#9fd0ff');
 const C_ORANGE = colorIndex('#ffb45c');
 const C_PALE = colorIndex('#c6f5a0');
 const C_DEBRIS = colorIndex('#cfd8e8');
+const C_SOMBRE = colorIndex('#5a2a45');
 const C_TEXTE = colorIndex('#fff0f8');
 const C_OR = colorIndex('#ffd96a');
 const C_VIOLET = colorIndex('#b98cff');
@@ -71,6 +74,8 @@ export class Juice {
   shakeScale = 1;
   /** Effets réduits (renderer.calm) : les grands moments passent en simple fondu, sans onde ni pulsation. */
   calm = false;
+  /** niveau des animations d'organes (éclatement en morceaux à la destruction), réglé par app.ts selon la qualité */
+  niveauOrganes: NiveauBourgeon = 'complet';
 
   private cap = JUICE_CAP;
   private lowDetail = false;
@@ -111,6 +116,9 @@ export class Juice {
   private lastNow = -1;
   private frameNo = 0;
   private orgBuild = new Map<number, number>();
+  /** dernière position, type et état de santé vus de chaque organe : pour l'éclatement quand il disparaît */
+  private orgVu = new Map<number, { x: number; y: number; type: OrganId; abime: boolean }>();
+  private eclatTmp: Eclat = { ang: 0, vit: 0, taille: 0, teinte: 0 };
   /** compteur d'unités traitées vu la dernière fois, et heure de la dernière bulle, par organe de traitement */
   private orgDone = new Map<number, number>();
   private orgBulle = new Map<number, number>();
@@ -553,8 +561,8 @@ export class Juice {
   // ------------------------------------------------------------ observation de l'état
   private sync(s: GameState): void {
     this.needSync = false;
-    this.orgBuild.clear(); this.orgDone.clear(); this.orgBulle.clear();
-    for (const o of s.organs.values()) this.orgBuild.set(o.id, o.building);
+    this.orgBuild.clear(); this.orgDone.clear(); this.orgBulle.clear(); this.orgVu.clear();
+    for (const o of s.organs.values()) { this.orgBuild.set(o.id, o.building); this.orgVu.set(o.id, { x: o.x, y: o.y, type: o.type, abime: o.hp < o.maxHp }); }
     this.grow.clear();
     for (const j of s.growth) {
       const e = j.path[j.path.length - 1];
@@ -601,6 +609,17 @@ export class Juice {
       const p = this.orgBuild.get(o.id);
       if (p !== undefined && p > 0 && o.building === 0 && this.vis(o.x + 0.5, o.y + 0.5)) this.organDone(o.x + 0.5, o.y + 0.5, o.type);
       this.orgBuild.set(o.id, o.building);
+      const vu = this.orgVu.get(o.id);
+      if (vu) { vu.x = o.x; vu.y = o.y; vu.type = o.type; vu.abime = o.hp < o.maxHp; }
+      else this.orgVu.set(o.id, { x: o.x, y: o.y, type: o.type, abime: o.hp < o.maxHp });
+    }
+    // organes disparus : éclatement en morceaux (violent s'il était abîmé : détruit, sinon simple retrait)
+    if (this.orgVu.size > s.organs.size) {
+      for (const [id, vu] of this.orgVu) {
+        if (s.organs.has(id)) continue;
+        this.orgVu.delete(id); this.orgBuild.delete(id);
+        if (this.vis(vu.x + 0.5, vu.y + 0.5)) this.organEclate(vu.x + 0.5, vu.y + 0.5, vu.type, id, vu.abime);
+      }
     }
     // bulles de production : un compteur d'unités traitées en hausse (lecture seule, la simulation ne change pas)
     this.bullesImage = 0;
@@ -724,6 +743,18 @@ export class Juice {
       const a = Math.random() * TAU, s = 0.5 + Math.random() * 0.9;
       this.dot(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.5 + Math.random() * 0.3, 0.07 + Math.random() * 0.04, C_CHAIR);
     }
+  }
+  /** Un organe disparaît : des morceaux de sa couleur et de chair sombre sont projetés et retombent (pseudo-aléa par hash, voir bourgeon.ts). */
+  private organEclate(x: number, y: number, type: OrganId, id: number, violent: boolean): void {
+    const n = nbEclats(this.niveauOrganes, violent);
+    if (n <= 0) return;
+    const c = colorIndex(ORGANS[type] ? ORGANS[type].color : '#ffd0ee');
+    const e = this.eclatTmp, v = violent ? 1 : 0.55;
+    for (let k = 0; k < n; k++) {
+      eclat(id, k, n, e);
+      this.dot(x, y, Math.cos(e.ang) * e.vit * v, Math.sin(e.ang) * e.vit * v - 0.8, 0.55 + 0.25 * (k & 3) / 3, e.taille, e.teinte ? C_SOMBRE : c, 7);
+    }
+    if (violent && this.niveauOrganes !== 'fixe') this.ring(x, y, 0.3, 1.2, 0.4, c, 0.1);
   }
   private organDone(x: number, y: number, type: OrganId): void {
     const c = colorIndex(ORGANS[type] ? ORGANS[type].color : '#ffd0ee');

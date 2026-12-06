@@ -30,6 +30,8 @@ import { getPref, setPref } from './confort';
 import { GardeFluidite } from './gardeFluidite';
 import { cycleForce, forceMeteo, teinteCycle } from '../render/cielMath';
 import { normStyle, paramsStyle } from '../render/style';
+import { niveauBourgeon } from '../render/bourgeon';
+import { qualiteEvo } from '../render/evolutionVisuelle';
 import { AmbianceCiel } from '../render/ambianceCiel';
 import { niveauAmbianceCiel } from '../render/ambianceCielMath';
 import { Ciel, VOILE_CHAUD, VOILE_FLASH, VOILE_NUIT, VOILE_ORAGE } from '../render/ciel';
@@ -1019,6 +1021,7 @@ export function mount(root: HTMLElement): void {
     wrap.classList.toggle('vx-fxcalm', fx.calm);
     renderer.jourNuit = getPref('jourNuit') !== 'non';
     juice.calm = fx.calm;
+    juice.niveauOrganes = niveauBourgeon(qualiteEvo(getPref('qualite'), qs.lowDetail), fx.calm);
     renderer.setAmbiance(reglagesAmbiance(getPref('qualite'), getPref('effets'), false, qs.lowDetail, getPref('jourNuit') !== 'non'));
     renderer.setEau(reglagesEau(getPref('qualite'), getPref('effets'), false, qs.lowDetail));
     renderer.chunks.setHaze(fx.haze);

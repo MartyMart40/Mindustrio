@@ -15,6 +15,10 @@ import { dessinerPontAerien, dessinerVisee } from './pontAerien';
 import type { VisePont } from './pontAerien';
 import { DecorCache, addTrees, decorStep, fillTrees } from './decor';
 import { Ambiance, ZOOM_AMBIANCE, forceVent } from './ambiance';
+import { dessinerOmbresNuages } from './ombresNuages';
+import type { OptsOmbres } from './ombresNuages';
+import { NB_VEINES, echelleBourgeon, niveauBourgeon, opaciteBourgeon, rebondEnCours, rebondFin, sortieVeine, veine } from './bourgeon';
+import type { Veine } from './bourgeon';
 import type { ReglagesAmbiance } from './ambiance';
 import { Eau, ZOOM_EAU } from './eau';
 import type { ReglagesEau } from './eau';
@@ -352,6 +356,17 @@ export class Renderer {
   private hits: { x: number; y: number; t: number; lost: boolean }[] = [];
   /** tentacules reliés par morceau : canvas, signature (SegIndex.sigs), dernière image vue, pixels par tuile */
   /** détails animés du biome, sous les unités : jamais sur un tentacule, un organe ou le tapis */
+  /** Ombres des nuages qui glissent sur le sol (voir ombresNuages.ts) : sous les unités, jamais en Basse. */
+  private optsOmbres: OptsOmbres = { qualite: 'haute', style: 'classique', contraste: false, calme: false, nuit: 0 };
+  private drawOmbresNuages(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number): void {
+    const o = this.optsOmbres;
+    o.qualite = qualiteEvo(this.qualPref, this.lowDetail); o.style = styleCourant(); o.contraste = this.pal.mode === 'contraste';
+    o.calme = this.calm; o.nuit = this.nuitDe(state);
+    dessinerOmbresNuages(this.g, x0, y0, x1, y1, time, o);
+  }
+  /** fin de pousse des organes : instant où chacun a été vu achevé (pour le rebond), et organes vus en pousse */
+  private pousseVue = new Map<number, number>();
+  private veineTmp: Veine = { ang: 0, courbe: 0, long: 0 };
   private drawAmbiance(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, z: number): void {
     const wt = state.weather;
     const storm = wt !== undefined && wt.kind === 'poussiere';
@@ -612,6 +627,7 @@ export class Renderer {
     if (!this.reduced && z >= ZOOM_EAU) this.drawEau(state, x0, y0, x1, y1, time, z);
     if (this.volcan && !this.reduced && z >= ZOOM_LAVE) this.lave.draw(g, this.chunks, state, x0, y0, x1, y1, time, z, varianteLave(styleCourant(), this.pal.mode), this.nuitDe(state));
     if (!this.reduced && z >= ZOOM_AMBIANCE) this.drawAmbiance(state, x0, y0, x1, y1, time, z);
+    if (!this.reduced && z >= 5) this.drawOmbresNuages(state, x0, y0, x1, y1, time);
     if (ov.showRoute || ov.routeHints) this.drawRoute(state, ov, time);
     if (state.convoi?.cur !== undefined) this.convoi.trajet(g, state, time, this.zoomNow, this.calm || this.reduced, this.lowDetail, this.pal.mode);
     this.drawGrowth(state, time);
@@ -2301,7 +2317,7 @@ export class Renderer {
     const vie = this.vie;
     vie.calm = this.calm; vie.reduced = this.reduced; vie.lowDetail = this.lowDetail;
     // évolution visuelle : qualité, accent des gènes et date du jour, lus une fois par image
-    const evoQ = qualiteEvo(this.qualPref, this.lowDetail), evoAccent = accentGenes(state.genes), evoTick = state.tick, evoV = this.evoV;
+    const evoQ = qualiteEvo(this.qualPref, this.lowDetail), nivB = niveauBourgeon(evoQ, this.calm || this.reduced), evoAccent = accentGenes(state.genes), evoTick = state.tick, evoV = this.evoV;
     const far = this.zoomNow < (this.touchView ? FAR_ZOOM_TOUCH : FAR_ZOOM);
     if (far) {
       // vue lointaine : une pastille pleine par organe, couleur de sa catégorie, contour sombre ;
@@ -2366,8 +2382,11 @@ export class Renderer {
       const maxB = def.buildTicks || 1;
       if (o.building > 0) {
         const f = 1 - Math.min(1, o.building / maxB);
-        g.globalAlpha = 0.45 + f * 0.4;
-        drawOrgan(g, o.type, x, y, 0.55 + f * 0.45, time, def.color);
+        if (this.pousseVue.size > 400) this.pousseVue.clear();
+        this.pousseVue.set(o.id, -1);
+        if (nivB === 'complet' && f < 0.98) this.veinesPousse(x, y, o.id, f, def.color, time);
+        g.globalAlpha = opaciteBourgeon(f);
+        drawOrgan(g, o.type, x, y, echelleBourgeon(f, time, o.id, nivB), time, def.color);
         g.globalAlpha = 1;
         g.strokeStyle = tc('#ffd0ee'); g.lineWidth = 0.07;
         g.beginPath(); g.arc(x, y, 0.47, -Math.PI / 2, -Math.PI / 2 + f * TAU); g.stroke();
@@ -2384,6 +2403,15 @@ export class Renderer {
         const kick = cd > 4 && !this.lowDetail && o.cooldown > cd - 4 ? (o.cooldown - (cd - 4)) / 4 : 0;
         // respiration : échelle au dessin, déphasée par la position, jamais un nouveau lutin
         let sc = 1 - kick * 0.14;
+        // rebond élastique juste après la pousse (étirement puis tassement)
+        if (nivB === 'bourgeon' || nivB === 'complet') {
+          const t0 = this.pousseVue.get(o.id);
+          if (t0 !== undefined) {
+            if (t0 < 0) this.pousseVue.set(o.id, time);
+            else if (!rebondEnCours(time - t0)) this.pousseVue.delete(o.id);
+            else sc *= rebondFin(time - t0);
+          }
+        }
         if (respire(o.type)) {
           const a = amplitudeOrgane(o.type, def.maxRate, o, vie);
           if (a > 0) sc *= echelleRespiration(a, vitesseRespiration(o.type, def.maxRate, o), phaseOrgane(o.x, o.y), time);
@@ -2432,6 +2460,22 @@ export class Renderer {
       g.setLineDash([]);
     }
     this.drawArbre(state, x0, y0, x1, y1, time, far, ov);
+  }
+
+  /** Veines fines qui s'étirent autour d'un organe qui bourgeonne (Haute) : un seul tracé, longueur selon l'avancement. */
+  private veinesPousse(x: number, y: number, id: number, f: number, couleur: string, time: number): void {
+    const g = this.g, k = sortieVeine(f), v = this.veineTmp;
+    if (k <= 0.02) return;
+    g.beginPath();
+    for (let i = 0; i < NB_VEINES; i++) {
+      veine(id, i, v);
+      const a = v.ang + Math.sin(time * 1.3 + i) * 0.05, r0 = 0.3, r1 = r0 + v.long * k;
+      g.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0);
+      g.quadraticCurveTo(x + Math.cos(a + v.courbe * 0.5) * (r0 + r1) * 0.5, y + Math.sin(a + v.courbe * 0.5) * (r0 + r1) * 0.5,
+        x + Math.cos(a + v.courbe * 0.3) * r1, y + Math.sin(a + v.courbe * 0.3) * r1);
+    }
+    g.globalAlpha = 0.7 * k; g.strokeStyle = tc(couleur); g.lineWidth = 0.05; g.lineCap = 'round'; g.stroke();
+    g.globalAlpha = 1;
   }
 
   /**
