@@ -27,7 +27,7 @@ import { meduseCharge } from '../src/sim/meduse';
 import { ouvrieresVivantes } from '../src/sim/ouvrieres';
 import { ancrePlusProche } from '../src/sim/ruche';
 import { racinesArche } from '../src/sim/arche';
-import { ARCHE, RUCHE } from '../src/content/content';
+import { ARCHE, MOBILISATION, RUCHE } from '../src/content/content';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const quiet = process.argv.includes('--quiet');
@@ -124,6 +124,8 @@ const arb = { poses: 0, acheves: 0, abattus: 0, achevesFinis: 0, spores: 0, assa
  * d'essaimage), garde toutes ses défenses, agrandit son champ de mycéliums, ouvre des glandes et des lignes selon ce qui manque, et met
  * de côté le prix de chaque étape. Sans ces drapeaux, et avant le stade 4, rien ne change.
  */
+/** --x-sans-mobilisation : neutralise la mobilisation de l'épargne (mycéliums, glandes, jeûne) pour mesurer ce qu'elle apporte. */
+if (process.argv.includes('--x-sans-mobilisation')) { MOBILISATION.fungus = 1; MOBILISATION.plantRate = 1; MOBILISATION.jeune = 1; }
 const megaVoulue = serpent || kraken || archeBot || arbre || portenuee || epargneBot !== null;
 /** objectifs atteints dans la partie (ils le restent d'une planète à l'autre : le bot reprend ensuite son jeu habituel) */
 const fin = { serpent: false, portenuee: false, arbre: false, arche: false, kraken: false, depuis: -1, atteint: -1, myc: 0 };
