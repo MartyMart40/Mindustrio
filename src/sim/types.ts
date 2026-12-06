@@ -231,6 +231,8 @@ export type CreatureId = 'rampant' | 'broyeur' | 'colosse'
   | 'cracheuse' | 'veilleur'
   // ailes : volantes (rapide, à distance) ; méga-bibittes (une seule en vie de chaque)
   | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine' | 'frelon' | 'portenuee' | 'serpent'
+  // escadrille de l'Aérodrome : libellule irisée (éclaireuse) et scarabée-bombardier
+  | 'irisee' | 'scarabee'
   // terriers et nuée : fouisseuse (sous terre), bombe vivante (kamikaze), moucheron (nuée qui ralentit)
   | 'fouisseuse' | 'bombe' | 'moucheron'
   // Arbre-monde : spore ailée gratuite et éphémère (voir ARBRE.volee)
@@ -266,7 +268,14 @@ export interface Creature {
   ttl?: number;
   /** Serpent céleste : cap, plongeon en cours et anneaux du corps (voir serpent.ts). */
   sp?: SerpentEtat;
+  /** scarabée-bombardier : tics de recharge restants une fois sa bombe lâchée ; il rentre au foyer, et ne compte qu'une fois près de lui (absent : armé). */
+  rec?: number;
 }
+
+/** Bombe d'acide en vol : part de (x0, y0), tombe sur (x1, y1) ; `t` tics écoulés sur `dur`. */
+export interface Bombe { x0: number; y0: number; x1: number; y1: number; t: number; dur: number }
+/** Flaque d'acide au sol : centre, rayon (tuiles), tics restants et durée totale. */
+export interface Flaque { x: number; y: number; r: number; ttl: number; max: number }
 
 /**
  * Serpent céleste : `ha` cap (radians), `dive` tics de plongeon restants (0 : il vole), `len` durée totale du plongeon,
@@ -324,6 +333,8 @@ export interface Human {
   bx?: number; by?: number; ba?: number;
   /** méduse : tics restants de brûlure (filaments), le plus long l'emporte ; absent ou 0 : ne brûle pas. */
   brule?: number;
+  /** libellule irisée : tics restants pendant lesquels cet humain est marqué (ses ennemis lui font un peu plus de dégâts). */
+  mark?: number;
 }
 
 /** Désigne une chose attaquable de l'infestation. */
@@ -569,6 +580,9 @@ export type SimEvent =
   | { type: 'rucheVol'; x: number; y: number; tx: number; ty: number }
   | { type: 'rucheDard'; x: number; y: number; tx: number; ty: number }
   | { type: 'rucheChute'; x: number; y: number }
+  /** escadrille : un scarabée lâche sa bombe (de (x, y) vers (tx, ty)) ; elle touche le sol en (x, y), rayon r. */
+  | { type: 'bombeAcide'; x: number; y: number; tx: number; ty: number }
+  | { type: 'bombeImpact'; x: number; y: number; r: number }
   | { type: 'epuise'; x: number; y: number; kind: NodeKind }
   | { type: 'ichor'; x: number; y: number }
   | { type: 'avantPosteDetruit'; x: number; y: number }
@@ -824,6 +838,9 @@ export interface GameState {
    * objectifs accomplis, etc. Remise à zéro à l'essaimage si l'interface le souhaite.
    */
   ui?: { done?: string[]; [k: string]: unknown };
+  /** escadrille : bombes d'acide en vol et flaques au sol (absent : aucune ; voir sim/escadrille.ts). */
+  bombes?: Bombe[];
+  flaques?: Flaque[];
   /** ruche flottante : plus grande distance (tuiles) franchie depuis une souche, pour le haut fait « Ciel peuplé ». */
   rucheLoin?: number;
 

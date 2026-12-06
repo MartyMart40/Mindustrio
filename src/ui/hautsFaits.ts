@@ -3,7 +3,8 @@
  * Les tests sont purs et ne font que lire l'état. La mémoire vit dans localStorage,
  * à part de la sauvegarde de la partie : un haut fait débloqué le reste.
  */
-import { METEORES, RUCHE } from '../content/content';
+import { ESCADRILLE, METEORES, RUCHE } from '../content/content';
+import { escadrilleComplete } from '../sim/escadrille';
 import { conquestStatus } from '../sim/planet';
 import { TPS } from '../sim/types';
 import type { GameState } from '../sim/types';
@@ -54,6 +55,7 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'chasseur-etoiles', nom: 'Chasseur d’étoiles', description: 'Relie 5 fragments célestes tombés d’une pluie de météores.', test: (s) => (s.meteores?.relies ?? 0) >= METEORES.hautFait },
   { id: 'ciel-peuple', nom: 'Ciel peuplé', description: 'Déplace une ruche flottante à plus de ' + RUCHE.hautFait + ' tuiles de sa souche.', test: (s) => (s.rucheLoin ?? 0) > RUCHE.hautFait },
   { id: 'dragon-des-cieux', nom: 'Dragon des cieux', description: 'Fais éclore le Serpent céleste, la méga-bibitte ultime.', test: (s) => (s.megasEclos ?? []).includes('serpent') },
+  { id: 'escadrille', nom: 'Escadrille', description: 'Aie en même temps ' + ESCADRILLE.hautFait.frelon + ' frelons, ' + ESCADRILLE.hautFait.irisee + ' libellules irisées et ' + ESCADRILLE.hautFait.scarabee + ' scarabées-bombardiers.', test: escadrilleComplete },
   { id: 'creatures-30', nom: 'Grouillement', description: 'Réunis 30 créatures en vie.', test: (s) => s.creatures.size >= 30 },
 ];
 

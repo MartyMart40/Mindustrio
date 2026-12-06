@@ -486,9 +486,9 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   },
   // volants lourds (stade 4) : frelons de siège, et le Porte-nuée, porte-avions vivant
   aerodrome: {
-    name: 'Aérodrome', desc: 'Fait éclore des frelons de siège, très durs contre les bastions et les structures, ou couve le Porte-nuée : un porte-avions vivant énorme et lent, qui largue sans cesse des libellules gratuites. Un seul Porte-nuée à la fois, prix colossal (voir sa fiche et le Codex). Les lance-filets humains gênent les frelons, pas le Porte-nuée.',
+    name: 'Aérodrome', desc: 'Fait éclore des frelons de siège, très durs contre les bastions et les structures, des libellules irisées (éclaireuses vives qui esquivent les tirs et marquent les humains), des scarabées-bombardiers (lourds, ils lâchent des bombes d\'acide puis reviennent se recharger), ou couve le Porte-nuée : un porte-avions vivant énorme et lent, qui largue sans cesse des libellules gratuites. Un seul Porte-nuée à la fois, prix colossal (voir sa fiche et le Codex). Les lance-filets humains gênent les frelons, pas le Porte-nuée.',
     cost: { biomasse: 700, chitine: 260, or: 140 }, hp: 800, color: '#e8a23a', stage: 4, place: 'tapis', buildTicks: 12 * TPS,
-    spawn: 'frelon', spawnTicks: 18 * TPS, spawnCost: { biomasse: 150, chitine: 10, methane: 6 }, brood: 4, spawns: ['frelon', 'portenuee'],
+    spawn: 'frelon', spawnTicks: 18 * TPS, spawnCost: { biomasse: 150, chitine: 10, methane: 6 }, brood: 8, spawns: ['frelon', 'irisee', 'scarabee', 'portenuee'],
   },
   ruchevol: {
     name: 'Ruche flottante', desc: "Une ruche vivante suspendue sous un ballon de chair translucide. Greffée sur un tentacule, elle pousse au sol puis, une fois mûre, s'élève et devient mobile : sélectionne-la, touche « Déplacer » puis un point de la carte, et elle y dérive lentement par-dessus tout, reliée à la colonie par un fil de soie (25 tuiles au plus du tentacule ou de l'organe le plus proche). Là où elle flotte, elle lâche des dards sur les humains en dessous, repère ceux qui approchent, et sert de point de ralliement aux frelons de l'Aérodrome. Les tireurs antiaériens et les drones la visent : abattue, elle s'écrase. Deux au plus.",
@@ -542,6 +542,12 @@ export interface CreatureDef {
   vsHuman?: number;
   /** Serpent céleste : vole en anneaux et plonge sur sa cible (voir SERPENT et serpent.ts). */
   serpent?: boolean;
+  /** esquive : chance (0 à 1) qu'un tir humain qui la vise la rate (tirage déterministe, voir ESCADRILLE). */
+  dodge?: number;
+  /** éclaireuse : repère les humains proches (ils sont marqués, voir ESCADRILLE.marque) et harcèle les tireurs isolés. */
+  scout?: boolean;
+  /** bombardier : vole jusqu'à sa cible, lâche une bombe d'acide en cloche, puis revient se recharger à son foyer (voir ESCADRILLE.bombe). */
+  bombardier?: boolean;
 }
 /** Poids d'une créature dans l'alerte et l'entretien (1 sauf mention contraire). */
 export function creatureWeight(type: CreatureId): number { return CREATURES[type].weight ?? 1; }
@@ -589,6 +595,15 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
     vsPost: 3.5, vsHuman: 0.35, weight: 2,
     cost: { biomasse: 150, chitine: 10, methane: 6 },
     desc: 'Gros frelon cuirassé, fait pour percer les bastions et la forteresse : ses coups font trois fois et demie leurs dégâts sur les structures. Contre les soldats il frappe très faiblement et ne touche pas ce qui vole. Il vole par-dessus tout, mais les lance-filets le clouent au sol.' },
+  // escadrille de l'Aérodrome : la libellule irisée (éclaireuse) et le scarabée-bombardier
+  irisee: { name: 'Libellule irisée', hp: 34, damage: 4, cooldown: 9, range: 1.1, speed: 6.4, color: '#8fd0ff', aggro: 80, flying: true, hitsAir: true,
+    dodge: 0.45, scout: true, vsPost: 0.4, weight: 0.5, cap: 10, hatchTicks: 7 * TPS,
+    cost: { biomasse: 38, chitine: 2 },
+    desc: 'Éclaireuse irisée à quatre ailes, la plus rapide de tes bibittes mais fragile : chaque tir qui la vise a près d\'une chance sur deux de la rater. Elle harcèle de préférence les tireurs isolés, ses morsures sont faibles. Elle repère les humains proches : marqués, ils subissent un peu plus de dégâts de toute ta meute pendant quelques secondes.' },
+  scarabee: { name: 'Scarabée-bombardier', hp: 900, damage: 0, cooldown: 30, range: 4.5, speed: 1.5, color: '#4f9a3a', aggro: 60, flying: true, hitsAir: false,
+    bombardier: true, weight: 4, cap: 4, hatchTicks: 30 * TPS,
+    cost: { biomasse: 320, chitine: 80, methane: 60 },
+    desc: 'Gros scarabée cuirassé qui ouvre ses élytres pour voler. Il vole jusqu\'à un bastion ou un groupe d\'humains et lâche une bombe d\'acide en cloche : une flaque qui ronge humains et bâtiments pendant quelques secondes. Puis il rentre se recharger à l\'Aérodrome, sans défense. Les tireurs antiaériens et les lance-filets le visent en priorité.' },
   // Arbre-monde : volée de spores gratuites, qui s'éteignent d'elles-mêmes (ARBRE.volee)
   spore: { name: 'Spore ailée', hp: 26, damage: 5, cooldown: 10, range: 1.1, speed: 5.4, color: '#ffd0f0', aggro: 30, hitsAir: true, flying: true, weight: 0,
     desc: "Petite graine ailée lâchée par l'Arbre-monde : gratuite, elle fonce sur les humains proches puis s'éteint au bout d'une trentaine de secondes. Fragile, mais la volée est nombreuse.",
@@ -629,6 +644,21 @@ export const SERPENT = {
   anneaux: 13, ecart: 1.05, rayon: 1.3, minAnneaux: 5,
   onde: 0.07, ondeAmp: 0.018, virage: 0.022, passe: 14,
   portee: 26, mini: 6, aligne: 0.5, depassement: 14, vitesse: 9, degats: 200, recharge: 40 * TPS,
+};
+
+/**
+ * Escadrille de l'Aérodrome. Libellule irisée : `marque` repère les humains à moins de `rayon` tuiles toutes les `tous` tics
+ * pour `ticks` tics (+`bonus` de dégâts de toute la meute contre eux) ; `harcele` : facteur de priorité (plus petit = préféré)
+ * d'un tireur isolé, d'un tireur entouré, d'un autre humain isolé, entouré (`groupe` : rayon en tuiles qui compte comme « entouré »).
+ * Scarabée : `bombe` tombe en `vol` tics sur la cible ; impact `degats` aux humains au sol dans `rayon` tuiles (la moitié au bord),
+ * puis une flaque d'acide de `flaque.ticks` tics : `dps` par seconde aux humains au sol, multiplié par `vsPost` sur les bastions ;
+ * le scarabée revient à son foyer et y met `recharge` tics à se recharger. `hautFait` : de chaque type à avoir en même temps.
+ */
+export const ESCADRILLE = {
+  marque: { rayon: 9, tous: 15, ticks: 5 * TPS, bonus: 0.2 },
+  harcele: { isoleTireur: 0.15, entoureTireur: 1.4, isole: 0.5, entoure: 2.5, groupe: 4, tireurPortee: 3 },
+  bombe: { vol: Math.round(1.6 * TPS), hauteur: 3.2, rayon: 2.3, degats: 70, vsPost: 2.2, recharge: 12 * TPS, flaque: { ticks: 8 * TPS, dps: 16 }, max: 24 },
+  hautFait: { frelon: 3, irisee: 3, scarabee: 2 },
 };
 
 /** sim-06 : consignes des couveuses et matrices (Organ.posture ; absent = 'chasse'). */

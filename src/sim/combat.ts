@@ -6,7 +6,7 @@
  */
 import { outpostFell } from './sites';
 import { arbreOrgane as arbreOrganeProche, arbreRef, arbreSiege } from './arbre';
-import { BALISTE, CONVOI, SERPENT, GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { BALISTE, CONVOI, ESCADRILLE, SERPENT, GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -22,6 +22,7 @@ import { convoyArrived, convoyDied, nearestTruck } from './convoi';
 import { escouadeTick } from './meteores';
 import { tickOuvrieres } from './ouvrieres';
 import { serpentAnneaux, serpentTic } from './serpent';
+import { bonusMarque, lacherBombe, tickEscadrille, tirEsquive } from './escadrille';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
 import { denseOf } from './dense';
@@ -190,6 +191,27 @@ function* surfaced(state: GameState): Generator<Creature> {
 /** Vrai si la créature vole (les lance-filets la visent en priorité). */
 const isWinged = (c: Creature): boolean => !onGround(c);
 const isMega = (c: Creature): boolean => CREATURES[c.type].mega === true && c.hp > 0;
+/** Scarabée-bombardier : cible prioritaire des tireurs antiaériens (voir ESCADRILLE). */
+const isBomber = (c: Creature): boolean => CREATURES[c.type].bombardier === true && c.hp > 0;
+/** vrai si un scarabée-bombardier vit ce tic (évite toute recherche inutile quand il n'y en a pas) */
+let bomberAlive = false;
+/**
+ * Libellule irisée : facteur de priorité (plus petit = préférée) d'un humain au sol selon qu'il tire à distance et qu'il est
+ * isolé (aucun autre humain au sol à moins de ESCADRILLE.harcele.groupe tuiles) ou entouré.
+ */
+function harcelement(g: Human): number {
+  const H = ESCADRILLE.harcele;
+  let autres = 0;
+  within(hGrid, g.x, g.y, H.groupe, (o) => { if (o !== g && isGround(o)) autres++; });
+  const tireur = HUMANS[g.type].range >= H.tireurPortee;
+  if (autres === 0) return tireur ? H.isoleTireur : H.isole;
+  return tireur ? H.entoureTireur : H.entoure;
+}
+/** Libellule irisée : marque les humains proches pour quelques secondes (toute la meute leur fait plus de dégâts). */
+function marquer(c: Creature): void {
+  const M = ESCADRILLE.marque;
+  within(hGrid, c.x, c.y, M.rayon, (h) => { h.mark = M.ticks; });
+}
 
 /**
  * Chiens renifleurs : toutes les RIPOSTE.revealEvery tics, une fouisseuse sous terre à moins de `reveal` tuiles
@@ -558,6 +580,7 @@ function tickCreatures(state: GameState): void {
       else spd *= 1 - (HUMANS.chasseur.harpon?.slow ?? 0.5);
     }
     if (def.lays !== undefined) layEgg(state, c, def.lays);
+    if (def.scout === true && (state.tick + c.id) % ESCADRILLE.marque.tous === 0) marquer(c);
     // filet : clouée au sol, la créature ne bouge ni ne tire
     if (c.net !== undefined) {
       if (--c.net <= 0) delete c.net;
@@ -618,11 +641,16 @@ function tickCreatures(state: GameState): void {
         if (d2 >= r2) continue;
         if (guard) { dx = g.x - c.x; dy = g.y - c.y; d2 = dx * dx + dy * dy; }
         let score = def.hunter ? d2 * hunterFactor(g) : d2;
-        if (def.kamikaze !== undefined) {
-          // bombe vivante : le groupe le plus dense, même un peu plus loin (distance divisée par le carré du nombre de fantassins du groupe)
+        const grp = def.kamikaze !== undefined ? def.kamikaze.radius : def.bombardier === true ? ESCADRILLE.bombe.rayon : undefined;
+        if (grp !== undefined) {
+          // bombe vivante, scarabée-bombardier : le groupe le plus dense, même un peu plus loin (distance divisée par le carré du nombre de fantassins du groupe)
           let n = 0;
-          within(hGrid, g.x, g.y, def.kamikaze.radius, (o) => { if (isGround(o)) n++; });
+          within(hGrid, g.x, g.y, grp, (o) => { if (isGround(o)) n++; });
           score = d2 / (n * n);
+        } else if (def.scout === true) {
+          // libellule irisée : les tireurs isolés d'abord (le filtre évite le décompte des voisins pour les humains trop loin)
+          if (d2 * ESCADRILLE.harcele.isoleTireur >= best) continue;
+          score = d2 * harcelement(g);
         }
         if (score >= best) continue;
         // chasse : on ne poursuit pas un humain loin du réseau (sous les canons d'un bastion) ;
@@ -647,7 +675,7 @@ function tickCreatures(state: GameState): void {
         const sp = def.hunter ? undefined : siegeFirst ?? nearestSiege(state, c);
         const sd = sdist2;
         if (sp !== undefined && (!op || sd < bo)) {
-          let ready = was === sp.id || def.mega === true; // déjà lancée : elle va au bout ; une méga n'attend pas la meute
+          let ready = was === sp.id || def.mega === true || def.bombardier === true; // déjà lancée : elle va au bout ; une méga ou un bombardier n'attend pas la meute
           if (!ready) {
             let pack = 0;
             within(cGrid, c.x, c.y, CONQUEST.packRadius, () => { pack++; });
@@ -704,6 +732,29 @@ function tickCreatures(state: GameState): void {
       if (evt === 3) c.cooldown = SERPENT.recharge;
       continue;
     }
+    if (def.bombardier === true) {
+      // scarabée-bombardier : vole jusqu'à sa cible, lâche une bombe d'acide, puis rentre se recharger à son foyer
+      if (c.rec !== undefined) {
+        const hx = home !== undefined ? home.x + 0.5 : bx, hy = home !== undefined ? home.y + 0.5 : by;
+        const ex = hx - c.x, ey = hy - c.y, e = Math.sqrt(ex * ex + ey * ey);
+        if (e > 1.2) {
+          const step = Math.min(spd / TPS, e);
+          c.x += (ex / e) * step; c.y += (ey / e) * step;
+        } else if (--c.rec <= 0) delete c.rec; // rechargé
+      } else {
+        if (d > reach) {
+          const step = Math.min(spd / TPS, d - reach * 0.9);
+          c.x += (dx / d) * step; c.y += (dy / d) * step;
+        } else if ((h || op) && c.cooldown <= 0) {
+          lacherBombe(state, c, gx, gy);
+          c.rec = ESCADRILLE.bombe.recharge;
+          c.cooldown = def.cooldown;
+          c.target = 0;
+        }
+      }
+      separate(occ, c, c.id, state, false);
+      continue;
+    }
     if (def.kamikaze !== undefined) {
       // bombe vivante : elle court vers sa cible ; près d'un humain (ou d'un avant-poste) la mèche s'allume, puis elle explose
       const K = def.kamikaze;
@@ -725,7 +776,7 @@ function tickCreatures(state: GameState): void {
           c.burrow = false;
           const dmg = def.damage * mult * (c.ambush === true ? def.ambush ?? 1 : 1);
           c.ambush = false;
-          if (h) h.hp -= dmg; else if (op) op.hp -= dmg * (def.vsPost ?? 1) * siegeMult;
+          if (h) h.hp -= dmg * bonusMarque(h); else if (op) op.hp -= dmg * (def.vsPost ?? 1) * siegeMult;
           c.cooldown = def.cooldown;
           fx(state, 'morsure', c.x, c.y, gx, gy, 10, false);
           state.events.push({ type: 'surgit', x: c.x, y: c.y });
@@ -761,7 +812,7 @@ function tickCreatures(state: GameState): void {
       }
       const shoot = (h || op) && d <= def.range + (op ? OUTPOST_RADIUS : 0);
       if (shoot && c.cooldown <= 0) {
-        const dmg = def.damage * mult * packMult(c, pack);
+        const dmg = def.damage * mult * packMult(c, pack) * (h ? bonusMarque(h) : 1);
         if (h) {
           h.hp -= dmg;
           // souffle de zone (léviathan) : tout ce qui est debout autour de la cible, au sol comme en l'air
@@ -774,7 +825,7 @@ function tickCreatures(state: GameState): void {
       const step = Math.min(spd / TPS, d - reach * 0.9);
       c.x += (dx / d) * step; c.y += (dy / d) * step;
     } else if (c.cooldown <= 0 && (h || op)) {
-      const dmg = def.damage * mult * packMult(c, pack) * (h ? def.vsHuman ?? 1 : 1);
+      const dmg = def.damage * mult * packMult(c, pack) * (h ? (def.vsHuman ?? 1) * bonusMarque(h) : 1);
       if (h) {
         h.hp -= dmg;
         if (def.sting !== undefined && h.hp > 0) h.slow = Math.max(h.slow ?? 0, def.sting.ticks); // nuée : la piqûre ralentit
@@ -1254,6 +1305,7 @@ function tickHumans(state: GameState): void {
     const x0 = h.x, y0 = h.y;
     if (h.cooldown > 0) h.cooldown--;
     if (h.slow !== undefined && --h.slow <= 0) delete h.slow; // nuée : fin du ralentissement
+    if (h.mark !== undefined && --h.mark <= 0) delete h.mark; // libellule irisée : fin de la marque
     if (h.brule !== undefined) { h.hp -= MEDUSE.burn.dps / TPS; if (--h.brule <= 0) delete h.brule; } // méduse : brûlure des filaments
     // sim-06 : le sondage « loin du réseau » est oublié de temps en temps (recalculé à la demande)
     if (h.far !== undefined && (state.tick + h.id) % FAR_REFRESH === 0) h.far = undefined;
@@ -1299,6 +1351,11 @@ function tickHumans(state: GameState): void {
         const f = nearest(cGrid, h.x, h.y, vision, isWinged);
         if (f) h.target = { kind: 'creature', id: f.id };
       }
+      // escadrille : le scarabée-bombardier est la cible prioritaire de tout ce qui tire en l'air
+      if (bomberAlive && (role === 'dca' || humanHitsAir(def))) {
+        const b = nearest(cGrid, h.x, h.y, vision, isBomber);
+        if (b) h.target = { kind: 'creature', id: b.id };
+      }
       // sim-07 : la contre-attaque de la forteresse marche sur le camp (l'organe visé, puis le plus proche)
       if (h.target === null && h.hunt !== undefined) {
         if (!state.organs.has(h.hunt)) h.hunt = nearestOrgan(state, h.x, h.y, CONQUEST.fortressPhases.counterReach) || undefined;
@@ -1336,30 +1393,34 @@ function tickHumans(state: GameState): void {
           }
           // sim-03 : Ronces, Écorce urticante : frapper un tentacule de près fait mal
           if (thorns > 0 && h.target.kind === 'segment' && tgD <= THORNS_REACH && !def.flying) h.hp -= thorns;
-          let dmg = def.damage * enemy;
-          if (def.vsAir !== undefined && h.target.kind === 'creature') {
-            // lance-filets : très fort contre ce qui vole, et le filet cloue la créature au sol (sauf les méga-bibittes)
-            const c = state.creatures.get(h.target.id);
-            if (c !== undefined && CREATURES[c.type].flying === true) {
-              dmg *= def.vsAir;
-              if (def.net !== undefined && CREATURES[c.type].mega !== true) {
-                if (c.net === undefined) { fx(state, 'filet', h.x, h.y, c.x, c.y, 14, true); state.events.push({ type: 'filet', x: c.x, y: c.y }); }
-                c.net = Math.max(1, Math.round(def.net * Math.max(0.2, 1 - state.evo.mods.netShort))); // Ailes puissantes : filets plus courts
+          // libellule irisée : le tir peut la rater (tirage déterministe), ni dégâts ni filet
+          const visee = h.target.kind === 'creature' ? state.creatures.get(h.target.id) : undefined;
+          if (visee === undefined || !tirEsquive(state, h, visee)) {
+            let dmg = def.damage * enemy;
+            if (def.vsAir !== undefined && h.target.kind === 'creature') {
+              // lance-filets : très fort contre ce qui vole, et le filet cloue la créature au sol (sauf les méga-bibittes)
+              const c = state.creatures.get(h.target.id);
+              if (c !== undefined && CREATURES[c.type].flying === true) {
+                dmg *= def.vsAir;
+                if (def.net !== undefined && CREATURES[c.type].mega !== true) {
+                  if (c.net === undefined) { fx(state, 'filet', h.x, h.y, c.x, c.y, 14, true); state.events.push({ type: 'filet', x: c.x, y: c.y }); }
+                  c.net = Math.max(1, Math.round(def.net * Math.max(0.2, 1 - state.evo.mods.netShort))); // Ailes puissantes : filets plus courts
+                }
               }
             }
+            if (def.vsMega !== undefined && h.target.kind === 'creature') {
+              // chasseur de colosses : très fort contre une méga-bibitte, dont le câble du harpon ralentit la marche ; faible sinon
+              const c = state.creatures.get(h.target.id);
+              if (c !== undefined && CREATURES[c.type].mega === true) {
+                dmg *= def.vsMega;
+                if (def.harpon !== undefined) {
+                  c.harpon = def.harpon.ticks;
+                  fx(state, 'harpon', h.x, h.y, c.x, c.y, HARPON_FX, true);
+                }
+              } else dmg *= def.vsLight ?? 1;
+            }
+            strike(state, h.target, dmg, def.vsStructure);
           }
-          if (def.vsMega !== undefined && h.target.kind === 'creature') {
-            // chasseur de colosses : très fort contre une méga-bibitte, dont le câble du harpon ralentit la marche ; faible sinon
-            const c = state.creatures.get(h.target.id);
-            if (c !== undefined && CREATURES[c.type].mega === true) {
-              dmg *= def.vsMega;
-              if (def.harpon !== undefined) {
-                c.harpon = def.harpon.ticks;
-                fx(state, 'harpon', h.x, h.y, c.x, c.y, HARPON_FX, true);
-              }
-            } else dmg *= def.vsLight ?? 1;
-          }
-          strike(state, h.target, dmg, def.vsStructure);
         }
       }
     } else {
@@ -1779,7 +1840,8 @@ export function tickCombat(state: GameState): void {
   for (const h of state.humans.values()) { allHumans.push(h); if (isGround(h)) groundHumans.push(h); }
   hGrid = buildGrid(allHumans);
   const surf: Creature[] = [];
-  for (const c of surfaced(state)) surf.push(c);
+  bomberAlive = false;
+  for (const c of surfaced(state)) { surf.push(c); if (CREATURES[c.type].bombardier === true) bomberAlive = true; }
   cGrid = buildGrid(surf);
 
   tickDefense(state);
@@ -1787,6 +1849,7 @@ export function tickCombat(state: GameState): void {
   tickRuches(state, allHumans);
   tickOuvrieres(state, allHumans);
   tickCreatures(state);
+  if (state.bombes !== undefined || state.flaques !== undefined) tickEscadrille(state, allHumans, state.evo.mods.creatureDamage + state.evo.mods.venom);
   tickHumans(state);
   tickOutposts(state);
   cleanup(state);

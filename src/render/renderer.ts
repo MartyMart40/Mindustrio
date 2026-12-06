@@ -57,7 +57,8 @@ import { ageFlash, couleurFragment, dessinerMeteores, fragmentLePlusProche, opac
 import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
 import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
-import { OUTLINE, drawAnimal, drawCreature, drawMarquesBibitte, rayonCreature, drawHuman, drawNode, drawOrgan } from './shapes';
+import { OUTLINE, drawAnimal, drawCreature, drawMarquesBibitte, ombreEscadrille, rayonCreature, drawHuman, drawNode, drawOrgan } from './shapes';
+import { FERME, LutinsEscadrille, VOL_ARME, VOL_VIDE, drawBombe, drawFlaque, drawMarque, estEscadrille } from './escadrille';
 import { purgerLutinsSerpent } from './serpentDessin';
 import type { EtatCreature } from './shapes';
 import { serpentAlt, serpentAnneaux } from '../sim/serpent';
@@ -251,6 +252,8 @@ export class Renderer {
   private sprites = new OrganSprites();
   /** lutins des humains par type et par couleur (voir humains.ts) */
   private humSprites = new HumanSprites();
+  /** lutins de l'escadrille de l'Aérodrome : libellule irisée, scarabée, flaque d'acide (voir escadrille.ts) */
+  private escSprites = new LutinsEscadrille();
   /** animations des personnages : fiches par unité, chutes en cours, niveau selon la qualité */
   private anim = new Animations();
   private niveauAnim: NiveauAnim = 'complet';
@@ -472,7 +475,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.anim.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
+  reset(seed: number, planet = 1): void { this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.escSprites.reset(); this.anim.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     if (this.cacherHumains || this.cacherBibittes) state = this.sansUnites(state);
@@ -483,7 +486,7 @@ export class Renderer {
     if (this.chunks.seed !== state.seed || this.chunks.planet !== (state.planet || 1)) this.reset(state.seed, state.planet || 1);
     this.chunks.beginFrame();
     this.decor.beginFrame();
-    this.sprites.beginFrame(); this.humSprites.beginFrame();
+    this.sprites.beginFrame(); this.humSprites.beginFrame(); this.escSprites.beginFrame();
     this.chunks.scanTapis(state);
 
     const x0 = cam.wx(0), y0 = cam.wy(0), x1 = cam.wx(cam.w), y1 = cam.wy(cam.h);
@@ -2526,6 +2529,7 @@ export class Renderer {
       }
     }
     this.drawHunts(state, x0, y0, x1, y1);
+    if (state.flaques !== undefined) this.dessinerFlaques(state, x0, y0, x1, y1, time);
     if (this.zoomNow < 15 || (this.lowDetail && state.humans.size + state.creatures.size > 120 && this.zoomNow < 26)) { this.drawUnitsFar(state, x0, y0, x1, y1, ov); return; }
     const niv = this.niveauAnim = niveauAnimation(this.qualPref, this.lowDetail, this.calm || this.reduced);
     const animMarche = marcheAnimee(niv), animActions = actionsAnimees(niv), A = this.anim;
@@ -2549,7 +2553,8 @@ export class Renderer {
       const ccol = couleurAmi(this.pal, c.type, cd.color);
       const etat = cd.burrower || cd.kamikaze || cd.swarm ? { burrow: c.burrow, fuse: c.fuse, seed: c.id, calm: this.calm || this.reduced }
         : c.sp !== undefined ? this.etatSerpent(c, c.sp, x, y) : undefined;
-      if (niv === 'ancien') {
+      if (estEscadrille(c.type)) this.dessinerEscadrille(c, x, y, ang, ccol, niv, time);
+      else if (niv === 'ancien') {
         const vivant = (cd.flying || cd.mega || cd.burrower || cd.kamikaze) && (this.calm || this.reduced) ? 0 : time;
         drawCreature(g, c.type, x, y, 1, ang, vivant, ccol, etat);
       } else if (niv === 'fixe') drawCreature(g, c.type, x, y, 1, ang, 0, ccol, etat);
@@ -2592,6 +2597,11 @@ export class Renderer {
       if (c.harpon !== undefined) this.drawHarponnee(x, y, Math.max(0.5, rayonCreature(c.type)));
       if (c.burrow === true && c.revealed !== undefined) this.drawRevelee(x, y);
       if ((c.hp < c.maxHp || cd.mega) && (c.burrow !== true || c.revealed !== undefined) && !cd.swarm) { const rc = rayonCreature(c.type); this.bar(x, y - (rc >= 1 ? rc + 0.25 : 0.6), rc >= 1 ? rc * 1.8 : 0.7, c.hp / c.maxHp, false); }
+    }
+    // escadrille : bombes d'acide en vol, au-dessus des unités
+    if (state.bombes !== undefined) {
+      const tb = this.calm || this.reduced ? 0 : time;
+      for (const b of state.bombes) if (b.x1 > x0 - 4 && b.x1 < x1 + 4 && b.y1 > y0 - 6 && b.y1 < y1 + 4) drawBombe(g, b, tb);
     }
     // humains : ombre portée et socle clair sous chaque unité au sol, repère discret des plus dangereux
     const list: Human[] = [], hx: number[] = [], hy: number[] = [], ha: number[] = [];
@@ -2648,6 +2658,7 @@ export class Renderer {
         g.globalAlpha = 1;
       }
       const col = couleurEnnemi(this.pal, h.type, HUMANS[h.type].color);
+      if (h.mark !== undefined) drawMarque(g, x, y, rayonHumain(h.type) + 0.45, h.mark, this.calm || this.reduced ? 0 : time);
       // animation : image clé de marche (jambes, rotors, roues) selon la vitesse réelle, recul au tir
       let img = -1, rx = 0, ry = 0, tirAge = 1e9;
       if (animMarche) {
@@ -2702,6 +2713,54 @@ export class Renderer {
     g.closePath(); g.fill();
     g.fillStyle = '#ffffff';
     g.beginPath(); g.arc(cx, cy, R * 0.28, 0, TAU); g.fill();
+    g.globalAlpha = 1;
+  }
+
+  /**
+   * Libellule irisée et scarabée-bombardier : ombre au sol, puis lutin pré-rendu tourné au cap (battement d'ailes par l'horloge de pas
+   * de la bibitte, ailes figées en Effets réduits), sinon dessin direct. Le scarabée se pose, élytres fermés, tant qu'il se recharge à l'arrêt.
+   */
+  private dessinerEscadrille(c: Creature, x: number, y: number, ang: number, ccol: string, niv: NiveauAnim, time: number): void {
+    const g = this.g, A = this.anim, cd = CREATURES[c.type];
+    let ta = niv === 'fixe' || this.calm || this.reduced ? 0 : time, v = 1;
+    if (niv === 'marche' || niv === 'complet') {
+      const f = A.fiche(c.id, c.type, false, x, y, ang, time);
+      const dt = time - f.t;
+      f.v = vitesseLissee(f.v, Math.hypot(x - f.x, y - f.y), dt);
+      f.ta = avancerHorloge(f.ta, dt, f.v, cd.speed, true);
+      f.x = x; f.y = y; f.ang = ang; f.t = time; f.vu = this.frameNo; f.col = ccol;
+      ta = f.ta; v = f.v;
+    }
+    const scar = c.type === 'scarabee';
+    const ferme = scar && c.rec !== undefined && v < 0.15;
+    const variante = scar ? (ferme ? FERME : c.rec === undefined ? VOL_ARME : VOL_VIDE) : 0;
+    ombreEscadrille(g, c.type, x, y);
+    const d = this.zoomNow * this.dpr, es = this.escSprites;
+    if (es.get(c.type, variante, ccol, ta, d, this.pal.mode)) {
+      const S = es.size / (Math.round(d * 4) / 4);
+      g.save();
+      g.translate(x, y); g.rotate(ang);
+      g.drawImage(es.canvas!, es.sx, es.sy, es.size, es.size, -S / 2, -S / 2, S, S);
+      g.restore();
+    } else drawCreature(g, c.type, x, y, 1, ang, ta, ccol, { ferme, arme: variante === VOL_ARME, sansOmbre: true });
+  }
+
+  /** Flaques d'acide : lutin pré-rendu qui bouillonne (période d'une seconde), fondu sur les dernières secondes ; en vue éloignée, un disque. */
+  private dessinerFlaques(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number): void {
+    const fl = state.flaques;
+    if (fl === undefined) return;
+    const g = this.g, es = this.escSprites, d = this.zoomNow * this.dpr;
+    const t = this.calm || this.reduced ? 0 : time;
+    for (let i = 0; i < fl.length; i++) {
+      const f = fl[i];
+      if (f.x < x0 - f.r - 1 || f.x > x1 + f.r + 1 || f.y < y0 - f.r - 1 || f.y > y1 + f.r + 1) continue;
+      g.globalAlpha = Math.min(1, f.ttl / 40, (f.max - f.ttl + 8) / 8);
+      if (this.zoomNow >= 15 && es.flaque(t, d, this.pal.mode)) {
+        const S = es.size / (Math.round(d * 4) / 4);
+        g.drawImage(es.canvas!, es.sx, es.sy, es.size, es.size, f.x - S / 2, f.y - S / 2, S, S);
+      } else if (this.zoomNow >= 15) drawFlaque(g, f.x, f.y, f.r, t);
+      else { g.fillStyle = 'rgba(100,200,40,0.5)'; g.beginPath(); g.arc(f.x, f.y, f.r * 0.9, 0, TAU); g.fill(); }
+    }
     g.globalAlpha = 1;
   }
 

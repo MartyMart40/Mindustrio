@@ -760,7 +760,9 @@ export function drawAnimal(g: Ctx, type: AnimalId, x: number, y: number, u: numb
 }
 
 /** Ce que la silhouette d'une créature lit de son état : fouisseuse sous terre, mèche de la bombe, numéro (phase de la nuée), Effets réduits. */
-export interface EtatCreature { burrow?: boolean; fuse?: number; seed?: number; calm?: boolean; serpent?: EtatSerpent }
+export interface EtatCreature { burrow?: boolean; fuse?: number; seed?: number; calm?: boolean; serpent?: EtatSerpent;
+  /** scarabée-bombardier : élytres fermés (il se recharge, posé) ; bombe prête sous le ventre ; sans ombre (le lutin la reçoit à part) */
+  ferme?: boolean; arme?: boolean; sansOmbre?: boolean }
 
 export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: number, ang: number, t: number, col: string, etat?: EtatCreature): void {
   col = te(col);
@@ -778,6 +780,8 @@ export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: 
   if (type === 'reine') { drawReine(g, x, y, u, ang, t, col); return; }
   if (type === 'frelon') { drawFrelon(g, x, y, u, ang, t, col); return; }
   if (type === 'portenuee') { drawPorteNuee(g, x, y, u, ang, t, col); return; }
+  if (type === 'irisee') { drawIrisee(g, x, y, u, ang, t, col, etat?.sansOmbre === true); return; }
+  if (type === 'scarabee') { drawScarabee(g, x, y, u, ang, t, col, etat?.ferme === true, etat?.arme !== false, etat?.sansOmbre === true); return; }
   if (type === 'spore') { drawSpore(g, x, y, u, ang, t, col); return; }
   if (type === 'serpent') { drawSerpent(g, x, y, u, ang, t, col, etat?.serpent); return; }
   const r = 0.23 * u;
@@ -884,6 +888,8 @@ export function rayonCreature(type: CreatureId): number {
     case 'portenuee': return 2.6;
     case 'leviathan': return 2.2;
     case 'frelon': return 0.5;
+    case 'irisee': return 0.42;
+    case 'scarabee': return 0.62;
     case 'reine': return 2.0;
     case 'behemoth': return 1.5;
     case 'colosse': return 1.1;
@@ -1032,6 +1038,135 @@ function drawFrelon(g: Ctx, x: number, y: number, u: number, ang: number, t: num
   for (const side of [-1, 1]) { poly(g, x, y, [0.38, side * 0.04, 0.58, side * 0.14, 0.46, side * 0.02], u, ang); g.fill(); g.stroke(); }
   g.fillStyle = '#140804';
   for (const side of [-1, 1]) { const [ex, ey] = P(0.35, side * 0.09); disc(g, ex, ey, 0.04 * u); g.fill(); }
+  g.lineCap = 'butt';
+}
+
+/** Pulsation (rad/s) du battement d'ailes de la libellule irisée et du scarabée : les lutins en échantillonnent la période. */
+export const BATTEMENT_IRISEE = 46;
+export const BATTEMENT_SCARABEE = 30;
+/** Ombre portée d'un volant de l'escadrille, hors lutin (elle ne tourne pas avec lui). */
+export function ombreEscadrille(g: Ctx, type: CreatureId, x: number, y: number): void {
+  if (type === 'scarabee') ombreVolant(g, x, y, 0.5, 0.28, 0.3, 0.7);
+  else ombreVolant(g, x, y, 0.3, 0.07, 0.2, 0.46);
+}
+
+/**
+ * Libellule irisée : éclaireuse fine à quatre ailes translucides aux reflets changeants (bleu, violet, vert, ambre) qui vibrent,
+ * abdomen segmenté en perles, thorax, petite tête à grands yeux d'indigo et antennes. t = 0 fige les ailes ouvertes (Effets réduits).
+ */
+function drawIrisee(g: Ctx, x: number, y: number, u: number, ang: number, t: number, col: string, sansOmbre: boolean): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  if (!sansOmbre) ombreVolant(g, x, y, 0.3 * u, 0.07 * u, 0.2 * u, 0.46 * u);
+  const flap = t === 0 ? 0 : Math.sin(t * BATTEMENT_IRISEE);
+  const flap2 = t === 0 ? 0 : Math.sin(t * BATTEMENT_IRISEE + 1.6);
+  g.strokeStyle = 'rgba(23,10,24,0.5)'; g.lineWidth = 0.016 * u;
+  for (const side of [-1, 1]) {
+    // paire avant, puis paire arrière : un fond bleu et un reflet violet ou ambre par-dessus
+    const [ax, ay] = P(0.1, side * 0.03), [bx, by] = P(-0.02, side * 0.03);
+    const oa = ang + side * (1.15 + flap * 0.3), ob = ang + side * (1.6 + flap2 * 0.26);
+    aile(g, ax, ay, oa, 0.64 * u, 0.075 * u, 'rgba(140,210,255,0.5)');
+    aile(g, ax, ay, oa + side * 0.04, 0.5 * u, 0.045 * u, 'rgba(236,170,255,0.4)');
+    aile(g, bx, by, ob, 0.6 * u, 0.07 * u, 'rgba(150,255,220,0.46)');
+    aile(g, bx, by, ob - side * 0.04, 0.46 * u, 0.04 * u, 'rgba(255,214,150,0.38)');
+  }
+  // abdomen : sept perles de plus en plus fines, une sur deux plus sombre
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.028 * u;
+  for (let i = 0; i < 7; i++) {
+    const [qx, qy] = P(-0.1 - i * 0.078, 0);
+    g.fillStyle = i % 2 === 0 ? col : shade(col, -0.4);
+    disc(g, qx, qy, (0.05 - i * 0.003) * u); g.fill(); g.stroke();
+  }
+  // thorax, tête, yeux indigo à reflet clair, antennes
+  g.fillStyle = shade(col, -0.18);
+  const [tx, ty] = P(0.08, 0); disc(g, tx, ty, 0.078 * u); g.fill(); g.stroke();
+  g.fillStyle = col;
+  const [hx, hy] = P(0.2, 0); disc(g, hx, hy, 0.062 * u); g.fill(); g.stroke();
+  g.fillStyle = '#4d3ad8';
+  for (const side of [-1, 1]) { const [ex, ey] = P(0.23, side * 0.062); disc(g, ex, ey, 0.046 * u); g.fill(); }
+  g.fillStyle = '#d6f4ff';
+  for (const side of [-1, 1]) { const [ex, ey] = P(0.245, side * 0.07); disc(g, ex, ey, 0.016 * u); g.fill(); }
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.014 * u;
+  g.beginPath();
+  for (const side of [-1, 1]) { const [a1, b1] = P(0.26, side * 0.02), [a2, b2] = P(0.36, side * 0.08); g.moveTo(a1, b1); g.lineTo(a2, b2); }
+  g.stroke();
+  g.lineCap = 'butt';
+}
+
+/**
+ * Scarabée-bombardier : gros coléoptère vu de dessus. `ferme` : carapace bombée close, joint médian et reflets (posé, il se recharge) ;
+ * sinon les deux élytres s'écartent et les ailes de dessous vibrent (il vole). `arme` : la bombe d'acide, verte et luisante, pend sous l'abdomen.
+ * t = 0 fige les ailes ouvertes et la lueur (Effets réduits).
+ */
+function drawScarabee(g: Ctx, x: number, y: number, u: number, ang: number, t: number, col: string, ferme: boolean, arme: boolean, sansOmbre: boolean): void {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  if (!sansOmbre) ombreVolant(g, x, y, 0.5 * u, 0.28 * u, 0.3 * u, 0.7 * u);
+  const flap = t === 0 ? 0 : Math.sin(t * BATTEMENT_SCARABEE);
+  // pattes : six traits courts de chaque côté du thorax
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.045 * u;
+  g.beginPath();
+  for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const w = ferme || t === 0 ? 0 : Math.sin(t * 9 + i * 2 + side) * 0.04;
+    const [a1, b1] = P(0.16 - i * 0.16, side * 0.14), [a2, b2] = P(0.24 - i * 0.2 + w, side * 0.4);
+    g.moveTo(a1, b1); g.lineTo(a2, b2);
+  }
+  g.stroke();
+  if (!ferme) {
+    // ailes de dessous : grandes, claires, elles vibrent sous les élytres
+    g.lineWidth = 0.025 * u; g.strokeStyle = 'rgba(23,10,24,0.55)';
+    for (const side of [-1, 1]) {
+      const [ax, ay] = P(-0.02, side * 0.14);
+      aile(g, ax, ay, ang + side * (1.0 + flap * 0.34), 0.98 * u, 0.17 * u, 'rgba(226,255,196,0.45)');
+      aile(g, ax, ay, ang + side * (1.0 + flap * 0.34 + 0.06), 0.7 * u, 0.09 * u, 'rgba(255,226,170,0.3)');
+    }
+  }
+  if (arme && !ferme) {
+    // bombe d'acide pendue sous l'abdomen : lueur, boule verte et reflet
+    const p = t === 0 ? 0.5 : 0.5 + Math.sin(t * 5) * 0.5;
+    const [bx, by] = P(-0.38, 0);
+    g.fillStyle = `rgba(150,255,80,${0.2 + p * 0.1})`; disc(g, bx, by, 0.2 * u); g.fill();
+    g.fillStyle = '#7ee02e'; g.strokeStyle = OUTLINE; g.lineWidth = 0.03 * u; disc(g, bx, by, 0.12 * u); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(230,255,190,0.85)'; const [rx, ry] = P(-0.34, -0.04); disc(g, rx, ry, 0.035 * u); g.fill();
+  }
+  // abdomen
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.05 * u;
+  const [qx, qy] = P(-0.14, 0);
+  g.fillStyle = shade(col, -0.35);
+  g.beginPath(); g.ellipse(qx, qy, 0.36 * u, 0.27 * u, ang, 0, TAU); g.fill(); g.stroke();
+  if (ferme) {
+    // carapace bombée close : coque large, joint médian, deux reflets clairs
+    g.fillStyle = col;
+    const [kx, ky] = P(-0.12, 0);
+    g.beginPath(); g.ellipse(kx, ky, 0.44 * u, 0.34 * u, ang, 0, TAU); g.fill(); g.stroke();
+    g.strokeStyle = shade(col, -0.5); g.lineWidth = 0.03 * u;
+    g.beginPath(); const [j1x, j1y] = P(-0.54, 0), [j2x, j2y] = P(0.26, 0); g.moveTo(j1x, j1y); g.lineTo(j2x, j2y); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.28)';
+    for (const side of [-1, 1]) { const [hx, hy] = P(-0.2, side * 0.17); g.beginPath(); g.ellipse(hx, hy, 0.14 * u, 0.06 * u, ang + side * 0.25, 0, TAU); g.fill(); }
+  } else {
+    // élytres écartés : deux coques allongées qui s'ouvrent vers l'extérieur
+    g.strokeStyle = OUTLINE; g.lineWidth = 0.045 * u;
+    for (const side of [-1, 1]) {
+      const [ex, ey] = P(0.02, side * 0.1);
+      g.save(); g.translate(ex, ey); g.rotate(ang + side * (0.72 + flap * 0.05));
+      g.fillStyle = col;
+      g.beginPath(); g.ellipse(-0.24 * u, 0, 0.3 * u, 0.15 * u, 0, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.26)';
+      g.beginPath(); g.ellipse(-0.2 * u, -side * 0.04 * u, 0.15 * u, 0.04 * u, 0, 0, TAU); g.fill();
+      g.restore();
+    }
+  }
+  // pronotum, tête cornue, yeux
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.045 * u;
+  g.fillStyle = shade(col, -0.22);
+  const [tx, ty] = P(0.14, 0); g.beginPath(); g.ellipse(tx, ty, 0.17 * u, 0.2 * u, ang, 0, TAU); g.fill(); g.stroke();
+  g.fillStyle = shade(col, -0.5);
+  const [hx, hy] = P(0.33, 0); disc(g, hx, hy, 0.1 * u); g.fill(); g.stroke();
+  poly(g, x, y, [0.38, 0.04, 0.58, 0.0, 0.38, -0.04], u, ang); g.fill(); g.stroke();
+  g.fillStyle = '#d8ff7a';
+  for (const side of [-1, 1]) { const [ex, ey] = P(0.37, side * 0.075); disc(g, ex, ey, 0.028 * u); g.fill(); }
   g.lineCap = 'butt';
 }
 

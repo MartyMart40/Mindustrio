@@ -22,7 +22,9 @@ export { getVibrations, peutVibrer, setVibrations } from './vibre';
 export type SfxName =
   | 'pousse' | 'organe' | 'retire' | 'absorbe' | 'tir' | 'tirHumain' | 'acide' | 'mort'
   | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil' | 'coupe' | 'avantPoste' | 'adaptation' | 'mega' | 'surgit' | 'bombe' | 'nuee' | 'boss' | 'bossChute' | 'bossPas' | 'bossCanon' | 'arbre' | 'chute' | 'impact' | 'serpent'
-  | 'criRampant' | 'criVolant' | 'rugissement' | 'stridule' | 'ruche' | 'dard';
+  | 'criRampant' | 'criVolant' | 'rugissement' | 'stridule' | 'ruche' | 'dard'
+  // escadrille : bourdonnement aigu de la libellule irisée, sifflement de chute et « ploc » acide de la bombe du scarabée
+  | 'libelluleBourdon' | 'bombeChute' | 'bombePloc';
 
 const MUTE_KEY = 'voracine.muet';
 const VOLUME_KEY = 'voracine.volume';
@@ -36,6 +38,7 @@ const GAP: Record<SfxName, number> = {
   ui: 60, pose: 120, alerte: 3000, gain: 400, explosion: 120, site: 1200, debarque: 2500, conseil: 4000, coupe: 1200, avantPoste: 2000, adaptation: 1500, mega: 4000, surgit: 160, bombe: 110, nuee: 900,
   boss: 6000, bossChute: 6000, bossPas: 700, bossCanon: 1500, arbre: 8000, chute: 4000, impact: 4000, serpent: 2500,
   criRampant: 450, criVolant: 450, rugissement: 1500, stridule: 260, ruche: 2000, dard: 220,
+  libelluleBourdon: 900, bombeChute: 300, bombePloc: 150,
 };
 /** sons qui passent même quand toutes les voix sont prises */
 const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega', 'boss', 'bossChute', 'arbre', 'chute', 'impact', 'serpent']);
@@ -742,6 +745,27 @@ export class Sfx {
           this.tone('sawtooth', 101 * r, 97 * r, 2.4, 0.016 * vol, 0.05);
           this.tone('triangle', 192 * r, 198 * r, 2.2, 0.02 * vol, 0.1);
           this.noise('bandpass', 700, 900, 2.0, 0.018 * vol, 0.1, 2);
+          break;
+        case 'libelluleBourdon':
+          // libellule irisée : bourdonnement aigu et nerveux, quatre ailes très rapides qui se désaccordent, léger frisson de souffle
+          this.tone('sawtooth', 640 * r, 700 * r, 0.5, 0.03 * vol);
+          this.tone('sawtooth', 668 * r, 612 * r, 0.5, 0.026 * vol, 0.02);
+          this.tone('triangle', 1290 * r, 1420 * r, 0.46, 0.024 * vol, 0.04);
+          this.tone('sine', 2480 * r, 2620 * r, 0.3, 0.012 * vol, 0.1);
+          this.noise('bandpass', 3400, 4200, 0.4, 0.02 * vol, 0.02, 3);
+          break;
+        case 'bombeChute':
+          // bombe d'acide qui tombe : sifflement qui plonge et un souffle fin
+          this.tone('sine', 2300 * r, 360 * r, 0.62, 0.1 * vol);
+          this.tone('triangle', 1500 * r, 280 * r, 0.6, 0.04 * vol, 0.03);
+          this.noise('highpass', 4200, 2200, 0.5, 0.03 * vol, 0.05);
+          break;
+        case 'bombePloc':
+          // impact acide : « ploc » rond et mouillé, éclaboussure, puis un grésillement de flaque qui ronge
+          this.tone('sine', 320 * r, 90 * r, 0.14, 0.34 * vol);
+          this.tone('sine', 540 * r, 170 * r, 0.09, 0.14 * vol, 0.02);
+          this.noise('bandpass', 1500 * r, 700, 0.12, 0.2 * vol);
+          this.noise('highpass', 4600, 2600, 0.5, 0.05 * vol, 0.1, 2);
           break;
         case 'dard':
           // dard : sifflement fin qui plonge, petit claquement à l'impact

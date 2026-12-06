@@ -1,3 +1,4 @@
+import { assainirEscadrille } from './escadrille';
 import { BASE_MODS, CREATURES, DIFFICULTIES, PALIERS_V, SERPENT, WAVES } from '../content/content';
 import { fortressPhaseOf, garrisonMax, seedTargets } from './scale';
 import { emptyStock } from './stock';
@@ -202,6 +203,8 @@ export function deserialize(text: string): GameState {
     const sp = c.sp;
     if (sp !== undefined && !(Number.isFinite(sp.ha) && Number.isFinite(sp.dive) && Array.isArray(sp.ring) && sp.ring.length === 2 * SERPENT.anneaux && sp.ring.every((v) => Number.isFinite(v)))) delete c.sp;
   }
+  // escadrille : bombes en vol, flaques, recharge et marques abîmées sont écartées ; une ancienne sauvegarde n'en a pas
+  assainirEscadrille(state);
   if (state.megasEclos !== undefined) state.megasEclos = Array.isArray(raw.megasEclos) ? (raw.megasEclos as unknown[]).filter((v): v is CreatureId => typeof v === 'string' && v in CREATURES) : undefined;
   // sauvegarde d'avant la croissance du cerveau : il prend la taille de son stade
   if (raw.brain.r === undefined) {

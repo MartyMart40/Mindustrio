@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, BOONS, CARACTERES, SERPENT, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, BOONS, ESCADRILLE, CARACTERES, SERPENT, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -20,7 +20,7 @@ import { voiesStatiques } from './voies';
 const sec = (ticks: number): string => num(ticks / TPS, 1) + ' s';
 const low = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 /** créatures féminines : « une libellule », « une fouisseuse » (sinon « un ») */
-const FEMININES = new Set<string>(['cracheuse', 'libellule', 'guepe', 'fouisseuse', 'bombe', 'reine', 'portenuee']);
+const FEMININES = new Set<string>(['cracheuse', 'libellule', 'guepe', 'fouisseuse', 'bombe', 'reine', 'portenuee', 'irisee']);
 const unCrea = (id: CreatureId): string => (FEMININES.has(id) ? 'une ' : 'un ') + low(CREATURES[id].name);
 
 function listNames(names: string[], max = 7): string {
@@ -376,13 +376,15 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
         for (let i = 0; i < 5; i++) drawCreature(g, id, x + Math.cos(i * 1.9) * u * 0.28, y + Math.sin(i * 1.9) * u * 0.24, u * 2.6, -0.5 + i * 0.7, 0, d.color, { seed: i });
         return;
       }
-      drawCreature(g, id, x, y, u * (id === 'serpent' ? 0.15 : id === 'portenuee' ? 0.22 : id === 'frelon' ? 1.5 : id === 'leviathan' ? 0.27 : id === 'reine' ? 0.24 : id === 'behemoth' ? 0.36 : id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : id === 'bombe' ? 1.5 : 1.1), -0.5, 0, d.color, { calm: true });
+      drawCreature(g, id, x, y, u * (id === 'serpent' ? 0.15 : id === 'portenuee' ? 0.22 : id === 'frelon' ? 1.5 : id === 'irisee' ? 1.7 : id === 'scarabee' ? 1.2 : id === 'leviathan' ? 0.27 : id === 'reine' ? 0.24 : id === 'behemoth' ? 0.36 : id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : id === 'bombe' ? 1.5 : 1.1), -0.5, 0, d.color, { calm: true });
     }, 96), d.name,
       from ? 'Éclot dans : ' + low(ORGANS[from].name) : id === 'colosse' ? 'Naît d’un cocon capturé' : undefined);
     if (d.desc) h('p', 'vx-cx-desc', d.desc, e);
     const rows: [string, string][] = [
       ['Vie', String(d.hp)],
-      d.serpent
+      d.bombardier
+        ? ['Attaque', 'une bombe d’acide en cloche, lâchée à ' + num(d.range) + ' tuiles de sa cible : ' + ESCADRILLE.bombe.degats + ' dégâts de zone (la moitié au bord) sur ' + num(ESCADRILLE.bombe.rayon) + ' tuiles, puis une flaque']
+        : d.serpent
         ? ['Attaque', 'par plongeons : tout ce qui est sous son corps est écrasé (voir plus bas)']
         : d.kamikaze
         ? ['Attaque', 'une seule fois : elle explose près des humains, ' + d.kamikaze.damage + ' dégâts au centre et la moitié au bord, sur ' + num(d.kamikaze.radius) + ' tuiles']
@@ -400,6 +402,18 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     if (d.swarm) rows.push(['Nuée', 'chaque éclosion en lâche de ' + d.swarm.min + ' à ' + d.swarm.max + ' d’un coup, et la ruche n’en refait pas tant que la nuée est là']);
     if (d.sting) rows.push(['Piqûre', 'l’humain piqué marche ' + Math.round(d.sting.slow * 100) + ' % moins vite pendant ' + num(d.sting.ticks / TPS) + ' s (les piqûres ne s’additionnent pas)']);
     if (d.lays) rows.push(['Ponte', 'elle ' + (d.lays.verb ?? 'pond') + ' ' + (d.lays.article ?? 'un') + ' ' + low(CREATURES[d.lays.type].name) + ' toutes les ' + sec(d.lays.every) + ' en marchant, sans rien payer, jusqu’à ' + d.lays.cap + ' pondus en vie à la fois ; la ponte reprend dès qu’une place se libère']);
+    if (d.dodge !== undefined) rows.push(['Esquive', 'chaque tir humain qui la vise a ' + Math.round(d.dodge * 100) + ' % de chances de la rater (tirage déterministe : même partie, même résultat)']);
+    if (d.scout) {
+      rows.push(['Repérage', 'les humains à moins de ' + ESCADRILLE.marque.rayon + ' tuiles sont marqués ' + sec(ESCADRILLE.marque.ticks) + ' (un losange irisé les désigne) : toute ta meute leur fait +' + Math.round(ESCADRILLE.marque.bonus * 100) + ' % de dégâts, bombes comprises']);
+      rows.push(['Harcèlement', 'elle vise d’abord les tireurs isolés, et délaisse ceux qui sont entourés']);
+    }
+    if (d.bombardier) {
+      const B = ESCADRILLE.bombe;
+      rows.push(['Cible', 'il vole jusqu’à un bastion ou un groupe d’humains (le plus dense), sans attendre la meute']);
+      rows.push(['Flaque', 'l’acide reste ' + sec(B.flaque.ticks) + ' au sol : ' + B.flaque.dps + ' dégâts par seconde aux humains à pied dans ' + num(B.rayon) + ' tuiles, et x' + num(B.vsPost) + ' sur les bastions et avant-postes (la bombe aussi). Les volants n’y sont pas touchés']);
+      rows.push(['Recharge', 'sa bombe lâchée, il revient à son Aérodrome (aller-retour visible), s’y pose élytres fermés ' + sec(B.recharge) + ', puis repart. Désarmé, il ne fait aucun dégât']);
+      rows.push(['Cible prioritaire', 'les tireurs antiaériens et les lance-filets le visent avant tout autre : escorte-le de libellules et de frelons']);
+    }
     if (d.serpent) {
       const mn = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
       rows.push(['Déblocage', 'au Cocon royal, seulement après avoir fait éclore ' + SERPENT.debloque + ' méga-bibittes différentes dans la partie (le choix reste grisé avant). Couvaison de ' + mn(SERPENT.couvaison + (ORGANS.cocon_royal.spawnTicks ?? 0)) + ' minutes, puis le prix est payé']);

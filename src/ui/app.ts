@@ -55,6 +55,7 @@ import { RETRAIT_ANNULE_S, UNDO_REFRESH_FRAMES, boutonAnnuler, boutonAnnulerRetr
 import { barrePont, conseilPont, indiceTerrain, libellePont, lignesPont } from './pontUi';
 import { planPont } from '../sim/pont';
 import { planRuche, ruchesEnVol } from '../sim/ruche';
+import { conseilEscadrille } from './escadrilleUi';
 import { barreRuche, conseilRuche, conseilStadeRuche, libelleRuche, lignesRuche } from './rucheUi';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, prefereCerveau, proposalText } from './pousse';
 import type { Proposition } from './pousse';
@@ -2154,6 +2155,19 @@ export function mount(root: HTMLElement): void {
           sfx.play('dard', vue ? 1 : 0.2, Math.max(-1, Math.min(1, (sxv / Math.max(1, cam.w)) * 2 - 1)));
           break;
         }
+        case 'bombeAcide': {
+          // sifflement de chute, entendu à peine hors de la vue ; le « ploc » suit à l'impact
+          const sxv = cam.sx(ev.tx), syv = cam.sy(ev.ty);
+          const vue = sxv >= 0 && sxv <= cam.w && syv >= 0 && syv <= cam.h;
+          sfx.play('bombeChute', vue ? 1 : 0.25, Math.max(-1, Math.min(1, (sxv / Math.max(1, cam.w)) * 2 - 1)));
+          break;
+        }
+        case 'bombeImpact': {
+          const sxv = cam.sx(ev.x), syv = cam.sy(ev.y);
+          const vue = sxv >= 0 && sxv <= cam.w && syv >= 0 && syv <= cam.h;
+          sfx.play('bombePloc', vue ? 1 : 0.25, Math.max(-1, Math.min(1, (sxv / Math.max(1, cam.w)) * 2 - 1)));
+          break;
+        }
         case 'rucheChute':
           sfx.play('explosion');
           hud.toast('La ruche flottante s’écrase !', 'bad', { x: ev.x, y: ev.y }, 'ruche');
@@ -3188,6 +3202,17 @@ export function mount(root: HTMLElement): void {
       try {
         const cadre = { x0: cam.wx(0) - 1, x1: cam.wx(cam.w) + 1, y0: cam.wy(0) - 1, y1: cam.wy(cam.h) + 1 };
         voixBibittes.mettreAJour(sfx, game.creatures, cadre, performance.now());
+        // escadrille : bourdonnement aigu d'une libellule irisée à l'écran (une voix à la fois), conseil au premier scarabée ou à la première libellule
+        if (game.creatures.size > 0) {
+          let bx = 0, vu = false, nouveau = false;
+          for (const c of game.creatures.values()) {
+            if (c.type !== 'irisee' && c.type !== 'scarabee') continue;
+            nouveau = true;
+            if (c.type === 'irisee' && !vu && c.x >= cadre.x0 && c.x <= cadre.x1 && c.y >= cadre.y0 && c.y <= cadre.y1) { vu = true; bx = cam.sx(c.x); }
+          }
+          if (vu) sfx.play('libelluleBourdon', 0.6, Math.max(-1, Math.min(1, (bx / Math.max(1, cam.w)) * 2 - 1)));
+          if (nouveau && !game.gameOver) adviseOnce('conseil-escadrille', conseilEscadrille());
+        }
         // ruches flottantes à l'écran : bourdonnement doux, plus fort au centre, placé à gauche ou à droite selon sa position
         if (game.organs.size > 0) for (const r of ruchesEnVol(game)) {
           const sxv = cam.sx(r.x), syv = cam.sy(r.y);
