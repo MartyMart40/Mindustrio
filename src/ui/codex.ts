@@ -3,7 +3,7 @@
  * Si un chiffre change dans les données, l'aide suit toute seule.
  */
 import {
-  AIR_MIN_RANGE, BALISTE, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
+  AIR_MIN_RANGE, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
   ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
@@ -233,6 +233,8 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   };
   rule('Épargner pour une merveille.',
     'Serpent céleste, Kraken, Arbre-monde, Porte-nuée coûtent des dizaines de milliers de biomasse, et la colonie dépense sans cesse. Touche « Épargner » sur leur fiche ou leur entrée du Codex : le prix est mis de côté, nodules, glandes et méga-bibittes concurrentes n’y touchent plus (réparations, défense et entretien continuent), une pastille suit l’avancement, puis « Lancer ».');
+  rule('Épargne : la colonie se mobilise.',
+    'Tant qu’une épargne est active au stade Cortex, toute la colonie travaille pour la cible : les mycéliums rendent ' + Math.round((MOBILISATION.fungus - 1) * 100) + ' % de plus, digesteurs et glandes travaillent ' + num(MOBILISATION.plantRate) + ' fois plus vite, le cerveau jeûne (entretien réduit de ' + Math.round((1 - MOBILISATION.jeune) * 100) + ' %) et les nodules continuent de viser l’or, le méthane et le fer que la cible attend, au-delà de leur plafond habituel. Le reste dépend de toi : un grand champ de mycéliums près du cerveau, des glandes à neurogel en plus, des défenses qui tiennent. Un joueur appliqué compte 10 à 25 minutes de Cortex pour un Arbre-monde, 20 à 35 pour le Serpent céleste (épargne d’abord, l’une après l’autre, les deux méga-bibittes qui le débloquent).');
   rule('Bac à sable.', 'Pour essayer les contenus très chers sans les mériter : bouton « Bac à sable » de l’accueil (menu, Nouvelle partie). Planète, stade et graine au choix, ressources illimitées, mégas, boss, météos et merveilles posées achevées. C’est une partie à part : rien n’y compte pour les hauts faits ni les records.');
   rule('Rien ne pousse sans biomasse.',
     'Chaque tuile de tentacule coûte ' + costWords(TENTACLE.cost) + ', chaque organe a son prix. Commence par les arbres et la faune, étends-toi ensuite.');

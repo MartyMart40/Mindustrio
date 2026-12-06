@@ -29,7 +29,7 @@ import { meduseCharge } from '../src/sim/meduse';
 import { ouvrieresVivantes } from '../src/sim/ouvrieres';
 import { ancrePlusProche } from '../src/sim/ruche';
 import { racinesArche } from '../src/sim/arche';
-import { ARCHE, RUCHE } from '../src/content/content';
+import { ARCHE, MOBILISATION, RUCHE } from '../src/content/content';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const quiet = process.argv.includes('--quiet');
@@ -106,7 +106,7 @@ function prochainEscadrille(): CreatureId {
   for (const t of ['scarabee', 'frelon', 'irisee'] as const) { const q = n[t] / ESC_CIBLES[t]; if (q < r) { r = q; best = t; } }
   return best;
 }
-/** --x-arbre : au stade 4, le bot met de côté de quoi payer l'Arbre-monde (ses dépenses de confort attendent) et le bâtit dès qu'il le peut, près du cerveau ; il le rebâtit s'il tombe. */
+/** --x-arbre : au stade 4, le bot met de côté de quoi payer l'Arbre-monde (ses dépenses de confort attendent) et le bâtit dès qu'il le peut, près du cerveau ; il le rebâtit s'il tombe en chantier. Une fois l'arbre achevé, l'objectif est atteint pour la partie. */
 const arbre = process.argv.includes('--x-arbre');
 /** --x-kraken : au stade 4, le bot met de côté de quoi payer l'Abysse puis le Kraken, cherche une tuile de tapis au bord d'un grand lac, y pousse un tentacule et la pose, puis garde le Kraken en chasse. */
 const kraken = process.argv.includes('--x-kraken');
@@ -139,6 +139,47 @@ const epStat = { debut: -1, reunie: -1, fini: -1, atteinte: false, lancee: false
 /** minutes de jeu depuis le début de la partie (affichage de la ligne EPARGNE) */
 const epMin = (tick: number): string => (tick < 0 ? '-' : (tick / TPS / 60).toFixed(1));
 const arb = { poses: 0, acheves: 0, abattus: 0, achevesFinis: 0, spores: 0, assauts: 0 };
+/**
+ * FIN DE PARTIE. Avec un drapeau de méga (--x-serpent, --x-kraken, --x-arche, --x-arbre, --x-portenuee) ou --epargne, le bot joue comme
+ * un joueur qui VEUT sa merveille : au stade 4, tant que l'objectif n'est pas atteint, il reste sur la planète (pas de siège, pas
+ * d'essaimage), garde toutes ses défenses, agrandit son champ de mycéliums, ouvre des glandes et des lignes selon ce qui manque, et met
+ * de côté le prix de chaque étape. Sans ces drapeaux, et avant le stade 4, rien ne change.
+ */
+/** --x-sans-mobilisation : neutralise la mobilisation de l'épargne (mycéliums, glandes, jeûne) pour mesurer ce qu'elle apporte. */
+if (process.argv.includes('--x-sans-mobilisation')) { MOBILISATION.fungus = 1; MOBILISATION.plantRate = 1; MOBILISATION.jeune = 1; }
+const megaVoulue = serpent || kraken || archeBot || arbre || portenuee || epargneBot !== null;
+/** objectifs atteints dans la partie (ils le restent d'une planète à l'autre : le bot reprend ensuite son jeu habituel) */
+const fin = { serpent: false, portenuee: false, arbre: false, arche: false, kraken: false, depuis: -1, atteint: -1, myc: 0 };
+/** une étape à payer : `fait` = payée (posée, éclose), `fini` = l'objectif est atteint (le bot peut repartir) */
+interface Etape { nom: string; cost: Cost; fait: () => boolean; fini: () => boolean }
+function etapesFin(): Etape[] {
+  const l: Etape[] = [];
+  const eclos = (id: CreatureId): boolean => (s.megasEclos ?? []).includes(id);
+  if (serpent) {
+    const pret = (): boolean => fin.serpent || serpentDebloque(s);
+    l.push({ nom: 'cocon royal', cost: ORGANS.cocon_royal.cost, fait: () => fin.serpent || count('cocon_royal') > 0, fini: () => fin.serpent });
+    l.push({ nom: 'béhémoth', cost: CREATURES.behemoth.cost as Cost, fait: () => pret() || eclos('behemoth'), fini: () => fin.serpent });
+    l.push({ nom: 'léviathan', cost: ORGANS.cocon_royal.spawnCost as Cost, fait: () => pret() || eclos('leviathan'), fini: () => fin.serpent });
+    l.push({ nom: 'serpent', cost: CREATURES.serpent.cost as Cost, fait: () => fin.serpent, fini: () => fin.serpent });
+  }
+  if (portenuee) {
+    l.push({ nom: 'aérodrome', cost: ORGANS.aerodrome.cost, fait: () => fin.portenuee || count('aerodrome') > 0, fini: () => fin.portenuee });
+    l.push({ nom: 'porte-nuée', cost: CREATURES.portenuee.cost as Cost, fait: () => fin.portenuee, fini: () => fin.portenuee });
+  }
+  if (arbre) l.push({ nom: 'arbre-monde', cost: ORGANS.arbremonde.cost, fait: () => fin.arbre || (s.arbre !== undefined && s.arbre.id !== 0), fini: () => fin.arbre });
+  if (archeBot) l.push({ nom: 'arche', cost: ORGANS.arche.cost, fait: () => fin.arche || s.arche !== undefined || count('arche') > 0, fini: () => fin.arche });
+  if (kraken) {
+    l.push({ nom: 'abysse', cost: ORGANS.abysse.cost, fait: () => fin.kraken || krakenPose(), fini: () => fin.kraken });
+    l.push({ nom: 'kraken', cost: ORGANS.abysse.spawnCost as Cost, fait: () => fin.kraken, fini: () => fin.kraken });
+  }
+  // --epargne seul (sans le drapeau qui bâtit) : la cible du jeu fait l'étape
+  if (epargneBot !== null && l.length === 0) {
+    const c = epargneBot.cible;
+    const cost = (c.kind === 'organe' ? ORGANS[c.id as OrganId].cost : CREATURES[c.id as CreatureId].cost ?? {}) as Cost;
+    l.push({ nom: epargneNom, cost, fait: () => epStat.atteinte, fini: () => epStat.atteinte });
+  }
+  return l;
+}
 /** --x-terrier : des terriers près du cerveau (fouisseuses et bombes vivantes tour à tour) et une ruche qui lâche des nuées de moucherons : mesure de leur effet. */
 const terrier = process.argv.includes('--x-terrier');
 /** --x-meduse : au stade 3, 3 méduses-sentinelles (nids antiaériens) du côté de l'assaut : mesure de leur effet sur les drones et le Croiseur. */
@@ -483,11 +524,11 @@ function placerAbysse(): boolean {
   if (applyCommand(s, { type: 'organe', organ: 'abysse', x: bx, y: by }).ok) { kra.poses++; return true; }
   return false;
 }
-function placeNear(type: OrganId, spread = 0.6): boolean {
+function placeNear(type: OrganId, spread = 0.6, rayon = 15): boolean {
   if (s.evo.stage < ORGANS[type].stage) return false;
   const a = frontDir();
   let bx = 0, by = 0, bs = -Infinity;
-  for (let y = -15; y <= 15; y++) for (let x = -15; x <= 15; x++) {
+  for (let y = -rayon; y <= rayon; y++) for (let x = -rayon; x <= rayon; x++) {
     const sc = (x * Math.cos(a) + y * Math.sin(a)) - Math.hypot(x, y) * spread;
     if (sc <= bs || !canPlaceOrgan(s, type, x, y).ok) continue;
     bs = sc; bx = x; by = y;
@@ -547,7 +588,7 @@ function defend(reserve: Cost): void {
  * Digesteurs et glandes : posés sur le tapis près du cerveau, ils puisent dans le stock. Le bot
  * en pose selon le minerai qui attend, puis règle recettes et débits selon ses besoins.
  */
-function managePlants(wantChitine: number, wantGel: boolean): void {
+function managePlants(wantChitine: number, wantGel: boolean, finPartie = false, gelManque = 0): void {
   if (s.evo.stage < 2) return;
   const st = s.stock, bio = st.biomasse;
   const raw = st.minerai_fer + st.minerai_or;
@@ -555,12 +596,16 @@ function managePlants(wantChitine: number, wantGel: boolean): void {
   if (digesters < Math.min(4, 1 + Math.floor(raw / 150)) && bio > 90 && canAffordCost(ORGANS.digesteur.cost)) placeNear('digesteur', 2.2);
   const glands: Organ[] = [];
   for (const o of s.organs.values()) if (o.type === 'glande') glands.push(o);
-  if (glands.length < (s.evo.stage >= 3 ? 3 : 1) && bio > 160 && canAffordCost(ORGANS.glande.cost)) placeNear('glande', 2.2);
+  // fin de partie : une glande à neurogel de plus par tranche de 400 qui manque (4 au plus), tant que l'or et le méthane suivent
+  const gelN = finPartie && wantGel && st.or > 150 && st.methane > 300 ? Math.min(4, 1 + Math.floor(gelManque / 400)) : 1;
+  const GEL_RANG = [1, 3, 5, 4];
+  const glandesVoulues = Math.max(s.evo.stage >= 3 ? 3 : 1, gelN > 1 ? GEL_RANG[gelN - 1] + 1 : 0);
+  if (glands.length < glandesVoulues && bio > 160 && canAffordCost(ORGANS.glande.cost)) placeNear('glande', 2.2);
   // la première et la troisième font la chitine (matrices, mutations), la seconde le neurogel ;
   // débit coupé quand le produit suffit ou que la biomasse manque
   const needChit = st.chitine < wantChitine && bio >= 120;
   glands.forEach((o, n) => {
-    const recipe = n === 1 ? 1 : 0;
+    const recipe = n === 1 || (gelN > 1 && GEL_RANG.indexOf(n) >= 0 && GEL_RANG.indexOf(n) < gelN) ? 1 : 0;
     const rate = recipe === 0 ? (needChit ? 1 : 0) : (wantGel ? 1 : 0);
     if ((o.recipe ?? 0) !== recipe || (o.rate ?? 1) !== rate) applyCommand(s, { type: 'regler', id: o.id, rate, recipe });
   });
@@ -859,6 +904,8 @@ function canAffordCost(cost: Cost, reserve: Cost = {}): boolean {
   return true;
 }
 const NEXT_STAGE = ['', 'stade2', 'stade3', 'stade4'];
+/** fin de partie : taille du champ de mycéliums visé (26 sinon, au stade 4) */
+const FIN_MYCELIUMS = 70;
 
 function evolveStep(reserve: Cost, saving: boolean): void {
   if (!sansAdaptations && adaptPending(s) > 0) {
@@ -929,12 +976,32 @@ function suiviMegas(i: number): void {
   for (const [id, m] of megaVie) if (m.died === undefined && !vivantes.has(id)) m.died = i;
 }
 /** --epargne : active l'épargne dès que la cible est débloquée, puis lance la cible (pose, consigne de couveuse) quand tout est réuni. */
+/**
+ * La cible à épargner maintenant. Pour le Serpent (avec --x-serpent) et le Kraken (avec --x-kraken), les étapes qui les débloquent
+ * s'épargnent d'abord, l'une après l'autre : béhémoth puis léviathan, ou l'Abysse. La colonie est ainsi mobilisée (voir MOBILISATION)
+ * dès le début du stade 4, comme le ferait un joueur qui vise la merveille.
+ */
+function cibleEpargneCourante(): CibleEpargne | null {
+  if (epargneBot === null || s.evo.stage < 4) return null;
+  if (epargneNom === 'serpent' && serpent && !serpentDebloque(s)) {
+    if (count('cocon_royal') === 0) return null;
+    return { kind: 'creature', id: (s.megasEclos ?? []).includes('behemoth') ? 'leviathan' : 'behemoth' };
+  }
+  if (epargneNom === 'kraken' && kraken && !krakenPose()) return { kind: 'organe', id: 'abysse' };
+  return epargneBot.debloque() ? epargneBot.cible : null;
+}
 function pilotEpargne(i: number): void {
   if (epargneBot === null || i % 60 !== 0) return;
   const e = s.epargne;
   if (e === undefined) {
-    if (epStat.fini >= 0 || !epargneBot.debloque()) return;
-    if (applyCommand(s, { type: 'epargne', cible: epargneBot.cible }).ok && epStat.debut < 0) { epStat.debut = i; journal.push(`P${s.planet} épargne ${epargneNom} active ${now(i)}`); }
+    if (epStat.fini >= 0) return;
+    const c = cibleEpargneCourante();
+    if (c === null) return;
+    if (applyCommand(s, { type: 'epargne', cible: c }).ok) {
+      const finale = c.id === epargneBot.cible.id;
+      if (finale && epStat.debut < 0) epStat.debut = i;
+      journal.push(`P${s.planet} épargne ${finale ? epargneNom : c.id} active ${now(i)}`);
+    }
     return;
   }
   const v = vueEpargne(s);
@@ -983,19 +1050,20 @@ function think(i: number): void {
   // la forteresse ouverte : la chitine va aux matrices et aux broyeurs, pas aux mutations
   if (stage >= 3 && siegeTarget()?.kind === 'forteresse') reserve.chitine = Math.max(reserve.chitine ?? 0, 200);
   // --x-ailes : au stade 4, on met de côté de quoi payer une méga-bibitte (chitine, or, méthane)
-  if ((ailes || serpent) && stage >= 4) {
+  // (un objectif atteint ne se rejoue pas sur les planètes suivantes : le bot y reprend son jeu habituel, sans rien mettre de côté)
+  if ((ailes || (serpent && !fin.serpent)) && stage >= 4) {
     const m = CREATURES.behemoth.cost as Cost;
     reserve.chitine = Math.max(reserve.chitine ?? 0, m.chitine ?? 0);
     reserve.or = Math.max(reserve.or ?? 0, m.or ?? 0);
     reserve.methane = Math.max(reserve.methane ?? 0, m.methane ?? 0);
   }
   // --x-portenuee : au stade 4, on met de côté de quoi payer le Porte-nuée (chitine, or, méthane, neurogel, ichor)
-  if (portenuee && stage >= 4 && ![...s.creatures.values()].some((c) => c.type === 'portenuee')) {
+  if (portenuee && !fin.portenuee && stage >= 4 && ![...s.creatures.values()].some((c) => c.type === 'portenuee')) {
     const m = CREATURES.portenuee.cost as Cost;
     for (const k of ['chitine', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, m[k] ?? 0);
   }
   // --x-serpent : au stade 4, on met de côté de quoi payer le Serpent céleste (le neurogel et l'or demandent du temps) tant qu'il n'est pas éclos
-  if (serpent && stage >= 4 && ![...s.creatures.values()].some((c) => c.type === 'serpent')) {
+  if (serpent && !fin.serpent && stage >= 4 && ![...s.creatures.values()].some((c) => c.type === 'serpent')) {
     const m = CREATURES.serpent.cost as Cost;
     for (const k of ['chitine', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, m[k] ?? 0);
   }
@@ -1005,30 +1073,40 @@ function think(i: number): void {
     for (const k of ['chitine', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, m[k] ?? 0);
   }
   // --x-arbre : au stade 4, on met de côté de quoi payer l'Arbre-monde tant qu'il n'est ni en chantier ni debout
-  const arbreAttendu = arbre && stage >= 4 && (s.arbre === undefined || s.arbre.id === 0);
+  const arbreAttendu = arbre && !fin.arbre && stage >= 4 && (s.arbre === undefined || s.arbre.id === 0);
   if (arbreAttendu) {
     const m = ORGANS.arbremonde.cost as Cost;
     for (const k of ['chitine', 'fer', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, m[k] ?? 0);
   }
   // --x-arche : au stade 4, de quoi payer l'Arche volante tant qu'elle n'est ni en chantier ni en l'air
-  const archeAttendue = archeBot && stage >= 4 && s.arche === undefined && count('arche') === 0;
+  const archeAttendue = archeBot && !fin.arche && stage >= 4 && s.arche === undefined && count('arche') === 0;
   if (archeAttendue) {
     const m = ORGANS.arche.cost as Cost;
     for (const k of ['chitine', 'fer', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, m[k] ?? 0);
   }
   // --x-kraken : de quoi payer l'Abysse, puis l'éclosion du Kraken (un seul par planète)
-  const krakenAttendu = kraken && stage >= 4 && !krakenPose();
+  const krakenAttendu = kraken && !fin.kraken && stage >= 4 && !krakenPose();
   if (krakenAttendu) {
     const m = ORGANS.abysse.spawnCost as Cost;
     for (const k of ['chitine', 'fer', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, (ORGANS.abysse.cost as Cost)[k] ?? 0, m[k] ?? 0);
   }
+  // fin de partie : le prix de tout ce qui reste à payer est mis de côté (les achats de confort n'y touchent pas)
+  const etapes = megaVoulue && stage >= 4 ? etapesFin() : [];
+  const finPartie = etapes.some((e) => !e.fini());
+  const besoin: Cost = {};
+  if (finPartie) {
+    if (fin.depuis < 0) { fin.depuis = i; journal.push(`P${s.planet} fin de partie ${now(i)}`); }
+    for (const e of etapes) if (!e.fait()) for (const k in e.cost) besoin[k as ItemId] = (besoin[k as ItemId] ?? 0) + (e.cost[k as ItemId] as number);
+    for (const k of ['chitine', 'fer', 'or', 'methane', 'neurogel'] as const) reserve[k] = Math.max(reserve[k] ?? 0, besoin[k] ?? 0);
+    reserve.ichor = Math.max(reserve.ichor ?? 0, (besoin.ichor ?? 0) + (SWARM.cost.ichor ?? 0));
+  } else if (megaVoulue && fin.depuis >= 0 && fin.atteint < 0 && etapes.length > 0) { fin.atteint = i; journal.push(`P${s.planet} objectif atteint ${now(i)}`); }
   // sim-07 : du méthane de côté pour les tirs des bombardes
   if (stage >= 3 && siegeTarget() !== null) reserve.methane = Math.max(reserve.methane ?? 0, SIEGE_METHANE);
   // tout est réuni sauf la biomasse : on met de côté au lieu de la dépenser en confort
   const stageBio = next ? (evolutionCost(s, next).biomasse ?? 0) + 150 : 0;
   // un joueur correct économise pour le stade suivant au lieu de tout convertir en épines
   const epargneEnCours = epargneBot !== null && s.epargne !== undefined;
-  const saving = epargneEnCours || (next !== undefined && next !== '' && stage >= 2 && s.stock.biomasse < stageBio) || (arbreAttendu && s.stock.biomasse < (ORGANS.arbremonde.cost.biomasse ?? 0) + 400) || (archeAttendue && s.stock.biomasse < (ORGANS.arche.cost.biomasse ?? 0) + 400) || (krakenAttendu && s.stock.biomasse < (ORGANS.abysse.cost.biomasse ?? 0) + 400);
+  const saving = finPartie || epargneEnCours || (next !== undefined && next !== '' && stage >= 2 && s.stock.biomasse < stageBio) || (arbreAttendu && s.stock.biomasse < (ORGANS.arbremonde.cost.biomasse ?? 0) + 400) || (archeAttendue && s.stock.biomasse < (ORGANS.arche.cost.biomasse ?? 0) + 400) || (krakenAttendu && s.stock.biomasse < (ORGANS.abysse.cost.biomasse ?? 0) + 400);
   evolveStep(reserve, saving);
   if (epargneBot !== null) pilotEpargne(i);
   if (krakenAttendu && s.stock.biomasse >= (ORGANS.abysse.cost.biomasse ?? 0) && canAffordCost(ORGANS.abysse.cost)) placerAbysse();
@@ -1058,7 +1136,8 @@ function think(i: number): void {
   const bio = st.biomasse;
   const wantChitine = (reserve.chitine ?? 0) + (stage === 2 ? 10 : 300);
   const wantGel = stage >= 3 && st.neurogel < (reserve.neurogel ?? 0) + (st.methane >= (reserve.methane ?? 0) ? 120 : 0);
-  if (i % 60 === 0) managePlants(wantChitine, wantGel);
+  const gelManque = Math.max(0, (reserve.neurogel ?? 0) - st.neurogel);
+  if (i % 60 === 0) managePlants(wantChitine, wantGel, finPartie, gelManque);
   if (suivreConseils && i % 300 === 0) suivreConseil();
 
   // --- disette : on abat les épines perdues au loin, leur entretien n'est plus payé
@@ -1084,12 +1163,14 @@ function think(i: number): void {
   const myc = count('mycelium');
   const mycWorth = Number.isFinite(ECONOMY.myceliumHalf) ? myceliumYield(myc + 1) - myceliumYield(myc) >= 0.15 : myc < 6 + 5 * stage;
   if (stage >= 2 && mycWorth && bio > 150 && bio < 4000) placeNear('mycelium', 2.5);
+  // fin de partie : le champ de mycéliums s'agrandit (un mycélium se rembourse en quelques minutes : c'est le revenu qui paie la merveille)
+  else if (finPartie && myc < FIN_MYCELIUMS && bio > 260 && i % 60 === 0 && placeNear('mycelium', 1.2, 24)) fin.myc++;
   // poche de réserve : le stock approche du seuil de pourrissement
   if (stage >= 3 && bio > 0.8 * rotAt && count('poche') < 4 && canAffordCost(ORGANS.poche.cost, reserve)) placeNear('poche', 1.4);
   // des nids autour du cerveau (ils rebranchent et soignent), et deux couveuses dont les rampants chassent les rôdeurs
   if (stage >= 2 && nearBrain('nid') < (stage >= 3 ? 3 : 2) && bio > 170 && canAffordCost(ORGANS.nid.cost)) placeNear('nid', 0.35 + 0.5 * nearBrain('nid'));
   if (stage >= 3 && nearBrain('couveuse') < 2 && bio > 200 && canAffordCost(ORGANS.couveuse.cost)) placeNear('couveuse', 1.2);
-  if (!saving) {
+  if (!saving || finPartie) {
   // (à partir du stade 3, le confort passe après les lignes lointaines : méthane, ichor)
   const spare = stage >= 3 ? 260 : 90;
   if (epines < Math.min(rich ? 60 : 36, 3 + wave * 2 + (rich ? 20 : 0)) && bio > spare) placeNear('epine');
@@ -1103,8 +1184,8 @@ function think(i: number): void {
     if (terrier && nearBrain('terrier') < 3 && bio > 450 && canAffordCost(ORGANS.terrier.cost, reserve)) placeNear('terrier', 1.3);
     if (terrier && !ailes && nearBrain('ruche') < 1 && bio > 500 && canAffordCost(ORGANS.ruche.cost, reserve)) placeNear('ruche', 1.4);
     if (reineTempeteBot && stage >= 4 && count('cocon_royal') < 1 && bio > 1500 && canAffordCost(ORGANS.cocon_royal.cost, reserve)) placeNear('cocon_royal', 1.4);
-    if (serpent && stage >= 4 && count('cocon_royal') < 1 && bio > 1500 && canAffordCost(ORGANS.cocon_royal.cost, reserve)) placeNear('cocon_royal', 1.4);
-    if (portenuee && stage >= 4 && nearBrain('aerodrome') < 1 && bio > 1500 && canAffordCost(ORGANS.aerodrome.cost, reserve)) placeNear('aerodrome', 1.4);
+    if (serpent && !fin.serpent && stage >= 4 && count('cocon_royal') < 1 && bio > 1500 && canAffordCost(ORGANS.cocon_royal.cost, finPartie ? {} : reserve)) placeNear('cocon_royal', 1.4);
+    if (portenuee && !fin.portenuee && stage >= 4 && nearBrain('aerodrome') < 1 && bio > 1500 && canAffordCost(ORGANS.aerodrome.cost, finPartie ? {} : reserve)) placeNear('aerodrome', 1.4);
     if (lanceCiel > 0 && count('lanceciel') < lanceCiel && bio > 300 && canAffordCost(ORGANS.lanceciel.cost, reserve)) placeNear('lanceciel', 1.0);
     if (escadrille && stage >= 4 && count('aerodrome') < 2 && bio > 1500 && canAffordCost(ORGANS.aerodrome.cost, reserve)) placeNear('aerodrome', 1.4);
     if (ailes) {
@@ -1129,9 +1210,12 @@ function think(i: number): void {
   // or : tôt, dès que la racine tient debout
   // (sur une ligne sans arbres : un tronc chargé de biomasse n'en laisse presque rien passer ;
   // quand la biomasse dort en attendant l'or, on ouvre plus de gisements)
-  const goldWant = bio > 3000 && orTotal < (reserve.or ?? 0) ? 6 : 3;
+  // fin de partie : l'or du neurogel qui manque compte aussi (1 or par neurogel), et le méthane (2 par neurogel)
+  const orVise = (reserve.or ?? 0) + (finPartie ? gelManque : 0);
+  const ch4Vise = finPartie ? (reserve.methane ?? 0) + 2 * gelManque : 0;
+  const goldWant = (bio > 3000 && orTotal < (reserve.or ?? 0)) || (finPartie && orTotal < orVise) ? 6 : 3;
   if (free() && (stage >= 2 || ferTotal >= 25) && live(T.GisementOr) < goldWant && bio > 140) {
-    if (orTotal < Math.max(400, (reserve.or ?? 0) + 150) || wantGel) grow(net, T.GisementOr, scanned, 0, 0, 50, BIT.biomasse);
+    if (orTotal < Math.max(400, orVise + 150) || wantGel) grow(net, T.GisementOr, scanned, 0, 0, 50, BIT.biomasse);
   }
   // (méthane à sec au stade 3 : le stade Cortex et les bombardes l'attendent, on ouvre plus d'évents)
   // le neurogel du Cortex se fait à 2 méthane l'unité : le besoin réel est 2 x gel manquant + méthane du stade
@@ -1140,13 +1224,14 @@ function think(i: number): void {
   const ch4Events = ch4Short ? Math.min(8, 4 + Math.floor(ch4Need / 800)) : 2;
   // ichor : juste ce que demande le stade Cortex (la forteresse en rend assez pour essaimer)
   // (une expédition à la fois, et pas plus de 600 de biomasse par tranche de 10 minutes : les bastions en rendent aussi)
-  if (free() && stage === 3 && live(T.VeineIchor) < 1 && st.ichor < (reserve.ichor ?? 0) && bio > 300 && recentSpend('k5') < 600) grow(net, T.VeineIchor, scanned, 0, 0, 30, BIT.biomasse);
+  if (free() && (stage === 3 || finPartie) && live(T.VeineIchor) < 1 && st.ichor < (reserve.ichor ?? 0) && bio > 300 && recentSpend('k5') < 600) grow(net, T.VeineIchor, scanned, 0, 0, 30, BIT.biomasse);
   // (les évents passent après l'ichor : un stade 3 qui attend l'ichor ne doit pas céder la pousse aux évents)
-  if (free() && stage >= 3 && live(T.EventMethane) < ch4Events && st.methane < 600 && bio > 150) grow(net, T.EventMethane, scanned, 0, 0, 30, BIT.biomasse);
+  if (free() && stage >= 3 && live(T.EventMethane) < (finPartie && st.methane < ch4Vise ? 6 : ch4Events) && st.methane < Math.max(600, ch4Vise + 200) && bio > 150) grow(net, T.EventMethane, scanned, 0, 0, 30, BIT.biomasse);
 
   if (i % 60 === 0) reachSites(net);
   if (i % 60 === 0) setPostures();
-  if (i % 60 === 0) siege(net, reserve);
+  // (fin de partie : le siège attend, la biomasse va à la merveille)
+  if (i % 60 === 0 && !finPartie) siege(net, reserve);
   if (siegeLog && i % (5 * 60 * TPS) === 0) {
     const t = siegeTarget();
     if (t) {
@@ -1164,7 +1249,8 @@ function think(i: number): void {
   if (i % 90 === 0) prune(net);
 
   // planète conquise : on essaime vers la suivante avec le premier gène proposé
-  if (canSwarm(s).ok) {
+  // (avec un drapeau de méga, on ne quitte pas la planète avant d'avoir atteint l'objectif)
+  if (canSwarm(s).ok && !(megaVoulue && etapesFin().some((e) => !e.fini()))) {
     applyCommand(s, { type: 'essaimer', gene: swarmOptions(s)[0] ?? '' });
     scanned = 0; spots.clear(); groves.clear(); aimed.clear(); failures.clear(); relay.clear(); deadSince.clear(); siegeJob = -1; siegePause = 0; spentOn.clear(); campMemo = null; fortressPush = false; fortressOpenAt = Infinity; bannedCamps.clear(); campBest = Infinity; spendLog.length = 0; dismantle.length = 0;
   }
@@ -1325,6 +1411,24 @@ function ledgerLine(i: number): void {
   ledStock = s.stock.biomasse;
 }
 
+/**
+ * --courbes : toutes les 5 minutes, le revenu par matière (par minute, moyenne de la tranche) : ce qui est absorbé par les lignes,
+ * ce que digesteurs et glandes fabriquent, le stock, l'entretien du cerveau et les racines en service. Sert au diagnostic de la fin de partie.
+ */
+const courbes = process.argv.includes('--courbes');
+let courbeAvant: { abs: Record<string, number>; prod: Record<string, number>; stock: Record<string, number>; planete: number; entretien: number } | null = null;
+function courbeLine(i: number): void {
+  const abs = { ...s.stats.absorbed } as Record<string, number>, prod = { ...s.stats.produced } as Record<string, number>, stock = { ...s.stock } as Record<string, number>;
+  const av = courbeAvant;
+  if (av !== null && av.planete === s.planet) {
+    const m = (n: number): string => (n / 5).toFixed(n / 5 >= 100 ? 0 : 1);
+    const net = readNet();
+    const live = (k: NodeKind): number => net.rooted.get(k) ?? 0;
+    const entretien = (stats.upkeepSum - av.entretien) / 300;
+    console.log(`COURBE ${String(Math.round(i / TPS / 60)).padStart(3)} min P${s.planet} st${s.evo.stage} | absorbé/min bio ${m(abs.biomasse - av.abs.biomasse)} fer brut ${m(abs.minerai_fer - av.abs.minerai_fer)} or brut ${m(abs.minerai_or - av.abs.minerai_or)} méthane ${m(abs.methane - av.abs.methane)} ichor ${m(abs.ichor - av.abs.ichor)} | fabriqué/min fer ${m(prod.fer - av.prod.fer)} or ${m(prod.or - av.prod.or)} chitine ${m(prod.chitine - av.prod.chitine)} neurogel ${m(prod.neurogel - av.prod.neurogel)} | solde/min bio ${m(stock.biomasse - av.stock.biomasse)} or ${m(stock.or - av.stock.or)} méthane ${m(stock.methane - av.stock.methane)} neurogel ${m(stock.neurogel - av.stock.neurogel)} ichor ${m(stock.ichor - av.stock.ichor)} | entretien ${entretien.toFixed(1)}/s (${Math.round(entretien * 60)}/min) | stock bio ${stock.biomasse | 0} fer ${stock.fer | 0}+${stock.minerai_fer | 0} or ${stock.or | 0}+${stock.minerai_or | 0} ch4 ${stock.methane | 0} chit ${stock.chitine | 0} gel ${stock.neurogel | 0} ichor ${stock.ichor | 0} | seg ${s.segments.size} org ${s.organs.size} cre ${s.creatures.size} | racines arbres ${live(NodeKind.Arbre)} fer ${live(NodeKind.GisementFer)} or ${live(NodeKind.GisementOr)} évents ${live(NodeKind.EventMethane)} ichor ${live(NodeKind.VeineIchor)} | glandes ${count('glande')} digesteurs ${count('digesteur')} | assaut ${s.waves.number} cerveau ${s.brain.hp | 0}${s.brain.famine ? ' FAMINE' : ''}`);
+  }
+  courbeAvant = { abs, prod, stock, planete: s.planet, entretien: stats.upkeepSum };
+}
 /** sim-01 : compte des unités humaines apparues (voir la ligne UNITES). */
 /** sim-02 : doctrines annoncées et incidents survenus (ligne DOCTRINES). */
 const bossMemo = new Map<number, { tick: number; organs: number; cuts: number; cree: number; canon: number }>();
@@ -1420,14 +1524,14 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'lanceCiel') lcStats.tirs++;
     else if (e.type === 'lanceImpact') { lcStats.impacts++; if (e.zep) { lcStats.surZep++; if (lcStats.premier < 0) lcStats.premier = s.tick; } }
     else if (e.type === 'rucheChute') rucheStats.chutes++;
-    else if (e.type === 'archeEnvol') { archeStats.envols++; if (archeStats.tEnvol < 0) archeStats.tEnvol = i; journal.push(`P${s.planet} arche en vol ${now(i)}`); }
+    else if (e.type === 'archeEnvol') { archeStats.envols++; if (archeStats.tEnvol < 0) archeStats.tEnvol = i; fin.arche = true; journal.push(`P${s.planet} arche en vol ${now(i)}`); }
     else if (e.type === 'archeChute') { archeStats.chutes++; archeStats.cible = null; archeStats.tArrivee = -1; journal.push(`P${s.planet} arche écrasée ${now(i)}`); }
     else if (e.type === 'bastionDetruit') { escStats.bastions++; journal.push(`P${s.planet} bastion ${now(i)}`); siegePause = s.tick + (s.stock.biomasse > 8000 ? 1 : 4) * 60 * TPS; dismantle.push({ x: e.x, y: e.y }); }
     else if (e.type === 'forteresseOuverte') { journal.push(`P${s.planet} ouverte ${now(i)}`); fortressOpenAt = s.tick; }
     else if (e.type === 'planeteConquise') journal.push(`P${s.planet} conquise ${now(i)}`);
     else if (e.type === 'tempeteEclair') { tmp.eclairs++; tmp.touches += e.n; }
     else if (e.type === 'megaEclot' && e.creature === 'tempete') { journal.push(`P${s.planet} mega tempete ${now(i)}`); megaBorn++; if (tmp.eclose < 0) { tmp.eclose = i; tmp.tuesAvant = s.career.humansKilled + s.stats.humansKilled; tmp.bastionsAvant = s.career.outpostsDestroyed + s.stats.outpostsDestroyed; } }
-    else if (e.type === 'megaEclot') { journal.push(`P${s.planet} mega ${e.creature} ${now(i)}`); megaBorn++; if (e.creature === 'kraken') kra.eclos++; }
+    else if (e.type === 'megaEclot') { journal.push(`P${s.planet} mega ${e.creature} ${now(i)}`); megaBorn++; if (e.creature === 'kraken') { kra.eclos++; fin.kraken = true; } else if (e.creature === 'serpent') fin.serpent = true; else if (e.creature === 'portenuee') fin.portenuee = true; }
     else if (e.type === 'essaimage') journal.push(`essaimage vers P${e.planet} ${now(i)}`);
     else if (e.type === 'stade') journal.push(`P${s.planet} stade${e.stage} ${now(i)}`);
     else if (e.type === 'evolution' && e.id.startsWith('voie_')) journal.push(`P${s.planet} ${e.id} ${now(i)}`);
@@ -1442,10 +1546,15 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'zepImpact') { zepImpacts++; journal.push(`P${s.planet} zeppelin écrasé ${now(i)}`); }
     else if (e.type === 'bossTombe') { if (e.boss === 'zeppelin' && lcStats.tombe < 0) lcStats.tombe = s.tick; const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}, cerveau ${Math.round(s.brain.hp)}${e.boss === 'zeppelin' ? `, nacelles tombées ${zepNac}, tapis de bombes ${zepAlertes}, parachutages ${zepParas}` : ''}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
     else if (e.type === 'arbreAssaut') { journal.push(`P${s.planet} arbre posé ${now(i)}`); arb.assauts++; }
-    else if (e.type === 'arbreAcheve') { journal.push(`P${s.planet} arbre achevé ${now(i)}`); arb.acheves++; }
+    else if (e.type === 'arbreAcheve') { journal.push(`P${s.planet} arbre achevé ${now(i)}`); arb.acheves++; fin.arbre = true; }
     else if (e.type === 'arbreAbattu') { journal.push(`P${s.planet} arbre abattu ${now(i)}${e.fini ? '' : ' (chantier)'}`); arb.abattus++; if (e.fini) arb.achevesFinis++; }
-    else if (e.type === 'epargneReunie') { epStat.reunie = i; journal.push(`P${s.planet} épargne réunie ${now(i)}`); }
-    else if (e.type === 'epargneFinie') { epStat.fini = i; epStat.atteinte = e.atteinte; if (!e.atteinte) epStat.annulee++; journal.push(`P${s.planet} épargne ${e.atteinte ? 'atteinte' : 'abandonnée'} ${now(i)}`); }
+    else if (e.type === 'epargneReunie') { if (epargneBot !== null && e.id === epargneBot.cible.id) epStat.reunie = i; journal.push(`P${s.planet} épargne réunie ${now(i)}`); }
+    else if (e.type === 'epargneFinie') {
+      // (une étape du chemin, béhémoth, léviathan ou Abysse, ne clôt pas l'épargne du bot : seule la cible demandée compte)
+      const finale = epargneBot === null || e.id === epargneBot.cible.id;
+      if (finale) { epStat.fini = i; epStat.atteinte = e.atteinte; if (!e.atteinte) epStat.annulee++; }
+      journal.push(`P${s.planet} épargne ${finale ? '' : e.id + ' '}${e.atteinte ? 'atteinte' : 'abandonnée'} ${now(i)}`);
+    }
     else if (e.type === 'krakenSaisit') kra.saisies++;
     else if (e.type === 'krakenNoie') kra.noyes++;
     else if (e.type === 'krakenFouet') kra.fouets++;
@@ -1487,6 +1596,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     if (seenOrgans.size > 4 * s.organs.size + 50) for (const id of seenOrgans) if (!s.organs.has(id)) seenOrgans.delete(id);
     if ((i + 1) % (600 * TPS) === 0) ledgerLine(i + 1);
   }
+  if (courbes && (i + 1) % (5 * 60 * TPS) === 0) courbeLine(i + 1);
   if (s.evo.stage !== stage) stats.stageAt[s.evo.stage] = i / TPS / 60;
   if (s.brain.hp < stats.minBrain) stats.minBrain = s.brain.hp;
   if (i % TPS === 0) {
@@ -1552,6 +1662,7 @@ if (lanceCiel > 0) {
 if (kraken) console.log(`KRAKEN graine ${seed} | tentatives ${kra.tentative} | abysses posés ${kra.poses} | éclos ${kra.eclos} | vivant ${[...s.creatures.values()].filter((c) => c.type === 'kraken').length} | tentacules: prises ${kra.saisies} noyés ${kra.noyes} (compteur ${s.krakenNoyes ?? 0}) fouets ${kra.fouets} | planète ${s.planet} | stade ${s.evo.stage} | assaut ${s.waves.number}`);
 if (arbre) console.log(`ARBRE graine ${seed} | posés ${arb.poses} | achevés ${arb.acheves} | abattus ${arb.abattus} (dont achevés ${arb.achevesFinis}) | spores lâchées ${arb.spores} | debout à la fin ${s.arbre?.on ? 'oui' : 'non'} | planète ${s.planet} | assaut ${s.waves.number} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} neuro ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0}`);
 if (serpent) console.log(`SERPENT graine ${seed} | méga écloses ${(s.megasEclos ?? []).join(',') || 'aucune'} | débloqué ${serpentDebloque(s) ? 'oui' : 'non'} | serpent éclos ${journal.filter((l) => l.includes('mega serpent')).length} vivant ${[...s.creatures.values()].filter((c) => c.type === 'serpent').length} | PV ${[...s.creatures.values()].filter((c) => c.type === 'serpent').map((c) => Math.round(c.hp / c.maxHp * 100) + '%').join(',') || '-'} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} neuro ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0} | stade ${s.evo.stage} | planète ${s.planet} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'}`);
+if (megaVoulue) console.log(`FIN graine ${seed} | fin de partie commencée ${epMin(fin.depuis)} min | objectif atteint ${epMin(fin.atteint)} min${fin.depuis >= 0 && fin.atteint >= 0 ? " (" + ((fin.atteint - fin.depuis) / TPS / 60).toFixed(1) + " min de stade 4)" : ""} | mycéliums du champ posés ${fin.myc} | étapes ${megaVoulue ? etapesFin().map((e) => e.nom + (e.fini() ? " ok" : e.fait() ? " payé" : " à payer")).join(", ") : "-"}`);
 if (epargneBot !== null) {
   const v = vueEpargne(s);
   console.log(`EPARGNE graine ${seed} | cible ${epargneNom} | activée ${epMin(epStat.debut)} min | réunie ${epMin(epStat.reunie)} min | ${epStat.fini >= 0 ? (epStat.atteinte ? 'ATTEINTE à ' + epMin(epStat.fini) + ' min' : 'abandonnée à ' + epMin(epStat.fini) + ' min') : 'non atteinte' + (v ? ' (' + Math.round(v.part * 100) + ' %, ' + v.lignes.map((l) => l.item + ' ' + Math.round(l.have) + '/' + Math.round(l.need)).join(' ') + ')' : '')} | lancée ${epStat.lancee ? 'oui' : 'non'} | bio max épargnée ${Math.round(epStat.bioMax)} | cerveau min ${Math.round(stats.minBrain)} | organes perdus ${stats.organsLost} | survie ${(s.tick / TPS / 60).toFixed(1)} min | stade ${s.evo.stage} | planète ${s.planet}`);

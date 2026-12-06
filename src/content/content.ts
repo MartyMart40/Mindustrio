@@ -233,6 +233,17 @@ export const NODULE_RETRACT_TICKS = TPS;
  * myceliumGuard : un mycélium ne rend rien tant qu'un humain rôde à moins de cette distance (0 = jamais coupé).
  */
 export const ECONOMY = { myceliumHalf: Infinity, myceliumGuard: 0 };
+/**
+ * FIN DE PARTIE : la MOBILISATION. Tant qu'une épargne est active (voir epargne.ts) et que le cerveau est au stade `stage` (Cortex),
+ * toute la colonie travaille pour la cible, pour que les merveilles et les méga-bibittes (des dizaines de milliers de biomasse,
+ * des milliers de matières rares) soient à la portée d'un joueur qui s'y consacre :
+ *  - `fungus` : rendement des mycéliums multiplié (le champ de mycéliums devient le revenu qui paie la merveille) ;
+ *  - `plantRate` : digesteurs et glandes travaillent ce nombre de fois plus vite (chitine et neurogel suivent enfin) ;
+ *  - `jeune` : l'entretien du cerveau est multiplié par ceci (la colonie se serre la ceinture) ;
+ *  - les nodules visent l'or, le méthane et le fer que la cible attend au-delà de NODULE_STOCK_CAP (voir besoinEpargne).
+ * Sans épargne, ou avant le stade 4, rien ne change : une partie sans épargne est strictement identique à avant.
+ */
+export const MOBILISATION = { stage: 4, fungus: 1.5, plantRate: 2, jeune: 0.6 };
 /** Biomasse perdue du stock quand les humains crèvent une poche de réserve. */
 export const POCHE_SPILL = 150;
 /**
