@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 62,
+    titre: 'Styles visuels et escadrille',
+    date: '2026-12-06',
+    points: [
+      'Confort, Style : Classique, Néon (monde bioluminescent, contours lumineux, tentacules qui brillent au rythme du flux) ou Encre (dessin à la plume sur papier crème, hachures, la nuit vire au sépia).',
+      'Aérodrome : deux nouveaux volants. La Libellule irisée, la plus rapide du jeu, esquive près d’un tir sur deux et marque les humains (plus de dégâts pour la meute). Le Scarabée-bombardier lâche une bombe d’acide qui laisse une flaque rongeante, puis revient se recharger.',
+      'L’Aérodrome garde jusqu’à 8 volants. Haut fait « Escadrille » : 3 frelons, 3 libellules et 2 scarabées en même temps.',
+    ],
+  },
+  {
     version: 61,
     titre: 'Serpent céleste et Ruche flottante',
     date: '2026-12-06',
@@ -58,16 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Pont aérien (stade 2) : greffé au bord de l’eau ou d’une crevasse, il gonfle un ballon de chair qui tend une liane jusqu’à l’autre rive, 12 cases au plus. La liane transporte comme un tentacule mais reste fragile : soldats et drones peuvent la couper.',
       'Menu, Forme du cerveau : Corail, Oursin, Méduse ou Nébuleuse. Motif des tentacules : Annelé, Épineux, Veines dorées ou Bioluminescent. Chacun se débloque par un haut fait, le Classique reste toujours là.',
       'Les motifs de tentacules se voient de près en qualité Haute.',
-    ],
-  },
-  {
-    version: 56,
-    titre: 'Mode photo',
-    date: '2026-12-05',
-    points: [
-      'Menu, Mode photo : le jeu se met en pause, l’interface disparaît, la caméra va plus loin et plus près. Six filtres : Naturel, Bioluminescent, Sépia, Noir et blanc, Rêve, Infrarouge.',
-      'Réglages du mode photo : cacher les humains ou les bibittes, vignette, cadre avec planète, stade et date, heure forcée (jour, crépuscule, nuit). Le bouton Photo enregistre l’image.',
-      'Les conseils et hauts faits n’écrasent plus le message que tu es en train de lire : ils attendent leur tour, et ceux qui arrivent pendant une bannière ne se perdent plus.',
     ],
   },
 ];
