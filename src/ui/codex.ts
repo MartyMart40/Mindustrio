@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, MEDUSE_CEL, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, MEDUSE_CEL, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -584,6 +584,13 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   const po = section(body, nav, body, 'Postures et éclosions');
   h('p', 'vx-cx-desc', 'Touche une couveuse, une ruche ailée, un terrier, une matrice ou un cocon royal, puis Consigne : tu choisis ce qui éclot et la posture de ses créatures. Le changement agit tout de suite sur la meute vivante. Une créature blessée sous ' + Math.round(CREATURE_RULES.retreat.below * 100) + ' % de sa vie rentre à son foyer, soigne, et repart au-dessus de ' + Math.round(CREATURE_RULES.retreat.above * 100) + ' % (un anneau pointillé clair l’entoure).', po);
   facts(po, POSTURE_ORDER.map((id): [string, string] => [POSTURES[id].name, POSTURES[id].desc]));
+  h('h4', undefined, 'Drapeau de ralliement', po);
+  facts(po, [
+    ['Poser', 'barre d’outils, « Ralliement » (touche V), puis un point de la carte, à la souris ou au doigt. Un seul drapeau à la fois : en poser un autre le déplace'],
+    ['Lever', 'retouche le drapeau, ou « Lever le drapeau » dans le bandeau de l’outil'],
+    ['Effet', 'les créatures en Chasse et en Assaut, sans ennemi à portée immédiate, convergent vers le drapeau et attaquent tout humain, avant-poste, bastion ou forteresse à moins de ' + RALLIEMENT.radius + ' tuiles (le cercle pointillé). Les méga-bibittes et les volantes obéissent aussi'],
+    ['Ce qui l’ignore', 'Garde et Patrouille des lignes gardent leur rôle. Une créature blessée qui se replie rentre d’abord à son foyer'],
+  ]);
 
   // ------------------------------------------------------------ météo, biomes et colonies
   const me = section(body, nav, body, 'Météo, biomes et colonies');
@@ -648,7 +655,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     ['Clic', 'agir avec l’outil choisi. Tentacule : clic sur une cible, ou glisser depuis un segment précis'],
     ['Clic droit, molette', 'glisser la vue, zoomer'],
     ['ZQSD, WASD, flèches', 'déplacer la vue'],
-    ['1 à 9, 0, R', 'choisir un outil (R : retirer)'],
+    ['1 à 9, 0, R, V', 'choisir un outil (R : retirer, V : ralliement)'],
     ['Maj + glisser', 'poser un organe en série (parois, épines)'],
     ['Clic droit', 'ranger l’outil'],
     ['Échap', 'aucun outil, fermer un panneau'],

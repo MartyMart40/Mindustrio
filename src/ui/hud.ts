@@ -3,7 +3,7 @@
  * Tout le DOM est construit une fois puis mis à jour sur place.
  */
 import {
-  BRAIN, CREATURES, DIGEST, DIGESTS, EVOLUTIONS, GAME_NAME, HUMANS, RECIPES, ITEMS, ITEM_ORDER, ORGANS, ORGAN_ORDER, STAGE_NAMES, TENTACLE,
+  BRAIN, CREATURES, DIGEST, DIGESTS, EVOLUTIONS, GAME_NAME, HUMANS, RECIPES, ITEMS, ITEM_ORDER, ORGANS, ORGAN_ORDER, RALLIEMENT, STAGE_NAMES, TENTACLE,
 } from '../content/content';
 import type { EvolutionDef } from '../content/content';
 import { NodeKind, TPS } from '../sim/types';
@@ -13,6 +13,7 @@ import { ligneMethane } from './methane';
 import type { LigneMethane } from './methane';
 import { previewWave } from '../sim/waves';
 import { drawOrgan, drawRemoveIcon, drawTentacleIcon } from '../render/shapes';
+import { drawDrapeauIcon } from '../render/drapeau';
 import { compass, fmt, fmtDuration, fmtTime, h, pluriel, setClass, setText } from './dom';
 import { brainR, brainSize } from '../render/brain';
 import { getAmbianceVolume, getMusicVolume, getVibrations, peutVibrer, setAmbianceVolume, setMusicVolume, setVibrations } from './audio';
@@ -64,11 +65,14 @@ export type Tool =
   | { kind: 'aucun' }
   | { kind: 'tentacule' }
   | { kind: 'organe'; organ: OrganId }
-  | { kind: 'retirer' };
+  | { kind: 'retirer' }
+  | { kind: 'ralliement' };
 
 export interface HudActions {
   setSpeed(n: number): void;
   selectTool(t: Tool): void;
+  /** lève le drapeau de ralliement (commande sans point) */
+  leverDrapeau(): void;
   /** glisser depuis un bouton de la barre rapide : début, mouvement, fin (pose à l'endroit du lâcher) ou annulation ; positions écran */
   glisserOutil(phase: 'debut' | 'bouge' | 'fin' | 'annule', t: Tool, clientX: number, clientY: number): void;
   buy(id: string): CmdResult;
@@ -164,7 +168,7 @@ export interface TipLine { t: string; cls?: string }
 
 /** Noms courts pour la barre d'outils. */
 /** Libellés courts de la barre d'outils en portrait étroit (8 boutons de 44 px sur 390 px : sept lettres au plus à 11 px). */
-const TOOL_SHORT: Record<string, string> = { Tentacule: 'Tentac.', Digestion: 'Digest.', 'Vue libre': 'Vue' };
+const TOOL_SHORT: Record<string, string> = { Tentacule: 'Tentac.', Ralliement: 'Rallie.', Digestion: 'Digest.', 'Vue libre': 'Vue' };
 /** Écart de défilement (px) sous lequel on ne scrolle pas la bande de stock avant le tremblement d'une matière. */
 const STOCK_SCROLL_MARGIN = 8;
 /** Déplacement du doigt (px) au-delà duquel un geste sur la bande de stock est un glissé, pas un toucher. */
@@ -189,6 +193,7 @@ const KEYS: [string, string][] = [
   ['Molette', 'zoom sur le curseur'],
   ['1 à 9, 0', 'choisir un outil'],
   ['R', 'outil Retirer'],
+  ['V', 'outil Ralliement (drapeau pour tes attaquants)'],
   ['Maj + glisser', 'poser un organe en série (parois, épines)'],
   ['Clic droit', 'ranger l’outil (sans glisser), ou glisser la vue'],
   ['G', 'panneau Domination (D déplace déjà la vue)'],
@@ -308,7 +313,7 @@ export class Hud {
   private modeEl!: HTMLElement; private modeRhythm!: HTMLElement; private modeRhythmLong!: HTMLElement; private modeRhythmShort!: HTMLElement; private modeH = 0; private modePose!: HTMLButtonElement; private lastSlow = 'ralenti'; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
   private modeChips: Map<ItemId, HTMLElement> | null = null; private modeCostDef: Cost | null = null;
   private modeTool: ToolBtn | null = null;
-  private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeChange!: HTMLButtonElement; private modeDeposit!: HTMLButtonElement; private modeSerie!: HTMLButtonElement; private modeDescTimer = 0;
+  private modeStart!: HTMLElement; private modeAuto!: HTMLButtonElement; private modeChange!: HTMLButtonElement; private modeDeposit!: HTMLButtonElement; private modeSerie!: HTMLButtonElement; private modeLever!: HTMLButtonElement; private modeDescTimer = 0;
   private propBox!: HTMLElement; private propText!: HTMLElement; private propOkBtn!: HTMLButtonElement; private propCancelBtn!: HTMLButtonElement; private propAltBtn!: HTMLButtonElement; private propKey = '';
   private propAlt: () => void = () => { /* rien */ };
   private pulsBtn!: HTMLButtonElement; private pulsTxt!: HTMLElement; private pulsBar!: HTMLElement; private pulsTick = -1; private pulsKey = '';
@@ -1037,6 +1042,9 @@ export class Hud {
     // Retirer vient tout de suite après Tentacule : il doit rester visible sur téléphone
     add({ kind: 'retirer' }, 'R', 'Retirer', 'Retirer', "touche l'organe ou le tentacule à supprimer, avec tout ce qui en dépend. Tailler les branches mortes réduit le métabolisme.",
       icon(drawRemoveIcon), null, null);
+    // Ralliement : un drapeau que les créatures en Chasse et en Assaut rejoignent (voir sim/ralliement.ts)
+    add({ kind: 'ralliement' }, 'V', 'Ralliement', 'Ralliement', 'touche un point de la carte pour y planter le drapeau : tes créatures en Chasse et en Assaut s’y rassemblent et attaquent tout ce qui est à moins de ' + RALLIEMENT.radius + ' tuiles. Retouche le drapeau pour le lever.',
+      icon(drawDrapeauIcon), null, null);
     ORGAN_ORDER.forEach((id, i) => {
       const def = ORGANS[id];
       add({ kind: 'organe', organ: id }, TOOL_KEYS[i + 1] || '', SHORT[id] || def.name, def.name, def.desc + (def.place === 'ligne' ? ' Se pose sur un tentacule.' : ' Se pose sur le tapis vivant.'),
@@ -1103,6 +1111,14 @@ export class Hud {
     this.modeSerie.title = 'Poser à chaque toucher, sans confirmer : murs de parois, rangées d’épines';
     this.modeSerie.hidden = true;
     this.modeSerie.addEventListener('click', () => { this.act.toggleSerie(); });
+    // « Lever le drapeau » : seulement avec l'outil Ralliement et un drapeau posé
+    this.modeLever = h('button', 'vx-btn vx-mode-auto vx-mode-lever', undefined, this.modeEl);
+    h('span', 'vx-hide-phone', 'Lever le drapeau', this.modeLever);
+    h('span', 'vx-only-phone', 'Lever', this.modeLever);
+    this.modeLever.setAttribute('aria-label', 'Lever le drapeau');
+    this.modeLever.title = 'Retire le drapeau de ralliement : tes créatures reprennent leur comportement habituel';
+    this.modeLever.hidden = true;
+    this.modeLever.addEventListener('click', () => this.act.leverDrapeau());
     this.modeRoute = h('button', 'vx-btn vx-mode-auto vx-mode-route', undefined, this.modeEl);
     h('span', 'vx-hide-phone', 'Sur la route', this.modeRoute);
     h('span', 'vx-only-phone', 'Sur la route', this.modeRoute);
@@ -2438,6 +2454,7 @@ export class Hud {
     this.placeSay();
     this.maybeNewsPop(state);
     this.updateBiomass(state);
+    this.modeLever.hidden = !(tool.kind === 'ralliement' && state.ralliement !== undefined);
     const tk = tool.kind + (tool.kind === 'organe' ? tool.organ : '');
     if (tk !== this.toolKey) { this.toolKey = tk; this.showMode(tool); this.noteRapide(tool); }
     // la colonne de vue repliée se referme seule hors outil, pour rendre la barre rapide qu'elle recouvre

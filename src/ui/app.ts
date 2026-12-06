@@ -75,6 +75,7 @@ import { annonceTempete, barreCyclone, conseilTempete, libelleCyclone, lignesTem
 import { planCyclone, reineTempete } from '../sim/tempete';
 import { annonceNueeMere, conseilNueeMere, pastilleNueeMere } from './nueeMereUi';
 import { barreKraken, conseilKraken, conseilKrakenEclos, conseilStadeKraken, grandLacRelie, libelleKraken, lignesAbysse } from './krakenUi';
+import { commandeToucher, conseilRalliement, ligneRalliement, messagePose, MESSAGE_LEVE } from './ralliementUi';
 import { barreRuche, conseilRuche, conseilStadeRuche, libelleRuche, lignesRuche } from './rucheUi';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, prefereCerveau, proposalText } from './pousse';
 import type { Proposition } from './pousse';
@@ -658,6 +659,11 @@ export function mount(root: HTMLElement): void {
     speed = n;
     if (n > 0) lastSpeed = n;
   }
+  /** Lève le drapeau de ralliement (bouton « Lever le drapeau »). */
+  function leverDrapeau(): void {
+    if (game.ralliement === undefined) return;
+    if (command({ type: 'ralliement', pt: null }).ok) { hud.say(MESSAGE_LEVE, 'info', 'cmd:ralliement'); sfx.play('ui'); }
+  }
   function selectTool(t: Tool, sansZoom = false): void {
     if (t.kind === 'organe' && game.evo.stage < ORGANS[t.organ].stage) {
       hud.toast('Stade ' + ORGANS[t.organ].stage + ' requis (' + STAGE_NAMES[ORGANS[t.organ].stage] + ').', 'bad', undefined, 'outil');
@@ -670,6 +676,7 @@ export function mount(root: HTMLElement): void {
       const c = cibleOrgane(t.organ);
       if (c !== null && nonPayable(game, t.organ) && raisonRefus(game, c) === null) adviseOnce('conseil-epargne', conseilTropCher(ORGANS[t.organ].name));
     }
+    if (t.kind === 'ralliement') adviseOnce('conseil-ralliement', conseilRalliement());
     down = null;
     ghost = null; removal = null; remKey = ''; serie = false; geste = null; vueAvant = null; colle = null;
     proposal = null; picking = false; propKey = '';
@@ -853,7 +860,7 @@ export function mount(root: HTMLElement): void {
   const hud = new Hud(wrap, {
     modePhoto: () => entrerPhoto(),
     carteGalactique: () => carte.ouvrir(),
-    setSpeed, selectTool, goto, showTypes, seeType, clearFocus,
+    setSpeed, selectTool, leverDrapeau, goto, showTypes, seeType, clearFocus,
     epargner, epargneAnnuler, epargneLancer,
     closeInspect, fichePush, fichePont, nextDeposit, nextTrouble, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal, ficheSame, ficheCopyPlan, fichePastePlan, ficheNextPlan,
     ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
@@ -1768,6 +1775,17 @@ export function mount(root: HTMLElement): void {
     if (krakenVise) { actKraken(t0); return; }
     if (cycloneVise) { actCyclone(t0); return; }
     if (bacVise) { actBac(t0); return; }
+    if (tool.kind === 'ralliement') {
+      // un toucher plante (ou déplace) le drapeau ; retoucher le drapeau le lève
+      const had = game.ralliement !== undefined;
+      const cmd = commandeToucher(game, t0, cam.wx(p.x), cam.wy(p.y));
+      if (command(cmd).ok) {
+        if (cmd.type === 'ralliement' && cmd.pt === null) hud.say(MESSAGE_LEVE, 'info', 'cmd:ralliement');
+        else hud.say(messagePose(had), 'good', 'cmd:ralliement');
+        sfx.play('uiValide');
+      }
+      return;
+    }
     const t = snapLine(t0, cam.wx(p.x), cam.wy(p.y));
     const k = tkey(t.x, t.y);
     if (tool.kind === 'aucun') {
@@ -2415,6 +2433,7 @@ export function mount(root: HTMLElement): void {
     if (k === 'g') { hud.toggle('domination'); return; }
     if (k === 'h' || k === '?') { hud.toggle('codex'); return; }
     if (k === 'f') { void hud.toggleFullscreen(); return; }
+    if (k === 'v') { selectTool(tool.kind === 'ralliement' ? { kind: 'aucun' } : { kind: 'ralliement' }); return; }
     if (k === 'r') { selectTool(tool.kind === 'retirer' ? { kind: 'aucun' } : { kind: 'retirer' }); return; }
     if (k === 'c' || k === 'Home') { recenter(); e.preventDefault(); return; }
     const m = /^(Digit|Numpad)([0-9])$/.exec(e.code);
@@ -3453,6 +3472,8 @@ export function mount(root: HTMLElement): void {
       const c = overlay.organCheck;
       if (c && c.ok) lines.push({ t: 'Poser : ' + ORGANS[tool.organ].name, cls: 'vx-tip-ok' });
       else lines.push({ t: (c && c.reason) || 'Pose impossible ici', cls: 'vx-tip-bad' });
+    } else if (tool.kind === 'ralliement') {
+      lines.push({ t: ligneRalliement(game, wx, wy), cls: 'vx-tip-ok' });
     } else if (tool.kind === 'retirer') {
       if (overlay.removeOrgan) lines.push({ t: "Retirer l'organe", cls: 'vx-tip-bad' });
       else if (overlay.removeKeys) lines.push({ t: 'Retirer ' + overlay.removeKeys.length + (overlay.removeKeys.length > 1 ? ' segments' : ' segment'), cls: 'vx-tip-bad' });
@@ -3659,6 +3680,7 @@ export function mount(root: HTMLElement): void {
       const kto = krakenVise ? (krakenCible ?? overlay.hover) : null;
       overlay.viseKraken = krakenVise ? { to: kto, ok: kto !== null && planKraken(game, kto.x, kto.y).ok } : null;
     }
+    overlay.viseRalliement = tool.kind === 'ralliement' && !game.gameOver ? overlay.hover : null;
     {
       const rto = rucheVise ? (rucheCible ?? overlay.hover) : null;
       overlay.viseRuche = rucheVise ? { id: rucheVise, to: rto, ok: rto !== null && planRuche(game, rucheVise, rto.x, rto.y).ok } : null;
