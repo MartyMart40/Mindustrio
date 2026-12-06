@@ -266,7 +266,7 @@ export type CreatureId = 'rampant' | 'broyeur' | 'colosse'
   // ailes : volantes (rapide, à distance) ; méga-bibittes (une seule en vie de chaque)
   | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine' | 'frelon' | 'portenuee' | 'serpent' | 'kraken' | 'tempete'
   // escadrille de l'Aérodrome : libellule irisée (éclaireuse) et scarabée-bombardier
-  | 'irisee' | 'scarabee'
+  | 'irisee' | 'scarabee' | 'meduseceleste'
   // terriers et nuée : fouisseuse (sous terre), bombe vivante (kamikaze), moucheron (nuée qui ralentit)
   | 'fouisseuse' | 'bombe' | 'moucheron'
   // Arbre-monde : spore ailée gratuite et éphémère (voir ARBRE.volee)
@@ -308,6 +308,8 @@ export interface Creature {
   kr?: KrakenEtat;
   /** scarabée-bombardier : tics de recharge restants une fois sa bombe lâchée ; il rentre au foyer, et ne compte qu'une fois près de lui (absent : armé). */
   rec?: number;
+  /** méduse céleste : point de dérive visé, tics avant le prochain soin et la prochaine paralysie (voir meduseCeleste.ts). */
+  cel?: { x: number; y: number; soin: number; para: number };
 }
 
 /** Bombe d'acide en vol : part de (x0, y0), tombe sur (x1, y1) ; `t` tics écoulés sur `dur`. */

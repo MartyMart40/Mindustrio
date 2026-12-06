@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, MEDUSE_CEL, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -25,7 +25,7 @@ const sec = (ticks: number): string => num(ticks / TPS, 1) + ' s';
 export function vitesseTexte(v: number): string { return num(v) + (v >= 2 ? ' tuiles' : ' tuile') + ' par seconde'; }
 const low = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 /** créatures féminines : « une libellule », « une fouisseuse » (sinon « un ») */
-const FEMININES = new Set<string>(['cracheuse', 'libellule', 'guepe', 'fouisseuse', 'bombe', 'reine', 'portenuee', 'irisee', 'tempete']);
+const FEMININES = new Set<string>(['cracheuse', 'libellule', 'guepe', 'fouisseuse', 'bombe', 'reine', 'portenuee', 'irisee', 'meduseceleste', 'tempete']);
 const unCrea = (id: CreatureId): string => (FEMININES.has(id) ? 'une ' : 'un ') + low(CREATURES[id].name);
 
 function listNames(names: string[], max = 7): string {
@@ -471,6 +471,8 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       ['Vie', String(d.hp)],
       d.bombardier
         ? ['Attaque', 'une bombe d’acide en cloche, lâchée à ' + num(d.range) + ' tuiles de sa cible : ' + ESCADRILLE.bombe.degats + ' dégâts de zone (la moitié au bord) sur ' + num(ESCADRILLE.bombe.rayon) + ' tuiles, puis une flaque']
+        : d.celeste
+        ? ['Attaque', 'aucune : c’est une bibitte de soutien (voir plus bas)']
         : d.kraken
         ? ['Attaque', 'huit tentacules qui saisissent et fouettent depuis les rives (voir plus bas)']
         : d.tempete
@@ -505,6 +507,13 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Flaque', 'l’acide reste ' + sec(B.flaque.ticks) + ' au sol : ' + B.flaque.dps + ' dégâts par seconde aux humains à pied dans ' + num(B.rayon) + ' tuiles, et x' + num(B.vsPost) + ' sur les bastions et avant-postes (la bombe aussi). Les volants n’y sont pas touchés']);
       rows.push(['Recharge', 'sa bombe lâchée, il revient à son Aérodrome (aller-retour visible), s’y pose élytres fermés ' + sec(B.recharge) + ', puis repart. Désarmé, il ne fait aucun dégât']);
       rows.push(['Cible prioritaire', 'les tireurs antiaériens et les lance-filets le visent avant tout autre : escorte-le de libellules et de frelons']);
+    }
+    if (d.celeste) {
+      const M = MEDUSE_CEL;
+      rows.push(['Dérive', 'elle flotte à ' + num(d.speed) + ' tuile par seconde vers l’organe le plus abîmé à moins de ' + M.cherche + ' tuiles ; sans blessé, elle flâne autour de son Aérodrome']);
+      rows.push(['Soin', 'toutes les ' + sec(M.soinTous) + ', +' + M.soinOrgane + ' de vie aux organes et +' + M.soinCreature + ' aux autres créatures à moins de ' + num(M.soinRayon) + ' tuiles (un anneau clair s’élargit autour d’elle). Elle ne se soigne pas elle-même']);
+      rows.push(['Filaments', 'toutes les ' + sec(M.paraTous) + ', les humains à pied à moins de ' + num(M.paraRayon) + ' tuiles sont paralysés ' + sec(M.paraTics) + ' : ils ne bougent ni ne tirent. Les boss et les volants y échappent']);
+      rows.push(['Fragile', 'elle ne se défend pas : les tireurs qui touchent l’air la visent comme le reste. Garde-la près de ta meute et de tes organes de défense']);
     }
     if (d.serpent) {
       const mn = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
