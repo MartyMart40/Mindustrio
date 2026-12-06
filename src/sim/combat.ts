@@ -25,6 +25,7 @@ import { tickOuvrieres } from './ouvrieres';
 import { serpentAnneaux, serpentTic } from './serpent';
 import { krakenTic } from './kraken';
 import { tempeteTic } from './tempete';
+import { nueeMereTic } from './nueemere';
 import { meduseCelesteTic } from './meduseCeleste';
 import { bonusMarque, lacherBombe, tickEscadrille, tirEsquive } from './escadrille';
 import { canAfford, deliver, gain, pay } from './stock';
@@ -607,6 +608,8 @@ function tickCreatures(state: GameState): void {
     }
     // Reine des tempêtes : sa tempête la suit partout, même en repli (éclairs, vent, Cyclone en cours ; voir tempete.ts)
     if (def.tempete === true) tempeteTic(state, c, allHumans, mult, siegeMult);
+    // Nuée-mère : cycle croisière / largage, dégâts modulés selon la phase (voir nueemere.ts)
+    if (def.nueemere === true) nueeMereTic(state, c, allHumans);
     if (def.lays !== undefined) layEgg(state, c, def.lays);
     if (def.scout === true && (state.tick + c.id) % ESCADRILLE.marque.tous === 0) marquer(c);
     // filet : clouée au sol, la créature ne bouge ni ne tire
@@ -764,6 +767,15 @@ function tickCreatures(state: GameState): void {
     }
     if (def.tempete === true) {
       // Reine des tempêtes : elle plane jusqu'à tenir sa cible sous la tempête ; ses coups sont les éclairs (Creature.cooldown : recharge du Cyclone)
+      if (d > reach) {
+        const step = Math.min(spd / TPS, d - reach * 0.9);
+        c.x += (dx / d) * step; c.y += (dy / d) * step;
+      }
+      separate(occ, c, c.id, state, false);
+      continue;
+    }
+    if (def.nueemere === true) {
+      // Nuée-mère : elle plane jusqu'à tenir ses humains sous son ventre ; ses « coups » sont les essaims qu'elle largue
       if (d > reach) {
         const step = Math.min(spd / TPS, d - reach * 0.9);
         c.x += (dx / d) * step; c.y += (dy / d) * step;

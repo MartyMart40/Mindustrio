@@ -527,9 +527,9 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   },
   // méga-bibittes : stade 4, éclosion très longue et très chère, une seule vivante de chaque
   cocon_royal: {
-    name: 'Cocon royal', desc: 'Couve une méga-bibitte, une seule de chaque à la fois : Léviathan ailé, Béhémoth, Reine-mère ou Reine des tempêtes, et, après deux méga-bibittes différentes écloses, le Serpent céleste. Éclosion très lente et prix énorme (voir sa fiche et le Codex).',
+    name: 'Cocon royal', desc: 'Couve une méga-bibitte, une seule de chaque à la fois : Léviathan ailé, Béhémoth, Reine-mère, Reine des tempêtes ou Nuée-mère, et, après deux méga-bibittes différentes écloses, le Serpent céleste. Éclosion très lente et prix énorme (voir sa fiche et le Codex).',
     cost: { biomasse: 900, chitine: 300, or: 100 }, hp: 900, color: '#3fd6b8', stage: 4, place: 'tapis', buildTicks: 14 * TPS,
-    spawn: 'leviathan', spawnTicks: 180 * TPS, spawnCost: { biomasse: 18000, chitine: 800, or: 500, methane: 700 }, brood: 3, spawns: ['leviathan', 'behemoth', 'reine', 'tempete', 'serpent'],
+    spawn: 'leviathan', spawnTicks: 180 * TPS, spawnCost: { biomasse: 18000, chitine: 800, or: 500, methane: 700 }, brood: 3, spawns: ['leviathan', 'behemoth', 'reine', 'tempete', 'serpent', 'nueemere'],
   },
   // volants lourds (stade 4) : frelons de siège, et le Porte-nuée, porte-avions vivant
   aerodrome: {
@@ -606,6 +606,8 @@ export interface CreatureDef {
   kraken?: boolean;
   /** Reine des tempêtes : plane lentement, sa tempête la suit et foudroie (voir TEMPETE et tempete.ts). */
   tempete?: boolean;
+  /** Nuée-mère : raie volante qui plane et largue des essaims, ventre ouvert (donc vulnérable) pendant ses largages (voir NUEEMERE et nueemere.ts). */
+  nueemere?: boolean;
   /** esquive : chance (0 à 1) qu'un tir humain qui la vise la rate (tirage déterministe, voir ESCADRILLE). */
   dodge?: number;
   /** éclaireuse : repère les humains proches (ils sont marqués, voir ESCADRILLE.marque) et harcèle les tireurs isolés. */
@@ -704,6 +706,10 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
     mega: true, cap: 1, vsPost: 1, weight: 7, tempete: true, hatchTicks: 480 * TPS,
     cost: { biomasse: 74000, chitine: 3150, or: 2100, methane: 2200, neurogel: 1850, ichor: 27 },
     desc: 'Méga-bibitte volante qui commande la météo : une immense bibitte sombre aux ailes parcourues d\'éclairs, qui plane lentement. Une tempête la suit sur dix tuiles : la pluie et le vent ralentissent les humains, ses éclairs sautent d\'une unité à l\'autre, drones et barges tombent du ciel, et tes organes de défense pris dans la tempête tirent plus vite. Sur ton ordre, son Cyclone balaie une ligne, soulève les humains et les projette. Pendant la recharge du Cyclone, elle encaisse moins bien. Une seule à la fois, pour un prix colossal.' },
+  nueemere: { name: 'Nuée-mère', hp: 120000, damage: 0, cooldown: 30, range: 12, speed: 0.5, color: '#2f8f9a', aggro: 75, hitsAir: true, flying: true,
+    mega: true, cap: 1, vsPost: 1, weight: 9, nueemere: true, hatchTicks: 700 * TPS,
+    cost: { biomasse: 110000, chitine: 4700, or: 3200, methane: 3500, neurogel: 2900, ichor: 40 },
+    desc: 'Méga-bibitte volante, la plus chère du jeu : une immense raie organique, aux ailes ondulantes parcourues de lueurs, qui plane lentement au-dessus de la carte. Elle ne frappe pas elle-même : elle largue sans cesse, de son ventre, des essaims de libellules irisées (et de temps en temps un frelon de siège) sur les humains. Son dos est cuirassé, mais pendant ses largages son ventre est ouvert et elle encaisse bien plus de dégâts : c\'est le moment de la frapper. Une seule à la fois.' },
   reine: { name: 'Reine-mère', hp: 24000, damage: 70, cooldown: 60, range: 2.4, speed: 0.5, color: '#d6a640', aggro: 70, mega: true, cap: 1, vsPost: 1,
     lays: { type: 'rampant', every: 5 * TPS, cap: 12 }, hatchTicks: 200 * TPS,
     cost: { biomasse: 17000, chitine: 750, or: 450, methane: 500, neurogel: 400 },
@@ -806,6 +812,19 @@ export const TEMPETE = {
   orage: 2, gel: { tics: 4 * TPS, vitesse: 0.3 }, volcan: { rayon: 1.8, part: 0.5, feu: 3 * TPS },
   cyclone: { portee: 26, longueur: 20, vitesse: 6, rayon: 3, dps: 160, leger: 600, projection: 5, choc: 220, sonne: 2 * TPS, recharge: 75 * TPS, fragile: 1.5 },
   hautFait: 50,
+};
+
+/**
+ * Nuée-mère. `couvaison` : attente en plus de celle du cocon avant son éclosion (tics). Elle plane vers les humains ; tant qu'un humain est
+ * à moins de `vision` tuiles, son cycle avance : `calme` tics de croisière (dos cuirassé : elle ne subit que `carapace` des dégâts), puis
+ * `largage` tics ventre ouvert (elle subit `fragile` fois les dégâts) pendant lesquels elle lâche, toutes les `ecart` tics, un essaim de
+ * `essaim` libellules irisées (et un frelon de siège toutes les `frelonTous` salves) à `chute` tuiles autour d'elle. Au plus `cap` bibittes
+ * larguées en vie à la fois. `hautFait` : bibittes larguées en tout.
+ */
+export const NUEEMERE = {
+  couvaison: 520 * TPS, vision: 40,
+  calme: 12 * TPS, largage: 7 * TPS, ecart: Math.round(1.4 * TPS), essaim: 4, frelonTous: 3, chute: 2.2, cap: 36,
+  carapace: 0.75, fragile: 1.8, hautFait: 200,
 };
 
 /** sim-06 : consignes des couveuses et matrices (Organ.posture ; absent = 'chasse'). */

@@ -21,10 +21,10 @@ const borne = (v: number, a: number, b: number): number => (Number.isFinite(v) ?
 // ---------------------------------------------------------------------------------------------
 // 1. Thème des mégas
 
-export type MegaId = 'leviathan' | 'behemoth' | 'reine' | 'portenuee' | 'serpent' | 'kraken' | 'tempete';
+export type MegaId = 'leviathan' | 'behemoth' | 'reine' | 'portenuee' | 'serpent' | 'kraken' | 'tempete' | 'nueemere';
 
 /** Ordre de priorité (le plus imposant d'abord) : décide qui ouvre la rotation des thèmes. */
-export const MEGAS: readonly MegaId[] = ['serpent', 'tempete', 'kraken', 'behemoth', 'leviathan', 'reine', 'portenuee'];
+export const MEGAS: readonly MegaId[] = ['serpent', 'nueemere', 'tempete', 'kraken', 'behemoth', 'leviathan', 'reine', 'portenuee'];
 
 export function estMega(t: string): t is MegaId { return (MEGAS as readonly string[]).includes(t); }
 
@@ -64,6 +64,8 @@ export const PROFILS_MEGA: Readonly<Record<MegaId, ProfilMega>> = {
   serpent: { voix: 'nappe', degres: [0, 7, 14], temps: [0, 2, 3], durees: [2.6, 2.4, 3], octave: 12, vel: 0.7, fanfare: { degres: [0, 7, 14, 19], pas: 0.5, dur: 2 } },
   // Reine des tempêtes : cordes graves (dents de scie sourdes) en tierce mineure et triton, un roulement de tonnerre leur répond (voir tonnerreMega)
   tempete: { voix: 'cuivre', degres: [0, 3, 6, 3], temps: [0, 1, 2, 3], durees: [1.1, 1.1, 1.1, 0.9], octave: -24, vel: 0.85, fanfare: { degres: [0, 3, 6, 12], pas: 0.35, dur: 1.6 } },
+  // Nuée-mère : nappe scintillante et large, quinte puis septième majeure, comme un banc de lueurs qui s'élève
+  nueemere: { voix: 'nappe', degres: [0, 7, 11, 14], temps: [0, 1, 2.2, 3], durees: [2.2, 2, 2, 2.6], octave: 12, vel: 0.68, fanfare: { degres: [0, 7, 11, 14, 19], pas: 0.4, dur: 2 } },
   // Kraken : grondement sous-marin, deux longues notes graves
   kraken: { voix: 'grondement', degres: [0, -2], temps: [0, 2], durees: [2.2, 2.2], octave: -12, vel: 0.95, fanfare: { degres: [0, -2, -7], pas: 0.7, dur: 1.8 } },
 };

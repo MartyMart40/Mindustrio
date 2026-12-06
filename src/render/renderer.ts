@@ -79,6 +79,7 @@ import { purgerLutinsSerpent, rayonAnneauLointain } from './serpentDessin';
 import { dessinerTempetes, dessinerViseeCyclone, flashTempete, purgerLutinsTempete } from './tempeteDessin';
 import type { OptsTempete, ViseCyclone } from './tempeteDessin';
 import { genreEclair, tempeteFragile } from '../sim/tempete';
+import { nueeAspect } from '../sim/nueemere';
 import { KRAKEN_R, dessinerKrakenCorps, dessinerKrakenTentacules, dessinerViseeKraken } from './krakenDessin';
 import type { CtxKraken, ViseKraken } from './krakenDessin';
 import type { EtatCreature } from './shapes';
@@ -716,6 +717,12 @@ export class Renderer {
         t.ajouter('cerveau', sx(c.x), sy(c.y), 6 * z, 0.85, 0, 0, c.id + 0.25);
         const arc = c.tp.arc;
         if (arc !== undefined && arc.p.length >= 2 && state.tick - arc.t < 8) t.ajouter('cerveau', sx(arc.p[0]), sy(arc.p[1]), 5 * z, 1, 0, 0, c.id + 0.75);
+      }
+      // la Nuée-mère : ses motifs luisent doucement, et son ventre ouvert flambe d'orangé (le point faible se voit de nuit)
+      if (c.nm !== undefined && c.x > x0 - 10 && c.x < x1 + 10 && c.y > y0 - 10 && c.y < y1 + 10) {
+        const ouv = nueeAspect(c).ouvert;
+        t.ajouter('organe', sx(c.x), sy(c.y), 7 * z, 0.45, 0, 0, c.id + 0.3);
+        if (ouv > 0.05) t.ajouter('cerveau', sx(c.x), sy(c.y), 5 * z, 0.4 + 0.5 * ouv, 0, 0, c.id + 0.6);
       }
       if (c.sp === undefined || c.x < x0 - 16 || c.x > x1 + 16 || c.y < y0 - 16 || c.y > y1 + 16) continue;
       t.ajouter('cerveau', sx(c.x), sy(c.y), 7 * z, 0.9, 0, 0, c.id + 0.5);
@@ -2692,6 +2699,12 @@ export class Renderer {
   private optsTempete = { calme: false, lowDetail: false, mode: 'normales' as OptsTempete['mode'], style: 'classique' as Style };
   private tempeteLu: EtatCreature = { tempete: { px: 0, calm: false, fragile: false, genre: 0 } };
   private ageTempete = -1;
+  private nueeLu: EtatCreature = { nuee: { ouvert: 0, salve: 0, calm: false, style: 'classique', alt: 1 } };
+  private etatNuee(c: Creature): EtatCreature {
+    const e = this.nueeLu.nuee as NonNullable<EtatCreature['nuee']>, a = nueeAspect(c);
+    e.ouvert = a.ouvert; e.salve = a.salve; e.calm = this.calm || this.reduced; e.style = styleCourant();
+    return this.nueeLu;
+  }
   private etatTempete(state: GameState, c: Creature): EtatCreature {
     const e = this.tempeteLu.tempete as NonNullable<EtatCreature['tempete']>;
     e.px = this.zoomNow * this.dpr; e.calm = this.calm || this.reduced; e.fragile = tempeteFragile(c); e.genre = genreEclair(state);
@@ -2760,7 +2773,7 @@ export class Renderer {
     const evoPlaques = state.evo.levels.cb_plaques ?? 0, evoVenin = state.evo.levels.cb_venin ?? 0;
     for (const c of state.creatures.values()) {
       // le serpent est long : sa tête peut être hors de la vue alors que sa queue y est encore
-      const mg = c.sp !== undefined ? 16 : c.kr !== undefined ? 12 : c.tp !== undefined ? 4 : 1;
+      const mg = c.sp !== undefined ? 16 : c.kr !== undefined ? 12 : c.tp !== undefined ? 4 : c.nm !== undefined ? 8 : 1;
       if (c.x < x0 - mg || c.x > x1 + mg || c.y < y0 - mg || c.y > y1 + mg) continue;
       const [x, y, ang] = pos(c.id, c.x, c.y);
       // ailes et méga : en Effets réduits, battements et halo restent figés (t = 0)
@@ -2768,7 +2781,7 @@ export class Renderer {
       if (cd.kraken === true) { this.krakenCorps(state, c, x, y, time); continue; } // le Kraken a son propre dessin (krakenDessin.ts), tentacules en seconde passe
       const ccol = couleurAmi(this.pal, c.type, cd.color);
       const etat = cd.burrower || cd.kamikaze || cd.swarm ? { burrow: c.burrow, fuse: c.fuse, seed: c.id, calm: this.calm || this.reduced }
-        : c.sp !== undefined ? this.etatSerpent(c, c.sp, x, y) : cd.tempete === true ? this.etatTempete(state, c) : cd.celeste === true ? { celeste: { soin: phaseSoin(c), fil: filamentsActifs(c) } } : undefined;
+        : c.sp !== undefined ? this.etatSerpent(c, c.sp, x, y) : cd.tempete === true ? this.etatTempete(state, c) : cd.nueemere === true ? this.etatNuee(c) : cd.celeste === true ? { celeste: { soin: phaseSoin(c), fil: filamentsActifs(c) } } : undefined;
       if (estEscadrille(c.type)) this.dessinerEscadrille(c, x, y, ang, ccol, niv, time);
       else if (niv === 'ancien') {
         const vivant = (cd.flying || cd.mega || cd.burrower || cd.kamikaze) && (this.calm || this.reduced) ? 0 : time;
@@ -3103,7 +3116,7 @@ export class Renderer {
     }
     for (const c of state.creatures.values()) {
       // le serpent est long : sa tête peut être hors de la vue alors que sa queue y est encore
-      const mg = c.sp !== undefined ? 16 : c.kr !== undefined ? 12 : 1;
+      const mg = c.sp !== undefined ? 16 : c.kr !== undefined ? 12 : c.nm !== undefined ? 8 : 1;
       if (c.x < x0 - mg || c.x > x1 + mg || c.y < y0 - mg || c.y > y1 + mg) continue;
       const [x, y] = lerp(c.id, c.x, c.y);
       if (CREATURES[c.type].kraken === true) { this.krakenCorps(state, c, x, y, time); continue; }

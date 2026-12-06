@@ -887,6 +887,12 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-cyclone[data-k='actif'] { color: #dff0ff; border-color: #8fc0ff; background: rgba(14, 30, 70, 0.95); }
 .vx-cyclone[data-k='actif'] .vx-over-bar { background: #dff0ff; }
 .vx-cyclone[aria-pressed='true'] { outline: 2px solid #dff0ff; }
+/* pastille de phase de la Nuée-mère : même pastille que le Surrégime, sans clic ; teal carapace fermée, orange ventre ouvert */
+.vx-nuee { margin-left: 6px; cursor: default; }
+.vx-nuee[data-k='ferme'] { border-color: #5fc8c0; }
+.vx-nuee[data-k='ferme'] .vx-over-bar { background: #5fc8c0; }
+.vx-nuee[data-k='ouvert'] { color: #ffe08a; border-color: #ffb45c; background: rgba(70, 40, 8, 0.95); }
+.vx-nuee[data-k='ouvert'] .vx-over-bar { background: #ffb45c; }
 .vx-over[data-k='refus'] { opacity: 0.8; }
 .vx-wave-hurry { font-size: calc(11px * var(--ts, 1)); font-weight: 600; color: var(--warn); white-space: nowrap; }
 .vx-over[hidden], .vx-wave-hurry[hidden] { display: none; }

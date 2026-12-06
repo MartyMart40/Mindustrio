@@ -403,6 +403,18 @@ export class Juice {
         if (this.vis(ev.x, ev.y, 6)) this.shake(3.5);
         break;
       }
+      case 'nueeOuvre': {
+        // le ventre s'ouvre : un anneau pâle sous la raie (rien d'autre en Effets réduits)
+        this.ring(ev.x, ev.y, 0.8, 4.6, 0.7, C_ORANGE, 0.12, true);
+        break;
+      }
+      case 'nueeSalve': {
+        // une salve de bibittes s'échappe : anneau fin et petits points clairs
+        this.ring(ev.x, ev.y, 0.4, 2.6, 0.45, C_PALE, 0.1);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 10, 1.2, 3.6, 0.7, 0.06, C_PALE, C_CLAIR, -1);
+        break;
+      }
       case 'tempeteEclair': {
         // impact d'un éclair de la Reine : un anneau bref, quelques étincelles claires (rien qu'un anneau en Effets réduits)
         this.ring(ev.x, ev.y, 0.2, 1.4, 0.3, C_BLEU, 0.1, true);

@@ -71,6 +71,7 @@ import { conseilEscadrille } from './escadrilleUi';
 import { conseilVolantHumain } from './lanceCielUi';
 import { annonceTempete, barreCyclone, conseilTempete, libelleCyclone, lignesTempete, pastilleCyclone } from './tempeteUi';
 import { planCyclone, reineTempete } from '../sim/tempete';
+import { annonceNueeMere, conseilNueeMere, pastilleNueeMere } from './nueeMereUi';
 import { barreKraken, conseilKraken, conseilKrakenEclos, conseilStadeKraken, grandLacRelie, libelleKraken, lignesAbysse } from './krakenUi';
 import { barreRuche, conseilRuche, conseilStadeRuche, libelleRuche, lignesRuche } from './rucheUi';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, prefereCerveau, proposalText } from './pousse';
@@ -2693,6 +2694,14 @@ export function mount(root: HTMLElement): void {
             adviseOnce('conseil-tempete', conseilTempete());
             break;
           }
+          if (ev.creature === 'nueemere') {
+            // la Nuée-mère s'éveille : cri aigu et vibrant de nuée, annonce, conseil sur son point faible
+            sfx.play('nuee', 1);
+            hud.banner('La Nuée-mère s’éveille', true);
+            hud.toast(annonceNueeMere(), 'good', { x: ev.x, y: ev.y }, 'mega');
+            adviseOnce('conseil-nueemere', conseilNueeMere());
+            break;
+          }
           if (ev.creature === 'kraken') {
             // le Kraken s'éveille : grondement sous-marin, annonce, conseil sur ses limites
             sfx.play('krakenGronde');
@@ -2703,6 +2712,12 @@ export function mount(root: HTMLElement): void {
           }
           hud.banner(d.name + ' vient d’éclore');
           hud.toast(d.name + ' vient d’éclore. Une seule à la fois : prends-en soin.', 'good', { x: ev.x, y: ev.y }, 'mega');
+          break;
+        }
+        case 'nueeOuvre': case 'nueeSalve': {
+          // bourdonnement de la salve, plus fort s'il est dans la vue
+          const sx = cam.sx(ev.x), sy = cam.sy(ev.y); const on = sx > 0 && sx < cam.w && sy > 0 && sy < cam.h;
+          sfx.play('nuee', (on ? 0.8 : 0.25) * (ev.type === 'nueeOuvre' ? 1 : 0.7), on ? (sx / cam.w) * 2 - 1 : 0);
           break;
         }
         case 'tempeteEclair': {
@@ -3003,6 +3018,39 @@ export function mount(root: HTMLElement): void {
     pastCyclone.title = m.raison;
     pastCyclone.setAttribute('aria-label', m.label + '. ' + m.raison);
     pastCyclone.setAttribute('aria-pressed', cycloneVise ? 'true' : 'false');
+  }
+
+  /** Pastille de phase de la Nuée-mère (carapace fermée ou ventre ouvert) : créée à la première éclosion, sans clic. */
+  let pastNuee: HTMLDivElement | null = null;
+  let pastNueeLabel: HTMLElement | null = null;
+  let pastNueeCle = '';
+  function majPastilleNuee(): void {
+    if (frameNo % 6 !== 0) return;
+    const m = pastilleNueeMere(game);
+    if (m === null) { if (pastNuee && !pastNuee.hidden) { pastNuee.hidden = true; pastNueeCle = ''; } return; }
+    if (!pastNuee) {
+      const voisin = wrap.querySelector('.vx-over');
+      const hote = voisin && voisin.parentElement ? voisin.parentElement : wrap;
+      pastNuee = document.createElement('div');
+      pastNuee.className = 'vx-dompill vx-panel vx-tog vx-over vx-nuee';
+      pastNuee.setAttribute('role', 'status');
+      pastNueeLabel = document.createElement('span');
+      pastNueeLabel.className = 'vx-over-label';
+      pastNuee.appendChild(pastNueeLabel);
+      const barre = document.createElement('i');
+      barre.className = 'vx-over-bar';
+      pastNuee.appendChild(barre);
+      hote.appendChild(pastNuee);
+    }
+    const cle = m.label + m.etat + m.pct;
+    if (cle === pastNueeCle && !pastNuee.hidden) return;
+    pastNueeCle = cle;
+    pastNuee.hidden = false;
+    if (pastNueeLabel) pastNueeLabel.textContent = m.label;
+    pastNuee.dataset.k = m.etat;
+    pastNuee.style.setProperty('--g', m.pct + '%');
+    pastNuee.title = m.raison;
+    pastNuee.setAttribute('aria-label', m.label + '. ' + m.raison);
   }
 
   function adviseOnce(id: string, text: string): void {
@@ -3603,6 +3651,7 @@ export function mount(root: HTMLElement): void {
       overlay.viseCyclone = cycloneVise ? { to: cto, ok: cto !== null && planCyclone(game, cto.x, cto.y).ok } : null;
     }
     majPastilleCyclone();
+    majPastilleNuee();
     {
       const kto = krakenVise ? (krakenCible ?? overlay.hover) : null;
       overlay.viseKraken = krakenVise ? { to: kto, ok: kto !== null && planKraken(game, kto.x, kto.y).ok } : null;

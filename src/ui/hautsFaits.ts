@@ -3,7 +3,7 @@
  * Les tests sont purs et ne font que lire l'état. La mémoire vit dans localStorage,
  * à part de la sauvegarde de la partie : un haut fait débloqué le reste.
  */
-import { ARCHE, ESCADRILLE, KRAKEN, METEORES, RUCHE, TEMPETE } from '../content/content';
+import { ARCHE, ESCADRILLE, KRAKEN, METEORES, NUEEMERE, RUCHE, TEMPETE } from '../content/content';
 import { escadrilleComplete } from '../sim/escadrille';
 import { conquestStatus } from '../sim/planet';
 import { TPS } from '../sim/types';
@@ -58,6 +58,7 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'arche-des-cieux', nom: 'Arche des cieux', description: 'Pose un organe à plus de ' + ARCHE.hautFait + ' tuiles du cerveau grâce à l’Arche volante.', test: (s) => (s.archeLoin ?? 0) > ARCHE.hautFait },
   { id: 'dragon-des-cieux', nom: 'Dragon des cieux', description: 'Fais éclore le Serpent céleste, la méga-bibitte ultime.', test: (s) => (s.megasEclos ?? []).includes('serpent') },
   { id: 'seigneur-des-orages', nom: 'Seigneur des orages', description: 'Tue ' + TEMPETE.hautFait + ' humains par la foudre de la Reine des tempêtes.', test: (s) => (s.foudroyes ?? 0) >= TEMPETE.hautFait },
+  { id: 'maitresse-des-essaims', nom: 'Maîtresse des essaims', description: 'Largue ' + NUEEMERE.hautFait + ' bibittes avec la Nuée-mère.', test: (s) => (s.nueeLarguees ?? 0) >= NUEEMERE.hautFait },
   { id: 'seigneur-des-abysses', nom: 'Seigneur des abysses', description: 'Entraîne ' + KRAKEN.hautFait + ' humains sous l’eau avec le Kraken des lacs.', test: (s) => (s.krakenNoyes ?? 0) >= KRAKEN.hautFait },
   { id: 'escadrille', nom: 'Escadrille', description: 'Aie en même temps ' + ESCADRILLE.hautFait.frelon + ' frelons, ' + ESCADRILLE.hautFait.irisee + ' libellules irisées et ' + ESCADRILLE.hautFait.scarabee + ' scarabées-bombardiers.', test: escadrilleComplete },
   { id: 'creatures-30', nom: 'Grouillement', description: 'Réunis 30 créatures en vie.', test: (s) => s.creatures.size >= 30 },

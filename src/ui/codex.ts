@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, MEDUSE_CEL, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, MEDUSE_CEL, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -25,7 +25,7 @@ const sec = (ticks: number): string => num(ticks / TPS, 1) + ' s';
 export function vitesseTexte(v: number): string { return num(v) + (v >= 2 ? ' tuiles' : ' tuile') + ' par seconde'; }
 const low = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 /** créatures féminines : « une libellule », « une fouisseuse » (sinon « un ») */
-const FEMININES = new Set<string>(['cracheuse', 'libellule', 'guepe', 'fouisseuse', 'bombe', 'reine', 'portenuee', 'irisee', 'meduseceleste', 'tempete']);
+const FEMININES = new Set<string>(['cracheuse', 'libellule', 'guepe', 'fouisseuse', 'bombe', 'reine', 'portenuee', 'irisee', 'meduseceleste', 'tempete', 'nueemere']);
 const unCrea = (id: CreatureId): string => (FEMININES.has(id) ? 'une ' : 'un ') + low(CREATURES[id].name);
 
 function listNames(names: string[], max = 7): string {
@@ -475,6 +475,8 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
         ? ['Attaque', 'aucune : c’est une bibitte de soutien (voir plus bas)']
         : d.kraken
         ? ['Attaque', 'huit tentacules qui saisissent et fouettent depuis les rives (voir plus bas)']
+        : d.nueemere
+        ? ['Attaque', 'aucune par elle-même : elle largue des essaims de libellules irisées et de frelons (voir plus bas)']
         : d.tempete
         ? ['Attaque', 'par la foudre : un éclair toutes les ' + sec(TEMPETE.eclair.ecart) + ' dans sa tempête (voir plus bas)']
         : d.serpent
@@ -537,6 +539,17 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Météo', 'pendant un orage, ses éclairs frappent ' + T.orage + ' fois plus fort ; en blizzard ils gèlent leurs cibles (' + sec(T.gel.tics) + ' à ' + pc(T.gel.vitesse) + ' % de leur vitesse) ; sur le volcan ils sont rouges, éclaboussent autour de l’impact et enflamment']);
       rows.push(['Ses ennemis', 'la défense antiaérienne, les balistes lourdes des bastions et les chasseurs de colosses la visent comme n’importe quelle méga-bibitte. Ces derniers portent un harnais isolant : la foudre glisse sur eux et ils peuvent l’user sur la durée']);
       rows.push(['Haut fait', 'Seigneur des orages : ' + T.hautFait + ' humains tués par la foudre']);
+    }
+    if (d.nueemere) {
+      const N = NUEEMERE;
+      const mn = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
+      const pc = (v: number): string => String(Math.round(v * 100));
+      rows.push(['Couvaison', 'au Cocon royal, au stade 4 : ' + mn(N.couvaison) + ' minutes de couvaison, puis le prix est payé. C’est la plus chère de toutes les bibittes, au-dessus du Serpent céleste']);
+      rows.push(['Largages', 'dès qu’un humain est à moins de ' + N.vision + ' tuiles, elle ouvre son ventre ' + sec(N.largage) + ' et lâche toutes les ' + sec(N.ecart) + ' une salve de ' + N.essaim + ' libellules irisées, et un frelon de siège toutes les ' + N.frelonTous + ' salves. Jusqu’à ' + N.cap + ' bibittes larguées en vie à la fois, sans rien payer']);
+      rows.push(['Dos cuirassé', 'ventre fermé (' + sec(N.calme) + ' entre deux largages), sa carapace ne laisse passer que ' + pc(N.carapace) + ' % des dégâts']);
+      rows.push(['Point faible', 'pendant les largages son ventre est ouvert : une fente orangée luit sous elle, et elle subit ' + pc(N.fragile - 1) + ' % de dégâts en plus. Les tirs antiaériens humains doivent viser ce moment']);
+      rows.push(['Ses ennemis', 'la défense antiaérienne, les balistes lourdes des bastions et les chasseurs de colosses la visent comme n’importe quelle méga-bibitte. Les lance-filets clouent ses petites bibittes au sol et les fusils des soldats les abattent, elles sont fragiles']);
+      rows.push(['Haut fait', 'Maîtresse des essaims : ' + N.hautFait + ' bibittes larguées']);
     }
     if (d.kraken) {
       const mn = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');

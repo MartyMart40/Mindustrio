@@ -9,6 +9,8 @@ import { teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
 import { drawSerpent } from './serpentDessin';
 import { dessinerIconeKraken } from './krakenDessin';
 import { drawTempete } from './tempeteDessin';
+import { drawNueeMere } from './nueeMereDessin';
+import type { EtatNuee } from './nueeMereDessin';
 import { drawMeduseCeleste } from './meduseCeleste';
 import type { EtatCeleste } from './meduseCeleste';
 import type { EtatTempete } from './tempeteDessin';
@@ -869,6 +871,8 @@ export interface EtatCreature { burrow?: boolean; fuse?: number; seed?: number; 
   ferme?: boolean; arme?: boolean; sansOmbre?: boolean;
   /** Reine des tempêtes : résolution, vulnérabilité, genre des éclairs (voir tempeteDessin.ts) */
   tempete?: EtatTempete;
+  /** Nuée-mère : ouverture du ventre, avancement du largage, style (voir nueeMereDessin.ts) */
+  nuee?: EtatNuee;
   /** Méduse céleste : phase du soin et filaments en action (voir meduseCeleste.ts) */
   celeste?: EtatCeleste }
 
@@ -895,6 +899,7 @@ export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: 
   if (type === 'serpent') { drawSerpent(g, x, y, u, ang, t, col, etat?.serpent); return; }
   if (type === 'kraken') { dessinerIconeKraken(g, x, y, u, ang, t, col); return; }
   if (type === 'tempete') { drawTempete(g, x, y, u, ang, t, col, etat?.tempete); return; }
+  if (type === 'nueemere') { drawNueeMere(g, x, y, u, ang, t, col, etat?.nuee); return; }
   const r = 0.23 * u;
   const legs = 3;
   const c = Math.cos(ang), s = Math.sin(ang);
@@ -997,6 +1002,7 @@ export function rayonCreature(type: CreatureId): number {
   switch (type) {
     case 'serpent': return 2.4;
     case 'tempete': return 2.5;
+    case 'nueemere': return 4.4;
     case 'kraken': return 2.6;
     case 'portenuee': return 2.6;
     case 'leviathan': return 2.2;
