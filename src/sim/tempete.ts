@@ -87,6 +87,8 @@ const cand: Human[] = [];
 
 function foudroyer(state: GameState, h: Human, dmg: number, genre: number): void {
   const avant = h.hp;
+  // le chasseur de colosses porte un harnais isolant : la foudre le blesse moins, il a le temps de tirer
+  if (h.type === 'chasseur') dmg *= TEMPETE.resisteChasseur;
   h.hp -= dmg;
   if (genre === 1) h.gel = Math.max(h.gel ?? 0, TEMPETE.gel.tics);
   else if (genre === 2) h.brule = Math.max(h.brule ?? 0, TEMPETE.volcan.feu);

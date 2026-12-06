@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { TEMPETE } from '../src/content/content';
 import { deserialize, serialize } from '../src/sim/save';
+import { spawnHuman } from '../src/sim/combat';
 import { applyCommand, createGame, tick } from '../src/sim/sim';
 import { reineTempete } from '../src/sim/tempete';
 import type { BacAct, Creature, GameState } from '../src/sim/types';
@@ -81,4 +82,15 @@ describe('Reine des tempêtes en partie', () => {
     };
     expect(partie()).toBe(partie());
   }, 30000);
+
+  it('la foudre glisse sur un chasseur de colosses seul dans la tempête (harnais isolant)', () => {
+    const s = bac();
+    expect(act(s, { k: 'creature', id: 'tempete', x: s.brain.x + 6, y: s.brain.y }).ok).toBe(true);
+    const q = reineTempete(s) as Creature;
+    const h = spawnHuman(s, 'chasseur', q.x + 7, q.y);
+    const pv = h.hp;
+    run(s, TEMPETE.eclair.ecart * 8);
+    expect(q.tp?.arc?.t).toBeGreaterThan(0); // elle a bien foudroyé
+    expect(h.hp).toBe(pv);
+  });
 });

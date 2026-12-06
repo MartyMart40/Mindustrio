@@ -526,7 +526,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Cyclone', 'sur ton ordre (pastille « Cyclone » ou fiche du Cocon royal, puis une direction) : un tourbillon part d’elle et balaie ' + C.longueur + ' tuiles. ' + C.dps + ' dégâts par seconde sur ' + C.rayon + ' tuiles ; les humains légers sont soulevés, entraînés, puis projetés (' + C.choc + ' dégâts à la retombée, assommés ' + sec(C.sonne) + '). Les blindés lourds et les boss restent à terre']);
       rows.push(['Recharge', sec(C.recharge) + ' entre deux Cyclones. Pendant la recharge elle est plus vulnérable : elle subit ' + pc(C.fragile - 1) + ' % de dégâts en plus']);
       rows.push(['Météo', 'pendant un orage, ses éclairs frappent ' + T.orage + ' fois plus fort ; en blizzard ils gèlent leurs cibles (' + sec(T.gel.tics) + ' à ' + pc(T.gel.vitesse) + ' % de leur vitesse) ; sur le volcan ils sont rouges, éclaboussent autour de l’impact et enflamment']);
-      rows.push(['Ses ennemis', 'la défense antiaérienne, les balistes lourdes des bastions et les chasseurs de colosses la visent comme n’importe quelle méga-bibitte']);
+      rows.push(['Ses ennemis', 'la défense antiaérienne, les balistes lourdes des bastions et les chasseurs de colosses la visent comme n’importe quelle méga-bibitte. Ces derniers portent un harnais isolant : la foudre glisse sur eux et ils peuvent l’user sur la durée']);
       rows.push(['Haut fait', 'Seigneur des orages : ' + T.hautFait + ' humains tués par la foudre']);
     }
     if (d.kraken) {

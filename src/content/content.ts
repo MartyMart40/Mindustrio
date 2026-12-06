@@ -776,12 +776,13 @@ export const LANCECIEL = {
  * il parcourt `longueur` tuiles à `vitesse` tuiles par seconde ; dans `rayon` tuiles, `dps` dégâts par seconde, et les humains d'au
  * plus `leger` points de vie maximale sont soulevés puis projetés à `projection` tuiles (`choc` dégâts à la retombée, `sonne` tics
  * à terre) ; recharge de `recharge` tics pendant laquelle les dégâts qu'elle reçoit sont multipliés par `fragile`.
+ * `resisteChasseur` : part des dégâts de foudre que subit un chasseur de colosses (0 : son harnais isolant la fait glisser, il tient et tire).
  * `hautFait` : humains à tuer par la foudre pour « Seigneur des orages ».
  */
 export const TEMPETE = {
   couvaison: 300 * TPS, rayon: 10,
   eclair: { ecart: 48, degats: 260, chaine: 3, saut: 3.5, perte: 0.65, poste: 0.8 },
-  chute: 0.14, cadence: 1.4,
+  chute: 0.14, cadence: 1.4, resisteChasseur: 0,
   orage: 2, gel: { tics: 4 * TPS, vitesse: 0.3 }, volcan: { rayon: 1.8, part: 0.5, feu: 3 * TPS },
   cyclone: { portee: 26, longueur: 20, vitesse: 6, rayon: 3, dps: 160, leger: 600, projection: 5, choc: 220, sonne: 2 * TPS, recharge: 75 * TPS, fragile: 1.5 },
   hautFait: 50,
