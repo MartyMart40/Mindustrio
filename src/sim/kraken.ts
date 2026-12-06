@@ -190,7 +190,7 @@ function saisissable(h: Human): boolean {
 export function krakenTic(state: GameState, c: Creature, humains: Human[], posture: PostureId, mult: number, siege: number, vitesse: number): void {
   const kr = etat(c);
   const tick = state.tick;
-  const nuit = nuitProfonde(tick);
+  const nuit = state.bac?.heure !== undefined ? state.bac.heure === 'nuit' : nuitProfonde(tick); // bac à sable : heure imposée
   const portee = nuit ? KRAKEN.portee.nuit : KRAKEN.portee.jour;
   const simult = nuit ? KRAKEN.simultanes.nuit : KRAKEN.simultanes.jour;
 

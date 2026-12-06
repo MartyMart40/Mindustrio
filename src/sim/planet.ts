@@ -88,6 +88,7 @@ export function swarm(state: GameState, gene: string): CmdResult {
   const fresh = createGame(nextSeed(state.seed, state.planet), { difficulty: state.difficulty, planet: state.planet + 1, genes, ...legacyOf(state) }); // sim-08 : héritage
   fresh.career = career;
   if (state.defi !== undefined) fresh.defi = state.defi; // le défi du jour survit à l'essaimage
+  if (state.bac !== undefined) fresh.bac = state.bac; // le bac à sable aussi (réglages gardés)
   if (state.megasEclos !== undefined) fresh.megasEclos = [...state.megasEclos]; // le Serpent céleste, une fois débloqué, le reste d'une planète à l'autre
   fresh.events.push({ type: 'essaimage', planet: fresh.planet });
   Object.assign(state, fresh);

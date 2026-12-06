@@ -752,6 +752,21 @@ export interface DefiScore { total: number; biomasse: number; humains: number; s
  * Défi du jour : date locale (AAAA-MM-JJ) et identifiant du modificateur ; `fin` est le score figé à 20 minutes
  * de jeu (ou à la défaite) ; `vu` : l'écran de fin a déjà été montré.
  */
+/** Réglages du bac à sable : ressources illimitées, plus d'assauts, heure imposée (absent : cycle normal). */
+export interface BacEtat { /** stade choisi au départ (pour « Réessayer ») */ depart?: number; illimite?: boolean; sansHumains?: boolean; heure?: 'jour' | 'nuit' }
+/** Actions du bac à sable, passées par la commande `bac` (rejouables, sauvegardables). */
+export type BacAct =
+  | { k: 'illimite'; on: boolean }
+  | { k: 'ressources' }
+  | { k: 'sansHumains'; on: boolean }
+  | { k: 'heure'; heure: 'jour' | 'nuit' | 'auto' }
+  | { k: 'creature'; id: CreatureId; x: number; y: number }
+  | { k: 'boss'; id: HumanId; x: number; y: number }
+  | { k: 'assaut' }
+  | { k: 'meteores' }
+  | { k: 'meteo'; id: MeteoId }
+  | { k: 'organe'; id: OrganId; x: number; y: number };
+
 export interface DefiEtat { date: string; mod: string; fin?: DefiScore & { tick: number }; vu?: boolean }
 
 // ---------------------------------------------------------------- état global
@@ -851,6 +866,8 @@ export interface GameState {
   paliersV?: number;
   /** Défi du jour : présent seulement dans une partie de défi (voir defi.ts). Absent d'une partie normale. */
   defi?: DefiEtat;
+  /** Mode bac à sable : présent seulement dans une partie de bac à sable (voir bac.ts). Absent d'une partie normale. */
+  bac?: BacEtat;
   /** sim-08 : météo du biome : épisode en cours jusqu'au tic `until`, prochain épisode au tic `next`. Absent : pas encore tirée, ou biome sans météo. */
   weather?: { kind: MeteoId; until: number; next: number;
     /** orage : tic du prochain éclair, et dernier éclair tombé (pour le rendu : tic, lieu, cible, graine du tracé). Absents hors orage. */
@@ -945,7 +962,9 @@ export type Command =
   /** objectif d'épargne : choisit la cible (une seule à la fois) ou, avec `cible: null`, l'annule. */
   | { type: 'epargne'; cible: CibleEpargne | null }
   /** épargne réunie : pour une méga-bibitte, règle la consigne d'une couveuse capable de la faire éclore (l'épargne reste jusqu'à la naissance). */
-  | { type: 'epargneLancer' };
+  | { type: 'epargneLancer' }
+  /** bac à sable : action de triche, refusée hors d'une partie de bac à sable. */
+  | { type: 'bac'; act: BacAct };
 
 /** Ce qu'on peut épargner : un organe à poser, ou une méga-bibitte à faire éclore. */
 export type CibleEpargne = { kind: 'organe'; id: OrganId } | { kind: 'creature'; id: CreatureId };

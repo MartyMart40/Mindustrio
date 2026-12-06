@@ -2,13 +2,17 @@
  * Défi du jour, côté stockage local : historique des meilleurs scores par date (localStorage, rien ne
  * quitte l'appareil). Fonctions pures sur un « stock » (localStorage ou un faux dans les tests).
  */
+import { BAC_SAVE_KEY } from '../sim/bac';
+
 export const DEFI_HISTORIQUE_KEY = 'voracine.defi.historique.v1';
 /** Clé de la sauvegarde de la partie de défi : jamais celle de la partie principale. */
 export const DEFI_SAVE_KEY = 'voracine.defi.sauvegarde.v1';
 /** Clé de la sauvegarde de la partie principale. */
 export const SAVE_PRINCIPALE_KEY = 'voracine.sauvegarde.v1';
-/** Clé où une partie s'écrit : celle du défi pour un défi, sinon la principale. Jamais l'une pour l'autre. */
-export const cleDeSauvegarde = (state: { defi?: unknown }): string => (state.defi === undefined ? SAVE_PRINCIPALE_KEY : DEFI_SAVE_KEY);
+/** Clé de la sauvegarde du bac à sable (voir sim/bac.ts) : elle aussi à part. */
+export { BAC_SAVE_KEY };
+/** Clé où une partie s'écrit : celle du bac à sable, celle du défi pour un défi, sinon la principale. Jamais l'une pour l'autre. */
+export const cleDeSauvegarde = (state: { defi?: unknown; bac?: unknown }): string => (state.bac !== undefined ? BAC_SAVE_KEY : state.defi === undefined ? SAVE_PRINCIPALE_KEY : DEFI_SAVE_KEY);
 
 /** Combien de dates on garde au plus. */
 const GARDE = 60;
@@ -75,11 +79,13 @@ export function derniersJours(h: Historique, aujourdhui: string, n = 7): JourHis
   return out;
 }
 
-/** Ce que l accueil montre du defi du jour. `autre` : l autre partie sauvegardee, qu on peut reprendre. */
+/** Les trois parties séparées : la principale, le défi du jour, le bac à sable. */
+export type PartieKind = 'principale' | 'defi' | 'bac';
+/** Ce que l accueil montre du defi du jour. `autres` : les autres parties sauvegardees, qu on peut reprendre. */
 export interface InfoDefiAccueil {
   date: string; modNom: string; modDesc: string; meilleur: number | null;
-  courante: 'principale' | 'defi';
-  autre?: { kind: 'principale' | 'defi'; resume: string };
+  courante: PartieKind;
+  autres: { kind: PartieKind; resume: string }[];
 }
 
 /** Ce que l ecran de fin de defi montre (score fige, comparaison, historique des 7 derniers jours). */

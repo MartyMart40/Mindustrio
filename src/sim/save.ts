@@ -220,6 +220,14 @@ export function deserialize(text: string): GameState {
   // escadrille : bombes en vol, flaques, recharge et marques abîmées sont écartées ; une ancienne sauvegarde n'en a pas
   assainirEscadrille(state);
   if (state.megasEclos !== undefined) state.megasEclos = Array.isArray(raw.megasEclos) ? (raw.megasEclos as unknown[]).filter((v): v is CreatureId => typeof v === 'string' && v in CREATURES) : undefined;
+  // bac à sable : seuls les réglages connus sont gardés (un état abîmé redevient un bac à sable neutre)
+  if (state.bac !== undefined) {
+    const b = raw.bac as Record<string, unknown> | null;
+    state.bac = b !== null && typeof b === 'object' ? {
+      ...(typeof b.depart === 'number' && b.depart >= 1 && b.depart <= 4 ? { depart: Math.floor(b.depart) } : {}), ...(b.illimite === true ? { illimite: true } : {}), ...(b.sansHumains === true ? { sansHumains: true } : {}),
+      ...(b.heure === 'jour' || b.heure === 'nuit' ? { heure: b.heure } : {}),
+    } : {};
+  }
   // objectif d'épargne : absent d'une ancienne sauvegarde ; un état abîmé (ou une cible disparue) est oublié
   if (state.epargne !== undefined && !epargneSaine(state.epargne)) delete state.epargne;
   // sauvegarde d'avant la croissance du cerveau : il prend la taille de son stade

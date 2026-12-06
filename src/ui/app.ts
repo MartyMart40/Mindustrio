@@ -7,8 +7,11 @@ import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CibleEpargne, CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, OrganId, PostureId, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
 import { planetName, targetList } from './planet';
-import { DEFI_SAVE_KEY, SAVE_PRINCIPALE_KEY, cleDeSauvegarde, derniersJours, ecrireHistorique, enregistrerScore, lireHistorique } from './defiJour';
-import type { InfoDefiAccueil, ResultatDefi } from './defiJour';
+import { BAC_SAVE_KEY, DEFI_SAVE_KEY, SAVE_PRINCIPALE_KEY, cleDeSauvegarde, derniersJours, ecrireHistorique, enregistrerScore, lireHistorique } from './defiJour';
+import type { InfoDefiAccueil, PartieKind, ResultatDefi } from './defiJour';
+import { BacPanel, VITESSES_BAC, actionVisee, resumeBac, texteVisee, vitesseSuivanteBac } from './bacUi';
+import type { Visee } from './bacUi';
+import type { BacAct } from '../sim/types';
 import { dateLocale, graineDuJour, modDe, modDuJour, nombreEspaces, scoreDe, terminerDefi } from '../sim/defi';
 import { organFacts } from './codex';
 import { FOCUS_MS, decisionZoomConfort, focusText, nextOrgan, orderedOrgans, soucis, souciSuivant } from './trouver';
@@ -156,6 +159,9 @@ export function mount(root: HTMLElement): void {
   let lastGrown = 0, lastAbsorbed = 0, wasFamine = false, lastR = 0;
   let memSave: string | null = null;
   let memDefi: string | null = null;
+  let memBac: string | null = null;
+  /** la partie séparée à laquelle appartient un état : principale, défi du jour ou bac à sable */
+  const kindDe = (st: GameState): PartieKind => (st.bac !== undefined ? 'bac' : st.defi !== undefined ? 'defi' : 'principale');
   let lastAutosave = performance.now();
   /** instant de la dernière écriture réussie de la partie (jamais : -Infinity), pour ne pas sauter l'écriture de pagehide à tort */
   let lastWrite = -Infinity;
@@ -200,11 +206,11 @@ export function mount(root: HTMLElement): void {
     if (!game || game.gameOver || fatal) return false;
     let text: string;
     try { saveView(); text = serialize(game); } catch { return false; }
-    const defi = game.defi !== undefined;
-    if (defi) memDefi = text; else memSave = text;
+    const kind = kindDe(game);
+    if (kind === 'bac') memBac = text; else if (kind === 'defi') memDefi = text; else memSave = text;
     lastAutosave = performance.now();
     const ok = store(cleDeSauvegarde(game), text);
-    store(ACTIF_KEY, defi ? 'defi' : 'principale');
+    store(ACTIF_KEY, kind);
     if (ok) lastWrite = performance.now();
     if (ok && onSaved) onSaved();
     return ok;
@@ -213,7 +219,7 @@ export function mount(root: HTMLElement): void {
   /** Au début d'un assaut : l'instantané précédent recule d'un cran, le nouveau prend sa place. */
   /** `base` : texte déjà sérialisé de la partie, pour éviter une seconde sérialisation. */
   function writeWaveSave(base?: string): void {
-    if (!game || game.gameOver || fatal || game.defi !== undefined) return; // le défi n'a pas d'instantané d'assaut : ceux de la partie principale restent intacts
+    if (!game || game.gameOver || fatal || game.defi !== undefined || game.bac !== undefined) return; // le défi et le bac à sable n'ont pas d'instantané d'assaut : ceux de la partie principale restent intacts
     let text: string;
     try { if (base === undefined) saveView(); text = gameTag(game) + '\n' + (base ?? serialize(game)); } catch { return; }
     const prev = fetchKey(WAVE_KEY);
@@ -223,6 +229,7 @@ export function mount(root: HTMLElement): void {
   }
   /** Instantané d'assaut utilisable : seulement s'il appartient à la partie courante (même graine, même planète). */
   function waveSave(): string | null {
+    if (game && (game.bac !== undefined || game.defi !== undefined)) return null; // les instantanés d'assaut sont ceux de la partie principale
     for (const key of [PREV_KEY, WAVE_KEY]) {
       const t = fetchKey(key);
       if (!t) continue;
@@ -240,10 +247,10 @@ export function mount(root: HTMLElement): void {
     uiState(game).view = { x: Math.round(cam.x * 100) / 100, y: Math.round(cam.y * 100) / 100, z: Math.round(cam.zoom * 10) / 10, v: speed || lastSpeed || 1 };
   }
   /** Sauvegarde de la partie `kind` (par défaut celle de la partie en cours). */
-  function readSave(kind: 'principale' | 'defi' = game && game.defi !== undefined ? 'defi' : 'principale'): string | null {
-    const key = kind === 'defi' ? DEFI_SAVE_KEY : SAVE_KEY;
+  function readSave(kind: PartieKind = game ? kindDe(game) : 'principale'): string | null {
+    const key = kind === 'bac' ? BAC_SAVE_KEY : kind === 'defi' ? DEFI_SAVE_KEY : SAVE_KEY;
     try { const t = window.localStorage.getItem(key); if (t) return t; } catch { /* stockage indisponible */ }
-    return kind === 'defi' ? memDefi : memSave;
+    return kind === 'bac' ? memBac : kind === 'defi' ? memDefi : memSave;
   }
   function setGame(state: GameState): void {
     if (!swarming) cine.cancel();
@@ -259,6 +266,7 @@ export function mount(root: HTMLElement): void {
     overlay.origin = null; overlay.originBrain = false;
     previewKey = '';
     down = null; sel = null; overlay.selected = null; hud.hideFiche();
+    bacVise = null; bacPanel.fermer();
     glideSt = null;
     proposal = null; picking = false; propKey = ''; gis = null; dernierSouci = 0;
     lastR = brainR(state);
@@ -281,7 +289,7 @@ export function mount(root: HTMLElement): void {
     if (v && typeof v.x === 'number' && typeof v.y === 'number' && typeof v.z === 'number' && state.tick > 0) {
       // partie reprise : on retrouve la vue et la vitesse laissées
       cam.x = v.x; cam.y = v.y; cam.zoom = Math.max(6, Math.min(44, v.z));
-      if (typeof v.v === 'number' && SPEEDS.includes(v.v)) { speed = v.v; lastSpeed = v.v; }
+      if (typeof v.v === 'number' && (SPEEDS.includes(v.v) || (state.bac !== undefined && VITESSES_BAC.includes(v.v)))) { speed = v.v; lastSpeed = v.v; }
     } else frameStart();
   }
   /** Cadrage de départ : le cerveau et le bosquet le plus proche tiennent dans l'écran, même sur téléphone. */
@@ -348,6 +356,8 @@ export function mount(root: HTMLElement): void {
   }
   function newGame(seed?: number, difficulty?: Difficulty, ecrire = true, chute = false): void {
     const s = seed === undefined ? ((Math.random() * 0x7fffffff) | 0) + 1 : seed | 0;
+    // une partie de défi ou de bac à sable en cours est gardée telle quelle avant d'être quittée (elle a sa sauvegarde à elle)
+    if (game && kindDe(game) !== 'principale' && !game.gameOver && !fatal && game.tick > 0) writeSave();
     setGame(createGame(s, { difficulty: difficulty || (game ? game.difficulty : undefined) || 'normal' }));
     clearWaveSaves();
     if (ecrire) writeSave();
@@ -390,6 +400,7 @@ export function mount(root: HTMLElement): void {
   // ------------------------------------------------------------ défi du jour
   /** Résumé de deux ou trois lignes d'une partie sauvegardée, pour l'accueil. */
   function resumeDe(st: GameState): string {
+    if (st.bac !== undefined) return resumeBac(st.planet || 1, st.evo.stage, st.seed, st.tick / TPS, fmtDuration);
     if (st.defi !== undefined) {
       return 'Défi du ' + st.defi.date + ' (' + modDe(st).nom + ')\n' + fmtDuration(st.tick / TPS) + ' de jeu, ' + nombreEspaces(scoreDe(st).total) + ' points' + (st.defi.fin !== undefined ? ', défi terminé' : '');
     }
@@ -400,14 +411,15 @@ export function mount(root: HTMLElement): void {
     const date = dateLocale();
     const m = modDuJour(date);
     const h = lireHistorique();
-    const cur = game.defi !== undefined ? 'defi' : 'principale';
-    const autre = cur === 'defi' ? 'principale' : 'defi';
-    const info: InfoDefiAccueil = { date, modNom: m.nom, modDesc: m.desc, meilleur: h[date] ? h[date].score : null, courante: cur };
-    const t = readSave(autre);
-    if (t) {
+    const cur = kindDe(game);
+    const info: InfoDefiAccueil = { date, modNom: m.nom, modDesc: m.desc, meilleur: h[date] ? h[date].score : null, courante: cur, autres: [] };
+    for (const autre of ['principale', 'defi', 'bac'] as PartieKind[]) {
+      if (autre === cur) continue;
+      const t = readSave(autre);
+      if (!t) continue;
       try {
         const st = deserialize(t);
-        if (st && st.brain && st.segments && !st.gameOver) info.autre = { kind: autre, resume: resumeDe(st) };
+        if (st && st.brain && st.segments && !st.gameOver) info.autres.push({ kind: autre, resume: resumeDe(st) });
       } catch { /* sauvegarde illisible : pas proposée */ }
     }
     return info;
@@ -420,9 +432,17 @@ export function mount(root: HTMLElement): void {
     writeSave();
     chuteCerveau();
   }
-  /** Reprend l'autre partie (principale ou défi) : la partie en cours est sauvegardée d'abord. Faux si elle est introuvable. */
-  function reprendre(kind: 'principale' | 'defi'): boolean {
-    if ((game.defi !== undefined ? 'defi' : 'principale') === kind) return true;
+  /** Lance un bac à sable : partie séparée, sur la planète et au stade choisis. La partie en cours est d'abord sauvegardée, intacte. */
+  function newBac(planete: number, stade: number, seed?: number): void {
+    if (game && !game.gameOver && !fatal && game.tick > 0) writeSave();
+    const s = seed === undefined ? ((Math.random() * 0x7fffffff) | 0) + 1 : seed | 0;
+    setGame(createGame(s, { difficulty: 'normal', planet: planete, bac: { stade } }));
+    writeSave();
+    chuteCerveau();
+  }
+  /** Reprend l'autre partie (principale, défi ou bac à sable) : la partie en cours est sauvegardée d'abord. Faux si elle est introuvable. */
+  function reprendre(kind: PartieKind): boolean {
+    if (kindDe(game) === kind) return true;
     const t = readSave(kind);
     if (!t) return false;
     let st: GameState;
@@ -613,7 +633,10 @@ export function mount(root: HTMLElement): void {
     quitter: () => sortirPhoto(),
   });
   /** Défi « Nuit éternelle » : la nuit imposée à l'affichage (null sinon, ou si le joueur a coupé le cycle jour-nuit). */
+  /** force de la nuit pour l'ambiance sonore : l'heure imposée du bac à sable, sinon le cycle */
+  const nuitSon = (): number => (game.bac?.heure !== undefined ? (game.bac.heure === 'nuit' ? 1 : 0) : teinteCycle(game.tick).nuit);
   function cycleDefi(): ReturnType<typeof cycleForce> | null {
+    if (game && game.bac?.heure !== undefined) return cycleForce(game.bac.heure); // bac à sable : heure choisie
     return game && game.defi !== undefined && modDe(game).nuit === true && getPref('jourNuit') !== 'non' ? cycleForce('nuit') : null;
   }
   function lignesPhoto(): { titre: string; detail: string } {
@@ -700,7 +723,8 @@ export function mount(root: HTMLElement): void {
     ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
     newGame: (d, seed) => newGame(seed, d, true, true),
-    newDefi, reprendre, infoDefi,
+    newDefi, newBac, reprendre, infoDefi,
+    bacOuvrir: () => { if (game.bac !== undefined) { if (bacPanel.ouvert) bacPanel.fermer(); else bacPanel.ouvrir(); } },
     swarm,
     adapter: (id) => command({ type: 'adapter', id }, true),
     overdrive: () => command({ type: 'surregime' }),
@@ -726,7 +750,7 @@ export function mount(root: HTMLElement): void {
     isMuted: () => sfx.muted,
     setMuted: (m) => { sfx.unlock(); sfx.setMuted(m); },
     togglePause: () => { if (game && !game.gameOver) setSpeed(speed === 0 ? lastSpeed || 1 : 0); },
-    cycleSpeed: () => { setSpeed(nextSpeed(speed || lastSpeed || 1)); },
+    cycleSpeed: () => { const v = speed || lastSpeed || 1; setSpeed(game.bac !== undefined ? vitesseSuivanteBac(v) : nextSpeed(v)); },
     zoom: (f) => { cam.zoomAt(cam.w / 2, cam.h / 2, f); hud.dismissIntro(); },
     autoOrigin: () => { overlay.origin = null; overlay.originBrain = false; previewKey = ''; picking = false; },
     glisserOutil: (phase, t, cx, cy) => glisserOutil(phase, t, cx, cy),
@@ -734,6 +758,13 @@ export function mount(root: HTMLElement): void {
     pickOrigin: () => { if (tool.kind === 'tentacule' && !game.gameOver) { picking = !picking; } },
     recenter,
   }, minimap.canvas);
+  /** panneau d'outils du bac à sable (carte flottante : la carte reste touchable) */
+  const bacPanel = new BacPanel(wrap, {
+    commande: commandeBac,
+    viser: viserBac,
+    vitesse: (n) => setSpeed(n),
+    fermer: () => bacPanel.fermer(),
+  });
   // en développement : tout organe du contenu doit avoir une forme, sinon on le signale (il reçoit la pastille de repli)
   try {
     if (/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) {
@@ -778,7 +809,8 @@ export function mount(root: HTMLElement): void {
       if (data && typeof data.save === 'string' && data.save) ok = tryLoad(data.save);
       if (!ok) {
         // la partie qui était active à la dernière écriture, sinon l'autre
-        const ordre: ('principale' | 'defi')[] = fetchKey(ACTIF_KEY) === 'defi' ? ['defi', 'principale'] : ['principale', 'defi'];
+        const actif = fetchKey(ACTIF_KEY);
+        const ordre: PartieKind[] = actif === 'bac' ? ['bac', 'principale', 'defi'] : actif === 'defi' ? ['defi', 'principale', 'bac'] : ['principale', 'defi', 'bac'];
         for (const k of ordre) { const saved = readSave(k); if (saved && tryLoad(saved)) { ok = true; break; } }
       }
       const hot = !!(data && typeof data.save === 'string' && data.save);
@@ -1080,7 +1112,9 @@ export function mount(root: HTMLElement): void {
   /** Kraken des lacs : vrai quand on vise le lac où l'envoyer, et tuile d'eau choisie (confirmée par la barre ou par un second toucher) */
   let krakenVise = false;
   let krakenCible: Pt | null = null;
-  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; colle = null; pontVise = 0; pontCible = null; rucheVise = 0; rucheCible = null; archeVise = false; archeCible = null; krakenVise = false; krakenCible = null; };
+  /** bac à sable : ce que le prochain toucher sur la carte fait apparaître (reste armé jusqu'à « Terminé ») */
+  let bacVise: Visee | null = null;
+  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; colle = null; pontVise = 0; pontCible = null; rucheVise = 0; rucheCible = null; archeVise = false; archeCible = null; krakenVise = false; krakenCible = null; bacVise = null; };
   /** « Lancer le pont » : ferme la fiche et attend la tuile de l'autre rive. */
   function fichePont(): void {
     const s = sel;
@@ -1163,6 +1197,33 @@ export function mount(root: HTMLElement): void {
     const r = command({ type: 'kraken', x: krakenCible.x, y: krakenCible.y });
     if (r.ok) { krakenVise = false; krakenCible = null; sfx.play('ui'); }
     else hud.toast(r.reason || 'Le Kraken ne peut pas y aller.', 'bad');
+  }
+  /** Un toucher en visée du bac à sable : la créature, le boss ou l'organe apparaît là (la visée reste armée). */
+  function actBac(t: Pt): void {
+    if (!bacVise || game.bac === undefined) { bacVise = null; return; }
+    const r = command({ type: 'bac', act: actionVisee(bacVise, t.x, t.y) });
+    if (r.ok) sfx.play(bacVise.k === 'organe' ? 'organe' : 'ui');
+  }
+  /** Arme la visée du bac à sable : le panneau se range, la carte est libre pour le toucher. */
+  function viserBac(v: Visee): void {
+    if (game.bac === undefined) return;
+    closeInspect();
+    selectTool({ kind: 'aucun' });
+    clearPending();
+    bacVise = v;
+    bacPanel.fermer();
+  }
+  /** Commande du bac à sable envoyée depuis le panneau, avec ses petits retours. */
+  function commandeBac(a: BacAct): boolean {
+    const r = command({ type: 'bac', act: a });
+    if (!r.ok) return false;
+    if (a.k === 'heure' && !session.actif) { const cy = cycleDefi(); renderer.forceCycle = cy; ciel.cycleForce = cy; }
+    if (a.k === 'meteores') hud.toast('Une pluie de météores approche.', 'info', undefined, 'bac');
+    else if (a.k === 'assaut') hud.toast('L’assaut part.', 'info', undefined, 'bac');
+    else if (a.k === 'meteo') hud.toast(METEO[a.id].name + ' : l’épisode commence.', 'info', undefined, 'bac');
+    else if (a.k === 'ressources') hud.toast('+10 000 de chaque matière.', 'good', undefined, 'bac');
+    sfx.play('ui');
+    return true;
   }
   function confirmRuche(): void {
     if (!rucheVise || !rucheCible || game.gameOver) return;
@@ -1526,6 +1587,7 @@ export function mount(root: HTMLElement): void {
     if (rucheVise) { actRuche(t0); return; }
     if (archeVise) { actArche(t0); return; }
     if (krakenVise) { actKraken(t0); return; }
+    if (bacVise) { actBac(t0); return; }
     const t = snapLine(t0, cam.wx(p.x), cam.wy(p.y));
     const k = tkey(t.x, t.y);
     if (tool.kind === 'aucun') {
@@ -2143,7 +2205,8 @@ export function mount(root: HTMLElement): void {
       if (hud.close()) return;
       if (sel || tune.openId) { closeInspect(); return; }
       // d'abord la proposition ou le choix du départ, puis l'outil
-      if (proposal || picking || ghost || removal || geste || colle || pontVise || rucheVise || archeVise || krakenVise) { clearPending(); return; }
+      if (proposal || picking || ghost || removal || geste || colle || pontVise || rucheVise || archeVise || krakenVise || bacVise) { clearPending(); return; }
+      if (bacPanel.ouvert) { bacPanel.fermer(); return; }
       selectTool({ kind: 'aucun' });
       return;
     }
@@ -3370,6 +3433,7 @@ export function mount(root: HTMLElement): void {
         else if (rucheVise) { bar = barreRuche(game, rucheVise, rucheCible); onOk = confirmRuche; onNo = clearPending; }
         else if (archeVise) { bar = barreArche(game, archeCible); onOk = confirmArche; onNo = clearPending; }
         else if (krakenVise) { bar = barreKraken(game, krakenCible); onOk = confirmKraken; onNo = clearPending; }
+        else if (bacVise) { bar = { text: texteVisee(bacVise), ok: true, action: 'Terminé' }; onOk = clearPending; onNo = clearPending; }
         else if (ghost && tool.kind === 'organe') { bar = poseText(ORGANS[tool.organ].name, ORGANS[tool.organ].cost, ghostCheck(ghost), game.stock); onOk = confirmGhost; onNo = clearPending; }
         else if (removal && tool.kind === 'retirer') { bar = removalText(removal.r); onOk = confirmRemoval; onNo = clearPending; }
       }
@@ -3419,11 +3483,11 @@ export function mount(root: HTMLElement): void {
         const jn = getPref('jourNuit') !== 'non';
         if (wt !== undefined && !game.gameOver) {
           const m = forceMeteo(game.tick, wt, METEO[wt.kind].duree, METEO_WARN);
-          sfx.setEtat(wt.kind, m.force, teinteCycle(game.tick).nuit, jn);
+          sfx.setEtat(wt.kind, m.force, nuitSon(), jn);
           const cle = wt.kind + ':' + wt.next;
           if (m.avant > 0 && cle !== annonceCle) { annonceCle = cle; sfx.annonceMeteo(wt.kind); }
         } else {
-          sfx.setEtat(undefined, 0, game.gameOver ? 0 : teinteCycle(game.tick).nuit, jn);
+          sfx.setEtat(undefined, 0, game.gameOver ? 0 : nuitSon(), jn);
         }
       } catch { /* rien */ }
     }
@@ -3527,7 +3591,7 @@ export function mount(root: HTMLElement): void {
       } finally { cam.x = cx0; cam.y = cy0; }
       if (session.actif) chaleurApercu();
       if (frameNo % 12 === 1) { minimap.draw(game, cam); drawMinimapSites(minimap.canvas, game, minimap.radius, minimap.size); }
-      if (frameNo % 6 === 1) hud.update(game, speed, tool, eff);
+      if (frameNo % 6 === 1) { hud.update(game, speed, tool, eff); if (game.bac === undefined && bacPanel.ouvert) bacPanel.fermer(); bacPanel.maj(game, speed || lastSpeed || 1); }
       const d1 = performance.now();
       perf.draw += d1 - d0; perf.draws++;
       perf.frame += d1 - now; perf.frames++;

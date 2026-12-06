@@ -190,7 +190,7 @@ function sitesDepart(state: GameState): { id: number; x: number; y: number }[] {
 
 /** Envoie, au plus, METEORES.maxEscouades escouades vers les fragments les plus proches d'un site humain. */
 function envoyerEscouades(state: GameState, m: MeteoresState): void {
-  if (state.humans.size > METEORES.maxHumans || state.waves.phase !== 'calme' || state.waves.timer < 40 * TPS) return; // jamais dans un assaut ni juste avant
+  if (state.bac?.sansHumains === true || state.humans.size > METEORES.maxHumans || state.waves.phase !== 'calme' || state.waves.timer < 40 * TPS) return; // jamais dans un assaut ni juste avant
   const candidats = m.frags.filter((f) => f.squad !== true && state.tick - f.born >= METEORES.delaiEscouade);
   if (candidats.length === 0) return;
   const sites = sitesDepart(state);
@@ -270,8 +270,8 @@ function tickFragments(state: GameState, m: MeteoresState): void {
 }
 
 /** Annonce une pluie si le calme est assez long pour qu'elle ait fini avant l'assaut. */
-function announce(state: GameState, m: MeteoresState): boolean {
-  if (METEORES.announce + METEORES.duree + METEORES.ombre + METEORES.margin > state.waves.timer) return false;
+function announce(state: GameState, m: MeteoresState, forcer = false): boolean {
+  if (!forcer && METEORES.announce + METEORES.duree + METEORES.ombre + METEORES.margin > state.waves.timer) return false;
   const startAt = state.tick + METEORES.announce;
   const impacts = planImpacts(state, startAt);
   if (impacts === null) return false;
@@ -283,9 +283,19 @@ function announce(state: GameState, m: MeteoresState): boolean {
   return true;
 }
 
+/** Bac à sable : annonce une pluie tout de suite (même avant le stade 2, sans attendre le répit). */
+export function forcerPluie(state: GameState): { ok: boolean; reason?: string } {
+  const m = meteoresOf(state);
+  if (m.cur !== undefined) return { ok: false, reason: 'Une pluie de météores est déjà annoncée ou en cours.' };
+  if (state.waves.phase === 'assaut') return { ok: false, reason: 'Pas pendant un assaut.' };
+  if (!announce(state, m, true)) return { ok: false, reason: 'Pas assez de sol libre autour du cerveau pour y faire tomber des météores.' };
+  return { ok: true };
+}
+
 /** Appelé à chaque tic, après le convoi. */
 export function tickMeteores(state: GameState): void {
-  if (state.evo.stage < METEORES.fromStage) return;
+  // bac à sable : une pluie forcée avant le stade 2 (ou ses fragments) va quand même jusqu'au bout
+  if (state.evo.stage < METEORES.fromStage && !(state.bac !== undefined && (state.meteores?.cur !== undefined || (state.meteores?.frags.length ?? 0) > 0))) return;
   const m = meteoresOf(state);
   if (m.next < 0) m.next = state.tick + gap(state); // la minuterie se tire une fois, au stade 2
   if (m.frags.length > 0 && state.tick % 10 === 0) tickFragments(state, m);
