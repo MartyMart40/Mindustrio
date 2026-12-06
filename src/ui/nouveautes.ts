@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 58,
+    titre: 'Défi du jour',
+    date: '2026-12-06',
+    points: [
+      'Accueil, Défi du jour : même graine pour tout le monde ce jour-là, difficulté Normal, et une règle du jour (Humains pressés, Terre riche, Nuit éternelle, Colonie fragile, Essaims, Sève vive ou Garde-manger).',
+      'Fais le plus de points en 20 minutes : biomasse absorbée, humains tués, sites conquis et stade. Ton meilleur score du jour et les 7 derniers jours sont gardés, et un bouton copie ton résultat pour le partager.',
+      'Le défi a sa propre sauvegarde : ta partie principale n’est jamais écrasée. La simulation tourne aussi environ un tiers plus vite en fin de partie, sans rien changer à son déroulement.',
+    ],
+  },
+  {
     version: 57,
     titre: 'Pont aérien et cosmétiques',
     date: '2026-12-05',
@@ -58,16 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'La qualité Haute tourne environ deux fois plus vite : le sol et les tentacules immobiles sont gardés en mémoire au lieu d’être repeints à chaque image, et la densité de pixels plafonne à 1,75.',
       'Si la qualité Haute rame quand même (moins de 24 images par seconde pendant 10 secondes), le jeu te propose une fois de passer en Auto. Il ne change rien sans ton accord.',
       'La qualité Auto en profite aussi : à fluidité égale, l’image est plus nette.',
-    ],
-  },
-  {
-    version: 52,
-    titre: 'La Banquise',
-    date: '2026-12-05',
-    points: [
-      'Nouvelle planète glacée, la Banquise, toutes les 7 planètes (7, 14, 21...) : neige, plaques de glace, crevasses infranchissables, rochers gelés riches en minerai mais peu de bois.',
-      'Grand froid : tes tentacules poussent 30 % moins vite hors du tapis. Sur la glace, les humains courent plus vite mais ratent 30 % de leurs tirs. Le Blizzard aveugle tout le monde et ralentit les humains pendant 40 secondes.',
-      'Neige qui tombe, rafales du blizzard, humains en parka, traces de pas dans la neige, musique cristalline. Petites corrections : couleurs de la méduse et des ouvrières en Daltonisme, accords du Codex, bouton de pause qui ne cache plus les tiroirs.',
     ],
   },
 ];
