@@ -352,6 +352,22 @@ export function dessinerArche(g: Ctx, state: GameState, x0: number, y0: number, 
   g.restore();
 }
 
+/**
+ * Portrait du Codex : l'Arche en vol (île, ailes, lueurs), sans ombre ni cordon. (cx, cy) : centre du cadre en pixels,
+ * `u` : pixels par tuile. Envergure d'environ 16 tuiles.
+ */
+export function portraitArche(g: Ctx, cx: number, cy: number, u: number, t: number, calm: boolean, couleur: string, mode: ModeCouleurs, dpr: number): void {
+  const col = te(couleur);
+  const c = lutins(u * dpr, col, mode);
+  g.save();
+  g.translate(cx, cy - 0.9 * u);
+  g.scale(u, u);
+  dessinerAiles(g, c, 0, 0, angleAiles(t, 1, calm), 1, 1);
+  dessinerCorps(g, c, 0, 0, 1, 1);
+  dessinerLueurs(g, 0, 0, t, calm, col);
+  g.restore();
+}
+
 /** Chantier au sol : l'île grossit à mesure qu'il avance, les ailes ne viennent qu'à la fin. */
 function dessinerChantier(g: Ctx, o: Organ, t: number, zoom: number, rg: ReglagesArche): void {
   const def = ORGANS.arche;

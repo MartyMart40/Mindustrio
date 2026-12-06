@@ -39,7 +39,15 @@ export function barreArche(state: GameState, to: Pt | null): { text: string; ok:
   const a = state.arche;
   const d = a === undefined ? 0 : Math.round(Math.hypot(to.x + 0.5 - a.x, to.y + 0.5 - a.y));
   const sec = Math.round(d / ARCHE.speed);
-  return { text: 'L’Arche dérive sur ' + d + ' tuiles, environ ' + Math.floor(sec / 60) + ' min ' + String(sec % 60).padStart(2, '0') + ' s. Les pousses qu’elle laisse derrière seront coupées. Aucun coût.', ok: true, action: LIBELLE_DEPLACER_ARCHE };
+  return { text: 'L’Arche dérive sur ' + d + ' tuiles, environ ' + dureeDerive(sec) + '. Les pousses qu’elle laisse derrière seront coupées. Aucun coût.', ok: true, action: LIBELLE_DEPLACER_ARCHE };
+}
+
+/** Durée d'une dérive en clair : « 36 s », « 2 min », « 2 min 05 s » (jamais « 0 min »). */
+export function dureeDerive(sec: number): string {
+  const n = Math.max(0, Math.round(sec));
+  if (n < 60) return n + ' s';
+  const m = Math.floor(n / 60), r = n % 60;
+  return r === 0 ? m + ' min' : m + ' min ' + String(r).padStart(2, '0') + ' s';
 }
 
 /** Conseil donné quand l'Arche s'élève pour la première fois. */

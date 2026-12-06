@@ -2329,9 +2329,33 @@ export class Hud {
     }
   }
 
+  /**
+   * Le bandeau du bac à sable reste visible : quand la barre d'outil, un message du bas ou la fiche (au téléphone) occupent
+   * sa place au-dessus de la barre d'outils, il monte juste au-dessus d'eux.
+   */
+  private bacOff = -1;
+  private placerBandeauBac(): void {
+    const rr = this.root.getBoundingClientRect();
+    const cx = rr.left + rr.width / 2;
+    let off = 0;
+    const gene = (el: HTMLElement | null): void => {
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || r.left > cx + 50 || r.right < cx - 50) return;
+      off = Math.max(off, decalageBandeau(rr.bottom - r.top, rr.bottom - r.bottom));
+    };
+    gene(this.modeEl.classList.contains('vx-show') ? this.modeEl : null);
+    gene(this.sayEl.classList.contains('vx-show') ? this.sayEl : null);
+    gene(this.fiche && this.fiche.shown ? this.fiche.el : null);
+    if (off === this.bacOff) return;
+    this.bacOff = off;
+    this.bacEl.style.setProperty('--bac-off', off + 'px');
+  }
+
   /** Petit compteur discret du défi du jour : temps restant et score, ou score figé une fois le défi fini. */
   private majDefi(state: GameState): void {
     if (this.bacEl.hidden !== (state.bac === undefined)) this.bacEl.hidden = state.bac === undefined;
+    if (state.bac !== undefined) this.placerBandeauBac();
     const d = state.defi;
     if (d === undefined) { if (!this.defiEl.hidden) { this.defiEl.hidden = true; this.defiTxt = ''; } return; }
     const pts = nombreEspaces(scoreDe(state).total) + ' pts';
@@ -2970,6 +2994,19 @@ export class Hud {
 
   /** Force une mise à jour immédiate du panneau Évolution (après un achat). */
   refreshEvolution(state: GameState): void { if (this.open === 'evolution') this.updateEvolution(state); }
+}
+
+/** Place du bandeau du bac à sable au-dessus du bas de l'écran (pixels), et sa hauteur prévue. */
+export const BANDEAU_BAC_BAS = 84;
+export const BANDEAU_BAC_HAUT = 24;
+/**
+ * De combien remonter le bandeau du bac à sable pour un élément dont le haut est à `haut` pixels et le bas à `bas` pixels
+ * au-dessus du bas de l'écran : 0 s'il ne touche pas la bande du bandeau, sinon de quoi passer juste au-dessus.
+ */
+export function decalageBandeau(haut: number, bas: number): number {
+  if (!(haut > bas)) return 0;
+  if (bas >= BANDEAU_BAC_BAS + BANDEAU_BAC_HAUT || haut <= BANDEAU_BAC_BAS - 2) return 0;
+  return Math.max(0, Math.ceil(haut + 6 - BANDEAU_BAC_BAS));
 }
 
 /** Nom lisible d'un nœud épuisé, pour les messages. */

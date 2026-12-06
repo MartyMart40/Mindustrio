@@ -1351,7 +1351,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-meteo.vx-annonce { color: var(--warn); border-color: var(--warn); }
 .vx-meteo.vx-actif { border-color: var(--human); }
 .vx-veil { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 1.2s ease; }
-.vx-veil.vx-on { opacity: 1; }
+.vx-veil.vx-on { opacity: var(--vx-veil-a, 1); }
 @media (prefers-reduced-motion: reduce) { .vx-veil { transition: none; } }
 
 /* finitions tactiles : toute cible des panneaux fait 44 px au moins (le HUD serré de la vue paysage garde ses 38 à 40 px) */
@@ -1450,7 +1450,9 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-start-lead { text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9); }
 
 /* ---------------------------------------------------------------- mode photo : tout le HUD est caché, seule la barre reste */
-.vx-root.vx-modephoto > :not(.vx-canvas):not(.vx-voile):not(.vx-photo) { display: none !important; }
+.vx-root.vx-modephoto > :not(.vx-canvas):not(.vx-voile):not(.vx-veil):not(.vx-photo) { display: none !important; }
+/* le voile de météo reste dans le mode photo, sous le filtre et la vignette de l'aperçu (comme dans l'image enregistrée) */
+.vx-root.vx-modephoto > .vx-veil { z-index: 0; }
 .vx-photo { position: absolute; }
 .vx-photo-filtre, .vx-photo-vignette, .vx-photo-chaleur { inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .vx-photo-filtre { z-index: 1; }
@@ -1542,7 +1544,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-start-bacform { display: flex; flex-direction: column; margin-top: 4px; }
 .vx-start-bacform[hidden] { display: none; }
 .vx-start-bacform .vx-btn-swarm { margin-top: 12px; width: 100%; min-height: 48px; font-size: calc(15px * var(--ts, 1)); }
-.vx-bac-bandeau { position: absolute; left: 50%; bottom: calc(var(--sab, 0px) + 84px); transform: translateX(-50%); z-index: 4; appearance: none; border: 1px solid var(--edge-soft); padding: 1px 10px; min-height: 22px; border-radius: 9px; font: 700 calc(11px * var(--ts, 1))/1.4 var(--font); letter-spacing: 0.04em; color: var(--ink-dim); background: rgba(14, 8, 14, 0.72); cursor: pointer; white-space: nowrap; }
+.vx-bac-bandeau { position: absolute; left: 50%; bottom: calc(var(--sab, 0px) + 84px + var(--bac-off, 0px)); transform: translateX(-50%); z-index: 4; appearance: none; border: 1px solid var(--edge-soft); padding: 1px 10px; min-height: 22px; border-radius: 9px; font: 700 calc(11px * var(--ts, 1))/1.4 var(--font); letter-spacing: 0.04em; color: var(--ink-dim); background: rgba(14, 8, 14, 0.72); cursor: pointer; white-space: nowrap; }
 .vx-bac-bandeau:hover { color: var(--ink); border-color: var(--violet); }
 .vx-bac-bandeau[hidden] { display: none; }
 .vx-bac { position: absolute; z-index: 8; right: calc(58px + var(--sar, 0px)); top: calc(58px + var(--sat, 0px)); width: min(340px, calc(100% - 130px)); max-height: calc(100% - 290px); display: flex; flex-direction: column; background: var(--panel-solid); border: 1px solid var(--violet); border-radius: 12px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6); padding: 8px 10px 10px; }

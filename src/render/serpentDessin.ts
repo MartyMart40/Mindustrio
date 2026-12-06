@@ -267,3 +267,10 @@ export function drawSerpent(g: Ctx, x: number, y: number, u: number, ang: number
   else pieceTete(g, 0, 0, dd, col);
   g.restore();
 }
+
+/** Vue éloignée : rayon de l'anneau i (0 : juste derrière la tête) sur n, en part du rayon de la tête ; le corps s'amenuise vers la queue. */
+export function rayonAnneauLointain(i: number, n: number): number {
+  if (!(n > 0)) return 0.5;
+  const k = Math.max(0, Math.min(1, i / n));
+  return 0.82 - 0.46 * k;
+}

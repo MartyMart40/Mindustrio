@@ -55,7 +55,7 @@ import type { Vue } from './apercu';
 import { capturerPlan, planColler, reglagesDuPlan } from '../sim/plans';
 import type { CollePlan, PlanItem } from '../sim/plans';
 import { ajouterPlan, bilanColle, ecrireCarnet, libelleColler, libelleCopier, lireCarnet, planCourant, planSuivant, resumePlan, texteColle } from './plans';
-import { heritageMessage, meteoMessage, premierePhrase } from './regles';
+import { attenuationVoile, heritageMessage, meteoMessage, premierePhrase } from './regles';
 import { apparenceCourante } from '../render/teintes';
 import { FICHE_REFRESH_FRAMES, INSPECT_SNAP_PX, MAP_HOLD_MS, nextInList, nextLabel, pickTouch, splitLines } from './fiche';
 import type { TouchMemory } from './fiche';
@@ -88,7 +88,7 @@ import { Camera } from '../render/camera';
 import { observerRencontres } from './bestiaire';
 import { SessionPhoto, composerPrise, dateDuJour, dessinerChaleur, echelleSortie, etatInitial, heureForcee, unitesChaudes } from './modePhoto';
 import { InterfacePhoto } from './modePhotoUi';
-import { bandeauLignes, boiteEnglobante, cadrer, composer, margePour, nomFichier, preparerEnregistreur, proposer, tuilesColonie } from './photo';
+import { bandeauLignes, boiteEnglobante, cadrer, margePour, nomFichier, preparerEnregistreur, proposer, tuilesColonie } from './photo';
 import { Minimap } from '../render/minimap';
 import { Renderer } from '../render/renderer';
 import { Juice } from '../render/juice';
@@ -631,6 +631,24 @@ export function mount(root: HTMLElement): void {
     };
   }
 
+  /**
+   * Dessin complet d'une image pour une photo : carte, effets, ciel (voile et particules de météo), puis les calques posés
+   * sur la carte dans l'ordre (voiles de nuit, éclairage, ambiance du ciel) et enfin le voile de météo de l'interface.
+   */
+  function dessinerPourPhoto(t: number): Element[] {
+    renderer.draw(game, cam, overlayPropre(), t);
+    juice.draw(jg, cam, renderer.canvas.width / cam.w, t, renderer.lowDetail);
+    ciel.eclActif = renderer.eclActif;
+    ciel.draw(jg, cam, renderer.canvas.width / cam.w, t, game);
+    ambCiel.dessiner(cam, t, game, ciel.cycleForce);
+    const couches: Element[] = [];
+    for (let el = canvas.nextElementSibling; el && el.classList.contains('vx-voile'); el = el.nextElementSibling) couches.push(el);
+    majVoileMeteo();
+    const veil = wrap.querySelector('.vx-veil');
+    if (veil) couches.push(veil);
+    return couches;
+  }
+
   /** Photo : la caméra cadre toute la colonie le temps d'un dessin synchrone (la partie ne bouge pas), puis revient. */
   function takePhoto(): Promise<string> {
     if (!game || fatal) return Promise.resolve('Photo impossible pour le moment.');
@@ -638,12 +656,15 @@ export function mount(root: HTMLElement): void {
     if (!boite) return Promise.resolve('Rien à photographier.');
     const c0 = { x: cam.x, y: cam.y, zoom: cam.zoom };
     const cadre = cadrer(boite, cam.w, cam.h, margePour(boite));
-    const propre = overlayPropre();
     let image: HTMLCanvasElement;
     try {
       cam.x = cadre.x; cam.y = cadre.y; cam.zoom = cadre.zoom;
-      renderer.draw(game, cam, propre, performance.now() / 1000);
-      image = composer(renderer.canvas, bandeauLignes(planetName(game), STAGE_NAMES[game.evo.stage] || String(game.evo.stage), fmtDuration(Math.max(0, game.tick / TPS))));
+      // même composition que le mode photo : sans elle la nuit, l'éclairage et la météo manquaient à l'image
+      const couches = dessinerPourPhoto(performance.now() / 1000);
+      image = composerPrise({
+        source: renderer.canvas, couches, etat: etatInitial(), echelle: 1,
+        lignes: bandeauLignes(planetName(game), STAGE_NAMES[game.evo.stage] || String(game.evo.stage), fmtDuration(Math.max(0, game.tick / TPS))),
+      });
     } catch (e) {
       console.error(e);
       return Promise.resolve('Photo impossible.');
@@ -723,14 +744,7 @@ export function mount(root: HTMLElement): void {
     const echelle = echelleSortie(cam.w, cam.h, window.devicePixelRatio || 1);
     try {
       renderer.resize(cam.w, cam.h, echelle);
-      const t = performance.now() / 1000;
-      renderer.draw(game, cam, overlayPropre(), t);
-      juice.draw(jg, cam, renderer.canvas.width / cam.w, t, renderer.lowDetail);
-      ciel.eclActif = renderer.eclActif;
-      ciel.draw(jg, cam, renderer.canvas.width / cam.w, t, game);
-      ambCiel.dessiner(cam, t, game, ciel.cycleForce);
-      const couches: Element[] = [];
-      for (let el = canvas.nextElementSibling; el && el.classList.contains('vx-voile'); el = el.nextElementSibling) couches.push(el);
+      const couches = dessinerPourPhoto(performance.now() / 1000);
       image = composerPrise({
         source: renderer.canvas, couches, etat: e, echelle, lignes: lignesPhoto(),
         chaleur: (g, k) => dessinerChaleur(g, unitesChaudes(game, e.humains, e.bibittes), (x) => cam.sx(x), (y) => cam.sy(y), cam.zoom, cam.w, cam.h, k),
@@ -890,6 +904,20 @@ export function mount(root: HTMLElement): void {
       ecl.style.display = 'none';
       nuit.insertAdjacentElement('afterend', ecl);
     }
+  }
+  /**
+   * Voile de météo de l'interface : atténué la nuit. Sur une scène sombre, un voile de couleur plein écran prend toute la
+   * place (l'éruption rougissait tout et noyait la lave et les bombes) : la variable CSS suit la nuit, forcée ou non.
+   */
+  let voileMeteoA = -1;
+  function majVoileMeteo(): void {
+    if (!game) return;
+    const cyc = ciel.cycleForce ?? (ciel.jourNuit ? teinteCycle(game.tick) : null);
+    const a = Math.round(attenuationVoile(cyc !== null ? cyc.nuit : 0) * 50) / 50;
+    if (a === voileMeteoA) return;
+    voileMeteoA = a;
+    const veil = wrap.querySelector('.vx-veil') as HTMLElement | null;
+    if (veil) veil.style.setProperty('--vx-veil-a', String(a));
   }
   let qIndex = 0;
   function resize(): void {
@@ -2574,7 +2602,7 @@ export function mount(root: HTMLElement): void {
             // le Kraken s'éveille : grondement sous-marin, annonce, conseil sur ses limites
             sfx.play('krakenGronde');
             hud.banner('Le Kraken des lacs s’éveille', true);
-            hud.toast(d.name + ' vient d’éclore : il nage d’un lac relié à l’autre et saisit tout ce qui passe à six tuiles des rives. Hors de portée des rives, il ne sert à rien.', 'good', { x: ev.x, y: ev.y }, 'mega');
+            hud.toast(d.name + ' vient d’éclore : il nage d’un lac relié à l’autre et saisit tout ce qui passe à six tuiles et demie des rives. Hors de portée des rives, il ne sert à rien.', 'good', { x: ev.x, y: ev.y }, 'mega');
             adviseOnce('conseil-kraken-eclos', conseilKrakenEclos());
             break;
           }
@@ -3761,7 +3789,7 @@ export function mount(root: HTMLElement): void {
       } finally { cam.x = cx0; cam.y = cy0; }
       if (session.actif) chaleurApercu();
       if (frameNo % 12 === 1 && minimap.canvas.offsetParent !== null) { minimap.draw(game, cam); drawMinimapSites(minimap.canvas, game, minimap.radius, minimap.size); } // carte cachée (compacte, Effets) : rien à peindre
-      if (frameNo % 6 === 1) { hud.update(game, speed, tool, eff); if (game.bac === undefined && bacPanel.ouvert) bacPanel.fermer(); bacPanel.maj(game, speed || lastSpeed || 1); }
+      if (frameNo % 6 === 1) { majVoileMeteo(); hud.update(game, speed, tool, eff); if (game.bac === undefined && bacPanel.ouvert) bacPanel.fermer(); bacPanel.maj(game, speed || lastSpeed || 1); }
       const d1 = performance.now();
       perf.draw += d1 - d0; perf.draws++;
       perf.frame += d1 - now; perf.frames++;
