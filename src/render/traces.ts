@@ -217,6 +217,11 @@ export class Traces {
       case 'explosion': this.ajouter('crater', 'sapeur', ev.x, ev.y, 1.3); break;
       case 'bombe': this.ajouter('crater', 'bombe', ev.x, ev.y, Math.max(1.2, Math.min(3, ev.r * 0.8))); break;
       case 'bossBombe': this.ajouter('crater', 'bombardement', ev.x, ev.y, Math.max(1.4, Math.min(3.2, ev.r * 0.85))); break;
+      case 'meteoreImpact':
+        // cratère qui reste (à peu près la durée de vie du fragment) et sol brûlé tout autour
+        this.ajouter('crater', 'meteore', ev.x, ev.y, 2.3, { dur: 150 });
+        this.ajouter('brulure', 'meteore', ev.x, ev.y, 3, { dur: 70, alpha: 0.7 });
+        break;
       case 'coupe': this.ajouter('seve', 'seve', ev.x + 0.5, ev.y + 0.5, 0.5, { alpha: 0.8 }); break;
       default: break;
     }

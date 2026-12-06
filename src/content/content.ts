@@ -51,6 +51,10 @@ export const NODES: Record<number, { name: string; item: ItemId; color: string; 
   [NodeKind.GisementOr]:   { name: "Gisement d'or",     item: 'minerai_or',  color: '#d9b64a', absorbTicks: 30 },
   [NodeKind.EventMethane]: { name: 'Évent de méthane',  item: 'methane',     color: '#58d6c4', absorbTicks: 25 },
   [NodeKind.VeineIchor]:   { name: "Veine d'ichor",     item: 'ichor',       color: '#ff4fd8', absorbTicks: 90 },
+  // fragments célestes de la Pluie de météores (temporaires, voir METEORES et sim/meteores.ts)
+  [NodeKind.FragmentIchor]:    { name: 'Fragment céleste (ichor)',    item: 'ichor',    color: '#ff9ef0', absorbTicks: 60 },
+  [NodeKind.FragmentNeurogel]: { name: 'Fragment céleste (neurogel)', item: 'neurogel', color: '#9cc4ff', absorbTicks: 40 },
+  [NodeKind.FragmentOr]:       { name: 'Fragment céleste (or)',       item: 'or',       color: '#ffe27a', absorbTicks: 25 },
 };
 
 /** Distance (tuiles) au point de chute à partir de laquelle chaque nœud apparaît. */
@@ -896,6 +900,44 @@ export const CONVOI = {
   bonus: { or: 120, chitine: 60, neurogel: 25 } as Cost,
   /** les créatures en posture Chasse sans cible, à moins de rally tuiles d'un camion en route, le rejoignent. */
   rally: 70,
+};
+
+/**
+ * Pluie de météores : événement rare qui crée une course au trésor. Annoncée `announce` tics avant, elle dure `duree` tics :
+ * `n` météores tombent sur la carte (au moins un près de la colonie), chaque impact blesse en zone puis laisse un fragment
+ * céleste, un gisement temporaire d'une matière rare, que les humains envoient une petite escouade ramasser.
+ */
+export const METEORES = {
+  /** premier stade où la pluie peut tomber. */
+  fromStage: 2,
+  /** écart entre deux pluies (tics), tiré entre gapMin et gapMax (12 à 20 minutes). */
+  gapMin: 720 * TPS, gapMax: 1200 * TPS,
+  /** délai entre l'annonce et le premier impact. */
+  announce: 20 * TPS,
+  /** durée de la pluie (premier au dernier impact) et nombre de météores (bornes incluses). */
+  duree: 30 * TPS, n: { min: 6, max: 10 },
+  /** ombre qui grossit au sol avant l'impact, et durée de la chute visible (tics). */
+  ombre: 2 * TPS, chute: Math.round(1.6 * TPS),
+  /** impact proche de la colonie : distance au cerveau (tuiles) ; autres impacts : distance au cerveau. */
+  proche: { min: 9, max: 20 }, loin: { min: 26, max: 80 },
+  /** marge (tics) avant le prochain assaut : la pluie n'est annoncée que si elle a fini avec cette avance. */
+  margin: 15 * TPS,
+  /** souffle d'un impact : rayon (tuiles), dégâts au centre (part de la vie des organes et des postes, points de vie des tentacules et des humains), moitié à la lisière. */
+  rayon: 3.4, organe: 0.45, poste: 0.12, segment: 90, humain: 140,
+  /** durée de vie d'un fragment (tics). */
+  vie: 180 * TPS,
+  /** quantité de matière d'un fragment, par matière (tuile unique : un tentacule posé dessus l'absorbe). */
+  quantite: { ichor: 12, neurogel: 36, or: 70 },
+  /** poids du tirage de la matière : ichor, neurogel, or. */
+  poids: [2, 3, 5] as readonly number[],
+  /** escouade humaine : départ après ce délai (tics) depuis le site le plus proche, soldats par escouade, portée maximale, escouades en même temps, rayon de ramassage. */
+  delaiEscouade: 30 * TPS, soldats: { min: 2, max: 3 }, portee: 110, maxEscouades: 2, ramassage: 1.4,
+  /** vitesse de l'escouade (tuiles par seconde) et durée de vie : temps de marche estimé multiplié par ceci, plus 20 s. */
+  vitesse: 2.2, lifeMult: 2.2,
+  /** pas d'annonce au-delà de ce nombre d'humains vivants. */
+  maxHumans: 120,
+  /** haut fait Chasseur d'étoiles : fragments à relier. */
+  hautFait: 5,
 };
 
 /**

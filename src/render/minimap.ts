@@ -7,6 +7,7 @@ import { assaultRoute } from '../sim/path';
 import { terrainAt } from '../sim/world';
 import { Camera } from './camera';
 import { couleurTrajet } from './convoi';
+import { couleurDanger, couleurFragment, traceEtoile } from './meteores';
 import { teinter as tc } from './teintes';
 
 interface Summary { cells: Uint8Array; nodes: number[] }
@@ -242,6 +243,26 @@ export class Minimap {
           const r = pass ? 2.5 : 3.5;
           g.fillRect(x - r, y - r, r * 2, r * 2);
         }
+      }
+    }
+    // pluie de météores : anneaux de danger aux impacts à venir, étoiles sur les fragments célestes
+    const pl = state.meteores;
+    if (pl !== undefined) {
+      if (pl.cur !== undefined) {
+        const dg = couleurDanger(this.modeCouleurs);
+        g.lineWidth = 1.3;
+        for (const im of pl.cur.impacts) {
+          if (im.done) continue;
+          const x = X(im.x - 0.5), y = Y(im.y - 0.5);
+          if (x < -4 || y < -4 || x > S + 4 || y > S + 4) continue;
+          g.strokeStyle = '#140a04'; g.lineWidth = 3.2; g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.stroke();
+          g.strokeStyle = dg; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.stroke();
+        }
+      }
+      for (const f of pl.frags) {
+        const x = Math.max(3, Math.min(S - 3, X(f.x))), y = Math.max(3, Math.min(S - 3, Y(f.y)));
+        g.fillStyle = '#140a04'; traceEtoile(g, x, y, 5.2); g.fill();
+        g.fillStyle = couleurFragment(f.kind, this.modeCouleurs); traceEtoile(g, x, y, 4); g.fill();
       }
     }
     // direction de l'assaut

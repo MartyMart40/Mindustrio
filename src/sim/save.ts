@@ -64,8 +64,11 @@ export function serialize(state: GameState): string {
   for (const c of state.chunks.values()) {
     const base = generateChunk(state.seed, c.cx, c.cy, state.planet);
     const diff: number[] = [];
-    for (let i = 0; i < c.nodeAmount.length; i++)
-      if (c.nodeAmount[i] !== base.nodeAmount[i] || c.nodeKind[i] !== base.nodeKind[i]) diff.push(i, c.nodeAmount[i]);
+    for (let i = 0; i < c.nodeAmount.length; i++) {
+      if (c.nodeAmount[i] === base.nodeAmount[i] && c.nodeKind[i] === base.nodeKind[i]) continue;
+      // un nœud dont le type a changé (fragment céleste posé par une pluie de météores) garde son type dans les bits hauts
+      diff.push(i, c.nodeKind[i] !== base.nodeKind[i] && c.nodeKind[i] !== 0 ? c.nodeAmount[i] | (c.nodeKind[i] << 16) : c.nodeAmount[i]);
+    }
     chunks.push([c.cx, c.cy, diff]);
   }
   const segments = { __t: 'Segs', v: packSegments(state.segments) };
@@ -95,8 +98,10 @@ export function deserialize(text: string): GameState {
   for (const [cx, cy, diff] of raw.chunks as [number, number, number[]][]) {
     const c = generateChunk(raw.seed, cx, cy, raw.planet ?? 1);
     for (let i = 0; i < diff.length; i += 2) {
-      c.nodeAmount[diff[i]] = diff[i + 1];
-      if (diff[i + 1] === 0) c.nodeKind[diff[i]] = 0;
+      const v = diff[i + 1], amount = v & 0xffff, kind = v >>> 16;
+      c.nodeAmount[diff[i]] = amount;
+      if (kind !== 0) c.nodeKind[diff[i]] = kind;
+      if (amount === 0) c.nodeKind[diff[i]] = 0;
     }
     chunks.set(cx + ',' + cy, c);
   }

@@ -233,7 +233,7 @@ export function tickConvoi(state: GameState): void {
     if (state.tick < c.next || state.tick % TPS !== 0) return;
     const w = state.waves;
     // jamais pendant un assaut, ni avec un incident surprise en préparation, ni dans une foule
-    if (w.phase !== 'calme' || (w.incident !== undefined && !w.incident.done) || state.humans.size > CONVOI.maxHumans) return;
+    if (w.phase !== 'calme' || (w.incident !== undefined && !w.incident.done) || state.humans.size > CONVOI.maxHumans || state.meteores?.cur !== undefined) return;
     if (!announce(state)) c.next = state.tick + 20 * TPS; // pas de route ou pas assez de répit : on réessaie bientôt
     return;
   }

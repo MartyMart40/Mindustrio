@@ -239,6 +239,8 @@ export function sectorRadius(state: GameState, type: OrganId = 'nodule'): number
 
 /** Priorité d'un nœud pour un nodule : les matières rares d'abord, les arbres en dernier. */
 const NODE_RANK: Record<number, number> = {
+  // fragments célestes (temporaires) : avant tout le reste
+  [NodeKind.FragmentIchor]: 5, [NodeKind.FragmentNeurogel]: 5, [NodeKind.FragmentOr]: 5,
   [NodeKind.VeineIchor]: 4, [NodeKind.EventMethane]: 3, [NodeKind.GisementOr]: 2, [NodeKind.GisementFer]: 1, [NodeKind.Arbre]: 0,
 };
 const SECTOR_TICKS = ORGANS.nodule.sectorTicks ?? 45;

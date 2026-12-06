@@ -91,6 +91,8 @@ import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
 import { CONSEIL_CONVOI, GROUPE_CONVOI, aDesBibittesDAttaque, convoiAnnonceJournal, convoiAnnonceTexte, convoiArriveTexte, convoiBilan, convoiCamionTexte } from './convoi';
 import { cibleRepere } from '../render/convoi';
+import { cibleVoir, fragmentLePlusProche } from '../render/meteores';
+import { CONSEIL_METEORES, FRAGMENT_PRIS_TEXTE, GROUPE_METEORES, fragmentRelieTexte, impactTexte, meteoresAnnonceJournal, meteoresAnnonceTexte, meteoresFinTexte } from './meteores';
 import type { TipLine, Tool } from './hud';
 
 const SAVE_KEY = SAVE_PRINCIPALE_KEY;
@@ -2217,6 +2219,32 @@ export function mount(root: HTMLElement): void {
           if (ev.detruit) { hud.banner('Convoi pillé en entier : Pillard !'); sfx.play('bossChute'); }
           break;
         }
+        case 'meteoresAnnonce':
+          // l'ombre et le badge disent le reste : bouton « Voir » vers l'impact (puis le fragment) le plus proche de la colonie
+          hud.toast(meteoresAnnonceTexte(), 'info', { x: ev.x, y: ev.y }, GROUPE_METEORES + ':annonce', false, 'critique', meteoresAnnonceJournal(ev.n), { label: 'Voir', run: seeMeteores });
+          sfx.play('alerte');
+          break;
+        case 'meteoresDebut':
+          hud.toast('La pluie de météores commence : fuis les ombres.', 'bad', undefined, GROUPE_METEORES + ':debut');
+          adviseOnce('meteores-conseil', CONSEIL_METEORES);
+          break;
+        case 'meteoreImpact': {
+          const d = Math.hypot(ev.x - cam.x, ev.y - cam.y);
+          if (d < 60) sfx.play('explosion');
+          const txt = impactTexte(ev);
+          if (txt !== null) { hud.toast(txt, 'bad', { x: ev.x, y: ev.y }, GROUPE_METEORES + ':impact'); overlay.alertAt = { x: ev.x, y: ev.y, until: now + 3000 }; }
+          break;
+        }
+        case 'fragmentRelie':
+          hud.toast(fragmentRelieTexte(ev.kind, ev.total), 'good', { x: ev.x, y: ev.y }, GROUPE_METEORES + ':relie');
+          sfx.play('gain');
+          break;
+        case 'fragmentPris':
+          hud.toast(FRAGMENT_PRIS_TEXTE, 'bad', { x: ev.x, y: ev.y }, GROUPE_METEORES + ':pris');
+          break;
+        case 'meteoresFin':
+          hud.toast(meteoresFinTexte(ev), 'info', undefined, GROUPE_METEORES + ':fin');
+          break;
         case 'bossArrive':
           hud.banner(bossArrivee(ev.boss), true);
           hud.toast('Boss en jeu : ' + HUMANS[ev.boss].name, 'bad', { x: ev.x, y: ev.y }, 'boss');
@@ -2326,6 +2354,12 @@ export function mount(root: HTMLElement): void {
     const t = cibleRepere(game, cur);
     if (t !== null) glide(t.x, t.y, cam.zoom < 13 ? 14 : undefined);
   }
+  /** Bouton « Voir » de l'annonce de la pluie : la caméra va au fragment le plus proche, sinon à l'impact à venir le plus proche. */
+  function seeMeteores(): void {
+    const t = cibleVoir(game);
+    if (t === null) { hud.toast('La pluie de météores est passée.', 'info', undefined, 'voir'); return; }
+    glide(t.x, t.y, cam.zoom < 13 ? 14 : undefined);
+  }
   /** Riposte aux méga-bibittes (chasseurs, balistes) : la première fois, une annonce et une ligne au journal. */
   function forgeHarpons(at: { x: number; y: number }): void {
     if (uiState(game).done.includes('riposte-harpon')) return;
@@ -2402,6 +2436,9 @@ export function mount(root: HTMLElement): void {
     } else if (ob.cible === 'bastion' || ob.cible === 'forteresse') {
       let bd = Infinity;
       try { for (const t of targetList(game)) if (t.kind === ob.cible && t.alive && t.dist < bd) { bd = t.dist; goal = { x: t.x, y: t.y }; } } catch { goal = null; }
+    } else if (ob.cible === 'fragment') {
+      const f = fragmentLePlusProche(game, b.x + 0.5, b.y + 0.5);
+      if (f) goal = { x: f.x, y: f.y };
     } else if (ob.cible === 'arbre' && startGrove()) {
       // un bosquet plutôt qu'un arbre isolé : c'est là que le nodule servira (le même que le cadrage de départ)
       const gr = startGrove()!;
