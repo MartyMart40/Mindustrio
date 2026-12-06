@@ -6,6 +6,7 @@
  */
 import { HUMANS, NID_RESERVE, ORGANS, OUVRIERES as OV, humanHitsAir } from '../content/content';
 import { pay } from './stock';
+import { denseOf } from './dense';
 import { brainRadius, planGrowth, startGrowth } from './tentacles';
 import type { GameState, Human, Organ, Ouvriere, Pt } from './types';
 import { TPS, tkey } from './types';
@@ -52,11 +53,12 @@ function nouvelle(hx: number, hy: number, rang: number): Ouvriere {
 function pont(state: GameState, gx: number, gy: number): Pt | null {
   let best: Pt | null = null, bd = Infinity;
   const r = OV.bridge;
+  const segIx = denseOf(state.segments);
   for (let dy = -r; dy <= r; dy++) {
     for (let dx = -r; dx <= r; dx++) {
       const d = Math.abs(dx) + Math.abs(dy);
       if (d >= bd || d === 0) continue;
-      const s = state.segments.get(tkey(gx + dx, gy + dy));
+      const s = segIx.get(gx + dx, gy + dy);
       if (s !== undefined && s.connected) { bd = d; best = { x: s.x, y: s.y }; }
     }
   }
@@ -105,11 +107,12 @@ function choisir(state: GameState, o: Organ, ws: Ouvriere[], w: Ouvriere, i: num
       const r = Math.floor(OV.radius);
       const cx = Math.floor(hx), cy = Math.floor(hy);
       const cuts: { k: number; x: number; y: number; d: number }[] = [];
+      const segIx = denseOf(state.segments);
       for (let dy = -r; dy <= r; dy++) {
         for (let dx = -r; dx <= r; dx++) {
-          const k = tkey(cx + dx, cy + dy);
-          const s = state.segments.get(k);
+          const s = segIx.get(cx + dx, cy + dy);
           if (s === undefined || s.connected) continue;
+          const k = tkey(cx + dx, cy + dy);
           if (!dans(s.x + 0.5, s.y + 0.5)) continue;
           if (o.avoid !== undefined && (o.avoid[k] ?? 0) > state.tick) continue;
           cuts.push({ k, x: s.x, y: s.y, d: dx * dx + dy * dy });
@@ -179,6 +182,7 @@ export function tickOuvrieres(state: GameState, humans: readonly Human[]): void 
     const hx = o.x + 0.5, hy = o.y + 0.5;
     const ws = o.ouv ??= Array.from({ length: OV.count }, (_, i) => nouvelle(hx, hy, i));
     const heal = (OV.heal * (state.evo.mods.nidHeal ?? 1)) / TPS;
+    let periln = -1; // danger au nid (même réponse pour toutes ses ouvrières au repos, les humains ne bougent pas ici)
     for (let i = 0; i < ws.length; i++) {
       const w = ws[i];
       if (w.hp <= 0) {
@@ -213,7 +217,10 @@ export function tickOuvrieres(state: GameState, humans: readonly Human[]): void 
 
       if (w.m === 0) {
         w.x = hx; w.y = hy;
-        if (humans.length > 0 && humainProche(humans, hx, hy, OV.danger)) continue;
+        if (humans.length > 0) {
+          if (periln < 0) periln = humainProche(humans, hx, hy, OV.danger) ? 1 : 0;
+          if (periln === 1) continue;
+        }
         if ((state.tick + o.id * 3 + i * 4) % 10 !== 0) continue;
         choisir(state, o, ws, w, i, humans);
         continue;

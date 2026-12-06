@@ -6,6 +6,8 @@
  * l'ordre de parcours « parent avant enfant » des segments reliés ; il est
  * complété au fil de la pousse et reconstruit après une coupe ou un retrait.
  */
+import { tapisChanged } from './tapisVersion';
+import { denseOf } from './dense';
 import { ANNULATION, SCAR_MAX, BRAIN, HEALING, NODES, ORGANS, OVERDRIVE, TENTACLE } from '../content/content';
 import { invalidatePath } from './path';
 import { rand } from './rng';
@@ -474,7 +476,7 @@ function dropOrgan(state: GameState, o: Organ): void {
   state.organs.delete(o.id);
   if (ORGANS[o.type].blocks) invalidatePath(state);
   const k = tkey(o.x, o.y);
-  if (state.organAt.get(k) === o.id) state.organAt.delete(k);
+  if (state.organAt.get(k) === o.id) denseOf(state.organAt).drop(k);
   const seg = state.segments.get(k);
   if (seg && seg.organ === o.id) seg.organ = 0;
   if (o.type === 'spawner') state.dirty = true; // son tapis disparaît
@@ -482,7 +484,7 @@ function dropOrgan(state: GameState, o: Organ): void {
 
 /** Retire un segment de la carte, avec son organe en ligne. */
 function dropSegment(state: GameState, key: number, seg: Segment): void {
-  state.segments.delete(key);
+  denseOf(state.segments).drop(key);
   const oid = seg.organ !== 0 ? seg.organ : state.organAt.get(key);
   if (oid !== undefined && oid !== 0) {
     const o = state.organs.get(oid);
@@ -630,6 +632,7 @@ function cutSegment(state: GameState, key: number, seg: Segment): void {
 
 /** Retire du cache et du tapis les segments notés par damageSegment. */
 function applyCuts(state: GameState, cache: Cache): void {
+  tapisChanged();
   const { lost, cover } = cache;
   const tapis = state.tapis;
   const offs = tapisOffsets(state);
@@ -659,11 +662,11 @@ function applyCuts(state: GameState, cache: Cache): void {
 
   // l'ordre de parcours garde les segments encore reliés, dans le même ordre
   const { order, kids, index } = cache;
-  index.clear();
+  // (index : clé -> rang dans l'ordre ; seuls les segments retirés sortent de l'index et seuls ceux qui changent de rang y sont réécrits)
   let n = 0;
   for (let i = 0; i < order.length; i++) {
     const s = order[i];
-    if (!s.connected) continue;
+    if (!s.connected) { index.delete(tkey(s.x, s.y)); continue; }
     let ks = kids[i];
     if (ks !== null) {
       let m = 0;
@@ -672,7 +675,7 @@ function applyCuts(state: GameState, cache: Cache): void {
       if (m === 0) ks = null;
     }
     order[n] = s; kids[n] = ks;
-    index.set(tkey(s.x, s.y), n);
+    if (n !== i) index.set(tkey(s.x, s.y), n);
     n++;
   }
   order.length = n; kids.length = n;
@@ -842,6 +845,7 @@ export function rebuildDerived(state: GameState): void {
 
   // tapis vivant
   const tapis = state.tapis;
+  tapisChanged();
   tapis.clear();
   const cover = new Map<number, number>();
   const bk = tkey(state.brain.x, state.brain.y);
@@ -860,6 +864,7 @@ export function rebuildDerived(state: GameState): void {
 
   // organes
   state.organAt.clear();
+  denseOf(state.organAt).invalidate();
   for (const o of state.organs.values()) {
     const k = tkey(o.x, o.y);
     state.organAt.set(k, o.id);
@@ -960,7 +965,7 @@ function addSegment(state: GameState, cache: Cache, x: number, y: number, parent
     absorbTimer: 0, connected: true, organ: 0, rr: 0,
   };
   if (auto) seg.auto = true;
-  state.segments.set(k, seg);
+  denseOf(state.segments).put(k, seg);
   // repousser sur la tuile d'un segment détruit répare la coupure : ses enfants orphelins (qui
   // désignent toujours cette tuile comme parent) sont rebranchés tout de suite, comme le ferait
   // un rechargement de la partie (rebuildDerived)
@@ -995,6 +1000,7 @@ function addSegment(state: GameState, cache: Cache, x: number, y: number, parent
   cache.n = state.segments.size;
 
   // tapis, et organes isolés que le tapis rejoint
+  tapisChanged();
   const offs = tapisOffsets(state);
   for (let j = 0; j < offs.length; j++) {
     const t = k + offs[j];

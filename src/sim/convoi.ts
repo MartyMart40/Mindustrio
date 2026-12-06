@@ -57,22 +57,19 @@ export function sideOf(state: GameState, route: readonly Pt[]): string {
   return ['est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest', 'nord', 'nord-est'][i];
 }
 
-interface Plan { route: Pt[]; tiles: number; from: number }
-
 /**
- * Trace la route du convoi vers le site `dest` : parcours en largeur (8 voisins, sans couper les coins) sur le
- * terrain de Sol, depuis la destination ; le départ est un autre site (`from`) ou, si `edge` est un angle, la tuile
- * atteignable du bord de la carte la plus proche de cet angle. Les parois du joueur sont ignorées. null si rien de
- * convenable (pas de grille, départ isolé, trajet trop court).
+ * Parcours en largeur depuis une tuile de destination : tableau des parents (-1 : la destination, -2 : hors d'atteinte).
+ * Il ne dépend que du terrain et de la destination (les parois du joueur sont ignorées) : la dernière demi-douzaine
+ * de destinations est mémorisée, un convoi sans route convenable ne refait plus le parcours à chaque tentative.
  */
-function plan(state: GameState, dest: Outpost, from: Outpost | null, edge: number): Plan | null {
-  const g = gridOf(state);
-  if (g === null) return null;
-  const { r, size, terrain } = g;
+const PAR_MEMO_MAX = 8;
+let parMemo: { terrain: unknown; entries: Map<number, Int32Array> } | null = null;
+function parentsFrom(terrain: ArrayLike<number>, size: number, r: number, di: number): Int32Array {
+  if (parMemo === null || parMemo.terrain !== terrain) parMemo = { terrain, entries: new Map() };
+  const hit = parMemo.entries.get(di);
+  if (hit !== undefined) return hit;
   const n = size * size;
   const idx = (x: number, y: number): number => (y + r) * size + x + r;
-  const di = idx(dest.x, dest.y);
-  if (di < 0 || di >= n || terrain[di] !== Terrain.Sol) return null;
   const par = new Int32Array(n).fill(-2);
   if (queue.length !== n) queue = new Int32Array(n);
   const q = queue;
@@ -92,6 +89,28 @@ function plan(state: GameState, dest: Outpost, from: Outpost | null, edge: numbe
       q[tail++] = j;
     }
   }
+  if (parMemo.entries.size >= PAR_MEMO_MAX) parMemo.entries.clear();
+  parMemo.entries.set(di, par);
+  return par;
+}
+
+interface Plan { route: Pt[]; tiles: number; from: number }
+
+/**
+ * Trace la route du convoi vers le site `dest` : parcours en largeur (8 voisins, sans couper les coins) sur le
+ * terrain de Sol, depuis la destination ; le départ est un autre site (`from`) ou, si `edge` est un angle, la tuile
+ * atteignable du bord de la carte la plus proche de cet angle. Les parois du joueur sont ignorées. null si rien de
+ * convenable (pas de grille, départ isolé, trajet trop court).
+ */
+function plan(state: GameState, dest: Outpost, from: Outpost | null, edge: number): Plan | null {
+  const g = gridOf(state);
+  if (g === null) return null;
+  const { r, size, terrain } = g;
+  const n = size * size;
+  const idx = (x: number, y: number): number => (y + r) * size + x + r;
+  const di = idx(dest.x, dest.y);
+  if (di < 0 || di >= n || terrain[di] !== Terrain.Sol) return null;
+  const par = parentsFrom(terrain, size, r, di);
   let start = -1;
   if (from !== null) {
     const si = idx(from.x, from.y);

@@ -8,6 +8,7 @@
  */
 import { NODES, ORGANS, PONT } from '../content/content';
 import { canAfford, gain, pay } from './stock';
+import { denseOf } from './dense';
 import { isBrainTile, rebuildDerived } from './tentacles';
 import type { CmdResult, GameState, Organ, Pt, Segment } from './types';
 import { NodeKind, Terrain, tkey } from './types';
@@ -126,7 +127,7 @@ function arriver(state: GameState, o: Organ): void {
         rooted: i === plan.path.length - 1 && node !== null && node.amount > 0 && NODES[node.kind] !== undefined && node.kind !== NodeKind.Aucun,
         absorbTimer: 0, connected: true, organ: 0, rr: 0, aerien: true,
       };
-      state.segments.set(k, seg);
+      denseOf(state.segments).put(k, seg);
       creees++;
     }
     parent = k;
