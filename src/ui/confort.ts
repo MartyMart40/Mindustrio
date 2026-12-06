@@ -141,7 +141,29 @@ export function defaultPref(key: string, coarse = isCoarse()): string {
   return d ? (coarse ? d.defTouch : d.defMouse) : '';
 }
 
+/**
+ * Lecture du stockage mémorisée un instant : la boucle de rendu lit une dizaine de préférences par image, et chaque
+ * lecture (stockage, recherche du choix, requête média pour le défaut) coûtait plus cher que ce qu'elle décide.
+ * Une écriture (setPref, autre onglet) ou un changement du Menu vide la mémoire ; sinon elle expire en 400 ms.
+ */
+const memoPrefs = new Map<string, { v: string; t: number }>();
+const TTL_PREF = 400;
+const horloge = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+try {
+  window.addEventListener('voracine-confort', () => memoPrefs.clear());
+  window.addEventListener('storage', () => memoPrefs.clear());
+} catch { /* sans fenêtre */ }
+
 export function getPref(key: string): string {
+  const now = horloge();
+  const m = memoPrefs.get(key);
+  if (m !== undefined && now - m.t < TTL_PREF && now >= m.t) return m.v;
+  const v = lirePref(key);
+  memoPrefs.set(key, { v, t: now });
+  return v;
+}
+
+function lirePref(key: string): string {
   const d = PREFS.find((p) => p.key === key);
   try {
     const v = window.localStorage.getItem(PREFIX + key);
@@ -151,6 +173,7 @@ export function getPref(key: string): string {
 }
 
 export function setPref(key: string, value: string): void {
+  memoPrefs.clear();
   try { window.localStorage.setItem(PREFIX + key, value); } catch { /* stockage indisponible */ }
 }
 

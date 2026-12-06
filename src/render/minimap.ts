@@ -53,23 +53,15 @@ export class Minimap {
     return s;
   }
 
-  draw(state: GameState, cam: Camera): void {
-    const g = this.g, S = this.size;
-    // la carte s'élargit avec l'infestation
-    let far = 40;
-    const bx = state.brain.x, by = state.brain.y;
-    let n = 0;
-    for (const s of state.segments.values()) {
-      if ((n++ & 7) !== 0) continue;
-      const d = Math.max(Math.abs(s.x - bx), Math.abs(s.y - by));
-      if (d > far) far = d;
-    }
-    const want = Math.max(70, Math.min(420, far * 1.35 + 24));
-    this.radius += (want - this.radius) * 0.25;
-    const R = this.radius, sc = S / (R * 2);
-    const X = (wx: number): number => (wx - bx - 0.5) * sc + S / 2;
-    const Y = (wy: number): number => (wy - by - 0.5) * sc + S / 2;
+  private statCanvas: HTMLCanvasElement | null = null;
+  private statG: CanvasRenderingContext2D | null = null;
+  private statOk = false;
+  private statSig = 0;
+  private statT = 0;
 
+  /** Le décor de la carte, dessiné dans `g` (repère de la mini-carte, ×2). */
+  private decor(state: GameState, g: CanvasRenderingContext2D, X: (wx: number) => number, Y: (wy: number) => number, sc: number): void {
+    const S = this.size;
     g.setTransform(2, 0, 0, 2, 0, 0);
     let pal = { sol: '#2b2a1e', roche: '#555048', eau: '#1c3a44', arbre: '#35702f' };
     try { const p = biomeOf(state.planet || 1).palette; pal = { sol: p.sol, roche: p.roche, eau: p.eau, arbre: p.arbre }; } catch { /* couleurs par défaut */ }
@@ -127,6 +119,41 @@ export class Minimap {
       const cs = ss + 1;
       for (const s of state.segments.values()) if (!s.connected) g.fillRect(X(s.x) - 0.5, Y(s.y) - 0.5, cs, cs);
     }
+  }
+
+  draw(state: GameState, cam: Camera): void {
+    const g = this.g, S = this.size;
+    // la carte s'élargit avec l'infestation
+    let far = 40;
+    const bx = state.brain.x, by = state.brain.y;
+    let n = 0;
+    for (const s of state.segments.values()) {
+      if ((n++ & 7) !== 0) continue;
+      const d = Math.max(Math.abs(s.x - bx), Math.abs(s.y - by));
+      if (d > far) far = d;
+    }
+    const want = Math.max(70, Math.min(420, far * 1.35 + 24));
+    this.radius += (want - this.radius) * 0.25;
+    const R = this.radius, sc = S / (R * 2);
+    const X = (wx: number): number => (wx - bx - 0.5) * sc + S / 2;
+    const Y = (wy: number): number => (wy - by - 0.5) * sc + S / 2;
+
+    // décor (sol, relief, tapis, nœuds, tentacules) : mis en cache, refait quand le monde change ou une fois par seconde
+    // (plus de dix mille petits rectangles à chaque passage sinon). Le reste (unités, alarmes, cadre) est redessiné à chaque fois.
+    const sig = state.chunks.size * 1000003 + state.tapis.size * 31 + state.segments.size * 7 + Math.round(R * 100) * 13 + Math.round(bx * 2) * 3 + Math.round(by * 2) * 5 + (state.planet || 1) * 11;
+    const now = performance.now();
+    if (!this.statOk || sig !== this.statSig || now - this.statT > 1000 || now < this.statT) {
+      if (!this.statG) {
+        this.statCanvas = document.createElement('canvas');
+        this.statCanvas.width = S * 2; this.statCanvas.height = S * 2;
+        this.statG = this.statCanvas.getContext('2d')!;
+      }
+      this.decor(state, this.statG, X, Y, sc);
+      this.statOk = true; this.statSig = sig; this.statT = now;
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(this.statCanvas!, 0, 0);
+    g.setTransform(2, 0, 0, 2, 0, 0);
     // « Montrer » : les organes cherchés en points clairs, les autres atténués
     if (this.focus) {
       const f = this.focus;

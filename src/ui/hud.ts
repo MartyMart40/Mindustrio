@@ -819,6 +819,8 @@ export class Hud {
    */
   setUndo(p: { text: string; secs: string } | null, onClick: () => void): void {
     this.undoFn = onClick;
+    // rien à montrer et déjà caché : pas de lecture de mise en page (offsetHeight force un calcul à chaque image)
+    if (!p && this.undoKey === '') return;
     const mode = this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0;
     const bottom = 'calc(' + ((this.sideBar() ? 6 : this.toolbar.offsetHeight + 12) + mode) + 'px + var(--sab))';
     // le tiroir d'organes ouvert recouvrirait ses cartes : le bouton se range, et revient à la fermeture
@@ -2525,7 +2527,7 @@ export class Hud {
     // bandeau : famine déclarée, ou réserve qui fond
     let key = '', text = '';
     const left = net < -0.05 ? state.stock.biomasse / -net : Infinity;
-    const tight = this.small();
+    const tight = (famine || (left < 45 && !state.gameOver && state.tick > 20 * TPS)) && this.small();
     if (famine) {
       // combien de temps le cerveau tient encore à ce rythme
       const dps = BRAIN.upkeep.famineDamagePerSec || 1;

@@ -3191,6 +3191,8 @@ export function mount(root: HTMLElement): void {
   // ------------------------------------------------------------ boucle
   let last = performance.now();
   let frameNo = 0;
+  let lacTapisVu = -1000;
+  let lacJeu: GameState | null = null;
 
   function snapshot(): void {
     const px = overlay.prevX, py = overlay.prevY;
@@ -3560,7 +3562,11 @@ export function mount(root: HTMLElement): void {
       sfx.setMeteores(game.gameOver || pl === undefined ? null : pl.phase, pl === undefined ? 0 : Math.max(0, (pl.startAt - game.tick) / TPS));
     }
     // stade 4 : un grand lac touche la colonie, l'Abysse peut couver le Kraken (vérifié de temps en temps, jusqu'au conseil)
-    if (frameNo % 300 === 7 && game.evo.stage >= 4 && !game.gameOver && !uiState(game).done.includes('conseil-kraken') && grandLacRelie(game) !== null) adviseOnce('conseil-kraken', conseilKraken());
+    if (frameNo % 300 === 7 && game.evo.stage >= 4 && !game.gameOver && (lacJeu !== game || Math.abs(game.tapis.size - lacTapisVu) >= 25) && !uiState(game).done.includes('conseil-kraken')) {
+      // balayage coûteux (jusqu'à 600 recherches de lac) : refait seulement quand le réseau a vraiment grandi, ou changé de partie
+      lacTapisVu = game.tapis.size; lacJeu = game;
+      if (grandLacRelie(game) !== null) adviseOnce('conseil-kraken', conseilKraken());
+    }
     if (frameNo % 30 === 4) {
       // un boss en jeu (aussi après un chargement de sauvegarde) ; la chute passe par l'événement bossTombe
       let boss = false, zep = false;
@@ -3618,7 +3624,7 @@ export function mount(root: HTMLElement): void {
         ambCiel.dessiner(cam, now / 1000, game, ciel.cycleForce);
       } finally { cam.x = cx0; cam.y = cy0; }
       if (session.actif) chaleurApercu();
-      if (frameNo % 12 === 1) { minimap.draw(game, cam); drawMinimapSites(minimap.canvas, game, minimap.radius, minimap.size); }
+      if (frameNo % 12 === 1 && minimap.canvas.offsetParent !== null) { minimap.draw(game, cam); drawMinimapSites(minimap.canvas, game, minimap.radius, minimap.size); } // carte cachée (compacte, Effets) : rien à peindre
       if (frameNo % 6 === 1) { hud.update(game, speed, tool, eff); if (game.bac === undefined && bacPanel.ouvert) bacPanel.fermer(); bacPanel.maj(game, speed || lastSpeed || 1); }
       const d1 = performance.now();
       perf.draw += d1 - d0; perf.draws++;

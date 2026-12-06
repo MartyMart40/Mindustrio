@@ -61,6 +61,7 @@ interface Sheet { canvas: HTMLCanvasElement; size: number; used: number; bytes: 
 
 export class OrganSprites {
   private sheets = new Map<string, Sheet>();
+  private cles = new Map<string, { col: string; dq: number; detail: boolean; mode: ModeCouleurs; tei: string; ce: string; key: string }>();
   private frame = 0;
   private built = 0;
   private octets = 0;
@@ -108,7 +109,15 @@ export class OrganSprites {
     // un organe immobile qui suinte a besoin d'une période : les gouttes tombent en boucle
     if (per === 0 && evo.suinte) per = PERIODE_SUINTE;
     const base = per === PERIOD[type as string];
-    const key = cleLutin(type, col, dq, detail, mode, apparenceCourante(), evo);
+    // clé de cache mémorisée par type tant que rien ne change : plus de concaténation de sept morceaux par organe et par image
+    const tei = apparenceCourante(), ce = cleEvolution(evo);
+    let mk = this.cles.get(type);
+    if (mk === undefined) { mk = { col: '', dq: -1, detail: false, mode, tei: '', ce: '', key: '' }; this.cles.set(type, mk); }
+    if (mk.col !== col || mk.dq !== dq || mk.detail !== detail || mk.mode !== mode || mk.tei !== tei || mk.ce !== ce) {
+      mk.col = col; mk.dq = dq; mk.detail = detail; mk.mode = mode; mk.tei = tei; mk.ce = ce;
+      mk.key = cleLutin(type, col, dq, detail, mode, tei, evo);
+    }
+    const key = mk.key;
     let s = this.sheets.get(key);
     if (!s && this.built >= BUILD_MAX && !varianteNue(evo)) {
       // pas de budget pour la variante : le dessin de base déjà prêt vaut mieux qu'un dessin en direct

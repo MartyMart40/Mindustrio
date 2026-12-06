@@ -20,6 +20,7 @@ import { Eau, ZOOM_EAU } from './eau';
 import type { ReglagesEau } from './eau';
 import { OrganSprites, SHADOW } from './sprites';
 import { dessinerYeux } from './evolutionCerveau';
+import type { EvolutionCerveau } from './evolutionVisuelle';
 import { accentGenes, evolutionCerveau, palierBlessureOrgane, palierMaturite, qualiteEvo, varianteOrgane, varianteVide } from './evolutionVisuelle';
 import { cadenceCerveau, formeCerveau, fractionVie, stadeAffiche, stadeValide } from './cerveau';
 import { dessinerParureArriere, dessinerParureAvant } from './cerveauDessin';
@@ -275,6 +276,8 @@ export class Renderer {
   private sprites = new OrganSprites();
   /** évolution visuelle des organes : variante réutilisée d'un organe à l'autre (aucune allocation par image) */
   private evoV = varianteVide();
+  /** évolution du cerveau : objet réutilisé d'une image à l'autre */
+  private evoCerv: EvolutionCerveau = { relief: 0, couronne: 0, forme: 'epines', filaments: 0, yeux: 0 };
   /** lutins des humains par type et par couleur (voir humains.ts) */
   private humSprites = new HumanSprites();
   /** lutins de l'escadrille de l'Aérodrome : libellule irisée, scarabée, flaque d'acide (voir escadrille.ts) */
@@ -2154,7 +2157,7 @@ export class Renderer {
     const c0 = R >= 2 ? 0.86 : 1.02;
     const cr = c0 * k * pulse;
     const parure = { forme, x, y, k, pulse, time, bp, live, mode: this.pal.mode, cr, cosm: formeCourante(), anime: live && !this.calm && !this.reduced,
-      evo: evolutionCerveau(this.stadeF < 0 ? state.evo.stage : this.stadeF, qualiteEvo(this.qualPref, this.lowDetail), state.genes) };
+      evo: evolutionCerveau(this.stadeF < 0 ? state.evo.stage : this.stadeF, qualiteEvo(this.qualPref, this.lowDetail), state.genes, this.evoCerv) };
     dessinerParureArriere(g, parure);
     g.fillStyle = OUTLINE;
     g.beginPath(); g.arc(x, y, 1.66 * k * pulse, 0, TAU); g.fill();
