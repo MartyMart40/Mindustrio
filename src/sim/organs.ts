@@ -3,7 +3,7 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { CREATURES, CREATURE_RULES, ECONOMY, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL } from '../content/content';
+import { CREATURES, CREATURE_RULES, ECONOMY, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL, SERPENT } from '../content/content';
 import { defiMult } from './defi';
 import { overdriveOn } from './evolution';
 import { denseOf } from './dense';
@@ -12,6 +12,7 @@ import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_B
 import { spawnCreature } from './combat';
 import { rand } from './rng';
 import { hatchOf } from './orders';
+import { noterMega, serpentDebloque } from './serpent';
 import { invalidatePath } from './path';
 import { biomeRules } from './scale';
 import { canAfford, deliver, pay } from './stock';
@@ -567,6 +568,11 @@ export function tickOrgans(state: GameState): void {
     } else if (n >= Math.floor((def.brood ?? 0) * mult + 1e-9)) continue;
     // plafond : une nuée entière doit tenir sous le plafond du type
     if (cdef.cap !== undefined && (byType.get(t) ?? 0) + (swarm?.max ?? 1) > cdef.cap) continue;
+    if (cdef.serpent === true) {
+      // Serpent céleste : verrouillé tant que deux méga-bibittes différentes ne sont pas écloses ; puis une très longue couvaison, avant le paiement
+      if (!serpentDebloque(state)) continue;
+      if (o.couve !== true) { o.couve = true; o.cooldown = SERPENT.couvaison / Math.max(0.1, state.evo.mods.hatch ?? 1); continue; }
+    }
     const price = t === def.spawn ? def.spawnCost : cdef.cost ?? def.spawnCost;
     if (price) {
       // sim-03 : Essaim, éclosions moins chères (hatchCost)
@@ -592,7 +598,11 @@ export function tickOrgans(state: GameState): void {
     born.home = o.id;
     alive.set(o.id, n + 1);
     if (cdef.cap !== undefined) byType.set(t, (byType.get(t) ?? 0) + 1);
-    if (cdef.mega) state.events.push({ type: 'megaEclot', creature: t, x: born.x, y: born.y });
+    if (o.couve !== undefined) delete o.couve;
+    if (cdef.mega) {
+      state.events.push({ type: 'megaEclot', creature: t, x: born.x, y: born.y });
+      if (noterMega(state, t)) state.events.push({ type: 'serpentPret' });
+    }
     o.cooldown = (cdef.hatchTicks ?? def.spawnTicks ?? 0) / Math.max(0.1, state.evo.mods.hatch ?? 1); // sim-03 : Essaim, Gestation rapide
   }
 }

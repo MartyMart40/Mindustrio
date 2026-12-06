@@ -204,6 +204,8 @@ export interface Organ {
   posture?: PostureId;
   /** sim-06 : couveuse, matrice : créature à faire éclore (absent = OrganDef.spawn), parmi OrganDef.spawns. */
   hatch?: CreatureId;
+  /** cocon royal : vrai quand la longue couvaison du Serpent céleste a eu lieu (l'éclosion suit). */
+  couve?: boolean;
   /** nid de méduse-sentinelle : la méduse qu'il garde (absente avant sa première naissance). */
   med?: Meduse;
   /** nid d'ouvrières : ses ouvrières (absentes avant le premier tic de travail du nid). */
@@ -228,7 +230,7 @@ export type CreatureId = 'rampant' | 'broyeur' | 'colosse'
   // sim-06 : rôles (tir à distance contre l'air, chasseur des humains dangereux)
   | 'cracheuse' | 'veilleur'
   // ailes : volantes (rapide, à distance) ; méga-bibittes (une seule en vie de chaque)
-  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine' | 'frelon' | 'portenuee'
+  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine' | 'frelon' | 'portenuee' | 'serpent'
   // terriers et nuée : fouisseuse (sous terre), bombe vivante (kamikaze), moucheron (nuée qui ralentit)
   | 'fouisseuse' | 'bombe' | 'moucheron'
   // Arbre-monde : spore ailée gratuite et éphémère (voir ARBRE.volee)
@@ -262,7 +264,15 @@ export interface Creature {
   mother?: number;
   /** spore de l'Arbre-monde : tics de vie restants, elle s'éteint à zéro. */
   ttl?: number;
+  /** Serpent céleste : cap, plongeon en cours et anneaux du corps (voir serpent.ts). */
+  sp?: SerpentEtat;
 }
+
+/**
+ * Serpent céleste : `ha` cap (radians), `dive` tics de plongeon restants (0 : il vole), `len` durée totale du plongeon,
+ * `imp` tics avant l'impact (absent une fois passé), `ring` positions (x, y) à plat des anneaux derrière la tête, de la tête vers la queue.
+ */
+export interface SerpentEtat { ha: number; dive: number; len: number; imp?: number; ring: number[] }
 
 export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   // sim-01 : unités à tactique propre (voir HumanDef.role)
@@ -593,6 +603,10 @@ export type SimEvent =
   | { type: 'arbreAbattu'; x: number; y: number; fini: boolean }
   /** une méga-bibitte vient d'éclore (annonce) : creature = son type, (x,y) : l'endroit. */
   | { type: 'megaEclot'; creature: CreatureId; x: number; y: number }
+  /** Serpent céleste : il vient de faire éclore la deuxième méga différente (le Cocon royal peut le couver), il plonge, il frappe. */
+  | { type: 'serpentPret' }
+  | { type: 'serpentPlonge'; x: number; y: number }
+  | { type: 'serpentImpact'; x: number; y: number }
   // économie (sim-04) : surrégime lancé (on = true) ou terminé (on = false) ;
   // poche de réserve crevée par les humains (perte = biomasse retirée du stock)
   | { type: 'surregime'; on: boolean }
@@ -792,6 +806,9 @@ export interface GameState {
 
   /** Pluie de météores : minuterie, pluie annoncée ou en cours, fragments célestes au sol. Absent d'une ancienne sauvegarde. */
   meteores?: MeteoresState;
+
+  /** méga-bibittes différentes déjà écloses dans la partie, de planète en planète (ids, sans doublon) : deux suffisent à débloquer le Serpent céleste. Absent : aucune. */
+  megasEclos?: CreatureId[];
 
   stats: {
     absorbed: Stock;          // total absorbé depuis le début

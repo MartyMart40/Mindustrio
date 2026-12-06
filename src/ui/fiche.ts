@@ -299,7 +299,8 @@ export class Fiche {
         h('b', undefined, e.name, bt);
         if (e.cout) h('small', undefined, e.cout, bt);
         bt.setAttribute('aria-pressed', e.actif ? 'true' : 'false');
-        bt.title = e.name + (e.cout ? ' : ' + e.cout : '');
+        bt.title = e.verrou ?? e.name + (e.cout ? ' : ' + e.cout : '');
+        if (e.verrou) { bt.disabled = true; bt.setAttribute('aria-disabled', 'true'); h('small', undefined, e.verrou, bt); }
         bt.addEventListener('click', () => this.act.order(e.id, undefined));
       }
     }
@@ -330,7 +331,7 @@ export class Fiche {
     const fresh = this.el.hidden || m.subject !== this.subject;
     if (fresh) { this.subject = m.subject; this.expanded = false; this.key = ''; this.ico.textContent = ''; if (m.organ) this.ico.appendChild(this.act.icon(m.organ)); this.ico.hidden = !m.organ; }
     this.el.hidden = false;
-    const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove, m.annulable || '', m.same ? 's' : '', m.copier || '', m.coller || '', m.autrePlan ? 'a' : '', m.pousser ? 'p' : '', m.pont || '', m.orders ? m.orders.resume + m.orders.autres + m.orders.postures.map((p) => p.id + p.actif).join() + m.orders.eclosion.map((e) => e.id + e.actif).join() : ''].join('|');
+    const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove, m.annulable || '', m.same ? 's' : '', m.copier || '', m.coller || '', m.autrePlan ? 'a' : '', m.pousser ? 'p' : '', m.pont || '', m.orders ? m.orders.resume + m.orders.autres + m.orders.postures.map((p) => p.id + p.actif).join() + m.orders.eclosion.map((e) => e.id + e.actif + (e.verrou ? 'v' : '')).join() : ''].join('|');
     if (key === this.key) return;
     this.key = key;
     this.isOrgan = !!m.organ;

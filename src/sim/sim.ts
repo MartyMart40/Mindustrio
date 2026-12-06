@@ -66,7 +66,7 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
     events: [], fx: [], gameOver: false,
     // sim-08 : champs optionnels propres à une planète, posés explicitement (l'essaimage
     // recopie cet état sur l'ancien : rien de la planète précédente ne doit survivre)
-    young: undefined, weather: undefined, alarm: undefined, adapt: undefined, pulsions: undefined, arbre: undefined,
+    young: undefined, weather: undefined, alarm: undefined, adapt: undefined, pulsions: undefined, arbre: undefined, megasEclos: undefined,
     ...(opts.defi ? { defi: { date: opts.defi.date, mod: opts.defi.mod } } : {}), // défi du jour (absent d'une partie normale)
     legacy: opts.legacy && opts.legacy.length > 0 ? [...opts.legacy] : undefined,
     legacyLevels: opts.legacyLevels && Object.keys(opts.legacyLevels).length > 0 ? { ...opts.legacyLevels } : undefined,

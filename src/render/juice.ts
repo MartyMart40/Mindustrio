@@ -349,6 +349,22 @@ export class Juice {
         if (this.vis(ev.x, ev.y, 4)) this.shake(6);
         break;
       }
+      case 'serpentPlonge': {
+        // le serpent s'abat : un anneau de vent pâle et un souffle d'étincelles claires (rien qu'un anneau en Effets réduits)
+        this.ring(ev.x, ev.y, 0.5, 3.4, 0.5, C_BLEU, 0.14, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 14, 2, 6, 0.6, 0.08, C_CLAIR, C_BLEU, 2);
+        break;
+      }
+      case 'serpentImpact': {
+        // le corps écrase la cible : onde de choc, éclats et poussière, petite secousse (pas en Effets réduits : shake() la coupe)
+        this.ring(ev.x, ev.y, 0.4, 4.2, 0.55, C_ORANGE, 0.22, true);
+        this.burst(ev.x, ev.y, 22, 1.5, 6, 0.7, 0.1, C_FEU, C_ORANGE, 4);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 12, 0.8, 3.6, 0.8, 0.12, C_DEBRIS, C_TERRE, 6);
+        if (this.vis(ev.x, ev.y, 6)) this.shake(3.5);
+        break;
+      }
       case 'surgit': {
         // fouisseuse : la terre gicle, une petite onde brune (rien qu'une onde en Effets réduits)
         this.ring(ev.x, ev.y, 0.2, 1.3, 0.35, C_TERRE, 0.12);

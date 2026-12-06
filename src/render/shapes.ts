@@ -6,6 +6,8 @@
 import { NodeKind } from '../sim/types';
 import type { AnimalId, CreatureId, HumanId, OrganId } from '../sim/types';
 import { teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
+import { drawSerpent } from './serpentDessin';
+import type { EtatSerpent } from './serpentDessin';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -758,7 +760,7 @@ export function drawAnimal(g: Ctx, type: AnimalId, x: number, y: number, u: numb
 }
 
 /** Ce que la silhouette d'une créature lit de son état : fouisseuse sous terre, mèche de la bombe, numéro (phase de la nuée), Effets réduits. */
-export interface EtatCreature { burrow?: boolean; fuse?: number; seed?: number; calm?: boolean }
+export interface EtatCreature { burrow?: boolean; fuse?: number; seed?: number; calm?: boolean; serpent?: EtatSerpent }
 
 export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: number, ang: number, t: number, col: string, etat?: EtatCreature): void {
   col = te(col);
@@ -777,6 +779,7 @@ export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: 
   if (type === 'frelon') { drawFrelon(g, x, y, u, ang, t, col); return; }
   if (type === 'portenuee') { drawPorteNuee(g, x, y, u, ang, t, col); return; }
   if (type === 'spore') { drawSpore(g, x, y, u, ang, t, col); return; }
+  if (type === 'serpent') { drawSerpent(g, x, y, u, ang, t, col, etat?.serpent); return; }
   const r = 0.23 * u;
   const legs = 3;
   const c = Math.cos(ang), s = Math.sin(ang);
@@ -877,6 +880,7 @@ function drawVeilleur(g: Ctx, x: number, y: number, u: number, ang: number, t: n
  */
 export function rayonCreature(type: CreatureId): number {
   switch (type) {
+    case 'serpent': return 2.4;
     case 'portenuee': return 2.6;
     case 'leviathan': return 2.2;
     case 'frelon': return 0.5;

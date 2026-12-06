@@ -480,9 +480,9 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   },
   // méga-bibittes : stade 4, éclosion très longue et très chère, une seule vivante de chaque
   cocon_royal: {
-    name: 'Cocon royal', desc: 'Couve une méga-bibitte, une seule de chaque à la fois : Léviathan ailé, Béhémoth ou Reine-mère. Éclosion très lente et prix énorme (voir sa fiche et le Codex).',
+    name: 'Cocon royal', desc: 'Couve une méga-bibitte, une seule de chaque à la fois : Léviathan ailé, Béhémoth ou Reine-mère, et, après deux méga-bibittes différentes écloses, le Serpent céleste. Éclosion très lente et prix énorme (voir sa fiche et le Codex).',
     cost: { biomasse: 900, chitine: 300, or: 100 }, hp: 900, color: '#3fd6b8', stage: 4, place: 'tapis', buildTicks: 14 * TPS,
-    spawn: 'leviathan', spawnTicks: 180 * TPS, spawnCost: { biomasse: 18000, chitine: 800, or: 500, methane: 700 }, brood: 3, spawns: ['leviathan', 'behemoth', 'reine'],
+    spawn: 'leviathan', spawnTicks: 180 * TPS, spawnCost: { biomasse: 18000, chitine: 800, or: 500, methane: 700 }, brood: 3, spawns: ['leviathan', 'behemoth', 'reine', 'serpent'],
   },
   // volants lourds (stade 4) : frelons de siège, et le Porte-nuée, porte-avions vivant
   aerodrome: {
@@ -540,6 +540,8 @@ export interface CreatureDef {
   lays?: { type: CreatureId; every: number; cap: number; verb?: string; article?: string };
   /** multiplicateur de dégâts de mêlée contre les humains (absent : 1) : un frelon de siège frappe faiblement les soldats. */
   vsHuman?: number;
+  /** Serpent céleste : vole en anneaux et plonge sur sa cible (voir SERPENT et serpent.ts). */
+  serpent?: boolean;
 }
 /** Poids d'une créature dans l'alerte et l'entretien (1 sauf mention contraire). */
 export function creatureWeight(type: CreatureId): number { return CREATURES[type].weight ?? 1; }
@@ -604,10 +606,29 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
     lays: { type: 'libellule', every: 4 * TPS, cap: 8, verb: 'largue', article: 'une' }, hatchTicks: 260 * TPS,
     cost: { biomasse: 28000, chitine: 1300, or: 800, methane: 900, neurogel: 700, ichor: 10 },
     desc: 'Méga-bibitte volante, porte-avions vivant. Presque immobile, énorme, avec des points de vie colossaux : elle largue une libellule gratuite toutes les 4 secondes, jusqu\'à huit en vie, et crache de l\'acide en zone. Le filet des lance-filets ne la retient pas. Une seule à la fois, et c\'est la bibitte la plus chère du jeu.' },
+  serpent: { name: 'Serpent céleste', hp: 100000, damage: 200, cooldown: 40 * TPS, range: 2, speed: 1.6, color: '#7a3fd0', aggro: 80, hitsAir: true, flying: true,
+    mega: true, cap: 1, vsPost: 1.5, weight: 8, serpent: true, hatchTicks: 600 * TPS,
+    cost: { biomasse: 85000, chitine: 3600, or: 2400, methane: 2700, neurogel: 2100, ichor: 30 },
+    desc: 'La méga-bibitte ultime : un immense serpent volant, fait d\'anneaux qui suivent sa tête et ondulent dans le ciel. Il plonge sur un bastion ou la forteresse, le traverse en ligne et écrase tout ce qui est sous son corps, puis remonte et se recharge longuement. Une seule barre de vie, mais son corps raccourcit quand elle baisse. Débloqué après deux méga-bibittes différentes écloses, c\'est la bibitte la plus chère du jeu.' },
   reine: { name: 'Reine-mère', hp: 24000, damage: 70, cooldown: 60, range: 2.4, speed: 0.5, color: '#d6a640', aggro: 70, mega: true, cap: 1, vsPost: 1,
     lays: { type: 'rampant', every: 5 * TPS, cap: 12 }, hatchTicks: 200 * TPS,
     cost: { biomasse: 17000, chitine: 750, or: 450, methane: 500, neurogel: 400 },
     desc: 'Méga-bibitte pondeuse. Très lente, énorme, elle marche avec la meute et pond un rampant toutes les 5 secondes, jusqu\'à douze en vie. Ses propres coups sont faibles : sa force, c\'est la couvée. Une seule à la fois, et elle coûte une fortune.' },
+};
+
+/**
+ * Serpent céleste. `debloque` : nombre de méga-bibittes différentes à avoir fait éclore dans la partie (le compteur suit l'essaimage). `couvaison` : attente en plus
+ * de celle du cocon avant son éclosion (tics). Corps : `anneaux` anneaux derrière la tête, espacés de `ecart` tuiles, chacun frappe
+ * dans un rayon `rayon` ; il en garde au moins `minAnneaux` à l'écran quand sa vie baisse. Vol : cap qui ondule (`onde`, `ondeAmp`),
+ * virage maximal `virage` (rad par tic), il ne vire plus à moins de `passe` tuiles de sa cible tant qu'il se recharge.
+ * Plongeon : à `portee` tuiles au plus (et `mini` au moins), cap aligné à `aligne` radians près ; il file à `vitesse` tuiles par seconde
+ * sur la cible puis `depassement` tuiles au-delà ; `degats` par anneau et par seconde ; recharge de `recharge` tics.
+ */
+export const SERPENT = {
+  debloque: 2, couvaison: 420 * TPS,
+  anneaux: 13, ecart: 1.05, rayon: 1.3, minAnneaux: 5,
+  onde: 0.07, ondeAmp: 0.018, virage: 0.022, passe: 14,
+  portee: 26, mini: 6, aligne: 0.5, depassement: 14, vitesse: 9, degats: 200, recharge: 40 * TPS,
 };
 
 /** sim-06 : consignes des couveuses et matrices (Organ.posture ; absent = 'chasse'). */

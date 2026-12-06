@@ -4,13 +4,16 @@
  */
 import { CREATURES, ORGANS, POSTURES, POSTURE_ORDER } from '../content/content';
 import { hatchOf, postureOf } from '../sim/orders';
-import type { Command, CreatureId, Organ, PostureId } from '../sim/types';
+import { serpentDebloque } from '../sim/serpent';
+import type { Command, CreatureId, GameState, Organ, PostureId } from '../sim/types';
 import { costWords } from './widgets';
 
 /** Hauteur minimale des boutons de consigne, en px (cible tactile). */
 export const CONSIGNE_BTN_MIN = 44;
 
-export interface ChoixEclosion { id: CreatureId; name: string; cout: string; actif: boolean }
+export interface ChoixEclosion { id: CreatureId; name: string; cout: string; actif: boolean;
+  /** raison du verrouillage (Serpent céleste avant deux méga différentes écloses) ; absent : choisissable */
+  verrou?: string }
 export interface ChoixPosture { id: PostureId; name: string; actif: boolean }
 export interface ConsigneModel {
   /** les créatures possibles ; vide ou une seule : pas de choix à proposer */
@@ -33,7 +36,7 @@ export function recoitConsigne(type: string): boolean {
 }
 
 /** Le modèle de la fiche pour cet organe, ou null s'il ne reçoit pas de consigne. */
-export function consigneModel(o: Organ, autres = 0): ConsigneModel | null {
+export function consigneModel(o: Organ, autres = 0, etat?: GameState): ConsigneModel | null {
   if (!recoitConsigne(o.type)) return null;
   const def = ORGANS[o.type];
   const cur = hatchOf(o);
@@ -41,7 +44,9 @@ export function consigneModel(o: Organ, autres = 0): ConsigneModel | null {
   const liste = def.spawns ?? (def.spawn !== undefined ? [def.spawn] : []);
   const eclosion = liste.map((id): ChoixEclosion => {
     const cost = id === def.spawn ? def.spawnCost : CREATURES[id].cost ?? def.spawnCost;
-    return { id, name: CREATURES[id].name, cout: cost ? costWords(cost) : '', actif: id === cur };
+    const ch: ChoixEclosion = { id, name: CREATURES[id].name, cout: cost ? costWords(cost) : '', actif: id === cur };
+    if (CREATURES[id].serpent === true && etat !== undefined && !serpentDebloque(etat)) ch.verrou = 'Verrouillé : fais d’abord éclore deux méga-bibittes différentes.';
+    return ch;
   });
   const postures = POSTURE_ORDER.map((id): ChoixPosture => ({ id, name: POSTURES[id].name, actif: id === post }));
   const parts: string[] = [];

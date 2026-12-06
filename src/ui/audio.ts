@@ -21,7 +21,7 @@ export { getVibrations, peutVibrer, setVibrations } from './vibre';
 
 export type SfxName =
   | 'pousse' | 'organe' | 'retire' | 'absorbe' | 'tir' | 'tirHumain' | 'acide' | 'mort'
-  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil' | 'coupe' | 'avantPoste' | 'adaptation' | 'mega' | 'surgit' | 'bombe' | 'nuee' | 'boss' | 'bossChute' | 'bossPas' | 'bossCanon' | 'arbre' | 'chute' | 'impact'
+  | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil' | 'coupe' | 'avantPoste' | 'adaptation' | 'mega' | 'surgit' | 'bombe' | 'nuee' | 'boss' | 'bossChute' | 'bossPas' | 'bossCanon' | 'arbre' | 'chute' | 'impact' | 'serpent'
   | 'criRampant' | 'criVolant' | 'rugissement' | 'stridule' | 'ruche' | 'dard';
 
 const MUTE_KEY = 'voracine.muet';
@@ -34,11 +34,11 @@ const GAP: Record<SfxName, number> = {
   pousse: 70, organe: 120, retire: 120, absorbe: 260, tir: 75, tirHumain: 95, acide: 200, mort: 110,
   assaut: 3000, repousse: 3000, cerveau: 700, evolution: 300, stade: 1000, defaite: 4000, refus: 250, famine: 6000, croissance: 1500, jonction: 400, essaim: 3000, bastion: 1500, forteresse: 3000, conquete: 3000,
   ui: 60, pose: 120, alerte: 3000, gain: 400, explosion: 120, site: 1200, debarque: 2500, conseil: 4000, coupe: 1200, avantPoste: 2000, adaptation: 1500, mega: 4000, surgit: 160, bombe: 110, nuee: 900,
-  boss: 6000, bossChute: 6000, bossPas: 700, bossCanon: 1500, arbre: 8000, chute: 4000, impact: 4000,
+  boss: 6000, bossChute: 6000, bossPas: 700, bossCanon: 1500, arbre: 8000, chute: 4000, impact: 4000, serpent: 2500,
   criRampant: 450, criVolant: 450, rugissement: 1500, stridule: 260, ruche: 2000, dard: 220,
 };
 /** sons qui passent même quand toutes les voix sont prises */
-const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega', 'boss', 'bossChute', 'arbre', 'chute', 'impact']);
+const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega', 'boss', 'bossChute', 'arbre', 'chute', 'impact', 'serpent']);
 
 type Ctor = typeof AudioContext;
 
@@ -630,6 +630,14 @@ export class Sfx {
           this.tone('sawtooth', 70 * r, 38, 1.7, 0.12 * vol, 0.9);
           this.tone('sawtooth', 73 * r, 40, 1.7, 0.1 * vol, 0.92);
           this.tone('sine', 36, 30, 1.5, 0.32 * vol, 0.95);
+          break;
+        case 'serpent':
+          // cri grave du Serpent céleste : un mugissement qui monte et se brise, puis un long grondement qui s'effondre, sur un souffle de vent
+          this.tone('sawtooth', 52 * r, 104 * r, 0.7, 0.14 * vol);
+          this.tone('sawtooth', 55 * r, 107 * r, 0.7, 0.1 * vol, 0.02);
+          this.tone('sine', 104 * r, 36, 1.6, 0.32 * vol, 0.6);
+          this.tone('sawtooth', 107 * r, 40, 1.5, 0.09 * vol, 0.62);
+          this.noise('bandpass', 260, 1100, 1.3, 0.12 * vol, 0.1, 2);
           break;
         case 'boss':
           // arrivée d'un boss : trois coups de sirène qui descendent, grondement qui monte, claquement de métal
