@@ -12,12 +12,12 @@ import { CIEL_CAP, alphaNuit, forceMeteo, nombreFlocons, nombreParticules, teint
 import type { TeinteCycle } from './cielMath';
 import { biomeOf } from '../content/content';
 
-const VOILE: Record<MeteoId, string> = { poussiere: '#c8903c', cendres: '#3a3438', crue: '#4a78a8', orage: '#1c2640', blizzard: '#e6f0fa' };
-const VOILE_ALPHA: Record<MeteoId, number> = { poussiere: 0.26, cendres: 0.3, crue: 0.14, orage: 0, blizzard: 0.4 };
+const VOILE: Record<MeteoId, string> = { poussiere: '#c8903c', cendres: '#3a3438', crue: '#4a78a8', orage: '#1c2640', blizzard: '#e6f0fa', eruption: '#b0300e' };
+const VOILE_ALPHA: Record<MeteoId, number> = { poussiere: 0.26, cendres: 0.3, crue: 0.14, orage: 0, blizzard: 0.4, eruption: 0.36 };
 /** couleurs des voiles de nuit et de l'aube (aussi utilisées par les calques HTML) */
 export const VOILE_NUIT = '#0b1233';
 export const VOILE_CHAUD = '#ff9a50';
-const TRAIT: Record<MeteoId, string> = { poussiere: '#e6c078', cendres: '#b8b0b0', crue: '#bfdcf5', orage: '#cfe0f8', blizzard: '#ffffff' };
+const TRAIT: Record<MeteoId, string> = { poussiere: '#e6c078', cendres: '#b8b0b0', crue: '#bfdcf5', orage: '#cfe0f8', blizzard: '#ffffff', eruption: '#ffb060' };
 /** teintes des voiles HTML de l'orage : ciel d'orage sombre, flash bleu pâle */
 export const VOILE_ORAGE = '#141c33';
 export const VOILE_FLASH = '#dbe8ff';
@@ -213,8 +213,11 @@ export class Ciel {
     this.majDom(dom && !this.eclActif && aNuit >= 0.004 ? aNuit : 0, dom && chaud > 0.004 ? chaud : 0, dom ? aOrage : 0, dom ? flash : 0);
     const lueurOn = cyc !== null && cyc.nuit > 0.3 && !this.calm && !this.eclActif;
     // banquise : une neige fine tombe en permanence (pas en Effets réduits, ni avec le mouvement réduit)
-    const nFlocons = !this.reduced && biomeOf(state.planet || 1).id === 'banquise' ? nombreFlocons(this.level, this.calm) : 0;
-    if (!meteoOn && nFlocons === 0 && (dom ? !lueurOn : aNuit < 0.004)) { this.lastT = -1; return; }
+    const biomeId = biomeOf(state.planet || 1).id;
+    const nFlocons = !this.reduced && biomeId === 'banquise' ? nombreFlocons(this.level, this.calm) : 0;
+    // volcan : une cendre fine tombe et des braises montent en permanence (même réglage que la neige)
+    const nCendres = !this.reduced && biomeId === 'volcan' ? nombreFlocons(this.level, this.calm) : 0;
+    if (!meteoOn && nFlocons === 0 && nCendres === 0 && (dom ? !lueurOn : aNuit < 0.004)) { this.lastT = -1; return; }
     const dt = this.lastT < 0 ? 0 : Math.min(0.1, Math.max(0, time - this.lastT));
     this.lastT = time;
     g.save();
@@ -251,6 +254,12 @@ export class Ciel {
           g.fillRect(-w * 0.2 + u * w * 1.4 - w * 0.35, h * (0.15 + 0.5 * ((i * 0.618 + Math.floor(time * 0.37 + i * 0.5) * 0.37) % 1)), w * 0.7, h * 0.22);
         }
       }
+      if (kind === 'eruption' && m.force > 0 && !doux) {
+        // le ciel bat comme un brasier : un voile orangé qui respire
+        g.globalAlpha = 0.07 * m.force * (0.5 + 0.5 * Math.sin(time * 2.3 + Math.sin(time * 0.7) * 2));
+        g.fillStyle = '#ff7a30';
+        g.fillRect(0, 0, w, h);
+      }
       if (kind === 'crue' && m.force > 0 && !doux) {
         // reflets : une bande claire qui respire lentement
         g.globalAlpha = 0.05 * m.force * (0.6 + 0.4 * Math.sin(time * 1.3));
@@ -263,6 +272,7 @@ export class Ciel {
       if (age >= 0) this.foudre(g, cam, state, age, doux);
     }
     if (nFlocons > 0 && !(meteoOn && kind === 'blizzard' && m !== null && m.force > 0.5)) this.neige(g, nFlocons, w, h, dt, time);
+    if (nCendres > 0 && !(meteoOn && kind === 'eruption' && m !== null && m.force > 0.5)) this.cendreVolcan(g, nCendres, w, h, dt, time, 0.5);
 
     if (cyc !== null && cyc.nuit > 0.3 && !this.calm && !this.eclActif) {
       const sp = this.spriteLueur();
@@ -278,6 +288,37 @@ export class Ciel {
       }
     }
     g.restore();
+    g.globalAlpha = 1;
+  }
+
+  /** Cendre et braises du volcan : des flocons gris qui tombent en dérivant, des braises orange qui montent (deux tracés). */
+  private cendreVolcan(g: CanvasRenderingContext2D, n: number, w: number, h: number, dt: number, time: number, force: number): void {
+    if (!this.init) this.graines(w, h);
+    const px = this.px, py = this.py, v = this.v, ph = this.ph;
+    const contraste = normMode(getPref('couleurs')) === 'contraste';
+    const braise = (i: number): boolean => i % 4 === 0;
+    for (let i = 0; i < n; i++) {
+      if (braise(i)) {
+        py[i] -= (26 + 40 * v[i]) * dt;
+        px[i] += (Math.sin(time * 1.3 + ph[i] * 9) * 16 + 6) * dt;
+        if (py[i] < -6) py[i] += h + 12;
+      } else {
+        py[i] += (18 + 22 * v[i]) * dt;
+        px[i] += (Math.sin(time * 0.7 + ph[i]) * 10 + 7) * dt;
+        if (py[i] > h) py[i] -= h + 6;
+      }
+      if (px[i] < 0) px[i] += w; else if (px[i] > w) px[i] -= w;
+    }
+    g.globalAlpha = (contraste ? 0.85 : 0.55) * force * 1.8;
+    g.fillStyle = contraste ? '#e8e0e0' : '#b6aaae';
+    g.beginPath();
+    for (let i = 0; i < n; i++) if (!braise(i)) { const s = 1.4 + 1.6 * v[i]; g.rect(px[i], py[i], s, s); }
+    g.fill();
+    g.globalAlpha = 0.95;
+    g.fillStyle = contraste ? '#ffe040' : '#ff8a3a';
+    g.beginPath();
+    for (let i = 0; i < n; i++) if (braise(i)) { const s = 1.5 + 1.2 * v[i] * (0.6 + 0.4 * Math.sin(time * 9 + ph[i] * 50)); g.rect(px[i], py[i], s, s); }
+    g.fill();
     g.globalAlpha = 1;
   }
 
@@ -310,6 +351,7 @@ export class Ciel {
     if (!this.init) this.graines(w, h);
     const px = this.px, py = this.py, v = this.v, ph = this.ph;
     g.globalAlpha = Math.min(1, f) * (kind === 'cendres' || kind === 'blizzard' ? 0.75 : kind === 'orage' ? 0.55 : 0.5);
+    if (kind === 'eruption') { this.cendreVolcan(g, n, w, h, dt, time, 1); return; }
     if (kind === 'cendres') {
       g.fillStyle = TRAIT.cendres;
       for (let i = 0; i < n; i++) {

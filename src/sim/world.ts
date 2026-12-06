@@ -6,7 +6,7 @@
  * garanties de départ (bosquets, fer, or...) d'une courte liste calculée par graine.
  * Rien ne dépend de l'ordre dans lequel les morceaux sont générés.
  */
-import { ANIMALS, BIOMES, CONQUEST, NODE_MIN_DIST, OUTPOST, biomeOf } from '../content/content';
+import { ANIMALS, BIOMES, CONQUEST, NODE_MIN_DIST, OUTPOST, VOLCAN, biomeOf } from '../content/content';
 import type { Biome } from '../content/content';
 import { biomeRules, planetRichness, rawTargets, traitOf } from './scale';
 import type { PlanetTarget } from './scale';
@@ -83,9 +83,67 @@ function baseTerrain(seed: number, x: number, y: number): Terrain {
   const guard = d2 < 576 ? ((24 - Math.sqrt(d2)) / 24) * 0.25 : 0;
   const rock = 0.65 * vnoise(mix(seed, 1), x, y, 11) + 0.35 * vnoise(mix(seed, 2), x, y, 5);
   if (rock > 0.69 + guard + BIO.rock) return Terrain.Roche;
+  if (BIO.regles?.lave === true && d2 >= 400 && laveChamp(seed, x, y) > 0.7 + guard) return Terrain.Lave; // volcan seulement
   const water = 0.8 * vnoise(mix(seed, 3), x, y, 18) + 0.2 * vnoise(mix(seed, 4), x, y, 7);
   if (water > 0.73 + guard + BIO.water) return Terrain.Eau;
   return Terrain.Sol;
+}
+
+/**
+ * Coulées de lave du volcan : un bruit étiré le long d'une direction propre à la graine (des rubans sinueux plutôt que des
+ * lacs ronds), tordu par un second bruit. Au-dessus de 0,7 : de la lave. PUR, ne sert que sur un biome à lave.
+ */
+function laveChamp(seed: number, x: number, y: number): number {
+  const a = hash2(seed, 17, 29) * TWO_PI;
+  const c = Math.cos(a), s = Math.sin(a);
+  const u = x * c + y * s, v = -x * s + y * c;
+  const tord = 4 * vnoise(mix(seed, 83), x, y, 12);
+  return 0.72 * vnoise(mix(seed, 81), (u + tord) * 0.45, v * 1.5, 11) + 0.28 * vnoise(mix(seed, 82), u * 0.8, v * 1.2, 4);
+}
+
+/**
+ * Champ d'obsidienne du volcan : vrai sur une tuile (de sol) couverte de verre noir, où poussent des gisements de fer et d'or
+ * (voir generateChunk). PUR (graine + planète), faux partout hors volcan et près du point de chute.
+ */
+export function obsidienneAt(seed: number, planet: number, x: number, y: number): boolean {
+  if (biomeOf(planet).regles?.lave !== true) return false;
+  if (x * x + y * y < 576) return false;
+  return 0.7 * vnoise(mix(seed, 91), x, y, 9) + 0.3 * vnoise(mix(seed, 92), x, y, 4) > 0.64;
+}
+
+/** Une fumerolle (geyser de vapeur) : tuile, période (tics) et décalage de sa phase (voir etatFumerolle dans volcan.ts). */
+export interface Fumerolle { x: number; y: number; periode: number; decalage: number }
+const SANS_FUMEROLLE: Fumerolle[] = [];
+const fumerollesMemo = new Map<string, Fumerolle[]>();
+
+/**
+ * Fumerolles d'un morceau : une cellule de VOLCAN.fumerolle.cellule tuiles en porte une avec la probabilité proba, sur du sol
+ * naturel (ni lave ni roche), jamais près du point de chute. PUR (graine + planète + morceau), mémorisé.
+ */
+export function fumerollesDuMorceau(seed: number, planet: number, cx: number, cy: number): readonly Fumerolle[] {
+  if (biomeOf(planet).regles?.lave !== true) return SANS_FUMEROLLE;
+  const key = seed + ':' + planet + ':' + cx + ',' + cy;
+  const memo = fumerollesMemo.get(key);
+  if (memo !== undefined) return memo;
+  const F = VOLCAN.fumerolle, C = F.cellule, n = CHUNK / C;
+  const out: Fumerolle[] = [];
+  const saved = BIO;
+  BIO = biomeOf(planet);
+  for (let gy = cy * n; gy < cy * n + n; gy++) {
+    for (let gx = cx * n; gx < cx * n + n; gx++) {
+      if (hash2(mix(seed, 95), gx, gy) >= F.proba) continue;
+      const x = gx * C + 3 + Math.floor(hash2(mix(seed, 96), gx, gy) * (C - 6));
+      const y = gy * C + 3 + Math.floor(hash2(mix(seed, 97), gx, gy) * (C - 6));
+      if (x * x + y * y < F.distMin * F.distMin) continue;
+      if (baseTerrain(seed, x, y) !== Terrain.Sol) continue;
+      const periode = F.periode[0] + Math.floor(hash2(mix(seed, 98), gx, gy) * (F.periode[1] - F.periode[0]));
+      out.push({ x, y, periode, decalage: Math.floor(hash2(mix(seed, 99), gx, gy) * periode) });
+    }
+  }
+  BIO = saved;
+  if (fumerollesMemo.size > 600) fumerollesMemo.clear();
+  fumerollesMemo.set(key, out);
+  return out;
 }
 
 /**
@@ -401,6 +459,24 @@ export function generateChunk(seed: number, cx: number, cy: number, planet = 1):
     }
   }
 
+  // 2b. volcan : des gisements de fer et d'or poussent dans les champs d'obsidienne
+  const volcan = BIO.regles?.lave === true;
+  if (volcan) {
+    const sO = mix(seed, 101), sOA = mix(seed, 102);
+    for (let ly = 0; ly < CHUNK; ly++) {
+      for (let lx = 0; lx < CHUNK; lx++) {
+        const i = ly * CHUNK + lx;
+        if (terrain[i] !== Terrain.Sol || nodeKind[i] !== NodeKind.Aucun) continue;
+        const x = x0 + lx, y = y0 + ly;
+        const d2 = x * x + y * y;
+        if (d2 <= SAFE_R2 || hash2(sO, x, y) >= VOLCAN.obsidienne.densite || !obsidienneAt(seed, planet, x, y)) continue;
+        const kind = hash2(sO, y, x) < 0.7 ? NodeKind.GisementFer : NodeKind.GisementOr;
+        nodeKind[i] = kind;
+        nodeAmount[i] = amountFor(kind, hash2(sOA, x, y), Math.sqrt(d2));
+      }
+    }
+  }
+
   // 3. garanties de départ, par-dessus tout le reste
   const sG = mix(seed, 61);
   const gn = G.nodes;
@@ -420,6 +496,15 @@ export function generateChunk(seed: number, cx: number, cy: number, planet = 1):
         terrain[i] = Terrain.Sol; nodeKind[i] = NodeKind.Aucun; nodeAmount[i] = 0;
       }
     }
+  }
+
+  // 5. volcan : le sol d'une fumerolle est nu (ni arbre ni gisement)
+  if (volcan) {
+    for (const f of fumerollesDuMorceau(seed, planet, cx, cy)) {
+      const i = (f.y - y0) * CHUNK + (f.x - x0);
+      terrain[i] = Terrain.Sol; nodeKind[i] = NodeKind.Aucun; nodeAmount[i] = 0;
+    }
+    BIO = biomeOf(planet); RICH = planetRichness(planet);
   }
 
   return { cx, cy, terrain, nodeKind, nodeAmount };

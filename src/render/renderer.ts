@@ -57,6 +57,10 @@ import type { ViseRuche } from './ruche';
 import { ARBRE_DIM, drawArbreLoin, drawArbreMonde, drawArbreRuine } from './arbre';
 import { dessinerOuvrieres } from './ouvrieres';
 import { RenduConvoi, cibleRepere, convoiVisible, couleurTrajet } from './convoi';
+import { Lave, varianteLave, ZOOM_LAVE } from './lave';
+import { ageEclat, dessinerVolcan, positionBombe, progresChuteBombe, progresOmbreBombe } from './volcan';
+import { fumerollesDuMorceau } from '../sim/world';
+import { etatFumerolle } from '../sim/volcan';
 import { ageFlash, couleurFragment, dessinerMeteores, fragmentLePlusProche, opaciteFragment, pluieVisible, positionMeteore, progresChute } from './meteores';
 import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
@@ -241,8 +245,13 @@ export class Renderer {
   setAmbiance(r: ReglagesAmbiance): void { this.ambiance.reglages = r; }
   /** eau et herbe vivantes (voir eau.ts) : un changement de qualité refait aussi les textures du sol */
   private eau = new Eau();
+  /** volcan : calque animé de la lave (voir lave.ts) et lumières de nuit des coulées */
+  private lave = new Lave();
+  private volcan = false;
+  private lumLave: number[] = [];
   setEau(r: ReglagesEau): void {
     this.eau.reglages = r;
+    this.lave.reglages = r;
     this.ambiance.sansHerbe = r.herbe;
     if (this.chunks.setJolie(r.jolie)) { this.decor.reset(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; }
   }
@@ -495,7 +504,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.escSprites.reset(); this.anim.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
+  reset(seed: number, planet = 1): void { this.volcan = biomeOf(planet || 1).id === 'volcan'; this.lave.reset(); this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.escSprites.reset(); this.anim.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     if (this.cacherHumains || this.cacherBibittes) state = this.sansUnites(state);
@@ -579,6 +588,7 @@ export class Renderer {
     }
     // ---- ce qui bouge à chaque image
     if (!this.reduced && z >= ZOOM_EAU) this.drawEau(state, x0, y0, x1, y1, time, z);
+    if (this.volcan && !this.reduced && z >= ZOOM_LAVE) this.lave.draw(g, this.chunks, state, x0, y0, x1, y1, time, z, varianteLave(styleCourant(), this.pal.mode), this.nuitDe(state));
     if (!this.reduced && z >= ZOOM_AMBIANCE) this.drawAmbiance(state, x0, y0, x1, y1, time, z);
     if (ov.showRoute || ov.routeHints) this.drawRoute(state, ov, time);
     if (state.convoi?.cur !== undefined) this.convoi.trajet(g, state, time, this.zoomNow, this.calm || this.reduced, this.lowDetail, this.pal.mode);
@@ -590,6 +600,7 @@ export class Renderer {
     if (ov.viseRuche) dessinerViseeRuche(g, state, ov.viseRuche, time, this.calm || this.reduced);
     if (ov.viseKraken) dessinerViseeKraken(g, state, ov.viseKraken, time, this.calm || this.reduced);
     this.drawFx(state, x0, y0, x1, y1, time);
+    if (this.volcan) dessinerVolcan(g, state, x0, y0, x1, y1, time, z, { calme: this.calm || this.reduced, lowDetail: this.lowDetail, mode: this.pal.mode, neon: styleCourant() === 'neon' });
     if (pluieVisible(state)) dessinerMeteores(g, state, x0, y0, x1, y1, time, z, { calme: this.calm || this.reduced, lowDetail: this.lowDetail, mode: this.pal.mode });
     this.drawAlarm(state, x0, y0, x1, y1, time);
     if (ov.focus) this.drawFocus(state, x0, y0, x1, y1, time, ov);
@@ -749,6 +760,32 @@ export class Renderer {
           if (a !== null) t.ajouter('explosion', sx(im.x), sy(im.y), 9 * z, 1 - a, 0, 0, 3);
           const p = progresChute(im, state.tick);
           if (p !== null) { const q = positionMeteore(im, p); t.ajouter('feu', sx(q.x), sy(q.y), 7 * z, 0.5 + 0.5 * p, 0, 0, 4); }
+        }
+      }
+    }
+    if (this.volcan) {
+      // volcan : lueur des coulées, des fumerolles qui s'annoncent et des bombes de lave
+      const nl = this.lave.lumieres(this.chunks, state, x0, y0, x1, y1, this.lumLave, 40);
+      const pl2 = this.calm || this.reduced ? 1 : 0.9 + 0.1 * Math.sin(time * 2.2);
+      for (let i = 0; i < nl; i++) t.ajouter('lave', sx(this.lumLave[i * 2]), sy(this.lumLave[i * 2 + 1]), 4.2 * z, 0.9 * pl2, 0, 0, i * 1.37 + this.lumLave[i * 2]);
+      const cx0 = Math.floor((x0 - 3) / 32), cy0 = Math.floor((y0 - 3) / 32), cx1 = Math.floor((x1 + 3) / 32), cy1 = Math.floor((y1 + 3) / 32);
+      for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+        for (const f of fumerollesDuMorceau(state.seed, state.planet, cx, cy)) {
+          if (f.x < x0 - 3 || f.x > x1 + 3 || f.y < y0 - 3 || f.y > y1 + 3) continue;
+          const et = etatFumerolle(f, state.tick);
+          if (et.phase === 'alerte') t.ajouter('feu', sx(f.x + 0.5), sy(f.y + 0.5), 3.2 * z, 0.5 + 0.5 * et.p, 0, 0, f.x + f.y);
+          else if (et.phase === 'jet') t.ajouter('lave', sx(f.x + 0.5), sy(f.y + 0.5), 2.4 * z, 1 - et.p, 0, 0, f.x * 0.7 + f.y);
+        }
+      }
+      const bombes = state.weather?.kind === 'eruption' ? state.weather.bombes : undefined;
+      if (bombes !== undefined) {
+        for (const im of bombes) {
+          const ec = ageEclat(im, state.tick);
+          if (ec !== null) t.ajouter('explosion', sx(im.x), sy(im.y), 6 * z, 1 - ec, 0, 0, 5);
+          const pc = progresChuteBombe(im, state.tick);
+          if (pc !== null) { const q = positionBombe(im, pc); t.ajouter('feu', sx(q.x), sy(q.y), 4.5 * z, 0.5 + 0.5 * pc, 0, 0, 6); }
+          const po = progresOmbreBombe(im, state.tick);
+          if (po !== null) t.ajouter('feu', sx(im.x), sy(im.y), 3 * z, 0.3 + 0.4 * po, 0, 0, 8);
         }
       }
     }

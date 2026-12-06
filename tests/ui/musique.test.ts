@@ -97,10 +97,10 @@ describe('musique générative', () => {
     expect(COULEURS.prairie.mode).toEqual(MODE);
   });
 
-  it('sept biomes aux couleurs distinctes', () => {
-    expect(BIOMES_MUSIQUE).toHaveLength(7);
+  it('huit biomes aux couleurs distinctes', () => {
+    expect(BIOMES_MUSIQUE).toHaveLength(8);
     const sig = new Set(BIOMES_MUSIQUE.map((b) => JSON.stringify([COULEURS[b].racine, COULEURS[b].mode])));
-    expect(sig.size).toBe(7);
+    expect(sig.size).toBe(8);
     const tempos = new Set(BIOMES_MUSIQUE.map((b) => COULEURS[b].tempo));
     expect(tempos.size).toBeGreaterThanOrEqual(5);
     for (const b of BIOMES_MUSIQUE) {
@@ -139,7 +139,7 @@ describe('musique générative', () => {
       expect(suite(8, 0.35, 40, b)).toEqual(suite(8, 0.35, 40, b));
       empreintes.add(JSON.stringify(suite(8, 0.35, 40, b)));
     }
-    expect(empreintes.size).toBe(7);
+    expect(empreintes.size).toBe(8);
   });
 
   it('la jungle a plus de mélodie que le marais à tension 0', () => {

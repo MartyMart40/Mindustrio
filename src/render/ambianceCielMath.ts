@@ -126,6 +126,7 @@ export const AURORE_RARE = 0.14;
 /** Intensité maximale de l'aurore cette nuit : banquise toujours, ailleurs rarement (et plus faible). */
 export function auroreDeLaNuit(biome: string, tick: number, planet: number): number {
   if (biome === 'banquise') return 1;
+  if (biome === 'volcan') return 0; // ciel de cendres : jamais d'aurore
   return hash01(numeroNuit(tick) * 131 + planet * 17 + 5) < AURORE_RARE ? 0.65 : 0;
 }
 
@@ -144,6 +145,7 @@ export function couvertMeteo(kind: string | undefined, force: number): number {
   if (kind === undefined || force <= 0) return 0;
   switch (kind) {
     case 'orage': case 'cendres': return Math.min(1, force * 1.1);
+    case 'eruption': return Math.min(1, force * 0.9);
     case 'blizzard': return Math.min(1, force);
     case 'poussiere': return Math.min(1, force * 0.8);
     case 'crue': return Math.min(1, force * 0.6);

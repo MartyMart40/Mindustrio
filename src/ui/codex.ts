@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, BOONS, ESCADRILLE, CARACTERES, KRAKEN, SERPENT, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, CARACTERES, KRAKEN, SERPENT, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -499,6 +499,21 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     const e = entry(me, dotIcon(b.palette.sol2), b.name, b.regles.nom);
     facts(e, [['Règles', regleLignes(b.regles).join(' ')]]);
   }
+  // volcan : la lave, les fumerolles, l'obsidienne et les bombes de l'éruption
+  const vl = entry(me, dotIcon('#e8531c'), 'Lave', 'Volcan : infranchissable et brûlante');
+  h('p', 'vx-cx-desc', 'Des coulées de lave barrent le volcan. Personne ne les traverse : humains, créatures et tentacules les contournent (seul un Pont aérien passe au-dessus). Elles brûlent ce qui les longe, et la nuit elles éclairent toute la région.', vl);
+  facts(vl, [
+    ['Brûlure', 'Un humain à pied ou un tentacule sur une tuile voisine de la lave perd ' + num(VOLCAN.brulure.humain) + ' pv (humain) ou ' + num(VOLCAN.brulure.segment) + ' pv (tentacule) toutes les ' + num(VOLCAN.brulure.ecart / TPS) + ' s. Un nid de larves soigne les tentacules.'],
+    ['Chaleur', 'Règle du biome : un organe à moins de ' + VOLCAN.chaleur.rayon + ' tuiles de la lave produit ' + Math.round((VOLCAN.chaleur.prod - 1) * 100) + ' % de plus (mycélium, digesteurs, glandes) mais perd ' + num(VOLCAN.chaleur.pv) + ' pv par seconde.'],
+  ]);
+  const vf = entry(me, dotIcon('#d8d4d8'), 'Fumerolles', 'Volcan : geysers de vapeur');
+  h('p', 'vx-cx-desc', 'Un geyser de vapeur crache à intervalles réguliers, ' + Math.round(VOLCAN.fumerolle.periode[0] / TPS) + ' à ' + Math.round(VOLCAN.fumerolle.periode[1] / TPS) + ' s selon le geyser. Le sol rougeoie et un anneau de danger pulse ' + Math.round(VOLCAN.fumerolle.alerte / TPS) + ' s avant le jet : le temps de s’écarter.', vf);
+  facts(vf, [['Dégâts', 'Le jet blesse légèrement, dans un rayon de ' + num(VOLCAN.fumerolle.rayon) + ' tuiles, les humains (' + VOLCAN.fumerolle.humain + ' pv), les créatures, les tentacules (' + VOLCAN.fumerolle.segment + ' pv) et les organes (' + Math.round(VOLCAN.fumerolle.organe * 100) + ' % de leur vie).']]);
+  const vObs = entry(me, dotIcon('#3a2858'), 'Champs d’obsidienne', 'Volcan : verre noir');
+  h('p', 'vx-cx-desc', 'Des plaques de verre volcanique noir, aux reflets violets, où poussent des gisements de fer et d’or : le volcan est riche en minerai, mais pauvre en arbres (calcinés).', vObs);
+  const vb = entry(me, dotIcon('#ff7a2a'), 'Bombes de lave', 'Pendant l’Éruption');
+  h('p', 'vx-cx-desc', 'L’Éruption est rare. Pendant ' + Math.round(METEO.eruption.duree / TPS) + ' s, ' + ERUPTION.n.min + ' à ' + ERUPTION.n.max + ' bombes tombent à moins de ' + ERUPTION.zone + ' tuiles du cerveau, chacune annoncée par une ombre rouge ' + num(ERUPTION.ombre / TPS) + ' s avant l’impact.', vb);
+  facts(vb, [['Souffle', 'Rayon de ' + num(ERUPTION.rayon) + ' tuiles : ' + Math.round(ERUPTION.organe * 100) + ' % de la vie des organes, ' + ERUPTION.segment + ' pv aux tentacules, ' + ERUPTION.humain + ' pv aux humains, ' + Math.round(ERUPTION.poste * 100) + ' % de la vie des bastions.']]);
   const ec = entry(me, null, 'Colonies humaines', 'À partir de la planète 2');
   facts(ec, CARACTERES.map((c): [string, string] => [c.name, c.desc]));
   const eg = entry(me, null, 'Gènes qui changent une règle', 'Un par essaimage, gardés pour toujours');

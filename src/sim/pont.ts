@@ -24,7 +24,7 @@ export interface PontPlan extends CmdResult {
 /** Vrai si la tuile bloque les tentacules (eau ou roche non franchissable), donc justifie un pont. */
 export function obstacle(state: GameState, x: number, y: number): boolean {
   const t = terrainAt(state, x, y);
-  return (t === Terrain.Eau && !state.evo.crossWater) || (t === Terrain.Roche && !state.evo.crossRock);
+  return (t === Terrain.Eau && !state.evo.crossWater) || (t === Terrain.Roche && !state.evo.crossRock) || t === Terrain.Lave;
 }
 
 /**

@@ -114,6 +114,7 @@ function passable(state: GameState, x: number, y: number, reserved: Set<number> 
   const t = terrainAt(state, x, y);
   if (t === Terrain.Roche) return state.evo.crossRock;
   if (t === Terrain.Eau) return state.evo.crossWater;
+  if (t === Terrain.Lave) return false; // volcan : la lave ne se traverse jamais (seul le Pont aérien passe au-dessus)
   return true;
 }
 

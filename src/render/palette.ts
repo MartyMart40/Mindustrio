@@ -13,7 +13,7 @@ export type DetailKind =
   | 'ripple' | 'mud' | 'strata' | 'litter';
 
 /** Silhouette des arbres d'un biome. */
-export type TreeShape = 'round' | 'conifer' | 'acacia' | 'canopy' | 'mangrove' | 'dead';
+export type TreeShape = 'round' | 'conifer' | 'acacia' | 'canopy' | 'mangrove' | 'dead' | 'charred';
 
 export interface DetailRule {
   kind: DetailKind;
@@ -90,6 +90,17 @@ const STYLES: Record<string, BiomeStyle> = {
       { kind: 'glowcrack', p: 0.06, clump: true },
       { kind: 'ember', p: 0.03, clump: true },
       { kind: 'scar', p: 0.05, clump: true },
+    ],
+  },
+  // volcan : basalte noir, cendres grises, fissures qui rougeoient, arbres calcinés
+  volcan: {
+    accent: [86, 78, 84], accentAmt: 0.55, tone: [120, 52, 32], foam: [255, 150, 60], haze: [220, 60, 20, 0.09], tree: 'charred',
+    details: [
+      { kind: 'ash', p: 0.12, clump: true },
+      { kind: 'scar', p: 0.05, clump: true },
+      { kind: 'glowcrack', p: 0.05, clump: true },
+      { kind: 'ember', p: 0.02, clump: true },
+      { kind: 'pebble', p: 0.03, clump: false },
     ],
   },
   // banquise : neige blanche, ombres bleutées, éclats de glace
