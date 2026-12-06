@@ -233,6 +233,17 @@ export const NODULE_RETRACT_TICKS = TPS;
  * myceliumGuard : un mycélium ne rend rien tant qu'un humain rôde à moins de cette distance (0 = jamais coupé).
  */
 export const ECONOMY = { myceliumHalf: Infinity, myceliumGuard: 0 };
+/**
+ * FIN DE PARTIE : la MOBILISATION. Tant qu'une épargne est active (voir epargne.ts) et que le cerveau est au stade `stage` (Cortex),
+ * toute la colonie travaille pour la cible, pour que les merveilles et les méga-bibittes (des dizaines de milliers de biomasse,
+ * des milliers de matières rares) soient à la portée d'un joueur qui s'y consacre :
+ *  - `fungus` : rendement des mycéliums multiplié (le champ de mycéliums devient le revenu qui paie la merveille) ;
+ *  - `plantRate` : digesteurs et glandes travaillent ce nombre de fois plus vite (chitine et neurogel suivent enfin) ;
+ *  - `jeune` : l'entretien du cerveau est multiplié par ceci (la colonie se serre la ceinture) ;
+ *  - les nodules visent l'or, le méthane et le fer que la cible attend au-delà de NODULE_STOCK_CAP (voir besoinEpargne).
+ * Sans épargne, ou avant le stade 4, rien ne change : une partie sans épargne est strictement identique à avant.
+ */
+export const MOBILISATION = { stage: 4, fungus: 1.5, plantRate: 2, jeune: 0.6 };
 /** Biomasse perdue du stock quand les humains crèvent une poche de réserve. */
 export const POCHE_SPILL = 150;
 /**
@@ -682,7 +693,7 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
     mega: true, cap: 1, vsPost: 1, weight: 7, kraken: true, hatchTicks: 420 * TPS,
     cost: { biomasse: 62000, chitine: 2700, or: 1800, methane: 1700, neurogel: 1600, ichor: 24 },
     desc: 'Méga aquatique : une masse sombre qui nage sous la surface d\'un lac et de tous les lacs reliés au sien, sans jamais en sortir. Ses huit tentacules jaillissent des rives : tout humain, véhicule ou barge à six tuiles et demie de l\'eau est saisi et entraîné sous la surface, et les bastions du bord sont fouettés. La nuit il remonte et frappe bien plus loin. Hors de portée des rives il est inutile. Une seule à la fois, très chère.' },
-  tempete: { name: 'Reine des tempêtes', hp: 82000, damage: 0, cooldown: 30, range: 6, speed: 0.6, color: '#3d4a9a', aggro: 75, hitsAir: true, flying: true,
+  tempete: { name: 'Reine des tempêtes', hp: 72000, damage: 0, cooldown: 30, range: 6, speed: 0.6, color: '#3d4a9a', aggro: 75, hitsAir: true, flying: true,
     mega: true, cap: 1, vsPost: 1, weight: 7, tempete: true, hatchTicks: 480 * TPS,
     cost: { biomasse: 74000, chitine: 3150, or: 2100, methane: 2200, neurogel: 1850, ichor: 27 },
     desc: 'Méga-bibitte volante qui commande la météo : une immense bibitte sombre aux ailes parcourues d\'éclairs, qui plane lentement. Une tempête la suit sur dix tuiles : la pluie et le vent ralentissent les humains, ses éclairs sautent d\'une unité à l\'autre, drones et barges tombent du ciel, et tes organes de défense pris dans la tempête tirent plus vite. Sur ton ordre, son Cyclone balaie une ligne, soulève les humains et les projette. Pendant la recharge du Cyclone, elle encaisse moins bien. Une seule à la fois, pour un prix colossal.' },
@@ -769,7 +780,7 @@ export const LANCECIEL = {
  */
 export const TEMPETE = {
   couvaison: 300 * TPS, rayon: 10,
-  eclair: { ecart: 36, degats: 260, chaine: 4, saut: 3.5, perte: 0.65, poste: 0.8 },
+  eclair: { ecart: 48, degats: 260, chaine: 3, saut: 3.5, perte: 0.65, poste: 0.8 },
   chute: 0.14, cadence: 1.4,
   orage: 2, gel: { tics: 4 * TPS, vitesse: 0.3 }, volcan: { rayon: 1.8, part: 0.5, feu: 3 * TPS },
   cyclone: { portee: 26, longueur: 20, vitesse: 6, rayon: 3, dps: 160, leger: 600, projection: 5, choc: 220, sonne: 2 * TPS, recharge: 75 * TPS, fragile: 1.5 },
