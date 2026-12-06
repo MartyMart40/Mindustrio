@@ -881,6 +881,15 @@ export function rebuildDerived(state: GameState): void {
   state.dirty = false;
 }
 
+/**
+ * Remet à jour le dérivé (tapis, connexion, organAt) s'il est en retard d'une coupe. Appelée en fin de tic : une
+ * coupe tardive (combat, foudre) laissait sinon le dérivé périmé jusqu'au tic suivant, et ce que voient les
+ * commandes et l'interface différait de ce que voit une sauvegarde rechargée (dérivé frais, via deserialize).
+ */
+export function refreshDerived(state: GameState): void {
+  if (state.dirty) freshCache(state);
+}
+
 function freshCache(state: GameState): Cache {
   const cache = caches.get(state);
   if (cache !== undefined && cache.n === state.segments.size) {

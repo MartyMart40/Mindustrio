@@ -11,7 +11,7 @@ import { emptyStock, gain } from './stock';
 import type { Career, CmdResult, Command, Difficulty, GameState, Mods } from './types';
 import { TPS } from './types';
 import { ensureArea, planetTargets, tickWorld } from './world';
-import { cancelGrowth, rebuildDerived, removeAt, startGrowth, tickTentacles } from './tentacles';
+import { cancelGrowth, rebuildDerived, refreshDerived, removeAt, startGrowth, tickTentacles } from './tentacles';
 import { placeOrgan, tickOrgans, tuneOrgan } from './organs';
 import { lancerPont, tickPont } from './pont';
 import { tickArbre } from './arbre';
@@ -98,6 +98,7 @@ export function tick(state: GameState): void {
   tickDefi(state); // défi du jour : score figé à 20 minutes
   if (state.legacy !== undefined && state.tick % TPS === 0) awakenLegacy(state); // sim-08 : par sûreté
   for (let i = state.fx.length - 1; i >= 0; i--) if (--state.fx[i].ttl <= 0) state.fx.splice(i, 1);
+  refreshDerived(state); // une coupe tardive du tic ne laisse pas un dérivé périmé aux commandes et à l'interface
   if (state.brain.hp <= 0 && !state.gameOver) {
     state.brain.hp = 0;
     state.gameOver = true;
