@@ -11,6 +11,7 @@
 import { METEORES, NODES } from '../content/content';
 import type { FragmentCeleste, GameState, ImpactMeteore } from '../sim/types';
 import { NodeKind, TPS } from '../sim/types';
+import { styleCourant } from './style';
 
 const TAU = Math.PI * 2;
 
@@ -228,8 +229,10 @@ function dessinerFragment(g: CanvasRenderingContext2D, f: FragmentCeleste, tic: 
   g.fillStyle = 'rgba(8,6,14,0.45)';
   g.beginPath(); g.ellipse(x + 0.05, y + 0.26, 0.3, 0.1, 0, 0, TAU); g.fill();
   g.lineJoin = 'round';
-  g.fillStyle = '#1a1226';
-  g.beginPath(); g.moveTo(x, y - 0.42); g.lineTo(x + 0.27, y); g.lineTo(x, y + 0.3); g.lineTo(x - 0.27, y); g.closePath(); g.fill();
+  // Encre : fond clair, le cristal pâle disparaîtrait : contour d'encre plus épais, un peu plus grand
+  const e = styleCourant() === 'encre' ? 1.3 : 1;
+  g.fillStyle = e > 1 ? '#15100c' : '#1a1226';
+  g.beginPath(); g.moveTo(x, y - 0.42 * e); g.lineTo(x + 0.27 * e, y); g.lineTo(x, y + 0.3 * e); g.lineTo(x - 0.27 * e, y); g.closePath(); g.fill();
   g.fillStyle = col;
   g.beginPath(); g.moveTo(x, y - 0.36); g.lineTo(x + 0.21, y); g.lineTo(x, y + 0.24); g.lineTo(x - 0.21, y); g.closePath(); g.fill();
   g.fillStyle = 'rgba(255,255,255,0.55)';

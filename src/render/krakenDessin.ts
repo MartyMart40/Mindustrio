@@ -51,6 +51,30 @@ export interface CtxKraken {
   nuit: number;
   /** pixels par tuile à l'écran : sans ventouses de loin */
   z: number;
+  /** vrai si la tuile (entière) est de l'eau : le corps et les remous ne sont dessinés que sur l'eau (jamais sur la rive) ; null : pas de découpe */
+  eau: ((tx: number, ty: number) => boolean) | null;
+}
+
+/** Rayon (tuiles) de la découpe : un peu plus que l'onde de remous la plus large. */
+const RAYON_COUPE = 7;
+
+/** Découpe le contexte aux seules tuiles d'eau autour de (x, y), par rangées continues (pas de raccord visible). Rend vrai s'il faut un `restore`. */
+export function couperAuxEaux(g: Ctx, x: number, y: number, eau: ((tx: number, ty: number) => boolean) | null): boolean {
+  if (eau === null) return false;
+  const cx = Math.floor(x), cy = Math.floor(y);
+  g.save();
+  g.beginPath();
+  let n = 0;
+  for (let ty = cy - RAYON_COUPE; ty <= cy + RAYON_COUPE; ty++) {
+    let debut = 0, enCours = false;
+    for (let tx = cx - RAYON_COUPE; tx <= cx + RAYON_COUPE + 1; tx++) {
+      const w = tx <= cx + RAYON_COUPE && eau(tx, ty);
+      if (w && !enCours) { debut = tx; enCours = true; } else if (!w && enCours) { g.rect(debut, ty, tx - debut, 1); n++; enCours = false; }
+    }
+  }
+  if (n === 0) g.rect(x - 0.01, y - 0.01, 0.02, 0.02); // aucune eau (ne devrait pas arriver) : rien ne se dessine plutôt que la rive
+  g.clip();
+  return true;
 }
 
 /** Émersion lissée du Kraken (0 sous l'eau, 1 dehors) : un seul Kraken vit à la fois, l'état est celui du dernier vu. */
@@ -157,6 +181,7 @@ export function dessinerKrakenCorps(g: Ctx, c: Creature, x: number, y: number, c
   const col = te(couleurAmi(k.pal, 'kraken', CREATURES.kraken.color));
   const vit = Math.min(1, Math.hypot(x - vu.x, y - vu.y) * 14);
   vu.x = x; vu.y = y; vu.v = vit;
+  const coupe = couperAuxEaux(g, x, y, k.eau);
   // remous : trois ondes qui s'élargissent et s'éteignent (figées et discrètes en Effets réduits)
   g.lineWidth = 0.06;
   for (let j = 0; j < 3; j++) {
@@ -182,6 +207,7 @@ export function dessinerKrakenCorps(g: Ctx, c: Creature, x: number, y: number, c
   silhouette(g, e);
   g.fill();
   if (k.pal.mode === 'contraste') { g.strokeStyle = 'rgba(235,250,255,0.85)'; g.lineWidth = 0.08; g.stroke(); }
+  else if (styleCourant() === 'neon') { g.strokeStyle = tc('#ff4fd0'); g.globalAlpha = 0.45 + 0.3 * e; g.lineWidth = 0.06; g.stroke(); g.globalAlpha = 1; } // Néon : l'eau est sombre, un liseré lumineux garde la masse lisible
   // dehors : la peau humide apparaît, plus claire
   if (e > 0.02) {
     g.globalAlpha = Math.min(1, e);
@@ -223,6 +249,7 @@ export function dessinerKrakenCorps(g: Ctx, c: Creature, x: number, y: number, c
     g.globalAlpha = 1;
   }
   g.restore();
+  if (coupe) g.restore();
 }
 
 // ------------------------------------------------------------------ les tentacules

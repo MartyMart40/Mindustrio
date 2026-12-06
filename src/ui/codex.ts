@@ -19,6 +19,8 @@ import { regleLignes } from './regles';
 import { voiesStatiques } from './voies';
 
 const sec = (ticks: number): string => num(ticks / TPS, 1) + ' s';
+/** « 0,7 tuile par seconde », « 6,4 tuiles par seconde » : pluriel dès 2. */
+export function vitesseTexte(v: number): string { return num(v) + (v >= 2 ? ' tuiles' : ' tuile') + ' par seconde'; }
 const low = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 /** créatures féminines : « une libellule », « une fouisseuse » (sinon « un ») */
 const FEMININES = new Set<string>(['cracheuse', 'libellule', 'guepe', 'fouisseuse', 'bombe', 'reine', 'portenuee', 'irisee']);
@@ -141,7 +143,6 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Entretien', 'un ballon en vol pèse ' + num(PONT.upkeep) + ' créature dans l’entretien du cerveau ; la liane compte comme des segments']);
   }
   if (d.ruchevol) {
-    rows.push(['Ruche volante', 'greffée sur un tentacule relié, elle pousse au sol en ' + sec(d.buildTicks)]);
     rows.push(['Envol', 'une fois mûre, elle s’élève en ' + sec(RUCHE.lift) + ' sous son ballon de chair et devient mobile. Sélectionne-la, touche « Déplacer » puis un point de la carte : elle y dérive tout droit, par-dessus tout, à ' + String(RUCHE.speed).replace('.', ',') + ' tuile par seconde']);
     rows.push(['Fil de soie', 'elle reste reliée à la colonie : le point visé doit se trouver à ' + RUCHE.range + ' tuiles au plus d’un tentacule relié, d’une liane ou d’un organe. Au-delà, elle refuse']);
     rows.push(['Dards', 'toutes les ' + sec(RUCHE.strike) + ', elle lâche un dard sur l’humain au sol le plus proche dans ' + RUCHE.reach + ' tuiles : ' + RUCHE.damage + ' dégâts en zone de ' + String(RUCHE.splash).replace('.', ',') + ' tuile. Elle ne touche pas les volants']);
@@ -152,7 +153,7 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
   }
   if (d.abysse) {
     const min = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
-    rows.push(['Pose', 'sur le tapis, à ' + KRAKEN.rayonPose + ' tuiles au plus d’un grand lac : au moins ' + KRAKEN.lacMin + ' tuiles d’eau reliées. Un seul par planète, réservé au stade 4. Chantier de ' + min(d.buildTicks) + ' min']);
+    rows.push(['Au bord du lac', 'sur le tapis, à ' + KRAKEN.rayonPose + ' tuiles au plus d’un grand lac : au moins ' + KRAKEN.lacMin + ' tuiles d’eau reliées. Un seul par planète, réservé au stade 4. Chantier de ' + min(d.buildTicks) + ' min']);
     rows.push(['Le Kraken', 'couvé par l’Abysse après ' + min(KRAKEN.couvaison) + ' minutes d’attente, puis le prix de l’éclosion est payé : ' + costWords(d.spawnCost ?? {}) + '. Il naît dans l’eau du lac voisin ; un seul en vie à la fois']);
     rows.push(['Ordre', 'sélectionne l’Abysse et touche « Envoyer le Kraken » puis une tuile d’eau : il nage jusqu’à ce lac s’il est relié à l’eau où il se trouve, et le garde. Les consignes de l’organe valent aussi (Assaut : il va vers la rive la plus proche d’un bastion)']);
   }
@@ -363,7 +364,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     rows.push(['Vie', String(d.hp)]);
     rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + num(d.range) + ' tuiles'
       + (d.vsStructure !== 1 ? ', dégâts x' + num(d.vsStructure) + ' contre tentacules et organes' : '')]);
-    rows.push(['Déplacement', (d.flying ? 'vole (les parois ne l’arrêtent pas ; l’aiguillon, la méduse-sentinelle, la cracheuse et tes créatures volantes l’atteignent), ' : 'au sol, ') + num(d.speed) + ' tuile par seconde']);
+    rows.push(['Déplacement', (d.flying ? 'vole (les parois ne l’arrêtent pas ; l’aiguillon, la méduse-sentinelle, la cracheuse et tes créatures volantes l’atteignent), ' : 'au sol, ') + vitesseTexte(d.speed)]);
     rows.push(['Tire sur les volants', humanHitsAir(d) ? 'oui : arme à distance (portée d’au moins ' + AIR_MIN_RANGE + ' tuiles)' : 'non : il ne voit que ce qui marche']);
     if (d.vsAir !== undefined) rows.push(['Contre les volants', 'dégâts x' + num(d.vsAir) + ' sur les créatures volantes ; son filet les cloue au sol ' + num((d.net ?? 0) / TPS) + ' s (ni mouvement ni tir ; les méga-bibittes y échappent). Il ne vient que si tu as des volants : plus tu en as, plus il est nombreux.']);
     if (d.reveal !== undefined) rows.push(['Flair', 'toute fouisseuse sous terre à moins de ' + num(d.reveal) + ' tuiles est révélée : visible, et touchée par les tirs et les épines. Il ne vient que si tu as des fouisseuses.']);
@@ -409,7 +410,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
         : d.kamikaze
         ? ['Attaque', 'une seule fois : elle explose près des humains, ' + d.kamikaze.damage + ' dégâts au centre et la moitié au bord, sur ' + num(d.kamikaze.radius) + ' tuiles']
         : ['Attaque', d.damage + (d.damage > 1 ? ' dégâts' : ' dégât') + ' toutes les ' + sec(d.cooldown) + (d.ranged ? ', à ' + num(d.range) + ' tuiles' + (d.hitsAir ? ', touche aussi ce qui vole' : '') : ', au contact')],
-      ['Déplacement', d.kraken ? 'nage sous la surface, sans jamais quitter l’eau (voir plus bas)' : (d.flying ? 'vole au-dessus des parois, de l’eau et des rochers, ' : '') + num(d.speed) + ' tuile par seconde, part seule vers les humains à moins de ' + d.aggro + ' tuiles'],
+      ['Déplacement', d.kraken ? 'nage sous la surface, sans jamais quitter l’eau (voir plus bas)' : (d.flying ? 'vole au-dessus des parois, de l’eau et des rochers, ' : '') + vitesseTexte(d.speed) + ', part seule vers les humains à moins de ' + d.aggro + ' tuiles'],
       ['Entretien', num(up.perCreature * (d.weight ?? 1)) + ' de biomasse par seconde' + (d.swarm ? ' chacun' : '')],
     ];
     if (d.flying) rows.push(['Face aux humains', 'seuls ceux qui tirent à distance la touchent (soldat, drone, marcheur, titan, éclaireur), ni l’incinérateur, ni le sapeur, ni l’artilleur']);
@@ -532,6 +533,16 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     ['Espace', 'pause'],
     ['E, P, G, H, M', 'Évolution, Production, Domination, Codex, Menu'],
     ['C', 'recentrer sur le cerveau'],
+  ]);
+  const ap = h('div', undefined, undefined, two);
+  h('h4', undefined, 'Apparence et photo', ap);
+  facts(ap, [
+    ['Style', 'Menu, Confort : Classique, Néon (traits lumineux sur fond sombre) ou Encre (contours épais, tons de papier). Créatures, organes, Kraken et Serpent suivent le style choisi.'],
+    ['Couleurs', 'Normales, Daltonisme (rouge-vert) ou Contraste élevé : les repères des nouveautés restent lisibles dans chaque mode.'],
+    ['Effets réduits', 'fige le ciel, les marches, les battements d’ailes et les remous : plus aucun mouvement rapide.'],
+    ['Ciel', 'aurores, étoiles filantes, brouillard d’aube, arc-en-ciel, pollen et lucioles selon l’heure et la météo.'],
+    ['Qualité graphique', 'les animations des unités et l’usure visible des organes (jeunes, mûrs, anciens, fissurés) demandent Moyenne ou Haute.'],
+    ['Mode photo', 'Menu, Mode photo : le jeu s’arrête, l’interface disparaît, on choisit filtre, heure et cadrage avant d’enregistrer.'],
   ]);
   // ------------------------------------------------------------ gestes au téléphone
   const ge = section(body, nav, body, 'Gestes au téléphone');

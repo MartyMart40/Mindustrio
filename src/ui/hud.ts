@@ -764,6 +764,8 @@ export class Hud {
     if (tb && col) fl = tb.right - rr.left; else if (tb) fb = Math.min(fb, tb.top - rr.top);
     const md = seen(this.modeEl.classList.contains('vx-show') ? this.modeEl : null); if (md) fb = Math.min(fb, md.top - rr.top);
     const fi = seen(this.fiche && this.fiche.shown ? this.fiche.el : null); if (fi) fb = Math.min(fb, fi.top - rr.top);
+    // le compteur du défi du jour, posé au-dessus de la barre du bas : les repères « attaque N cases » ne passent pas dessous
+    const df = seen(this.defiEl.hidden ? null : this.defiEl); if (df) fb = Math.min(fb, df.top - rr.top);
     const co = seen(this.corner); if (co) fr = Math.min(fr, co.left - rr.left);
     const free = { l: fl + 14, t: ft + 14, r: fr - 10, b: fb - 14 };
     return {
