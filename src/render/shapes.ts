@@ -9,6 +9,7 @@ import { teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
 import { drawSerpent } from './serpentDessin';
 import { dessinerIconeKraken } from './krakenDessin';
 import type { EtatSerpent } from './serpentDessin';
+import { dessinerZeppelin } from './zeppelinDessin';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -2207,6 +2208,7 @@ function drawHumanBase(g: Ctx, type: HumanId, x: number, y: number, u: number, a
       poly(g, x, y, [1.9, 0.2, 1.55, 0.3, 1.55, -0.3, 1.9, -0.2], u, ang); g.fill();
       break;
     }
+    case 'zeppelin': dessinerZeppelin(g, x, y, u, ang, t, col, fin); break;
     case 'croiseur': {
       // Croiseur aérien : coque allongée blindée, ailes en flèche, soutes à bombes lumineuses, quatre tuyères, tourelles
       const c = Math.cos(ang), s = Math.sin(ang);

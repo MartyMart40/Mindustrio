@@ -777,7 +777,7 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'camion';
+  role?: 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'camion';
   /** boss : rare, annoncé à l'avance, barre de vie en haut de l'écran, grosse récompense à sa chute. */
   boss?: boolean;
   /** rayon de recherche de cible (tuiles), 7 par défaut. */
@@ -812,6 +812,11 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     name: 'Croiseur aérien', hp: 22000, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#4a5878', flying: true, cost: 0, fromWave: 15, vsStructure: 1,
     role: 'croiseur', boss: true,
     desc: 'Boss : énorme vaisseau qui plane au-dessus de tout. Il largue des soldats en route et bombarde une ligne entière. Seuls les aiguillons et les créatures qui touchent les volants l\'atteignent. Il arrive à l\'assaut 20 et tous les 20 assauts, et dès l\'assaut 15 sur les planètes difficiles.',
+  },
+  zeppelin: {
+    name: 'Zeppelin-forteresse', hp: 52000, damage: 0, cooldown: 30, range: 0, speed: 0.3, color: '#b8a77c', flying: true, cost: 0, fromWave: 35, vsStructure: 1,
+    role: 'zeppelin', boss: true,
+    desc: 'Boss : dirigeable-forteresse, lent comme un nuage et très résistant. Il se place au-dessus de ta colonie, déroule des tapis de bombes (ombres d\u2019alerte au sol), largue des parachutistes derrière tes défenses et balaie la nuit d\u2019un projecteur qui rend les organes éclairés plus fragiles. Ses nacelles-canons (2 à 4) se détruisent une à une et chacune retire une capacité ; tant qu\u2019il en reste, l\u2019enveloppe encaisse à peine. Seuls les tirs antiaériens et les créatures volantes l\u2019atteignent : construis un Aérodrome ou des organes anti-aériens. Il alterne avec le Croiseur dès la planète 4, à partir de l\u2019assaut 35.',
   },
   /** colosse des assauts de boss (tous les 10 assauts). */
   titan:        { name: 'Titan',        hp: 4500, damage: 50, cooldown: 40, range: 5.5, speed: 0.6, color: '#1f3fa8', flying: false, cost: 80, fromWave: 10, vsStructure: 1.5, desc: 'Colosse blindé qui mène les grands assauts : il abat un organe en quelques coups.' },
@@ -897,6 +902,8 @@ export const BOSS = {
   /** période des assauts de boss (la même que celle des titans). */
   every: 10,
   croiseurPlanet: 3,
+  /** planète à partir de laquelle le Zeppelin remplace le Croiseur aux assauts 35, 55, 75... (jamais sur les planètes 1 à 3). */
+  zeppelinPlanet: 4,
   /** séjour maximal (tics) avant repli : bien plus long que celui d'un humain ordinaire. */
   stayTicks: 700 * TPS,
   mecha: {
@@ -919,10 +926,39 @@ export const BOSS = {
     /** premières bombes après l'arrivée. */
     bombFirst: 8 * TPS,
   },
+  /**
+   * Zeppelin-forteresse. Il vole très lentement jusqu'au-dessus du cerveau puis dérive en cercle autour de lui.
+   * Capacités, une par type de nacelle ou presque : bombes (tapis de bombes en ligne, ombres d'alerte), parachutistes, projecteur, canons.
+   * Les nacelles sont 2 (avant l'assaut 30), 3 (avant l'assaut 50), puis 4 ; chaque nacelle porte les capacités d'indice i modulo leur nombre.
+   * Tant qu'une nacelle vit, l'enveloppe ne subit que `fuite` des dégâts reçus (le reste va aux nacelles, une par une dans l'ordre).
+   */
+  zeppelin: {
+    /** assauts à partir desquels il a 3 puis 4 nacelles. */
+    nacelles3: 30, nacelles4: 50,
+    /** vie d'une nacelle, en part de la vie de l'enveloppe. */
+    nacelleHp: 0.07,
+    /** part des dégâts qui passe quand même à l'enveloppe tant qu'une nacelle vit. */
+    fuite: 0.1,
+    /** se met en orbite à cette distance (tuiles) du cerveau, tourne d'un tour en `tour` tics. */
+    orbite: 5, tour: 240 * TPS,
+    /** tapis de bombes : tics entre deux passes, bombes par ligne, écart (tuiles), tics entre bombes, tics d'alerte avant la première, rayon et dégâts. */
+    bombEvery: 20 * TPS, bombs: 14, bombGap: 1.5, bombTics: 3, alert: 45, bombRadius: 1.7, bombDamage: 110, bombCreature: 70, bombFirst: 9 * TPS,
+    /** parachutistes : tics entre deux largages, soldats par largage (dont des incinérateurs), nombre maximal, descente (tics), rayon d'atterrissage autour du cerveau. */
+    dropEvery: 15 * TPS, dropN: 4, dropBurners: 1, dropMax: 8, descent: 3 * TPS, dropMin: 3, dropMax2: 8, dropFirst: 5 * TPS,
+    /** projecteur : rayon éclairé (tuiles), vitesse du cône (tuiles par tic), tics entre deux changements de cible, durée de l'éclairage d'un organe, surcroît de dégâts qu'il subit. */
+    spot: 4.5, spotSpeed: 0.1, spotEvery: 8 * TPS, litTicks: 5 * TPS, litMult: 1.6,
+    /** canons des nacelles : tics entre deux tirs, portée (tuiles), dégâts à l'organe visé. */
+    gunEvery: 4 * TPS, gunRange: 16, gunDamage: 70,
+    /** chute : durée (tics), distance parcourue en diagonale (tuiles), débris de fer (nombre, rayon, quantité chacun). */
+    fall: 8 * TPS, fallDist: 11, debris: 12, debrisR: 6, debrisAmount: 60,
+    /** assaut forcé par le bot (--x-zeppelin) : 0 = aucun. */
+    force: 0,
+  },
   /** récompense à la chute (ressources rares). */
   reward: {
     mecha: { or: 400, chitine: 300, methane: 300, neurogel: 200, ichor: 40 } as Cost,
     croiseur: { or: 300, chitine: 400, methane: 400, neurogel: 300, ichor: 40 } as Cost,
+    zeppelin: { or: 500, chitine: 500, methane: 500, neurogel: 400, ichor: 60, fer: 300 } as Cost,
   },
 };
 

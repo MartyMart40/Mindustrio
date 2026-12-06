@@ -17,7 +17,7 @@ import { nodeAt } from './world';
 const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur', 'eclaireur', 'sapeur', 'artilleur', 'barge', 'lancefilets', 'renifleur', 'chasseur'];
 /** poids de tirage de base de chaque type. */
 const BASE_WEIGHT: Record<HumanId, number> = {
-  soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0, mecha: 0, croiseur: 0,
+  soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0, mecha: 0, croiseur: 0, zeppelin: 0,
   eclaireur: 2, sapeur: 1.2, artilleur: 0.8, barge: 0.5,
   // riposte : nuls de base, ils ne sont tirés que si le joueur a des volants ou des fouisseuses (voir weights)
   lancefilets: 0, renifleur: 0, chasseur: 0, camion: 0,
@@ -30,10 +30,21 @@ const ASSAULT_TIMEOUT = 90 * TPS;
 const LATERAL = 8;
 
 /**
- * Boss de l'assaut n (ou null) : Mécha-goliath aux assauts 10, 30, 50... ; Croiseur aérien aux assauts 20, 40...
- * et, sur les planètes difficiles (BOSS.croiseurPlanet et plus), aussi aux assauts 15, 35, 55... Pur.
+ * Stade de la colonie à partir duquel le Zeppelin peut venir : celui de la méduse-sentinelle, qui s'ajoute à l'aiguillon (stade 2)
+ * pour toucher l'air. Avant, le Croiseur le remplace (aucun moyen sûr de l'abattre).
  */
-export function bossOf(planet: number, n: number): HumanId | null {
+export const ZEPPELIN_STADE = 3;
+
+/**
+ * Boss de l'assaut n (ou null) : Mécha-goliath aux assauts 10, 30, 50... ; Croiseur aérien aux assauts 20, 40...
+ * et, sur les planètes difficiles (BOSS.croiseurPlanet et plus), aussi aux assauts 15, 35, 55... ; dès la planète
+ * BOSS.zeppelinPlanet, le Zeppelin-forteresse prend la place du Croiseur aux assauts 35, 55, 75... (en alternance avec lui).
+ * `stade` : stade d'évolution de la colonie (absent : on ignore la condition de stade, pour les annonces lointaines). Pur.
+ */
+export function bossOf(planet: number, n: number, stade?: number): HumanId | null {
+  const zep = BOSS.zeppelin.force > 0 && n === BOSS.zeppelin.force
+    || planet >= BOSS.zeppelinPlanet && n >= 35 && n % 20 === 15;
+  if (zep && (stade === undefined || stade >= ZEPPELIN_STADE || BOSS.zeppelin.force > 0)) return 'zeppelin';
   if (n >= BOSS.every && n % BOSS.every === 0) return (n / BOSS.every) % 2 === 1 ? 'mecha' : 'croiseur';
   if (planet >= BOSS.croiseurPlanet && n >= 15 && n % 20 === 15) return 'croiseur';
   return null;
@@ -172,7 +183,7 @@ function compose(state: GameState, n: number, alerte: number, rnd: () => number,
     budget -= HUMANS[pick].cost;
   }
   // assaut de boss : les titans ferment la marche, hors budget (le boss prend la place de l'un d'eux), puis le boss
-  const boss = bossOf(state.planet, n);
+  const boss = bossOf(state.planet, n, state.evo.stage);
   if (n % BOSS.every === 0) for (let i = Math.floor(n / BOSS.every) - 1; i > 0; i--) queue.push('titan');
   if (boss !== null) queue.push(boss);
   return queue;
@@ -274,7 +285,7 @@ function drawDoctrine(state: GameState, src: Outpost | null): void {
   const prev = w.doctrine ?? 'standard';
   w.mixSeed = (rand(state) * 4294967296) | 0;
   let pick: DoctrineId = 'standard';
-  if (n > 2 && bossOf(state.planet, n) === null) {
+  if (n > 2 && bossOf(state.planet, n, state.evo.stage) === null) {
     const pool = DOCTRINE_ORDER.filter((id) => DOCTRINES[id].fromWave <= n
       && !(id === prev && id !== 'standard')
       && (id !== 'tenaille' || (src !== null && secondFront(state, src) !== null)));
@@ -310,7 +321,7 @@ function announce(state: GameState): void {
     }
   }
   if (fresh) {
-    const boss = bossOf(state.planet, w.number);
+    const boss = bossOf(state.planet, w.number, state.evo.stage);
     state.events.push({ type: 'assautAnnonce', number: w.number, doctrine: w.doctrine ?? 'standard', src: w.src, ...(w.src2 ? { src2: w.src2 } : {}), ...(boss !== null ? { boss } : {}) });
   }
 }

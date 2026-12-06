@@ -5,6 +5,7 @@
  */
 
 import { FONDU_ENTREE_S, FONDU_SORTIE_S, notesStade, planStade, type NoteStade, type PlanStade, type VoixStade } from './musiqueStade';
+import type { VarianteBoss } from './musiqueBiome';
 import { assautPermis, avanceBoss, coupureOrage, etatBossInitial, facteurAssaut, forceOrage, motifBiome, niveauBoss, profilRythme, FONDU_ORAGE_S, type EtatBoss } from './musiqueBiome';
 import { CoucheBoss } from './musiqueBoss';
 import { CouchesMusique } from './musiqueCouches';
@@ -237,6 +238,7 @@ export class Musique {
   // thème de boss : machine à états pure + couche créée seulement pendant le thème
   private etatBoss: EtatBoss = etatBossInitial();
   private bossPresent = false;
+  private bossVariante: VarianteBoss = 'marche';
   private bossChute = false;
   private boss: CoucheBoss | null = null;
   private dernierBoss = 0;
@@ -416,7 +418,7 @@ export class Musique {
   setAssaut(on: boolean): void { this.assaut = on; }
 
   /** Un boss humain est en jeu (vrai) ou non : le thème martial remplace la couche d'assaut en fondu. */
-  setBoss(present: boolean): void { this.bossPresent = present; }
+  setBoss(present: boolean, variante: VarianteBoss = 'marche'): void { this.bossPresent = present; if (present) this.bossVariante = variante; }
 
   /** Le boss vient de tomber : accord de victoire puis retour à la musique normale en fondu. */
   bossVictoire(): void { this.bossChute = true; }
@@ -706,6 +708,7 @@ export class Musique {
       try { this.boss = new CoucheBoss(this.ctx, this.bus); this.boss.regle(0, now); } catch { this.boss = null; }
     }
     if (this.boss) {
+      this.boss.variante = this.bossVariante;
       if (phase === 'victoire' && avant !== 'victoire') this.boss.victoire(now + 0.05, this.col.racine, this.etatBoss.reste);
       this.boss.regle(niveauBoss(this.etatBoss.niveau), now);
       if (phase === 'absent') { this.boss.libere(); this.boss = null; }

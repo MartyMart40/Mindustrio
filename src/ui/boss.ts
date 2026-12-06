@@ -2,7 +2,7 @@
  * Boss humains côté interface : barre de vie du haut de l'écran, annonces, alertes (logique pure, sans DOM).
  * Le Mécha-goliath et le Croiseur aérien viennent de BOSS (content.ts) ; la simulation décide de leur calendrier.
  */
-import { BOSS, HUMANS, ITEMS, MEDUSE, ORGANS } from '../content/content';
+import { BOSS, CREATURES, HUMANS, ITEMS, MEDUSE, ORGANS } from '../content/content';
 import { bossOf } from '../sim/waves';
 import type { Cost, GameState, HumanId } from '../sim/types';
 
@@ -20,20 +20,23 @@ export interface BossBarre {
   autres: number;
   /** vrai sous 25 % de vie */
   critique: boolean;
+  /** Zeppelin : vie de chaque nacelle, de 0 (détruite) à 1 ; vide pour les autres boss. */
+  nacelles: number[];
 }
 
 /** Boss à afficher dans la barre d'en haut : le plus costaud des boss vivants, ou null. Pur. */
 export function bossBarre(state: GameState): BossBarre | null {
-  let best: { type: HumanId; hp: number; maxHp: number } | null = null;
+  let best: { type: HumanId; hp: number; maxHp: number; nac?: number[] } | null = null;
   let n = 0;
   for (const h of state.humans.values()) {
     if (h.hp <= 0 || !estBossType(h.type)) continue;
     n++;
-    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp };
+    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac };
   }
   if (best === null) return null;
   const frac = Math.max(0, Math.min(1, best.maxHp > 0 ? best.hp / best.maxHp : 0));
-  return { type: best.type, nom: HUMANS[best.type].name, frac, pct: Math.max(1, Math.ceil(frac * 100)), autres: n - 1, critique: frac < 0.25 };
+  const nacelles = best.nac === undefined ? [] : best.nac.map((v) => Math.max(0, Math.min(1, v / Math.max(1, best.maxHp * BOSS.zeppelin.nacelleHp))));
+  return { type: best.type, nom: HUMANS[best.type].name, frac, pct: Math.max(1, Math.ceil(frac * 100)), autres: n - 1, critique: frac < 0.25, nacelles };
 }
 
 /** Prochain assaut de boss à partir de l'assaut courant (inclus s'il est en calme), ou null s'il n'y en a pas dans les 40 prochains. Pur. */
@@ -41,7 +44,7 @@ export function bossProchain(state: GameState): { boss: HumanId; assaut: number 
   const w = state.waves;
   const from = w.phase === 'assaut' ? w.number + 1 : w.number;
   for (let n = from; n < from + 40; n++) {
-    const b = bossOf(state.planet, n);
+    const b = bossOf(state.planet, n, state.evo.stage);
     if (b !== null) return { boss: b, assaut: n };
   }
   return null;
@@ -49,12 +52,14 @@ export function bossProchain(state: GameState): { boss: HumanId; assaut: number 
 
 /** Phrase d'annonce d'un boss, pour le panneau Assaut et la notification. */
 export function bossAnnonce(boss: HumanId, assaut: number): string {
+  if (boss === 'zeppelin') return 'Assaut ' + assaut + ' : le Zeppelin-forteresse approche. Tapis de bombes, parachutistes et projecteur : seul le ciel peut l’atteindre. Détruis d’abord ses nacelles.';
   if (boss === 'mecha') return 'Assaut ' + assaut + ' : le Mécha-goliath approche. Son canon abat un organe par tir, de très loin. Abats-le de près.';
   return 'Assaut ' + assaut + ' : le Croiseur aérien approche. Il largue des soldats et bombarde une ligne. Seules tes défenses antiaériennes l’atteignent.';
 }
 
 /** Résumé d'un boss pour la ligne d'état du panneau Assaut. */
 export function bossResume(boss: HumanId): string {
+  if (boss === 'zeppelin') return 'le Zeppelin-forteresse mène la charge : bombes en tapis, parachutistes, projecteur. Seuls les tirs aériens le touchent.';
   return boss === 'mecha'
     ? 'le Mécha-goliath mène la charge : son canon abat un organe par tir, de très loin.'
     : 'le Croiseur aérien mène la charge : il largue des soldats et bombarde une ligne.';
@@ -62,6 +67,7 @@ export function bossResume(boss: HumanId): string {
 
 /** Conseil court d'affrontement, affiché une fois. */
 export function bossConseil(boss: HumanId): string {
+  if (boss === 'zeppelin') return 'Le Zeppelin-forteresse vole au-dessus de tout et ne subit presque rien tant qu’une de ses nacelles-canons tient : détruis d’abord les nacelles (chacune lui retire une capacité), puis perce l’enveloppe. Des ombres rouges au sol annoncent les bombes, 1,5 s avant : écarte tes créatures. Ce qu’éclaire son projecteur encaisse plus : abats les parachutistes.';
   return boss === 'mecha'
     ? 'Le Mécha-goliath est lent mais son canon porte à ' + BOSS.mecha.cannonRange + ' tuiles : un organe détruit par tir. Lance tes créatures sur lui, en nombre : de près, son lance-flammes brûle tentacules et créatures.'
     : 'Le Croiseur aérien plane au-dessus des parois. Seuls l’aiguillon, la méduse-sentinelle, la cracheuse et tes créatures volantes le touchent : pose des défenses antiaériennes autour du cerveau.';
@@ -69,6 +75,7 @@ export function bossConseil(boss: HumanId): string {
 
 /** Vrai si le joueur a au moins un organe antiaérien relié et fini : aiguillon, méduse-sentinelle ou ruche ailée. */
 export function aDefenseAerienne(state: GameState): boolean {
+  for (const c of state.creatures.values()) if (c.hp > 0 && CREATURES[c.type].hitsAir === true) return true;
   for (const o of state.organs.values()) {
     if (!o.connected || o.building > 0) continue;
     const d = ORGANS[o.type];
@@ -82,6 +89,10 @@ export function aDefenseAerienne(state: GameState): boolean {
  * La méduse-sentinelle n'est proposée qu'à partir du stade où elle pousse.
  */
 export function bossConseilAerien(state: GameState, boss: HumanId): string | null {
+  if (boss === 'zeppelin') {
+    if (aDefenseAerienne(state)) return null;
+    return 'Tu n’as aucun moyen de toucher l’air : le Zeppelin-forteresse ne peut être touché que par le ciel. Construis un Aérodrome (libellules irisées) ou des organes anti-aériens : aiguillons près du cerveau, méduses-sentinelles, ruche ailée.';
+  }
   if (boss !== 'croiseur' || aDefenseAerienne(state)) return null;
   const stade = state.evo.stage >= ORGANS.meduse.stage;
   return 'Tu n\u2019as aucune défense antiaérienne : le Croiseur passera sans mal. Pose des aiguillons près du cerveau'
@@ -90,7 +101,7 @@ export function bossConseilAerien(state: GameState, boss: HumanId): string | nul
 
 /** Alerte à l'arrivée du boss. */
 export function bossArrivee(boss: HumanId): string {
-  return boss === 'mecha' ? 'Le Mécha-goliath entre en jeu !' : 'Le Croiseur aérien est sur nous !';
+  return boss === 'mecha' ? 'Le Mécha-goliath entre en jeu !' : boss === 'zeppelin' ? 'Le Zeppelin-forteresse est au-dessus de nous !' : 'Le Croiseur aérien est sur nous !';
 }
 
 /** Récompense en mots : « 400 or, 300 chitine... ». */

@@ -28,6 +28,7 @@ import { bonusMarque, lacherBombe, tickEscadrille, tirEsquive } from './escadril
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
 import { denseOf } from './dense';
+import { lancerChute, tickChutesZep } from './zeppelin';
 import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, PostureId, TargetRef } from './types';
 import { TPS, tkey, tkeyX, tkeyY } from './types';
 
@@ -84,8 +85,18 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
   const h: Human = { id, type, x, y, hp, maxHp: hp, cooldown: 0, retarget: 1 + (id % RETARGET), target: null, ttl };
   state.humans.set(id, h);
   if (boss) {
-    h.cd2 = type === 'mecha' ? BOSS.mecha.cannonFirst : BOSS.croiseur.dropEvery;
-    h.cd3 = type === 'mecha' ? BOSS.mecha.stepEvery : BOSS.croiseur.bombFirst;
+    if (type === 'zeppelin') {
+      const Z = BOSS.zeppelin, w = state.waves.number;
+      const n = w >= Z.nacelles4 ? 4 : w >= Z.nacelles3 ? 3 : 2;
+      h.nac = [];
+      for (let i = 0; i < n; i++) h.nac.push(Math.round(hp * Z.nacelleHp));
+      h.hp0 = hp;
+      h.cd2 = Z.dropFirst; h.cd3 = Z.bombFirst; h.cdp = 0; h.cdn = Z.gunEvery;
+      h.sx = x; h.sy = y;
+    } else {
+      h.cd2 = type === 'mecha' ? BOSS.mecha.cannonFirst : BOSS.croiseur.dropEvery;
+      h.cd3 = type === 'mecha' ? BOSS.mecha.stepEvery : BOSS.croiseur.bombFirst;
+    }
     state.events.push({ type: 'bossArrive', boss: type, id, x, y });
   }
   if (type === 'lancefilets' || type === 'renifleur' || type === 'chasseur') state.events.push({ type: 'riposte', kind: type, x, y });
@@ -1245,6 +1256,171 @@ function croiseurStep(state: GameState, h: Human, def: HumanDef, enemy: number):
   }
 }
 
+/** Capacité c (0 bombes, 1 parachutistes, 2 projecteur, 3 canons) du Zeppelin : tenue par la nacelle c modulo leur nombre ; vivante tant que celle-ci l'est. */
+export function zeppelinCapacite(h: { nac?: number[] }, c: number): boolean {
+  const nac = h.nac;
+  return nac === undefined || nac.length === 0 || nac[c % nac.length] > 0;
+}
+
+/** Nombre de nacelles encore vivantes du Zeppelin. */
+export function zeppelinNacelles(h: { nac?: number[] }): number {
+  let n = 0;
+  if (h.nac !== undefined) for (const v of h.nac) if (v > 0) n++;
+  return n;
+}
+
+/**
+ * Détourne les dégâts reçus depuis le dernier passage : tant qu'une nacelle vit, l'enveloppe n'en garde que BOSS.zeppelin.fuite,
+ * le reste achève les nacelles une à une (dans l'ordre) ; ce qui déborde, une fois toutes tombées, perce l'enveloppe.
+ * Appelée au début de son tour et avant le constat des morts : les dégâts viennent d'un peu partout (organes, créatures, méduse).
+ */
+function zeppelinAbsorbe(state: GameState, h: Human): void {
+  const nac = h.nac;
+  const prev = h.hp0 ?? h.hp;
+  const d = prev - h.hp;
+  if (nac !== undefined && d > 0 && zeppelinNacelles(h) > 0) {
+    const fuite = d * BOSS.zeppelin.fuite;
+    let reste = d - fuite;
+    h.hp = prev - fuite;
+    for (let i = 0; i < nac.length && reste > 0; i++) {
+      if (nac[i] <= 0) continue;
+      const t = Math.min(nac[i], reste);
+      nac[i] -= t; reste -= t;
+      if (nac[i] <= 0) {
+        nac[i] = 0;
+        state.events.push({ type: 'zepNacelle', x: h.x, y: h.y, i });
+        fx(state, 'mort', h.x, h.y, h.x, h.y, 14, true, 'zeppelin');
+      }
+    }
+    if (reste > 0) h.hp -= reste;
+  }
+  h.hp0 = h.hp;
+}
+
+/** Un organe du joueur tiré au hasard (rng.ts) parmi ceux qui sont finis, ou null. */
+function organeAuHasard(state: GameState): { x: number; y: number; id: number } | null {
+  let n = 0;
+  for (const o of state.organs.values()) if (o.building === 0) n++;
+  if (n === 0) return null;
+  let k = Math.floor(rand(state) * n);
+  for (const o of state.organs.values()) {
+    if (o.building !== 0) continue;
+    if (k-- === 0) return { x: o.x + 0.5, y: o.y + 0.5, id: o.id };
+  }
+  return null;
+}
+
+/**
+ * Zeppelin-forteresse : vole très lentement jusqu'au-dessus du cerveau et dérive en cercle autour de lui. Quatre capacités, portées
+ * par ses nacelles : tapis de bombes (alerte au sol 1,5 s), parachutistes, projecteur (organes éclairés plus fragiles), canons.
+ */
+function zeppelinStep(state: GameState, h: Human, def: HumanDef, enemy: number): void {
+  const Z = BOSS.zeppelin;
+  zeppelinAbsorbe(state, h);
+  const b = state.brain, br = b.r ?? 1;
+  const bxc = b.x + 0.5, byc = b.y + 0.5;
+  // trajectoire : tout droit vers le cerveau, puis une orbite lente autour de lui
+  const dxb = bxc - h.x, dyb = byc - h.y;
+  const db = Math.sqrt(dxb * dxb + dyb * dyb);
+  const spd = def.speed / TPS * (h.slow !== undefined ? 1 - STING.slow : 1);
+  if (db > Z.orbite + 3) {
+    h.x += (dxb / db) * Math.min(spd, db); h.y += (dyb / db) * Math.min(spd, db);
+  } else {
+    const a = (state.tick / Z.tour) * Math.PI * 2 + (h.id % 7);
+    const tx = bxc + Math.cos(a) * Z.orbite, ty = byc + Math.sin(a) * Z.orbite;
+    const dx = tx - h.x, dy = ty - h.y, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > 1e-6) { const st = Math.min(spd, d); h.x += (dx / d) * st; h.y += (dy / d) * st; }
+  }
+  const near = db < 26;
+
+  // parachutistes : de petites escouades qui atterrissent près du cerveau, derrière les défenses
+  if (zeppelinCapacite(h, 1)) {
+    if ((h.cd2 ?? 0) > 0) h.cd2 = (h.cd2 as number) - 1;
+    else if (near && (h.drops ?? 0) < Z.dropMax && state.humans.size < PATROL_HUMAN_CAP) {
+      h.cd2 = Z.dropEvery;
+      h.drops = (h.drops ?? 0) + 1;
+      const a0 = rand(state) * Math.PI * 2;
+      for (let i = 0; i < Z.dropN; i++) {
+        const a = a0 + (i - Z.dropN / 2) * 0.5, r = br + Z.dropMin + rand(state) * (Z.dropMax2 - Z.dropMin);
+        const p = spawnHuman(state, i >= Z.dropN - Z.dropBurners ? 'incinerateur' : 'soldat', bxc + Math.cos(a) * r, byc + Math.sin(a) * r);
+        p.par = Z.descent;
+      }
+      state.events.push({ type: 'zepParachutes', x: h.x, y: h.y, n: Z.dropN });
+    }
+  }
+
+  // tapis de bombes : alerte (ombres au sol), puis une ligne de bombes
+  if ((h.bombs ?? 0) > 0) {
+    if ((h.al ?? 0) > 0) h.al = (h.al as number) - 1;
+    else if (h.cooldown <= 0) {
+      h.cooldown = Z.bombTics;
+      const i = Z.bombs - (h.bombs as number);
+      h.bombs = (h.bombs as number) - 1;
+      const px = (h.bx as number) + Math.cos(h.ba as number) * Z.bombGap * i, py = (h.by as number) + Math.sin(h.ba as number) * Z.bombGap * i;
+      blastStructures(state, px, py, Z.bombRadius, Z.bombDamage * enemy, 0, false);
+      const cd = Z.bombCreature * enemy;
+      within(cGrid, px, py, Z.bombRadius, (c) => { c.hp -= cd; });
+      if (Math.max(Math.abs(px - bxc), Math.abs(py - byc)) <= br + 0.5 + Z.bombRadius * 0.5) damageBrain(state, Z.bombDamage * 0.3 * enemy);
+      fx(state, 'flamme', px, py, px, py, 14, true);
+      state.events.push({ type: 'bossBombe', x: px, y: py, r: Z.bombRadius });
+    }
+  } else if (zeppelinCapacite(h, 0)) {
+    if ((h.cd3 ?? 0) > 0) h.cd3 = (h.cd3 as number) - 1;
+    else if (near) {
+      h.cd3 = Z.bombEvery;
+      const t = organeAuHasard(state);
+      const cx = (t === null ? bxc : t.x) + (rand(state) - 0.5) * 3, cy = (t === null ? byc : t.y) + (rand(state) - 0.5) * 3;
+      const a = rand(state) * Math.PI;
+      const half = (Z.bombs - 1) * Z.bombGap / 2;
+      h.bx = cx - Math.cos(a) * half; h.by = cy - Math.sin(a) * half; h.ba = a;
+      h.bombs = Z.bombs; h.al = Z.alert;
+      state.events.push({ type: 'zepAlerte', x: h.bx, y: h.by, a, n: Z.bombs });
+    }
+  }
+
+  // projecteur : le cône suit un organe, puis un autre ; ce qu'il éclaire encaisse davantage pendant quelques secondes
+  if (zeppelinCapacite(h, 2)) {
+    if ((h.cdp ?? 0) > 0) h.cdp = (h.cdp as number) - 1;
+    else {
+      h.cdp = Z.spotEvery;
+      const t = near ? organeAuHasard(state) : null;
+      h.st = t === null ? 0 : t.id;
+    }
+    const o = h.st ? state.organs.get(h.st) : undefined;
+    const gx = o === undefined ? bxc : o.x + 0.5, gy = o === undefined ? byc : o.y + 0.5;
+    const sx = h.sx ?? h.x, sy = h.sy ?? h.y;
+    const dx = gx - sx, dy = gy - sy, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > 1e-6) { const st = Math.min(Z.spotSpeed, d); h.sx = sx + (dx / d) * st; h.sy = sy + (dy / d) * st; } else { h.sx = sx; h.sy = sy; }
+    if (near && (state.tick + h.id) % 10 === 0) {
+      const r2 = Z.spot * Z.spot, ux = h.sx as number, uy = h.sy as number;
+      for (const og of state.organs.values()) {
+        const ex = og.x + 0.5 - ux, ey = og.y + 0.5 - uy;
+        if (ex * ex + ey * ey <= r2) og.lit = state.tick + Z.litTicks;
+      }
+    }
+  } else { delete h.sx; delete h.sy; }
+
+  // canons des nacelles : un obus sur l'organe le plus proche à portée
+  if (zeppelinCapacite(h, 3)) {
+    if ((h.cdn ?? 0) > 0) h.cdn = (h.cdn as number) - 1;
+    else if (near) {
+      let best = 0, bs = Z.gunRange * Z.gunRange;
+      for (const o of state.organs.values()) {
+        const dx = o.x + 0.5 - h.x, dy = o.y + 0.5 - h.y, d2 = dx * dx + dy * dy;
+        if (d2 < bs) { bs = d2; best = o.id; }
+      }
+      if (best === 0) h.cdn = 15;
+      else {
+        h.cdn = Z.gunEvery;
+        const o = state.organs.get(best) as { x: number; y: number };
+        fx(state, 'tir', h.x, h.y, o.x + 0.5, o.y + 0.5, 12, true, 'zeppelin');
+        state.events.push({ type: 'bossCanon', x: h.x, y: h.y, tx: o.x + 0.5, ty: o.y + 0.5 });
+        damageOrgan(state, best, Z.gunDamage * enemy);
+      }
+    }
+  }
+}
+
 /**
  * Convoi de ravitaillement : un membre roule le long de la route du convoi, de point de passage en point de passage,
  * sans chercher le combat. Les camions ne tirent pas ; l'escorte riposte aux créatures à sa portée sans s'arrêter.
@@ -1321,6 +1497,7 @@ function tickHumans(state: GameState): void {
     const role = def.role;
     if (h.conv !== undefined) { convoyTick(state, h, def, enemy, occ); continue; } // convoi de ravitaillement
     if (h.frag !== undefined) { escouadeTick(state, h); continue; } // pluie de météores : escouade vers un fragment céleste
+    if (h.par !== undefined) { if (--h.par <= 0) delete h.par; continue; } // parachutiste du Zeppelin : il descend, puis se bat
     // sim-02 : un convoi disparaît (sans mort ni butin) en arrivant à destination
     if (h.dest !== undefined && Math.hypot(h.dest.x - h.x, h.dest.y - h.y) < WAVES.incidents.convoi.arrive) {
       state.humans.delete(h.id);
@@ -1329,6 +1506,7 @@ function tickHumans(state: GameState): void {
     if (role !== undefined) {
       if (role === 'barge') { bargeStep(state, h, def); continue; }
       if (role === 'croiseur') { croiseurStep(state, h, def, enemy); continue; }
+      if (role === 'zeppelin') { zeppelinStep(state, h, def, enemy); continue; }
       if (role === 'mecha') mechaCannon(state, h);
       if (role === 'sapeur' && sapperBlast(state, h, def, enemy)) continue;
       if (role === 'artilleur' && artilleryPinned(state, h, def)) { separate(occ, h, h.id, state, true); continue; }
@@ -1782,14 +1960,16 @@ function nearTapis(state: GameState, x: number, y: number): boolean {
 
 function cleanup(state: GameState): void {
   for (const h of state.humans.values()) {
+    if (h.type === 'zeppelin' && h.hp <= 0) zeppelinAbsorbe(state, h); // les dégâts de ce tic vont d'abord aux nacelles
     if (h.hp > 0) continue;
     state.humans.delete(h.id);
     state.stats.humansKilled++;
     fx(state, 'mort', h.x, h.y, h.x, h.y, 12, true, h.type);
     if (HUMANS[h.type].boss === true) {
       // un boss tombé : grosse récompense en matières rares, versée tout de suite
-      const reward = BOSS.reward[h.type as 'mecha' | 'croiseur'];
+      const reward = BOSS.reward[h.type as 'mecha' | 'croiseur' | 'zeppelin'];
       gain(state, reward);
+      if (h.type === 'zeppelin') lancerChute(state, h); // il s'embrase et s'écrase lentement
       (state.bossSlain ??= []).push(h.type);
       state.events.push({ type: 'bossTombe', boss: h.type, x: h.x, y: h.y, reward });
     }
@@ -1863,6 +2043,7 @@ export function tickCombat(state: GameState): void {
   tickHumans(state);
   tickOutposts(state);
   cleanup(state);
+  tickChutesZep(state);
 
   // rien ne doit survivre au tic hors de l'état
   hGrid = emptyGrid(); cGrid = emptyGrid(); groundHumans = []; allHumans = [];

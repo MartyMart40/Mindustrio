@@ -300,7 +300,7 @@ export class Hud {
   private rateEl!: HTMLElement; private bioChip!: HTMLElement;
   private famineEl!: HTMLElement; private famineText!: HTMLElement; private famineKey = '';
   /** barre de vie de boss, en haut de l'écran pendant le combat */
-  private bossEl!: HTMLElement; private bossName!: HTMLElement; private bossFill!: HTMLElement; private bossPct!: HTMLElement; private bossKey = '';
+  private bossEl!: HTMLElement; private bossName!: HTMLElement; private bossFill!: HTMLElement; private bossPct!: HTMLElement; private bossNac!: HTMLElement; private bossKey = '';
   private soundBtn!: HTMLButtonElement; private prodBtn!: HTMLButtonElement; private codexBtn!: HTMLButtonElement;
   private toolKey = '?';
   private modeEl!: HTMLElement; private modeRhythm!: HTMLElement; private modeRhythmLong!: HTMLElement; private modeRhythmShort!: HTMLElement; private modeH = 0; private modePose!: HTMLButtonElement; private lastSlow = 'ralenti'; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
@@ -426,6 +426,9 @@ export class Hud {
     this.bossName = h('span', 'vx-boss-name', '', this.bossEl);
     const bossBar = h('span', 'vx-boss-bar', undefined, this.bossEl);
     this.bossFill = h('i', undefined, undefined, bossBar);
+    // Zeppelin : une pastille par nacelle-canon (pleine tant qu'elle tient, creuse une fois détruite)
+    this.bossNac = h('span', 'vx-boss-nac', undefined, this.bossEl);
+    this.bossNac.hidden = true;
     this.bossPct = h('b', 'vx-boss-pct', '', this.bossEl);
     this.under = h('div', 'vx-under', undefined, this.head);
 
@@ -2912,14 +2915,31 @@ export class Hud {
       return;
     }
     if (this.bossEl.hidden) this.bossEl.hidden = false;
-    const key = b.type + ':' + b.pct + ':' + b.autres;
+    const key = b.type + ':' + b.pct + ':' + b.autres + ':' + b.nacelles.map((v) => Math.ceil(v * 4)).join('');
     if (key === this.bossKey) return;
     this.bossKey = key;
+    if (this.bossNac.hidden !== (b.nacelles.length === 0)) this.bossNac.hidden = b.nacelles.length === 0;
+    if (b.nacelles.length > 0) {
+      const vivantes = b.nacelles.filter((v) => v > 0).length;
+      while (this.bossNac.childElementCount < b.nacelles.length) h('i', undefined, undefined, this.bossNac);
+      while (this.bossNac.childElementCount > b.nacelles.length) this.bossNac.lastElementChild?.remove();
+      for (let i = 0; i < b.nacelles.length; i++) {
+        const pip = this.bossNac.children[i] as HTMLElement;
+        const v = b.nacelles[i];
+        setClass(pip, 'vx-mort', v <= 0);
+        pip.style.setProperty('--nac', v.toFixed(2));
+      }
+      this.bossNac.title = vivantes > 0
+        ? vivantes + ' nacelle' + (vivantes > 1 ? 's' : '') + '-canon encore en état : l’enveloppe est protégée. Chaque nacelle détruite lui retire une capacité (bombes, parachutistes, projecteur, canons).'
+        : 'Toutes les nacelles sont tombées : l’enveloppe est à nu.';
+    }
     setText(this.bossName, b.nom + (b.autres > 0 ? ' +' + b.autres : ''));
     setText(this.bossPct, b.pct + ' %');
     this.bossFill.style.width = (b.frac * 100).toFixed(1) + '%';
     setClass(this.bossEl, 'vx-critique', b.critique);
     setClass(this.bossEl, 'vx-croiseur', b.type === 'croiseur');
+    setClass(this.bossEl, 'vx-zeppelin', b.type === 'zeppelin');
+    setClass(this.bossEl, 'vx-protege', b.nacelles.some((v) => v > 0));
     this.bossEl.setAttribute('aria-valuenow', String(b.pct));
     this.bossEl.setAttribute('aria-label', b.nom + ', ' + b.pct + ' % de vie');
   }

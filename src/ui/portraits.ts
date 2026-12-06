@@ -12,6 +12,9 @@ import type { CreatureId, HumanId, OrganId } from '../sim/types';
 import { drawCreature, drawHuman, drawOrgan } from '../render/shapes';
 import { cadenceVol, imageDePhase, marcheAnimee, niveauAnimation, tempsImage } from '../render/animations';
 import { demiLutin } from '../render/humains';
+import { surcoucheZeppelin } from '../render/zeppelinDessin';
+import { BOSS } from '../content/content';
+import type { Human } from '../sim/types';
 import { habillerLutin } from '../render/styleLutin';
 import { couleurAmi, couleurEnnemi, normMode, paletteCouleurs } from '../render/couleurs';
 import type { ModeCouleurs, PaletteCouleurs } from '../render/couleurs';
@@ -48,7 +51,7 @@ const ECHELLE_CREATURE: Partial<Record<CreatureId, number>> = {
   kraken: 0.42, serpent: 0.115, portenuee: 0.22, frelon: 1.5, irisee: 1.7, scarabee: 1.2, leviathan: 0.27, reine: 0.24,
   behemoth: 0.36, colosse: 0.45, broyeur: 0.6, bombe: 1.5,
 };
-const ECHELLE_HUMAIN: Partial<Record<HumanId, number>> = { mecha: 0.12, croiseur: 0.11, titan: 0.26, marcheur: 0.5, barge: 0.5 };
+const ECHELLE_HUMAIN: Partial<Record<HumanId, number>> = { mecha: 0.12, croiseur: 0.11, zeppelin: 0.085, titan: 0.26, marcheur: 0.5, barge: 0.5 };
 
 /** Pixels par tuile d'une fiche, avant l'ajustement à la hauteur du cadre. */
 export function echelleFiche(f: FicheBestiaire): number {
@@ -211,6 +214,15 @@ export function viderPlanches(): void { planches.clear(); }
 
 const ANG = -0.45;
 
+/** Zeppelin du Codex : ses quatre nacelles-canons en parfait état, posées sur le lutin du corps. */
+const ZEP_FICHE = { nac: [1, 1, 1, 1].map((v) => v * BOSS.zeppelin.nacelleHp), hp: 1, maxHp: 1 } as unknown as Human;
+function nacellesPortrait(g: Ctx, cx: number, cy: number, u: number, t: number, fige: boolean, col: string): void {
+  g.save();
+  g.translate(cx, cy); g.scale(u, u);
+  surcoucheZeppelin(g, ZEP_FICHE, 0, 0, ANG, t, fige, true, col);
+  g.restore();
+}
+
 /** Dessine l'unité de la fiche au centre du cadre. */
 export function dessinerSujet(g: Ctx, f: FicheBestiaire, c: CtxPortrait): void {
   const cx = c.w / 2, cy = c.h / 2 + 2;
@@ -245,10 +257,12 @@ export function dessinerSujet(g: Ctx, f: FicheBestiaire, c: CtxPortrait): void {
       g.translate(cx, cy); g.rotate(ANG);
       g.drawImage(pl.canvas, img * pl.size, 0, pl.size, pl.size, -cote / 2, -cote / 2, cote, cote);
       g.restore();
+      if (id === 'zeppelin') nacellesPortrait(g, cx, cy, u, t, c.fige, col);
       return;
     }
     const m = c.fige ? -1 : img, tt = c.fige ? 0 : tempsImage(id, img);
     drawHuman(g, id, cx, cy, u, ANG, tt, col, true, false, m);
+    if (id === 'zeppelin') nacellesPortrait(g, cx, cy, u, t, c.fige, col);
     return;
   }
   const id = f.id as OrganId;

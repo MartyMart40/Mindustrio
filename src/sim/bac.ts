@@ -41,9 +41,9 @@ export function creaturesBac(): CreatureId[] {
   return ids.map((id, i) => ({ id, i })).sort((a, b) => mega(a.id) - mega(b.id) || a.i - b.i).map((e) => e.id);
 }
 
-/** Les deux boss humains. */
-export function bossBac(): ('mecha' | 'croiseur')[] {
-  return (Object.keys(HUMANS) as (keyof typeof HUMANS)[]).filter((id) => HUMANS[id].boss === true) as ('mecha' | 'croiseur')[];
+/** Les boss humains (Mécha-goliath, Croiseur aérien, Zeppelin-forteresse). */
+export function bossBac(): ('mecha' | 'croiseur' | 'zeppelin')[] {
+  return (Object.keys(HUMANS) as (keyof typeof HUMANS)[]).filter((id) => HUMANS[id].boss === true) as ('mecha' | 'croiseur' | 'zeppelin')[];
 }
 
 /** Vérifie sans rien changer si `id` peut apparaître en (x, y). Sert à la fois à l'ordre et à la visée de l'interface. */

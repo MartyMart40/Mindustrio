@@ -2606,7 +2606,7 @@ export function mount(root: HTMLElement): void {
           hud.toast('Boss en jeu : ' + HUMANS[ev.boss].name, 'bad', { x: ev.x, y: ev.y }, 'boss');
           overlay.alertAt = { x: ev.x, y: ev.y, until: now + 9000 };
           sfx.play('boss');
-          sfx.setBoss(true);
+          sfx.setBoss(true, ev.boss === 'zeppelin' ? 'zeppelin' : 'marche');
           break;
         case 'bossTombe':
           hud.banner(HUMANS[ev.boss].name + ' terrassé !', true);
@@ -2617,6 +2617,30 @@ export function mount(root: HTMLElement): void {
           break;
         case 'bossPas':
           if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 45) sfx.play('bossPas');
+          break;
+        case 'zepAlerte':
+          // les bombes se détachent : sifflement, et une alerte au journal la première fois
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 60) sfx.play('zepSiffle', 0.9);
+          adviseOnce('zeppelin-bombes', 'Des ombres rouges au sol : un tapis de bombes tombe dans une seconde et demie, tout le long de la ligne. Éloigne tes créatures, les organes sur la ligne seront touchés.');
+          break;
+        case 'bossBombe':
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 40) sfx.play('zepBombe', 0.8);
+          break;
+        case 'zepParachutes':
+          hud.toast('Parachutistes : ils atterrissent derrière tes défenses.', 'bad', { x: ev.x, y: ev.y }, 'zeppelin-para');
+          sfx.play('debarque');
+          break;
+        case 'zepNacelle':
+          hud.toast('Nacelle détruite : le Zeppelin perd une capacité.', 'good', { x: ev.x, y: ev.y }, 'zeppelin-nacelle');
+          sfx.play('explosion', 0.9);
+          break;
+        case 'zepChute':
+          hud.banner('Le Zeppelin s’embrase et s’écrase !', true);
+          break;
+        case 'zepImpact':
+          sfx.play('explosion', Math.hypot(ev.x - cam.x, ev.y - cam.y) < 60 ? 1 : 0.4);
+          sfx.play('impact', 0.8);
+          hud.toast('Débris de ferraille : un tentacule peut les absorber.', 'good', { x: ev.x, y: ev.y }, 'zeppelin-debris');
           break;
         case 'bossCanon':
           if (Math.hypot(ev.tx - cam.x, ev.ty - cam.y) < 45) sfx.play('bossCanon');
@@ -2945,8 +2969,8 @@ export function mount(root: HTMLElement): void {
     let bestD = 0.75 * 0.75, found = false;
     let unit: TipLine[] = [];
     for (const u of game.humans.values()) {
-      if (u.type === 'mecha' || u.type === 'croiseur') {
-        if ((u.x - wx) * (u.x - wx) + (u.y - wy) * (u.y - wy) < 3.6 * 3.6) {
+      if (u.type === 'mecha' || u.type === 'croiseur' || u.type === 'zeppelin') {
+        if ((u.x - wx) * (u.x - wx) + (u.y - wy) * (u.y - wy) < (u.type === 'zeppelin' ? 6.5 * 6.5 : 3.6 * 3.6)) {
           found = true; bestD = 0;
           unit = [{ t: HUMANS[u.type].name + ' (BOSS)', cls: 'vx-tip-h' }, { t: hp(u.hp, u.maxHp), cls: 'vx-tip-dim' }, { t: HUMANS[u.type].desc ?? '', cls: 'vx-tip-bad' }];
         }
@@ -3539,9 +3563,13 @@ export function mount(root: HTMLElement): void {
     if (frameNo % 300 === 7 && game.evo.stage >= 4 && !game.gameOver && !uiState(game).done.includes('conseil-kraken') && grandLacRelie(game) !== null) adviseOnce('conseil-kraken', conseilKraken());
     if (frameNo % 30 === 4) {
       // un boss en jeu (aussi après un chargement de sauvegarde) ; la chute passe par l'événement bossTombe
-      let boss = false;
-      if (!game.gameOver) for (const h of game.humans.values()) if (h.hp > 0 && HUMANS[h.type].boss === true) { boss = true; break; }
-      sfx.setBoss(boss);
+      let boss = false, zep = false;
+      if (!game.gameOver) for (const h of game.humans.values()) if (h.hp > 0 && HUMANS[h.type].boss === true) { boss = true; if (h.type === 'zeppelin') zep = true; }
+      sfx.setBoss(boss, zep ? 'zeppelin' : 'marche');
+      // moteurs du Zeppelin : ils ronflent de plus en plus fort à son approche
+      let dz: number | null = null;
+      if (zep) for (const h of game.humans.values()) if (h.hp > 0 && h.type === 'zeppelin') { const d = Math.hypot(h.x - cam.x, h.y - cam.y); if (dz === null || d < dz) dz = d; }
+      sfx.setZeppelin(dz);
     }
     if (frameNo % 30 === 3) sfx.setAssaut(!game.gameOver && game.waves.phase === 'assaut');
     if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);

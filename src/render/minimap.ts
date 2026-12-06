@@ -166,14 +166,14 @@ export class Minimap {
     for (const pass of [0, 1]) {
       g.fillStyle = pass ? (atk ? '#ff8a1e' : '#ffb45c') : '#140a04';
       for (const h of state.humans.values()) {
-        if (h.type === 'titan' || h.type === 'mecha' || h.type === 'croiseur') continue;
+        if (h.type === 'titan' || h.type === 'mecha' || h.type === 'croiseur' || h.type === 'zeppelin') continue;
         const x = Math.max(2, Math.min(S - 2, X(h.x))), y = Math.max(2, Math.min(S - 2, Y(h.y)));
         const r = pass ? hs / 2 : hs / 2 + 1;
         g.fillRect(x - r, y - r, r * 2, r * 2);
       }
     }
     for (const h of state.humans.values()) {
-      if (h.type !== 'titan' && h.type !== 'mecha' && h.type !== 'croiseur') continue;
+      if (h.type !== 'titan' && h.type !== 'mecha' && h.type !== 'croiseur' && h.type !== 'zeppelin') continue;
       // le titan se repère de loin, un boss plus encore (carré énorme, cœur blanc qui clignote)
       const boss = h.type !== 'titan';
       const m = boss ? 8 : 5, hh = boss ? 7 : 4.5, ii = boss ? 5.5 : 3.5;

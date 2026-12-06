@@ -3,7 +3,7 @@
  * Les nœuds Web Audio n'existent que pendant le thème de boss : créés à l'activation,
  * coupés et débranchés à la fin (`libere`). Le planning des notes vient de musiqueBiome.ts (calcul pur).
  */
-import { accordVictoire, cuivresBoss, marcheBoss, type CoupBoss, type NoteBoss } from './musiqueBiome';
+import { accordVictoire, cuivresBoss, marcheBoss, type CoupBoss, type NoteBoss, type VarianteBoss } from './musiqueBiome';
 
 const FLOOR = 0.0001;
 const hz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
@@ -27,6 +27,8 @@ export class CoucheBoss {
   private mesure = 0;
   private victoireEnCours = false;
   private libre = false;
+  /** thème en cours : la marche des Mécha et Croiseur, ou la valse lourde du Zeppelin */
+  variante: VarianteBoss = 'marche';
 
   constructor(private ctx: AudioContext, bus: AudioNode) {
     const mk = <T extends AudioNode>(n: T): T => { this.tous.push(n); return n; };
@@ -79,8 +81,8 @@ export class CoucheBoss {
   planifie(debut: number, beat: number, racine: number): void {
     if (this.libre || this.victoireEnCours) return;
     const m = this.mesure++;
-    for (const note of cuivresBoss(racine, m)) this.file.push({ at: debut + note.t * beat, note });
-    for (const coup of marcheBoss(m)) this.file.push({ at: debut + coup.t * beat, coup });
+    for (const note of cuivresBoss(racine, m, this.variante)) this.file.push({ at: debut + note.t * beat, note });
+    for (const coup of marcheBoss(m, this.variante)) this.file.push({ at: debut + coup.t * beat, coup });
   }
 
   /** joue ce qui tombe avant `horizon` */

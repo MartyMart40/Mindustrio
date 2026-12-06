@@ -47,6 +47,8 @@ if (process.argv.includes('--x-pal')) MILIEU.paliers2 = false;
 const sansAdaptations = process.argv.includes('--sans-adaptations');
 /** --x-boss=N : un assaut de boss tous les N assauts au lieu de 10 (essai d'équilibrage des boss) ; --sans-boss : aucun boss. */
 { const k = process.argv.find((a) => a.startsWith('--x-boss='))?.split('=')[1]; if (k !== undefined) BOSS.every = Number(k); if (process.argv.includes('--sans-boss')) BOSS.every = 1e9; }
+/** --x-zeppelin[=N] : force le Zeppelin-forteresse à l'assaut N (12 par défaut), sur n'importe quelle planète et à n'importe quel stade ; à lire avec --x-escadrille, --x-portenuee (volants) ou seul (défenses antiaériennes du bot). */
+{ const a = process.argv.find((x) => x === '--x-zeppelin' || x.startsWith('--x-zeppelin=')); if (a !== undefined) BOSS.zeppelin.force = a.includes('=') ? Number(a.split('=')[1]) : 12; }
 /** --x-sans-priorite : coupe la priorité des matières rares sur les tentacules (comparaison). */
 if (process.argv.includes('--x-sans-priorite')) TENTACLE.priorite = false;
 /** --x-sans-garde : garde la priorité aux jonctions mais les cases vides du tronc absorbent toujours. */
@@ -1295,6 +1297,8 @@ function ledgerLine(i: number): void {
 /** sim-02 : doctrines annoncées et incidents survenus (ligne DOCTRINES). */
 const bossMemo = new Map<number, { tick: number; organs: number; cuts: number; cree: number; canon: number }>();
 let bossShots = 0;
+/** Zeppelin : nacelles tombées, tapis de bombes annoncés, parachutages, impacts d'épave (compteurs de la partie, pour le journal). */
+let zepNac = 0, zepAlertes = 0, zepParas = 0, zepImpacts = 0;
 const raids = { doctrines: {} as Record<string, number>, incidents: {} as Record<string, number>, pille: 0 };
 const units = { planet: 0, maxId: 0, nextId: 0, n: {} as Record<string, number>, explosions: 0, drops: 0, dropped: 0 };
 /** --epuise=MIN : à la minute MIN, tous les arbres des morceaux chargés disparaissent (cas d'économie faible). */
@@ -1395,7 +1399,11 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'pulsion') carriere.tirees++;
     else if (e.type === 'bossArrive') { journal.push(`P${s.planet} boss ${e.boss} arrive ${now(i)} (assaut ${s.waves.number})`); bossMemo.set(e.id, { tick: s.tick, organs: stats.organsLost, cuts: stats.cuts, cree: creaturesLost, canon: bossShots }); }
     else if (e.type === 'bossCanon') bossShots++;
-    else if (e.type === 'bossTombe') { const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}, cerveau ${Math.round(s.brain.hp)}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
+    else if (e.type === 'zepNacelle') { zepNac++; journal.push(`P${s.planet} zeppelin nacelle ${e.i} tombée ${now(i)}`); }
+    else if (e.type === 'zepAlerte') zepAlertes++;
+    else if (e.type === 'zepParachutes') zepParas++;
+    else if (e.type === 'zepImpact') { zepImpacts++; journal.push(`P${s.planet} zeppelin écrasé ${now(i)}`); }
+    else if (e.type === 'bossTombe') { const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}, cerveau ${Math.round(s.brain.hp)}${e.boss === 'zeppelin' ? `, nacelles tombées ${zepNac}, tapis de bombes ${zepAlertes}, parachutages ${zepParas}` : ''}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
     else if (e.type === 'arbreAssaut') { journal.push(`P${s.planet} arbre posé ${now(i)}`); arb.assauts++; }
     else if (e.type === 'arbreAcheve') { journal.push(`P${s.planet} arbre achevé ${now(i)}`); arb.acheves++; }
     else if (e.type === 'arbreAbattu') { journal.push(`P${s.planet} arbre abattu ${now(i)}${e.fini ? '' : ' (chantier)'}`); arb.abattus++; if (e.fini) arb.achevesFinis++; }

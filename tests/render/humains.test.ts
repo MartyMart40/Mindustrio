@@ -42,7 +42,7 @@ describe('silhouettes des humains', () => {
 describe('repère de danger', () => {
   it('seuls les boss, le titan, l\'artilleur et l\'incinérateur sont marqués, dans tous les modes', () => {
     const dangereux = TYPES.filter(estDangereux).sort();
-    expect(dangereux).toEqual(['artilleur', 'croiseur', 'incinerateur', 'mecha', 'titan']);
+    expect(dangereux).toEqual(['artilleur', 'croiseur', 'incinerateur', 'mecha', 'titan', 'zeppelin']);
     for (const m of MODES_COULEURS) {
       for (const t of TYPES) {
         const r = reperDanger(t, m);

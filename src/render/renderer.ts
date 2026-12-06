@@ -1,7 +1,7 @@
 /**
  * Rendu du monde sur le canvas principal. Lecture seule de l'état.
  */
-import { ANIMALS, ARBRE, BRAIN, CREATURES, CREATURE_RULES, HUMANS, ITEMS, ITEM_ORDER, METEO, METEO_WARN, ORGANS, TENTACLE, biomeOf } from '../content/content';
+import { ANIMALS, ARBRE, BOSS, BRAIN, CREATURES, CREATURE_RULES, HUMANS, ITEMS, ITEM_ORDER, METEO, METEO_WARN, ORGANS, TENTACLE, biomeOf } from '../content/content';
 import { forceMeteo, teinteCycle } from './cielMath';
 import type { TeinteCycle } from './cielMath';
 import { CHUNK, NodeKind, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
@@ -34,6 +34,8 @@ import {
   tempsImage, vitesseLissee,
 } from './animations';
 import type { NiveauAnim } from './animations';
+import { alerteBombes, embrasementChute, faisceauZeppelin, ombreChute, parachute, surcoucheZeppelin, ZEP_L, ZEP_W, capChute } from './zeppelinDessin';
+import { posChute } from '../sim/zeppelin';
 import { HumanSprites, estBoss, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
 import { couleurAmi, couleurEnnemi, couleurMatiere, couleurVenin, normMode, paletteCouleurs } from './couleurs';
 import type { PaletteCouleurs } from './couleurs';
@@ -735,6 +737,20 @@ export class Renderer {
         continue;
       }
       if (!HUMANS[h.type].flying && ++nh <= 40) t.ajouter('lampe', sx(hx), sy(hy), 5 * z, 0.85, ang, 0.38, h.id);
+    }
+    // Zeppelin : tache de lumière de son projecteur (elle éclaire vraiment le sol), lueur de l'épave en flammes
+    for (const h of state.humans.values()) {
+      if (h.type !== 'zeppelin' || h.sx === undefined || h.sy === undefined) continue;
+      if (h.sx < x0 - 8 || h.sx > x1 + 8 || h.sy < y0 - 8 || h.sy > y1 + 8) continue;
+      t.ajouter('projecteur', sx(h.sx), sy(h.sy), (BOSS.zeppelin.spot + 1.2) * z, 1, 0, 0, h.id);
+      const ca = Math.atan2(h.sy - h.y, h.sx - h.x), dd = Math.hypot(h.sx - h.x, h.sy - h.y);
+      t.ajouter('projecteur', sx(h.x + Math.cos(ca) * 2.5), sy(h.y + Math.sin(ca) * 2.5), dd * 1.05 * z, 0.9, ca, 0.2, h.id + 0.5);
+    }
+    if (state.chutesZep !== undefined) {
+      for (const c of state.chutesZep) {
+        const [cx, cy, cu] = posChute(c, state.tick);
+        t.ajouter('feu', sx(cx), sy(cy), (8 + 4 * cu) * z, 0.95, 0, 0, c.t0 % 97);
+      }
     }
     // projecteurs des bastions : cônes qui éclairent vraiment le sol
     for (const o of state.outposts.values()) {
@@ -2583,7 +2599,7 @@ export class Renderer {
   /** Contraste élevé : anneau clair sous un ennemi pour le détacher du terrain. */
   private anneauEnnemi(x: number, y: number, type: string): void {
     const g = this.g;
-    const r = type === 'mecha' ? 3.4 : type === 'croiseur' ? 3.8 : type === 'titan' ? 1.6 : type === 'marcheur' || type === 'barge' ? 0.85 : 0.5;
+    const r = type === 'mecha' ? 3.4 : type === 'croiseur' ? 3.8 : type === 'zeppelin' ? 3.6 : type === 'titan' ? 1.6 : type === 'marcheur' || type === 'barge' ? 0.85 : 0.5;
     g.strokeStyle = this.pal.contourEnnemi!; g.lineWidth = this.pal.largeurEnnemi;
     g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
   }
@@ -2761,6 +2777,11 @@ export class Renderer {
       const [x, y, ang] = pos(h.id, h.x, h.y);
       list.push(h); hx.push(x); hy.push(y); ha.push(ang);
       const r = rayonHumain(h.type);
+      if (h.type === 'zeppelin') {
+        // l'ombre du Zeppelin : énorme et très décalée (il vole haut), étirée dans le sens du vol, elle glisse sur la colonie
+        ombreBoss.moveTo(x + 2.4 + ZEP_L * 0.95, y + 3.8); ombreBoss.ellipse(x + 2.4, y + 3.8, ZEP_L * 0.95, ZEP_W * 0.92, ang, 0, TAU);
+        continue;
+      }
       if (h.type === 'croiseur') {
         // l'ombre du croiseur : immense, étirée dans le sens du vol, qui glisse sur le sol sous lui
         ombreBoss.moveTo(x + 1.4 + r * 0.95, y + 2.4); ombreBoss.ellipse(x + 1.4, y + 2.4, r * 0.95, r * 0.42, ang, 0, TAU);
@@ -2777,6 +2798,11 @@ export class Renderer {
       socle.moveTo(x + rs, y + 0.04); socle.ellipse(x, y + 0.04, rs, rs * 0.86, 0, 0, TAU);
     }
     if (bossVu) { g.fillStyle = this.calm ? 'rgba(6,3,10,0.28)' : 'rgba(6,3,10,0.42)'; g.fill(ombreBoss); }
+    // Zeppelin : ombres d'alerte des bombes, au sol sous les unités ; ombre de l'épave en chute
+    const tZ = this.calm || this.reduced ? 0 : time;
+    for (let i = 0; i < list.length; i++) if (list[i].type === 'zeppelin') alerteBombes(g, list[i], tZ, this.calm || this.reduced);
+    const chZ = state.chutesZep;
+    if (chZ !== undefined) for (let i = 0; i < chZ.length; i++) ombreChute(g, chZ[i], state.tick - 1 + a, this.calm || this.reduced);
     if (list.length) {
       g.fillStyle = 'rgba(8,3,12,0.3)'; g.fill(ombre);
       g.fillStyle = 'rgba(120,190,255,0.16)'; g.fill(socle);
@@ -2802,8 +2828,11 @@ export class Renderer {
       const rep = reperDanger(h.type, mode);
       if (rep) {
         g.globalAlpha = rep.alpha; g.strokeStyle = rep.couleur; g.lineWidth = rep.largeur;
-        g.beginPath(); g.arc(x, y, rayonHalo(h.type), 0, TAU); g.stroke();
+        g.beginPath();
+        if (h.type === 'zeppelin') g.ellipse(x, y, ZEP_L + 0.4, ZEP_W + 0.35, ha[i], 0, TAU); else g.arc(x, y, rayonHalo(h.type), 0, TAU);
+        g.stroke();
         g.globalAlpha = 1;
+        if (h.type === 'zeppelin') faisceauZeppelin(g, h, x, y, ha[i], this.nuitDe(state));
       }
       const col = couleurEnnemi(this.pal, h.type, HUMANS[h.type].color);
       if (h.mark !== undefined) drawMarque(g, x, y, rayonHumain(h.type) + 0.45, h.mark, this.calm || this.reduced ? 0 : time);
@@ -2823,6 +2852,8 @@ export class Renderer {
           if (rc > 0) { const k = reculHumain(h.type) * rc; rx = -Math.cos(ha[i]) * k; ry = -Math.sin(ha[i]) * k; }
         }
       }
+      let haut = 0;
+      if (h.par !== undefined) { haut = Math.min(1, h.par / BOSS.zeppelin.descent) * 5.5; ry -= haut; }
       const bal = balancementMarche(h.type, reg);
       const moving = ov.prevX.get(h.id) !== h.x || ov.prevY.get(h.id) !== h.y;
       const pose = poseMarche(bal, time, phaseHumain(h.id), moving || !!HUMANS[h.type].flying);
@@ -2837,12 +2868,36 @@ export class Renderer {
         g.restore();
       } else if (img >= 0) drawHuman(g, h.type, x + rx, y + pose.dy + ry, 1, ha[i] + pose.rot, tempsImage(h.type, img), col, !this.lowDetail, this.neige, img);
       else drawHuman(g, h.type, x, y + pose.dy, 1, ha[i] + pose.rot, time, col, !this.lowDetail, this.neige);
+      if (h.type === 'zeppelin') surcoucheZeppelin(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail, col);
+      if (h.par !== undefined) parachute(g, x, y + ry, Math.min(1, 1 - h.par / BOSS.zeppelin.descent + 0.3), col);
       if (tirAge < 0.08) this.eclairBouche(h.type, x + rx, y + pose.dy + ry, ha[i] + pose.rot, courbeEclair(tirAge));
       if (estBoss(h.type)) this.bar(x, y - rayonHumain(h.type) - 0.7, 6, h.hp / h.maxHp, true);
       else if (h.type === 'titan') this.bar(x, y - 1.85, 2.8, h.hp / h.maxHp, true);
       else if (h.hp < h.maxHp) { const big = h.type === 'marcheur' || h.type === 'barge'; this.bar(x, y - (big ? 0.95 : 0.55), big ? 1.2 : 0.6, h.hp / h.maxHp, true); }
     }
+    if (chZ !== undefined) this.dessinerChutesZep(chZ, state.tick - 1 + a, time, droit);
     if (this.krakenVu !== null) this.krakenTentacules(state, time);
+  }
+
+  /** Épaves de Zeppelin en train de tomber : le lutin du corps incliné, fumée et flammes par-dessus (voir zeppelinDessin.ts). */
+  private dessinerChutesZep(chutes: NonNullable<GameState['chutesZep']>, tickF: number, time: number, droit: boolean): void {
+    const g = this.g, hs = this.humSprites, tm = g.getTransform();
+    const col = couleurEnnemi(this.pal, 'zeppelin', HUMANS.zeppelin.color);
+    const calm = this.calm || this.reduced;
+    for (let i = 0; i < chutes.length; i++) {
+      const c = chutes[i];
+      const [x, y, u] = posChute(c, tickF);
+      const cap = capChute(c, u);
+      const sc = 1 - 0.16 * u;
+      g.save();
+      g.translate(x, y); g.rotate(cap); g.scale(sc, sc);
+      if (droit && hs.get('zeppelin', col, tm.a, !this.lowDetail, 0)) {
+        const S = hs.size / (Math.round(tm.a * 2) / 2);
+        g.drawImage(hs.canvas!, hs.sx, 0, hs.size, hs.size, -S / 2, -S / 2, S, S);
+      } else drawHuman(g, 'zeppelin', 0, 0, 1, 0, 0, col, !this.lowDetail, false, 0);
+      g.restore();
+      embrasementChute(g, c, tickF, calm ? 0 : time, calm);
+    }
   }
 
   /** Éclair de bouche d'un humain qui vient de tirer : petite étoile claire au bout du canon (opacité a). */

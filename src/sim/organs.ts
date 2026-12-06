@@ -3,7 +3,7 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { CREATURES, CREATURE_RULES, ECONOMY, KRAKEN, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL, SERPENT } from '../content/content';
+import { BOSS, CREATURES, CREATURE_RULES, ECONOMY, KRAKEN, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL, SERPENT } from '../content/content';
 import { defiMult } from './defi';
 import { epargneNee, epargneOrganePose, epargneLaisse, epargneVise, glandeLaisse, reserveEpargne } from './epargne';
 import { overdriveOn } from './evolution';
@@ -127,6 +127,8 @@ export function removeOrgan(state: GameState, o: Organ): void {
 export function damageOrgan(state: GameState, id: number, dmg: number): void {
   const o = state.organs.get(id);
   if (!o) return;
+  // Zeppelin-forteresse : un organe éclairé par le projecteur encaisse davantage
+  if (o.lit !== undefined) { if (state.tick < o.lit) dmg *= BOSS.zeppelin.litMult; else delete o.lit; }
   o.hp -= dmg;
   if (o.hp <= 0) {
     // détruit par les humains : un nid pourra le refaire pousser (sauf une merveille, trop chère pour un geste automatique)

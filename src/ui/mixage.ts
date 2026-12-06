@@ -48,6 +48,9 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   libelluleBourdon: 0.6,
   bombeChute: 0.7,
   bombePloc: 0.8,
+  // Zeppelin : sifflement discret, bombes sourdes et fréquentes (sous les alertes)
+  zepSiffle: 0.9,
+  zepBombe: 0.75,
   // l'Arbre-monde dressé : rare et solennel, il domine les bruitages
   arbre: 1.8,
   // chute du cerveau-mère au lancement : sifflement et choc grave, sous le niveau de l'alerte d'assaut
@@ -59,7 +62,7 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
 export const SONS_ALERTE: readonly string[] = ['assaut', 'alerte', 'repousse', 'stade', 'conquete', 'mega', 'serpent', 'krakenGronde', 'boss', 'bossChute', 'arbre'];
 
 /** Bruitages fréquents (tir, absorption, mort, pose...), jamais plus forts que les alertes. */
-export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'bossPas', 'bossCanon', 'ui', 'tonnerre', 'criRampant', 'criVolant', 'rugissement', 'stridule', 'archeAiles', 'ruche', 'dard', 'libelluleBourdon', 'bombeChute', 'bombePloc', 'krakenClaque'];
+export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'bossPas', 'bossCanon', 'ui', 'tonnerre', 'criRampant', 'criVolant', 'rugissement', 'stridule', 'archeAiles', 'ruche', 'dard', 'libelluleBourdon', 'bombeChute', 'bombePloc', 'zepSiffle', 'zepBombe', 'krakenClaque'];
 
 /** Facteur de gain d'un bruitage, borné entre 0 et 4 (un nom inconnu vaut 1). */
 export function echelleSfx(nom: string): number {

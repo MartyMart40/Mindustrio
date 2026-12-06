@@ -328,12 +328,40 @@ export class Juice {
         if (this.vis(ev.x, ev.y, 4)) this.shake(1.8);
         break;
       }
+      case 'zepNacelle': {
+        // une nacelle-canon saute : onde, gerbe d'éclats, la coque tressaute
+        this.ring(ev.x, ev.y, 0.4, 3.2, 0.5, C_ORANGE, 0.2, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 18, 1.5, 5, 0.7, 0.12, C_FEU, C_DEBRIS, 4);
+        if (this.vis(ev.x, ev.y, 10)) this.shake(3);
+        break;
+      }
+      case 'zepChute': {
+        // l'enveloppe est percée : elle prend feu, la chute commence (flash et onde, le reste se joue dans le rendu de l'épave)
+        this.flashBossAt = this.t;
+        this.ring(ev.x, ev.y, 0.6, 8, 1, C_ORANGE, 0.3, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 40, 1.5, 7, 1.4, 0.16, C_FEU, C_ORANGE, 2);
+        if (this.vis(ev.x, ev.y, 12)) this.shake(4);
+        break;
+      }
+      case 'zepImpact': {
+        // l'épave s'écrase : onde de choc immense, gerbe de débris, le sol tremble
+        this.ring(ev.x, ev.y, 0.8, 11, 1.1, C_ORANGE, 0.35, true);
+        this.ring(ev.x, ev.y, 0.4, 6, 0.7, C_CLAIR, 0.25, true);
+        this.burstUntil = this.t + 1.5;
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 60, 2, 9, 1.4, 0.16, C_DEBRIS, C_FEU, 8);
+        this.burst(ev.x, ev.y, 24, 0.8, 3, 1.6, 0.24, C_FEU, C_ORANGE, -1.5);
+        if (this.vis(ev.x, ev.y, 14)) this.shake(7);
+        break;
+      }
       case 'bossTombe': {
         // chute d'un boss : flash blanc, puis explosions en chaîne sur la carcasse, déflagration centrale
         const sobre = this.calm || this.reduced;
         this.flashBossAt = this.t;
         this.finaleAt = this.t; this.finaleX = ev.x; this.finaleY = ev.y; this.finaleIdx = 0;
-        this.finaleSeq = sequenceFinale(ev.boss === 'croiseur' ? 3.6 : 3.2, sobre);
+        this.finaleSeq = sequenceFinale(ev.boss === 'croiseur' ? 3.6 : ev.boss === 'zeppelin' ? 6 : 3.2, sobre);
         break;
       }
       case 'planeteConquise':

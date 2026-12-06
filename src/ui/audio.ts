@@ -6,6 +6,7 @@ import { couvertMeteo } from '../render/ambianceCielMath';
 import { GAIN_BUS as GAIN_BUS_DEFAUT, Musique } from './musique';
 import { Ambiance } from './ambiance';
 import { VoixBibittes } from './voixBibittes';
+import { MoteursZeppelin, niveauMoteurs } from './moteursZeppelin';
 import { hauteurStridulation, type Famille, type Visibles } from './voixBibittesMath';
 import { peutAnnoncer } from './ambianceMath';
 import type { MeteoId } from '../sim/types';
@@ -29,7 +30,9 @@ export type SfxName =
   // Kraken des lacs : grondement sous-marin (éveil, remontée) et claquement de tentacule (saisie, fouet)
   | 'krakenGronde' | 'krakenClaque'
   // Arche volante : battement d'ailes grave et lent, souffle de l'envol
-  | 'archeAiles' | 'archeEnvol';
+  | 'archeAiles' | 'archeEnvol'
+  // Zeppelin-forteresse : sifflement des bombes qui annoncent le tapis, détonation sourde d'une bombe
+  | 'zepSiffle' | 'zepBombe';
 
 const MUTE_KEY = 'voracine.muet';
 const VOLUME_KEY = 'voracine.volume';
@@ -46,6 +49,7 @@ const GAP: Record<SfxName, number> = {
   libelluleBourdon: 900, bombeChute: 300, bombePloc: 150,
   krakenGronde: 3500, krakenClaque: 220,
   archeAiles: 2200, archeEnvol: 6000,
+  zepSiffle: 1200, zepBombe: 90,
 };
 /** sons qui passent même quand toutes les voix sont prises */
 const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega', 'boss', 'bossChute', 'arbre', 'chute', 'impact', 'serpent', 'krakenGronde']);
@@ -117,6 +121,8 @@ export class Sfx {
   private decor: Ambiance | null = null;
   /** couche continue des bibittes à l'écran (bourdon, pattes, ronron) : suit le curseur Ambiance */
   private essaim: VoixBibittes | null = null;
+  /** ronflement des moteurs du Zeppelin : créé seulement quand l'un d'eux est assez près */
+  private moteurs: MoteursZeppelin | null = null;
   private visibles: Visibles = { volants: 0, rampants: 0, megas: 0 };
   private hauteurStrid = 3300;
   private biome = 'prairie';
@@ -292,6 +298,23 @@ export class Sfx {
     this.play('stridule', vol, pan);
   }
 
+  /**
+   * Zeppelin-forteresse : distance (tuiles) du plus proche à la vue, ou null s'il n'y en a pas. Le ronflement des moteurs
+   * s'amplifie à l'approche ; les nœuds ne vivent que le temps de sa présence.
+   */
+  setZeppelin(dist: number | null): void {
+    try {
+      const niv = this.muted || this.suspended ? 0 : niveauMoteurs(dist);
+      if (niv <= 0.001) {
+        if (this.moteurs !== null) { this.moteurs.dispose(); this.moteurs = null; }
+        return;
+      }
+      if (!this.ctx || !this.out || this.ctx.state !== 'running') return;
+      if (this.moteurs === null) this.moteurs = new MoteursZeppelin(this.ctx, this.out);
+      this.moteurs.regle(niv, Math.max(0.35, ambVol / 0.4), this.ctx.currentTime);
+    } catch { /* rien */ }
+  }
+
   /** libère la couche essaim (arrêt des oscillateurs) */
   arreterEssaim(): void {
     try { this.essaim?.dispose(); } catch { /* rien */ }
@@ -299,8 +322,8 @@ export class Sfx {
   }
 
   /** thème de boss : vrai tant qu'un boss humain est en jeu (la couche martiale remplace la couche d'assaut) */
-  setBoss(present: boolean): void {
-    try { this.music?.setBoss(present); } catch { /* rien */ }
+  setBoss(present: boolean, variante: 'marche' | 'zeppelin' = 'marche'): void {
+    try { this.music?.setBoss(present, variante); } catch { /* rien */ }
   }
 
   /** chute du boss : accord de victoire, puis retour à la musique normale en fondu */
@@ -851,6 +874,20 @@ export class Sfx {
           this.tone('sine', 2300 * r, 360 * r, 0.62, 0.1 * vol);
           this.tone('triangle', 1500 * r, 280 * r, 0.6, 0.04 * vol, 0.03);
           this.noise('highpass', 4200, 2200, 0.5, 0.03 * vol, 0.05);
+          break;
+        case 'zepSiffle':
+          // sifflement des bombes qui se détachent : deux notes pures qui plongent, 1,4 s, et un souffle fin qui s'éteint
+          this.tone('sine', 2700 * r, 520 * r, 1.4, 0.08 * vol);
+          this.tone('sine', 2250 * r, 430 * r, 1.4, 0.06 * vol, 0.12);
+          this.tone('triangle', 1350 * r, 300 * r, 1.3, 0.03 * vol, 0.2);
+          this.noise('highpass', 5200, 2600, 1.2, 0.03 * vol, 0.1, 2);
+          break;
+        case 'zepBombe':
+          // bombe lourde : thump grave, craquement de tôle, grondement
+          this.tone('sine', 120 * r, 38 * r, 0.42, 0.3 * vol);
+          this.tone('triangle', 210 * r, 70 * r, 0.22, 0.16 * vol);
+          this.noise('lowpass', 900, 160, 0.4, 0.22 * vol, 0, 1);
+          this.noise('bandpass', 2400 * r, 900, 0.14, 0.1 * vol);
           break;
         case 'bombePloc':
           // impact acide : « ploc » rond et mouillé, éclaboussure, puis un grésillement de flaque qui ronge

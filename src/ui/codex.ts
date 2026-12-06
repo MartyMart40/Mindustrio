@@ -403,7 +403,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   for (const id of hs) {
     const d = HUMANS[id];
     const e = entryPortrait(hu, fichePour('humain', id), d.name,
-      id === 'mecha' ? 'BOSS, assauts 10, 30, 50...' : id === 'croiseur' ? 'BOSS, assauts 20, 40... (et 15, 35... dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'titan' ? 'Colosse, dès l’assaut 20 et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : d.vsMega !== undefined ? 'Riposte aux méga-bibittes, dès l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
+      id === 'mecha' ? 'BOSS, assauts 10, 30, 50...' : id === 'croiseur' ? 'BOSS, assauts 20, 40... (et 15, 35... dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'zeppelin' ? 'BOSS, dès la planète ' + BOSS.zeppelinPlanet + ', assauts 35, 55, 75... (en alternance avec le Croiseur)' : id === 'titan' ? 'Colosse, dès l’assaut 20 et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : d.vsMega !== undefined ? 'Riposte aux méga-bibittes, dès l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
     const rows: [string, string][] = [];
     if (id === 'camion') {
       // convoi de ravitaillement : pas d'arme, des règles propres
@@ -430,8 +430,17 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Il vient si tu as des méga-bibittes', 'plus tu en as en vie, plus il est nombreux (jusqu’à ' + RIPOSTE.chasseur.cap + ' par assaut), et un Arbre-monde achevé en attire davantage. Sans méga-bibitte, il ne vient jamais.']);
       rows.push(['Baliste lourde', 'dès qu’une méga-bibitte vit, chaque bastion et la forteresse arment une baliste (une fois pour toutes) : un trait de ' + BALISTE.damage + ' dégâts toutes les ' + Math.round(BALISTE.cooldown / TPS) + ' s sur la méga la plus proche, portée ' + BALISTE.range + ' tuiles.']);
     }
+    if (id === 'zeppelin') {
+      const Z = BOSS.zeppelin;
+      rows.push(['Seuls les dégâts aériens le touchent', 'aiguillons, méduses-sentinelles, ruche ailée et toutes tes créatures qui touchent l’air (libellule irisée, Porte-nuée, Serpent céleste...). Sans cela, il passe sans mal : construis un Aérodrome ou des organes anti-aériens.']);
+      rows.push(['Nacelles-canons', '2 (avant l’assaut ' + Z.nacelles3 + '), 3 (avant le ' + Z.nacelles4 + 'e) puis 4. Chacune porte une capacité (tapis de bombes, parachutistes, projecteur, canons) et la perd en tombant. Tant qu’il en reste une, l’enveloppe ne subit que ' + Math.round(Z.fuite * 100) + ' % des dégâts : abats-les d’abord.']);
+      rows.push(['Tapis de bombes', Z.bombs + ' bombes en ligne toutes les ' + Math.round(Z.bombEvery / TPS) + ' s ; des ombres rouges au sol l’annoncent ' + num(Z.alert / TPS) + ' s avant. ' + Z.bombDamage + ' dégâts de zone aux organes et tentacules, ' + Z.bombCreature + ' aux créatures.']);
+      rows.push(['Parachutistes', 'jusqu’à ' + Z.dropN + ' soldats toutes les ' + Math.round(Z.dropEvery / TPS) + ' s, qui atterrissent à ' + Z.dropMin + ' à ' + Z.dropMax2 + ' tuiles du cerveau, derrière tes défenses.']);
+      rows.push(['Projecteur', 'un cône de lumière (visible la nuit) suit tes organes : ceux qu’il éclaire encaissent ' + Math.round((Z.litMult - 1) * 100) + ' % de dégâts en plus pendant ' + num(Z.litTicks / TPS) + ' s.']);
+      rows.push(['Chute', 'à sa mort il s’embrase et s’écrase lentement en diagonale, puis laisse ' + Z.debris + ' tas de ferraille (gisements de fer) autour du point d’impact.']);
+    }
     if (d.desc) rows.push(['Tactique', d.desc]);
-    if (d.boss) rows.push(['Récompense', costWords(BOSS.reward[id as 'mecha' | 'croiseur']) + ', versés à sa chute, et un haut fait']);
+    if (d.boss) rows.push(['Récompense', costWords(BOSS.reward[id as 'mecha' | 'croiseur' | 'zeppelin']) + ', versés à sa chute, et un haut fait']);
     facts(e, rows);
   }
   const eo = entry(hu, null, 'Avant-poste', 'Structure fixe');

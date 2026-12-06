@@ -239,6 +239,8 @@ export interface Organ {
   pont?: PontVol;
   /** ruche flottante : la ruche en l'air (absente avant le premier tic de l'organe mûr). */
   ruche?: Ruche;
+  /** Zeppelin-forteresse : tic jusqu'auquel l'organe est éclairé par le projecteur (il encaisse davantage de dégâts) ; absent : dans l'ombre. */
+  lit?: number;
   /** tic de la pose (droit à l'erreur, voir ANNULATION) ; absent = ancienne sauvegarde, jamais remboursé en entier. */
   born?: number;
 }
@@ -328,7 +330,7 @@ export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   // riposte aux méga-bibittes : chasseur de colosses (lance-harpon)
   | 'chasseur'
   // BOSS : marcheur géant et énorme volant
-  | 'mecha' | 'croiseur'
+  | 'mecha' | 'croiseur' | 'zeppelin'
   // convoi de ravitaillement : camion blindé (jamais tiré dans un assaut, voir convoi.ts)
   | 'camion';
 export interface Human {
@@ -370,6 +372,14 @@ export interface Human {
   drops?: number; bombs?: number;
   /** croiseur : départ et cap de la passe de bombardement en cours. */
   bx?: number; by?: number; ba?: number;
+  /** Zeppelin-forteresse : vie restante de chaque nacelle (index = nacelle ; 0 = détruite) et vie de l'enveloppe au tic précédent (sert à détourner les dégâts reçus vers les nacelles). */
+  nac?: number[]; hp0?: number;
+  /** Zeppelin : tics restants avant la chute des bombes (ombres d'alerte au sol) ; minuteries du projecteur et des canons des nacelles. */
+  al?: number; cdp?: number; cdn?: number;
+  /** Zeppelin : centre du cône du projecteur et organe suivi. */
+  sx?: number; sy?: number; st?: number;
+  /** parachutiste : tics restants de descente (il ne fait rien tant qu'il n'a pas atterri). */
+  par?: number;
   /** méduse : tics restants de brûlure (filaments), le plus long l'emporte ; absent ou 0 : ne brûle pas. */
   brule?: number;
   /** libellule irisée : tics restants pendant lesquels cet humain est marqué (ses ennemis lui font un peu plus de dégâts). */
@@ -653,6 +663,12 @@ export type SimEvent =
   | { type: 'bossCanon'; x: number; y: number; tx: number; ty: number }
   | { type: 'bossBombe'; x: number; y: number; r: number }
   | { type: 'bossTombe'; boss: HumanId; x: number; y: number; reward: Cost }
+  /** Zeppelin : tapis de bombes annoncé (ombres au sol : départ (x,y), cap, nombre), parachutistes largués (n), chute entamée (embrasé), impact au sol (débris posés). */
+  | { type: 'zepAlerte'; x: number; y: number; a: number; n: number }
+  | { type: 'zepParachutes'; x: number; y: number; n: number }
+  | { type: 'zepNacelle'; x: number; y: number; i: number }
+  | { type: 'zepChute'; x: number; y: number }
+  | { type: 'zepImpact'; x: number; y: number }
   | { type: 'defaite' }
   /** Arbre-monde : chantier lancé et assaut spécial annoncé ; arbre achevé ; volée de spores (n) ; abattu (fini : il était achevé). */
   | { type: 'arbreAssaut'; x: number; y: number }
@@ -924,6 +940,8 @@ export interface GameState {
   rucheLoin?: number;
   /** Arche volante : plus grande distance (tuiles) au cerveau d'un organe posé grâce à elle, pour le haut fait « Arche des cieux ». */
   archeLoin?: number;
+  /** Zeppelin-forteresse : épaves en train de tomber (départ, direction, tic de début, durée) ; absent : aucune. */
+  chutesZep?: ChuteZep[];
   /** Kraken des lacs : humains entraînés sous l'eau depuis le début de la planète (haut fait « Seigneur des abysses »). Absent : aucun. */
   krakenNoyes?: number;
 
@@ -931,6 +949,9 @@ export interface GameState {
   fx: Fx[];
   gameOver: boolean;
 }
+
+/** Épave de Zeppelin : tombe en diagonale de (x0,y0) vers (x1,y1) entre les tics t0 et t0 + dur, puis s'écrase. */
+export interface ChuteZep { x0: number; y0: number; x1: number; y1: number; t0: number; dur: number; ang: number; a0: number }
 
 // ---------------------------------------------------------------- commandes du joueur
 export type Command =

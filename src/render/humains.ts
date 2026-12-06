@@ -10,6 +10,7 @@
 import type { HumanId } from '../sim/types';
 import type { ModeCouleurs } from './couleurs';
 import { drawHuman } from './shapes';
+import { ZEP_DEMI } from './zeppelinDessin';
 import { FASES, tempsImage } from './animations';
 import { habillerLutin } from './styleLutin';
 import { cleStyle, styleCourant } from './style';
@@ -20,7 +21,7 @@ export type FormeHumain =
   | 'fantassin' | 'coureur' | 'lanceFlammes' | 'quadrirotor' | 'marcheur'
   | 'sapeur' | 'mortier' | 'colosse' | 'aeronef' | 'lanceur' | 'chien' | 'harponneur'
   // boss : marcheur géant (Mécha-goliath), énorme volant (Croiseur aérien)
-  | 'goliath' | 'croiseur'
+  | 'goliath' | 'croiseur' | 'zeppelin'
   // convoi de ravitaillement : camion blindé
   | 'camion';
 
@@ -35,7 +36,7 @@ export interface ReglagesMarche {
 const FORMES: Record<HumanId, FormeHumain> = {
   soldat: 'fantassin', eclaireur: 'coureur', incinerateur: 'lanceFlammes', drone: 'quadrirotor',
   marcheur: 'marcheur', sapeur: 'sapeur', artilleur: 'mortier', titan: 'colosse', barge: 'aeronef', lancefilets: 'lanceur', renifleur: 'chien', chasseur: 'harponneur',
-  mecha: 'goliath', croiseur: 'croiseur', camion: 'camion',
+  mecha: 'goliath', croiseur: 'croiseur', zeppelin: 'zeppelin', camion: 'camion',
 };
 export function formeHumain(type: HumanId): FormeHumain { return FORMES[type]; }
 
@@ -43,7 +44,7 @@ export function formeHumain(type: HumanId): FormeHumain { return FORMES[type]; }
 const RAYONS: Record<FormeHumain, number> = {
   fantassin: 0.44, coureur: 0.38, lanceFlammes: 0.5, quadrirotor: 0.5, marcheur: 0.85,
   sapeur: 0.46, mortier: 0.56, colosse: 1.6, aeronef: 0.85, lanceur: 0.5, chien: 0.4, harponneur: 0.52,
-  goliath: 3.4, croiseur: 3.8, camion: 0.62,
+  goliath: 3.4, croiseur: 3.8, zeppelin: 3.6, camion: 0.62,
 };
 export function rayonHumain(type: HumanId): number { return RAYONS[FORMES[type]]; }
 
@@ -52,6 +53,7 @@ export function demiLutin(type: HumanId): number {
   const f = FORMES[type];
   if (f === 'goliath') return 5.6;
   if (f === 'croiseur') return 6.2;
+  if (f === 'zeppelin') return ZEP_DEMI;
   if (f === 'camion') return 1.0;
   return f === 'colosse' ? 2.2 : f === 'marcheur' || f === 'aeronef' ? 1.15 : f === 'mortier' ? 1.15 : f === 'lanceur' || f === 'harponneur' ? 1.0 : 0.8;
 }
@@ -61,9 +63,9 @@ export function estDangereux(type: HumanId): boolean {
   return estBoss(type) || type === 'titan' || type === 'artilleur' || type === 'incinerateur';
 }
 
-/** Les deux boss : Mécha-goliath et Croiseur aérien. */
+/** Les boss : Mécha-goliath, Croiseur aérien et Zeppelin-forteresse. */
 export function estBoss(type: HumanId): boolean {
-  return type === 'mecha' || type === 'croiseur';
+  return type === 'mecha' || type === 'croiseur' || type === 'zeppelin';
 }
 
 /** Les trois types de riposte aux armes du joueur : lance-filets (volants), chien renifleur (fouisseuses), chasseur de colosses (mégas). */
@@ -123,6 +125,7 @@ export function balancementMarche(type: HumanId, r: ReglagesMarche): Balancement
   switch (FORMES[type]) {
     case 'goliath': b = { rot: 0.006, bob: 0.03, freq: 3.2 }; break;
     case 'croiseur': b = { rot: 0, bob: 0.05, freq: 1.4 }; break;
+    case 'zeppelin': b = { rot: 0.004, bob: 0.07, freq: 0.9 }; break;
     case 'colosse': b = { rot: 0.012, bob: 0.015, freq: 5 }; break;
     case 'marcheur': b = { rot: 0.035, bob: 0.03, freq: 7 }; break;
     case 'mortier': b = { rot: 0.07, bob: 0.015, freq: 7 }; break;
@@ -162,6 +165,7 @@ export function contourLointain(type: HumanId): number[] {
     case 'mortier': return [1.3, 0.25, 0.3, 0.9, -0.9, 0.5, -0.9, -0.5, 0.3, -0.9, 1.3, -0.25];
     case 'goliath': return [1.5, 0.3, 0.7, 0.45, 0.6, 1, -0.4, 1, -1, 0.6, -1, -0.6, -0.4, -1, 0.6, -1, 0.7, -0.45, 1.5, -0.3];
     case 'croiseur': return [1.4, 0, 0.5, 0.55, -0.4, 1, -1, 0.6, -1, -0.6, -0.4, -1, 0.5, -0.55];
+    case 'zeppelin': return [1.9, 0, 1.4, 0.5, 0.4, 0.62, -0.8, 0.62, -1.1, 1.0, -1.35, 1.0, -1.15, 0.2, -1.15, -0.2, -1.35, -1.0, -1.1, -1.0, -0.8, -0.62, 0.4, -0.62, 1.4, -0.5];
     case 'colosse': return [1.6, 0.55, 0.6, 0.55, 0.6, 1, -0.8, 1, -1, 0.5, -1, -0.5, -0.8, -1, 0.6, -1, 0.6, -0.55, 1.6, -0.55];
     case 'aeronef': return [1.2, 0, 0.3, 0.9, -0.9, 0.7, -0.9, -0.7, 0.3, -0.9];
     case 'lanceur': return [1.2, 0.8, 0.3, 0.3, -0.8, 0.8, -0.8, -0.8, 0.3, -0.3, 1.2, -0.8];
@@ -177,6 +181,7 @@ export function rayonLointain(type: HumanId): number {
   const f = FORMES[type];
   if (f === 'goliath') return 3.2;
   if (f === 'croiseur') return 3.6;
+  if (f === 'zeppelin') return 3.4;
   if (f === 'camion') return 0.62;
   return f === 'colosse' ? 1.5 : f === 'marcheur' || f === 'aeronef' ? 0.7 : f === 'mortier' ? 0.5 : f === 'coureur' ? 0.32 : 0.38;
 }

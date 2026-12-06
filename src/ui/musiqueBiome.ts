@@ -122,9 +122,29 @@ export function assautPermis(phase: PhaseBoss): boolean {
 export interface NoteBoss { t: number; dur: number; midi: number; vel: number }
 export interface CoupBoss { t: number; dur: number; voix: 'grosse' | 'caisse'; vel: number }
 
-/** Cuivres graves : fondamentale, seconde mineure et quinte, deux motifs alternés. */
-export function cuivresBoss(racine: number, mesure: number): NoteBoss[] {
+/** Variante du thème de boss : « marche » (Mécha-goliath, Croiseur) ou « zeppelin » (dirigeable : valse lourde, cuivres longs). */
+export type VarianteBoss = 'marche' | 'zeppelin';
+
+/**
+ * Cuivres graves : fondamentale, seconde mineure et quinte, deux motifs alternés.
+ * Variante Zeppelin : notes longues et planantes (fondamentale tenue, sixte mineure, quarte, triton), comme un dirigeable qui avance lentement.
+ */
+export function cuivresBoss(racine: number, mesure: number, variante: VarianteBoss = 'marche'): NoteBoss[] {
   const r = racine;
+  if (variante === 'zeppelin') {
+    if (mesure % 2 === 0) {
+      return [
+        { t: 0, dur: 2.4, midi: r, vel: 0.9 },
+        { t: 2.5, dur: 0.7, midi: r + 8, vel: 0.7 },
+        { t: 3.2, dur: 0.75, midi: r + 5, vel: 0.75 },
+      ];
+    }
+    return [
+      { t: 0, dur: 1.5, midi: r + 5, vel: 0.85 },
+      { t: 1.5, dur: 1, midi: r + 6, vel: 0.75 },
+      { t: 2.5, dur: 1.4, midi: r, vel: 0.85 },
+    ];
+  }
   if (mesure % 2 === 0) {
     return [
       { t: 0, dur: 1.6, midi: r, vel: 0.9 },
@@ -139,8 +159,22 @@ export function cuivresBoss(racine: number, mesure: number): NoteBoss[] {
   ];
 }
 
-/** Marche : grosse caisse sur les temps 1 et 3, caisse claire sourde sur 2 et 4, petit roulement un tour sur deux. */
-export function marcheBoss(mesure: number): CoupBoss[] {
+/**
+ * Marche : grosse caisse sur les temps 1 et 3, caisse claire sourde sur 2 et 4, petit roulement un tour sur deux.
+ * Variante Zeppelin : pulsation ternaire lourde (trois grands coups de grosse caisse par mesure, aux temps 1, 2,5 et 3,5... en valse de moteurs).
+ */
+export function marcheBoss(mesure: number, variante: VarianteBoss = 'marche'): CoupBoss[] {
+  if (variante === 'zeppelin') {
+    const z: CoupBoss[] = [
+      { t: 0, dur: 0.5, voix: 'grosse', vel: 0.95 },
+      { t: 1.33, dur: 0.25, voix: 'caisse', vel: 0.45 },
+      { t: 2.67, dur: 0.25, voix: 'caisse', vel: 0.5 },
+      { t: 2, dur: 0.5, voix: 'grosse', vel: 0.7 },
+    ];
+    // roulement de moteurs : trois petits coups serrés une mesure sur deux
+    if (mesure % 2 === 1) for (const t of [3.25, 3.5, 3.75]) z.push({ t, dur: 0.1, voix: 'caisse', vel: 0.3 });
+    return z;
+  }
   const c: CoupBoss[] = [
     { t: 0, dur: 0.35, voix: 'grosse', vel: 0.95 },
     { t: 1, dur: 0.2, voix: 'caisse', vel: 0.6 },

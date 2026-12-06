@@ -205,6 +205,7 @@ export class Traces {
         // obus d'artilleur ou canon du Mécha : petit cratère sur la cible
         if (f.humain && f.id === 'artilleur') this.ajouter('crater', 'obus', f.x2, f.y2, 0.8);
         else if (f.humain && f.id === 'mecha') this.ajouter('crater', 'obus', f.x2, f.y2, 1.1);
+        else if (f.humain && f.id === 'zeppelin') this.ajouter('crater', 'obus', f.x2, f.y2, 0.9);
         break;
       default: break;
     }
@@ -217,6 +218,11 @@ export class Traces {
       case 'explosion': this.ajouter('crater', 'sapeur', ev.x, ev.y, 1.3); break;
       case 'bombe': this.ajouter('crater', 'bombe', ev.x, ev.y, Math.max(1.2, Math.min(3, ev.r * 0.8))); break;
       case 'bossBombe': this.ajouter('crater', 'bombardement', ev.x, ev.y, Math.max(1.4, Math.min(3.2, ev.r * 0.85))); break;
+      case 'zepImpact':
+        // l'épave s'écrase : grand cratère noirci et sol brûlé tout autour
+        this.ajouter('crater', 'meteore', ev.x, ev.y, 4.2, { dur: 400 });
+        this.ajouter('brulure', 'meteore', ev.x, ev.y, 6.5, { dur: 300, alpha: 0.8 });
+        break;
       case 'meteoreImpact':
         // cratère qui reste (à peu près la durée de vie du fragment) et sol brûlé tout autour
         this.ajouter('crater', 'meteore', ev.x, ev.y, 2.3, { dur: 150 });
