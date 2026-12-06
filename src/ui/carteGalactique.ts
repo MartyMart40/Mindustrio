@@ -12,7 +12,7 @@ import { h } from './dom';
 import type { ModeCouleurs } from '../render/couleurs';
 import type { Style } from '../render/style';
 import {
-  apresTapVoyage, bornerVue, chronoVoyage, fichePlanete, fonduFinal, marqueDepart, nombrePlanetes, opaciteCarte, planeteSous,
+  apresTapVoyage, bornerVue, cadrageInitial, chronoVoyage, fichePlanete, fonduFinal, marqueDepart, nombrePlanetes, opaciteCarte, planeteSous,
   positionPlanete, progresComete, rayonPlanete, vueVoyage, zoomEntier, zoomerAutour,
 } from './galaxie';
 import type { Records, Vue } from './galaxie';
@@ -174,7 +174,7 @@ export class CarteGalactique {
     const layer = this.monter(false);
     const sc = this.scene;
     sc.nb = nombrePlanetes(e.actuelle); sc.actuelle = e.actuelle; sc.selection = 0; sc.marqueActuelle = e.conquise ? 1 : 0;
-    sc.devoile = 0; sc.devoileK = 0; sc.comete = 0; sc.fixe = this.hooks.reduit();
+    sc.devoile = 0; sc.devoileK = 0; sc.comete = 0; sc.basLibre = 0; sc.fixe = this.hooks.reduit();
     this.voile = 0;
     const tete = h('div', 'vg-tete', undefined, layer);
     const tt = h('div', undefined, undefined, tete);
@@ -201,7 +201,7 @@ export class CarteGalactique {
     item('vg-l-anneau', 'Anneau : Zeppelin');
     this.brancher();
     this.mesurer();
-    this.vue.x = 0; this.vue.y = 0; this.vue.z = zoomEntier(this.w || 400, this.hh || 800, sc.nb);
+    cadrageInitial(this.w || 400, this.hh || 800, sc.nb, sc.actuelle, this.vue);
     this.versCible = false;
     try { this.hooks.nappe(true); } catch { /* rien */ }
     this.lancer();
@@ -357,7 +357,7 @@ export class CarteGalactique {
     const dessin = this.dessin;
     this.enVoyage = true;
     const sc = this.scene;
-    sc.nb = nombrePlanetes(o.de + 1); sc.actuelle = o.de; sc.selection = 0; sc.marqueActuelle = 0; sc.devoile = 0; sc.devoileK = 0; sc.comete = 0; sc.cometeDepuis = o.de; sc.fixe = false;
+    sc.nb = nombrePlanetes(o.de + 1); sc.actuelle = o.de; sc.selection = 0; sc.marqueActuelle = 0; sc.devoile = 0; sc.devoileK = 0; sc.comete = 0; sc.cometeDepuis = o.de; sc.basLibre = 0; sc.fixe = false;
     this.voile = 0;
     layer.style.opacity = '0';
     const txt = h('div', 'vg-voyage-txt', undefined, layer);
@@ -365,7 +365,7 @@ export class CarteGalactique {
     const arrive = h('div', undefined, undefined, txt);
     this.mesurer();
     if (dessin) { dessin.assurer(o.de); dessin.assurer(o.de + 1); if (!reduit) dessin.portrait(o.de + 1); }
-    let fini = false, midFait = false, arriveeFaite = false, souffle = false, skip = depart, opa = -1;
+    let fini = false, midFait = false, arriveeFaite = false, souffle = false, skip = depart, opa = -1, texteVu = '';
     const t0 = performance.now();
     const clock = (now: number): number => (fige ? depart : (now - t0) / 1000 + skip);
     const finir = (): void => {
@@ -410,8 +410,16 @@ export class CarteGalactique {
       this.voile = o.enchaine ? f : 0;
       const a = Math.round((o.enchaine ? opaciteCarte(t, c) : opaciteCarte(t, c) * (1 - f)) * 50);
       if (a !== opa) { opa = a; layer.style.opacity = String(a / 50); }
-      phrase.classList.toggle('vg-on', t > 0.15 && t < c.arrivee - 0.35);
-      arrive.classList.toggle('vg-on', midFait && t >= c.arrivee - 0.1 && t < c.zoom + 0.1);
+      const phraseOn = t > 0.15 && t < c.arrivee - 0.35, arriveOn = midFait && t >= c.arrivee - 0.1 && t < c.zoom + 0.1;
+      phrase.classList.toggle('vg-on', phraseOn);
+      arrive.classList.toggle('vg-on', arriveOn);
+      // aucun numéro de planète ne passe sous le texte : le dessin les omet sous le haut du bloc affiché
+      const vu = arriveOn ? 'a' : phraseOn ? 'p' : '';
+      if (vu !== texteVu) {
+        texteVu = vu;
+        const bloc = vu === 'a' ? arrive : vu === 'p' ? phrase : null;
+        sc.basLibre = bloc ? Math.max(1, txt.offsetTop - bloc.offsetHeight - 10) : 0;
+      }
       return true;
     };
     this.lancer();

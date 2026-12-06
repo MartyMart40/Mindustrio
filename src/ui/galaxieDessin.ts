@@ -513,6 +513,8 @@ export interface Scene {
   cometeDepuis: number;
   /** vrai : rien ne bouge (Effets réduits) */
   fixe: boolean;
+  /** voyage : hauteur (pixels) sous laquelle un texte couvre la carte ; aucun numéro n'y est écrit. 0 ou absent : pas de limite */
+  basLibre?: number;
 }
 
 export function sceneVide(): Scene {
@@ -818,7 +820,7 @@ export class DessinGalaxie {
         g.beginPath(); g.arc(x, y, r * 1.32 + 3, 0, TAU); g.stroke();
       }
       // numéro sous la planète
-      if (r > 5.5 && r < Math.min(w, h) * 0.3) {
+      if (r > 5.5 && r < Math.min(w, h) * 0.3 && !(sc.basLibre && y + r * 1.14 + 18 > sc.basLibre)) {
         g.font = POLICE[v.z < 34 ? 0 : v.z < 80 ? 1 : v.z < 200 ? 2 : 3];
         g.textAlign = 'center'; g.textBaseline = 'top';
         g.fillStyle = voile > 0.5 ? T.texteVoile : T.texte;
