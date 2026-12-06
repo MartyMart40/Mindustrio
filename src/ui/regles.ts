@@ -83,10 +83,27 @@ const EFFET: Record<MeteoId, string> = {
   blizzard: 'plus personne ne voit loin, les humains ralentissent.',
 };
 
-export interface MeteoBadge { etat: 'annonce' | 'actif'; kind: MeteoId; text: string; title: string }
+export interface MeteoBadge { etat: 'annonce' | 'actif'; kind: MeteoId | 'meteores'; text: string; title: string }
 
 /** Le badge du HUD : un épisode en cours (« Poussière 38 s ») ou annoncé (« Poussière dans 12 s »), sinon null. */
 export function meteoBadge(state: GameState): MeteoBadge | null {
+  return badgeEpisode(state) ?? badgePluie(state);
+}
+
+/** Badge de la Pluie de météores : « Météores dans 12 s » pendant l'annonce, « Météores 24 s » pendant la pluie, sinon null. */
+export function badgePluie(state: GameState): MeteoBadge | null {
+  const cur = state.meteores?.cur;
+  if (cur === undefined) return null;
+  const titre = 'Pluie de météores. Une ombre grossit 2 s avant chaque impact ; chaque impact laisse un fragment céleste à relier avant les humains.';
+  if (cur.phase === 'annonce') {
+    const s = Math.max(1, Math.ceil((cur.startAt - state.tick) / TPS));
+    return { etat: 'annonce', kind: 'meteores', text: 'Météores dans ' + s + ' s', title: titre };
+  }
+  const s = Math.max(1, Math.ceil((cur.endAt - state.tick) / TPS));
+  return { etat: 'actif', kind: 'meteores', text: 'Météores ' + s + ' s', title: titre };
+}
+
+function badgeEpisode(state: GameState): MeteoBadge | null {
   const w = state.weather;
   if (w === undefined) return null;
   const def = METEO[w.kind];

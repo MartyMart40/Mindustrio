@@ -4,9 +4,10 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, BOONS, CARACTERES, MEDUSE, OUVRIERES, PONT, CREATURE_RULES, GENES, METEO, METEO_WARN, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, BOONS, CARACTERES, MEDUSE, OUVRIERES, PONT, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
+import { estFragment } from '../sim/meteores';
 import type { AnimalId, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
 import { brainSize } from '../render/brain';
 import { drawCreature, drawHuman, drawOrgan } from '../render/shapes';
@@ -34,6 +35,7 @@ function sources(id: ItemId): string[] {
     const n = NODES[Number(k)];
     if (n.item !== id) continue;
     const d = NODE_MIN_DIST[Number(k)] || 0;
+    if (estFragment(Number(k))) { out.push(n.name + ' : tombe d’une pluie de météores, ' + Math.round(METEORES.vie / TPS / 60) + ' minutes au sol (un tentacule posé dessus l’absorbe)'); continue; }
     out.push(n.name + (d > 0 ? ', à partir de ' + d + ' tuiles du cerveau' : ', dès le point de chute') + ' (un tentacule posé dessus l’absorbe)');
   }
   if (id === 'biomasse') {
@@ -417,6 +419,14 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     const e = entry(me, null, d.name, 'Dure ' + Math.round(d.duree / TPS) + ' s');
     h('p', 'vx-cx-desc', d.desc, e);
   }
+  const pm = entry(me, null, 'Pluie de météores', 'Rare, dès le stade ' + STAGE_NAMES[METEORES.fromStage]);
+  h('p', 'vx-cx-desc', 'Une fois toutes les ' + Math.round(METEORES.gapMin / TPS / 60) + ' à ' + Math.round(METEORES.gapMax / TPS / 60) + ' minutes de jeu, jamais pendant un assaut ni un convoi, une pluie de météores est annoncée ' + Math.round(METEORES.announce / TPS) + ' s avant (badge, journal et bouton Voir). Elle dure ' + Math.round(METEORES.duree / TPS) + ' s : ' + METEORES.n.min + ' à ' + METEORES.n.max + ' météores tombent sur la carte, au moins un près de ta colonie.', pm);
+  facts(pm, [
+    ['Danger', 'Une ombre grossit pendant ' + Math.round(METEORES.ombre / TPS) + ' s au point d’impact. Le souffle (' + num(METEORES.rayon) + ' tuiles) blesse organes, tentacules, humains et bastions.'],
+    ['Fragment céleste', 'Chaque impact laisse un gisement temporaire d’ichor (' + METEORES.quantite.ichor + '), de neurogel (' + METEORES.quantite.neurogel + ') ou d’or (' + METEORES.quantite.or + '), pendant ' + Math.round(METEORES.vie / TPS / 60) + ' minutes. Un tentacule posé dessus l’absorbe, comme un gisement ordinaire.'],
+    ['Course', 'Les humains envoient une petite escouade vers les fragments les plus proches de leurs sites : s’ils l’atteignent, le fragment disparaît.'],
+    ['Chasseur d’étoiles', 'Haut fait : relie ' + METEORES.hautFait + ' fragments célestes.'],
+  ]);
   for (const b of BIOMES) {
     if (!b.regles || !b.regles.nom) continue;
     const e = entry(me, dotIcon(b.palette.sol2), b.name, b.regles.nom);

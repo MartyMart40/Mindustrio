@@ -11,6 +11,7 @@ import { previewWave } from '../sim/waves';
 import { TPS } from '../sim/types';
 import type { GameState, HumanId, OrganId } from '../sim/types';
 import { compass } from './dom';
+import { fragmentAConseiller } from './meteores';
 import type { Objective } from './objectives';
 
 /** Réglages de l'estimation de défense. */
@@ -152,8 +153,20 @@ const pl = (n: number, one: string, many: string): string => n + ' ' + (n > 1 ? 
  */
 export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice | null {
   const w = state.waves;
-  if (w.phase === 'assaut' || w.number < 2 || state.gameOver) return null;
+  if (w.phase === 'assaut' || state.gameOver) return null;
   const never = (): boolean => false;
+  // 0. pluie de météores : un fragment céleste libre est une course contre les humains (avant même le premier assaut)
+  const frag = fragmentAConseiller(state);
+  if (frag) {
+    return {
+      id: 'def-fragment', cible: 'fragment', outil: 'tentacule', test: never,
+      text: 'Relie un fragment céleste avant les humains',
+      step: (tool, touch) => tool.kind === 'tentacule'
+        ? (touch ? 'Touche' : 'Clique') + ' un tentacule relié (départ), puis le fragment qui scintille : ichor, neurogel ou or.'
+        : 'Outil Tentacule, choisis un départ relié, puis touche le fragment céleste. Bouton Voir.',
+    };
+  }
+  if (w.number < 2) return null;
   const holds = (tool: { kind: string; organ?: string }, organ: string): boolean => tool.kind === 'organe' && tool.organ === organ;
   const tap = (touch: boolean): string => (touch ? 'Touche' : 'Clique');
 

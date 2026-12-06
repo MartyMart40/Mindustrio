@@ -18,6 +18,7 @@ import { defiMult } from './defi';
 import { weatherMult } from './weather';
 import { tickMeduses } from './meduse';
 import { convoyArrived, convoyDied, nearestTruck } from './convoi';
+import { escouadeTick } from './meteores';
 import { tickOuvrieres } from './ouvrieres';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
@@ -979,7 +980,7 @@ function scoutStep(state: GameState, h: Human, speed: number): void {
 }
 
 /** Convoi (sim-02) : marche tout droit vers h.dest en longeant les obstacles. */
-function convoyStep(state: GameState, h: Human, speed: number): void {
+export function convoyStep(state: GameState, h: Human, speed: number): void {
   const dest = h.dest as { x: number; y: number };
   const dx = dest.x - h.x, dy = dest.y - h.y;
   const d = Math.sqrt(dx * dx + dy * dy);
@@ -1218,6 +1219,7 @@ function tickHumans(state: GameState): void {
     if (h.far !== undefined && (state.tick + h.id) % FAR_REFRESH === 0) h.far = undefined;
     const role = def.role;
     if (h.conv !== undefined) { convoyTick(state, h, def, enemy, occ); continue; } // convoi de ravitaillement
+    if (h.frag !== undefined) { escouadeTick(state, h); continue; } // pluie de météores : escouade vers un fragment céleste
     // sim-02 : un convoi disparaît (sans mort ni butin) en arrivant à destination
     if (h.dest !== undefined && Math.hypot(h.dest.x - h.x, h.dest.y - h.y) < WAVES.incidents.convoi.arrive) {
       state.humans.delete(h.id);

@@ -45,6 +45,7 @@ import { dessinerMeduses } from './meduse';
 import { ARBRE_DIM, drawArbreLoin, drawArbreMonde, drawArbreRuine } from './arbre';
 import { dessinerOuvrieres } from './ouvrieres';
 import { RenduConvoi, cibleRepere, convoiVisible, couleurTrajet } from './convoi';
+import { ageFlash, couleurFragment, dessinerMeteores, fragmentLePlusProche, opaciteFragment, pluieVisible, positionMeteore, progresChute } from './meteores';
 import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
 import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
@@ -548,6 +549,7 @@ export class Renderer {
     this.drawTraces(state);
     if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); dessinerMeduses(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerOuvrieres(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); }
     this.drawFx(state, x0, y0, x1, y1, time);
+    if (pluieVisible(state)) dessinerMeteores(g, state, x0, y0, x1, y1, time, z, { calme: this.calm || this.reduced, lowDetail: this.lowDetail, mode: this.pal.mode });
     this.drawAlarm(state, x0, y0, x1, y1, time);
     if (ov.focus) this.drawFocus(state, x0, y0, x1, y1, time, ov);
     if (!this.skip.has('problemes')) this.drawProblems(state, x0, y0, x1, y1, cam);
@@ -666,6 +668,23 @@ export class Renderer {
         const dx = f.x2 - f.x1, dy = f.y2 - f.y1;
         if (dx * dx + dy * dy < 0.01) t.ajouter('explosion', sx(f.x1), sy(f.y1), 4.5 * z, Math.min(1, a * 1.5), 0, 0, 1);
         else if (f.humain && max >= 20 && a < 0.12) t.ajouter('explosion', sx(f.x2), sy(f.y2), 4 * z, a / 0.12, 0, 0, 2);
+      }
+    }
+    // pluie de météores : lueur froide des fragments (qui scintille), feu du météore en chute, éclat de l'impact
+    const pl = state.meteores;
+    if (pl !== undefined) {
+      for (const f of pl.frags) {
+        if (f.x < x0 - 6 || f.x > x1 + 6 || f.y < y0 - 6 || f.y > y1 + 6) continue;
+        const sc = this.calm || this.reduced ? 0.7 : 0.62 + 0.28 * Math.sin(time * 2.4 + f.x * 1.7 + f.y * 0.9);
+        t.ajouter('eclair', sx(f.x + 0.5), sy(f.y + 0.5), 3.6 * z, sc * opaciteFragment(f, state.tick, this.calm || this.reduced), 0, 0, f.id);
+      }
+      if (pl.cur !== undefined) {
+        for (const im of pl.cur.impacts) {
+          const a = ageFlash(im, state.tick);
+          if (a !== null) t.ajouter('explosion', sx(im.x), sy(im.y), 9 * z, 1 - a, 0, 0, 3);
+          const p = progresChute(im, state.tick);
+          if (p !== null) { const q = positionMeteore(im, p); t.ajouter('feu', sx(q.x), sy(q.y), 7 * z, 0.5 + 0.5 * p, 0, 0, 4); }
+        }
       }
     }
     const e = state.weather?.eclair;
@@ -3396,6 +3415,11 @@ export class Renderer {
     if (cv !== null) {
       const t = cibleRepere(state, cv);
       if (t !== null && !inView(t.x, t.y)) marks.push({ d: 0.6, x: t.x, y: t.y, col: couleurTrajet(this.pal.mode), r: 10, label: 'convoi ' + cases(t.x, t.y) + ' cases', wave: false, dirx: 0, diry: 0, hit: true });
+    }
+    // 2 ter. un fragment céleste hors de la vue : le plus proche de la caméra
+    if (!ov.hideTargets && state.meteores !== undefined && state.meteores.frags.length > 0) {
+      const f = fragmentLePlusProche(state, cam.x, cam.y);
+      if (f !== null && !inView(f.x + 0.5, f.y + 0.5)) marks.push({ d: 0.7, x: f.x + 0.5, y: f.y + 0.5, col: couleurFragment(f.kind, this.pal.mode), r: 9, label: 'fragment ' + cases(f.x + 0.5, f.y + 0.5) + ' cases', wave: false, dirx: 0, diry: 0, hit: true });
     }
     // 3. les bastions et la forteresse
     const list: Mark[] = [];

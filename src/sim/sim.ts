@@ -20,6 +20,7 @@ import { tickWeather } from './weather';
 import { tickCombat } from './combat';
 import { tickWaves } from './waves';
 import { tickConvoi } from './convoi';
+import { tickMeteores } from './meteores';
 import { seedSites, tickSites } from './sites';
 import { adapter, tickMilieu } from './milieu';
 import { setOrders } from './orders';
@@ -59,6 +60,8 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
     sites: [], boons: [], paliers: [], calmBonus: 1, paliersV: PALIERS_V,
     // convoi de ravitaillement : présent dès le départ (position stable dans l'état), minuterie tirée au stade 2 (next < 0)
     convoi: { next: -1, count: 0, pillages: 0 },
+    // pluie de météores : présente dès le départ, minuterie tirée au stade 2 (next < 0)
+    meteores: { next: -1, count: 0, relies: 0, voles: 0, frags: [] },
     events: [], fx: [], gameOver: false,
     // sim-08 : champs optionnels propres à une planète, posés explicitement (l'essaimage
     // recopie cet état sur l'ancien : rien de la planète précédente ne doit survivre)
@@ -94,6 +97,7 @@ export function tick(state: GameState): void {
   tickCombat(state);
   tickWaves(state);
   tickConvoi(state); // convoi de ravitaillement
+  tickMeteores(state); // pluie de météores
   tickWeather(state); // sim-08
   tickDefi(state); // défi du jour : score figé à 20 minutes
   if (state.legacy !== undefined && state.tick % TPS === 0) awakenLegacy(state); // sim-08 : par sûreté

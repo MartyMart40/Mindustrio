@@ -33,6 +33,8 @@ export type Cost = Partial<Record<ItemId, number>>;
 export const enum Terrain { Sol = 0, Roche = 1, Eau = 2 }
 export const enum NodeKind {
   Aucun = 0, Arbre = 1, GisementFer = 2, GisementOr = 3, EventMethane = 4, VeineIchor = 5,
+  /** fragments célestes de la Pluie de météores (temporaires, voir meteores.ts) : ichor, neurogel, or. */
+  FragmentIchor = 6, FragmentNeurogel = 7, FragmentOr = 8,
 }
 
 /** Données pures d'un morceau : résultat déterministe de (graine, cx, cy). */
@@ -275,6 +277,8 @@ export interface Human {
   conv?: number;
   /** convoi : indice du prochain point de passage de la route du convoi, et tics passés bloqué. */
   wp?: number; jam?: number;
+  /** Pluie de météores : id du fragment céleste que cette escouade va récupérer (elle y marche tout droit). */
+  frag?: number;
   /** sim-07 : contre-attaque de la forteresse, id de l'organe du joueur sur lequel il marche. */
   hunt?: number;
   /** sim-06 : vrai s'il est à plus de CREATURE_RULES.leash tuiles du tapis (les créatures en chasse ne le poursuivent pas) ; absent = à recalculer. */
@@ -328,6 +332,26 @@ export interface Outpost {
   baliste?: boolean;
   /** baliste : tics avant le prochain trait. */
   baliCd?: number;
+}
+
+// ---------------------------------------------------------------- pluie de météores
+/** Un impact prévu (tiré à l'annonce) : position (centre de tuile), tic de l'impact, vrai s'il est près de la colonie, vrai une fois produit. */
+export interface ImpactMeteore { x: number; y: number; at: number; near: boolean; done: boolean; ang: number }
+/** Un fragment céleste au sol : tuile, matière, tic d'apparition et de disparition. `rel` : un tentacule l'a déjà relié ; `squad` : une escouade est partie le chercher. */
+export interface FragmentCeleste { id: number; x: number; y: number; kind: NodeKind; born: number; expire: number; rel?: boolean; squad?: boolean }
+/** Pluie annoncée (phase 'annonce') ou en cours ('pluie'). */
+export interface PluieEnCours { id: number; phase: 'annonce' | 'pluie'; startAt: number; endAt: number; impacts: ImpactMeteore[] }
+export interface MeteoresState {
+  /** tic à partir duquel une prochaine pluie peut être annoncée ; -1 : minuterie pas encore tirée (stade 2 non atteint). */
+  next: number;
+  /** pluies annoncées depuis le début (sert de numéro). */
+  count: number;
+  /** fragments reliés par un tentacule : haut fait Chasseur d'étoiles. */
+  relies: number;
+  /** fragments récupérés par les humains. */
+  voles: number;
+  cur?: PluieEnCours;
+  frags: FragmentCeleste[];
 }
 
 // ---------------------------------------------------------------- convoi de ravitaillement
@@ -489,6 +513,13 @@ export type SimEvent =
   | { type: 'convoiDepart'; x: number; y: number }
   | { type: 'convoiCamion'; x: number; y: number; loot: Cost }
   | { type: 'convoiArrive'; x: number; y: number; camions: number; renfort: boolean }
+  /** Pluie de météores : annoncée (x,y : impact le plus proche de la colonie), impact (cible : ce que le souffle a touché), fragment relié, fragment pris par les humains, fin. */
+  | { type: 'meteoresAnnonce'; x: number; y: number; n: number }
+  | { type: 'meteoresDebut' }
+  | { type: 'meteoreImpact'; x: number; y: number; organes: number; segments: number; humains: number; postes: number }
+  | { type: 'fragmentRelie'; x: number; y: number; kind: NodeKind; total: number }
+  | { type: 'fragmentPris'; x: number; y: number }
+  | { type: 'meteoresFin'; relies: number; pris: number; restants: number }
   | { type: 'convoiFin'; detruit: boolean; camions: number; tues: number; butin: Cost; bonus: Cost }
   | { type: 'assautFin'; number: number }
   | { type: 'stade'; stage: number }
@@ -732,6 +763,9 @@ export interface GameState {
 
   /** convoi de ravitaillement : minuterie (next < 0 : pas encore tirée, stade 2 non atteint), convoi annoncé ou en route, haut fait. Absent d'une ancienne sauvegarde. */
   convoi?: ConvoiState;
+
+  /** Pluie de météores : minuterie, pluie annoncée ou en cours, fragments célestes au sol. Absent d'une ancienne sauvegarde. */
+  meteores?: MeteoresState;
 
   stats: {
     absorbed: Stock;          // total absorbé depuis le début
