@@ -19,6 +19,8 @@ import type { ReglagesAmbiance } from './ambiance';
 import { Eau, ZOOM_EAU } from './eau';
 import type { ReglagesEau } from './eau';
 import { OrganSprites, SHADOW } from './sprites';
+import { dessinerYeux } from './evolutionCerveau';
+import { accentGenes, evolutionCerveau, palierBlessureOrgane, palierMaturite, qualiteEvo, varianteOrgane, varianteVide } from './evolutionVisuelle';
 import { cadenceCerveau, formeCerveau, fractionVie, stadeAffiche, stadeValide } from './cerveau';
 import { dessinerParureArriere, dessinerParureAvant } from './cerveauDessin';
 import { formeCourante, motifCourant, normForme, normMotif, setCosmetiques } from './cosmetiques';
@@ -256,6 +258,8 @@ export class Renderer {
   }
   /** lutins des organes animés (voir OrganSprites) */
   private sprites = new OrganSprites();
+  /** évolution visuelle des organes : variante réutilisée d'un organe à l'autre (aucune allocation par image) */
+  private evoV = varianteVide();
   /** lutins des humains par type et par couleur (voir humains.ts) */
   private humSprites = new HumanSprites();
   /** lutins de l'escadrille de l'Aérodrome : libellule irisée, scarabée, flaque d'acide (voir escadrille.ts) */
@@ -2080,7 +2084,8 @@ export class Renderer {
     const forme = formeCerveau(this.stadeF < 0 ? state.evo.stage : this.stadeF, fractionVie(b.hp, b.maxHp));
     const c0 = R >= 2 ? 0.86 : 1.02;
     const cr = c0 * k * pulse;
-    const parure = { forme, x, y, k, pulse, time, bp, live, mode: this.pal.mode, cr, cosm: formeCourante(), anime: live && !this.calm && !this.reduced };
+    const parure = { forme, x, y, k, pulse, time, bp, live, mode: this.pal.mode, cr, cosm: formeCourante(), anime: live && !this.calm && !this.reduced,
+      evo: evolutionCerveau(this.stadeF < 0 ? state.evo.stage : this.stadeF, qualiteEvo(this.qualPref, this.lowDetail), state.genes) };
     dessinerParureArriere(g, parure);
     g.fillStyle = OUTLINE;
     g.beginPath(); g.arc(x, y, 1.66 * k * pulse, 0, TAU); g.fill();
@@ -2156,6 +2161,7 @@ export class Renderer {
       g.fillStyle = ra(255,235,250,gl);
       g.beginPath(); g.arc(x, y, 0.2 * k, 0, TAU); g.fill();
     }
+    dessinerYeux(g, parure);
     if (b.hp < b.maxHp) this.bar(x, y - 1.66 * k - 0.4, 2.6 * k, b.hp / b.maxHp, false);
   }
 
@@ -2184,6 +2190,8 @@ export class Renderer {
     }
     const vie = this.vie;
     vie.calm = this.calm; vie.reduced = this.reduced; vie.lowDetail = this.lowDetail;
+    // évolution visuelle : qualité, accent des gènes et date du jour, lus une fois par image
+    const evoQ = qualiteEvo(this.qualPref, this.lowDetail), evoAccent = accentGenes(state.genes), evoTick = state.tick, evoV = this.evoV;
     const far = this.zoomNow < (this.touchView ? FAR_ZOOM_TOUCH : FAR_ZOOM);
     if (far) {
       // vue lointaine : une pastille pleine par organe, couleur de sa catégorie, contour sombre ;
@@ -2273,7 +2281,8 @@ export class Renderer {
         if (o.type === 'bombarde' && kick > 0) {
           // recul du canon : dessiné en direct pendant les quatre tics qui suivent le tir
           drawOrgan(g, o.type, x, y, 1, tk + o.id, def.color, kick);
-        } else if (sp && sp.get(o.type, def.color, tk + o.id, ta, !this.lowDetail, this.pal.mode)) {
+        } else if (sp && OrganSprites.serves(o.type, ta) && sp.get(o.type, def.color, tk + o.id, ta, !this.lowDetail, this.pal.mode,
+          varianteOrgane(evoQ, palierMaturite(o.born === undefined ? undefined : evoTick - o.born), palierBlessureOrgane(o.hp, o.maxHp), evoAccent, ta, evoV))) {
           // lutin pré-rendu, posé sur le pixel (voir OrganSprites)
           const S = sp.size;
           if (sc !== 1) g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, x - (S / ta) * sc / 2, y - (S / ta) * sc / 2, (S / ta) * sc, (S / ta) * sc);

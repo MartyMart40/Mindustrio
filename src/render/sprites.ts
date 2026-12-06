@@ -15,6 +15,9 @@ import { aDetail, drawFinition } from './organesDetail';
 import type { ModeCouleurs } from './couleurs';
 import { styleCourant } from './style';
 import { apparenceCourante } from './teintes';
+import { cleEvolution, varianteNue, varianteVide } from './evolutionVisuelle';
+import type { VarianteOrgane } from './evolutionVisuelle';
+import { drawEvolutionOrgane } from './evolutionOrganes';
 
 const TAU = Math.PI * 2;
 /** période de l'animation de chaque type (secondes), 0 pour un organe immobile */
@@ -37,7 +40,12 @@ const HALF = 0.8;
 const MAX_D = 48;
 /** planches faites au plus par image d'écran */
 const BUILD_MAX = 2;
-const MAX_SHEETS = 40;
+const MAX_SHEETS = 120;
+/** mémoire maximale des planches (octets de pixels) : les plus anciennement servies sont oubliées au-delà */
+const MAX_BYTES = 40 * 1024 * 1024;
+/** période d'une planche de gouttes pour un organe immobile (le suintement s'anime) */
+const PERIODE_SUINTE = 2.4;
+const VIDE: VarianteOrgane = varianteVide();
 const PURGE_AFTER = 120;
 
 /**
@@ -45,33 +53,39 @@ const PURGE_AFTER = 120;
  * (détaillée ou simple) et le mode de couleurs en font partie, pour qu'un changement de réglage
  * ne ressorte jamais une planche d'un autre rendu.
  */
-export function cleLutin(type: string, col: string, dq: number, detail: boolean, mode: ModeCouleurs, teinte: string = apparenceCourante()): string {
-  return type + '|' + col + '|' + dq + '|' + (detail && aDetail(type) ? 'D' : 'S') + '|' + mode + '|' + teinte;
+export function cleLutin(type: string, col: string, dq: number, detail: boolean, mode: ModeCouleurs, teinte: string = apparenceCourante(), evo: VarianteOrgane = VIDE): string {
+  return type + '|' + col + '|' + dq + '|' + (detail && aDetail(type) ? 'D' : 'S') + '|' + mode + '|' + teinte + cleEvolution(evo);
 }
 
-interface Sheet { canvas: HTMLCanvasElement; size: number; used: number }
+interface Sheet { canvas: HTMLCanvasElement; size: number; used: number; bytes: number }
 
 export class OrganSprites {
   private sheets = new Map<string, Sheet>();
   private frame = 0;
   private built = 0;
+  private octets = 0;
   /** sortie de get() : planche, coin source et côté en pixels */
   canvas: HTMLCanvasElement | null = null;
   sx = 0;
   sy = 0;
   size = 0;
 
-  reset(): void { this.sheets.clear(); }
+  reset(): void { this.sheets.clear(); this.octets = 0; }
+
+  /** Nombre de planches gardées (tests, mesures). */
+  get count(): number { return this.sheets.size; }
+
+  private oublier(k: string): void { const s = this.sheets.get(k); if (s) { this.octets -= s.bytes; this.sheets.delete(k); } }
 
   beginFrame(): void {
     this.frame++;
     this.built = 0;
-    if (this.frame % 30 === 0 || this.sheets.size > MAX_SHEETS) {
-      for (const [k, s] of this.sheets) if (this.frame - s.used > PURGE_AFTER) this.sheets.delete(k);
-      while (this.sheets.size > MAX_SHEETS) {
+    if (this.frame % 30 === 0 || this.sheets.size > MAX_SHEETS || this.octets > MAX_BYTES) {
+      for (const [k, s] of this.sheets) if (this.frame - s.used > PURGE_AFTER) this.oublier(k);
+      while (this.sheets.size > MAX_SHEETS || (this.octets > MAX_BYTES && this.sheets.size > 1)) {
         let oldK = '', old = Infinity;
         for (const [k, s] of this.sheets) if (s.used < old) { old = s.used; oldK = k; }
-        this.sheets.delete(oldK);
+        this.oublier(oldK);
       }
     }
   }
@@ -86,13 +100,21 @@ export class OrganSprites {
    * Prépare le lutin de l'organe `type` (couleur col, temps d'animation t) pour d pixels réels par
    * tuile. Vrai si canvas, sx, sy et size sont prêts ; faux s'il faut dessiner en direct.
    */
-  get(type: OrganId, col: string, t: number, d: number, detail = false, mode: ModeCouleurs = 'normales'): boolean {
-    const per = PERIOD[type as string];
+  get(type: OrganId, col: string, t: number, d: number, detail = false, mode: ModeCouleurs = 'normales', evo: VarianteOrgane = VIDE): boolean {
+    let per = PERIOD[type as string];
     if (per === undefined || d > MAX_D || d < 4) return false;
     const dq = Math.round(d * 4) / 4;
     const fin = detail && aDetail(type);
-    const key = cleLutin(type, col, dq, detail, mode);
+    // un organe immobile qui suinte a besoin d'une période : les gouttes tombent en boucle
+    if (per === 0 && evo.suinte) per = PERIODE_SUINTE;
+    const base = per === PERIOD[type as string];
+    const key = cleLutin(type, col, dq, detail, mode, apparenceCourante(), evo);
     let s = this.sheets.get(key);
+    if (!s && this.built >= BUILD_MAX && !varianteNue(evo)) {
+      // pas de budget pour la variante : le dessin de base déjà prêt vaut mieux qu'un dessin en direct
+      s = this.sheets.get(cleLutin(type, col, dq, detail, mode));
+      if (s && per !== PERIOD[type as string]) s = undefined;
+    }
     if (!s) {
       // planche entière d'un coup : modifier une planche après coup obligerait le navigateur à la
       // recopier à la prochaine copie à l'écran
@@ -121,12 +143,14 @@ export class OrganSprites {
           g.stroke();
           g.restore();
         }
-        drawOrgan(g, type, 0, 0, 1, (ph / N_PHASES) * per, col);
-        if (fin) drawFinition(g, type, 0, 0, 1, (ph / N_PHASES) * per, col, mode);
+        drawOrgan(g, type, 0, 0, 1, base ? (ph / N_PHASES) * per : 0, col);
+        if (fin) drawFinition(g, type, 0, 0, 1, base ? (ph / N_PHASES) * per : 0, col, mode);
+        drawEvolutionOrgane(g, type, ph / N_PHASES, evo, col, mode);
       }
       // (style visuel : pas de halo cuit dans ces planches, y toucher les rend plus lentes à poser ; le Néon éclaire
       // les organes par leur socle, voir drawBases du renderer)
-      s = { canvas, size, used: 0 };
+      s = { canvas, size, used: 0, bytes: canvas.width * canvas.height * 4 };
+      this.octets += s.bytes;
       this.sheets.set(key, s);
     }
     const ph = per > 0 ? Math.round((((t % per) + per) % per) / per * N_PHASES) % N_PHASES : 0;

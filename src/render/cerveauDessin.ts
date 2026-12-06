@@ -10,6 +10,8 @@ import type { ModeCouleurs } from './couleurs';
 import { teinter as tc, teinterRgba as ra } from './teintes';
 import type { FormeCerveauId } from './cosmetiques';
 import { dessinerFormeArriere, dessinerFormeAvant } from './cerveauFormes';
+import type { EvolutionCerveau } from './evolutionVisuelle';
+import { dessinerCouronne, dessinerFilaments, dessinerRelief } from './evolutionCerveau';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -34,12 +36,15 @@ export interface ParureEntree {
   cosm?: FormeCerveauId;
   /** mouvements autorisés : faux en qualité réduite et en Effets réduits */
   anime?: boolean;
+  /** évolution visuelle selon le stade (relief, couronne, filaments, yeux), voir evolutionCerveau.ts */
+  evo?: EvolutionCerveau;
 }
 
 /** Excroissances sur le contour et tentacules courts, à dessiner AVANT le corps. */
 export function dessinerParureArriere(g: Ctx, e: ParureEntree): void {
   const { forme: f, x, y, k, pulse, time, bp, live } = e;
-  if (e.cosm && e.cosm !== 'classique') { dessinerFormeArriere(g, e); return; }
+  dessinerFilaments(g, e);
+  if (e.cosm && e.cosm !== 'classique') { dessinerFormeArriere(g, e); dessinerCouronne(g, e); return; }
   g.lineCap = 'round'; g.lineJoin = 'round';
   // tentacules courts de la couronne (stade 4) : ondulent doucement, tracés groupés (3 traits en tout)
   const t = compteFondu(f.tentacules);
@@ -81,6 +86,7 @@ export function dessinerParureArriere(g: Ctx, e: ParureEntree): void {
     g.fillStyle = tc('rgba(255,200,240,0.45)'); g.fill(hl);
     g.globalAlpha = 1;
   }
+  dessinerCouronne(g, e);
 }
 
 /** Point d'une courbe de Bézier quadratique. */
@@ -104,6 +110,7 @@ export function dessinerParureAvant(g: Ctx, e: ParureEntree): void {
     g.beginPath(); g.arc(x, y, 1.66 * k * e.pulse, 0, TAU); g.stroke();
   }
   if (e.cosm && e.cosm !== 'classique') dessinerFormeAvant(g, e);
+  dessinerRelief(g, e);
   // circonvolutions : petits plis sinueux de chaque hémisphère, ombre et reflet décalé (relief)
   const c = compteFondu(f.circonvolutions);
   if (c.n > 0) {
