@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 73,
+    titre: 'Bibittes plus vivantes',
+    date: '2026-12-06',
+    points: [
+      'Les bibittes rapides s’étirent dans le sens de leur course et s’écrasent un instant quand elles mordent (qualité Moyenne et Haute).',
+      'L’herbe se couche au passage des créatures et des humains, puis se redresse doucement.',
+      'Codex sur téléphone : le bouton Sommaire est de nouveau centré.',
+    ],
+  },
+  {
     version: 72,
     titre: 'Nuée-mère',
     date: '2026-12-06',
@@ -57,15 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Nouveau boss à partir de la planète 4 : le Zeppelin-forteresse, un dirigeable géant qui ne craint que les attaques aériennes. Il largue des tapis de bombes (ombres d’alerte au sol), des parachutistes derrière tes défenses, et la nuit son projecteur affaiblit les organes éclairés. Détruis ses nacelles-canons une à une avant de percer l’enveloppe ; il s’écrase en flammes et laisse de la ferraille.',
       'Il ne vient jamais si tu n’as aucun moyen de toucher le ciel : un conseil t’invite alors à bâtir un Aérodrome ou des défenses anti-aériennes. Disponible aussi dans le Bac à sable.',
       'Plus fluide sur téléphone : la mini-carte n’est plus redessinée quand elle est cachée et garde son décor en cache, et plusieurs calculs répétés à chaque image sont mis en mémoire.',
-    ],
-  },
-  {
-    version: 67,
-    titre: 'Bac à sable et bestiaire',
-    date: '2026-12-06',
-    points: [
-      'Accueil, Bac à sable : une partie à part (ta partie principale et le défi ne sont jamais écrasés). Choisis la planète (jusqu’à 33, Banquise et Volcan compris) et le stade, puis fais apparaître ce que tu veux : Serpent céleste, Kraken, boss, assaut, météores, météo, Arbre-monde ou Arche volante achevés. Ressources illimitées, humains coupés, vitesse x8, jour ou nuit. Les hauts faits n’y comptent pas.',
-      'Codex, Bestiaire : chaque fiche a son portrait animé, dessiné avec le vrai rendu du jeu, dans ton style visuel. Une grille réunit toutes les créatures, unités humaines et merveilles ; celles que tu n’as pas encore croisées restent des silhouettes.',
     ],
   },
 ];
