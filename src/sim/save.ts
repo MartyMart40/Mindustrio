@@ -3,6 +3,7 @@ import { assainirMeduseCeleste } from './meduseCeleste';
 import { assainirLances } from './lanceCiel';
 import { krakenSain } from './kraken';
 import { tempeteSain } from './tempete';
+import { nueeSaine } from './nueemere';
 import { epargneSaine } from './epargne';
 import { assainirChutes } from './zeppelin';
 import { BASE_MODS, CREATURES, DIFFICULTIES, PALIERS_V, SERPENT, WAVES } from '../content/content';
@@ -222,6 +223,9 @@ export function deserialize(text: string): GameState {
   for (const c of state.creatures.values()) if (c.tp !== undefined && !tempeteSain(c.tp)) delete c.tp;
   for (const h of state.humans.values()) if (h.gel !== undefined && !Number.isFinite(h.gel)) delete h.gel;
   if (state.foudroyes !== undefined && !(Number.isFinite(state.foudroyes) && state.foudroyes >= 0)) delete state.foudroyes;
+  // Nuée-mère : un état abîmé est oublié (le cycle repart au tic suivant), le compteur de bibittes larguées est assaini
+  for (const c of state.creatures.values()) if (c.nm !== undefined && !nueeSaine(c.nm)) delete c.nm;
+  if (state.nueeLarguees !== undefined && !(Number.isFinite(state.nueeLarguees) && state.nueeLarguees >= 0)) delete state.nueeLarguees;
   // Kraken des lacs : un état abîmé est oublié (il se reforme au tic suivant, au lieu de naissance), le compteur de noyés est assaini
   for (const c of state.creatures.values()) if (c.kr !== undefined && !krakenSain(c.kr)) delete c.kr;
   if (state.krakenNoyes !== undefined && !(Number.isFinite(state.krakenNoyes) && state.krakenNoyes >= 0)) delete state.krakenNoyes;

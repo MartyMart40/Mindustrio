@@ -23,6 +23,7 @@ import { serialize } from '../src/sim/save';
 import { serpentDebloque } from '../src/sim/serpent';
 import { planCyclone, reineTempete } from '../src/sim/tempete';
 import { TEMPETE } from '../src/content/content';
+import { nueeMere } from '../src/sim/nueemere';
 import { reserveEpargne, vueEpargne } from '../src/sim/epargne';
 import type { CibleEpargne } from '../src/sim/types';
 import { meduseCharge } from '../src/sim/meduse';
@@ -68,6 +69,10 @@ if (process.argv.includes('--x-succion2')) { const e = EVOLUTIONS.find((x) => x.
 const serpent = process.argv.includes('--x-serpent');
 /** --x-reinetempete : au stade 4, un cocon royal près du cerveau couve la Reine des tempêtes (on met de côté de quoi la payer), en assaut ; le bot lance le Cyclone dès qu'il est prêt et qu'au moins quatre humains sont à portée. Ligne TEMPETE en fin de partie. */
 const reineTempeteBot = process.argv.includes('--x-reinetempete');
+/** --x-nueemere : au stade 4, un cocon royal près du cerveau couve la Nuée-mère (on met de côté de quoi la payer), en assaut. Ligne NUEEMERE en fin de partie. */
+const nueeMereBot = process.argv.includes('--x-nueemere');
+/** mesures de la Nuée-mère (avec --x-nueemere) */
+const nue = { eclose: -1, vieTics: 0, salves: 0, ouvertures: 0, tuesAvant: 0 };
 const tmp = { eclairs: 0, touches: 0, cyclones: 0, eclose: -1, tuesAvant: 0, bastionsAvant: 0, tues: 0, bastions: 0, vieTics: 0, humainsVus: 0 };
 /** Le Cyclone du bot : vers le groupe d'humains le plus fourni à portée de visée. */
 function piloterTempete(): void {
@@ -147,9 +152,9 @@ const arb = { poses: 0, acheves: 0, abattus: 0, achevesFinis: 0, spores: 0, assa
  */
 /** --x-sans-mobilisation : neutralise la mobilisation de l'épargne (mycéliums, glandes, jeûne) pour mesurer ce qu'elle apporte. */
 if (process.argv.includes('--x-sans-mobilisation')) { MOBILISATION.fungus = 1; MOBILISATION.plantRate = 1; MOBILISATION.jeune = 1; }
-const megaVoulue = serpent || kraken || archeBot || arbre || portenuee || reineTempeteBot || epargneBot !== null;
+const megaVoulue = serpent || kraken || archeBot || arbre || portenuee || reineTempeteBot || nueeMereBot || epargneBot !== null;
 /** objectifs atteints dans la partie (ils le restent d'une planète à l'autre : le bot reprend ensuite son jeu habituel) */
-const fin = { serpent: false, tempete: false, portenuee: false, arbre: false, arche: false, kraken: false, depuis: -1, atteint: -1, myc: 0 };
+const fin = { serpent: false, tempete: false, nueemere: false, portenuee: false, arbre: false, arche: false, kraken: false, depuis: -1, atteint: -1, myc: 0 };
 /** une étape à payer : `fait` = payée (posée, éclose), `fini` = l'objectif est atteint (le bot peut repartir) */
 interface Etape { nom: string; cost: Cost; fait: () => boolean; fini: () => boolean }
 function etapesFin(): Etape[] {
@@ -165,6 +170,10 @@ function etapesFin(): Etape[] {
   if (reineTempeteBot) {
     l.push({ nom: 'cocon royal (tempête)', cost: ORGANS.cocon_royal.cost, fait: () => fin.tempete || count('cocon_royal') > 0, fini: () => fin.tempete });
     l.push({ nom: 'reine des tempêtes', cost: CREATURES.tempete.cost as Cost, fait: () => fin.tempete, fini: () => fin.tempete });
+  }
+  if (nueeMereBot) {
+    l.push({ nom: 'cocon royal (nuée-mère)', cost: ORGANS.cocon_royal.cost, fait: () => fin.nueemere || count('cocon_royal') > 0, fini: () => fin.nueemere });
+    l.push({ nom: 'nuée-mère', cost: CREATURES.nueemere.cost as Cost, fait: () => fin.nueemere, fini: () => fin.nueemere });
   }
   if (portenuee) {
     l.push({ nom: 'aérodrome', cost: ORGANS.aerodrome.cost, fait: () => fin.portenuee || count('aerodrome') > 0, fini: () => fin.portenuee });
@@ -1076,6 +1085,11 @@ function think(i: number): void {
     const m = CREATURES.tempete.cost as Cost;
     for (const k of ['chitine', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, m[k] ?? 0);
   }
+  // --x-nueemere : au stade 4, on met de côté de quoi payer la Nuée-mère tant qu'elle n'est pas éclose
+  if (nueeMereBot && !fin.nueemere && stage >= 4 && nueeMere(s) === undefined) {
+    const m = CREATURES.nueemere.cost as Cost;
+    for (const k of ['chitine', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, m[k] ?? 0);
+  }
   // --x-arbre : au stade 4, on met de côté de quoi payer l'Arbre-monde tant qu'il n'est ni en chantier ni debout
   const arbreAttendu = arbre && !fin.arbre && stage >= 4 && (s.arbre === undefined || s.arbre.id === 0);
   if (arbreAttendu) {
@@ -1188,6 +1202,7 @@ function think(i: number): void {
     if (terrier && nearBrain('terrier') < 3 && bio > 450 && canAffordCost(ORGANS.terrier.cost, reserve)) placeNear('terrier', 1.3);
     if (terrier && !ailes && nearBrain('ruche') < 1 && bio > 500 && canAffordCost(ORGANS.ruche.cost, reserve)) placeNear('ruche', 1.4);
     if (reineTempeteBot && !fin.tempete && stage >= 4 && count('cocon_royal') < 1 && bio > 1500 && canAffordCost(ORGANS.cocon_royal.cost, finPartie ? {} : reserve)) placeNear('cocon_royal', 1.4);
+    if (nueeMereBot && !fin.nueemere && stage >= 4 && count('cocon_royal') < 1 && bio > 1500 && canAffordCost(ORGANS.cocon_royal.cost, finPartie ? {} : reserve)) placeNear('cocon_royal', 1.4);
     if (serpent && !fin.serpent && stage >= 4 && count('cocon_royal') < 1 && bio > 1500 && canAffordCost(ORGANS.cocon_royal.cost, finPartie ? {} : reserve)) placeNear('cocon_royal', 1.4);
     if (portenuee && !fin.portenuee && stage >= 4 && nearBrain('aerodrome') < 1 && bio > 1500 && canAffordCost(ORGANS.aerodrome.cost, finPartie ? {} : reserve)) placeNear('aerodrome', 1.4);
     if (lanceCiel > 0 && count('lanceciel') < lanceCiel && bio > 300 && canAffordCost(ORGANS.lanceciel.cost, reserve)) placeNear('lanceciel', 1.0);
@@ -1293,6 +1308,7 @@ function setPostures(): void {
       let behemoth = false, leviathan = false, queen = false;
       for (const c of s.creatures.values()) { if (c.type === 'behemoth') behemoth = true; else if (c.type === 'leviathan') leviathan = true; else if (c.type === 'reine') queen = true; }
       if (reineTempeteBot) { order(o, 'siege', 'tempete'); continue; }
+      if (nueeMereBot) { order(o, 'siege', 'nueemere'); continue; }
       if (serpent && serpentDebloque(s)) { let vivant = false; for (const c of s.creatures.values()) if (c.type === 'serpent') vivant = true; if (!vivant) { order(o, 'siege', 'serpent'); continue; } }
       if (serpent) { order(o, 'siege', (s.megasEclos ?? []).includes('behemoth') ? 'leviathan' : 'behemoth'); continue; } // deux méga différentes, vite
       order(o, 'siege', behemoth ? (reine && leviathan && !queen ? 'reine' : 'leviathan') : 'behemoth');
@@ -1467,7 +1483,8 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   tick(s);
   if (rucheVol && i % TPS === 0) piloterRuche();
   if (archeBot && i % TPS === 0) piloterArche(i);
-  if (i % TPS === 0 && (ailes || reine || portenuee || serpent || reineTempeteBot)) suiviMegas(i);
+  if (i % TPS === 0 && (ailes || reine || portenuee || serpent || reineTempeteBot || nueeMereBot)) suiviMegas(i);
+  if (nueeMereBot && i % TPS === 0 && nueeMere(s) !== undefined) nue.vieTics += TPS;
   if (reineTempeteBot && i % TPS === 0) piloterTempete();
   if (b0 && humansBefore && s.planet === b0.planet) {
     for (const [id, h] of humansBefore) {
@@ -1534,6 +1551,9 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'forteresseOuverte') { journal.push(`P${s.planet} ouverte ${now(i)}`); fortressOpenAt = s.tick; }
     else if (e.type === 'planeteConquise') journal.push(`P${s.planet} conquise ${now(i)}`);
     else if (e.type === 'tempeteEclair') { tmp.eclairs++; tmp.touches += e.n; }
+    else if (e.type === 'nueeSalve') nue.salves += e.n;
+    else if (e.type === 'nueeOuvre') nue.ouvertures++;
+    else if (e.type === 'megaEclot' && e.creature === 'nueemere') { fin.nueemere = true; journal.push(`P${s.planet} mega nueemere ${now(i)}`); megaBorn++; if (nue.eclose < 0) { nue.eclose = i; nue.tuesAvant = s.career.humansKilled + s.stats.humansKilled; } }
     else if (e.type === 'megaEclot' && e.creature === 'tempete') { fin.tempete = true; journal.push(`P${s.planet} mega tempete ${now(i)}`); megaBorn++; if (tmp.eclose < 0) { tmp.eclose = i; tmp.tuesAvant = s.career.humansKilled + s.stats.humansKilled; tmp.bastionsAvant = s.career.outpostsDestroyed + s.stats.outpostsDestroyed; } }
     else if (e.type === 'megaEclot') { journal.push(`P${s.planet} mega ${e.creature} ${now(i)}`); megaBorn++; if (e.creature === 'kraken') { kra.eclos++; fin.kraken = true; } else if (e.creature === 'serpent') fin.serpent = true; else if (e.creature === 'portenuee') fin.portenuee = true; }
     else if (e.type === 'essaimage') journal.push(`essaimage vers P${e.planet} ${now(i)}`);
@@ -1641,7 +1661,13 @@ if (reineTempeteBot) {
   const tues = tmp.eclose < 0 ? 0 : s.career.humansKilled + s.stats.humansKilled - tmp.tuesAvant, bast = tmp.eclose < 0 ? 0 : s.career.outpostsDestroyed + s.stats.outpostsDestroyed - tmp.bastionsAvant;
   console.log(`TEMPETE graine ${seed} | éclose ${tmp.eclose < 0 ? 'non' : 'à ' + (tmp.eclose / TPS / 60).toFixed(1) + ' min'} | vivante ${q ? 'oui' : 'non'} | PV ${q ? Math.round((q.hp / q.maxHp) * 100) + ' %' : '-'} | minutes en vie ${min.toFixed(1)} | éclairs ${tmp.eclairs} (${tmp.touches} cibles touchées) | foudroyés ${s.foudroyes ?? 0} (${min > 0 ? ((s.foudroyes ?? 0) / min).toFixed(1) : '-'} par min) | Cyclones ${tmp.cyclones} | humains tués depuis l'éclosion ${tues} (${min > 0 ? (tues / min).toFixed(1) : '-'} par min) | structures détruites depuis ${bast} | planète ${s.planet} | conquise ${s.conquered ? 'oui' : 'non'} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} gel ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0}`);
 }
-if (ailes || reine || portenuee || serpent || reineTempeteBot) {
+if (nueeMereBot) {
+  const q = nueeMere(s);
+  const min = nue.vieTics / TPS / 60;
+  const tues = nue.eclose < 0 ? 0 : s.career.humansKilled + s.stats.humansKilled - nue.tuesAvant;
+  console.log(`NUEEMERE graine ${seed} | éclose ${nue.eclose < 0 ? 'non' : 'à ' + (nue.eclose / TPS / 60).toFixed(1) + ' min'} | vivante ${q ? 'oui' : 'non'} | PV ${q ? Math.round((q.hp / q.maxHp) * 100) + ' %' : '-'} | minutes en vie ${min.toFixed(1)} | largages ${nue.ouvertures} (${nue.salves} bibittes, ${s.nueeLarguees ?? 0} au compteur) | humains tués depuis l'éclosion ${tues} (${min > 0 ? (tues / min).toFixed(1) : '-'} par min) | planète ${s.planet} | conquise ${s.conquered ? 'oui' : 'non'} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} gel ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0}`);
+}
+if (ailes || reine || portenuee || serpent || reineTempeteBot || nueeMereBot) {
   const l = [...megaVie.values()];
   const mort = l.filter((m) => m.died !== undefined);
   const vie = (m: { born: number; died?: number }): number => ((m.died ?? total) - m.born) / TPS / 60;

@@ -264,7 +264,7 @@ export type CreatureId = 'rampant' | 'broyeur' | 'colosse'
   // sim-06 : rôles (tir à distance contre l'air, chasseur des humains dangereux)
   | 'cracheuse' | 'veilleur'
   // ailes : volantes (rapide, à distance) ; méga-bibittes (une seule en vie de chaque)
-  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine' | 'frelon' | 'portenuee' | 'serpent' | 'kraken' | 'tempete'
+  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine' | 'frelon' | 'portenuee' | 'serpent' | 'kraken' | 'tempete' | 'nueemere'
   // escadrille de l'Aérodrome : libellule irisée (éclaireuse) et scarabée-bombardier
   | 'irisee' | 'scarabee' | 'meduseceleste'
   // terriers et nuée : fouisseuse (sous terre), bombe vivante (kamikaze), moucheron (nuée qui ralentit)
@@ -296,6 +296,8 @@ export interface Creature {
   revealed?: number;
   /** Reine des tempêtes : minuterie des éclairs, cyclone en cours, dernier éclair (voir tempete.ts). */
   tp?: TempeteEtat;
+  /** Nuée-mère : cycle croisière / largage, vie au tic précédent (voir nueemere.ts). */
+  nm?: NueeEtat;
   /** reine-mère : tics avant la prochaine ponte d'un rampant. */
   lay?: number;
   /** rampant pondu : id de la reine-mère qui l'a pondu (elle plafonne sa ponte). */
@@ -332,6 +334,12 @@ export interface SerpentEtat { ha: number; dive: number; len: number; imp?: numb
 export interface KrakenEtat {
   route: number[]; ord?: { x: number; y: number }; up: number; ta: number[]; pl: number; ig?: number; igt?: number; ha: number;
 }
+
+/**
+ * Nuée-mère : `ph` tics restants de la phase en cours, `ouv` vrai pendant le largage (ventre ouvert), `ec` tics avant la prochaine salve,
+ * `salve` numéro de la salve (donne le frelon), `pv` sa vie au tic précédent (les dégâts reçus sont modulés selon la phase).
+ */
+export interface NueeEtat { ph: number; ouv: boolean; ec: number; salve: number; pv: number }
 
 /**
  * Reine des tempêtes : `ecl` tics avant le prochain éclair, `pv` sa vie au tic précédent (les dégâts reçus pendant la recharge du
@@ -713,6 +721,9 @@ export type SimEvent =
   | { type: 'serpentImpact'; x: number; y: number }
   /** Kraken des lacs : il jaillit (x, y), un tentacule saisit un humain en (tx, ty), l'entraîne sous l'eau (x, y), fouette un bastion en (tx, ty). */
   /** Reine des tempêtes : un éclair frappe en (x, y) (genre 0 : orage, 1 : givre, 2 : volcanique ; n : cibles touchées par la chaîne), le Cyclone part de (x, y) vers (tx, ty), il se dissipe en (x, y). */
+  /** Nuée-mère : elle ouvre le ventre en (x, y) ; une salve de n bibittes (nombre) s'en échappe. */
+  | { type: 'nueeOuvre'; x: number; y: number }
+  | { type: 'nueeSalve'; x: number; y: number; n: number }
   | { type: 'tempeteEclair'; x: number; y: number; genre: number; n: number }
   | { type: 'tempeteCyclone'; x: number; y: number; tx: number; ty: number }
   | { type: 'tempeteCycloneFin'; x: number; y: number }
@@ -979,6 +990,8 @@ export interface GameState {
   krakenNoyes?: number;
   /** Reine des tempêtes : humains tués par ses éclairs depuis le début de la partie (haut fait « Seigneur des orages »). Absent : aucun. */
   foudroyes?: number;
+  /** Nuée-mère : bibittes larguées depuis le début de la partie (haut fait « Maîtresse des essaims »). Absent : aucune. */
+  nueeLarguees?: number;
 
   events: SimEvent[];
   fx: Fx[];

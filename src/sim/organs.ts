@@ -3,7 +3,7 @@
  * (les tirs des organes de défense sont dans combat.ts ; la digestion en ligne
  * se fait dans tentacles.ts, au passage des paquets)
  */
-import { BOSS, CREATURES, CREATURE_RULES, ECONOMY, KRAKEN, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL, SERPENT, TEMPETE } from '../content/content';
+import { BOSS, CREATURES, CREATURE_RULES, ECONOMY, KRAKEN, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL, NUEEMERE, SERPENT, TEMPETE } from '../content/content';
 import { defiMult } from './defi';
 import { besoinEpargne, epargneNee, epargneOrganePose, epargneLaisse, epargneVise, glandeLaisse, mobilisationMycelium, mobilisationUsine, reserveEpargne } from './epargne';
 import { overdriveOn } from './evolution';
@@ -576,7 +576,7 @@ export function tickOrgans(state: GameState): void {
       const m = cd.swarm !== undefined ? swarmAlive : alive;
       m.set(c.home, (m.get(c.home) ?? 0) + 1);
     }
-    if (cd.cap !== undefined) byType.set(c.type, (byType.get(c.type) ?? 0) + 1);
+    if (cd.cap !== undefined && c.mother === undefined) byType.set(c.type, (byType.get(c.type) ?? 0) + 1); // (les larguées de la Nuée-mère ne comptent pas)
   }
   const mult = state.evo.mods.brood;
   for (const o of broods) {
@@ -599,6 +599,8 @@ export function tickOrgans(state: GameState): void {
     }
     // Reine des tempêtes : une longue couvaison, avant le paiement
     if (cdef.tempete === true && o.couve !== true) { o.couve = true; o.cooldown = TEMPETE.couvaison / Math.max(0.1, state.evo.mods.hatch ?? 1); continue; }
+    // Nuée-mère : une longue couvaison, avant le paiement
+    if (cdef.nueemere === true && o.couve !== true) { o.couve = true; o.cooldown = NUEEMERE.couvaison / Math.max(0.1, state.evo.mods.hatch ?? 1); continue; }
     // Kraken des lacs : il naît dans l'eau du grand lac voisin (sans lac, pas d'éclosion) après une longue couvaison, avant le paiement
     let nage: { x: number; y: number } | null = null;
     if (cdef.kraken === true) {
