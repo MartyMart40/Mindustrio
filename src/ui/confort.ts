@@ -84,6 +84,11 @@ export const PREFS: PrefDef[] = [
     defTouch: 'oui', defMouse: 'oui',
   },
   {
+    key: 'chute', label: 'Cinématique d’arrivée',
+    choices: [{ value: 'oui', label: 'Oui' }, { value: 'non', label: 'Non' }],
+    defTouch: 'oui', defMouse: 'oui',
+  },
+  {
     key: 'suggSpawner', label: 'Proposer un spawner pour un gisement hors du tapis',
     choices: [{ value: 'oui', label: 'Oui' }, { value: 'non', label: 'Non' }],
     defTouch: 'oui', defMouse: 'non',

@@ -35,6 +35,9 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   stridule: 0.5,
   // l'Arbre-monde dressé : rare et solennel, il domine les bruitages
   arbre: 1.8,
+  // chute du cerveau-mère au lancement : sifflement et choc grave, sous le niveau de l'alerte d'assaut
+  chute: 0.8,
+  impact: 0.8,
 };
 
 /** Sons d'alerte, qui doivent rester plus forts que tout bruitage fréquent. */
@@ -64,3 +67,10 @@ export const PIC_ASSAUT = 0.22;
 export const PIC_ESSAIM = 0.1;
 /** Part du bus pour chaque voix : bourdon des volants, grouillement des rampants, ronron des méga (somme <= 1). */
 export const PARTS_ESSAIM: readonly number[] = [0.45, 0.3, 0.25];
+
+/**
+ * Impact de la chute du cerveau-mère (cinématique d'arrivée) : niveau de crête, toutes couches ensemble (avant le facteur de mixage),
+ * et part de chaque couche : grave, éboulis, craquement. Sous le niveau de l'alerte d'assaut (PIC_ASSAUT).
+ */
+export const PIC_IMPACT = 0.2;
+export const PARTS_IMPACT: readonly number[] = [0.6, 0.3, 0.1];

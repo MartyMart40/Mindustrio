@@ -4,6 +4,8 @@
 .vc-layer.vc-report { background: rgba(8, 3, 10, 0.8); }
 .vc-layer.vc-cover { background: #05020a; }
 .vc-layer.vc-out { opacity: 0; }
+.vc-layer.vc-chute { background: #07041a; transition: none; }
+.vc-layer.vc-chute.vc-chute-on { background: transparent; }
 .vc-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 
 .vc-panel { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: calc(14px + var(--sat, 0px)) calc(16px + var(--sar, 0px)) calc(14px + var(--sab, 0px)) calc(16px + var(--sal, 0px)); text-align: center; }
