@@ -1,6 +1,7 @@
 import { assainirEscadrille } from './escadrille';
 import { assainirLances } from './lanceCiel';
 import { krakenSain } from './kraken';
+import { tempeteSain } from './tempete';
 import { epargneSaine } from './epargne';
 import { assainirChutes } from './zeppelin';
 import { BASE_MODS, CREATURES, DIFFICULTIES, PALIERS_V, SERPENT, WAVES } from '../content/content';
@@ -216,6 +217,10 @@ export function deserialize(text: string): GameState {
     const sp = c.sp;
     if (sp !== undefined && !(Number.isFinite(sp.ha) && Number.isFinite(sp.dive) && Array.isArray(sp.ring) && sp.ring.length === 2 * SERPENT.anneaux && sp.ring.every((v) => Number.isFinite(v)))) delete c.sp;
   }
+  // Reine des tempêtes : un état abîmé est oublié (il se reforme au tic suivant), le compteur de foudroyés est assaini
+  for (const c of state.creatures.values()) if (c.tp !== undefined && !tempeteSain(c.tp)) delete c.tp;
+  for (const h of state.humans.values()) if (h.gel !== undefined && !Number.isFinite(h.gel)) delete h.gel;
+  if (state.foudroyes !== undefined && !(Number.isFinite(state.foudroyes) && state.foudroyes >= 0)) delete state.foudroyes;
   // Kraken des lacs : un état abîmé est oublié (il se reforme au tic suivant, au lieu de naissance), le compteur de noyés est assaini
   for (const c of state.creatures.values()) if (c.kr !== undefined && !krakenSain(c.kr)) delete c.kr;
   if (state.krakenNoyes !== undefined && !(Number.isFinite(state.krakenNoyes) && state.krakenNoyes >= 0)) delete state.krakenNoyes;

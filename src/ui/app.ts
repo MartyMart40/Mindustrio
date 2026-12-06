@@ -69,6 +69,8 @@ import { barreArche, centreArche, conseilArche, conseilStadeArche, libelleArche,
 import { krakenVivant, planKraken } from '../sim/kraken';
 import { conseilEscadrille } from './escadrilleUi';
 import { conseilVolantHumain } from './lanceCielUi';
+import { annonceTempete, barreCyclone, conseilTempete, libelleCyclone, lignesTempete, pastilleCyclone } from './tempeteUi';
+import { planCyclone, reineTempete } from '../sim/tempete';
 import { barreKraken, conseilKraken, conseilKrakenEclos, conseilStadeKraken, grandLacRelie, libelleKraken, lignesAbysse } from './krakenUi';
 import { barreRuche, conseilRuche, conseilStadeRuche, libelleRuche, lignesRuche } from './rucheUi';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, prefereCerveau, proposalText } from './pousse';
@@ -1141,9 +1143,12 @@ export function mount(root: HTMLElement): void {
   /** Kraken des lacs : vrai quand on vise le lac où l'envoyer, et tuile d'eau choisie (confirmée par la barre ou par un second toucher) */
   let krakenVise = false;
   let krakenCible: Pt | null = null;
+  /** Reine des tempêtes : vrai quand on vise la direction du Cyclone, et tuile choisie (confirmée par la barre ou par un second toucher) */
+  let cycloneVise = false;
+  let cycloneCible: Pt | null = null;
   /** bac à sable : ce que le prochain toucher sur la carte fait apparaître (reste armé jusqu'à « Terminé ») */
   let bacVise: Visee | null = null;
-  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; colle = null; pontVise = 0; pontCible = null; rucheVise = 0; rucheCible = null; archeVise = false; archeCible = null; krakenVise = false; krakenCible = null; bacVise = null; };
+  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; colle = null; pontVise = 0; pontCible = null; rucheVise = 0; rucheCible = null; archeVise = false; archeCible = null; krakenVise = false; krakenCible = null; cycloneVise = false; cycloneCible = null; bacVise = null; };
   /** « Lancer le pont » : ferme la fiche et attend la tuile de l'autre rive. */
   function fichePont(): void {
     const s = sel;
@@ -1164,6 +1169,12 @@ export function mount(root: HTMLElement): void {
       selectTool({ kind: 'aucun' });
       clearPending();
       krakenVise = true; krakenCible = null;
+      return;
+    }
+    if (o && !game.gameOver && o.type === 'cocon_royal') {
+      // « Cyclone » : la visée est celle de la Reine des tempêtes
+      if (libelleCyclone(game, o) === undefined) return;
+      viserCyclone();
       return;
     }
     if (o && !game.gameOver && o.type === 'ruchevol') {
@@ -1226,6 +1237,25 @@ export function mount(root: HTMLElement): void {
     const r = command({ type: 'kraken', x: krakenCible.x, y: krakenCible.y });
     if (r.ok) { krakenVise = false; krakenCible = null; sfx.play('ui'); }
     else hud.toast(r.reason || 'Le Kraken ne peut pas y aller.', 'bad');
+  }
+  /** Arme la visée du Cyclone (fiche du Cocon royal ou pastille de l'écran). */
+  function viserCyclone(): void {
+    if (game.gameOver || reineTempete(game) === undefined) return;
+    closeInspect();
+    selectTool({ kind: 'aucun' });
+    clearPending();
+    cycloneVise = true; cycloneCible = null;
+  }
+  /** Un toucher en visée du Cyclone : la tuile devient la cible ; retoucher une cible valide le lance. */
+  function actCyclone(t: Pt): void {
+    if (cycloneCible && cycloneCible.x === t.x && cycloneCible.y === t.y && barreCyclone(game, cycloneCible).ok) { confirmCyclone(); return; }
+    cycloneCible = { x: t.x, y: t.y };
+  }
+  function confirmCyclone(): void {
+    if (!cycloneVise || !cycloneCible || game.gameOver) return;
+    const r = command({ type: 'cyclone', x: cycloneCible.x, y: cycloneCible.y });
+    if (r.ok) { cycloneVise = false; cycloneCible = null; }
+    else hud.toast(r.reason || 'Le Cyclone ne peut pas partir.', 'bad');
   }
   /** Un toucher en visée du bac à sable : la créature, le boss ou l'organe apparaît là (la visée reste armée). */
   function actBac(t: Pt): void {
@@ -1616,6 +1646,7 @@ export function mount(root: HTMLElement): void {
     if (rucheVise) { actRuche(t0); return; }
     if (archeVise) { actArche(t0); return; }
     if (krakenVise) { actKraken(t0); return; }
+    if (cycloneVise) { actCyclone(t0); return; }
     if (bacVise) { actBac(t0); return; }
     const t = snapLine(t0, cam.wx(p.x), cam.wy(p.y));
     const k = tkey(t.x, t.y);
@@ -1800,7 +1831,7 @@ export function mount(root: HTMLElement): void {
         subject: 'o' + o.id, organ: o.type, title: def.name, hp: { cur: Math.ceil(o.hp), max: o.maxHp }, status: sp.status,
         desc: def.desc, more, next: nextLabel(ids, o.id), tune: tunable(o.type), codex: true, remove: true,
         annulable: ficheFraiche(o.id), orders: consigneModel(o, consignesAuxAutres(game.organs, o.id).length, game),
-        same: true, copier: copierLabel(o.id), pont: libelleKraken(game, o) ?? libelleRuche(o) ?? libellePont(o),
+        same: true, copier: copierLabel(o.id), pont: libelleKraken(game, o) ?? libelleCyclone(game, o) ?? libelleRuche(o) ?? libellePont(o),
       };
     }
     const k = tkey(s.tx, s.ty);
@@ -2234,7 +2265,7 @@ export function mount(root: HTMLElement): void {
       if (hud.close()) return;
       if (sel || tune.openId) { closeInspect(); return; }
       // d'abord la proposition ou le choix du départ, puis l'outil
-      if (proposal || picking || ghost || removal || geste || colle || pontVise || rucheVise || archeVise || krakenVise || bacVise) { clearPending(); return; }
+      if (proposal || picking || ghost || removal || geste || colle || pontVise || rucheVise || archeVise || krakenVise || cycloneVise || bacVise) { clearPending(); return; }
       if (bacPanel.ouvert) { bacPanel.fermer(); return; }
       selectTool({ kind: 'aucun' });
       return;
@@ -2242,6 +2273,7 @@ export function mount(root: HTMLElement): void {
     if (k === 'Enter' && rucheVise && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmRuche(); return; }
     if (k === 'Enter' && archeVise && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmArche(); return; }
     if (k === 'Enter' && krakenVise && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmKraken(); return; }
+    if (k === 'Enter' && cycloneVise && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmCyclone(); return; }
     if (k === 'Enter' && pontVise && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmPont(); return; }
     if (k === 'Enter' && hud.open === 'aucun' && (proposal || ghost || removal || geste || colle) && !(tg && tg.tagName === 'BUTTON')) {
       e.preventDefault();
@@ -2529,6 +2561,15 @@ export function mount(root: HTMLElement): void {
             hud.toast(d.name + ' vient d’éclore : il plonge sur les bastions et écrase tout sous son corps, puis se recharge longuement. Une seule barre de vie, mais son corps raccourcit quand elle baisse.', 'good', { x: ev.x, y: ev.y }, 'mega');
             break;
           }
+          if (ev.creature === 'tempete') {
+            // la Reine des tempêtes s'éveille : coup de tonnerre tout proche, annonce, conseil sur le Cyclone
+            sfx.tonnerre(0);
+            sfx.play('tempeteEclair');
+            hud.banner('La Reine des tempêtes s’éveille', true);
+            hud.toast(annonceTempete(), 'good', { x: ev.x, y: ev.y }, 'mega');
+            adviseOnce('conseil-tempete', conseilTempete());
+            break;
+          }
           if (ev.creature === 'kraken') {
             // le Kraken s'éveille : grondement sous-marin, annonce, conseil sur ses limites
             sfx.play('krakenGronde');
@@ -2539,6 +2580,17 @@ export function mount(root: HTMLElement): void {
           }
           hud.banner(d.name + ' vient d’éclore');
           hud.toast(d.name + ' vient d’éclore. Une seule à la fois : prends-en soin.', 'good', { x: ev.x, y: ev.y }, 'mega');
+          break;
+        }
+        case 'tempeteEclair': {
+          // crépitement et claquement localisés : plus forts et placés à gauche ou à droite quand l'impact est dans la vue
+          const sx = cam.sx(ev.x), sy = cam.sy(ev.y); const on = sx > 0 && sx < cam.w && sy > 0 && sy < cam.h;
+          sfx.play('tempeteEclair', on ? 0.8 : 0.22, on ? (sx / cam.w) * 2 - 1 : 0);
+          break;
+        }
+        case 'tempeteCyclone': case 'tempeteCycloneFin': {
+          const sx = cam.sx(ev.x), sy = cam.sy(ev.y); const on = sx > 0 && sx < cam.w && sy > 0 && sy < cam.h;
+          sfx.play('tempeteVent', (on ? 0.9 : 0.35) * (ev.type === 'tempeteCyclone' ? 1 : 0.6), on ? (sx / cam.w) * 2 - 1 : 0);
           break;
         }
         case 'krakenSurgit': {
@@ -2794,6 +2846,40 @@ export function mount(root: HTMLElement): void {
     hud.banner('Les humains forgent des harpons contre tes colosses');
     adviseOnce('riposte-harpon', 'Les humains forgent des harpons contre tes colosses : des chasseurs lents mais redoutables, et une baliste lourde sur chaque bastion, visent tes méga-bibittes. Garde-les à l’abri et abats les chasseurs en premier.');
     overlay.alertAt = { x: at.x + 0.5, y: at.y + 0.5, until: performance.now() + 4000 };
+  }
+
+  /** Pastille « Cyclone » : à côté du Surrégime tant qu'une Reine des tempêtes vit (créée à la première Reine). */
+  let pastCyclone: HTMLButtonElement | null = null;
+  let pastCycloneLabel: HTMLElement | null = null;
+  let pastCycloneCle = '';
+  function majPastilleCyclone(): void {
+    if (frameNo % 6 !== 0) return;
+    const m = pastilleCyclone(game);
+    if (m === null) { if (pastCyclone && !pastCyclone.hidden) { pastCyclone.hidden = true; pastCycloneCle = ''; } return; }
+    if (!pastCyclone) {
+      const voisin = wrap.querySelector('.vx-over');
+      const hote = voisin && voisin.parentElement ? voisin.parentElement : wrap;
+      pastCyclone = document.createElement('button');
+      pastCyclone.className = 'vx-dompill vx-panel vx-tog vx-over vx-cyclone';
+      pastCycloneLabel = document.createElement('span');
+      pastCycloneLabel.className = 'vx-over-label';
+      pastCyclone.appendChild(pastCycloneLabel);
+      const barre = document.createElement('i');
+      barre.className = 'vx-over-bar';
+      pastCyclone.appendChild(barre);
+      pastCyclone.addEventListener('click', () => { if (cycloneVise) clearPending(); else viserCyclone(); });
+      hote.appendChild(pastCyclone);
+    }
+    const cle = m.label + m.etat + m.pct + (cycloneVise ? 'v' : '');
+    if (cle === pastCycloneCle && !pastCyclone.hidden) return;
+    pastCycloneCle = cle;
+    pastCyclone.hidden = false;
+    if (pastCycloneLabel) pastCycloneLabel.textContent = m.label;
+    pastCyclone.dataset.k = m.etat;
+    pastCyclone.style.setProperty('--g', m.pct + '%');
+    pastCyclone.title = m.raison;
+    pastCyclone.setAttribute('aria-label', m.label + '. ' + m.raison);
+    pastCyclone.setAttribute('aria-pressed', cycloneVise ? 'true' : 'false');
   }
 
   function adviseOnce(id: string, text: string): void {
@@ -3128,6 +3214,9 @@ export function mount(root: HTMLElement): void {
         for (const l of lignesRuche(organ)) lines.push(l);
       } else if (od.abysse) {
         for (const l of lignesAbysse(game, organ)) lines.push(l);
+      } else if (organ.type === 'cocon_royal') {
+        dim('Fait éclore : ' + CREATURES[organ.hatch ?? 'leviathan'].name.toLowerCase());
+        for (const l of lignesTempete(game, organ)) lines.push(l);
       } else if (organ.type === 'vortex') {
         dim('Envoie chaque paquet droit au cerveau' + (od.ammo ? ' pour ' + costWords(od.ammo) : ''));
       } else if (od.range && od.damage && od.cooldown) {
@@ -3268,7 +3357,7 @@ export function mount(root: HTMLElement): void {
     // simulation à pas fixe : la vitesse effective ralentit ou arrête le temps pendant la pose
     const eff = effectiveSpeed(speed, {
       tool: tool.kind !== 'aucun',
-      pending: !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || rucheVise !== 0 || archeVise || krakenVise || tune.openId !== 0,
+      pending: !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || rucheVise !== 0 || archeVise || krakenVise || cycloneVise || tune.openId !== 0,
       tracing: !!down && down.mode === 'trace',
       pref: getPref('pose') as PosePref,
       assault: game.waves.phase === 'assaut',
@@ -3383,6 +3472,12 @@ export function mount(root: HTMLElement): void {
       overlay.viseArche = archeVise ? { to: ato, ok: ato !== null && planArche(game, ato.x, ato.y).ok } : null;
     }
     if (krakenVise && (game.gameOver || tool.kind !== 'aucun' || krakenVivant(game) === undefined)) { krakenVise = false; krakenCible = null; }
+    if (cycloneVise && (game.gameOver || tool.kind !== 'aucun' || reineTempete(game) === undefined)) { cycloneVise = false; cycloneCible = null; }
+    {
+      const cto = cycloneVise ? (cycloneCible ?? overlay.hover) : null;
+      overlay.viseCyclone = cycloneVise ? { to: cto, ok: cto !== null && planCyclone(game, cto.x, cto.y).ok } : null;
+    }
+    majPastilleCyclone();
     {
       const kto = krakenVise ? (krakenCible ?? overlay.hover) : null;
       overlay.viseKraken = krakenVise ? { to: kto, ok: kto !== null && planKraken(game, kto.x, kto.y).ok } : null;
@@ -3463,7 +3558,7 @@ export function mount(root: HTMLElement): void {
       }
     }
     // pendant un tracé au doigt ou une proposition, l'étiquette du dessin et la barre suffisent : pas d'infobulle
-    const noTip = !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || rucheVise !== 0 || archeVise || krakenVise || (!!down && down.mode === 'trace' && down.type === 'touch') || btnDrag || (!!down && down.mode === 'peinture');
+    const noTip = !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || rucheVise !== 0 || archeVise || krakenVise || cycloneVise || (!!down && down.mode === 'trace' && down.type === 'touch') || btnDrag || (!!down && down.mode === 'peinture');
     // « Montrer » : la pastille suit, et le voile s'efface après FOCUS_MS (temps réel)
     if (overlay.focus && now > overlay.focus.until) clearFocus();
     hud.showFocus(overlay.focus ? focusInfo : '');
@@ -3497,6 +3592,7 @@ export function mount(root: HTMLElement): void {
         else if (rucheVise) { bar = barreRuche(game, rucheVise, rucheCible); onOk = confirmRuche; onNo = clearPending; }
         else if (archeVise) { bar = barreArche(game, archeCible); onOk = confirmArche; onNo = clearPending; }
         else if (krakenVise) { bar = barreKraken(game, krakenCible); onOk = confirmKraken; onNo = clearPending; }
+        else if (cycloneVise) { bar = barreCyclone(game, cycloneCible); onOk = confirmCyclone; onNo = clearPending; }
         else if (bacVise) { bar = { text: texteVisee(bacVise), ok: true, action: 'Terminé' }; onOk = clearPending; onNo = clearPending; }
         else if (ghost && tool.kind === 'organe') { bar = poseText(ORGANS[tool.organ].name, ORGANS[tool.organ].cost, ghostCheck(ghost), game.stock); onOk = confirmGhost; onNo = clearPending; }
         else if (removal && tool.kind === 'retirer') { bar = removalText(removal.r); onOk = confirmRemoval; onNo = clearPending; }

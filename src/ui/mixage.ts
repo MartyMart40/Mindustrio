@@ -17,6 +17,9 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   // Kraken des lacs : le grondement est rare et grave (au niveau de l'éclosion d'une méga), le claquement bref et fréquent
   krakenGronde: 1.5,
   krakenClaque: 0.7,
+  // Reine des tempêtes : éclairs fréquents (sous les alertes), vent du Cyclone rare et ample
+  tempeteEclair: 0.75,
+  tempeteVent: 1.3,
   // bruitages très fréquents : ils ne doivent pas couvrir les alertes
   organe: 0.7,
   pose: 0.5,
@@ -64,7 +67,7 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
 export const SONS_ALERTE: readonly string[] = ['assaut', 'alerte', 'repousse', 'stade', 'conquete', 'mega', 'serpent', 'krakenGronde', 'boss', 'bossChute', 'arbre'];
 
 /** Bruitages fréquents (tir, absorption, mort, pose...), jamais plus forts que les alertes. */
-export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'bossPas', 'bossCanon', 'ui', 'tonnerre', 'criRampant', 'criVolant', 'rugissement', 'stridule', 'archeAiles', 'ruche', 'dard', 'libelluleBourdon', 'bombeChute', 'bombePloc', 'zepSiffle', 'zepBombe', 'fwoump', 'krakenClaque'];
+export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'bossPas', 'bossCanon', 'ui', 'tonnerre', 'tempeteEclair', 'criRampant', 'criVolant', 'rugissement', 'stridule', 'archeAiles', 'ruche', 'dard', 'libelluleBourdon', 'bombeChute', 'bombePloc', 'zepSiffle', 'zepBombe', 'fwoump', 'krakenClaque'];
 
 /** Facteur de gain d'un bruitage, borné entre 0 et 4 (un nom inconnu vaut 1). */
 export function echelleSfx(nom: string): number {

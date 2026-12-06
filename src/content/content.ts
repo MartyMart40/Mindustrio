@@ -516,9 +516,9 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   },
   // méga-bibittes : stade 4, éclosion très longue et très chère, une seule vivante de chaque
   cocon_royal: {
-    name: 'Cocon royal', desc: 'Couve une méga-bibitte, une seule de chaque à la fois : Léviathan ailé, Béhémoth ou Reine-mère, et, après deux méga-bibittes différentes écloses, le Serpent céleste. Éclosion très lente et prix énorme (voir sa fiche et le Codex).',
+    name: 'Cocon royal', desc: 'Couve une méga-bibitte, une seule de chaque à la fois : Léviathan ailé, Béhémoth, Reine-mère ou Reine des tempêtes, et, après deux méga-bibittes différentes écloses, le Serpent céleste. Éclosion très lente et prix énorme (voir sa fiche et le Codex).',
     cost: { biomasse: 900, chitine: 300, or: 100 }, hp: 900, color: '#3fd6b8', stage: 4, place: 'tapis', buildTicks: 14 * TPS,
-    spawn: 'leviathan', spawnTicks: 180 * TPS, spawnCost: { biomasse: 18000, chitine: 800, or: 500, methane: 700 }, brood: 3, spawns: ['leviathan', 'behemoth', 'reine', 'serpent'],
+    spawn: 'leviathan', spawnTicks: 180 * TPS, spawnCost: { biomasse: 18000, chitine: 800, or: 500, methane: 700 }, brood: 3, spawns: ['leviathan', 'behemoth', 'reine', 'tempete', 'serpent'],
   },
   // volants lourds (stade 4) : frelons de siège, et le Porte-nuée, porte-avions vivant
   aerodrome: {
@@ -593,6 +593,8 @@ export interface CreatureDef {
   serpent?: boolean;
   /** Kraken des lacs : nage sans quitter l'eau, tentacules qui saisissent depuis les rives (voir KRAKEN et kraken.ts). */
   kraken?: boolean;
+  /** Reine des tempêtes : plane lentement, sa tempête la suit et foudroie (voir TEMPETE et tempete.ts). */
+  tempete?: boolean;
   /** esquive : chance (0 à 1) qu'un tir humain qui la vise la rate (tirage déterministe, voir ESCADRILLE). */
   dodge?: number;
   /** éclaireuse : repère les humains proches (ils sont marqués, voir ESCADRILLE.marque) et harcèle les tireurs isolés. */
@@ -680,6 +682,10 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
     mega: true, cap: 1, vsPost: 1, weight: 7, kraken: true, hatchTicks: 420 * TPS,
     cost: { biomasse: 62000, chitine: 2700, or: 1800, methane: 1700, neurogel: 1600, ichor: 24 },
     desc: 'Méga aquatique : une masse sombre qui nage sous la surface d\'un lac et de tous les lacs reliés au sien, sans jamais en sortir. Ses huit tentacules jaillissent des rives : tout humain, véhicule ou barge à six tuiles de l\'eau est saisi et entraîné sous la surface, et les bastions du bord sont fouettés. La nuit il remonte et frappe bien plus loin. Hors de portée des rives il est inutile. Une seule à la fois, très chère.' },
+  tempete: { name: 'Reine des tempêtes', hp: 82000, damage: 0, cooldown: 30, range: 6, speed: 0.6, color: '#3d4a9a', aggro: 75, hitsAir: true, flying: true,
+    mega: true, cap: 1, vsPost: 1, weight: 7, tempete: true, hatchTicks: 480 * TPS,
+    cost: { biomasse: 74000, chitine: 3150, or: 2100, methane: 2200, neurogel: 1850, ichor: 27 },
+    desc: 'Méga-bibitte volante qui commande la météo : une immense bibitte sombre aux ailes parcourues d\'éclairs, qui plane lentement. Une tempête la suit sur dix tuiles : la pluie et le vent ralentissent les humains, ses éclairs sautent d\'une unité à l\'autre, drones et barges tombent du ciel, et tes organes de défense pris dans la tempête tirent plus vite. Sur ton ordre, son Cyclone balaie une ligne, soulève les humains et les projette. Pendant la recharge du Cyclone, elle encaisse moins bien. Une seule à la fois, pour un prix colossal.' },
   reine: { name: 'Reine-mère', hp: 24000, damage: 70, cooldown: 60, range: 2.4, speed: 0.5, color: '#d6a640', aggro: 70, mega: true, cap: 1, vsPost: 1,
     lays: { type: 'rampant', every: 5 * TPS, cap: 12 }, hatchTicks: 200 * TPS,
     cost: { biomasse: 17000, chitine: 750, or: 450, methane: 500, neurogel: 400 },
@@ -745,6 +751,29 @@ export const ESCADRILLE = {
 export const LANCECIEL = {
   epines: 5, charge: 9, volBase: 14, volParTuile: 1.6, hauteur: 3.6, rayon: 1.5, max: 96,
   vsZepNacelle: 2.6, vsZepEnveloppe: 2.0,
+};
+
+/**
+ * Reine des tempêtes. `couvaison` : attente en plus de celle du cocon avant son éclosion (tics). `rayon` : rayon de la tempête qui la
+ * suit (tuiles) ; les humains qui s'y trouvent marchent comme piqués par une nuée. Éclairs : un toutes les `ecart` tics sur un humain
+ * de la tempête, `degats` au premier, puis `chaine` sauts au plus vers l'unité la plus proche à moins de `saut` tuiles, chaque saut
+ * gardant `perte` des dégâts ; sans humain, l'éclair frappe un avant-poste de la tempête (`poste` : part des dégâts). `chute` : part
+ * de leur vie maximale que drones et barges perdent par seconde dans la tempête. `cadence` : cadence de tir des organes de défense
+ * du joueur dans la tempête (1,4 : 40 % de tirs en plus). Météo : `orage` multiplie les dégâts des éclairs pendant un orage global ;
+ * en blizzard un humain foudroyé est gelé `gel.tics` tics (vitesse multipliée par `gel.vitesse`) ; sur le volcan l'éclair éclabousse
+ * (`volcan.part` des dégâts dans `volcan.rayon` tuiles) et enflamme `volcan.feu` tics. Cyclone : jusqu'à `portee` tuiles pour la visée,
+ * il parcourt `longueur` tuiles à `vitesse` tuiles par seconde ; dans `rayon` tuiles, `dps` dégâts par seconde, et les humains d'au
+ * plus `leger` points de vie maximale sont soulevés puis projetés à `projection` tuiles (`choc` dégâts à la retombée, `sonne` tics
+ * à terre) ; recharge de `recharge` tics pendant laquelle les dégâts qu'elle reçoit sont multipliés par `fragile`.
+ * `hautFait` : humains à tuer par la foudre pour « Seigneur des orages ».
+ */
+export const TEMPETE = {
+  couvaison: 300 * TPS, rayon: 10,
+  eclair: { ecart: 36, degats: 260, chaine: 4, saut: 3.5, perte: 0.65, poste: 0.8 },
+  chute: 0.14, cadence: 1.4,
+  orage: 2, gel: { tics: 4 * TPS, vitesse: 0.3 }, volcan: { rayon: 1.8, part: 0.5, feu: 3 * TPS },
+  cyclone: { portee: 26, longueur: 20, vitesse: 6, rayon: 3, dps: 160, leger: 600, projection: 5, choc: 220, sonne: 2 * TPS, recharge: 75 * TPS, fragile: 1.5 },
+  hautFait: 50,
 };
 
 /** sim-06 : consignes des couveuses et matrices (Organ.posture ; absent = 'chasse'). */

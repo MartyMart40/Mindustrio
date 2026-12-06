@@ -880,6 +880,13 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-over[data-k='actif'] { color: #ffe08a; border-color: #ffb45c; background: rgba(70, 40, 8, 0.95); }
 .vx-over[data-k='actif'] .vx-over-bar { background: #ffb45c; opacity: 1; }
 .vx-over[data-k='recupere'] .vx-over-bar { background: #8a7a86; }
+/* pastille « Cyclone » de la Reine des tempêtes : même pastille que le Surrégime, en bleu d'orage */
+.vx-cyclone { margin-left: 6px; }
+.vx-cyclone[data-k='pret'] { border-color: #8fc0ff; }
+.vx-cyclone[data-k='pret'] .vx-over-bar { background: #8fc0ff; }
+.vx-cyclone[data-k='actif'] { color: #dff0ff; border-color: #8fc0ff; background: rgba(14, 30, 70, 0.95); }
+.vx-cyclone[data-k='actif'] .vx-over-bar { background: #dff0ff; }
+.vx-cyclone[aria-pressed='true'] { outline: 2px solid #dff0ff; }
 .vx-over[data-k='refus'] { opacity: 0.8; }
 .vx-wave-hurry { font-size: calc(11px * var(--ts, 1)); font-weight: 600; color: var(--warn); white-space: nowrap; }
 .vx-over[hidden], .vx-wave-hurry[hidden] { display: none; }

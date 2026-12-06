@@ -6,7 +6,7 @@
  */
 import { outpostFell } from './sites';
 import { arbreOrgane as arbreOrganeProche, arbreRef, arbreSiege } from './arbre';
-import { BALISTE, CONVOI, ESCADRILLE, SERPENT, GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { BALISTE, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -24,6 +24,7 @@ import { escouadeTick } from './meteores';
 import { tickOuvrieres } from './ouvrieres';
 import { serpentAnneaux, serpentTic } from './serpent';
 import { krakenTic } from './kraken';
+import { tempeteTic } from './tempete';
 import { bonusMarque, lacherBombe, tickEscadrille, tirEsquive } from './escadrille';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
@@ -603,6 +604,8 @@ function tickCreatures(state: GameState): void {
       krakenTic(state, c, allHumans, state.organs.get(c.home ?? 0)?.posture ?? 'chasse', mult, siegeMult, spd);
       continue;
     }
+    // Reine des tempêtes : sa tempête la suit partout, même en repli (éclairs, vent, Cyclone en cours ; voir tempete.ts)
+    if (def.tempete === true) tempeteTic(state, c, allHumans, mult, siegeMult);
     if (def.lays !== undefined) layEgg(state, c, def.lays);
     if (def.scout === true && (state.tick + c.id) % ESCADRILLE.marque.tous === 0) marquer(c);
     // filet : clouée au sol, la créature ne bouge ni ne tire
@@ -754,6 +757,15 @@ function tickCreatures(state: GameState): void {
       if (sp.dive > 0 || evt === 3) serpentFrappe(state, c, sp, mult, siegeMult);
       if (evt === 2) state.events.push({ type: 'serpentImpact', x: c.x, y: c.y });
       if (evt === 3) c.cooldown = SERPENT.recharge;
+      continue;
+    }
+    if (def.tempete === true) {
+      // Reine des tempêtes : elle plane jusqu'à tenir sa cible sous la tempête ; ses coups sont les éclairs (Creature.cooldown : recharge du Cyclone)
+      if (d > reach) {
+        const step = Math.min(spd / TPS, d - reach * 0.9);
+        c.x += (dx / d) * step; c.y += (dy / d) * step;
+      }
+      separate(occ, c, c.id, state, false);
       continue;
     }
     if (def.bombardier === true) {
@@ -1496,6 +1508,7 @@ function tickHumans(state: GameState): void {
     const x0 = h.x, y0 = h.y;
     if (h.cooldown > 0) h.cooldown--;
     if (h.slow !== undefined && --h.slow <= 0) delete h.slow; // nuée : fin du ralentissement
+    if (h.gel !== undefined && --h.gel <= 0) delete h.gel; // Reine des tempêtes : fin du gel
     if (h.mark !== undefined && --h.mark <= 0) delete h.mark; // libellule irisée : fin de la marque
     if (h.brule !== undefined) { h.hp -= MEDUSE.burn.dps / TPS; if (--h.brule <= 0) delete h.brule; } // méduse : brûlure des filaments
     // sim-06 : le sondage « loin du réseau » est oublié de temps en temps (recalculé à la demande)
@@ -1619,6 +1632,7 @@ function tickHumans(state: GameState): void {
     } else {
       let speed = def.speed / TPS;
       if (h.slow !== undefined) speed *= 1 - STING.slow; // nuée : humain piqué
+      if (h.gel !== undefined) speed *= TEMPETE.gel.vitesse; // éclair givré de la Reine des tempêtes
       if (footSpeed !== 1 && !def.flying) speed *= footSpeed;
       if (verglas && !def.flying && glaceAt(state.seed, state.planet, Math.floor(h.x), Math.floor(h.y))) speed *= GLACE.vitesse;
       if (slow > 0 && !def.flying && state.tapis.has(tkey(Math.floor(h.x), Math.floor(h.y)))) speed *= Math.max(0, 1 - slow);

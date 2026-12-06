@@ -75,6 +75,9 @@ import { OUTLINE, drawAnimal, drawCreature, drawMarquesBibitte, ombreEscadrille,
 import { AnglesLanceCiel, dessinerLance, kickLanceCiel } from './lanceCielDessin';
 import { FERME, LutinsEscadrille, VOL_ARME, VOL_VIDE, drawBombe, drawFlaque, drawMarque, estEscadrille } from './escadrille';
 import { purgerLutinsSerpent } from './serpentDessin';
+import { dessinerTempetes, dessinerViseeCyclone, flashTempete, purgerLutinsTempete } from './tempeteDessin';
+import type { OptsTempete, ViseCyclone } from './tempeteDessin';
+import { genreEclair, tempeteFragile } from '../sim/tempete';
 import { KRAKEN_R, dessinerKrakenCorps, dessinerKrakenTentacules, dessinerViseeKraken } from './krakenDessin';
 import type { CtxKraken, ViseKraken } from './krakenDessin';
 import type { EtatCreature } from './shapes';
@@ -167,6 +170,8 @@ export interface Overlay {
   viseArche?: ViseArche | null;
   /** Kraken des lacs : visée en cours (trajectoire vers la tuile d'eau survolée), ou null */
   viseKraken?: ViseKraken | null;
+  /** visée du Cyclone de la Reine des tempêtes (couloir balayé depuis elle) */
+  viseCyclone?: ViseCyclone | null;
 }
 
 interface Lab extends Etiquette { kind: number; text: string; col: string; bad: boolean }
@@ -474,7 +479,7 @@ export class Renderer {
     const teinteChangee = setTeinte(normTeinte(getPref('teinte')), mode, style);
     const styleChange = style !== this.styleVu;
     this.styleVu = style;
-    if (teinteChangee) { this.cores.clear(); this.segTex.clear(); this.chunks.viderTapis(); this.decor.reset(); purgerLutinsSerpent(); }
+    if (teinteChangee) { this.cores.clear(); this.segTex.clear(); this.chunks.viderTapis(); this.decor.reset(); purgerLutinsSerpent(); purgerLutinsTempete(); }
     if (styleChange) {
       // style visuel : sol (fond, arbres, textures), lutins et post-traitement refaits
       this.chunks.setStyle(style); this.decor.reset(); this.sprites.reset(); this.humSprites.reset(); this.forts.viderLutins();
@@ -614,6 +619,13 @@ export class Renderer {
     if (ov.viseRuche) dessinerViseeRuche(g, state, ov.viseRuche, time, this.calm || this.reduced);
     if (ov.viseArche) dessinerViseeArche(g, state, ov.viseArche, time, this.calm || this.reduced);
     if (ov.viseKraken) dessinerViseeKraken(g, state, ov.viseKraken, time, this.calm || this.reduced);
+    // Reine des tempêtes : nuages, pluie, éclairs et Cyclone par-dessus les unités (rien sans Reine)
+    this.ageTempete = -1;
+    if (!sk.has('unit')) {
+      this.optsTempete.calme = this.calm || this.reduced; this.optsTempete.lowDetail = this.lowDetail; this.optsTempete.mode = this.pal.mode; this.optsTempete.style = styleCourant();
+      this.ageTempete = dessinerTempetes(g, state, x0, y0, x1, y1, time, z, this.optsTempete);
+    }
+    if (ov.viseCyclone) dessinerViseeCyclone(g, state, ov.viseCyclone, time, this.calm || this.reduced);
     this.drawFx(state, x0, y0, x1, y1, time);
     if (this.volcan) dessinerVolcan(g, state, x0, y0, x1, y1, time, z, { calme: this.calm || this.reduced, lowDetail: this.lowDetail, mode: this.pal.mode, neon: styleCourant() === 'neon' });
     if (pluieVisible(state)) dessinerMeteores(g, state, x0, y0, x1, y1, time, z, { calme: this.calm || this.reduced, lowDetail: this.lowDetail, mode: this.pal.mode });
@@ -633,6 +645,9 @@ export class Renderer {
     if (sa) { this.arrowHits.push(sa); this.addObst(sa.sx - 9, sa.sy - 9, sa.sx + 9, sa.sy + 9); }
     this.flushLabels(cam, ov);
     this.eclairer(state, cam, ov, time);
+    // flash doux de la tempête de la Reine (jamais en Effets réduits)
+    const ft = flashTempete(this.ageTempete, this.calm || this.reduced, true);
+    if (ft > 0.004) { g.globalAlpha = ft; g.fillStyle = '#dbe8ff'; g.fillRect(0, 0, cam.w, cam.h); g.globalAlpha = 1; }
   }
 
   /** Règle l'éclairage de nuit selon la qualité (Basse : aucun calcul), les effets réduits et le contraste élevé. */
@@ -693,6 +708,12 @@ export class Renderer {
     }
     // le Serpent céleste : sa tête luit fort, son corps de loin en loin (de nuit, on le voit venir)
     for (const c of state.creatures.values()) {
+      // la Reine des tempêtes : son cœur d'orage luit, et chaque éclair éclaire un instant ce qu'il frappe
+      if (c.tp !== undefined && c.x > x0 - 12 && c.x < x1 + 12 && c.y > y0 - 12 && c.y < y1 + 12) {
+        t.ajouter('cerveau', sx(c.x), sy(c.y), 6 * z, 0.85, 0, 0, c.id + 0.25);
+        const arc = c.tp.arc;
+        if (arc !== undefined && arc.p.length >= 2 && state.tick - arc.t < 8) t.ajouter('cerveau', sx(arc.p[0]), sy(arc.p[1]), 5 * z, 1, 0, 0, c.id + 0.75);
+      }
       if (c.sp === undefined || c.x < x0 - 16 || c.x > x1 + 16 || c.y < y0 - 16 || c.y > y1 + 16) continue;
       t.ajouter('cerveau', sx(c.x), sy(c.y), 7 * z, 0.9, 0, 0, c.id + 0.5);
       const rg = c.sp.ring;
@@ -2663,6 +2684,16 @@ export class Renderer {
     this.krakenVu = null;
     dessinerKrakenTentacules(this.g, state, c, this.krakenX, this.krakenY, this.krakenCap, time, this.krakenCtx);
   }
+  /** Reine des tempêtes : réglages du dessin de la tempête et état lu par sa silhouette (objets réutilisés), âge du dernier éclair visible. */
+  private optsTempete = { calme: false, lowDetail: false, mode: 'normales' as OptsTempete['mode'], style: 'classique' as Style };
+  private tempeteLu: EtatCreature = { tempete: { px: 0, calm: false, fragile: false, genre: 0 } };
+  private ageTempete = -1;
+  private etatTempete(state: GameState, c: Creature): EtatCreature {
+    const e = this.tempeteLu.tempete as NonNullable<EtatCreature['tempete']>;
+    e.px = this.zoomNow * this.dpr; e.calm = this.calm || this.reduced; e.fragile = tempeteFragile(c); e.genre = genreEclair(state);
+    return this.tempeteLu;
+  }
+
   /** Ce que le dessin du serpent lit de lui (objet réutilisé : rien n'est alloué par image). */
   private serpentLu: EtatCreature = { serpent: { ring: [], n: 0, alt: 1, dive: false, px: 0, dx: 0, dy: 0, calm: false } };
   private etatSerpent(c: Creature, sp: NonNullable<Creature['sp']>, x: number, y: number): EtatCreature {
@@ -2725,7 +2756,7 @@ export class Renderer {
     const evoPlaques = state.evo.levels.cb_plaques ?? 0, evoVenin = state.evo.levels.cb_venin ?? 0;
     for (const c of state.creatures.values()) {
       // le serpent est long : sa tête peut être hors de la vue alors que sa queue y est encore
-      const mg = c.sp !== undefined ? 16 : c.kr !== undefined ? 12 : 1;
+      const mg = c.sp !== undefined ? 16 : c.kr !== undefined ? 12 : c.tp !== undefined ? 4 : 1;
       if (c.x < x0 - mg || c.x > x1 + mg || c.y < y0 - mg || c.y > y1 + mg) continue;
       const [x, y, ang] = pos(c.id, c.x, c.y);
       // ailes et méga : en Effets réduits, battements et halo restent figés (t = 0)
@@ -2733,7 +2764,7 @@ export class Renderer {
       if (cd.kraken === true) { this.krakenCorps(state, c, x, y, time); continue; } // le Kraken a son propre dessin (krakenDessin.ts), tentacules en seconde passe
       const ccol = couleurAmi(this.pal, c.type, cd.color);
       const etat = cd.burrower || cd.kamikaze || cd.swarm ? { burrow: c.burrow, fuse: c.fuse, seed: c.id, calm: this.calm || this.reduced }
-        : c.sp !== undefined ? this.etatSerpent(c, c.sp, x, y) : undefined;
+        : c.sp !== undefined ? this.etatSerpent(c, c.sp, x, y) : cd.tempete === true ? this.etatTempete(state, c) : undefined;
       if (estEscadrille(c.type)) this.dessinerEscadrille(c, x, y, ang, ccol, niv, time);
       else if (niv === 'ancien') {
         const vivant = (cd.flying || cd.mega || cd.burrower || cd.kamikaze) && (this.calm || this.reduced) ? 0 : time;

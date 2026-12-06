@@ -8,6 +8,8 @@ import type { AnimalId, CreatureId, HumanId, OrganId } from '../sim/types';
 import { teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
 import { drawSerpent } from './serpentDessin';
 import { dessinerIconeKraken } from './krakenDessin';
+import { drawTempete } from './tempeteDessin';
+import type { EtatTempete } from './tempeteDessin';
 import type { EtatSerpent } from './serpentDessin';
 import { dessinerZeppelin } from './zeppelinDessin';
 
@@ -862,7 +864,9 @@ export function drawAnimal(g: Ctx, type: AnimalId, x: number, y: number, u: numb
 /** Ce que la silhouette d'une créature lit de son état : fouisseuse sous terre, mèche de la bombe, numéro (phase de la nuée), Effets réduits. */
 export interface EtatCreature { burrow?: boolean; fuse?: number; seed?: number; calm?: boolean; serpent?: EtatSerpent;
   /** scarabée-bombardier : élytres fermés (il se recharge, posé) ; bombe prête sous le ventre ; sans ombre (le lutin la reçoit à part) */
-  ferme?: boolean; arme?: boolean; sansOmbre?: boolean }
+  ferme?: boolean; arme?: boolean; sansOmbre?: boolean;
+  /** Reine des tempêtes : résolution, vulnérabilité, genre des éclairs (voir tempeteDessin.ts) */
+  tempete?: EtatTempete }
 
 export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: number, ang: number, t: number, col: string, etat?: EtatCreature): void {
   col = te(col);
@@ -885,6 +889,7 @@ export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: 
   if (type === 'spore') { drawSpore(g, x, y, u, ang, t, col); return; }
   if (type === 'serpent') { drawSerpent(g, x, y, u, ang, t, col, etat?.serpent); return; }
   if (type === 'kraken') { dessinerIconeKraken(g, x, y, u, ang, t, col); return; }
+  if (type === 'tempete') { drawTempete(g, x, y, u, ang, t, col, etat?.tempete); return; }
   const r = 0.23 * u;
   const legs = 3;
   const c = Math.cos(ang), s = Math.sin(ang);
@@ -986,6 +991,7 @@ function drawVeilleur(g: Ctx, x: number, y: number, u: number, ang: number, t: n
 export function rayonCreature(type: CreatureId): number {
   switch (type) {
     case 'serpent': return 2.4;
+    case 'tempete': return 2.5;
     case 'kraken': return 2.6;
     case 'portenuee': return 2.6;
     case 'leviathan': return 2.2;

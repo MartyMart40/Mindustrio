@@ -264,7 +264,7 @@ export type CreatureId = 'rampant' | 'broyeur' | 'colosse'
   // sim-06 : rôles (tir à distance contre l'air, chasseur des humains dangereux)
   | 'cracheuse' | 'veilleur'
   // ailes : volantes (rapide, à distance) ; méga-bibittes (une seule en vie de chaque)
-  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine' | 'frelon' | 'portenuee' | 'serpent' | 'kraken'
+  | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine' | 'frelon' | 'portenuee' | 'serpent' | 'kraken' | 'tempete'
   // escadrille de l'Aérodrome : libellule irisée (éclaireuse) et scarabée-bombardier
   | 'irisee' | 'scarabee'
   // terriers et nuée : fouisseuse (sous terre), bombe vivante (kamikaze), moucheron (nuée qui ralentit)
@@ -294,6 +294,8 @@ export interface Creature {
   harpon?: number;
   /** renifleur : tics restants pendant lesquels une fouisseuse sous terre est révélée (visible et touchable). */
   revealed?: number;
+  /** Reine des tempêtes : minuterie des éclairs, cyclone en cours, dernier éclair (voir tempete.ts). */
+  tp?: TempeteEtat;
   /** reine-mère : tics avant la prochaine ponte d'un rampant. */
   lay?: number;
   /** rampant pondu : id de la reine-mère qui l'a pondu (elle plafonne sa ponte). */
@@ -327,6 +329,17 @@ export interface SerpentEtat { ha: number; dive: number; len: number; imp?: numb
  */
 export interface KrakenEtat {
   route: number[]; ord?: { x: number; y: number }; up: number; ta: number[]; pl: number; ig?: number; igt?: number; ha: number;
+}
+
+/**
+ * Reine des tempêtes : `ecl` tics avant le prochain éclair, `pv` sa vie au tic précédent (les dégâts reçus pendant la recharge du
+ * Cyclone sont aggravés), `cy` le cyclone en cours (centre, direction unitaire, tics restants), `arc` le dernier éclair pour le rendu
+ * (tic, graine du tracé, genre 0 : orage, 1 : givre, 2 : volcanique, points (x, y) à plat de la chaîne, du premier impact au dernier).
+ */
+export interface TempeteEtat {
+  ecl: number; pv: number;
+  cy?: { x: number; y: number; dx: number; dy: number; t: number };
+  arc?: { t: number; n: number; k: number; p: number[] };
 }
 
 export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
@@ -371,6 +384,8 @@ export interface Human {
   hunt?: number;
   /** sim-06 : vrai s'il est à plus de CREATURE_RULES.leash tuiles du tapis (les créatures en chasse ne le poursuivent pas) ; absent = à recalculer. */
   far?: boolean;
+  /** Reine des tempêtes : tics restants de gel (éclair givré en blizzard), il marche bien plus lentement ; absent : pas gelé. */
+  gel?: number;
   /** nuée : tics restants de ralentissement (piqûre de moucheron) ; absent ou 0 : marche normalement. */
   slow?: number;
   /** boss : minuteries du canon (mécha) ou des largages (croiseur), des pas (mécha) ou des bombes (croiseur). */
@@ -695,6 +710,10 @@ export type SimEvent =
   | { type: 'serpentPlonge'; x: number; y: number }
   | { type: 'serpentImpact'; x: number; y: number }
   /** Kraken des lacs : il jaillit (x, y), un tentacule saisit un humain en (tx, ty), l'entraîne sous l'eau (x, y), fouette un bastion en (tx, ty). */
+  /** Reine des tempêtes : un éclair frappe en (x, y) (genre 0 : orage, 1 : givre, 2 : volcanique ; n : cibles touchées par la chaîne), le Cyclone part de (x, y) vers (tx, ty), il se dissipe en (x, y). */
+  | { type: 'tempeteEclair'; x: number; y: number; genre: number; n: number }
+  | { type: 'tempeteCyclone'; x: number; y: number; tx: number; ty: number }
+  | { type: 'tempeteCycloneFin'; x: number; y: number }
   | { type: 'krakenSurgit'; x: number; y: number }
   | { type: 'krakenSaisit'; x: number; y: number; tx: number; ty: number }
   | { type: 'krakenNoie'; x: number; y: number }
@@ -956,6 +975,8 @@ export interface GameState {
   chutesZep?: ChuteZep[];
   /** Kraken des lacs : humains entraînés sous l'eau depuis le début de la planète (haut fait « Seigneur des abysses »). Absent : aucun. */
   krakenNoyes?: number;
+  /** Reine des tempêtes : humains tués par ses éclairs depuis le début de la partie (haut fait « Seigneur des orages »). Absent : aucun. */
+  foudroyes?: number;
 
   events: SimEvent[];
   fx: Fx[];
@@ -987,6 +1008,8 @@ export type Command =
   | { type: 'arche'; x: number; y: number }
   /** Kraken des lacs : l'envoyer vers le lac de la tuile d'eau (x, y). */
   | { type: 'kraken'; x: number; y: number }
+  /** Reine des tempêtes : lancer le Cyclone depuis elle vers la tuile (x, y). */
+  | { type: 'cyclone'; x: number; y: number }
   /**
    * droit à l'erreur : annule une pousse en cours ou récente (moins de ANNULATION.windowTicks),
    * désignée par son id (GrowthJob.id) ou par une de ses tuiles (segment poussé ou tuile encore à pousser).

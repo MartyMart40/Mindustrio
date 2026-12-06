@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -25,7 +25,7 @@ const sec = (ticks: number): string => num(ticks / TPS, 1) + ' s';
 export function vitesseTexte(v: number): string { return num(v) + (v >= 2 ? ' tuiles' : ' tuile') + ' par seconde'; }
 const low = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 /** créatures féminines : « une libellule », « une fouisseuse » (sinon « un ») */
-const FEMININES = new Set<string>(['cracheuse', 'libellule', 'guepe', 'fouisseuse', 'bombe', 'reine', 'portenuee', 'irisee']);
+const FEMININES = new Set<string>(['cracheuse', 'libellule', 'guepe', 'fouisseuse', 'bombe', 'reine', 'portenuee', 'irisee', 'tempete']);
 const unCrea = (id: CreatureId): string => (FEMININES.has(id) ? 'une ' : 'un ') + low(CREATURES[id].name);
 
 function listNames(names: string[], max = 7): string {
@@ -469,6 +469,8 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
         ? ['Attaque', 'une bombe d’acide en cloche, lâchée à ' + num(d.range) + ' tuiles de sa cible : ' + ESCADRILLE.bombe.degats + ' dégâts de zone (la moitié au bord) sur ' + num(ESCADRILLE.bombe.rayon) + ' tuiles, puis une flaque']
         : d.kraken
         ? ['Attaque', 'huit tentacules qui saisissent et fouettent depuis les rives (voir plus bas)']
+        : d.tempete
+        ? ['Attaque', 'par la foudre : un éclair toutes les ' + sec(TEMPETE.eclair.ecart) + ' dans sa tempête (voir plus bas)']
         : d.serpent
         ? ['Attaque', 'par plongeons : tout ce qui est sous son corps est écrasé (voir plus bas)']
         : d.kamikaze
@@ -507,6 +509,21 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Plongeon', 'à moins de ' + SERPENT.portee + ' tuiles de sa cible (bastion, forteresse, humain), il fonce tout droit à ' + SERPENT.vitesse + ' tuiles par seconde et la dépasse de ' + SERPENT.depassement + ' tuiles. Chaque anneau frappe tout ce qui est dessous : ' + SERPENT.degats + ' dégâts par seconde et par anneau (x' + num(d.vsPost ?? 1, 1).replace('.', ',') + ' sur les structures), au sol comme en l’air']);
       rows.push(['Recharge', 'après chaque plongeon il remonte, vole et se recharge ' + sec(SERPENT.recharge) + ' avant le suivant. Il obéit aux postures de son Cocon royal, comme les autres méga-bibittes']);
       rows.push(['Ses ennemis', 'il vole au-dessus de tout, mais la défense antiaérienne, les balistes lourdes des bastions et les chasseurs de colosses le visent comme n’importe quelle méga-bibitte']);
+    }
+    if (d.tempete) {
+      const T = TEMPETE, C = TEMPETE.cyclone;
+      const mn = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
+      const pc = (v: number): string => String(Math.round(v * 100));
+      rows.push(['Couvaison', 'au Cocon royal, au stade 4 : ' + mn(T.couvaison) + ' minutes de couvaison, puis le prix est payé. Entre le Kraken et le Serpent céleste pour le prix']);
+      rows.push(['Tempête', 'elle la suit partout, sur ' + T.rayon + ' tuiles autour d’elle : pluie battante et vent, les humains y marchent ' + pc(CREATURES.moucheron.sting?.slow ?? 0.4) + ' % moins vite']);
+      rows.push(['Éclairs', T.eclair.degats + ' dégâts sur un humain ou un véhicule de la tempête, puis l’arc saute jusqu’à ' + T.eclair.chaine + ' fois vers l’unité la plus proche (à ' + num(T.eclair.saut, 1).replace('.', ',') + ' tuiles au plus), en gardant ' + pc(T.eclair.perte) + ' % des dégâts à chaque saut. Sans humain, la foudre tombe sur un avant-poste, un bastion ou la forteresse']);
+      rows.push(['Vent', 'drones et barges sont déstabilisés : ils perdent ' + pc(T.chute) + ' % de leur vie par seconde et tombent. Les boss volants résistent']);
+      rows.push(['Tes défenses', 'les organes de défense pris dans la tempête sont rechargés par la foudre : ' + pc(T.cadence - 1) + ' % de tirs en plus']);
+      rows.push(['Cyclone', 'sur ton ordre (pastille « Cyclone » ou fiche du Cocon royal, puis une direction) : un tourbillon part d’elle et balaie ' + C.longueur + ' tuiles. ' + C.dps + ' dégâts par seconde sur ' + C.rayon + ' tuiles ; les humains légers sont soulevés, entraînés, puis projetés (' + C.choc + ' dégâts à la retombée, assommés ' + sec(C.sonne) + '). Les blindés lourds et les boss restent à terre']);
+      rows.push(['Recharge', sec(C.recharge) + ' entre deux Cyclones. Pendant la recharge elle est plus vulnérable : elle subit ' + pc(C.fragile - 1) + ' % de dégâts en plus']);
+      rows.push(['Météo', 'pendant un orage, ses éclairs frappent ' + T.orage + ' fois plus fort ; en blizzard ils gèlent leurs cibles (' + sec(T.gel.tics) + ' à ' + pc(T.gel.vitesse) + ' % de leur vitesse) ; sur le volcan ils sont rouges, éclaboussent autour de l’impact et enflamment']);
+      rows.push(['Ses ennemis', 'la défense antiaérienne, les balistes lourdes des bastions et les chasseurs de colosses la visent comme n’importe quelle méga-bibitte']);
+      rows.push(['Haut fait', 'Seigneur des orages : ' + T.hautFait + ' humains tués par la foudre']);
     }
     if (d.kraken) {
       const mn = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
