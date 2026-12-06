@@ -26,6 +26,7 @@ import { conseilStade3 } from './methane';
 import { getPref, setPref } from './confort';
 import { GardeFluidite } from './gardeFluidite';
 import { cycleForce, forceMeteo, teinteCycle } from '../render/cielMath';
+import { normStyle, paramsStyle } from '../render/style';
 import { Ciel, VOILE_CHAUD, VOILE_FLASH, VOILE_NUIT, VOILE_ORAGE } from '../render/ciel';
 import { normMode } from '../render/couleurs';
 import type { ModeCouleurs } from '../render/couleurs';
@@ -776,6 +777,7 @@ export function mount(root: HTMLElement): void {
   }
   // ------------------------------------------------------------ taille
   const ciel = new Ciel();
+  let voileNuitEl: HTMLElement | null = null;
   {
     // voiles de nuit : calques HTML juste au-dessus de la carte, sous l'interface
     const voile = (couleur: string): HTMLElement => {
@@ -785,7 +787,9 @@ export function mount(root: HTMLElement): void {
       d.style.opacity = '0';
       return d;
     };
-    const nuit = voile(VOILE_NUIT), chaud = voile(VOILE_CHAUD), orage = voile(VOILE_ORAGE), flash = voile(VOILE_FLASH);
+    const nuit = voile(VOILE_NUIT);
+    voileNuitEl = nuit;
+    const chaud = voile(VOILE_CHAUD), orage = voile(VOILE_ORAGE), flash = voile(VOILE_FLASH);
     canvas.insertAdjacentElement('afterend', flash);
     canvas.insertAdjacentElement('afterend', orage);
     canvas.insertAdjacentElement('afterend', chaud);
@@ -820,6 +824,10 @@ export function mount(root: HTMLElement): void {
     ciel.level = fx.particleLevel;
     ciel.jourNuit = getPref('jourNuit') !== 'non';
     renderer.reglerEclairage(getPref('qualite'), qs.lowDetail, qs.resolution, fx.calm, normMode(getPref('couleurs')) === 'contraste');
+    // voile de nuit simple selon le style (Encre : sépia, Néon : bleu nuit profond)
+    const pst = paramsStyle(normStyle(getPref('style')));
+    ciel.echelleNuit = pst.nuitVoile;
+    if (voileNuitEl) (voileNuitEl as HTMLElement).style.background = pst.nuit.voile;
   }
   resize();
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(wrap);

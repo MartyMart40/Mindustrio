@@ -16,6 +16,8 @@
  * des humains.
  */
 import type { ModeCouleurs } from './couleurs';
+import { couleurStyle, fixerStyle, styleCourant } from './style';
+import type { Style } from './style';
 
 export type Teinte = 'magenta' | 'abysse' | 'venin' | 'braise' | 'spectre';
 
@@ -133,16 +135,20 @@ function ecrire(rgb: [number, number, number], a: number | null, hex: boolean): 
  * Couleur transformée (fonction pure). Famille du joueur : pivot de teinte. Hors famille : seulement
  * la désaturation `autres` quand `etre` est vrai (organes et bibittes). Chaîne inconnue : inchangée.
  */
-export function teinterCouleur(css: string, t: Teinte, mode: ModeCouleurs, etre = false): string {
-  if (t === 'magenta') return css;
+export function teinterCouleur(css: string, t: Teinte, mode: ModeCouleurs, etre = false, style: Style = 'classique'): string {
+  if (t === 'magenta' && style === 'classique') return css;
   const c = lire(css);
   if (!c) return css;
   const rg = reglageTeinte(t, mode);
   const [h, s, l] = versHsl(c.r, c.g, c.b);
   const hex = css.charCodeAt(0) === 35;
   if (!estFamilleJoueur(h, s, l)) {
-    if (!etre || rg.autres === 1 || s < 0.05) return css;
-    return ecrire(depuisHsl(h, bornes(s * rg.autres), l + (1 - l) * rg.blanc * 0.35), c.a, hex);
+    if (!etre || s < 0.05) return css;
+    // hors famille (organes et bibittes) : désaturation de la teinte, puis couleur du style
+    const s1 = rg.autres === 1 ? s : bornes(s * rg.autres), l1 = rg.autres === 1 ? l : l + (1 - l) * rg.blanc * 0.35;
+    if (style === 'classique') return rg.autres === 1 ? css : ecrire(depuisHsl(h, s1, l1), c.a, hex);
+    const o = couleurStyle(style, h, s1, l1);
+    return ecrire(depuisHsl(o[0], o[1], o[2]), c.a, hex);
   }
   let nh = rg.hue + (h - 312) * rg.ecart;
   if (rg.eclat && l > rg.eclat.seuil) {
@@ -151,7 +157,9 @@ export function teinterCouleur(css: string, t: Teinte, mode: ModeCouleurs, etre 
   }
   const ns = bornes(s * rg.sat);
   const nl = bornes(l + rg.dl + (1 - l) * rg.blanc);
-  return ecrire(depuisHsl(nh, ns, nl), c.a, hex);
+  if (style === 'classique') return ecrire(depuisHsl(nh, ns, nl), c.a, hex);
+  const o = couleurStyle(style, nh, ns, nl);
+  return ecrire(depuisHsl(o[0], o[1], o[2]), c.a, hex);
 }
 
 // ------------------------------------------------------------------ état courant
@@ -161,22 +169,29 @@ let modeCourant: ModeCouleurs = 'normales';
 const memo = new Map<string, string>();
 const memoEtre = new Map<string, string>();
 
-/** Fixe la teinte et le mode de couleurs en vigueur. Vrai si quelque chose a changé (les caches de lutins doivent alors être vidés). */
-export function setTeinte(t: Teinte, mode: ModeCouleurs = modeCourant): boolean {
-  if (t === courante && mode === modeCourant) return false;
+/**
+ * Fixe la teinte, le mode de couleurs et le style en vigueur (le style garde la teinte : il n'en change que la
+ * clarté et la saturation). Vrai si quelque chose a changé (les caches de lutins doivent alors être vidés).
+ */
+export function setTeinte(t: Teinte, mode: ModeCouleurs = modeCourant, style: Style = styleCourant()): boolean {
+  const sc = fixerStyle(style);
+  if (t === courante && mode === modeCourant && !sc) return false;
   courante = t; modeCourant = mode;
   memo.clear(); memoEtre.clear();
   return true;
 }
 export function teinteCourante(): Teinte { return courante; }
+/** Apparence courante en une chaîne (teinte et style) : à mettre dans les clés de caches de lutins. */
+export function apparenceCourante(): string { return styleCourant() === 'classique' ? courante : courante + '|' + styleCourant(); }
+const identite = (): boolean => courante === 'magenta' && styleCourant() === 'classique';
 
 /** Couleur d'un élément du joueur dans la teinte courante. Identité en Magenta. */
 export function teinter(css: string): string {
-  if (courante === 'magenta') return css;
+  if (identite()) return css;
   let v = memo.get(css);
   if (v === undefined) {
     if (memo.size > 6000) memo.clear();
-    v = teinterCouleur(css, courante, modeCourant);
+    v = teinterCouleur(css, courante, modeCourant, false, styleCourant());
     memo.set(css, v);
   }
   return v;
@@ -184,18 +199,18 @@ export function teinter(css: string): string {
 
 /** Couleur rgba(r,g,b,a) du joueur : seul le rgb est transformé (et mémorisé), l'opacité reste libre. Identité en Magenta. */
 export function teinterRgba(r: number, g: number, b: number, a: number | string): string {
-  if (courante === 'magenta') return `rgba(${r},${g},${b},${a})`;
+  if (identite()) return `rgba(${r},${g},${b},${a})`;
   const c = teinter(`rgb(${r},${g},${b})`);
   return 'rgba(' + c.slice(4, -1) + ',' + a + ')';
 }
 
 /** Comme `teinter`, pour la couleur de base d'un organe ou d'une bibitte (les couleurs hors famille peuvent être désaturées). */
 export function teinterEtre(css: string): string {
-  if (courante === 'magenta') return css;
+  if (identite()) return css;
   let v = memoEtre.get(css);
   if (v === undefined) {
     if (memoEtre.size > 2000) memoEtre.clear();
-    v = teinterCouleur(css, courante, modeCourant, true);
+    v = teinterCouleur(css, courante, modeCourant, true, styleCourant());
     memoEtre.set(css, v);
   }
   return v;

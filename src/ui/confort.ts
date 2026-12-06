@@ -7,6 +7,7 @@ import { h } from './dom';
 import { echelleTexte, echelleCanvas, setEchelleCanvas } from './texte';
 import { normMode } from '../render/couleurs';
 import { DEF_TEINTES, TEINTES, normTeinte, setTeinte } from '../render/teintes';
+import { DEF_STYLES, STYLES, normStyle } from '../render/style';
 import { DEF_FORMES, DEF_MOTIFS, FORMES, MOTIFS, texteVerrou } from '../render/cosmetiques';
 import type { DefCosmetique } from '../render/cosmetiques';
 import { lireMemoire } from './hautsFaits';
@@ -99,6 +100,11 @@ export const PREFS: PrefDef[] = [
     defTouch: 'normales', defMouse: 'normales',
   },
   {
+    key: 'style', label: 'Style',
+    choices: STYLES.map((t) => ({ value: t, label: DEF_STYLES[t].label, swatch: DEF_STYLES[t].pastille })),
+    defTouch: 'classique', defMouse: 'classique',
+  },
+  {
     key: 'teinte', label: 'Apparence de la colonie',
     choices: TEINTES.map((t) => ({ value: t, label: DEF_TEINTES[t].label, swatch: DEF_TEINTES[t].pastille })),
     defTouch: 'magenta', defMouse: 'magenta',
@@ -159,7 +165,7 @@ try { window.addEventListener('voracine-confort', appliquerTexte); } catch { /* 
 
 /** Applique l'apparence de la colonie (teinte, selon le mode de couleurs). Vrai si elle a changé. */
 export function appliquerTeinte(): boolean {
-  return setTeinte(normTeinte(getPref('teinte')), normMode(getPref('couleurs')));
+  return setTeinte(normTeinte(getPref('teinte')), normMode(getPref('couleurs')), normStyle(getPref('style')));
 }
 // au chargement ; ensuite c'est le renderer qui l'applique (et vide ses caches) quand la préférence change
 appliquerTeinte();

@@ -11,6 +11,8 @@ import type { HumanId } from '../sim/types';
 import type { ModeCouleurs } from './couleurs';
 import { drawHuman } from './shapes';
 import { FASES, tempsImage } from './animations';
+import { habillerLutin } from './styleLutin';
+import { cleStyle, styleCourant } from './style';
 
 const TAU = Math.PI * 2;
 
@@ -227,7 +229,7 @@ export class HumanSprites {
     if (!lutinServi(d)) return false;
     const dq = Math.round(d * 2) / 2;
     const anim = image >= 0;
-    const key = type + col + dq + (fin ? 'f' : 's') + (this.hiver ? 'h' : '') + (anim ? 'a' : '');
+    const key = type + col + dq + (fin ? 'f' : 's') + (this.hiver ? 'h' : '') + (anim ? 'a' : '') + cleStyle();
     let s = this.lutins.get(key);
     if (!s) {
       const half = demiLutin(type);
@@ -243,7 +245,8 @@ export class HumanSprites {
         if (anim) drawHuman(g, type, 0, 0, 1, 0, tempsImage(type, k), col, fin, this.hiver, k);
         else drawHuman(g, type, 0, 0, 1, 0, 0, col, fin, this.hiver);
       }
-      s = { canvas, size, frames, used: 0 };
+      const fini = habillerLutin(canvas, dq, styleCourant(), col);
+      s = { canvas: fini, size, frames, used: 0 };
       this.lutins.set(key, s);
     }
     s.used = this.frame;

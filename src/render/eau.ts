@@ -236,8 +236,9 @@ const TAU_ = TAU;
 /** planche de l'eau : cellules de 64 x 16 pixels, 3 images de vague (colonnes) ; lignes : ridule courte, ridule longue, double ridule, reflet */
 const RW = 64, RH = 16, RF = 3;
 
-function fabriquerEau(biome: string): HTMLCanvasElement {
-  const foam = biomeStyle(biome).foam as RGBt;
+function fabriquerEau(biome: string, neon = false): HTMLCanvasElement {
+  // Néon : l'eau scintille en cyan électrique (voir aussi le tracé additif dans Eau.draw)
+  const foam = (neon ? [90, 230, 255] : biomeStyle(biome).foam) as RGBt;
   const clair = mixc(foam, [255, 255, 255], 0.55);
   const c = document.createElement('canvas');
   c.width = RW * RF; c.height = RH * 4;
@@ -324,6 +325,8 @@ interface LotHerbe { n: number; xyvp: number[] }
 
 export interface ContexteEau {
   biome: string;
+  /** style Néon : ondes cyan et additives, reflets permanents */
+  neon?: boolean;
   /** 0 (jour) à 1 (nuit) */
   nuit: number;
   /** 1 calme, jusqu'à 3 en tempête */
@@ -363,6 +366,7 @@ export class Eau {
   private lots = new Map<number, LotEau>();
   private herbes = new Map<number, LotHerbe>();
   private planche: HTMLCanvasElement | null = null;
+  private plancheNeon = false;
   private herbier: HTMLCanvasElement | null = null;
   private herbierCle = '';
   private biome = '';
@@ -474,10 +478,12 @@ export class Eau {
     // banquise : les crevasses sont mortes, sans ondes ni écume
     if (vis.length > 0 && c.biome !== 'banquise') {
       const haute = r.niveau === 2;
-      if (!this.planche) this.planche = fabriquerEau(c.biome);
+      if (!this.planche || this.plancheNeon !== (c.neon === true)) { this.planche = fabriquerEau(c.biome, c.neon === true); this.plancheNeon = c.neon === true; }
       const at = this.planche;
       const crue = echelleCrue(c.crue);
-      const reflet = haute ? refletsCiel(c.nuit) : 0;
+      // Néon : l'eau scintille jour et nuit, en mode additif
+      const reflet = c.neon ? Math.max(0.85, refletsCiel(c.nuit)) : haute ? refletsCiel(c.nuit) : 0;
+      if (c.neon) g.globalCompositeOperation = 'lighter';
       // ondes : un lutin par onde, qui naît, glisse en changeant de forme et s'efface
       const dens = (haute ? 1 : 0.55) * Math.min(1, crue);
       const tapis = state.tapis, segs = state.segments;
@@ -508,6 +514,7 @@ export class Eau {
         }
       }
       this.ondes = (haute ? ONDES_MAX : ONDES_MOYENNE) - left;
+      if (c.neon) g.globalCompositeOperation = 'source-over';
       if (ecume && haute) {
         // écume : un souffle qui bat contre la rive, et un pointillé qui court le long
         const foam = biomeStyle(c.biome).foam;

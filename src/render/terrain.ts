@@ -12,6 +12,9 @@ import { ajouterFixes, remplirFixes } from './ambiance';
 import { semerBords, semerSol } from './eau';
 import type { BiomeStyle, DetailKind, TreeShape } from './palette';
 import { teinter as tc } from './teintes';
+import { couleurArbre, paramsStyle, voilerRgb } from './style';
+import type { Style } from './style';
+import { tuilePapier } from './postStyle';
 
 /** pixels par tuile dans les caches */
 const TP = 16;
@@ -250,6 +253,24 @@ const tapisHas = new Uint8Array((CHUNK + 6) * (CHUNK + 6));
 const iceBuf = new Uint8Array((CHUNK + 6) * (CHUNK + 6));
 const TAU = Math.PI * 2;
 
+/** Motif de hachures à la plume (diagonales fines, raccord parfait d'une tuile à l'autre) pour le sol de l'Encre. */
+function hachurePattern(g: CanvasRenderingContext2D): CanvasPattern | null {
+  if (typeof document === 'undefined') return null;
+  const n = TP / 2; // divise la taille du morceau : les hachures se raccordent d'un morceau à l'autre
+  const c = document.createElement('canvas');
+  c.width = n; c.height = n;
+  const h = c.getContext('2d');
+  if (!h) return null;
+  h.strokeStyle = 'rgba(120,96,62,0.55)';
+  h.lineWidth = Math.max(1, TP / 40);
+  h.beginPath();
+  h.moveTo(-1, n + 1); h.lineTo(n + 1, -1);
+  h.moveTo(-1, 1); h.lineTo(1, -1);
+  h.moveTo(n - 1, n + 1); h.lineTo(n + 1, n - 1);
+  h.stroke();
+  return g.createPattern(c, 'repeat');
+}
+
 export class ChunkCache {
   seed = 0;
   /** planète courante : elle fixe le biome, donc la génération et les couleurs */
@@ -297,6 +318,19 @@ export class ChunkCache {
     return true;
   }
 
+  /** style visuel en vigueur (voir style.ts) */
+  styleId: Style = 'classique';
+  /** Change le style : couleurs de fond et d'arbres refaites, textures du sol vidées. Vrai si le style a changé. */
+  setStyle(s: Style): boolean {
+    if (s === this.styleId) return false;
+    this.styleId = s;
+    this.tex.clear(); this.hachure = null; this.papier = null;
+    this.reset(this.seed, this.planet);
+    return true;
+  }
+  private hachure: CanvasPattern | null = null;
+  private papier: CanvasPattern | null = null;
+
   reset(seed: number, planet = 1): void {
     this.seed = seed;
     this.planet = planet;
@@ -311,8 +345,9 @@ export class ChunkCache {
       this.solC = mix(this.solA, this.style.tone, 0.4);
       this.rocheA = scale(roche, 1.1); this.rocheB = scale(roche, 0.82);
       this.eauA = eau; this.eauB = scale(eau, 0.68); this.eauShallow = mix(scale(eau, 1.05), this.style.foam, 0.1);
-      this.solCss = css(mix(this.solA, this.solB, 0.5));
-      this.treeDark = css(scale(arbre, 0.66)); this.treeMid = css(scale(arbre, 0.9)); this.treeLight = css(mix(arbre, [235, 245, 190], 0.28));
+      // style visuel : le fond uni suit le voile posé sur les textures, les arbres changent de teinte
+      this.solCss = css(voilerRgb(this.styleId, mix(this.solA, this.solB, 0.5)));
+      this.treeDark = css(couleurArbre(this.styleId, scale(arbre, 0.66), 0.66)); this.treeMid = css(couleurArbre(this.styleId, scale(arbre, 0.9), 0.9)); this.treeLight = css(couleurArbre(this.styleId, mix(arbre, [235, 245, 190], 0.28), 1.2));
     } catch { /* palette absente : couleurs par défaut */ }
     this.data.clear(); this.nodeLists.clear(); this.otherLists.clear(); this.tex.clear(); this.tapis.clear();
     this.lastTapisRef = null; this.lastTapisSize = -1; this.lastScan = -100;
@@ -503,7 +538,39 @@ export class ChunkCache {
       g.fillStyle = `rgba(${hz[0]},${hz[1]},${hz[2]},${hz[3]})`;
       g.fillRect(0, 0, SIZE, SIZE);
     }
+    this.habillerStyle(g);
     return canvas;
+  }
+
+  /**
+   * Style visuel : le terrain fini est voilé une fois pour toutes (Néon : nuit bleue où les motifs
+   * s'effacent ; Encre : papier crème lavé, hachures légères). Cuit dans la texture, donc gratuit à l'écran.
+   */
+  private habillerStyle(g: CanvasRenderingContext2D): void {
+    const ps = paramsStyle(this.styleId);
+    if (ps.id === 'classique') return;
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (ps.sol.desat > 0) {
+      g.globalCompositeOperation = 'saturation'; g.globalAlpha = ps.sol.desat; g.fillStyle = '#808080';
+      g.fillRect(0, 0, SIZE, SIZE);
+    }
+    const v = ps.sol.voile;
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = v[3]; g.fillStyle = `rgb(${v[0]},${v[1]},${v[2]})`;
+    g.fillRect(0, 0, SIZE, SIZE);
+    if (ps.sol.hachure) {
+      if (!this.papier) { const t = tuilePapier(); this.papier = t ? g.createPattern(t, 'repeat') : null; }
+      if (this.papier) {
+        g.globalCompositeOperation = 'multiply'; g.globalAlpha = 1; g.fillStyle = this.papier;
+        g.fillRect(0, 0, SIZE, SIZE);
+      }
+      if (!this.hachure) this.hachure = hachurePattern(g);
+      if (this.hachure) {
+        g.globalCompositeOperation = 'multiply'; g.globalAlpha = 1; g.fillStyle = this.hachure;
+        g.fillRect(0, 0, SIZE, SIZE);
+      }
+    }
+    g.restore();
   }
 
   /** Types de terrain du morceau et de ses voisins, avec GM tuiles de marge, lus une seule fois. */
@@ -1047,6 +1114,23 @@ export class ChunkCache {
       g.restore();
     }
     g.globalCompositeOperation = 'source-over';
+    this.habillerTapis(g);
     return canvas;
+  }
+
+  /** Style visuel : le tapis vivant (transparent par endroits) est assombri en Néon, lavé et hachuré en Encre. */
+  private habillerTapis(g: CanvasRenderingContext2D): void {
+    const id = this.styleId;
+    if (id === 'classique') return;
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = id === 'neon' ? 'rgba(4,6,28,0.55)' : 'rgba(214,198,166,0.42)';
+    g.fillRect(0, 0, SIZE, SIZE);
+    if (id === 'encre') {
+      if (!this.hachure) this.hachure = hachurePattern(g);
+      if (this.hachure) { g.fillStyle = this.hachure; g.fillRect(0, 0, SIZE, SIZE); }
+    }
+    g.restore();
   }
 }

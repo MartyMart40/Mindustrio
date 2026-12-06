@@ -29,6 +29,8 @@ export class Ciel {
   cycleForce: TeinteCycle | null = null;
   /** la couche d'éclairage de nuit (eclairage.ts) remplace le voile de nuit simple et la lueur du cerveau */
   eclActif = false;
+  /** facteur d'opacité du voile de nuit simple (style Encre : voile sépia plus marqué, sans éclairage coloré) */
+  echelleNuit = 1;
   /** Effets réduits : voile fixe, jour et nuit plus doux, aucune particule */
   calm = false;
   /** prefers-reduced-motion : rien qui défile */
@@ -200,7 +202,7 @@ export class Ciel {
     const m = kind !== undefined ? forceMeteo(state.tick, wt, METEO[kind].duree, METEO_WARN) : null;
     const cyc = this.cycleForce ?? (this.jourNuit ? teinteCycle(state.tick) : null);
     const doux = this.calm || this.reduced;
-    const aNuit = cyc !== null ? alphaNuit(cyc.nuit, doux) : 0;
+    const aNuit = cyc !== null ? Math.min(0.85, alphaNuit(cyc.nuit, doux) * this.echelleNuit) : 0;
     const meteoOn = m !== null && kind !== undefined && (m.force > 0 || m.avant > 0);
     const chaud = cyc !== null && aNuit >= 0.004 ? 0.07 * cyc.chaud * (doux ? 0.5 : 1) : 0;
     const dom = this.voileDom !== null;

@@ -12,7 +12,7 @@ import type { GameState, Organ, Ruche } from '../sim/types';
 import { couleurAmi } from './couleurs';
 import type { ModeCouleurs, PaletteCouleurs } from './couleurs';
 import { OUTLINE } from './shapes';
-import { teinter as tc, teinteCourante, teinterEtre as te } from './teintes';
+import { teinter as tc, apparenceCourante, teinterEtre as te } from './teintes';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -149,7 +149,7 @@ function dessinerAiles(g: Ctx, dq: number, f: number): void {
 /** Lutins de la ruche pour d pixels réels par tuile (taille arrondie par paliers, pour ne pas refaire à chaque pas de zoom). */
 function lutins(d: number, col: string, mode: ModeCouleurs): Corps {
   const dq = Math.max(8, Math.min(96, Math.round(d / 4) * 4));
-  const key = dq + '|' + col + '|' + mode + '|' + teinteCourante();
+  const key = dq + '|' + col + '|' + mode + '|' + apparenceCourante();
   let c = corps.get(key);
   if (c !== undefined) return c;
   if (corps.size > 8) corps.clear();
