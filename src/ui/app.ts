@@ -96,6 +96,7 @@ import { drawMinimapSites, siteLines, siteNear } from '../render/sites';
 import { ORGAN_SHAPES } from '../render/shapes';
 import type { Overlay } from '../render/renderer';
 import { compass, fmt, fmtDuration, fmtTime, h } from './dom';
+import { brancherSonsInterface } from './sonsInterface';
 import { Sfx } from './audio';
 import { SuiviBibittes } from './bibittesSon';
 import { Cinematique } from './cinematique';
@@ -168,6 +169,7 @@ export function mount(root: HTMLElement): void {
   let lastSpeed = 1;
   let tool: Tool = { kind: 'aucun' };
   const sfx = new Sfx();
+  brancherSonsInterface(wrap, sfx);
   const voixBibittes = new SuiviBibittes();
   let dernierConseil = '';
   /** annonce météo déjà signalée au son (genre et début de l'épisode) */
@@ -573,6 +575,7 @@ export function mount(root: HTMLElement): void {
       hud.toast('Stade ' + ORGANS[t.organ].stage + ' requis (' + STAGE_NAMES[ORGANS[t.organ].stage] + ').', 'bad', undefined, 'outil');
       return;
     }
+    if (t.kind !== 'aucun' && !sansZoom && (tool.kind !== t.kind || t.kind === 'organe')) sfx.play('uiOutil');
     tool = t;
     // devant un organe très cher qu'on ne peut pas encore payer : un conseil, une seule fois, vers « Épargner »
     if (t.kind === 'organe' && game.epargne === undefined && !game.gameOver) {
@@ -1263,7 +1266,7 @@ export function mount(root: HTMLElement): void {
   function confirmKraken(): void {
     if (!krakenVise || !krakenCible || game.gameOver) return;
     const r = command({ type: 'kraken', x: krakenCible.x, y: krakenCible.y });
-    if (r.ok) { krakenVise = false; krakenCible = null; sfx.play('ui'); }
+    if (r.ok) { krakenVise = false; krakenCible = null; sfx.play('uiValide'); }
     else hud.toast(r.reason || 'Le Kraken ne peut pas y aller.', 'bad');
   }
   /** Arme la visée du Cyclone (fiche du Cocon royal ou pastille de l'écran). */
@@ -1936,7 +1939,7 @@ export function mount(root: HTMLElement): void {
     const avant = game.epargne;
     const r = command({ type: 'epargne', cible });
     if (!r.ok) return;
-    sfx.play('ui');
+    sfx.play('uiValide');
     if (avant !== undefined && avant.kind === cible.kind && avant.id === cible.id) return;
     const nom = nomCible(cible.kind, cible.id);
     hud.toast('Épargne pour : ' + nom + '. Nodules, glandes et méga-bibittes concurrentes laissent le prix de côté ; défense, réparations et entretien continuent.', 'good', undefined, 'epargne');
@@ -3027,9 +3030,9 @@ export function mount(root: HTMLElement): void {
       seenFx.add(f);
       // ce qui se passe hors de la vue s'entend à peine
       const vol = f.x2 >= x0 && f.x2 <= x1 && f.y2 >= y0 && f.y2 <= y1 ? 1 : 0.22;
-      if (f.kind === 'tir') sfx.play(f.humain ? 'tirHumain' : 'tir', vol);
-      else if (f.kind === 'acide') sfx.play('acide', vol);
-      else if (f.kind === 'mort') { sfx.play('mort', vol); if (!f.humain) voixBibittes.mort(sfx, f.id, vol === 1, performance.now(), Math.random()); }
+      if (f.kind === 'tir') sfx.playMonde(f.humain ? 'tirHumain' : 'tir', f.x2, f.y2);
+      else if (f.kind === 'acide') sfx.playMonde('acide', f.x2, f.y2);
+      else if (f.kind === 'mort') { sfx.playMonde('mort', f.x2, f.y2); if (!f.humain) voixBibittes.mort(sfx, f.id, vol === 1, performance.now(), Math.random()); }
     }
   }
 
@@ -3663,6 +3666,7 @@ export function mount(root: HTMLElement): void {
       }
       if (frameNo % 20 === 6) hud.setRouteHint(overlay.routeHints && renderer.routeSpots.length > 0);
     }
+    sfx.setCadre(cam);
     if (frameNo % 30 === 3) { try { sfx.setBiome(biomeOf(game.planet || 1).id); } catch { /* rien */ } }
     if (frameNo % 30 === 9) {
       // météo et nuit pour l'ambiance : quelques valeurs par seconde, aucun travail à chaque image

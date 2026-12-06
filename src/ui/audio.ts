@@ -11,14 +11,14 @@ import { hauteurStridulation, type Famille, type Visibles } from './voixBibittes
 import { peutAnnoncer } from './ambianceMath';
 import type { MeteoId } from '../sim/types';
 import { armeVibrations, vibre } from './vibre';
-import { autoriseDepart, facteurHauteur, facteurVolume } from './sonVariation';
-import { PARTS_COMETE, PARTS_IMPACT, PARTS_TONNERRE, PIC_COMETE, PIC_IMPACT, PIC_TONNERRE, echelleSfx } from './mixage';
+import { PARTS_TONNERRE, PIC_TONNERRE, SONS_ALERTE, echelleSfx } from './mixage';
+import {
+  COUPURE_MAX, LimiteurCategories, MAX_NOEUDS, Variateur, attenuationMonde, attenuationZoom, canardAmbiance, categorieDe,
+  distanceEstimee, ecouteDe, estSonDeMonde, regrouper, ZOOM_REF, type Cadre, type Demande, type Groupe,
+} from './bruitages';
+import { Bruiteur } from './bruitagesSynth';
+import { CHAINE_ABSORBE, jouerRecette } from './bruitagesRecettes';
 import { NappeSpatiale, niveauNappe } from './nappeSpatiale';
-import { CHRONO_VOYAGE } from './galaxie';
-import { CHRONO_CHUTE } from './chute';
-
-/** durée du sifflement de chute : il atteint son aigu à l'instant de l'impact */
-const DUREE_CHUTE = CHRONO_CHUTE.impact;
 import { delaiTonnerre, niveauTonnerre } from './ambianceMath';
 
 export { getVibrations, peutVibrer, setVibrations } from './vibre';
@@ -38,13 +38,21 @@ export type SfxName =
   // Zeppelin-forteresse : sifflement des bombes qui annoncent le tapis, détonation sourde d'une bombe
   | 'zepSiffle' | 'zepBombe'
   // lance-ciel : « fwoump » grave et sec du tir d'une grappe d'épines
-  | 'fwoump';
+  | 'fwoump'
+  // interface : panneau qui s'ouvre ou se ferme, outil pris en main, validation
+  | 'uiOuvre' | 'uiFerme' | 'uiOutil' | 'uiValide';
 
 const MUTE_KEY = 'voracine.muet';
 const VOLUME_KEY = 'voracine.volume';
 const MUSIC_KEY = 'voracine.musique';
 const AMBIANCE_KEY = 'voracine.ambiance';
-const MAX_VOICES = 10;
+/** couches (sources) en cours au-delà desquelles les sons non prioritaires sont refusés (les annonces d'ambiance un peu avant) */
+const MAX_COUCHES = 22;
+/** part d'un son comptée par le limiteur de catégorie (ms) : sa queue ne bloque pas les suivants */
+const DUREE_COMPTEE_MS = 600;
+const ALERTES = new Set<string>(SONS_ALERTE);
+/** sons dont un groupe simultané s'enrichit de couches (courts et fréquents) */
+const RICHES = new Set<SfxName>(['tir', 'tirHumain', 'mort', 'acide', 'explosion', 'dard', 'fwoump', 'stridule', 'criRampant', 'criVolant', 'bombe', 'bombePloc', 'zepBombe', 'surgit']);
 /** intervalle minimal (ms) entre deux sons du même nom */
 const GAP: Record<SfxName, number> = {
   pousse: 70, organe: 120, retire: 120, absorbe: 260, tir: 75, tirHumain: 95, acide: 200, mort: 110,
@@ -58,6 +66,7 @@ const GAP: Record<SfxName, number> = {
   zepSiffle: 1200, zepBombe: 90,
   fwoump: 130,
   comete: 3000,
+  uiOuvre: 90, uiFerme: 90, uiOutil: 70, uiValide: 150,
 };
 /** sons qui passent même quand toutes les voix sont prises */
 const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega', 'boss', 'bossChute', 'arbre', 'chute', 'impact', 'serpent', 'krakenGronde']);
@@ -75,13 +84,6 @@ const HAPTIC: Partial<Record<SfxName, number | number[]>> = {
 };
 /** sons qui baissent la musique le temps de passer */
 const JINGLES = new Set<SfxName>(['conquete', 'defaite', 'stade', 'essaim']);
-
-/** gamme accordée sur la tonalité de la musique (ré dorien), notes MIDI */
-const hz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
-const VAR_POUSSE = [62, 65, 69];
-const VAR_TIR = [79, 82, 86];
-const VAR_MORT = [50, 53, 45];
-const CHAINE_ABSORBE = [74, 77, 79, 81, 84, 86];
 
 let musicVol = 0.6;
 try {
@@ -120,7 +122,18 @@ export class Sfx {
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
-  private voices = 0;
+  /** moteur des bruitages ponctuels (bus par catégorie, réverbération partagée) */
+  private b: Bruiteur | null = null;
+  /** bus de l'ambiance (biome, essaim, nappes) : un creux léger pendant les alertes */
+  private ambBus: GainNode | null = null;
+  private variateur = new Variateur();
+  private limiteur = new LimiteurCategories();
+  private file: Demande[] = [];
+  private videPrevu = false;
+  private cadre: Cadre = { x: 0, y: 0, w: 1000, h: 600, zoom: ZOOM_REF };
+  private compteurs = { demandes: 0, joues: 0, regroupes: 0, refusIntervalle: 0, refusCategorie: 0, refusNoeuds: 0 };
+  /** couches (sources) des bruitages en cours */
+  private get voices(): number { return this.b ? this.b.couches : 0; }
   private last = new Map<SfxName, number>();
   private dead = false;
   private comp: DynamicsCompressorNode | null = null;
@@ -139,14 +152,11 @@ export class Sfx {
   private biome = 'prairie';
   private suspended = false;
   private musicOn = false;
-  private pan = 0;
   /** facteur de mixage du son en cours de synthèse (voir mixage.ts) */
   private echelle = 1;
   private lastAbsorbe = -1e9;
   private lastAnnonce = -1e9;
   private chaine = 0;
-  private lastVar = new Map<string, number>();
-  private departs = new Map<SfxName, number[]>();
 
   constructor() {
     try { this.muted = window.localStorage.getItem(MUTE_KEY) === '1'; } catch { this.muted = false; }
@@ -170,12 +180,16 @@ export class Sfx {
         const out = ctx.createGain();
         out.gain.value = this.level();
         out.connect(comp); comp.connect(ctx.destination);
-        const len = Math.floor(ctx.sampleRate * 0.6);
+        const len = Math.floor(ctx.sampleRate * 2);
         const buf = ctx.createBuffer(1, len, ctx.sampleRate);
         const d = buf.getChannelData(0);
         let seed = 12345;
         for (let i = 0; i < len; i++) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; d[i] = (seed / 0x3fffffff) - 1; }
         this.ctx = ctx; this.out = out; this.noiseBuf = buf; this.comp = comp;
+        const ambBus = ctx.createGain();
+        ambBus.connect(out);
+        this.ambBus = ambBus;
+        try { this.b = new Bruiteur(ctx, out, buf); } catch { this.b = null; }
         try {
           const probe = (window as unknown as { __voracineProbe?: boolean }).__voracineProbe === true;
           this.music = new Musique(ctx, comp, probe);
@@ -185,8 +199,8 @@ export class Sfx {
           (window as unknown as { __voracineAudio?: unknown }).__voracineAudio = { ctx, music: this.music, analyser: this.music.analyser, sfx: this };
           ctx.addEventListener('statechange', () => { if (ctx.state === 'running' && this.musicOn) this.music?.resync(); });
         } catch { this.music = null; }
-        try { this.decor = new Ambiance(ctx, out); this.decor.setBiome(this.biome); } catch { this.decor = null; }
-        try { this.essaim = new VoixBibittes(ctx, out); this.essaim.setVisibles(this.visibles); } catch { this.essaim = null; }
+        try { this.decor = new Ambiance(ctx, ambBus); this.decor.setBiome(this.biome); } catch { this.decor = null; }
+        try { this.essaim = new VoixBibittes(ctx, ambBus); this.essaim.setVisibles(this.visibles); } catch { this.essaim = null; }
         this.startAmbience();
       }
       if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => { /* rien */ });
@@ -237,7 +251,7 @@ export class Sfx {
 
   /** Nappe grave et discrète, qui tourne en continu : deux graves désaccordés et une quinte filtrée. */
   private startAmbience(): void {
-    const ctx = this.ctx, out = this.out;
+    const ctx = this.ctx, out = this.ambBus ?? this.out;
     if (!ctx || !out || this.amb) return;
     try {
       const gain = ctx.createGain(); gain.gain.value = 0.0001;
@@ -322,7 +336,7 @@ export class Sfx {
         return;
       }
       if (!this.ctx || !this.out || this.ctx.state !== 'running') return;
-      if (this.moteurs === null) this.moteurs = new MoteursZeppelin(this.ctx, this.out);
+      if (this.moteurs === null) this.moteurs = new MoteursZeppelin(this.ctx, this.ambBus ?? this.out);
       this.moteurs.regle(niv, Math.max(0.35, ambVol / 0.4), this.ctx.currentTime);
     } catch { /* rien */ }
   }
@@ -340,7 +354,7 @@ export class Sfx {
         return;
       }
       if (!this.ctx || !this.out || this.ctx.state !== 'running') return;
-      if (this.nappe === null) this.nappe = new NappeSpatiale(this.ctx, this.out, this.noiseBuf);
+      if (this.nappe === null) this.nappe = new NappeSpatiale(this.ctx, this.ambBus ?? this.out, this.noiseBuf);
       this.nappe.regle(niv, this.ctx.currentTime);
     } catch { /* rien */ }
   }
@@ -371,7 +385,7 @@ export class Sfx {
       if (this.ctx.state !== 'running') return;
       const now = performance.now();
       if (!peutAnnoncer(now, this.lastAnnonce)) return;
-      if (this.voices >= MAX_VOICES - 3) return;
+      if (this.voices >= MAX_COUCHES - 4) return;
       this.lastAnnonce = now;
       const v = 0.05 * ambVol;
       if (kind === 'poussiere') {
@@ -403,7 +417,7 @@ export class Sfx {
   vapeur(dist: number): void {
     try {
       if (this.muted || this.suspended || !this.ctx || !this.out || ambVol <= 0.01) return;
-      if (this.ctx.state !== 'running' || this.voices >= MAX_VOICES - 3 || dist > 40) return;
+      if (this.ctx.state !== 'running' || this.voices >= MAX_COUCHES - 4 || dist > 40) return;
       const v = 0.07 * ambVol * Math.max(0.1, 1 - dist / 40);
       this.noise('highpass', 2600, 1400, 0.9, v, 0, 0.8);
       this.noise('bandpass', 900, 500, 1.0, v * 0.7, 0.05, 0.6);
@@ -414,7 +428,7 @@ export class Sfx {
   bombeLave(dist: number): void {
     try {
       if (this.muted || this.suspended || !this.ctx || !this.out || ambVol <= 0.01) return;
-      if (this.ctx.state !== 'running' || this.voices >= MAX_VOICES - 3) return;
+      if (this.ctx.state !== 'running' || this.voices >= MAX_COUCHES - 4) return;
       const n = niveauTonnerre(dist);
       const v = 0.16 * ambVol * n;
       this.echelle = echelleSfx('tonnerre');
@@ -432,7 +446,7 @@ export class Sfx {
   tonnerre(dist: number): void {
     try {
       if (this.muted || this.suspended || !this.ctx || !this.out || ambVol <= 0.01) return;
-      if (this.ctx.state !== 'running' || this.voices >= MAX_VOICES - 3) return;
+      if (this.ctx.state !== 'running' || this.voices >= MAX_COUCHES - 4) return;
       const d = delaiTonnerre(dist), n = niveauTonnerre(dist);
       const v = PIC_TONNERRE * ambVol * n;
       const [grave, roule, craque] = PARTS_TONNERRE;
@@ -481,493 +495,147 @@ export class Sfx {
     this.refreshMusic();
   }
 
-  /** Où brancher un son : directement la sortie, ou via un panoramique (ignoré s'il n'existe pas). */
-  private route(g: GainNode): AudioNode[] {
-    const ctx = this.ctx, out = this.out;
-    if (!ctx || !out) return [];
-    if (this.pan !== 0 && typeof ctx.createStereoPanner === 'function') {
-      try {
-        const p = ctx.createStereoPanner();
-        p.pan.value = Math.max(-1, Math.min(1, this.pan));
-        g.connect(p); p.connect(out);
-        return [p];
-      } catch { /* pas de panoramique */ }
-    }
-    g.connect(out);
-    return [];
-  }
-
+  /** Couche hors d'un son ouvert (météo, tonnerre, vapeur) : elle va droit au bus d'ambiance des bruitages. */
   private tone(type: OscillatorType, f0: number, f1: number, dur: number, vol: number, delay = 0): void {
-    const ctx = this.ctx, out = this.out;
-    if (!ctx || !out) return;
-    const t = ctx.currentTime + delay;
-    vol *= this.echelle;
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(Math.max(20, f0), t);
-    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + Math.min(0.012, dur * 0.3));
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g);
-    const extra = this.route(g);
-    this.voices++;
-    o.onended = () => { this.voices--; try { g.disconnect(); for (const e of extra) e.disconnect(); } catch { /* rien */ } };
-    o.start(t); o.stop(t + dur + 0.02);
+    const b = this.b;
+    if (!b) return;
+    b.echelle = this.echelle;
+    b.ton(type, f0, f1, dur, vol, delay);
+    b.echelle = 1;
   }
 
   private noise(kind: BiquadFilterType, f0: number, f1: number, dur: number, vol: number, delay = 0, q = 1): void {
-    const ctx = this.ctx, out = this.out;
-    if (!ctx || !out || !this.noiseBuf) return;
-    const t = ctx.currentTime + delay;
-    vol *= this.echelle;
-    const src = ctx.createBufferSource(), flt = ctx.createBiquadFilter(), g = ctx.createGain();
-    src.buffer = this.noiseBuf;
-    flt.type = kind; flt.Q.value = q;
-    flt.frequency.setValueAtTime(Math.max(30, f0), t);
-    if (f1 !== f0) flt.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + Math.min(0.01, dur * 0.3));
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(flt); flt.connect(g);
-    const extra = this.route(g);
-    this.voices++;
-    src.onended = () => { this.voices--; try { g.disconnect(); for (const e of extra) e.disconnect(); } catch { /* rien */ } };
-    src.start(t, Math.random() * 0.2); src.stop(t + dur + 0.02);
+    const b = this.b;
+    if (!b) return;
+    b.echelle = this.echelle;
+    b.decalage = Math.random();
+    b.bruit(kind, f0, f1, dur, vol, delay, q);
+    b.echelle = 1;
+  }
+
+  /** Vue courante (centre en tuiles, taille en pixels, zoom en pixels par tuile) : à donner à chaque image. */
+  setCadre(c: Cadre): void {
+    this.cadre.x = c.x; this.cadre.y = c.y; this.cadre.w = c.w; this.cadre.h = c.h; this.cadre.zoom = c.zoom;
+  }
+
+  /**
+   * Joue un son de monde à la position (wx, wy) en tuiles : volume, passe-bas et panoramique suivent la distance
+   * au centre de l'écran et le zoom (voir attenuationMonde). vol : 0..1, niveau propre au son.
+   */
+  playMonde(name: SfxName, wx: number, wy: number, vol = 1): void {
+    const e = ecouteDe(wx, wy, this.cadre);
+    this.demande(name, vol, e.pan, e.dist);
   }
 
   /** Joue un son. vol : 0..1, pour atténuer ce qui se passe hors de la vue. */
   /** pan : -1 (gauche) à 1 (droite), facultatif. */
   play(name: SfxName, vol = 1, pan = 0): void {
+    this.demande(name, vol, pan, null);
+  }
+
+  /**
+   * Met la demande en attente : toutes celles d'un même instant (une image du jeu) sont fondues par vider(),
+   * appelé tout seul juste après le code en cours. Dix tirs dans la même image donnent un seul tir, plus riche.
+   */
+  private demande(name: SfxName, vol: number, pan: number, dist: number | null): void {
     // la vibration est un réglage distinct du son : elle part même en muet, mais pas hors de la vue
-    if (vol >= 0.5) { const m = HAPTIC[name]; if (m !== undefined) vibre(m); }
-    if (this.muted || !this.ctx || !this.out || vol <= 0.01) return;
+    if (vol >= 0.5 && (dist === null || dist <= 1)) { const m = HAPTIC[name]; if (m !== undefined) vibre(m); }
+    if (this.muted || !this.ctx || !this.out || !this.b || vol <= 0.01) return;
     if (this.ctx.state !== 'running') return;
-    const now = performance.now();
-    const prev = this.last.get(name);
-    if (prev !== undefined && now - prev < GAP[name]) return;
-    if (this.voices >= MAX_VOICES && !PRIORITY.has(name)) return;
-    // pas plus de 3 départs du même son en 100 ms (beaucoup de morts d'un coup)
-    let hist = this.departs.get(name);
-    if (!hist) { hist = []; this.departs.set(name, hist); }
-    if (!autoriseDepart(hist, now)) return;
-    this.last.set(name, now);
-    if (JINGLES.has(name)) this.music?.duck();
-    this.pan = Number.isFinite(pan) ? pan : 0;
-    this.echelle = echelleSfx(name);
-    try { this.synth(name, vol * facteurVolume(Math.random()), now); } catch { /* un son raté ne doit jamais gêner le jeu */ }
-    this.pan = 0;
+    this.compteurs.demandes++;
+    if (this.file.length >= 64) return;
+    this.file.push({ nom: name, vol, pan: Number.isFinite(pan) ? pan : 0, dist });
+    if (!this.videPrevu) {
+      this.videPrevu = true;
+      try { queueMicrotask(() => this.vider()); } catch { this.vider(); }
+    }
+  }
+
+  /** Joue les sons en attente, regroupés (appelé tout seul ; public pour les essais et le rendu hors ligne). */
+  vider(): void {
+    this.videPrevu = false;
+    if (!this.file.length) return;
+    const groupes = regrouper(this.file);
+    this.file.length = 0;
+    for (const g of groupes) {
+      try { this.joue(g); } catch { /* un son raté ne doit jamais gêner le jeu */ }
+      try { this.b?.fermer(); } catch { /* rien */ }
+    }
     this.echelle = 1;
   }
 
-  /** variante parmi 3 (jamais deux fois la même de suite) */
-  private variante(nom: string): number {
-    let i = Math.floor(Math.random() * 3);
-    if (i === this.lastVar.get(nom)) i = (i + 1 + Math.floor(Math.random() * 2)) % 3;
-    this.lastVar.set(nom, i);
-    return i;
-  }
-
-  private synth(name: SfxName, vol: number, now: number): void {
-    const r = facteurHauteur(Math.random()); // légère variation de hauteur, quelques pour cent
-    {
-      switch (name) {
-        case 'pousse': {
-          const m = VAR_POUSSE[this.variante('pousse')];
-          this.tone('sine', hz(m - 7) * r, hz(m) * r, 0.09, 0.16 * vol);
-          this.noise('bandpass', 700, 1500, 0.06, 0.05 * vol, 0, 2);
-          break;
-        }
-        case 'organe':
-          this.tone('sine', 150 * r, 78 * r, 0.2, 0.34 * vol);
-          this.tone('triangle', 420 * r, 640 * r, 0.13, 0.12 * vol, 0.07);
-          this.noise('lowpass', 900, 250, 0.14, 0.1 * vol);
-          break;
-        case 'pose':
-          this.tone('sine', 150 * r, 70 * r, 0.26, 0.4 * vol);
-          this.tone('sine', 75 * r, 45 * r, 0.3, 0.22 * vol);
-          this.tone('triangle', 420 * r, 640 * r, 0.14, 0.12 * vol, 0.07);
-          this.tone('triangle', 587 * r, 587 * r, 0.18, 0.07 * vol, 0.13);
-          this.noise('lowpass', 1000, 220, 0.18, 0.13 * vol);
-          break;
-        case 'ui':
-          this.tone('triangle', hz(86) * r, hz(81) * r, 0.03, 0.07 * vol);
-          break;
-        case 'alerte':
-          this.tone('triangle', hz(69), hz(69), 0.13, 0.14 * vol);
-          this.tone('triangle', hz(74), hz(74), 0.18, 0.14 * vol, 0.15);
-          break;
-        case 'gain':
-          [74, 77, 81].forEach((m, i) => this.tone('triangle', hz(m) * r, hz(m) * r, 0.2, 0.1 * vol, i * 0.06));
-          break;
-        case 'conseil':
-          // petit appel doux et rare : deux notes montantes
-          this.tone('sine', hz(81), hz(81), 0.16, 0.07 * vol);
-          this.tone('sine', hz(86), hz(86), 0.26, 0.07 * vol, 0.11);
-          break;
-        case 'retire':
-          this.noise('bandpass', 1300 * r, 320 * r, 0.16, 0.16 * vol, 0, 1.5);
-          this.tone('triangle', 240 * r, 110 * r, 0.14, 0.12 * vol);
-          break;
-        case 'absorbe': {
-          // une ligne qui débite bien monte d'un degré à chaque absorption rapprochée
-          this.chaine = now - this.lastAbsorbe < 600 ? Math.min(this.chaine + 1, CHAINE_ABSORBE.length - 1) : 0;
-          this.lastAbsorbe = now;
-          const f = hz(CHAINE_ABSORBE[this.chaine]) * r;
-          this.tone('sine', f, f * 1.06, 0.05, 0.035 * vol);
-          break;
-        }
-        case 'tir': {
-          const f = hz(VAR_TIR[this.variante('tir')]) * r;
-          this.tone('square', f, f * 0.32, 0.07, 0.05 * vol);
-          this.noise('highpass', 2400, 1400, 0.04, 0.05 * vol);
-          break;
-        }
-        case 'tirHumain':
-          this.tone('sawtooth', 1250 * r, 300 * r, 0.085, 0.045 * vol);
-          break;
-        case 'acide':
-          this.noise('bandpass', 380, 1700, 0.3, 0.16 * vol, 0, 3);
-          this.tone('sine', 230, 120, 0.22, 0.1 * vol);
-          break;
-        case 'mort': {
-          const f = hz(VAR_MORT[this.variante('mort')]) * r;
-          this.noise('lowpass', 1100 * (f / 130), 180, 0.2, 0.17 * vol);
-          this.tone('sine', f, f * 0.42, 0.18, 0.16 * vol);
-          break;
-        }
-        case 'assaut':
-          for (let i = 0; i < 3; i++) {
-            this.tone('sawtooth', 330, 440, 0.26, 0.11, i * 0.42);
-            this.tone('sawtooth', 440, 330, 0.16, 0.09, i * 0.42 + 0.26);
-          }
-          this.tone('sine', 70, 55, 1.3, 0.22);
-          break;
-        case 'repousse':
-          this.tone('triangle', 392, 392, 0.16, 0.14);
-          this.tone('triangle', 523, 523, 0.3, 0.14, 0.14);
-          break;
-        case 'cerveau':
-          this.tone('sine', 105 * r, 42 * r, 0.32, 0.42 * vol);
-          this.noise('lowpass', 500, 110, 0.22, 0.2 * vol);
-          break;
-        case 'evolution':
-          [392, 494, 587, 784].forEach((f, i) => this.tone('triangle', f, f, 0.2, 0.13, i * 0.085));
-          break;
-        case 'stade':
-          [262, 330, 392, 523, 659, 784].forEach((f, i) => this.tone('triangle', f, f * 1.005, 0.36, 0.13, i * 0.11));
-          this.tone('sine', 65, 131, 1.1, 0.22);
-          break;
-        case 'defaite':
-          this.tone('sawtooth', 220, 41, 2.2, 0.16);
-          this.tone('sine', 110, 30, 2.6, 0.32);
-          this.noise('lowpass', 700, 60, 2.2, 0.16);
-          break;
-        case 'refus':
-          this.tone('square', 150, 118, 0.11, 0.06);
-          break;
-        case 'croissance':
-          // le cerveau enfle : grondement qui monte, puis chair qui s'étire
-          this.tone('sine', 48, 150, 1.0, 0.34);
-          this.tone('sawtooth', 70, 210, 0.9, 0.07, 0.05);
-          this.noise('bandpass', 180, 1400, 0.9, 0.12, 0.1, 1.2);
-          this.tone('triangle', 330, 660, 0.3, 0.1, 0.85);
-          break;
-        case 'jonction':
-          // deux chairs qui se soudent : claquement mouillé puis accord bref
-          this.noise('bandpass', 900, 300, 0.09, 0.16, 0, 2);
-          this.tone('sine', 220, 330, 0.16, 0.2, 0.03);
-          this.tone('triangle', 440, 440, 0.22, 0.12, 0.13);
-          this.tone('triangle', 554, 554, 0.26, 0.1, 0.19);
-          break;
-        case 'essaim':
-          // le cerveau s'arrache et s'envole : montée longue, souffle, puis accord d'arrivée
-          this.tone('sine', 60, 480, 2.2, 0.3);
-          this.tone('sawtooth', 90, 720, 2.2, 0.06, 0.1);
-          this.noise('bandpass', 200, 3200, 2.4, 0.14, 0, 1.5);
-          [330, 415, 494, 660].forEach((fq, i) => this.tone('triangle', fq, fq, 1.2, 0.11, 2.3 + i * 0.07));
-          break;
-        case 'bastion':
-          // un bastion s'effondre : choc sourd, éboulis, sirène lointaine
-          this.tone('sine', 120, 34, 0.9, 0.5);
-          this.noise('lowpass', 1400, 90, 1.1, 0.3);
-          this.tone('sawtooth', 520, 390, 0.5, 0.07, 0.7);
-          this.tone('sawtooth', 390, 520, 0.5, 0.07, 1.2);
-          break;
-        case 'forteresse':
-          // le bouclier se brise : verre, puis grondement
-          this.noise('highpass', 5200, 1500, 0.5, 0.22);
-          [1320, 990, 1480, 880].forEach((fq, i) => this.tone('triangle', fq, fq * 0.6, 0.35, 0.09, i * 0.06));
-          this.tone('sine', 90, 45, 1.6, 0.36, 0.25);
-          break;
-        case 'conquete':
-          [196, 247, 294, 392, 494, 587, 784].forEach((fq, i) => this.tone('triangle', fq, fq * 1.004, 0.7, 0.13, i * 0.13));
-          this.tone('sine', 49, 98, 2.2, 0.3);
-          break;
-        case 'explosion':
-          // souffle sourd, claquement, grondement
-          this.noise('lowpass', 2400 * r, 120, 0.5, 0.34 * vol);
-          this.tone('sine', 140 * r, 38, 0.45, 0.4 * vol);
-          this.noise('highpass', 3000, 900, 0.12, 0.14);
-          break;
-        case 'site':
-          // site conquis : trois notes montantes, nappe grave
-          [262, 330, 392, 523].forEach((fq, i) => this.tone('triangle', fq, fq * 1.003, 0.5, 0.12, i * 0.09));
-          this.tone('sine', 65, 98, 0.9, 0.22);
-          break;
-        case 'debarque':
-          // rotors qui passent, puis choc d'atterrissage
-          this.noise('bandpass', 180, 700, 0.8, 0.16);
-          this.tone('sawtooth', 110, 80, 0.6, 0.07);
-          this.tone('sine', 90, 42, 0.35, 0.28, 0.65);
-          break;
-        case 'coupe':
-          // un tentacule est tranché : claquement sec, chute grave, petite plainte descendante
-          this.noise('highpass', 3600 * r, 1200, 0.07, 0.2 * vol);
-          this.tone('triangle', 330 * r, 120 * r, 0.22, 0.16 * vol);
-          this.tone('sine', 110 * r, 55, 0.3, 0.22 * vol, 0.04);
-          break;
-        case 'avantPoste':
-          // avant-poste détruit : choc sourd puis deux notes de victoire
-          this.tone('sine', 130 * r, 50, 0.3, 0.3 * vol);
-          this.noise('lowpass', 1500, 150, 0.3, 0.16 * vol);
-          this.tone('triangle', hz(74) * r, hz(74) * r, 0.2, 0.1 * vol, 0.2);
-          this.tone('triangle', hz(81) * r, hz(81) * r, 0.34, 0.1 * vol, 0.3);
-          break;
-        case 'adaptation':
-          // l'essaim mute : glissando organique montant, puis tierce brillante
-          this.tone('sine', 140 * r, 420 * r, 0.4, 0.16 * vol);
-          this.noise('bandpass', 400, 1800, 0.35, 0.07 * vol, 0.02, 2);
-          this.tone('triangle', hz(77) * r, hz(77) * r, 0.22, 0.1 * vol, 0.34);
-          this.tone('triangle', hz(81) * r, hz(81) * r, 0.3, 0.1 * vol, 0.42);
-          break;
-        case 'mega':
-          // une méga-bibitte éclot : craquement du cocon, souffle grave qui monte, puis un rugissement qui s'effondre
-          this.noise('highpass', 2600, 900, 0.3, 0.16 * vol);
-          this.tone('sine', 46 * r, 92 * r, 1.4, 0.4 * vol, 0.1);
-          this.noise('lowpass', 500, 160, 1.3, 0.2 * vol, 0.15);
-          this.tone('sawtooth', 70 * r, 38, 1.7, 0.12 * vol, 0.9);
-          this.tone('sawtooth', 73 * r, 40, 1.7, 0.1 * vol, 0.92);
-          this.tone('sine', 36, 30, 1.5, 0.32 * vol, 0.95);
-          break;
-        case 'serpent':
-          // cri grave du Serpent céleste : un mugissement qui monte et se brise, puis un long grondement qui s'effondre, sur un souffle de vent
-          this.tone('sawtooth', 52 * r, 104 * r, 0.7, 0.14 * vol);
-          this.tone('sawtooth', 55 * r, 107 * r, 0.7, 0.1 * vol, 0.02);
-          this.tone('sine', 104 * r, 36, 1.6, 0.32 * vol, 0.6);
-          this.tone('sawtooth', 107 * r, 40, 1.5, 0.09 * vol, 0.62);
-          this.noise('bandpass', 260, 1100, 1.3, 0.12 * vol, 0.1, 2);
-          break;
-        case 'tempeteEclair':
-          // éclair de la Reine des tempêtes : crépitement sec, claquement, puis un court roulement de tonnerre
-          this.noise('highpass', 5200 * r, 2400, 0.09, 0.16 * vol);
-          this.noise('bandpass', 2600 * r, 700, 0.2, 0.2 * vol, 0.02, 0.9);
-          this.tone('square', 1400 * r, 220, 0.07, 0.05 * vol, 0.01);
-          this.tone('sine', 70 * r, 38, 0.9, 0.3 * vol, 0.06);
-          this.noise('lowpass', 600, 90, 1.1, 0.2 * vol, 0.08, 0.7);
-          break;
-        case 'tempeteVent':
-          // Cyclone : un vent qui monte en hurlant puis retombe, sur un souffle grave
-          this.noise('bandpass', 320, 1500, 1.2, 0.2 * vol, 0, 2.2);
-          this.noise('bandpass', 1500, 420, 1.4, 0.16 * vol, 1.0, 2);
-          this.noise('lowpass', 260, 120, 2.4, 0.2 * vol, 0.05);
-          this.tone('sine', 48, 62, 2.2, 0.16 * vol, 0.1);
-          break;
-        case 'krakenGronde':
-          // grondement sous-marin du Kraken : un souffle étouffé sous la surface, une pulsation très grave qui monte, des bulles qui éclatent
-          this.noise('lowpass', 380, 90, 1.9, 0.26 * vol, 0.02);
-          this.tone('sine', 34 * r, 58 * r, 1.8, 0.4 * vol, 0.05);
-          this.tone('sawtooth', 48 * r, 30, 1.7, 0.09 * vol, 0.3);
-          this.noise('bandpass', 180, 520, 1.2, 0.1 * vol, 0.5, 3);
-          this.noise('highpass', 1800, 700, 0.18, 0.06 * vol, 1.1);
-          break;
-        case 'krakenClaque':
-          // claquement d'un tentacule : fouet mouillé (bruit sec qui chute), plouf sourd de la proie qui passe sous l'eau
-          this.noise('highpass', 2400 * r, 900, 0.1, 0.2 * vol);
-          this.tone('triangle', 260 * r, 90 * r, 0.16, 0.14 * vol, 0.01);
-          this.noise('lowpass', 700, 120, 0.4, 0.2 * vol, 0.08);
-          this.tone('sine', 90 * r, 40, 0.35, 0.26 * vol, 0.12);
-          break;
-        case 'boss':
-          // arrivée d'un boss : trois coups de sirène qui descendent, grondement qui monte, claquement de métal
-          for (let i = 0; i < 3; i++) {
-            this.tone('sawtooth', 440, 247, 0.5, 0.13, i * 0.55);
-            this.tone('square', 220, 123, 0.5, 0.05, i * 0.55);
-          }
-          this.tone('sine', 40, 78, 1.9, 0.42 * vol, 0.1);
-          this.noise('lowpass', 420, 120, 1.7, 0.22 * vol, 0.15);
-          this.tone('sine', 55, 33, 1.2, 0.34 * vol, 1.7);
-          break;
-        case 'bossChute':
-          // chute d'un boss : déflagration, longue ruine qui s'effondre, puis un accord de victoire
-          this.noise('lowpass', 2600, 90, 2.4, 0.4 * vol);
-          this.tone('sine', 120 * r, 28, 2.2, 0.55 * vol);
-          this.tone('sawtooth', 90 * r, 30, 1.8, 0.12 * vol, 0.1);
-          this.noise('highpass', 3000, 900, 0.5, 0.18 * vol, 0.05);
-          this.noise('bandpass', 700, 200, 1.2, 0.2 * vol, 0.6, 2);
-          [262, 330, 392, 523, 659].forEach((fq, i) => this.tone('triangle', fq, fq * 1.003, 0.55, 0.12, 1.6 + i * 0.1));
-          break;
-        case 'arbre':
-          // l'Arbre-monde s'achève : craquement du bois qui s'élève, souffle grave, puis un accord vivant qui s'ouvre en couronne
-          this.noise('bandpass', 300, 1400, 0.6, 0.14 * vol, 0.02, 2);
-          this.tone('sine', 55 * r, 110 * r, 2.2, 0.38 * vol, 0.05);
-          this.noise('lowpass', 420, 140, 1.8, 0.16 * vol, 0.2);
-          [hz(57), hz(61), hz(64), hz(69), hz(76)].forEach((fq, i) => this.tone('triangle', fq * r, fq * r * 1.004, 1.1, 0.1 * vol, 0.9 + i * 0.16));
-          break;
-        case 'chute':
-          // la météorite de chair tombe : sifflement qui monte, souffle de l'air déchiré, grondement qui s'enfle
-          this.tone('sine', 260, 2400, DUREE_CHUTE, 0.07 * vol);
-          this.tone('triangle', 390, 3300, DUREE_CHUTE, 0.03 * vol, 0.04);
-          this.noise('bandpass', 400, 3600, DUREE_CHUTE, 0.1 * vol, 0, 1.8);
-          this.tone('sine', 50, 90, DUREE_CHUTE, 0.07 * vol);
-          break;
-        case 'comete': {
-          // la comète de spores file : souffle qui s'ouvre puis se referme, sifflement doux qui glisse, grave qui porte
-          const dc = CHRONO_VOYAGE.arrivee - CHRONO_VOYAGE.depart;
-          this.noise('bandpass', 500, 2600, dc * 0.55, PIC_COMETE * PARTS_COMETE[0] * vol, 0, 1.2);
-          this.noise('bandpass', 2600, 420, dc * 0.5, PIC_COMETE * PARTS_COMETE[0] * 0.8 * vol, dc * 0.5, 1.2);
-          this.tone('sine', 520 * r, 1240 * r, dc, PIC_COMETE * PARTS_COMETE[1] * vol, 0.03);
-          this.tone('sine', 62, 92, dc, PIC_COMETE * PARTS_COMETE[2] * vol);
-          [hz(76), hz(81), hz(88)].forEach((fq, i) => this.tone('triangle', fq, fq * 1.002, 0.5, 0.035 * vol, dc - 0.15 + i * 0.09));
-          break;
-        }
-        case 'impact':
-          // choc grave sous le niveau de l'alerte d'assaut : coup sourd, éboulis, queue qui s'effondre
-          this.tone('sine', 85 * r, 28, 0.95, PIC_IMPACT * PARTS_IMPACT[0] * vol);
-          this.noise('lowpass', 1900, 80, 0.8, PIC_IMPACT * PARTS_IMPACT[1] * vol);
-          this.noise('highpass', 2600, 800, 0.12, PIC_IMPACT * PARTS_IMPACT[2] * vol);
-          break;
-        case 'bossPas':
-          // un pas du mécha : choc sourd qui fait trembler le sol
-          this.tone('sine', 62 * r, 30, 0.34, 0.5 * vol);
-          this.noise('lowpass', 260, 70, 0.22, 0.22 * vol);
-          break;
-        case 'bossCanon':
-          // coup de canon lourd : claquement, grosse détonation, écho
-          this.noise('highpass', 2200, 700, 0.1, 0.22 * vol);
-          this.tone('sine', 150 * r, 38, 0.6, 0.5 * vol);
-          this.noise('lowpass', 1400, 90, 0.6, 0.26 * vol, 0.02);
-          this.tone('sine', 70, 34, 0.7, 0.2 * vol, 0.25);
-          break;
-        case 'surgit':
-          // la fouisseuse jaillit : choc sourd de terre, éboulis, raclement de griffes
-          this.tone('sine', 120 * r, 55, 0.16, 0.34 * vol);
-          this.noise('lowpass', 900 * r, 220, 0.2, 0.2 * vol);
-          this.noise('highpass', 2800, 1500, 0.07, 0.1 * vol, 0.03);
-          break;
-        case 'bombe':
-          // la bombe éclate : pet mouillé, grondement qui s'effondre, éclaboussures
-          this.noise('bandpass', 1900 * r, 260, 0.28, 0.3 * vol);
-          this.tone('sine', 130 * r, 38, 0.5, 0.42 * vol);
-          this.tone('triangle', 320 * r, 85, 0.22, 0.14 * vol, 0.02);
-          this.noise('highpass', 3200, 1200, 0.14, 0.12 * vol, 0.06);
-          break;
-        case 'nuee':
-          // bourdonnement bref : trois ailes un peu désaccordées et un souffle fin
-          this.tone('sawtooth', 205 * r, 235 * r, 0.34, 0.05 * vol);
-          this.tone('sawtooth', 212 * r, 248 * r, 0.34, 0.045 * vol, 0.02);
-          this.tone('sawtooth', 198 * r, 226 * r, 0.3, 0.04 * vol, 0.05);
-          this.noise('bandpass', 1500, 2400, 0.3, 0.05 * vol, 0, 3);
-          break;
-        case 'criRampant':
-          // petit glapissement de carapace : deux notes brèves qui montent, claquement de pinces
-          this.tone('triangle', 520 * r, 760 * r, 0.09, 0.12 * vol);
-          this.tone('triangle', 640 * r, 980 * r, 0.1, 0.1 * vol, 0.07);
-          this.noise('bandpass', 2600, 1800, 0.05, 0.08 * vol, 0.01, 3);
-          break;
-        case 'criVolant':
-          // trille d'ailes de verre : sifflement aigu qui monte et petit bourdon
-          this.tone('sine', 1500 * r, 2500 * r, 0.14, 0.09 * vol);
-          this.tone('sine', 1800 * r, 2900 * r, 0.12, 0.06 * vol, 0.05);
-          this.tone('sawtooth', 230 * r, 300 * r, 0.16, 0.035 * vol);
-          break;
-        case 'rugissement':
-          // méga qui entre en combat : souffle rauque et grave qui s'effondre
-          this.noise('lowpass', 700, 150, 0.9, 0.22 * vol, 0, 1.2);
-          this.tone('sawtooth', 96 * r, 42, 1.0, 0.12 * vol);
-          this.tone('sawtooth', 100 * r, 44, 1.0, 0.1 * vol, 0.02);
-          this.tone('sine', 52, 34, 1.1, 0.3 * vol, 0.05);
-          break;
-        case 'stridule': {
-          // crissement de pattes et de carapace : six minuscules impulsions rapprochées
-          const f = this.hauteurStrid * r;
-          for (let i = 0; i < 6; i++) this.tone('square', f * (1 + (i % 2) * 0.06), f * 0.92, 0.022, 0.025 * vol, i * 0.03);
-          this.noise('highpass', 4500, 3000, 0.16, 0.04 * vol);
-          break;
-        }
-        case 'archeAiles':
-          // battement d'ailes géantes, grave et lent : un souffle d'air qui roule et deux basses très douces, sans attaque brusque
-          this.tone('sine', 52 * r, 38 * r, 1.4, 0.07 * vol, 0.0);
-          this.tone('triangle', 78 * r, 60 * r, 1.2, 0.03 * vol, 0.06);
-          this.noise('lowpass', 520, 160, 1.5, 0.05 * vol, 0.0, 3);
-          this.noise('bandpass', 300, 140, 1.2, 0.03 * vol, 0.5, 2);
-          break;
-        case 'archeEnvol':
-          // envol de l'Arche : une longue montée grave, un grand souffle d'air et trois battements lourds
-          this.tone('sine', 40 * r, 120 * r, 3.2, 0.16 * vol, 0.0);
-          this.tone('triangle', 60 * r, 180 * r, 3.0, 0.07 * vol, 0.1);
-          this.noise('lowpass', 300, 900, 3.0, 0.1 * vol, 0.0, 3);
-          for (let i = 0; i < 3; i++) this.tone('sine', 58 * r, 34 * r, 0.9, 0.12 * vol, 0.5 + i * 0.9);
-          break;
-        case 'ruche':
-          // bourdonnement doux et grave d'une ruche : trois ailes très désaccordées, souffle fin, long et sans attaque brusque
-          this.tone('sawtooth', 96 * r, 100 * r, 2.4, 0.018 * vol, 0.0);
-          this.tone('sawtooth', 101 * r, 97 * r, 2.4, 0.016 * vol, 0.05);
-          this.tone('triangle', 192 * r, 198 * r, 2.2, 0.02 * vol, 0.1);
-          this.noise('bandpass', 700, 900, 2.0, 0.018 * vol, 0.1, 2);
-          break;
-        case 'libelluleBourdon':
-          // libellule irisée : bourdonnement aigu et nerveux, quatre ailes très rapides qui se désaccordent, léger frisson de souffle
-          this.tone('sawtooth', 640 * r, 700 * r, 0.5, 0.03 * vol);
-          this.tone('sawtooth', 668 * r, 612 * r, 0.5, 0.026 * vol, 0.02);
-          this.tone('triangle', 1290 * r, 1420 * r, 0.46, 0.024 * vol, 0.04);
-          this.tone('sine', 2480 * r, 2620 * r, 0.3, 0.012 * vol, 0.1);
-          this.noise('bandpass', 3400, 4200, 0.4, 0.02 * vol, 0.02, 3);
-          break;
-        case 'bombeChute':
-          // bombe d'acide qui tombe : sifflement qui plonge et un souffle fin
-          this.tone('sine', 2300 * r, 360 * r, 0.62, 0.1 * vol);
-          this.tone('triangle', 1500 * r, 280 * r, 0.6, 0.04 * vol, 0.03);
-          this.noise('highpass', 4200, 2200, 0.5, 0.03 * vol, 0.05);
-          break;
-        case 'zepSiffle':
-          // sifflement des bombes qui se détachent : deux notes pures qui plongent, 1,4 s, et un souffle fin qui s'éteint
-          this.tone('sine', 2700 * r, 520 * r, 1.4, 0.08 * vol);
-          this.tone('sine', 2250 * r, 430 * r, 1.4, 0.06 * vol, 0.12);
-          this.tone('triangle', 1350 * r, 300 * r, 1.3, 0.03 * vol, 0.2);
-          this.noise('highpass', 5200, 2600, 1.2, 0.03 * vol, 0.1, 2);
-          break;
-        case 'zepBombe':
-          // bombe lourde : thump grave, craquement de tôle, grondement
-          this.tone('sine', 120 * r, 38 * r, 0.42, 0.3 * vol);
-          this.tone('triangle', 210 * r, 70 * r, 0.22, 0.16 * vol);
-          this.noise('lowpass', 900, 160, 0.4, 0.22 * vol, 0, 1);
-          this.noise('bandpass', 2400 * r, 900, 0.14, 0.1 * vol);
-          break;
-        case 'fwoump':
-          // lance-ciel : « fwoump » grave et sec, la poche d'air qui claque, un souffle bref et les épines qui fusent
-          this.tone('sine', 150 * r, 52 * r, 0.2, 0.3 * vol);
-          this.tone('triangle', 96 * r, 46 * r, 0.14, 0.16 * vol);
-          this.noise('lowpass', 800, 150, 0.1, 0.16 * vol, 0, 1);
-          this.noise('bandpass', 2800 * r, 1700, 0.07, 0.05 * vol, 0.03, 2);
-          break;
-        case 'bombePloc':
-          // impact acide : « ploc » rond et mouillé, éclaboussure, puis un grésillement de flaque qui ronge
-          this.tone('sine', 320 * r, 90 * r, 0.14, 0.34 * vol);
-          this.tone('sine', 540 * r, 170 * r, 0.09, 0.14 * vol, 0.02);
-          this.noise('bandpass', 1500 * r, 700, 0.12, 0.2 * vol);
-          this.noise('highpass', 4600, 2600, 0.5, 0.05 * vol, 0.1, 2);
-          break;
-        case 'dard':
-          // dard : sifflement fin qui plonge, petit claquement à l'impact
-          this.tone('sine', 1900 * r, 520 * r, 0.16, 0.07 * vol);
-          this.noise('highpass', 3200, 2000, 0.05, 0.05 * vol, 0.13);
-          break;
-        case 'famine':
-          this.tone('sine', 196, 147, 0.5, 0.2);
-          this.tone('sine', 147, 98, 0.7, 0.2, 0.45);
-          break;
+  private joue(g: Groupe): void {
+    const b = this.b, ctx = this.ctx;
+    if (!b || !ctx || this.muted || ctx.state !== 'running') return;
+    const name = g.nom as SfxName;
+    const c = this.compteurs;
+    const now = performance.now();
+    const prev = this.last.get(name);
+    if (prev !== undefined && now - prev < GAP[name]) { c.refusIntervalle++; return; }
+    const prio = PRIORITY.has(name);
+    if (!prio && (b.vivants >= MAX_NOEUDS || b.couches >= MAX_COUCHES)) { c.refusNoeuds++; return; }
+    const cat = categorieDe(name);
+    if (!this.limiteur.libre(cat, now, prio)) { c.refusCategorie++; return; }
+    this.last.set(name, now);
+    c.joues++;
+    if (g.n > 1) c.regroupes += g.n - 1;
+    if (JINGLES.has(name)) this.music?.duck();
+    this.canard(name);
+    // distance et zoom : seulement pour les sons de monde
+    let gain = 1, coupure = COUPURE_MAX;
+    // (une alerte sans position, comme l'éclosion d'une méga, s'adresse au joueur : jamais assourdie)
+    if (estSonDeMonde(name) && (g.dist !== null || !ALERTES.has(name))) {
+      if (g.dist !== null) { const a = attenuationMonde(g.dist, this.cadre.zoom); gain = a.gain; coupure = a.coupure; }
+      else {
+        // ancien appel (volume et panoramique seulement) : le volume porte déjà la distance, on n'ajoute que le zoom et le filtre
+        gain = attenuationZoom(this.cadre.zoom).gain;
+        coupure = attenuationMonde(distanceEstimee(g.vol, g.pan), this.cadre.zoom).coupure;
       }
     }
+    b.ouvrir(cat, gain, g.pan, coupure);
+    const echelle = echelleSfx(name);
+    const riche = RICHES.has(name) ? g.richesse : 1;
+    if (name === 'absorbe') {
+      // une ligne qui débite bien monte d'un degré à chaque absorption rapprochée
+      this.chaine = now - this.lastAbsorbe < 600 ? Math.min(this.chaine + 1, CHAINE_ABSORBE.length - 1) : 0;
+      this.lastAbsorbe = now;
+    }
+    const x = { chaine: this.chaine, strid: this.hauteurStrid };
+    let retard = 0;
+    for (let k = 0; k < riche; k++) {
+      // richesse d'un groupe : la recette rejouée plus bas, un peu plus tard, avec une autre variation
+      const va = this.variateur.suivante(name);
+      b.echelle = echelle * Math.pow(0.6, k);
+      b.etire = va.duree;
+      b.retard = retard;
+      b.decalage = va.u[0];
+      jouerRecette(b, name, g.vol * va.volume, va, x);
+      retard += 0.022 + 0.03 * va.u[2];
+    }
+    const duree = Math.max(0, b.fin - ctx.currentTime) * 1000;
+    b.fermer();
+    // la queue d'un son long ne bloque pas sa catégorie : on ne compte que son début
+    this.limiteur.occuper(cat, now + Math.min(duree, DUREE_COMPTEE_MS));
   }
+
+  /** Creux léger de l'ambiance (biome, essaim, nappe) pendant une alerte, puis retour en fondu. */
+  private canard(name: SfxName): void {
+    const k = canardAmbiance(name);
+    if (k.facteur >= 1 || !this.ambBus || !this.ctx) return;
+    try {
+      const t = this.ctx.currentTime, p = this.ambBus.gain;
+      p.cancelScheduledValues(t);
+      p.setTargetAtTime(k.facteur, t, 0.06);
+      p.setTargetAtTime(1, t + k.duree, 0.5);
+    } catch { /* rien */ }
+  }
+
+  /** Nœuds des bruitages ponctuels : couches en cours, nœuds vivants, pic, nœuds fixes, créés depuis le début. */
+  mesure(): { couches: number; vivants: number; pic: number; fixes: number; crees: number } {
+    const b = this.b;
+    return b ? { couches: b.couches, vivants: b.vivants, pic: b.picVivants, fixes: b.fixes, crees: b.crees } : { couches: 0, vivants: 0, pic: 0, fixes: 0, crees: 0 };
+  }
+
+  /** Compteurs de densité depuis le début : demandes, sons joués, demandes fondues dans un groupe, refus par cause. */
+  stats(): Readonly<Record<string, number>> { return { ...this.compteurs }; }
 }

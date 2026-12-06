@@ -35,7 +35,7 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   boss: 2.2,
   bossChute: 2.2,
   bossPas: 0.9,
-  bossCanon: 0.9,
+  bossCanon: 0.85,
   // voix des bibittes : brèves, fréquentes ou rares, jamais au niveau d'une alerte
   criRampant: 0.7,
   criVolant: 0.65,
@@ -49,10 +49,10 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   dard: 0.6,
   // escadrille : bourdon aigu, chute et ploc acide de la bombe, brefs, sous les alertes
   libelluleBourdon: 0.6,
-  bombeChute: 0.7,
+  bombeChute: 0.65,
   bombePloc: 0.8,
   // Zeppelin : sifflement discret, bombes sourdes et fréquentes (sous les alertes)
-  zepSiffle: 0.9,
+  zepSiffle: 0.85,
   zepBombe: 0.75,
   // lance-ciel : fwoump grave et sec, fréquent (plusieurs organes), sous les alertes
   fwoump: 0.7,

@@ -7,13 +7,12 @@ import { CREATURES } from '../content/content';
 import type { Creature } from '../sim/types';
 import type { Sfx } from './audio';
 import {
-  SANS_CRI_ECLOSION, chanceStridulation, compterVisibles, criEclosion, dansCadre, entreEnCombat, familleDe, peutRugir,
+  SANS_CRI_ECLOSION, chanceStridulation, compterVisibles, criEclosion, entreEnCombat, familleDe, peutRugir,
   type BibitteVue, type Cadre,
 } from './voixBibittesMath';
 
-/** volume d'un son venu du champ de vision, puis de hors champ (il s'entend à peine) */
+/** volume d'un cri ; la distance au centre de l'écran et le zoom l'atténuent ensuite (voir bruitages.ts) */
 const VOL_VUE = 0.8;
-const VOL_HORS = 0.25;
 
 export class SuiviBibittes {
   /** cible précédente de chaque bibitte connue (détection des éclosions et des entrées en combat) */
@@ -41,16 +40,15 @@ export class SuiviBibittes {
       if (!def) continue;
       presents.add(c.id);
       const fam = familleDe(def);
-      const vue = dansCadre(c.x, c.y, cadre);
       liste.push({ x: c.x, y: c.y, traits: def, poids: def.weight, enfouie: c.burrow === true });
       const avant = this.vus.get(c.id);
       this.vus.set(c.id, c.target);
       if (avant === undefined) {
         // nouvelle venue : cri d'éclosion (les méga ont déjà le leur par l'événement de la simulation)
-        if (amorce && fam !== 'mega' && !SANS_CRI_ECLOSION.includes(c.type)) sfx.play(criEclosion(fam), vue ? VOL_VUE : VOL_HORS);
+        if (amorce && fam !== 'mega' && !SANS_CRI_ECLOSION.includes(c.type)) sfx.playMonde(criEclosion(fam), c.x, c.y, VOL_VUE);
       } else if (fam === 'mega' && entreEnCombat(avant, c.target) && peutRugir(now, this.rugi.get(c.id))) {
         this.rugi.set(c.id, now);
-        sfx.play('rugissement', vue ? 1 : VOL_HORS);
+        sfx.playMonde('rugissement', c.x, c.y);
       }
     }
     for (const id of this.vus.keys()) if (!presents.has(id)) { this.vus.delete(id); this.rugi.delete(id); }
