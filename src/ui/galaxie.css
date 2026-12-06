@@ -55,6 +55,9 @@
   .vg-tete h2 { font-size: 17px; }
   .vg-tete p { font-size: 11.5px; }
   .vg-layer.vg-a-fiche .vg-legende { display: none; }
+  /* téléphone portrait : les boutons de vue en rangée compacte sous l'en-tête, hors de la spirale de planètes */
+  .vg-zoom { flex-direction: row; gap: 5px; top: calc(60px + var(--sat, 0px)); }
+  .vg-zoom .vx-btn { min-width: 44px; min-height: 40px; padding: 2px 8px; font-size: 15px; }
   .vg-voyage-txt h1 { font-size: 22px; }
 }
 @media (max-height: 520px) {

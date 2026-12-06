@@ -12,7 +12,7 @@ const NO_DASH = new RegExp(String.fromCharCode(8212) + '|' + String.fromCharCode
 
 describe('règles de biome', () => {
   it('la prairie n’a que son orage, tous les biomes ont au moins une phrase', () => {
-    expect(reglesDuBiome(createGame(1))).toEqual({ nom: 'Ciel d\'orage', lignes: ['Météo : Orage.'] });
+    expect(reglesDuBiome(createGame(1))).toEqual({ nom: 'Ciel d’orage', lignes: ['Météo : Orage.'] });
     for (const b of BIOMES) {
       expect(b.regles?.nom).toBeTruthy();
       expect(regleLignes(b.regles).length).toBeGreaterThan(0);
@@ -48,7 +48,7 @@ describe('caractère et aperçu de la planète suivante', () => {
     expect(a.biome.nom).toBe('Marais');
     expect(a.biome.regle).toBe('Sol spongieux');
     expect(a.biome.lignes.length).toBeGreaterThan(0);
-    expect(a.biome.desc).toBe("De l'eau partout, des forêts touffues entre les bras morts.");
+    expect(a.biome.desc).toBe("De l’eau partout, des forêts touffues entre les bras morts.");
     expect(a.caractere).not.toBeNull();
     expect(a.bastions).toBeGreaterThan(0);
   });

@@ -11,11 +11,11 @@ export const GAME_NAME = 'Voracine';
 export const ITEMS: Record<ItemId, { name: string; color: string; desc: string }> = {
   biomasse:    { name: 'Biomasse',       color: '#8fd14f', desc: 'Chair et bois digérés. Fait pousser tout le reste.' },
   minerai_fer: { name: 'Minerai de fer', color: '#b0764f', desc: 'Brut. Doit être digéré pour donner du fer.' },
-  minerai_or:  { name: "Minerai d'or",   color: '#d9b64a', desc: "Brut. Doit être digéré pour donner de l'or." },
+  minerai_or:  { name: "Minerai d’or",   color: '#d9b64a', desc: "Brut. Doit être digéré pour donner de l’or." },
   fer:         { name: 'Fer',            color: '#c9d2dc', desc: 'Durcit les organes : parois, épines.' },
-  or:          { name: 'Or',             color: '#ffd84a', desc: "Conducteur nerveux. Paie l'évolution du cerveau." },
+  or:          { name: 'Or',             color: '#ffd84a', desc: "Conducteur nerveux. Paie l’évolution du cerveau." },
   methane:     { name: 'Méthane',        color: '#58d6c4', desc: 'Gaz des marais. Carburant des organes avancés.' },
-  ichor:       { name: 'Ichor',          color: '#ff4fd8', desc: "Matière rare que ta race traque d'un monde à l'autre." },
+  ichor:       { name: 'Ichor',          color: '#ff4fd8', desc: "Matière rare que ta race traque d’un monde à l’autre." },
   chitine:     { name: 'Chitine',        color: '#e8c9a0', desc: 'Fer et biomasse fusionnés par une glande. Armure des organes lourds.' },
   neurogel:    { name: 'Neurogel',       color: '#7aa8ff', desc: 'Or et méthane fusionnés par une glande. Nourrit les organes pensants.' },
 };
@@ -48,9 +48,9 @@ export const DIGESTS: { in: ItemId; out: ItemId }[] = [
 export const NODES: Record<number, { name: string; item: ItemId; color: string; absorbTicks: number }> = {
   [NodeKind.Arbre]:        { name: 'Arbre',             item: 'biomasse',    color: '#3f8a3a', absorbTicks: 8 },
   [NodeKind.GisementFer]:  { name: 'Gisement de fer',   item: 'minerai_fer', color: '#b0764f', absorbTicks: 20 },
-  [NodeKind.GisementOr]:   { name: "Gisement d'or",     item: 'minerai_or',  color: '#d9b64a', absorbTicks: 30 },
+  [NodeKind.GisementOr]:   { name: "Gisement d’or",     item: 'minerai_or',  color: '#d9b64a', absorbTicks: 30 },
   [NodeKind.EventMethane]: { name: 'Évent de méthane',  item: 'methane',     color: '#58d6c4', absorbTicks: 25 },
-  [NodeKind.VeineIchor]:   { name: "Veine d'ichor",     item: 'ichor',       color: '#ff4fd8', absorbTicks: 90 },
+  [NodeKind.VeineIchor]:   { name: "Veine d’ichor",     item: 'ichor',       color: '#ff4fd8', absorbTicks: 90 },
   // fragments célestes de la Pluie de météores (temporaires, voir METEORES et sim/meteores.ts)
   [NodeKind.FragmentIchor]:    { name: 'Fragment céleste (ichor)',    item: 'ichor',    color: '#ff9ef0', absorbTicks: 60 },
   [NodeKind.FragmentNeurogel]: { name: 'Fragment céleste (neurogel)', item: 'neurogel', color: '#9cc4ff', absorbTicks: 40 },
@@ -424,7 +424,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     lash: { damage: 7, cooldown: 20 },
   },
   mycelium: {
-    name: 'Mycélium', desc: 'Champignon qui digère le sol sous le tapis vivant : un filet de biomasse en continu, à l\'abri près du cerveau. Il lui faut de la place : pas deux côte à côte.',
+    name: 'Mycélium', desc: 'Champignon qui digère le sol sous le tapis vivant : un filet de biomasse en continu, à l’abri près du cerveau. Il lui faut de la place : pas deux côte à côte.',
     cost: { biomasse: 120 }, hp: 160, color: '#c9b8ff', stage: 2, place: 'tapis', buildTicks: 6 * TPS,
     yield: 0.5,
   },
@@ -454,7 +454,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     spawn: 'rampant', spawnTicks: 12 * TPS, spawnCost: { biomasse: 18 }, brood: 4, spawns: ['rampant', 'cracheuse', 'veilleur'],
   },
   cracheur: {
-    name: "Cracheur d'acide", desc: 'Projette une flaque acide qui ronge tout un groupe. Brûle du méthane.',
+    name: "Cracheur d’acide", desc: 'Projette une flaque acide qui ronge tout un groupe. Brûle du méthane.',
     cost: { biomasse: 60, chitine: 30, or: 15 }, hp: 200, color: '#b4e83a', stage: 3, place: 'tapis', buildTicks: 4 * TPS,
     range: 8, damage: 22, cooldown: 60, splash: 2, ammo: { methane: 0.5 }, hitsGround: true, hitsAir: false,
   },
@@ -469,12 +469,12 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     sentinelle: true,
   },
   ouvrieres: {
-    name: "Nid d'ouvrières", desc: "Un nid qui entretient trois ouvrières ailées, des abeilles-fourmis non combattantes. Dans un rayon de 12 tuiles, elles soignent les organes blessés (un peu de biomasse par point de vie), pressent la construction des organes en cours et referment les tentacules coupés, si les humains sont loin. Elles rentrent au nid dès qu'un humain approche, et les volants humains ou les tireurs antiaériens peuvent les abattre : le nid les refait contre un peu de biomasse.",
+    name: "Nid d’ouvrières", desc: "Un nid qui entretient trois ouvrières ailées, des abeilles-fourmis non combattantes. Dans un rayon de 12 tuiles, elles soignent les organes blessés (un peu de biomasse par point de vie), pressent la construction des organes en cours et referment les tentacules coupés, si les humains sont loin. Elles rentrent au nid dès qu’un humain approche, et les volants humains ou les tireurs antiaériens peuvent les abattre : le nid les refait contre un peu de biomasse.",
     cost: { biomasse: 90, chitine: 30 }, hp: 180, color: '#ffd45e', stage: 3, place: 'tapis', buildTicks: 4 * TPS,
     ouvrieres: true,
   },
   pont: {
-    name: 'Pont aérien', desc: "Un ballon de chair translucide, greffé sur un tentacule au bord d'un obstacle (eau, crevasse, roche). Désigne une tuile de sol sur l'autre rive, à 12 tuiles au plus : après quelques secondes de vol, une liane aérienne relie les deux rives et transporte comme un tentacule. Elle est fragile : les volants humains et les tireurs antiaériens la coupent, et la partie au-delà de la coupure dépérit tant qu'on ne relance pas le ballon. Chaque tuile de liane coûte un peu de biomasse. Moins cher que les Racines noyées, mais un seul obstacle à la fois.",
+    name: 'Pont aérien', desc: "Un ballon de chair translucide, greffé sur un tentacule au bord d’un obstacle (eau, crevasse, roche). Désigne une tuile de sol sur l’autre rive, à 12 tuiles au plus : après quelques secondes de vol, une liane aérienne relie les deux rives et transporte comme un tentacule. Elle est fragile : les volants humains et les tireurs antiaériens la coupent, et la partie au-delà de la coupure dépérit tant qu’on ne relance pas le ballon. Chaque tuile de liane coûte un peu de biomasse. Moins cher que les Racines noyées, mais un seul obstacle à la fois.",
     cost: { biomasse: 70, fer: 25 }, hp: 140, color: '#9fd8ff', stage: 2, place: 'ligne', buildTicks: 3 * TPS,
     pont: true,
   },
@@ -489,7 +489,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     spawn: 'broyeur', spawnTicks: 30 * TPS, spawnCost: { biomasse: 60, chitine: 6 }, brood: 2, spawns: ['broyeur'],
   },
   spawner: {
-    name: 'Spawner de tapis', desc: "Glande qui étale le tapis vivant autour d'elle : la zone où bâtir s'étend sans pousser de tentacule. Il faut la poser sur un tapis existant ; un spawner peut en nourrir un autre, plus loin. Coupé du tapis, il s'éteint et son tapis recule.",
+    name: 'Spawner de tapis', desc: "Glande qui étale le tapis vivant autour d’elle : la zone où bâtir s’étend sans pousser de tentacule. Il faut la poser sur un tapis existant ; un spawner peut en nourrir un autre, plus loin. Coupé du tapis, il s’éteint et son tapis recule.",
     cost: { biomasse: 90, fer: 25 }, hp: 140, color: '#7fd16a', stage: 2, place: 'tapis', buildTicks: 4 * TPS,
     tapisRadius: 4,
   },
@@ -503,19 +503,19 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     ammo: { methane: 0.05 },
   },
   lanceciel: {
-    name: 'Lance-ciel', desc: "Tige osseuse orientable qui ne vise que ce qui vole, de très loin (bien plus loin que l'aiguillon) : son bulbe se contracte, puis une grappe d'épines monte en cloche et retombe sur la cible. Dégâts forts contre les volants, redoutable contre le Zeppelin-forteresse, nacelles d'abord. Ne touche jamais le sol.",
+    name: 'Lance-ciel', desc: "Tige osseuse orientable qui ne vise que ce qui vole, de très loin (bien plus loin que l’aiguillon) : son bulbe se contracte, puis une grappe d’épines monte en cloche et retombe sur la cible. Dégâts forts contre les volants, redoutable contre le Zeppelin-forteresse, nacelles d’abord. Ne touche jamais le sol.",
     cost: { biomasse: 60, chitine: 70, methane: 15 }, hp: 170, color: '#c4dd6c', stage: 3, place: 'tapis', buildTicks: 5 * TPS,
     range: 17, damage: 90, cooldown: 2 * TPS, ammo: { biomasse: 0.5 }, hitsGround: false, hitsAir: true, lanceciel: true,
   },
   // sim-07 : arme de siège
   bombarde: {
-    name: 'Bombarde', desc: "Arme de siège : lance de lourdes boules d'acide sur les bastions et la forteresse, de plus loin que leurs canons. Elle ne vise jamais les humains : protège-la des sorties de la garnison. Brûle du méthane et un peu de biomasse à chaque tir.",
+    name: 'Bombarde', desc: "Arme de siège : lance de lourdes boules d’acide sur les bastions et la forteresse, de plus loin que leurs canons. Elle ne vise jamais les humains : protège-la des sorties de la garnison. Brûle du méthane et un peu de biomasse à chaque tir.",
     cost: { biomasse: 120, chitine: 80, or: 60 }, hp: 220, color: '#c9a227', stage: 3, place: 'tapis', buildTicks: 6 * TPS,
     range: 13, damage: 70, cooldown: 3 * TPS, ammo: { methane: 1, biomasse: 2 }, siege: true,
   },
   // ailes : créatures volantes
   ruche: {
-    name: 'Ruche ailée', desc: 'Fait éclore des libellules, des guêpes cracheuses, ou d\'un coup une nuée de moucherons qui ralentissent les humains. Ils volent par-dessus parois, eau et rochers, mais les fusils les touchent.',
+    name: 'Ruche ailée', desc: 'Fait éclore des libellules, des guêpes cracheuses, ou d’un coup une nuée de moucherons qui ralentissent les humains. Ils volent par-dessus parois, eau et rochers, mais les fusils les touchent.',
     cost: { biomasse: 220, chitine: 80, or: 25 }, hp: 280, color: '#e0c23a', stage: 3, place: 'tapis', buildTicks: 7 * TPS,
     spawn: 'libellule', spawnTicks: 10 * TPS, spawnCost: { biomasse: 30, chitine: 2 }, brood: 5, spawns: ['libellule', 'guepe', 'moucheron'],
   },
@@ -533,30 +533,30 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   },
   // volants lourds (stade 4) : frelons de siège, et le Porte-nuée, porte-avions vivant
   aerodrome: {
-    name: 'Aérodrome', desc: 'Fait éclore des frelons de siège, très durs contre les bastions et les structures, des libellules irisées (éclaireuses vives qui esquivent les tirs et marquent les humains), des scarabées-bombardiers (lourds, ils lâchent des bombes d\'acide puis reviennent se recharger), ou couve le Porte-nuée : un porte-avions vivant énorme et lent, qui largue sans cesse des libellules gratuites. Un seul Porte-nuée à la fois, prix colossal (voir sa fiche et le Codex). Elle couve aussi la Méduse céleste, un soutien qui soigne et paralyse (trois au plus). Les lance-filets humains gênent les frelons, pas le Porte-nuée.',
+    name: 'Aérodrome', desc: 'Fait éclore des frelons de siège, très durs contre les bastions et les structures, des libellules irisées (éclaireuses vives qui esquivent les tirs et marquent les humains), des scarabées-bombardiers (lourds, ils lâchent des bombes d’acide puis reviennent se recharger), ou couve le Porte-nuée : un porte-avions vivant énorme et lent, qui largue sans cesse des libellules gratuites. Un seul Porte-nuée à la fois, prix colossal (voir sa fiche et le Codex). Elle couve aussi la Méduse céleste, un soutien qui soigne et paralyse (trois au plus). Les lance-filets humains gênent les frelons, pas le Porte-nuée.',
     cost: { biomasse: 700, chitine: 260, or: 140 }, hp: 800, color: '#e8a23a', stage: 4, place: 'tapis', buildTicks: 12 * TPS,
     spawn: 'frelon', spawnTicks: 18 * TPS, spawnCost: { biomasse: 150, chitine: 10, methane: 6 }, brood: 8, spawns: ['frelon', 'irisee', 'scarabee', 'portenuee', 'meduseceleste'],
   },
   ruchevol: {
-    name: 'Ruche flottante', desc: "Une ruche vivante suspendue sous un ballon de chair translucide. Greffée sur un tentacule, elle pousse au sol puis, une fois mûre, s'élève et devient mobile : sélectionne-la, touche « Déplacer » puis un point de la carte, et elle y dérive lentement par-dessus tout, reliée à la colonie par un fil de soie (25 tuiles au plus du tentacule ou de l'organe le plus proche). Là où elle flotte, elle lâche des dards sur les humains en dessous, repère ceux qui approchent, et sert de point de ralliement aux frelons de l'Aérodrome. Les tireurs antiaériens et les drones la visent : abattue, elle s'écrase. Deux au plus.",
+    name: 'Ruche flottante', desc: "Une ruche vivante suspendue sous un ballon de chair translucide. Greffée sur un tentacule, elle pousse au sol puis, une fois mûre, s’élève et devient mobile : sélectionne-la, touche « Déplacer » puis un point de la carte, et elle y dérive lentement par-dessus tout, reliée à la colonie par un fil de soie (25 tuiles au plus du tentacule ou de l’organe le plus proche). Là où elle flotte, elle lâche des dards sur les humains en dessous, repère ceux qui approchent, et sert de point de ralliement aux frelons de l’Aérodrome. Les tireurs antiaériens et les drones la visent : abattue, elle s’écrase. Deux au plus.",
     cost: { biomasse: 900, chitine: 320, or: 160 }, hp: 500, color: '#f0c85a', stage: 3, place: 'ligne', buildTicks: 14 * TPS,
     ruchevol: true,
   },
   // merveille (stade 4) : un chantier de plus de deux minutes, visible de loin, que les humains veulent abattre
   arbremonde: {
-    name: 'Arbre-monde', desc: "La merveille de ta race : un arbre vivant colossal, unique par planète. Son chantier dure deux minutes et demie, pendant lesquelles il est fragile et visible de très loin : les humains viennent l'abattre en priorité. Achevé, il régénère organes et tentacules dans un rayon de 20 tuiles et en réduit l'entretien, lâche toutes les 30 secondes une volée de spores ailées gratuites contre les humains proches, et accélère la conquête des sites et des bastions. Abattu, il laisse une ruine et un choc qui affaiblit toute la colonie. Prix colossal.",
+    name: 'Arbre-monde', desc: "La merveille de ta race : un arbre vivant colossal, unique par planète. Son chantier dure deux minutes et demie, pendant lesquelles il est fragile et visible de très loin : les humains viennent l’abattre en priorité. Achevé, il régénère organes et tentacules dans un rayon de 20 tuiles et en réduit l’entretien, lâche toutes les 30 secondes une volée de spores ailées gratuites contre les humains proches, et accélère la conquête des sites et des bastions. Abattu, il laisse une ruine et un choc qui affaiblit toute la colonie. Prix colossal.",
     cost: { biomasse: 45000, chitine: 2200, fer: 1200, or: 1300, methane: 1400, neurogel: 1100, ichor: 16 }, hp: 9000, color: '#c2457f', stage: 4, place: 'tapis', buildTicks: 150 * TPS,
     merveille: true,
   },
   // merveille volante (stade 4) : un chantier de trois minutes au sol, puis une île de chair qui plane et sert d'ancre mobile
   arche: {
-    name: 'Arche volante', desc: "La seconde base de ta race : une île de chair suspendue sous des ailes membraneuses géantes, unique par planète. Son chantier dure trois minutes au sol, sur le tapis. Achevée, elle s'élève et dérive où tu la mènes (touche « Déplacer » puis un point de la carte), lentement mais sans limite de portée. Là où elle plane, elle compte comme un point relié : tu fais pousser des tentacules et poses des organes à partir de la tuile qu'elle survole (4 tuiles autour), même loin de la colonie ; ces pousses sont reliées au cerveau par un cordon aérien (transport plus lent) tant qu'elle reste au-dessus, et se coupent quand elle s'éloigne. Elle lâche des dards sur les humains en dessous et soigne les organes proches. Les tireurs antiaériens, les balistes et les drones la visent : à zéro point de vie elle s'écrase et la merveille est perdue. Prix colossal.",
+    name: 'Arche volante', desc: "La seconde base de ta race : une île de chair suspendue sous des ailes membraneuses géantes, unique par planète. Son chantier dure trois minutes au sol, sur le tapis. Achevée, elle s’élève et dérive où tu la mènes (touche « Déplacer » puis un point de la carte), lentement mais sans limite de portée. Là où elle plane, elle compte comme un point relié : tu fais pousser des tentacules et poses des organes à partir de la tuile qu’elle survole (4 tuiles autour), même loin de la colonie ; ces pousses sont reliées au cerveau par un cordon aérien (transport plus lent) tant qu’elle reste au-dessus, et se coupent quand elle s’éloigne. Elle lâche des dards sur les humains en dessous et soigne les organes proches. Les tireurs antiaériens, les balistes et les drones la visent : à zéro point de vie elle s’écrase et la merveille est perdue. Prix colossal.",
     cost: { biomasse: 64000, chitine: 3000, fer: 1500, or: 2000, methane: 2000, neurogel: 1800, ichor: 22 }, hp: 4500, color: '#d8a0c8', stage: 4, place: 'tapis', buildTicks: 180 * TPS,
     arche: true,
   },
   // méga aquatique (stade 4) : se pose au bord d'un grand lac, couve le Kraken des lacs
   abysse: {
-    name: 'Abysse', desc: "Gouffre vivant qu'on creuse au bord d'un grand lac (au moins 90 tuiles d'eau reliées, à trois tuiles au plus de la rive) : il couve le Kraken des lacs, une méga aquatique qui nage d'un lac relié à l'autre et jaillit des rives pour saisir tout ce qui passe à portée de ses huit tentacules. Un seul par planète, couvaison de plusieurs minutes et prix colossal. Choisis le lac où l'envoyer depuis sa fiche.",
+    name: 'Abysse', desc: "Gouffre vivant qu’on creuse au bord d’un grand lac (au moins 90 tuiles d’eau reliées, à trois tuiles au plus de la rive) : il couve le Kraken des lacs, une méga aquatique qui nage d’un lac relié à l’autre et jaillit des rives pour saisir tout ce qui passe à portée de ses huit tentacules. Un seul par planète, couvaison de plusieurs minutes et prix colossal. Choisis le lac où l’envoyer depuis sa fiche.",
     cost: { biomasse: 32000, chitine: 1700, fer: 700, or: 1000, methane: 900, neurogel: 800, ichor: 12 }, hp: 3200, color: '#1f8fa8', stage: 4, place: 'tapis', buildTicks: 90 * TPS,
     spawn: 'kraken', spawnTicks: 420 * TPS, spawnCost: { biomasse: 62000, chitine: 2700, or: 1800, methane: 1700, neurogel: 1600, ichor: 24 }, brood: 3, spawns: ['kraken'],
     abysse: true,
@@ -631,33 +631,33 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
   broyeur: { name: 'Broyeur', hp: 420, damage: 40, cooldown: 30, range: 1.5, speed: 1.3, color: '#7b2cbf', aggro: 60,
     desc: 'Bête lourde et blindée, faite pour encaisser et démolir.' },
   colosse: { name: 'Colosse', hp: 3200, damage: 120, cooldown: 36, range: 1.8, speed: 1.0, color: '#4a1a7a', aggro: 70,
-    desc: 'Un géant né d\'un cocon : il part aux sièges avec la meute.' },
+    desc: 'Un géant né d’un cocon : il part aux sièges avec la meute.' },
   // sim-06 : rôles
   cracheuse: { name: 'Cracheuse', hp: 55, damage: 11, cooldown: 24, range: 6, speed: 1.9, color: '#9be85a', aggro: 60,
     ranged: true, hitsAir: true, keep: 5, flee: 2.5, cost: { biomasse: 26, methane: 2 },
-    desc: 'Crache de l\'acide à distance, même sur ce qui vole (drones, barges). Elle garde ses distances et recule devant les fantassins.' },
+    desc: 'Crache de l’acide à distance, même sur ce qui vole (drones, barges). Elle garde ses distances et recule devant les fantassins.' },
   veilleur: { name: 'Veilleur', hp: 110, damage: 14, cooldown: 18, range: 1.3, speed: 3.2, color: '#ff8fd0', aggro: 80,
     hunter: true, cost: { biomasse: 30, chitine: 1 },
-    desc: 'Chasseur rapide : il traque d\'abord les humains les plus dangereux pour ton réseau (artilleurs, sapeurs, éclaireurs, incinérateurs) et les convois. Il ne va pas aux sièges.' },
+    desc: 'Chasseur rapide : il traque d’abord les humains les plus dangereux pour ton réseau (artilleurs, sapeurs, éclaireurs, incinérateurs) et les convois. Il ne va pas aux sièges.' },
   // ailes : créatures volantes, elles passent au-dessus de tout et ne suivent aucun chemin
   libellule: { name: 'Libellule', hp: 48, damage: 7, cooldown: 11, range: 1.2, speed: 4.4, color: '#4fe0c8', aggro: 75, hitsAir: true, flying: true,
     cost: { biomasse: 30, chitine: 2 },
-    desc: 'Insecte vif aux ailes de verre. Elle vole par-dessus parois, eau et rochers, et mord aussi bien au sol qu\'en l\'air. Fragile : les fusils des soldats la touchent.' },
+    desc: 'Insecte vif aux ailes de verre. Elle vole par-dessus parois, eau et rochers, et mord aussi bien au sol qu’en l’air. Fragile : les fusils des soldats la touchent.' },
   guepe: { name: 'Guêpe cracheuse', hp: 40, damage: 9, cooldown: 22, range: 5.5, speed: 3.4, color: '#f2d23a', aggro: 70, ranged: true, hitsAir: true, flying: true, keep: 4.5, flee: 2,
     cost: { biomasse: 44, chitine: 2, methane: 3 },
-    desc: 'Guêpe qui crache de l\'acide à distance, au sol comme en l\'air. Elle vole par-dessus tout et recule devant les fantassins trop proches.' },
+    desc: 'Guêpe qui crache de l’acide à distance, au sol comme en l’air. Elle vole par-dessus tout et recule devant les fantassins trop proches.' },
   // terriers : sous terre, ou kamikaze
   fouisseuse: { name: 'Fouisseuse', hp: 95, damage: 11, cooldown: 20, range: 1.2, speed: 2.6, color: '#b5803c', aggro: 60, hunter: true, burrower: true, ambush: 4,
     cost: { biomasse: 34, chitine: 2 },
-    desc: 'Elle creuse sous les obstacles et les parois : invisible et intouchable tant qu\'elle est sous terre, elle surgit au contact et frappe très fort du premier coup. Elle vise d\'abord artilleurs, sapeurs, éclaireurs et incinérateurs, et ne va pas aux sièges.' },
+    desc: 'Elle creuse sous les obstacles et les parois : invisible et intouchable tant qu’elle est sous terre, elle surgit au contact et frappe très fort du premier coup. Elle vise d’abord artilleurs, sapeurs, éclaireurs et incinérateurs, et ne va pas aux sièges.' },
   bombe: { name: 'Bombe vivante', hp: 70, damage: 0, cooldown: 30, range: 1, speed: 1.8, color: '#d8e04a', aggro: 60, hatchTicks: 22 * TPS,
     kamikaze: { radius: 2.8, damage: 120, fuse: 20, trigger: 1.5 },
     cost: { biomasse: 42, chitine: 3 },
-    desc: 'Lente à éclore. Elle court vers le plus gros groupe d\'humains, gonfle et clignote, puis explose : dégâts de zone, et elle est détruite. Le remède aux nuées de soldats. Les bastions encaissent aussi un peu.' },
+    desc: 'Lente à éclore. Elle court vers le plus gros groupe d’humains, gonfle et clignote, puis explose : dégâts de zone, et elle est détruite. Le remède aux nuées de soldats. Les bastions encaissent aussi un peu.' },
   moucheron: { name: 'Moucheron', hp: 6, damage: 1, cooldown: 14, range: 0.9, speed: 3.8, color: '#c8d870', aggro: 55, hitsAir: true, flying: true,
     swarm: { min: 8, max: 12 }, sting: { slow: 0.4, ticks: 3 * TPS }, cap: 36, hatchTicks: 18 * TPS, weight: 0.15,
     cost: { biomasse: 26 },
-    desc: 'Minuscule et fragile : une ruche en lâche de 8 à 12 d\'un coup. Chaque piqûre est faible, mais l\'humain piqué marche beaucoup plus lentement pendant quelques secondes. Ils servent aussi d\'appât : les fusils les visent.' },
+    desc: 'Minuscule et fragile : une ruche en lâche de 8 à 12 d’un coup. Chaque piqûre est faible, mais l’humain piqué marche beaucoup plus lentement pendant quelques secondes. Ils servent aussi d’appât : les fusils les visent.' },
   // volants lourds : le frelon se paie en nombre, le Porte-nuée est la plus chère des méga-bibittes
   frelon: { name: 'Frelon de siège', hp: 320, damage: 34, cooldown: 30, range: 1.4, speed: 3.0, color: '#e8742a', aggro: 70, flying: true, hitsAir: false,
     vsPost: 3.5, vsHuman: 0.35, weight: 2,
@@ -667,25 +667,25 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
   irisee: { name: 'Libellule irisée', hp: 34, damage: 4, cooldown: 9, range: 1.1, speed: 6.4, color: '#8fd0ff', aggro: 80, flying: true, hitsAir: true,
     dodge: 0.45, scout: true, vsPost: 0.4, weight: 0.5, cap: 10, hatchTicks: 7 * TPS,
     cost: { biomasse: 38, chitine: 2 },
-    desc: 'Éclaireuse irisée à quatre ailes, la plus rapide de tes bibittes mais fragile : chaque tir qui la vise a près d\'une chance sur deux de la rater. Elle harcèle de préférence les tireurs isolés, ses morsures sont faibles. Elle repère les humains proches : marqués, ils subissent un peu plus de dégâts de toute ta meute pendant quelques secondes.' },
+    desc: 'Éclaireuse irisée à quatre ailes, la plus rapide de tes bibittes mais fragile : chaque tir qui la vise a près d’une chance sur deux de la rater. Elle harcèle de préférence les tireurs isolés, ses morsures sont faibles. Elle repère les humains proches : marqués, ils subissent un peu plus de dégâts de toute ta meute pendant quelques secondes.' },
   scarabee: { name: 'Scarabée-bombardier', hp: 900, damage: 0, cooldown: 30, range: 4.5, speed: 1.5, color: '#4f9a3a', aggro: 60, flying: true, hitsAir: false,
     bombardier: true, weight: 4, cap: 4, hatchTicks: 30 * TPS,
     cost: { biomasse: 320, chitine: 80, methane: 60 },
-    desc: 'Gros scarabée cuirassé qui ouvre ses élytres pour voler. Il vole jusqu\'à un bastion ou un groupe d\'humains et lâche une bombe d\'acide en cloche : une flaque qui ronge humains et bâtiments pendant quelques secondes. Puis il rentre se recharger à l\'Aérodrome, sans défense. Les tireurs antiaériens et les lance-filets le visent en priorité.' },
+    desc: 'Gros scarabée cuirassé qui ouvre ses élytres pour voler. Il vole jusqu’à un bastion ou un groupe d’humains et lâche une bombe d’acide en cloche : une flaque qui ronge humains et bâtiments pendant quelques secondes. Puis il rentre se recharger à l’Aérodrome, sans défense. Les tireurs antiaériens et les lance-filets le visent en priorité.' },
   // soutien volant de l'Aérodrome : la Méduse céleste (soigne, paralyse)
   meduseceleste: { name: 'Méduse céleste', hp: 240, damage: 0, cooldown: 30, range: 1.5, speed: 0.7, color: '#7fe6d8', aggro: 30, flying: true, hitsAir: false,
     celeste: true, weight: 2, cap: 3, hatchTicks: 40 * TPS,
     cost: { biomasse: 420, chitine: 90, or: 40, methane: 30 },
-    desc: 'Grande ombrelle translucide qui dérive lentement au-dessus de ta colonie, sans jamais attaquer. Toutes les quelques secondes elle soigne un peu les organes et les créatures proches, et ses filaments paralysent un court instant les humains à pied qu\'elle frôle. Fragile : les tireurs la visent comme tout ce qui vole. Trois au plus à la fois.' },
+    desc: 'Grande ombrelle translucide qui dérive lentement au-dessus de ta colonie, sans jamais attaquer. Toutes les quelques secondes elle soigne un peu les organes et les créatures proches, et ses filaments paralysent un court instant les humains à pied qu’elle frôle. Fragile : les tireurs la visent comme tout ce qui vole. Trois au plus à la fois.' },
   // Arbre-monde : volée de spores gratuites, qui s'éteignent d'elles-mêmes (ARBRE.volee)
   spore: { name: 'Spore ailée', hp: 26, damage: 5, cooldown: 10, range: 1.1, speed: 5.4, color: '#ffd0f0', aggro: 30, hitsAir: true, flying: true, weight: 0,
-    desc: "Petite graine ailée lâchée par l'Arbre-monde : gratuite, elle fonce sur les humains proches puis s'éteint au bout d'une trentaine de secondes. Fragile, mais la volée est nombreuse.",
+    desc: "Petite graine ailée lâchée par l’Arbre-monde : gratuite, elle fonce sur les humains proches puis s’éteint au bout d’une trentaine de secondes. Fragile, mais la volée est nombreuse.",
   },
   // méga-bibittes : stade 4, très chères, une seule vivante de chaque type
   leviathan: { name: 'Léviathan ailé', hp: 36000, damage: 90, cooldown: 60, range: 8, speed: 0.7, color: '#2fc4a8', aggro: 70, ranged: true, hitsAir: true, flying: true,
     keep: 7, splash: 2.6, mega: true, cap: 1,
     cost: { biomasse: 18000, chitine: 800, or: 500, methane: 700 },
-    desc: 'Méga-bibitte volante. Lente et énorme, elle souffle un nuage d\'acide qui ronge tout un groupe, au sol comme en l\'air. Une seule à la fois, et elle coûte une fortune.' },
+    desc: 'Méga-bibitte volante. Lente et énorme, elle souffle un nuage d’acide qui ronge tout un groupe, au sol comme en l’air. Une seule à la fois, et elle coûte une fortune.' },
   behemoth: { name: 'Béhémoth', hp: 28000, damage: 150, cooldown: 60, range: 2.6, speed: 0.9, color: '#6a1fa0', aggro: 70, mega: true, cap: 1, vsPost: 1.2, splash: 1.6,
     cost: { biomasse: 15000, chitine: 700, or: 400, methane: 400, ichor: 6 },
     desc: 'Méga-bibitte du sol, cuirassée comme une forteresse. Ses coups brisent bastions et forteresse. Une seule à la fois, et elle coûte une fortune.' },
@@ -693,27 +693,27 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
     keep: 6, splash: 1.8, mega: true, cap: 1, vsPost: 1.5, weight: 6,
     lays: { type: 'libellule', every: 4 * TPS, cap: 8, verb: 'largue', article: 'une' }, hatchTicks: 260 * TPS,
     cost: { biomasse: 28000, chitine: 1300, or: 800, methane: 900, neurogel: 700, ichor: 10 },
-    desc: 'Méga-bibitte volante, porte-avions vivant. Presque immobile, énorme, avec des points de vie colossaux : elle largue une libellule gratuite toutes les 4 secondes, jusqu\'à huit en vie, et crache de l\'acide en zone. Le filet des lance-filets ne la retient pas. Une seule à la fois, et c\'est la bibitte la plus chère du jeu.' },
+    desc: 'Méga-bibitte volante, porte-avions vivant. Presque immobile, énorme, avec des points de vie colossaux : elle largue une libellule gratuite toutes les 4 secondes, jusqu’à huit en vie, et crache de l’acide en zone. Le filet des lance-filets ne la retient pas. Une seule à la fois, et c’est la bibitte la plus chère du jeu.' },
   serpent: { name: 'Serpent céleste', hp: 100000, damage: 200, cooldown: 40 * TPS, range: 2, speed: 1.6, color: '#7a3fd0', aggro: 80, hitsAir: true, flying: true,
     mega: true, cap: 1, vsPost: 1.5, weight: 8, serpent: true, hatchTicks: 600 * TPS,
     cost: { biomasse: 85000, chitine: 3600, or: 2400, methane: 2700, neurogel: 2100, ichor: 30 },
-    desc: 'La méga-bibitte ultime : un immense serpent volant, fait d\'anneaux qui suivent sa tête et ondulent dans le ciel. Il plonge sur un bastion ou la forteresse, le traverse en ligne et écrase tout ce qui est sous son corps, puis remonte et se recharge longuement. Une seule barre de vie, mais son corps raccourcit quand elle baisse. Débloqué après deux méga-bibittes différentes écloses, c\'est la bibitte la plus chère du jeu.' },
+    desc: 'La méga-bibitte ultime : un immense serpent volant, fait d’anneaux qui suivent sa tête et ondulent dans le ciel. Il plonge sur un bastion ou la forteresse, le traverse en ligne et écrase tout ce qui est sous son corps, puis remonte et se recharge longuement. Une seule barre de vie, mais son corps raccourcit quand elle baisse. Débloqué après deux méga-bibittes différentes écloses, c’est la bibitte la plus chère du jeu.' },
   kraken: { name: 'Kraken des lacs', hp: 70000, damage: 0, cooldown: 30, range: 6.5, speed: 2.2, color: '#14606e', aggro: 34,
     mega: true, cap: 1, vsPost: 1, weight: 7, kraken: true, hatchTicks: 420 * TPS,
     cost: { biomasse: 62000, chitine: 2700, or: 1800, methane: 1700, neurogel: 1600, ichor: 24 },
-    desc: 'Méga aquatique : une masse sombre qui nage sous la surface d\'un lac et de tous les lacs reliés au sien, sans jamais en sortir. Ses huit tentacules jaillissent des rives : tout humain, véhicule ou barge à six tuiles et demie de l\'eau est saisi et entraîné sous la surface, et les bastions du bord sont fouettés. La nuit il remonte et frappe bien plus loin. Hors de portée des rives il est inutile. Une seule à la fois, très chère.' },
+    desc: 'Méga aquatique : une masse sombre qui nage sous la surface d’un lac et de tous les lacs reliés au sien, sans jamais en sortir. Ses huit tentacules jaillissent des rives : tout humain, véhicule ou barge à six tuiles et demie de l’eau est saisi et entraîné sous la surface, et les bastions du bord sont fouettés. La nuit il remonte et frappe bien plus loin. Hors de portée des rives il est inutile. Une seule à la fois, très chère.' },
   tempete: { name: 'Reine des tempêtes', hp: 72000, damage: 0, cooldown: 30, range: 6, speed: 0.6, color: '#3d4a9a', aggro: 75, hitsAir: true, flying: true,
     mega: true, cap: 1, vsPost: 1, weight: 7, tempete: true, hatchTicks: 480 * TPS,
     cost: { biomasse: 74000, chitine: 3150, or: 2100, methane: 2200, neurogel: 1850, ichor: 27 },
-    desc: 'Méga-bibitte volante qui commande la météo : une immense bibitte sombre aux ailes parcourues d\'éclairs, qui plane lentement. Une tempête la suit sur dix tuiles : la pluie et le vent ralentissent les humains, ses éclairs sautent d\'une unité à l\'autre, drones et barges tombent du ciel, et tes organes de défense pris dans la tempête tirent plus vite. Sur ton ordre, son Cyclone balaie une ligne, soulève les humains et les projette. Pendant la recharge du Cyclone, elle encaisse moins bien. Une seule à la fois, pour un prix colossal.' },
+    desc: 'Méga-bibitte volante qui commande la météo : une immense bibitte sombre aux ailes parcourues d’éclairs, qui plane lentement. Une tempête la suit sur dix tuiles : la pluie et le vent ralentissent les humains, ses éclairs sautent d’une unité à l’autre, drones et barges tombent du ciel, et tes organes de défense pris dans la tempête tirent plus vite. Sur ton ordre, son Cyclone balaie une ligne, soulève les humains et les projette. Pendant la recharge du Cyclone, elle encaisse moins bien. Une seule à la fois, pour un prix colossal.' },
   nueemere: { name: 'Nuée-mère', hp: 120000, damage: 0, cooldown: 30, range: 12, speed: 0.5, color: '#2f8f9a', aggro: 75, hitsAir: true, flying: true,
     mega: true, cap: 1, vsPost: 1, weight: 9, nueemere: true, hatchTicks: 700 * TPS,
     cost: { biomasse: 110000, chitine: 4700, or: 3200, methane: 3500, neurogel: 2900, ichor: 40 },
-    desc: 'Méga-bibitte volante, la plus chère du jeu : une immense raie organique, aux ailes ondulantes parcourues de lueurs, qui plane lentement au-dessus de la carte. Elle ne frappe pas elle-même : elle largue sans cesse, de son ventre, des essaims de libellules irisées (et de temps en temps un frelon de siège) sur les humains. Son dos est cuirassé, mais pendant ses largages son ventre est ouvert et elle encaisse bien plus de dégâts : c\'est le moment de la frapper. Une seule à la fois.' },
+    desc: 'Méga-bibitte volante, la plus chère du jeu : une immense raie organique, aux ailes ondulantes parcourues de lueurs, qui plane lentement au-dessus de la carte. Elle ne frappe pas elle-même : elle largue sans cesse, de son ventre, des essaims de libellules irisées (et de temps en temps un frelon de siège) sur les humains. Son dos est cuirassé, mais pendant ses largages son ventre est ouvert et elle encaisse bien plus de dégâts : c’est le moment de la frapper. Une seule à la fois.' },
   reine: { name: 'Reine-mère', hp: 24000, damage: 70, cooldown: 60, range: 2.4, speed: 0.5, color: '#d6a640', aggro: 70, mega: true, cap: 1, vsPost: 1,
     lays: { type: 'rampant', every: 5 * TPS, cap: 12 }, hatchTicks: 200 * TPS,
     cost: { biomasse: 17000, chitine: 750, or: 450, methane: 500, neurogel: 400 },
-    desc: 'Méga-bibitte pondeuse. Très lente, énorme, elle marche avec la meute et pond un rampant toutes les 5 secondes, jusqu\'à douze en vie. Ses propres coups sont faibles : sa force, c\'est la couvée. Une seule à la fois, et elle coûte une fortune.' },
+    desc: 'Méga-bibitte pondeuse. Très lente, énorme, elle marche avec la meute et pond un rampant toutes les 5 secondes, jusqu’à douze en vie. Ses propres coups sont faibles : sa force, c’est la couvée. Une seule à la fois, et elle coûte une fortune.' },
 };
 
 /**
@@ -830,7 +830,7 @@ export const NUEEMERE = {
 /** sim-06 : consignes des couveuses et matrices (Organ.posture ; absent = 'chasse'). */
 export const POSTURE_ORDER: PostureId[] = ['chasse', 'garde', 'escorte', 'siege'];
 export const POSTURES: Record<PostureId, { name: string; desc: string }> = {
-  chasse: { name: 'Chasse', desc: 'Les créatures attaquent l\'humain le plus proche, les avant-postes, partent aux sièges en meute, sinon attendent du côté de l\'assaut.' },
+  chasse: { name: 'Chasse', desc: 'Les créatures attaquent l’humain le plus proche, les avant-postes, partent aux sièges en meute, sinon attendent du côté de l’assaut.' },
   garde: { name: 'Garde', desc: 'Les créatures restent à moins de 14 tuiles de leur couveuse et attaquent tout ce qui y entre. Pour protéger un point précis.' },
   escorte: { name: 'Patrouille des lignes', desc: 'Sans ennemi en vue, les créatures courent vers le dernier tentacule attaqué et y combattent. La réponse aux coupeurs de lignes.' },
   siege: { name: 'Assaut', desc: 'Les créatures ignorent les humains au loin et marchent en meute sur le bastion ou la forteresse la plus proche.' },
@@ -905,12 +905,12 @@ export const HUMANS: Record<HumanId, HumanDef> = {
   mecha: {
     name: 'Mécha-goliath', hp: 30000, damage: 38, cooldown: 7, range: 3.4, speed: 0.38, color: '#2c4aa0', flying: false, cost: 0, fromWave: 10, vsStructure: 1.6,
     role: 'mecha', boss: true, vision: 17, splash: 2,
-    desc: 'Boss : marcheur géant, lent comme une montagne. Son canon lourd détruit un organe par tir, de très loin. De près, son lance-flammes brûle tentacules et créatures. Il arrive tous les 20 assauts à partir du 10e, annoncé à l\'avance.',
+    desc: 'Boss : marcheur géant, lent comme une montagne. Son canon lourd détruit un organe par tir, de très loin. De près, son lance-flammes brûle tentacules et créatures. Il arrive tous les 20 assauts à partir du 10e, annoncé à l’avance.',
   },
   croiseur: {
     name: 'Croiseur aérien', hp: 22000, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#4a5878', flying: true, cost: 0, fromWave: 15, vsStructure: 1,
     role: 'croiseur', boss: true,
-    desc: 'Boss : énorme vaisseau qui plane au-dessus de tout. Il largue des soldats en route et bombarde une ligne entière. Seuls les aiguillons et les créatures qui touchent les volants l\'atteignent. Il arrive à l\'assaut 20 et tous les 20 assauts, et dès l\'assaut 15 sur les planètes difficiles.',
+    desc: 'Boss : énorme vaisseau qui plane au-dessus de tout. Il largue des soldats en route et bombarde une ligne entière. Seuls les aiguillons et les créatures qui touchent les volants l’atteignent. Il arrive à l’assaut 20 et tous les 20 assauts, et dès l’assaut 15 sur les planètes difficiles.',
   },
   zeppelin: {
     name: 'Zeppelin-forteresse', hp: 52000, damage: 0, cooldown: 30, range: 0, speed: 0.3, color: '#b8a77c', flying: true, cost: 0, fromWave: 35, vsStructure: 1,
@@ -919,9 +919,9 @@ export const HUMANS: Record<HumanId, HumanDef> = {
   },
   /** colosse des assauts de boss (tous les 10 assauts). */
   titan:        { name: 'Titan',        hp: 4500, damage: 50, cooldown: 40, range: 5.5, speed: 0.6, color: '#1f3fa8', flying: false, cost: 80, fromWave: 10, vsStructure: 1.5, desc: 'Colosse blindé qui mène les grands assauts : il abat un organe en quelques coups.' },
-  soldat:       { name: 'Soldat',       hp: 35,  damage: 3,  cooldown: 15, range: 4,   speed: 1.5, color: '#5fb0ff', flying: false, cost: 1,  fromWave: 1,  vsStructure: 1, desc: 'Fantassin ordinaire : il marche vers le cerveau et tire sur ce qu\'il croise.' },
+  soldat:       { name: 'Soldat',       hp: 35,  damage: 3,  cooldown: 15, range: 4,   speed: 1.5, color: '#5fb0ff', flying: false, cost: 1,  fromWave: 1,  vsStructure: 1, desc: 'Fantassin ordinaire : il marche vers le cerveau et tire sur ce qu’il croise.' },
   incinerateur: { name: 'Incinérateur', hp: 70,  damage: 6,  cooldown: 6,  range: 1.8, speed: 1.2, color: '#ff9a3c', flying: false, cost: 3,  fromWave: 3,  vsStructure: 1.5, desc: 'Lance-flammes à courte portée, redoutable contre tes tentacules et tes parois.' },
-  drone:        { name: 'Drone',        hp: 40,  damage: 3,  cooldown: 10, range: 5,   speed: 2.6, color: '#9fe8ff', flying: true,  cost: 4,  fromWave: 7,  vsStructure: 1, desc: 'Machine volante : elle passe au-dessus des parois, seuls les aiguillons l\'atteignent.' },
+  drone:        { name: 'Drone',        hp: 40,  damage: 3,  cooldown: 10, range: 5,   speed: 2.6, color: '#9fe8ff', flying: true,  cost: 4,  fromWave: 7,  vsStructure: 1, desc: 'Machine volante : elle passe au-dessus des parois, seuls les aiguillons l’atteignent.' },
   marcheur:     { name: 'Marcheur',     hp: 480, damage: 30, cooldown: 45, range: 5.5, speed: 0.8, color: '#3d6fd9', flying: false, cost: 12, fromWave: 8,  vsStructure: 1.5, desc: 'Machine de guerre lente et lourde, qui encaisse beaucoup et frappe fort.' },
   // sim-01 : unités à tactique propre
   eclaireur: {
@@ -932,17 +932,17 @@ export const HUMANS: Record<HumanId, HumanDef> = {
   sapeur: {
     name: 'Sapeur', hp: 55, damage: 90, cooldown: 30, range: 1.2, speed: 1.9, color: '#ffd23c', flying: false, cost: 4, fromWave: 6, vsStructure: 1,
     role: 'sapeur', splash: 1.6,
-    desc: 'Porte une charge. Au contact d\'un organe, paroi d\'abord, il explose et ravage tout autour. Abats-le avant qu\'il n\'arrive.',
+    desc: 'Porte une charge. Au contact d’un organe, paroi d’abord, il explose et ravage tout autour. Abats-le avant qu’il n’arrive.',
   },
   artilleur: {
     name: 'Artilleur', hp: 60, damage: 28, cooldown: 100, range: 11, speed: 0.9, color: '#8a7dff', flying: false, cost: 9, fromWave: 11, vsStructure: 1,
     role: 'artilleur', vision: 13, minRange: 3, splash: 1.2,
-    desc: 'Pilonne tes organes de défense de plus loin que leur portée. Une créature à son contact l\'empêche de tirer.',
+    desc: 'Pilonne tes organes de défense de plus loin que leur portée. Une créature à son contact l’empêche de tirer.',
   },
   barge: {
     name: 'Barge de débarquement', hp: 320, damage: 0, cooldown: 30, range: 0, speed: 1.7, color: '#d0d8e8', flying: true, cost: 14, fromWave: 13, vsStructure: 1,
     role: 'barge', carry: { type: 'soldat', n: 6 },
-    desc: 'Vole par-dessus tes parois et pose des soldats près du cerveau. Abattue en route, personne ne débarque ; trop abîmée, elle se pose où elle peut avec moins d\'hommes.',
+    desc: 'Vole par-dessus tes parois et pose des soldats près du cerveau. Abattue en route, personne ne débarque ; trop abîmée, elle se pose où elle peut avec moins d’hommes.',
   },
   // riposte aux armes du joueur : ils n'apparaissent que si ces armes existent (voir RIPOSTE)
   lancefilets: {
@@ -958,13 +958,13 @@ export const HUMANS: Record<HumanId, HumanDef> = {
   chasseur: {
     name: 'Chasseur de colosses', hp: 170, damage: 6, cooldown: 60, range: 8, speed: 0.7, color: '#d98a3a', flying: false, cost: 8, fromWave: 6, vsStructure: 0.3,
     role: 'harponneur', vision: 14, vsMega: 5, vsLight: 0.25, harpon: { ticks: 4 * TPS, slow: 0.5 },
-    desc: 'Chasseur à pied, lent, armé d\'un lance-harpon : ses tirs font cinq fois plus de dégâts aux méga-bibittes et son câble les ralentit de moitié quatre secondes. Presque inoffensif contre tout le reste. Il arrive quand tu alignes des colosses.',
+    desc: 'Chasseur à pied, lent, armé d’un lance-harpon : ses tirs font cinq fois plus de dégâts aux méga-bibittes et son câble les ralentit de moitié quatre secondes. Presque inoffensif contre tout le reste. Il arrive quand tu alignes des colosses.',
   },
   // convoi de ravitaillement : jamais tiré dans un assaut (voir CONVOI et sim/convoi.ts)
   camion: {
     name: 'Camion blindé', hp: 260, damage: 0, cooldown: 30, range: 0, speed: 2.3, color: '#7d93b4', flying: false, cost: 0, fromWave: 99, vsStructure: 0,
     role: 'camion',
-    desc: 'Camion de ravitaillement à blindage lourd, qui roule en convoi d\'un bastion à l\'autre. Il ne tire pas : une escorte de soldats le suit. Détruit, il lâche or, chitine, méthane et parfois du neurogel.',
+    desc: 'Camion de ravitaillement à blindage lourd, qui roule en convoi d’un bastion à l’autre. Il ne tire pas : une escorte de soldats le suit. Détruit, il lâche or, chitine, méthane et parfois du neurogel.',
   },
 };
 
@@ -1239,7 +1239,7 @@ export const DOCTRINES: Record<DoctrineId, DoctrineDef> = {
     conseil: 'Tiens ta ligne : rien de spécial à prévoir.', fromWave: 1, weight: 11, mix: {},
   },
   raid: {
-    name: 'Raid d\'éclaireurs', desc: 'Beaucoup de petites unités rapides qui visent tes lignes plutôt que ton cerveau.',
+    name: 'Raid d’éclaireurs', desc: 'Beaucoup de petites unités rapides qui visent tes lignes plutôt que ton cerveau.',
     conseil: 'Garde des créatures près des lignes lointaines et double tes aiguillons.', fromWave: 3, weight: 3,
     mix: { eclaireur: 8, soldat: 0.5 }, budget: 0.7, spawnEvery: 0.5,
   },
@@ -1250,7 +1250,7 @@ export const DOCTRINES: Record<DoctrineId, DoctrineDef> = {
   },
   aerien: {
     name: 'Vague aérienne', desc: 'Drones et barges de débarquement : les parois ne servent à rien.',
-    conseil: 'Pose des aiguillons qui touchent l\'air autour du cerveau.', fromWave: 9, weight: 3,
+    conseil: 'Pose des aiguillons qui touchent l’air autour du cerveau.', fromWave: 9, weight: 3,
     mix: { drone: 6, barge: 4, soldat: 0.3, incinerateur: 0.3, marcheur: 0.3, eclaireur: 0.3, sapeur: 0.3, artilleur: 0.3 },
   },
   blindes: {
@@ -1260,7 +1260,7 @@ export const DOCTRINES: Record<DoctrineId, DoctrineDef> = {
   },
   siege: {
     name: 'Batterie de siège', desc: 'Des artilleurs protégés par des sapeurs : ils démolissent tes organes de loin.',
-    conseil: 'Envoie des créatures sur les artilleurs avant qu\'ils n\'installent leurs tirs.', fromWave: 12, weight: 3,
+    conseil: 'Envoie des créatures sur les artilleurs avant qu’ils n’installent leurs tirs.', fromWave: 12, weight: 3,
     mix: { artilleur: 6, sapeur: 3, soldat: 0.6 },
   },
   tenaille: {
@@ -1309,11 +1309,11 @@ export const STAGE_NAMES = ['', 'Larve', 'Racine', 'Ganglion', 'Cortex'];
 export const EVOLUTIONS: EvolutionDef[] = [
   // --- stades : il faut avoir TROUVÉ et consommé la bonne matière pour passer au suivant
   { id: 'stade2', branch: 'cerveau', name: 'Stade Racine', stage: 1, toStage: 2, cost: { biomasse: 300, fer: 60 },
-    desc: "Le fer durcit tes tissus. Débloque le digesteur, la glande de synthèse, la paroi osseuse et l'aiguillon." },
+    desc: "Le fer durcit tes tissus. Débloque le digesteur, la glande de synthèse, la paroi osseuse et l’aiguillon." },
   { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 1800, fer: 500, or: 700, chitine: 600 },
-    desc: "L'or relie tes nerfs, la chitine les protège. Débloque la couveuse, la matrice et le cracheur d'acide." },
+    desc: "L’or relie tes nerfs, la chitine les protège. Débloque la couveuse, la matrice et le cracheur d’acide." },
   { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { biomasse: 3500, chitine: 600, neurogel: 1500, methane: 700, ichor: 60 },
-    desc: "L'ichor éveille le cerveau-mère. Débloque le vortex et les mutations sans fin." },
+    desc: "L’ichor éveille le cerveau-mère. Débloque le vortex et les mutations sans fin." },
 
   // --- voies exclusives (sim-03) : une paire par stade, on n'en prend qu'une
   { id: 'voie_ronces', branch: 'tentacules', name: 'Ronces', stage: 2, voie: 'stade2', excludes: ['voie_mycose'],
@@ -1321,7 +1321,7 @@ export const EVOLUTIONS: EvolutionDef[] = [
     desc: "Tes lignes se défendent seules : tout humain à pied qui frappe un tentacule de près reçoit 4 dégâts par coup. En échange, tu renonces à la Mycose." },
   { id: 'voie_mycose', branch: 'cerveau', name: 'Mycose', stage: 2, voie: 'stade2', excludes: ['voie_ronces'],
     cost: { biomasse: 250, fer: 80 }, mods: { tapisRadius: 1, fungus: 0.4 },
-    desc: "Le tapis vivant s'étend d'une tuile de plus autour des tentacules et les mycéliums rendent 40 % de plus. En échange, tu renonces aux Ronces." },
+    desc: "Le tapis vivant s’étend d’une tuile de plus autour des tentacules et les mycéliums rendent 40 % de plus. En échange, tu renonces aux Ronces." },
   { id: 'voie_essaim', branch: 'creatures', name: 'Essaim', stage: 3, voie: 'stade3', excludes: ['voie_bastion'],
     cost: { biomasse: 500, chitine: 120, or: 120 }, mods: { hatch: 1, hatchCost: -0.3, organDamage: -0.2 },
     desc: 'Couveuses et matrices incubent deux fois plus vite et les éclosions coûtent 30 % de moins. Le prix : tes organes de défense frappent 20 % moins fort.' },
@@ -1333,13 +1333,13 @@ export const EVOLUTIONS: EvolutionDef[] = [
     desc: "Chaque dépouille rend 2,5 fois plus de biomasse et le cerveau regagne 3 points de vie par humain tué sur le tapis : tu VEUX les assauts. Le prix : le métabolisme monte de 25 %." },
   { id: 'voie_symbiose', branch: 'cerveau', name: 'Symbiose', stage: 4, voie: 'stade4', excludes: ['voie_predateur'],
     cost: { neurogel: 150, ichor: 6, biomasse: 800 }, mods: { stealth: -0.25, corpse: -1, nidHeal: 1 },
-    desc: "La colonie te remarque moins : l'alerte baisse de 25 %, et tes nids soignent deux fois plus vite. Le prix : les dépouilles ne rendent plus rien." },
+    desc: "La colonie te remarque moins : l’alerte baisse de 25 %, et tes nids soignent deux fois plus vite. Le prix : les dépouilles ne rendent plus rien." },
 
   // --- cerveau
   { id: 'sucs_gastriques', branch: 'cerveau', name: 'Sucs gastriques', stage: 1, cost: { biomasse: 120 }, mods: { brainDigest: 1 },
     desc: 'Le cerveau digère le minerai brut deux fois plus vite.' },
   { id: 'metabolisme', branch: 'cerveau', name: 'Métabolisme économe', stage: 2, cost: { biomasse: 250, fer: 60 }, mods: { upkeep: -0.3 },
-    desc: "L'infestation brûle 30 % de biomasse en moins pour rester en vie." },
+    desc: "L’infestation brûle 30 % de biomasse en moins pour rester en vie." },
   { id: 'm_offrande', branch: 'cerveau', name: 'Offrande', stage: 2, repeatable: true, costGrowth: 1.35,
     cost: { biomasse: 900 }, mods: { brainHp: 0.04, lash: 0.04 },
     desc: 'Tu nourris le cerveau-mère de tes réserves : +4 % de points de vie du cerveau et +4 % de force du fouet par niveau.' },
@@ -1350,7 +1350,7 @@ export const EVOLUTIONS: EvolutionDef[] = [
   { id: 'pousse_rapide', branch: 'tentacules', name: 'Pousse vive', stage: 1, cost: { biomasse: 100 }, mods: { growthSpeed: 0.5 },
     desc: 'Les tentacules poussent 50 % plus vite.' },
   { id: 'sous_eau', branch: 'tentacules', name: 'Racines noyées', stage: 2, cost: { biomasse: 200, fer: 60 }, flag: 'crossWater',
-    desc: "Les tentacules traversent l'eau." },
+    desc: "Les tentacules traversent l’eau." },
   { id: 'peristaltisme', branch: 'tentacules', name: 'Péristaltisme', stage: 2, cost: { biomasse: 150, fer: 80 }, mods: { flowSpeed: 0.35 },
     desc: 'Les paquets circulent 35 % plus vite.' },
   { id: 'nodules_etendus', branch: 'tentacules', name: 'Nodules étendus', stage: 2, cost: { biomasse: 200, fer: 50 }, mods: { sector: 0.4 },
@@ -1377,19 +1377,19 @@ export const EVOLUTIONS: EvolutionDef[] = [
   // --- branche des bibittes : niveaux achetés avec les ressources, coût croissant (stade Ganglion, comme les couveuses)
   { id: 'cb_venin', branch: 'creatures', name: 'Crocs venimeux', stage: 3, repeatable: true, maxLevel: 5, costGrowth: 1.5,
     cost: { biomasse: 500, chitine: 80, methane: 30 }, mods: { venom: 0.08 },
-    desc: 'Les créatures frappent 8 % plus fort par niveau (jusqu\'à 5 niveaux). Elles gardent une goutte verte aux crocs.' },
+    desc: 'Les créatures frappent 8 % plus fort par niveau (jusqu’à 5 niveaux). Elles gardent une goutte verte aux crocs.' },
   { id: 'cb_plaques', branch: 'creatures', name: 'Plaques chitineuses', stage: 3, repeatable: true, maxLevel: 5, costGrowth: 1.5,
     cost: { biomasse: 450, chitine: 100 }, mods: { plates: 0.1 },
-    desc: 'Les créatures ont 10 % de vie en plus par niveau (jusqu\'à 5 niveaux), même celles déjà écloses. Elles se couvrent de plaques sombres.' },
+    desc: 'Les créatures ont 10 % de vie en plus par niveau (jusqu’à 5 niveaux), même celles déjà écloses. Elles se couvrent de plaques sombres.' },
   { id: 'cb_ailes', branch: 'creatures', name: 'Ailes puissantes', stage: 3, repeatable: true, maxLevel: 5, costGrowth: 1.5,
     cost: { chitine: 80, or: 60, methane: 20 }, mods: { wingSpeed: 0.08, netShort: 0.1 },
-    desc: 'Les volants vont 8 % plus vite par niveau et les filets des lance-filets durent 10 % moins longtemps (jusqu\'à 5 niveaux).' },
+    desc: 'Les volants vont 8 % plus vite par niveau et les filets des lance-filets durent 10 % moins longtemps (jusqu’à 5 niveaux).' },
   { id: 'cb_couvee', branch: 'creatures', name: 'Couvée rapide', stage: 3, repeatable: true, maxLevel: 4, costGrowth: 1.5,
     cost: { biomasse: 400, chitine: 60, neurogel: 15 }, mods: { hatch: 0.12 },
-    desc: 'Les couveuses, matrices, ruches, terriers et cocons incubent 12 % plus vite par niveau (jusqu\'à 4 niveaux).' },
+    desc: 'Les couveuses, matrices, ruches, terriers et cocons incubent 12 % plus vite par niveau (jusqu’à 4 niveaux).' },
   { id: 'cb_meute', branch: 'creatures', name: 'Instinct de meute', stage: 3, repeatable: true, maxLevel: 5, costGrowth: 1.5,
     cost: { biomasse: 600, chitine: 80, or: 80, neurogel: 20 }, mods: { packBonus: 0.02 },
-    desc: 'Chaque créature frappe 2 % plus fort par niveau pour chaque autre créature qui attaque la même cible tout près, jusqu\'à six autres (jusqu\'à 5 niveaux).' },
+    desc: 'Chaque créature frappe 2 % plus fort par niveau pour chaque autre créature qui attaque la même cible tout près, jusqu’à six autres (jusqu’à 5 niveaux).' },
 
   // --- mutations répétables (stade Cortex) : le côté sans fin, payé en neurogel et en ichor
   { id: 'm_degats', branch: 'defense', name: 'Mutation : venin', stage: 4, repeatable: true, costGrowth: 1.6,
@@ -1397,7 +1397,7 @@ export const EVOLUTIONS: EvolutionDef[] = [
   { id: 'm_solidite', branch: 'defense', name: 'Mutation : chitine', stage: 4, repeatable: true, costGrowth: 1.6,
     cost: { chitine: 100, neurogel: 20, ichor: 2 }, mods: { organHp: 0.1 }, desc: '+10 % de solidité par niveau.' },
   { id: 'm_flux', branch: 'tentacules', name: 'Mutation : flux', stage: 4, repeatable: true, costGrowth: 1.6,
-    cost: { neurogel: 40, methane: 60, ichor: 1 }, mods: { flowSpeed: 0.1, absorbRate: 0.1 }, desc: "+10 % de débit et d'absorption par niveau." },
+    cost: { neurogel: 40, methane: 60, ichor: 1 }, mods: { flowSpeed: 0.1, absorbRate: 0.1 }, desc: "+10 % de débit et d’absorption par niveau." },
   { id: 'm_meute', branch: 'creatures', name: 'Mutation : meute', stage: 4, repeatable: true, costGrowth: 1.6,
     cost: { biomasse: 400, neurogel: 30, ichor: 2 }, mods: { creatureHp: 0.1, creatureDamage: 0.1 }, desc: '+10 % aux créatures par niveau.' },
 ];
@@ -1406,7 +1406,7 @@ export const EVOLUTIONS: EvolutionDef[] = [
 /** enemy : vie et dégâts des humains ; budget : taille des assauts ; calm : durée du répit. */
 export const DIFFICULTIES: Record<Difficulty, { name: string; desc: string; enemy: number; budget: number; calm: number }> = {
   paisible: { name: 'Paisible', desc: 'Humains plus fragiles, assauts plus petits et plus espacés. Pour découvrir.', enemy: 0.7, budget: 0.7, calm: 1.3 },
-  normal:   { name: 'Normal',   desc: "L'équilibre prévu : la colonie riposte à la mesure de l'infestation.", enemy: 1, budget: 1, calm: 1 },
+  normal:   { name: 'Normal',   desc: "L’équilibre prévu : la colonie riposte à la mesure de l’infestation.", enemy: 1, budget: 1, calm: 1 },
   brutal:   { name: 'Brutal',   desc: 'Humains plus solides, assauts plus gros et plus rapprochés.', enemy: 1.35, budget: 1.4, calm: 0.8 },
 };
 /** Chaque planète après la première ajoute cette part à la force des humains, au budget des assauts et à la richesse du sol. */
@@ -1431,7 +1431,7 @@ export const GENES: GeneDef[] = [
   { id: 'g_venin',       name: 'Venin ancestral',     desc: 'Les organes de défense frappent 20 % plus fort.', mods: { organDamage: 0.2 } },
   { id: 'g_secteur',     name: 'Larves voyageuses',   desc: 'Le secteur des nodules et des nids est 25 % plus large.', mods: { sector: 0.25 } },
   { id: 'g_meute',       name: 'Sang de meute',       desc: 'Créatures 25 % plus résistantes et plus fortes.', mods: { creatureHp: 0.25, creatureDamage: 0.25 } },
-  { id: 'g_metabolisme', name: 'Sommeil cellulaire',  desc: "L'infestation brûle 20 % de biomasse en moins.", mods: { upkeep: -0.2 } },
+  { id: 'g_metabolisme', name: 'Sommeil cellulaire',  desc: "L’infestation brûle 20 % de biomasse en moins.", mods: { upkeep: -0.2 } },
   { id: 'g_reserves',    name: 'Réserves de voyage',  desc: 'Chaque planète commence avec 200 de biomasse en plus.', startBiomass: 200 },
   { id: 'g_racine',      name: 'Cerveau ramifié',     desc: 'Le cerveau porte deux tentacules de plus, à tous les stades.', mods: { roots: 2 } },
   { id: 'g_fouet',       name: 'Fouet barbelé',       desc: 'Le fouet du cerveau frappe 60 % plus fort.', mods: { lash: 0.6 } },
@@ -1439,8 +1439,8 @@ export const GENES: GeneDef[] = [
   { id: 'g_carapace',    name: 'Écorce de fer',       desc: 'Organes et tentacules 25 % plus solides.', mods: { organHp: 0.25 } },
   { id: 'g_pousse_vive', name: 'Germes pressés',      desc: 'Les tentacules poussent 30 % plus vite.', mods: { growthSpeed: 0.3 } },
   // sim-03 : gènes qui changent une règle
-  { id: 'g_amphibie',   name: 'Racines amphibies',   desc: "Tes tentacules traversent l'eau dès l'arrivée sur chaque planète.", flag: 'crossWater',
-    regle: "L'eau ne t'arrête plus." },
+  { id: 'g_amphibie',   name: 'Racines amphibies',   desc: "Tes tentacules traversent l’eau dès l’arrivée sur chaque planète.", flag: 'crossWater',
+    regle: "L’eau ne t’arrête plus." },
   { id: 'g_charognard', name: 'Charognard',          desc: 'Chaque dépouille rend deux fois plus de biomasse, et le tapis va la chercher deux fois plus loin.', mods: { corpse: 1, corpseReach: 1 },
     regle: 'Les morts te nourrissent de loin.' },
   { id: 'g_ronces',     name: 'Écorce urticante',    desc: 'Tout humain à pied qui frappe un tentacule de près reçoit 3 dégâts par coup.', mods: { thorns: 3 },
@@ -1525,8 +1525,8 @@ export const BIOMES: Biome[] = [
   { id: 'prairie', name: 'Prairie', desc: 'Plaines tempérées, bosquets et rivières. Le monde où tout commence.',
     palette: { sol: '#3a4b28', sol2: '#44572d', roche: '#6e6c64', eau: '#2a5a82', arbre: '#58b03c' },
     water: 0, rock: 0, forest: 1, treeRich: 1, oreRich: 1, oreFreq: 1, oreDist: 1,
-    regles: { nom: 'Ciel d\'orage', meteo: 'orage' } },
-  { id: 'marais', name: 'Marais', desc: "De l'eau partout, des forêts touffues entre les bras morts. Sol spongieux : les humains à pied marchent 20 % moins vite, tes tentacules poussent 25 % moins vite, mais les mycéliums rendent 50 % de plus. Gare aux crues.",
+    regles: { nom: 'Ciel d’orage', meteo: 'orage' } },
+  { id: 'marais', name: 'Marais', desc: "De l’eau partout, des forêts touffues entre les bras morts. Sol spongieux : les humains à pied marchent 20 % moins vite, tes tentacules poussent 25 % moins vite, mais les mycéliums rendent 50 % de plus. Gare aux crues.",
     palette: { sol: '#27403a', sol2: '#2d4a41', roche: '#4a5b4c', eau: '#2f5c40', arbre: '#3f9a78' },
     water: -0.09, rock: 0.03, forest: 1.4, treeRich: 1.1, oreRich: 1.1, oreFreq: 0.9, oreDist: 1,
     regles: { nom: 'Sol spongieux', humanSpeed: 0.8, growth: 0.75, fungus: 1.5, meteo: 'crue' } },
@@ -1542,7 +1542,7 @@ export const BIOMES: Biome[] = [
     palette: { sol: '#143f2c', sol2: '#1a4b33', roche: '#3a5c48', eau: '#18636a', arbre: '#22c050' },
     water: -0.03, rock: 0.02, forest: 2.2, treeRich: 1.2, oreRich: 1, oreFreq: 0.6, oreDist: 1.15,
     regles: { nom: 'Forêt vorace', regrow: 3, devour: 5.5, meteo: 'orage' } },
-  { id: 'cendres', name: 'Terres de cendres', desc: "Le monde d'origine des humains approche : sol brûlé, forêts rares, deux fois plus d'ichor dans les veines. Pluie de cendres : les mycéliums rendent 40 % de moins, et pendant la pluie tout pousse au ralenti mais les morts nourrissent double.",
+  { id: 'cendres', name: 'Terres de cendres', desc: "Le monde d’origine des humains approche : sol brûlé, forêts rares, deux fois plus d’ichor dans les veines. Pluie de cendres : les mycéliums rendent 40 % de moins, et pendant la pluie tout pousse au ralenti mais les morts nourrissent double.",
     palette: { sol: '#2e2226', sol2: '#3a2a30', roche: '#4e4050', eau: '#3c4274', arbre: '#9a7a70' },
     water: 0.05, rock: -0.04, forest: 0.55, treeRich: 1.6, oreRich: 1.6, oreFreq: 1.2, oreDist: 0.9,
     regles: { nom: 'Pluie de cendres', fungus: 0.6, ichor: 2, meteo: 'cendres' } },
@@ -1550,7 +1550,7 @@ export const BIOMES: Biome[] = [
     palette: { sol: '#c3d3df', sol2: '#d3e1ea', roche: '#5a6e84', eau: '#0f2238', arbre: '#3f7f7a' },
     water: -0.02, rock: 0.0, forest: 0.45, treeRich: 1.2, oreRich: 1.5, oreFreq: 1.15, oreDist: 1,
     regles: { nom: 'Grand froid', froid: 0.7, glace: true, meteo: 'blizzard' } },
-  { id: 'volcan', name: 'Volcan', desc: "Un monde de basalte noir, de cendres et de lave. Coulées de lave infranchissables pour tout le monde, qui brûlent ce qui les longe, champs d'obsidienne riches en fer et en or, fumerolles qui crachent de la vapeur, presque pas d'arbres. Chaleur : les organes à moins de 2 tuiles de la lave produisent 30 % de plus, mais perdent lentement des PV. Parfois, le volcan s'éveille et crache des bombes de lave.",
+  { id: 'volcan', name: 'Volcan', desc: "Un monde de basalte noir, de cendres et de lave. Coulées de lave infranchissables pour tout le monde, qui brûlent ce qui les longe, champs d’obsidienne riches en fer et en or, fumerolles qui crachent de la vapeur, presque pas d’arbres. Chaleur : les organes à moins de 2 tuiles de la lave produisent 30 % de plus, mais perdent lentement des PV. Parfois, le volcan s’éveille et crache des bombes de lave.",
     palette: { sol: '#2a2528', sol2: '#352e33', roche: '#4a3c42', eau: '#e8531c', arbre: '#3a302c' },
     water: 0.4, rock: -0.015, forest: 0.4, treeRich: 2.2, oreRich: 1.6, oreFreq: 1.25, oreDist: 0.95,
     regles: { nom: 'Chaleur', lave: true, chaleur: true, meteo: 'eruption' } },
@@ -1570,15 +1570,15 @@ export interface MeteoDef {
 }
 export const METEO_WARN = 20 * TPS;
 export const METEO: Record<MeteoId, MeteoDef> = {
-  poussiere: { name: 'Tempête de poussière', desc: 'Portée des défenses et des canons humains réduite de 40 %, les humains ne voient plus qu\'à 4 tuiles, et rien ne vole : tout se joue au corps à corps.',
+  poussiere: { name: 'Tempête de poussière', desc: 'Portée des défenses et des canons humains réduite de 40 %, les humains ne voient plus qu’à 4 tuiles, et rien ne vole : tout se joue au corps à corps.',
     duree: 45 * TPS, pause: [4 * 60 * TPS, 7 * 60 * TPS], effets: { range: 0.6, vision: 4 / 7, fly: 0 } },
   cendres: { name: 'Pluie de cendres', desc: 'Absorption et pousse deux fois plus lentes, mais chaque humain tué rend le double de biomasse.',
     duree: 60 * TPS, pause: [5 * 60 * TPS, 8 * 60 * TPS], effets: { absorb: 0.5, growth: 0.5, corpse: 2 } },
-  crue: { name: 'Crue', desc: 'Les humains à pied pataugent (encore plus lents), et tes tentacules posés sur l\'eau transportent deux fois plus vite.',
+  crue: { name: 'Crue', desc: 'Les humains à pied pataugent (encore plus lents), et tes tentacules posés sur l’eau transportent deux fois plus vite.',
     duree: 50 * TPS, pause: [6 * 60 * TPS, 9 * 60 * TPS], effets: { humanSpeed: 0.75, waterFlow: 2 } },
-  eruption: { name: 'Éruption', desc: "Le volcan s'éveille : le ciel vire au rouge, la cendre tombe, et des bombes de lave s'abattent autour de ta colonie. Une ombre rouge grossit à l'endroit de l'impact un peu avant la chute : le souffle blesse organes, tentacules, humains et bastions. Les humains voient un peu moins loin.",
+  eruption: { name: 'Éruption', desc: "Le volcan s’éveille : le ciel vire au rouge, la cendre tombe, et des bombes de lave s’abattent autour de ta colonie. Une ombre rouge grossit à l’endroit de l’impact un peu avant la chute : le souffle blesse organes, tentacules, humains et bastions. Les humains voient un peu moins loin.",
     duree: 40 * TPS, pause: [8 * 60 * TPS, 12 * 60 * TPS], effets: { vision: 0.8 } },
-  blizzard: { name: 'Blizzard', desc: 'Le vent glacé aveugle tout le monde : les humains ne voient plus qu\'à moitié, tes créatures aussi, et les humains à pied avancent 20 % moins vite.',
+  blizzard: { name: 'Blizzard', desc: 'Le vent glacé aveugle tout le monde : les humains ne voient plus qu’à moitié, tes créatures aussi, et les humains à pied avancent 20 % moins vite.',
     duree: 40 * TPS, pause: [4 * 60 * TPS, 6 * 60 * TPS], effets: { vision: 0.5, aggro: 0.5, humanSpeed: 0.8 } },
   orage: { name: 'Orage', desc: 'La pluie battante réduit un peu la vision des humains, et la foudre tombe au hasard autour du cerveau : elle blesse un humain ou un bastion, abîme un organe ou un tentacule (et en coupe parfois un). Il faut parfois choisir où ne pas bâtir.',
     duree: 45 * TPS, pause: [4 * 60 * TPS, 6 * 60 * TPS], effets: { vision: 0.85 } },
@@ -1618,7 +1618,7 @@ export const CARACTERES: CaractereDef[] = [
     weight: { marcheur: 2, soldat: 0.7 }, fromWave: { marcheur: 4 } },
   { id: 'guerilla', name: 'Francs-tireurs', desc: 'Des assauts 25 % plus petits, mais des répits 25 % plus courts, des patrouilles deux fois plus fréquentes et des commandos.',
     budget: 0.75, calm: 0.75, patrol: 0.5, commando: 2 },
-  { id: 'prospecteurs', name: 'Colonie minière', desc: 'Deux fois plus d\'avant-postes ordinaires, qui rendent le double de butin.',
+  { id: 'prospecteurs', name: 'Colonie minière', desc: 'Deux fois plus d’avant-postes ordinaires, qui rendent le double de butin.',
     outposts: 2, loot: 2 },
 ];
 // ============================================================ fin météo et caractère (sim-08)
@@ -1761,12 +1761,12 @@ export interface BoonDef {
   gain?: Cost;
 }
 export const BOONS: Record<string, BoonDef> = {
-  b_seve: { name: 'Sève ancienne', desc: "+30 % d'absorption.", mods: { absorbRate: 0.3 } },
+  b_seve: { name: 'Sève ancienne', desc: "+30 % d’absorption.", mods: { absorbRate: 0.3 } },
   b_nerf: { name: 'Nerf fossile', desc: '+1 tentacule au cerveau, et les pousses vont 25 % plus vite.', mods: { roots: 1, growthSpeed: 0.25 } },
   b_carapace: { name: 'Carapace fossile', desc: 'Organes et tentacules ont 25 % de vie en plus.', mods: { organHp: 0.25 } },
   b_ponte: { name: 'Ponte ancienne', desc: '+1 créature par couveuse et par matrice, et les créatures font 20 % de dégâts en plus.', mods: { brood: 0.25, creatureDamage: 0.2 } },
   b_digestion: { name: 'Estomac fossile', desc: 'Digesteurs et glandes travaillent 50 % plus vite.', mods: { plantRate: 0.5 } },
-  b_ichor: { name: "Poche d'ichor", desc: '+12 ichor tout de suite.', gain: { ichor: 12 } },
+  b_ichor: { name: "Poche d’ichor", desc: '+12 ichor tout de suite.', gain: { ichor: 12 } },
 };
 export const BOON_ORDER = Object.keys(BOONS);
 
@@ -1829,10 +1829,10 @@ export const ADAPTS: Record<string, AdaptDef> = {
   a_ecorce:  { name: 'Écorce dense', desc: 'Organes et tentacules ont 15 % de vie en plus.', mods: { organHp: 0.15 } },
   a_veines:  { name: 'Veines souples', desc: 'Les paquets circulent 15 % plus vite.', mods: { flowSpeed: 0.15 } },
   a_bouches: { name: 'Bouches avides', desc: 'Arbres et gisements sont absorbés 15 % plus vite.', mods: { absorbRate: 0.15 } },
-  a_sobre:   { name: 'Chair sobre', desc: "L'infestation brûle 12 % de biomasse en moins.", mods: { upkeep: -0.12 } },
+  a_sobre:   { name: 'Chair sobre', desc: "L’infestation brûle 12 % de biomasse en moins.", mods: { upkeep: -0.12 } },
   a_ponte:   { name: 'Ponte hâtive', desc: 'Couveuses et matrices incubent 20 % plus vite.', mods: { hatch: 0.2 } },
   a_glandes: { name: 'Glandes vives', desc: 'Digesteurs et glandes travaillent 20 % plus vite.', mods: { plantRate: 0.2 } },
-  a_terne:   { name: 'Peau terne', desc: "La colonie te remarque moins : l'alerte baisse de 8 %.", mods: { stealth: -0.08 } },
+  a_terne:   { name: 'Peau terne', desc: "La colonie te remarque moins : l’alerte baisse de 8 %.", mods: { stealth: -0.08 } },
   a_fouet:   { name: 'Fouet nerveux', desc: 'Le fouet du cerveau frappe 30 % plus fort et le cerveau se régénère 50 % plus vite.', mods: { lash: 0.3, brainRegen: 0.5 } },
 };
 export const ADAPT_ORDER = Object.keys(ADAPTS);
@@ -1853,7 +1853,7 @@ export const PULSION_RULES = {
 };
 export const PULSIONS: PulsionDef[] = [
   { id: 'u_chasse',  name: 'Faim de chair',      desc: 'Dévorer 8 animaux.',        stat: 'animalsEaten', want: 8, ticks: 5 * 60 * TPS, minStage: 1, maxStage: 2, reward: { fer: 40 } },
-  { id: 'u_pousse',  name: "Envie d'espace",     desc: 'Pousser 150 tuiles de tentacule.', stat: 'segmentsGrown', want: 150, ticks: 5 * 60 * TPS, minStage: 1, maxStage: 3, reward: { fer: 50 } },
+  { id: 'u_pousse',  name: "Envie d’espace",     desc: 'Pousser 150 tuiles de tentacule.', stat: 'segmentsGrown', want: 150, ticks: 5 * 60 * TPS, minStage: 1, maxStage: 3, reward: { fer: 50 } },
   { id: 'u_fer',     name: 'Soif de fer',        desc: 'Absorber 375 minerai de fer.', stat: 'absorbed.minerai_fer', want: 375, ticks: 6 * 60 * TPS, minStage: 2, maxStage: 3, reward: { or: 30 } },
   { id: 'u_sang',    name: 'Soif de sang',       desc: 'Tuer 38 humains.',          stat: 'humansKilled', want: 38, ticks: 6 * 60 * TPS, minStage: 2, maxStage: 3, reward: { chitine: 30 } },
   { id: 'u_chitine', name: 'Envie de carapace',  desc: 'Fabriquer 150 chitine.',    stat: 'produced.chitine', want: 150, ticks: 6 * 60 * TPS, minStage: 2, maxStage: 3, reward: { or: 40 } },

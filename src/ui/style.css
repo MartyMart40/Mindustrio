@@ -673,7 +673,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 
 /* encart d'accueil en paysage bas : deux colonnes compactes, il ne doit pas remplir l'écran */
 @media (max-height: 520px) {
-  .vx-intro { top: 54%; width: min(520px, calc(100% - 150px)); padding: 9px 13px; }
+  /* sous la rangée de pastilles (objectif compris, même sur deux lignes) : 118 px depuis le haut, jamais centré dessus */
+  .vx-intro { top: 118px; transform: translateX(-50%); width: min(520px, calc(100% - 150px)); padding: 9px 13px; }
   .vx-intro h3 { font-size: calc(15px * var(--ts, 1)); margin-bottom: 5px; display: inline-block; margin-right: 10px; }
   .vx-intro-pause { display: inline-block; margin: 0; }
   .vx-intro ul { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 14px; font-size: calc(12px * var(--ts, 1)); margin-top: 4px; }
@@ -1394,6 +1395,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 @media (max-height: 520px) and (min-width: 600px) { .vx-rapide { bottom: calc(60px + var(--sab)); gap: 5px; } }
 /* portrait : la barre rapide monte au-dessus du bandeau d'outil (elle cachait Annuler, Changer et la croix) */
 @media (max-width: 899px) and (min-height: 521px) { .vx-rapide { bottom: calc(132px + var(--sab) + var(--modeoff, 0px)); } }
+/* le bandeau d'annonce (bouton Voir compris) reste à gauche de la colonne rapide : jamais par-dessus, même quand les pastilles le font descendre */
+@media (max-width: 899px) and (min-height: 521px) { .vx-msgs .vx-banner { align-self: flex-start; max-width: calc(100% - 52px - var(--sar)); box-sizing: border-box; } }
 
 /* ---------------------------------------------------------------- accueil et fin de partie (v22) */
 .vx-saved { position: absolute; top: calc(var(--sat) + 3px); left: 50%; transform: translateX(-50%); z-index: 4; padding: 1px 9px; border-radius: 9px; font-size: calc(11px * var(--ts, 1)); font-weight: 600; color: var(--ink-dim); background: rgba(14, 8, 14, 0.7); opacity: 0; pointer-events: none; transition: opacity 0.4s ease; }

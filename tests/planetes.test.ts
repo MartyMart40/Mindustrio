@@ -30,7 +30,7 @@ const rich = (s: GameState): void => {
 describe('planète 1 : rien ne change', () => {
   it('pas de caractère ni d\'héritage, seul le ciel d\'orage, et le premier assaut garde son délai', () => {
     const s = createGame(5);
-    expect(biomeRules(s)).toEqual({ nom: 'Ciel d\'orage', meteo: 'orage' });
+    expect(biomeRules(s)).toEqual({ nom: 'Ciel d’orage', meteo: 'orage' });
     expect(traitOf(s)).toBeNull();
     expect(s.legacy).toBeUndefined();
     expect(s.waves.timer).toBe(WAVES.firstDelay);
