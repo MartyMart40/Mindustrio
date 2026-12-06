@@ -1340,6 +1340,7 @@ export interface Biome {
  * devour : la forêt ronge les branches de nodule inutiles (pv perdus toutes les 5 s, contre 5 regagnés : une branche de 40 pv tient environ 3 min) ; ichor : quantité des veines ;
  * froid : vitesse de pousse de tes tentacules HORS du tapis de la colonie (le tapis les protège du gel) ;
  * glace : le biome a des plaques de glace (voir GLACE) ;
+ * lave, chaleur : le volcan (voir VOLCAN) ;
  * meteo : épisodes météo du biome.
  */
 export interface BiomeRules {
@@ -1347,12 +1348,44 @@ export interface BiomeRules {
   humanSpeed?: number; growth?: number; fungus?: number; fauna?: number; oreYield?: number;
   bastionHp?: number; regrow?: number; devour?: number; ichor?: number; meteo?: MeteoId;
   froid?: number; glace?: boolean;
+  /** volcan : coulées de lave (tuiles infranchissables qui brûlent ce qui les longe) et fumerolles (voir VOLCAN) */
+  lave?: boolean;
+  /** volcan : Chaleur, les organes à moins de VOLCAN.chaleur.rayon tuiles de la lave produisent plus mais perdent des PV */
+  chaleur?: boolean;
 }
 /**
  * Glace de la banquise : sur une plaque de glace, les humains à pied filent `vitesse` fois plus vite mais ratent
  * `rate` de leurs tirs (glissade). Une plaque couvre à peu près `part` du sol sans arbre ni gisement.
  */
 export const GLACE = { vitesse: 1.3, rate: 0.3, part: 0.3 };
+/**
+ * Volcan (planètes 11, 22...). Coulées de lave : tuiles infranchissables pour tout le monde (comme l'eau profonde), qui brûlent
+ * ce qui les longe (humains et tentacules sur une tuile voisine : `humain` pv et `segment` pv toutes les `ecart` tics).
+ * Chaleur (la règle du biome) : un organe à moins de `chaleur.rayon` tuiles de la lave produit `chaleur.prod` fois plus (mycélium,
+ * digesteurs, glandes) mais perd `chaleur.pv` pv par seconde. Fumerolles : un geyser de vapeur par cellule de `fumerolle.cellule`
+ * tuiles avec une chance `fumerolle.proba`, jamais à moins de `fumerolle.distMin` tuiles de l'origine ; tous les `periode` tics
+ * (tirage propre à chaque geyser) il jaillit : annoncé `fumerolle.alerte` tics avant, il blesse en zone (`rayon` tuiles) humains,
+ * tentacules, organes et créatures, puis jaillit `fumerolle.jet` tics. Obsidienne : des champs de verre noir où poussent des
+ * gisements de fer et d'or (`obsidienne.densite` des tuiles de sol du champ).
+ */
+export const VOLCAN = {
+  chaleur: { rayon: 2, prod: 1.3, pv: 0.8 },
+  brulure: { ecart: 15, humain: 1.2, segment: 0.35 },
+  fumerolle: {
+    cellule: 16, proba: 0.2, distMin: 26, periode: [14 * TPS, 24 * TPS] as [number, number], alerte: TPS, jet: 24,
+    rayon: 2.2, humain: 12, segment: 8, organe: 0.04, creature: 8,
+  },
+  obsidienne: { densite: 0.2 },
+};
+/**
+ * Éruption (météo du volcan) : pendant l'épisode, `n` bombes de lave tombent à moins de `zone` tuiles du cerveau (au moins
+ * `zoneMin`), chacune annoncée par une ombre rouge `ombre` tics avant l'impact. Le souffle (`rayon` tuiles) blesse : `organe`
+ * (part de la vie max), `segment` pv, `humain` pv, `poste` (part de la vie max des bastions), `creature` pv.
+ */
+export const ERUPTION = {
+  n: { min: 6, max: 9 }, zone: 24, zoneMin: 7, ombre: Math.round(1.5 * TPS), chute: Math.round(1.1 * TPS),
+  rayon: 2.3, organe: 0.1, segment: 30, humain: 40, poste: 0.04, creature: 25,
+};
 export const BIOMES: Biome[] = [
   { id: 'prairie', name: 'Prairie', desc: 'Plaines tempérées, bosquets et rivières. Le monde où tout commence.',
     palette: { sol: '#3a4b28', sol2: '#44572d', roche: '#6e6c64', eau: '#2a5a82', arbre: '#58b03c' },
@@ -1382,6 +1415,10 @@ export const BIOMES: Biome[] = [
     palette: { sol: '#c3d3df', sol2: '#d3e1ea', roche: '#5a6e84', eau: '#0f2238', arbre: '#3f7f7a' },
     water: -0.02, rock: 0.0, forest: 0.45, treeRich: 1.2, oreRich: 1.5, oreFreq: 1.15, oreDist: 1,
     regles: { nom: 'Grand froid', froid: 0.7, glace: true, meteo: 'blizzard' } },
+  { id: 'volcan', name: 'Volcan', desc: "Un monde de basalte noir, de cendres et de lave. Coulées de lave infranchissables pour tout le monde, qui brûlent ce qui les longe, champs d'obsidienne riches en fer et en or, fumerolles qui crachent de la vapeur, presque pas d'arbres. Chaleur : les organes à moins de 2 tuiles de la lave produisent 30 % de plus, mais perdent lentement des PV. Parfois, le volcan s'éveille et crache des bombes de lave.",
+    palette: { sol: '#2a2528', sol2: '#352e33', roche: '#4a3c42', eau: '#e8531c', arbre: '#3a302c' },
+    water: 0.4, rock: -0.015, forest: 0.4, treeRich: 2.2, oreRich: 1.6, oreFreq: 1.25, oreDist: 0.95,
+    regles: { nom: 'Chaleur', lave: true, chaleur: true, meteo: 'eruption' } },
 ];
 // ============================================================ météo et caractère des colonies (sim-08)
 /**
@@ -1404,6 +1441,8 @@ export const METEO: Record<MeteoId, MeteoDef> = {
     duree: 60 * TPS, pause: [5 * 60 * TPS, 8 * 60 * TPS], effets: { absorb: 0.5, growth: 0.5, corpse: 2 } },
   crue: { name: 'Crue', desc: 'Les humains à pied pataugent (encore plus lents), et tes tentacules posés sur l\'eau transportent deux fois plus vite.',
     duree: 50 * TPS, pause: [6 * 60 * TPS, 9 * 60 * TPS], effets: { humanSpeed: 0.75, waterFlow: 2 } },
+  eruption: { name: 'Éruption', desc: "Le volcan s'éveille : le ciel vire au rouge, la cendre tombe, et des bombes de lave s'abattent autour de ta colonie. Une ombre rouge grossit à l'endroit de l'impact un peu avant la chute : le souffle blesse organes, tentacules, humains et bastions. Les humains voient un peu moins loin.",
+    duree: 40 * TPS, pause: [8 * 60 * TPS, 12 * 60 * TPS], effets: { vision: 0.8 } },
   blizzard: { name: 'Blizzard', desc: 'Le vent glacé aveugle tout le monde : les humains ne voient plus qu\'à moitié, tes créatures aussi, et les humains à pied avancent 20 % moins vite.',
     duree: 40 * TPS, pause: [4 * 60 * TPS, 6 * 60 * TPS], effets: { vision: 0.5, aggro: 0.5, humanSpeed: 0.8 } },
   orage: { name: 'Orage', desc: 'La pluie battante réduit un peu la vision des humains, et la foudre tombe au hasard autour du cerveau : elle blesse un humain ou un bastion, abîme un organe ou un tentacule (et en coupe parfois un). Il faut parfois choisir où ne pas bâtir.',
@@ -1451,13 +1490,15 @@ export const CARACTERES: CaractereDef[] = [
 
 /**
  * Biome de la planète numéro `planet` (1 = prairie, puis les six premiers en boucle). La banquise prend chaque
- * septième planète (7, 14...) : toutes les autres gardent le biome qu'elles avaient avant son arrivée,
+ * septième planète (7, 14...) ; le volcan prend chaque onzième (11, 22...), la banquise gardant la priorité quand les deux
+ * tombent ensemble (77...) : toutes les autres gardent le biome qu'elles avaient avant leur arrivée,
  * pour que les sauvegardes existantes se rechargent sur le même monde.
  */
 export const BIOMES_BOUCLE = 6;
 export function biomeOf(planet: number): Biome {
   const n = Math.max(1, Math.floor(planet));
   if (n % 7 === 0) return BIOMES[BIOMES_BOUCLE];
+  if (n % 11 === 0) return BIOMES[BIOMES_BOUCLE + 1]; // le volcan (la banquise garde la priorité : 77, 154...)
   return BIOMES[(n - 1) % BIOMES_BOUCLE];
 }
 

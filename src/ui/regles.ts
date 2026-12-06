@@ -3,7 +3,7 @@
  * météo, héritage. Logique pure, sans DOM : le HUD, le panneau Domination, le bilan et le codex
  * s'en servent. Tout est en français, sans tiret long.
  */
-import { EVOLUTIONS, GLACE, METEO, METEO_WARN, biomeOf } from '../content/content';
+import { EVOLUTIONS, GLACE, METEO, METEO_WARN, VOLCAN, biomeOf } from '../content/content';
 import type { BiomeRules, CaractereDef } from '../content/content';
 import { legacyOf } from '../sim/evolution';
 import { biomeRules, traitOf } from '../sim/scale';
@@ -29,6 +29,8 @@ export function regleLignes(r: BiomeRules | undefined): string[] {
   if (r.ichor !== undefined && r.ichor !== 1) out.push('Veines d’ichor ' + fois(r.ichor) + ' fois plus riches.');
   if (r.froid !== undefined && r.froid !== 1) out.push('Grand froid : tes tentacules poussent ' + pct(r.froid) + ' % ' + (r.froid < 1 ? 'moins vite' : 'plus vite') + ' hors du tapis.');
   if (r.glace === true) out.push('Sur la glace, les humains à pied filent ' + pct(GLACE.vitesse) + ' % plus vite mais ratent ' + Math.round(GLACE.rate * 100) + ' % de leurs tirs.');
+  if (r.lave === true) out.push('Les coulées de lave sont infranchissables pour tout le monde et brûlent les humains et les tentacules qui les longent.');
+  if (r.chaleur === true) out.push('Chaleur : les organes à moins de ' + VOLCAN.chaleur.rayon + ' tuiles de la lave produisent ' + pct(VOLCAN.chaleur.prod) + ' % de plus, mais perdent lentement des PV.');
   if (r.meteo !== undefined) out.push('Météo : ' + METEO[r.meteo].name + '.');
   return out;
 }
@@ -74,13 +76,14 @@ export function premierePhrase(t: string): string {
 export const caracteresTexte = (cs: CaractereDef[]): [string, string][] => cs.map((c): [string, string] => [c.name, c.desc]);
 
 // ------------------------------------------------------------ météo
-const COURT: Record<MeteoId, string> = { poussiere: 'Poussière', cendres: 'Cendres', crue: 'Crue', orage: 'Orage', blizzard: 'Blizzard' };
+const COURT: Record<MeteoId, string> = { poussiere: 'Poussière', cendres: 'Cendres', crue: 'Crue', orage: 'Orage', blizzard: 'Blizzard', eruption: 'Éruption' };
 const EFFET: Record<MeteoId, string> = {
   poussiere: 'portées réduites, rien ne vole.',
   cendres: 'tout pousse au ralenti, les morts rendent double.',
   crue: 'les humains pataugent, l’eau porte plus vite.',
   orage: 'la foudre frappe au hasard, les humains voient moins loin.',
   blizzard: 'plus personne ne voit loin, les humains ralentissent.',
+  eruption: 'des bombes de lave tombent, une ombre rouge les annonce.',
 };
 
 export interface MeteoBadge { etat: 'annonce' | 'actif'; kind: MeteoId | 'meteores'; text: string; title: string }
@@ -135,6 +138,7 @@ export const VOILE: Record<MeteoId, string> = {
   crue: 'rgba(70, 130, 180, 0.10)',
   orage: 'rgba(28, 38, 64, 0.2)',
   blizzard: 'rgba(226, 238, 250, 0.22)',
+  eruption: 'rgba(190, 52, 24, 0.2)',
 };
 
 // ------------------------------------------------------------ héritage

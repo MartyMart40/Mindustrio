@@ -30,7 +30,7 @@ export type Stock = Record<ItemId, number>;
 export type Cost = Partial<Record<ItemId, number>>;
 
 // ---------------------------------------------------------------- monde
-export const enum Terrain { Sol = 0, Roche = 1, Eau = 2 }
+export const enum Terrain { Sol = 0, Roche = 1, Eau = 2, /** volcan : coulée de lave, infranchissable pour tout le monde */ Lave = 3 }
 export const enum NodeKind {
   Aucun = 0, Arbre = 1, GisementFer = 2, GisementOr = 3, EventMethane = 4, VeineIchor = 5,
   /** fragments célestes de la Pluie de météores (temporaires, voir meteores.ts) : ichor, neurogel, or. */
@@ -500,7 +500,7 @@ export interface WaveState {
 }
 
 /** sim-08 : épisodes météo des biomes. */
-export type MeteoId = 'poussiere' | 'cendres' | 'crue' | 'orage' | 'blizzard';
+export type MeteoId = 'poussiere' | 'cendres' | 'crue' | 'orage' | 'blizzard' | 'eruption';
 export type DoctrineId = 'standard' | 'raid' | 'incendie' | 'aerien' | 'blindes' | 'siege' | 'tenaille';
 export type IncidentId = 'commando' | 'convoi' | 'largage';
 export interface Incident {
@@ -689,6 +689,9 @@ export type SimEvent =
   | { type: 'meteo'; kind: MeteoId; phase: 'annonce' | 'debut' | 'fin' }
   /** orage : la foudre tombe en (x, y) sur `cible` ('sol' : rien à portée). */
   | { type: 'foudre'; x: number; y: number; cible: 'humain' | 'bastion' | 'organe' | 'segment' | 'sol' }
+  /** volcan : une fumerolle jaillit en (x, y) ; une bombe de lave tombe en (x, y). */
+  | { type: 'fumerolle'; x: number; y: number }
+  | { type: 'bombeLave'; x: number; y: number }
   /** sim-08 : une évolution héritée se réveille (gratuite ; un événement 'evolution' l'accompagne). */
   | { type: 'heritage'; id: string }
   /**
@@ -851,7 +854,9 @@ export interface GameState {
   /** sim-08 : météo du biome : épisode en cours jusqu'au tic `until`, prochain épisode au tic `next`. Absent : pas encore tirée, ou biome sans météo. */
   weather?: { kind: MeteoId; until: number; next: number;
     /** orage : tic du prochain éclair, et dernier éclair tombé (pour le rendu : tic, lieu, cible, graine du tracé). Absents hors orage. */
-    foudre?: number; eclair?: { t: number; x: number; y: number; cible: 'humain' | 'bastion' | 'organe' | 'segment' | 'sol'; n: number } };
+    foudre?: number; eclair?: { t: number; x: number; y: number; cible: 'humain' | 'bastion' | 'organe' | 'segment' | 'sol'; n: number };
+    /** éruption : bombes de lave de l'épisode (tirées au début, voir volcan.ts) et tic de fin de l'épisode pour lequel elles ont été tirées. */
+    bombes?: ImpactMeteore[]; bombesFin?: number };
   /** sim-08 : évolutions héritées de la planète précédente, pas encore réveillées (elles le font au stade requis). */
   legacy?: string[];
   /** sim-08 : niveaux hérités des mutations répétables (déjà divisés par deux), réveillés au stade Cortex. */

@@ -74,7 +74,7 @@ export function alphaNuit(nuit: number, doux: boolean): number {
 
 /** Capacité de particules allouée une fois pour toutes. */
 export const CIEL_CAP = 160;
-const BASE: Record<MeteoId, number> = { poussiere: 36, cendres: 64, crue: 80, orage: 150, blizzard: 130 };
+const BASE: Record<MeteoId, number> = { poussiere: 36, cendres: 64, crue: 80, orage: 150, blizzard: 130, eruption: 120 };
 /** Neige qui tombe en permanence sur la banquise (hors blizzard) : plafond de flocons, avant la réduction par niveau. */
 export const NEIGE_BASE = 46;
 /** Nombre de flocons de la neige ambiante : nul en Effets réduits, divisé selon le niveau, jamais au-delà du plafond. */

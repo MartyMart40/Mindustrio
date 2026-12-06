@@ -5,7 +5,7 @@
  */
 import { CHUNK, ckey, NodeKind, tkey, Terrain } from '../sim/types';
 import type { Chunk, GameState } from '../sim/types';
-import { generateChunk, glaceAt } from '../sim/world';
+import { fumerollesDuMorceau, generateChunk, glaceAt, obsidienneAt } from '../sim/world';
 import { biomeOf } from '../content/content';
 import { biomeStyle } from './palette';
 import { ajouterFixes, remplirFixes } from './ambiance';
@@ -348,6 +348,10 @@ export class ChunkCache {
       // style visuel : le fond uni suit le voile posé sur les textures, les arbres changent de teinte
       this.solCss = css(voilerRgb(this.styleId, mix(this.solA, this.solB, 0.5)));
       this.treeDark = css(couleurArbre(this.styleId, scale(arbre, 0.66), 0.66)); this.treeMid = css(couleurArbre(this.styleId, scale(arbre, 0.9), 0.9)); this.treeLight = css(couleurArbre(this.styleId, mix(arbre, [235, 245, 190], 0.28), 1.2));
+      // volcan : arbres calcinés, charbon et cœur de braise
+      if (this.treeShape === 'charred') {
+        this.treeDark = css(couleurArbre(this.styleId, [18, 12, 12], 0.5)); this.treeMid = css(couleurArbre(this.styleId, [70, 54, 50], 0.9)); this.treeLight = css(couleurArbre(this.styleId, [236, 110, 44], 1.4));
+      }
     } catch { /* palette absente : couleurs par défaut */ }
     this.data.clear(); this.nodeLists.clear(); this.otherLists.clear(); this.tex.clear(); this.tapis.clear();
     this.lastTapisRef = null; this.lastTapisSize = -1; this.lastScan = -100;
@@ -478,10 +482,10 @@ export class ChunkCache {
     // types de tuiles du morceau et d'une bordure de GM tuiles (les huit morceaux voisins)
     const G = this.padded(state, cx, cy);
     const gt = (lx: number, ly: number): number => G[(ly + GM) * GW + lx + GM];
-    let hasWater = false, hasRock = false;
+    let hasWater = false, hasRock = false, hasLava = false;
     for (let ly = -1; ly <= CHUNK; ly++) for (let lx = -1; lx <= CHUNK; lx++) {
       const t = gt(lx, ly);
-      if (t === Terrain.Eau) hasWater = true; else if (t === Terrain.Roche) hasRock = true;
+      if (t === Terrain.Eau) hasWater = true; else if (t === Terrain.Roche) hasRock = true; else if (t === Terrain.Lave) hasLava = true;
     }
     const st = this.style;
     g.imageSmoothingEnabled = true;
@@ -509,10 +513,15 @@ export class ChunkCache {
 
     // 3b. banquise : plaques de glace par-dessus la neige (sous les arbres, les gisements et le tapis)
     if (this.biomeId === 'banquise') this.drawGlace(g, ox, oy, gt);
+    // 3c. volcan : champs d'obsidienne (verre noir) et cratères des fumerolles
+    if (this.biomeId === 'volcan') this.drawObsidienne(g, ox, oy, gt);
     // 4. eau
     if (hasWater) this.drawWater(g, ox, oy, G, gt);
+    // 4b. volcan : coulées de lave
+    if (hasLava) this.drawLave(g, ox, oy, gt);
     // 5. roche
     if (hasRock) this.drawRock(g, ox, oy, gt);
+    if (this.biomeId === 'volcan') this.drawCrateres(g, cx, cy);
     // 5b. détails fixes du biome (lichens et cailloux du massif, nénuphars du marais), cuits dans la texture
     {
       const bi = biomeOf(this.planet).id;
@@ -744,6 +753,125 @@ export class ChunkCache {
     }
     g.stroke();
     g.restore();
+  }
+
+  /**
+   * Coulées de lave du volcan : une croûte sombre sur les bords qui s'échauffe vers le centre en orange puis en jaune, des plaques de
+   * refroidissement, un liseré incandescent et une lueur sur le sol voisin. Cuit dans la texture : l'animation (courants qui
+   * pulsent) est un calque léger par-dessus, voir lave.ts.
+   */
+  private drawLave(g: CanvasRenderingContext2D, ox: number, oy: number, gt: (lx: number, ly: number) => number): void {
+    const s = this.seed;
+    const lave = this.shapePath(gt, Terrain.Lave, ox, oy);
+    // lueur sur le sol autour de la lave
+    g.save();
+    g.shadowColor = 'rgba(255,92,24,0.6)'; g.shadowBlur = 14;
+    g.fillStyle = '#000'; g.fill(lave);
+    g.restore();
+    depthBuf.fill(0);
+    for (let j = 0; j < SG; j++) for (let i = 0; i < SG; i++) {
+      const lx = i - 1, ly = j - 1;
+      if (gt(lx, ly) !== Terrain.Lave) continue;
+      let best = 4;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+        if (gt(lx + dx, ly + dy) === Terrain.Lave) continue;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d < best) best = d;
+      }
+      depthBuf[j * SG + i] = best;
+    }
+    const chaud = this.eauA, tiede = this.eauB;
+    this.paintField(ox, oy, (i, j, wx, wy, out) => {
+      const d = depthBuf[j * SG + i];
+      const t = d === 0 ? 1 : Math.min(1, Math.max(0, (d - 0.5) / 2.2));
+      const n = this.vnoise(wx / 1.9 + 5, wy / 1.9 - 9, s + 21) * 0.6 + this.vnoise(wx / 0.9 + 1, wy / 0.9, s + 22) * 0.4;
+      // de la croûte (brun rouge sombre) au cœur (orange vif puis jaune)
+      const mr = tiede[0] + (255 - tiede[0]) * n * t, mg = tiede[1] + (200 - tiede[1]) * n * n * t, mb = tiede[2] + (60 - tiede[2]) * n * n * t;
+      const k = t * t * (3 - 2 * t);
+      out[0] = 52 + (mr - 52) * k; out[1] = 20 + (mg * 0.9 + chaud[1] * 0.1 - 20) * k; out[2] = 18 + (mb - 18) * k;
+    });
+    g.save();
+    g.clip(lave);
+    g.drawImage(fieldCv!, 0, 0, SIZE, SIZE);
+    // plaques de croûte qui flottent, avec un filet chaud tout autour
+    const plaques = new Path2D();
+    for (let ly = -1; ly <= CHUNK; ly++) for (let lx = -1; lx <= CHUNK; lx++) {
+      if (gt(lx, ly) !== Terrain.Lave) continue;
+      const wx = ox + lx, wy = oy + ly;
+      const h = hash2(wx, wy, s + 231);
+      if (h > 0.4) continue;
+      const x = (lx + 0.15 + hash2(wx, wy, s + 232) * 0.7) * TP, y = (ly + 0.15 + hash2(wx, wy, s + 233) * 0.7) * TP;
+      const rx = (0.16 + h * 0.5) * TP, ry = rx * (0.5 + hash2(wx, wy, s + 234) * 0.4);
+      plaques.moveTo(x + rx, y); plaques.ellipse(x, y, rx, ry, h * 9, 0, TAU);
+    }
+    g.fillStyle = 'rgba(34,12,12,0.62)'; g.fill(plaques);
+    g.strokeStyle = 'rgba(255,150,50,0.45)'; g.lineWidth = 1.1; g.stroke(plaques);
+    // relief : bord sombre au nord-ouest, liseré incandescent tout autour
+    g.fillStyle = 'rgba(20,6,6,0.5)';
+    g.fill(this.doubled(lave, 3, 3), 'evenodd');
+    // liseré incandescent : deux copies décalées en pair-impair (un trait sur l'union laisserait voir les joints des tuiles)
+    g.fillStyle = 'rgba(255,170,60,0.55)';
+    g.fill(this.doubled(lave, -2, -2), 'evenodd');
+    g.fill(this.doubled(lave, 2, 2), 'evenodd');
+    g.restore();
+  }
+
+  /**
+   * Champs d'obsidienne du volcan : du verre noir aux reflets violets, une arête claire au nord-ouest, des éclats et des
+   * facettes qui accrochent la lumière. Les gisements de fer et d'or qui y poussent se dessinent par-dessus. Cuit dans la texture.
+   */
+  private drawObsidienne(g: CanvasRenderingContext2D, ox: number, oy: number, gt: (lx: number, ly: number) => number): void {
+    const s = this.seed, W = CHUNK + 6;
+    const obs = iceBuf;
+    for (let ly = -3; ly < CHUNK + 3; ly++) for (let lx = -3; lx < CHUNK + 3; lx++) {
+      obs[(ly + 3) * W + lx + 3] = gt(lx, ly) === Terrain.Sol && obsidienneAt(s, this.planet, ox + lx, oy + ly) ? 1 : 0;
+    }
+    const at = (lx: number, ly: number): number => (lx < -3 || ly < -3 || lx >= CHUNK + 3 || ly >= CHUNK + 3 ? 0 : obs[(ly + 3) * W + lx + 3]);
+    let any = false;
+    for (let ly = -1; ly <= CHUNK && !any; ly++) for (let lx = -1; lx <= CHUNK; lx++) if (at(lx, ly)) { any = true; break; }
+    if (!any) return;
+    const path = this.shapePath((lx, ly) => at(lx, ly), 1, ox, oy);
+    g.save();
+    g.fillStyle = 'rgba(12,6,20,0.92)'; g.fill(path);
+    g.clip(path);
+    g.fillStyle = 'rgba(88,58,140,0.38)';
+    g.fill(this.doubled(path, 5, 5), 'evenodd');
+    g.fillStyle = 'rgba(190,160,255,0.42)';
+    g.fill(this.doubled(path, 2.5, 2.5), 'evenodd');
+    g.fillStyle = 'rgba(4,2,10,0.45)';
+    g.fill(this.doubled(path, -3, -3), 'evenodd');
+    // facettes : triangles et traits clairs
+    const facette = new Path2D(), eclat = new Path2D();
+    for (let ly = -1; ly <= CHUNK; ly++) for (let lx = -1; lx <= CHUNK; lx++) {
+      if (!at(lx, ly)) continue;
+      const wx = ox + lx, wy = oy + ly;
+      const h = hash2(wx, wy, s + 241);
+      const px = lx * TP, py = ly * TP;
+      if (h < 0.34) {
+        const x = px + 2 + hash2(wx, wy, s + 242) * (TP - 8), y = py + 2 + hash2(wx, wy, s + 243) * (TP - 8), l = 4 + h * 22;
+        facette.moveTo(x, y + l * 0.6); facette.lineTo(x + l * 0.5, y - l * 0.2); facette.lineTo(x + l * 0.9, y + l * 0.5); facette.closePath();
+      }
+      if (h > 0.8) {
+        const x = px + hash2(wx, wy, s + 244) * TP, y = py + hash2(wx, wy, s + 245) * TP;
+        eclat.moveTo(x, y); eclat.lineTo(x + 5, y - 3); eclat.moveTo(x + 2, y + 1); eclat.lineTo(x + 8, y - 1);
+      }
+    }
+    g.fillStyle = 'rgba(120,90,190,0.35)'; g.fill(facette);
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(235,225,255,0.65)'; g.lineWidth = 1; g.stroke(eclat);
+    g.restore();
+  }
+
+  /** Cratères des fumerolles du morceau : cuvette sombre, couronne de soufre et lueur au fond. */
+  private drawCrateres(g: CanvasRenderingContext2D, cx: number, cy: number): void {
+    const ox = cx * CHUNK, oy = cy * CHUNK;
+    for (const f of fumerollesDuMorceau(this.seed, this.planet, cx, cy)) {
+      const x = (f.x - ox + 0.5) * TP, y = (f.y - oy + 0.5) * TP;
+      g.fillStyle = 'rgba(214,190,70,0.4)'; g.beginPath(); g.ellipse(x, y, 0.5 * TP, 0.4 * TP, 0, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(60,46,40,0.9)'; g.beginPath(); g.ellipse(x, y, 0.4 * TP, 0.3 * TP, 0, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(8,4,4,0.95)'; g.beginPath(); g.ellipse(x, y + 0.02 * TP, 0.27 * TP, 0.18 * TP, 0, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(255,120,40,0.45)'; g.beginPath(); g.ellipse(x, y + 0.04 * TP, 0.12 * TP, 0.07 * TP, 0, 0, TAU); g.fill();
+    }
   }
 
   /**

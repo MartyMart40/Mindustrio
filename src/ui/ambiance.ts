@@ -53,6 +53,11 @@ export const DECORS: Record<BiomeId, Decor> = {
     a: { type: 'lowpass', freq: 190, q: 0.8, lfo: 0.06, prof: 0.5, glisse: 0.3, niveau: 1.3 },
     b: { type: 'highpass', freq: 6000, q: 0.5, lfo: 11, prof: 1, glisse: 0, niveau: 0.22 },
   },
+  // grondement sourd du volcan, crépitement de la lave qui refroidit
+  volcan: {
+    a: { type: 'lowpass', freq: 95, q: 1.4, lfo: 0.07, prof: 0.55, glisse: 0.3, niveau: 1.7 },
+    b: { type: 'bandpass', freq: 3400, q: 1.8, lfo: 7.5, prof: 1, glisse: 0.2, niveau: 0.16 },
+  },
   // vent glacé qui siffle sur la neige, souffle long et aigu
   banquise: {
     a: { type: 'bandpass', freq: 640, q: 0.8, lfo: 0.06, prof: 0.7, glisse: 0.45, niveau: 1.1 },

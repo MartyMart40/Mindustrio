@@ -2244,6 +2244,16 @@ export function mount(root: HTMLElement): void {
           // niveau bas : le badge du bandeau dit l'essentiel, le message va au journal (budget respecté)
           hud.toast(meteoMessage(ev.kind, ev.phase), 'info', undefined, 'meteo:' + ev.phase);
           break;
+        case 'fumerolle':
+          sfx.vapeur(Math.hypot(ev.x - cam.x, ev.y - cam.y));
+          break;
+        case 'bombeLave': {
+          const d = Math.hypot(ev.x - cam.x, ev.y - cam.y);
+          if (d < 60) sfx.play('explosion');
+          sfx.bombeLave(d);
+          overlay.alertAt = { x: ev.x, y: ev.y, until: now + 2500 };
+          break;
+        }
         case 'foudre':
           // l'éclair se voit tout de suite, le tonnerre arrive après un délai qui dépend de la distance à la caméra
           sfx.tonnerre(Math.hypot(ev.x - cam.x, ev.y - cam.y));

@@ -328,6 +328,10 @@ export class Sfx {
         this.noise('bandpass', 900, 2600, 1.2, v * 1.6, 0, 1.4);
         this.tone('sine', 1320, 1180, 0.8, v * 0.5, 0.1);
         this.tone('sine', 990, 880, 1.0, v * 0.4, 0.4);
+      } else if (kind === 'eruption') {
+        this.tone('sine', 58, 36, 2.4, v * 2.6);
+        this.tone('sine', 43, 32, 2.8, v * 1.6, 0.3);
+        this.noise('lowpass', 280, 80, 2.0, v * 1.6, 0.1);
       } else if (kind === 'orage') {
         this.tone('sine', 70, 48, 1.8, v * 2);
         this.noise('lowpass', 500, 120, 1.6, v * 1.4, 0.15);
@@ -340,6 +344,32 @@ export class Sfx {
         this.noise('highpass', 3000, 4500, 1.0, v, 0.1, 0.6);
       }
     } catch { /* rien */ }
+  }
+
+  /** Jet d'une fumerolle à `dist` tuiles de la caméra : un sifflement de vapeur qui s'éteint (rien au-delà de 40 tuiles). */
+  vapeur(dist: number): void {
+    try {
+      if (this.muted || this.suspended || !this.ctx || !this.out || ambVol <= 0.01) return;
+      if (this.ctx.state !== 'running' || this.voices >= MAX_VOICES - 3 || dist > 40) return;
+      const v = 0.07 * ambVol * Math.max(0.1, 1 - dist / 40);
+      this.noise('highpass', 2600, 1400, 0.9, v, 0, 0.8);
+      this.noise('bandpass', 900, 500, 1.0, v * 0.7, 0.05, 0.6);
+    } catch { /* rien */ }
+  }
+
+  /** Impact d'une bombe de lave à `dist` tuiles de la caméra : un choc grave et un éclaboussement de roche. */
+  bombeLave(dist: number): void {
+    try {
+      if (this.muted || this.suspended || !this.ctx || !this.out || ambVol <= 0.01) return;
+      if (this.ctx.state !== 'running' || this.voices >= MAX_VOICES - 3) return;
+      const n = niveauTonnerre(dist);
+      const v = 0.16 * ambVol * n;
+      this.echelle = echelleSfx('tonnerre');
+      this.tone('sine', 74, 34, 1.1, 0.5 * v);
+      this.noise('lowpass', 700, 120, 0.9, 0.4 * v, 0.02, 0.6);
+      if (dist < 22) this.noise('bandpass', 1800, 400, 0.3, 0.2 * v, 0, 0.7);
+      this.echelle = 1;
+    } catch { this.echelle = 1; }
   }
 
   /**

@@ -20,6 +20,7 @@ import { ordonnerKraken } from './kraken';
 import { tickArbre } from './arbre';
 import { awakenLegacy, evolve, overdrive, tickBrain } from './evolution';
 import { tickWeather } from './weather';
+import { tickVolcan } from './volcan';
 import { tickCombat } from './combat';
 import { tickWaves } from './waves';
 import { tickConvoi } from './convoi';
@@ -104,6 +105,7 @@ export function tick(state: GameState): void {
   tickConvoi(state); // convoi de ravitaillement
   tickMeteores(state); // pluie de météores
   tickWeather(state); // sim-08
+  tickVolcan(state); // volcan : brûlure, Chaleur, fumerolles, bombes de l'éruption (sort tout de suite ailleurs)
   tickDefi(state); // défi du jour : score figé à 20 minutes
   if (state.legacy !== undefined && state.tick % TPS === 0) awakenLegacy(state); // sim-08 : par sûreté
   for (let i = state.fx.length - 1; i >= 0; i--) if (--state.fx[i].ttl <= 0) state.fx.splice(i, 1);

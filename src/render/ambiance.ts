@@ -17,7 +17,7 @@ import type { ChunkCache } from './terrain';
 import { hash2 } from './terrain';
 
 /** types de terrain (mêmes valeurs que Terrain dans sim/types) */
-const SOL = 0, ROCHE = 1, EAU = 2;
+const SOL = 0, ROCHE = 1, EAU = 2, LAVE = 3;
 
 export type Anime = 'scintille' | 'onde' | 'herbe' | 'fougere' | 'luciole' | 'bulle' | 'braise' | 'fumee' | 'poussiere' | 'papillon' | 'bestiole';
 export type Fixe = 'lichen' | 'caillou' | 'nenuphar';
@@ -100,6 +100,11 @@ const ANIMES_BIOME: Record<string, Regle[]> = {
   cendres: [
     { terrain: EAU, kind: 'scintille', p: 0.06 }, { terrain: EAU, kind: 'onde', p: 0.1, rive: true },
     { terrain: SOL, kind: 'braise', p: 0.02 }, { terrain: SOL, kind: 'fumee', p: 0.006 }, { terrain: SOL, kind: 'bestiole', p: 0.004 },
+  ],
+  // volcan : braises et fumée qui montent de la lave, quelques braises et un peu de fumée sur le basalte
+  volcan: [
+    { terrain: LAVE, kind: 'braise', p: 0.1 }, { terrain: LAVE, kind: 'fumee', p: 0.06 },
+    { terrain: SOL, kind: 'braise', p: 0.012 }, { terrain: SOL, kind: 'fumee', p: 0.004 },
   ],
   // banquise : éclats de givre qui scintillent sur la neige, rien dans les crevasses
   banquise: [

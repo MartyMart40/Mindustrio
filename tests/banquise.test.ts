@@ -25,6 +25,7 @@ describe('banquise : place dans la campagne', () => {
     const avant = ['prairie', 'marais', 'steppe', 'massif', 'jungle', 'cendres'];
     for (let n = 1; n <= 60; n++) {
       if (n % 7 === 0) expect(biomeOf(n).id).toBe('banquise');
+      else if (n % 11 === 0) expect(biomeOf(n).id).toBe('volcan');
       else expect(biomeOf(n).id).toBe(avant[(n - 1) % 6]);
     }
     expect(BIOMES[BIOMES_BOUCLE].id).toBe('banquise');

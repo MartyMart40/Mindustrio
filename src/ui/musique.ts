@@ -47,7 +47,7 @@ const PERIODE_MS = 200;
 const HORIZON = 0.6;
 
 // ---- Couleurs par biome ---------------------------------------------------------------------
-export type BiomeId = 'prairie' | 'marais' | 'steppe' | 'massif' | 'jungle' | 'cendres' | 'banquise';
+export type BiomeId = 'prairie' | 'marais' | 'steppe' | 'massif' | 'jungle' | 'cendres' | 'banquise' | 'volcan';
 /** Couleur musicale d'un biome : tonalité, tempo, timbres, densité. */
 export interface Couleur {
   /** fondamentale MIDI (au moins 30) */
@@ -88,6 +88,8 @@ export const COULEURS: Record<BiomeId, Couleur> = {
   // ré dièse locrien : tendu, désaccordé, sombre
   cendres: { racine: 37, mode: [0, 1, 3, 5, 6, 8, 10], penta: [0, 1, 3, 6, 8], tempo: 0.97, nappe: 'sawtooth', melodie: 'sawtooth', desaccord: 16, melGain: 0.5, vide: 0.05, coupure: 0.7, echoDelai: 0.37, echoReinj: 0.4 },
   // la lydien augmenté : froid, aérien, cristallin ; nappe en sinus, tempo lent, long écho de clochettes de givre
+  // do mineur harmonique : sombre et lourd, nappe en dents de scie étouffée, long écho grave
+  volcan: { racine: 36, mode: [0, 2, 3, 5, 7, 8, 11], penta: [0, 3, 5, 7, 11], tempo: 0.9, nappe: 'sawtooth', melodie: 'square', desaccord: 13, melGain: 0.55, vide: 0.2, coupure: 0.55, echoDelai: 0.42, echoReinj: 0.42 },
   banquise: { racine: 45, mode: [0, 2, 4, 6, 8, 9, 11], penta: [0, 4, 6, 9, 11], tempo: 0.86, nappe: 'sine', melodie: 'triangle', desaccord: 3, melGain: 1.3, vide: 0.22, coupure: 1.9, echoDelai: 0.52, echoReinj: 0.5 },
 };
 export const BIOMES_MUSIQUE = Object.keys(COULEURS) as BiomeId[];

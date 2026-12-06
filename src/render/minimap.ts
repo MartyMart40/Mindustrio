@@ -84,7 +84,7 @@ export class Minimap {
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const t = sm.cells[j * N + i];
         if (t === Terrain.Sol) continue;
-        g.fillStyle = t === Terrain.Eau ? pal.eau : pal.roche;
+        g.fillStyle = t === Terrain.Eau || t === Terrain.Lave ? pal.eau : pal.roche; // volcan : la couleur « eau » de la palette est celle de la lave
         g.fillRect(X(ox + i * CELL), Y(oy + j * CELL), cw, cw);
       }
     }
