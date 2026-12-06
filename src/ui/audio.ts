@@ -2,6 +2,7 @@
  * Sons synthétisés en WebAudio, sans aucun fichier.
  * Le contexte audio n'est créé qu'après un premier geste du joueur (unlock).
  */
+import { couvertMeteo } from '../render/ambianceCielMath';
 import { GAIN_BUS as GAIN_BUS_DEFAUT, Musique } from './musique';
 import { Ambiance } from './ambiance';
 import { VoixBibittes } from './voixBibittes';
@@ -246,6 +247,32 @@ export class Sfx {
   setEtat(kind: MeteoId | undefined, force: number, nuit: number, jourNuit: boolean): void {
     try { this.decor?.setEtat(kind, force, nuit, jourNuit); } catch { /* rien */ }
     try { this.music?.setOrage(kind, force); } catch { /* rien */ }
+    try { this.music?.setCiel(nuit, couvertMeteo(kind, force)); } catch { /* rien */ }
+  }
+
+  /** mégas vivantes (types des créatures) : le thème des mégas sonne tant qu'une vit */
+  setMegas(types: Iterable<string>): void {
+    try { this.music?.setMegas(types); } catch { /* rien */ }
+  }
+
+  /** fanfare brève à l'éclosion d'une méga */
+  fanfareMega(creature: string): void {
+    try { this.music?.fanfare(creature); } catch { /* rien */ }
+  }
+
+  /** Pluie de météores : phase de l'état du jeu (null : aucune) et secondes avant le début de la pluie */
+  setMeteores(phase: 'annonce' | 'pluie' | null, avantDebut: number): void {
+    try { this.music?.setMeteores(phase, avantDebut); } catch { /* rien */ }
+  }
+
+  /** percussion d'un vrai impact de météore (distance à la caméra en tuiles) */
+  impactMeteore(distance: number, organes = 0): void {
+    try { this.music?.impactMeteore(distance, organes); } catch { /* rien */ }
+  }
+
+  /** style visuel courant (lecture seule de la préférence) : couleur de la musique */
+  setStyleMusique(style: string | undefined): void {
+    try { this.music?.setStyle(style); } catch { /* rien */ }
   }
 
   /** bibittes visibles à l'écran (volants, rampants, méga) : pilote la couche essaim, quelques fois par seconde */

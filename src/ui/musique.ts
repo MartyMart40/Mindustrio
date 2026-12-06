@@ -7,6 +7,11 @@
 import { FONDU_ENTREE_S, FONDU_SORTIE_S, notesStade, planStade, type NoteStade, type PlanStade, type VoixStade } from './musiqueStade';
 import { assautPermis, avanceBoss, coupureOrage, etatBossInitial, facteurAssaut, forceOrage, motifBiome, niveauBoss, profilRythme, FONDU_ORAGE_S, type EtatBoss } from './musiqueBiome';
 import { CoucheBoss } from './musiqueBoss';
+import { CouchesMusique } from './musiqueCouches';
+import {
+  avanceMeteores, avanceNiveau, coupImpact, etatMeteoresInitial, fanfareMega, forceCristal, megasVivantes, niveauMegas, niveauxMeteores,
+  notesDeLaMesure, profilStyleMusique, type EntreeMeteores, type EtatMeteores, type MegaId, type ProfilStyleMusique,
+} from './musiqueMegas';
 import { avanceIntensite, cibleIntensite, niveauCouche, rythmeAssaut, SEUIL_COUCHE, type CoupCouche } from './musiqueAssaut';
 
 // ---- Réglages faciles à retoucher ----------------------------------------------------------
@@ -233,6 +238,18 @@ export class Musique {
   private bossChute = false;
   private boss: CoucheBoss | null = null;
   private dernierBoss = 0;
+  // couches spéciales : mégas, météores, style, aurores (voix créées à la demande, libérées après un long silence)
+  private couches: CouchesMusique | null = null;
+  private megas: MegaId[] = [];
+  private niveauMega = 0;
+  private fanfareJusqua = 0;
+  private entreeMet: EntreeMeteores = { phase: null, avantDebut: 0 };
+  private etatMet: EtatMeteores = etatMeteoresInitial();
+  private profil: ProfilStyleMusique = profilStyleMusique('classique');
+  private nuit = 0;
+  private couvert = 0;
+  private mesureSpeciale = 0;
+  private dernierSpecial = 0;
   private level = 0;
   private ducked = false;
   private duckTimer: ReturnType<typeof setTimeout> | null = null;
@@ -402,6 +419,48 @@ export class Musique {
   /** Le boss vient de tomber : accord de victoire puis retour à la musique normale en fondu. */
   bossVictoire(): void { this.bossChute = true; }
 
+  /** Types des créatures vivantes (seules les mégas comptent) : le thème des mégas sonne tant qu'une vit. */
+  setMegas(types: Iterable<string>): void { this.megas = megasVivantes(types); }
+
+  /** Fanfare brève à l'éclosion d'une méga (sans effet si la musique est à l'arrêt). */
+  fanfare(creature: string): void {
+    if (!this.timer || !this.ctx || this.ctx.state !== 'running') return;
+    if (!(megasVivantes([creature]).length)) return;
+    const now = this.ctx.currentTime;
+    this.fanfareJusqua = now + 6;
+    this.assureCouches();
+    this.couches?.jouerDes(fanfareMega(creature as MegaId, this.col.racine), now + 0.05, this.beat);
+  }
+
+  /** Pluie de météores : phase lue dans l'état du jeu (null : aucune pluie) et secondes avant le début. */
+  setMeteores(phase: 'annonce' | 'pluie' | null, avantDebut: number): void { this.entreeMet = { phase, avantDebut }; }
+
+  /** Un vrai impact de météore : percussion immédiate, plus forte s'il tombe près de la caméra (distance en tuiles). */
+  impactMeteore(distance: number, organes = 0): void {
+    if (!this.timer || !this.ctx || this.ctx.state !== 'running') return;
+    if (this.etatMet.phase !== 'pluie' && this.entreeMet.phase !== 'pluie') return;
+    this.assureCouches();
+    this.couches?.impact(coupImpact(distance, organes), this.ctx.currentTime);
+  }
+
+  /** Style visuel (lecture seule de la préférence) : couleur synthétique en Néon, sobre et acoustique en Encre. */
+  setStyle(style: string | undefined): void {
+    const p = profilStyleMusique(style);
+    if (p.id === this.profil.id) return;
+    this.profil = p;
+    this.appliqueStyle();
+    try { this.couches?.applique(p); } catch { /* rien */ }
+  }
+
+  /** Nuit (0..1) et ciel couvert (0..1) : la nappe cristalline des aurores de la banquise. */
+  setCiel(nuit: number, couvert: number): void { this.nuit = nuit; this.couvert = couvert; }
+
+  /** couches spéciales vivantes, pour les essais */
+  get noeudsCouches(): number { return this.couches?.nodes ?? 0; }
+
+  /** phase courante des météores, pour les essais */
+  get phaseMeteores(): EtatMeteores { return this.etatMet; }
+
   /** phase courante du thème de boss, pour les essais */
   get phaseBoss(): EtatBoss { return this.etatBoss; }
 
@@ -458,6 +517,7 @@ export class Musique {
       this.melOsc.type = c.melodie;
       this.echo.delayTime.value = c.echoDelai;
       this.echoFb.gain.value = c.echoReinj;
+      this.appliqueStyle();
       const pr = profilRythme(b), now = this.ctx.currentTime;
       this.pf.frequency.setTargetAtTime(pr.freq, now, 0.3);
       this.pf.Q.setTargetAtTime(pr.q, now, 0.3);
@@ -468,6 +528,20 @@ export class Musique {
   }
 
   get running(): boolean { return this.timer !== null; }
+
+  /** couleur du style sur les voix du biome : timbres de la nappe et de la mélodie, désaccord, quantité d'écho */
+  private appliqueStyle(): void {
+    const p = this.profil, c = this.col;
+    try {
+      for (let i = 0; i < this.padOsc.length; i++) {
+        const o = this.padOsc[i];
+        o.type = p.nappeBiome ?? c.nappe;
+        o.detune.value = (i % 2 === 0 ? -1 : 1) * (c.desaccord + p.desaccord);
+      }
+      this.melOsc.type = p.melodieBiome ?? c.melodie;
+      this.echoFb.gain.value = Math.min(0.55, c.echoReinj * p.echo);
+    } catch { /* rien */ }
+  }
 
   start(): void {
     if (this.timer) return;
@@ -485,6 +559,7 @@ export class Musique {
     try {
       const now = this.ctx.currentTime;
       this.boss?.vide(now);
+      this.couches?.vide(now);
       for (const g of [this.bassEnv, this.melEnv, this.percEnv, this.coucheEnv, this.tomEnv, ...Object.values(this.stEnv)]) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(FLOOR, now, 0.05); }
       this.coucheGain.gain.cancelScheduledValues(now); this.coucheGain.gain.setTargetAtTime(FLOOR, now, 0.1);
       this.padGain.gain.cancelScheduledValues(now);
@@ -502,6 +577,7 @@ export class Musique {
     try {
       const now = this.ctx.currentTime;
       this.boss?.vide(now);
+      this.couches?.vide(now);
       for (const g of [this.bassEnv, this.melEnv, this.percEnv, this.coucheEnv, this.tomEnv, ...Object.values(this.stEnv)]) { g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(FLOOR, now); }
       this.padGain.gain.cancelScheduledValues(now);
       this.padGain.gain.setValueAtTime(FLOOR, now);
@@ -534,9 +610,12 @@ export class Musique {
       this.planifieCouche(this.nextBarAt);
       if (this.boss) this.boss.planifie(this.nextBarAt, this.beat, this.col.racine);
       this.planifieStade(this.nextBarAt, r.etat.accord);
+      this.planifieSpeciales(this.nextBarAt);
       this.nextBarAt += 4 * this.beat;
     }
     this.majBoss(now);
+    this.majSpeciales(now);
+    this.couches?.joue(now, now + HORIZON);
     this.majCouche(now);
     this.boss?.joue(now, now + HORIZON, this.beat);
     this.queueCouche.sort((a, b) => a.at - b.at);
@@ -566,6 +645,50 @@ export class Musique {
     const permis = assautPermis(this.etatBoss.phase);
     this.intensite = avanceIntensite(this.intensite, cibleIntensite(this.assaut && permis ? 'assaut' : 'calme'), dt);
     try { this.coucheGain.gain.setTargetAtTime(Math.max(FLOOR, niveauCouche(this.intensite) * facteurAssaut(this.etatBoss.niveau)), now, 0.25); } catch { /* rien */ }
+  }
+
+  /** vrai si une couche spéciale a quelque chose à faire (sinon ses voix sont libérées après un long silence) */
+  private besoinSpecial(now: number): boolean {
+    return this.megas.length > 0 || now < this.fanfareJusqua || this.etatMet.phase !== 'aucune' || this.entreeMet.phase !== null
+      || this.profil.arpege || forceCristal(this.biome, this.nuit, this.couvert) > 0.02;
+  }
+
+  private assureCouches(): void {
+    if (this.couches) return;
+    try { this.couches = new CouchesMusique(this.ctx, this.bus, this.profil); } catch { this.couches = null; }
+  }
+
+  /** met en file les notes des couches spéciales pour la mesure qui commence à `debut` */
+  private planifieSpeciales(debut: number): void {
+    const now = this.ctx.currentTime;
+    if (!this.couches && this.besoinSpecial(now)) this.assureCouches();
+    const c = this.couches;
+    if (!c) return;
+    const m = this.mesureSpeciale++;
+    c.planifie(notesDeLaMesure({ megas: this.megas, meteores: this.etatMet, style: this.profil.id, biome: this.biome, nuit: this.nuit, couvert: this.couvert, mesure: m }, this.col.racine), debut, this.beat);
+  }
+
+  /** machines à états et niveaux des couches spéciales (quelques fois par seconde) */
+  private majSpeciales(now: number): void {
+    const dt = this.dernierSpecial > 0 ? Math.min(1, Math.max(0, now - this.dernierSpecial)) : 0;
+    this.dernierSpecial = now;
+    this.etatMet = avanceMeteores(this.etatMet, this.entreeMet, dt);
+    const fanfare = now < this.fanfareJusqua;
+    const cible = Math.max(niveauMegas(this.megas.length, this.etatBoss.niveau), fanfare ? 0.6 : 0);
+    this.niveauMega = avanceNiveau(this.niveauMega, cible, dt, 3, 5);
+    if (!this.couches) { if (this.besoinSpecial(now)) this.assureCouches(); if (!this.couches) return; }
+    const c = this.couches, p = this.profil, met = niveauxMeteores(this.etatMet);
+    const cristal = forceCristal(this.biome, this.nuit, this.couvert);
+    c.regle({
+      megas: this.niveauMega * p.niveau,
+      meteores: this.etatMet.phase !== 'aucune' ? p.niveau : 0,
+      style: p.arpege ? 1 : 0,
+      cristal: cristal * p.niveau,
+    }, now);
+    c.tension(met.tension, this.col.racine, now);
+    const actif = this.besoinSpecial(now) || c.occupee || this.niveauMega > 0.01;
+    c.repos = actif ? 0 : c.repos + dt;
+    if (c.repos > 15) { c.libere(); this.couches = null; }
   }
 
   /** thème de boss : machine à états, création et libération de la couche, accord de victoire */

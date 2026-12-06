@@ -2326,6 +2326,7 @@ export function mount(root: HTMLElement): void {
         }
         case 'megaEclot': {
           sfx.play('mega');
+          sfx.fanfareMega(ev.creature);
           const d = CREATURES[ev.creature];
           if (ev.creature === 'serpent') {
             // l'ultime : cri grave, annonce plus solennelle
@@ -2429,6 +2430,7 @@ export function mount(root: HTMLElement): void {
         case 'meteoreImpact': {
           const d = Math.hypot(ev.x - cam.x, ev.y - cam.y);
           if (d < 60) sfx.play('explosion');
+          sfx.impactMeteore(d, ev.organes);
           const txt = impactTexte(ev);
           if (txt !== null) { hud.toast(txt, 'bad', { x: ev.x, y: ev.y }, GROUPE_METEORES + ':impact'); overlay.alertAt = { x: ev.x, y: ev.y, until: now + 3000 }; }
           break;
@@ -3353,6 +3355,15 @@ export function mount(root: HTMLElement): void {
       } catch { /* rien */ }
     }
     if (frameNo % 30 === 3) sfx.setStade(game.evo.stage);
+    if (frameNo % 30 === 5) {
+      // couches spéciales de la musique : style visuel (lecture seule), mégas vivantes, Pluie de météores
+      sfx.setStyleMusique(normStyle(getPref('style')));
+      const types: string[] = [];
+      if (!game.gameOver) for (const c of game.creatures.values()) if (c.hp > 0) types.push(c.type);
+      sfx.setMegas(types);
+      const pl = game.meteores?.cur;
+      sfx.setMeteores(game.gameOver || pl === undefined ? null : pl.phase, pl === undefined ? 0 : Math.max(0, (pl.startAt - game.tick) / TPS));
+    }
     // stade 4 : un grand lac touche la colonie, l'Abysse peut couver le Kraken (vérifié de temps en temps, jusqu'au conseil)
     if (frameNo % 300 === 7 && game.evo.stage >= 4 && !game.gameOver && !uiState(game).done.includes('conseil-kraken') && grandLacRelie(game) !== null) adviseOnce('conseil-kraken', conseilKraken());
     if (frameNo % 30 === 4) {
