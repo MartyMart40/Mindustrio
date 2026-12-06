@@ -3498,7 +3498,12 @@ export class Renderer {
     if (state.gameOver) return;
     const g = this.g, w = cam.w;
     const f = this.freeRect(cam, ov);
-    const inView = (ox: number, oy: number): boolean => { const sx = cam.sx(ox), sy = cam.sy(oy); return sx >= f.l - 8 && sx <= f.r + 8 && sy >= f.t - 8 && sy <= f.b + 8; };
+    // visible : dans la zone libre, ou à droite de la colonne de pastilles sous le bandeau (sur grand écran, la zone libre commence sous la colonne sur toute la largeur)
+    const inView = (ox: number, oy: number): boolean => {
+      const sx = cam.sx(ox), sy = cam.sy(oy);
+      if (sx >= f.l - 8 && sx <= f.r + 8 && sy >= f.t - 8 && sy <= f.b + 8) return true;
+      return ov.sideW > 0 && sx >= ov.sideW + 8 && sx <= f.r + 8 && sy >= ov.safeTop + 8 && sy <= f.b + 8;
+    };
     interface Mark { d: number; x: number; y: number; col: string; r: number; label: string; wave: boolean; dirx: number; diry: number; hit: boolean }
     const marks: Mark[] = [];
     const cases = (x: number, y: number): number => Math.round(Math.hypot(x - cam.x, y - cam.y));

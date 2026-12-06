@@ -11,6 +11,17 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 60,
+    titre: 'Pluie de météores',
+    date: '2026-12-06',
+    points: [
+      'Événement rare dès le stade 2 : une pluie de météores est annoncée 20 s avant. L’ombre de chaque impact grossit au sol, puis le météore frappe en zone (organes, tentacules, humains, bastions) et laisse un cratère.',
+      'Chaque impact laisse un fragment céleste pendant 3 minutes : relie-le d’un tentacule pour de l’ichor, du neurogel ou de l’or, avant que les escouades humaines ne le récupèrent. Haut fait « Chasseur d’étoiles ».',
+      'Les personnages s’animent : les humains marchent, reculent au tir et tombent, roues et rotors tournent, les bibittes pédalent, battent des ailes et mordent, les mégas tanguent (selon la qualité graphique).',
+      'Correction : les repères au bord de l’écran ne s’affichent plus pour une cible déjà visible sur grand écran.',
+    ],
+  },
+  {
     version: 59,
     titre: 'Le cerveau tombe du ciel',
     date: '2026-12-06',
@@ -58,16 +69,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Tes bibittes ont une voix : bourdonnement des volants et grouillement des rampants selon ce qui est à l’écran, ronronnement et rugissement des méga-bibittes, cris d’éclosion et stridulations. Ça suit le curseur Ambiance.',
       'Si tu alignes des méga-bibittes, les humains envoient des Chasseurs de colosses : leur harpon fait cinq fois plus mal aux mégas et les ralentit de moitié pendant 4 secondes.',
       'Leurs bastions et la forteresse se dotent aussi d’une Baliste lourde, lente mais longue portée, qui ne vise que tes mégas. Sans méga, rien ne change.',
-    ],
-  },
-  {
-    version: 54,
-    titre: 'Arbre-monde et convois',
-    date: '2026-12-05',
-    points: [
-      'Arbre-monde (stade 4, une seule par planète) : la merveille la plus chère du jeu, 45000 biomasse et beaucoup de toutes les matières, 2 minutes et demie de chantier. Les humains lancent aussitôt un assaut pour l’abattre.',
-      'Debout, il soigne organes et tentacules sur 20 cases, réduit l’entretien, lâche des volées de spores ailées et accélère les sièges. Abattu, il laisse une ruine et un choc de deux minutes.',
-      'Convois de ravitaillement : entre deux assauts, des camions blindés escortés traversent la carte sur un trajet annoncé. Pille-les pour leur or, chitine et méthane ; s’ils arrivent, le bastion visé est renforcé. Haut fait « Pillard ».',
     ],
   },
 ];
