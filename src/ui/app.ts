@@ -3785,6 +3785,7 @@ export function mount(root: HTMLElement): void {
       const cx0 = cam.x, cy0 = cam.y;
       cam.x = cx0 + juice.ox / cam.zoom; cam.y = cy0 + juice.oy / cam.zoom;
       try {
+        renderer.enPause = !running;
         renderer.draw(game, cam, session.actif ? overlayPropre() : overlay, now / 1000);
         juice.draw(jg, cam, renderer.canvas.width / cam.w, now / 1000, renderer.lowDetail);
         ciel.eclActif = renderer.eclActif;

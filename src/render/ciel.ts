@@ -13,7 +13,7 @@ import type { TeinteCycle } from './cielMath';
 import { biomeOf } from '../content/content';
 
 const VOILE: Record<MeteoId, string> = { poussiere: '#c8903c', cendres: '#3a3438', crue: '#4a78a8', orage: '#1c2640', blizzard: '#e6f0fa', eruption: '#b0300e' };
-const VOILE_ALPHA: Record<MeteoId, number> = { poussiere: 0.26, cendres: 0.3, crue: 0.14, orage: 0, blizzard: 0.4, eruption: 0.36 };
+const VOILE_ALPHA: Record<MeteoId, number> = { poussiere: 0.26, cendres: 0.3, crue: 0.14, orage: 0, blizzard: 0.4, eruption: 0.2 };
 /** couleurs des voiles de nuit et de l'aube (aussi utilisées par les calques HTML) */
 export const VOILE_NUIT = '#0b1233';
 export const VOILE_CHAUD = '#ff9a50';
@@ -256,7 +256,7 @@ export class Ciel {
       }
       if (kind === 'eruption' && m.force > 0 && !doux) {
         // le ciel bat comme un brasier : un voile orangé qui respire
-        g.globalAlpha = 0.07 * m.force * (0.5 + 0.5 * Math.sin(time * 2.3 + Math.sin(time * 0.7) * 2));
+        g.globalAlpha = 0.04 * m.force * (0.5 + 0.5 * Math.sin(time * 2.3 + Math.sin(time * 0.7) * 2));
         g.fillStyle = '#ff7a30';
         g.fillRect(0, 0, w, h);
       }

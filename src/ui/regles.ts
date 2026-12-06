@@ -138,7 +138,7 @@ export const VOILE: Record<MeteoId, string> = {
   crue: 'rgba(70, 130, 180, 0.10)',
   orage: 'rgba(28, 38, 64, 0.2)',
   blizzard: 'rgba(226, 238, 250, 0.22)',
-  eruption: 'rgba(190, 52, 24, 0.2)',
+  eruption: 'rgba(190, 52, 24, 0.11)',
 };
 
 /**

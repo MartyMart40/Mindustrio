@@ -22,7 +22,7 @@ import { OrganSprites, SHADOW } from './sprites';
 import { dessinerYeux } from './evolutionCerveau';
 import { CacheCerveau, stadeStable } from './cerveauCache';
 import type { EvolutionCerveau } from './evolutionVisuelle';
-import { accentGenes, evolutionCerveau, palierBlessureOrgane, palierMaturite, qualiteEvo, varianteOrgane, varianteVide } from './evolutionVisuelle';
+import { STADE_YEUX, accentGenes, cerveauFige, evolutionCerveau, palierBlessureOrgane, palierMaturite, qualiteEvo, varianteOrgane, varianteVide } from './evolutionVisuelle';
 import { cadenceCerveau, formeCerveau, fractionVie, stadeAffiche, stadeValide } from './cerveau';
 import { dessinerParureArriere, dessinerParureAvant } from './cerveauDessin';
 import { formeCourante, motifCourant, normForme, normMotif, setCosmetiques } from './cosmetiques';
@@ -408,6 +408,8 @@ export class Renderer {
   lowDetail = false;
   /** effets réduits : pas de pulsations ni de pointillés qui défilent */
   calm = false;
+  /** jeu en pause (vitesse effective nulle) : le cerveau du stade 4 se fige, comme en Effets réduits */
+  enPause = false;
   /** mouvement réduit demandé par le système (prefers-reduced-motion) : coupe aussi la vie des organes */
   reduced = false;
   /** réglages de la vie des organes, réutilisés à chaque image (aucune allocation) */
@@ -1199,7 +1201,8 @@ export class Renderer {
     this.stadeF = this.stadeF < 0 ? cible : stadeAffiche(this.stadeF, cible, dt);
     this.beatRate = rate;
     this.beatT = time;
-    this.beatPh += dt * rate;
+    // stade 4 : battement, filaments et yeux figés en pause et en Effets réduits
+    if (!cerveauFige(this.stadeF, this.calm, this.reduced, this.enPause)) this.beatPh += dt * rate;
     const ab = state.stats ? state.stats.absorbed : null;
     if (ab) {
       let n = 0;
@@ -2183,7 +2186,7 @@ export class Renderer {
     const c0 = R >= 2 ? 0.86 : 1.02;
     const cr = c0 * k * pulse;
     const stadeAff = this.stadeF < 0 ? state.evo.stage : this.stadeF;
-    const parure = { forme, x, y, k, pulse, time, bp, live, mode: this.pal.mode, cr, cosm: formeCourante(), anime: live && !this.calm && !this.reduced,
+    const parure = { forme, x, y, k, pulse, time, bp, live, mode: this.pal.mode, cr, cosm: formeCourante(), anime: live && !this.calm && !this.reduced && !(this.enPause && stadeAff >= STADE_YEUX),
       evo: evolutionCerveau(stadeAff, qualiteEvo(this.qualPref, this.lowDetail), state.genes, this.evoCerv),
       cache: this.cacheCerveau, stable: stadeStable(stadeAff, growing) };
     dessinerParureArriere(g, parure);

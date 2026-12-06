@@ -194,3 +194,14 @@ export function ouvertureOeil(ouverture: number, t: number, index: number, anime
   // fermeture puis réouverture rapides : 1, 0, 1
   return o * Math.abs((x / dur) * 2 - 1);
 }
+
+/** Premier stade où le cerveau porte filaments et yeux animés. */
+export const STADE_YEUX = 4;
+
+/**
+ * Le cerveau du stade 4 est figé (battement, filaments, clignement) en pause, en Effets réduits
+ * et avec le mouvement réduit du système.
+ */
+export function cerveauFige(stade: number, calm: boolean, reduced: boolean, pause: boolean): boolean {
+  return Number.isFinite(stade) && stade >= STADE_YEUX - 1e-3 && (calm || reduced || pause);
+}
