@@ -5,7 +5,7 @@
  */
 import { BOSS, CREATURES, CREATURE_RULES, ECONOMY, KRAKEN, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL, SERPENT } from '../content/content';
 import { defiMult } from './defi';
-import { epargneNee, epargneOrganePose, epargneLaisse, epargneVise, glandeLaisse, reserveEpargne } from './epargne';
+import { besoinEpargne, epargneNee, epargneOrganePose, epargneLaisse, epargneVise, glandeLaisse, mobilisationMycelium, mobilisationUsine, reserveEpargne } from './epargne';
 import { overdriveOn } from './evolution';
 import { denseOf } from './dense';
 import { arbreAbattu, arbreChocEclosion, arbrePose } from './arbre';
@@ -231,7 +231,7 @@ function tickPlants(state: GameState, plants: Organ[]): void {
     const rate = Math.max(0, Math.min(max, o.rate ?? max));
     let idle: Organ['idle'] = null;
     if (rate > 0) {
-      o.cooldown += (rate * state.evo.mods.plantRate) / TPS;
+      o.cooldown += (rate * state.evo.mods.plantRate * mobilisationUsine(state)) / TPS;
       while (o.cooldown >= 1 - 1e-9) {
         idle = processOne(state, o);
         if (idle !== null) { o.cooldown = 1; break; } // on ne met pas de retard en banque
@@ -325,7 +325,8 @@ function glutted(state: GameState, kind: NodeKind, rooted: Record<number, number
   if ((rooted[kind] ?? 0) >= NODULE_MAX_ORES) return true;
   const item = NODES[kind].item;
   const made = DIGEST[item];
-  return state.stock[item] + (made !== undefined ? state.stock[made] : 0) >= NODULE_STOCK_CAP;
+  // (l'épargne en cours relève le plafond de ce que sa cible attend encore : l'or du Serpent ne s'arrête pas à 1500)
+  return state.stock[item] + (made !== undefined ? state.stock[made] : 0) >= NODULE_STOCK_CAP + besoinEpargne(state, made ?? item);
 }
 
 /** Lance la pousse du nodule vers le meilleur nœud de son secteur. Renvoie la clé visée, ou -1. */
@@ -553,7 +554,7 @@ export function tickOrgans(state: GameState): void {
       if (state.humans.size === 0) n = fungi.length;
       else for (const o of fungi) if (!humanNear(state, o.x, o.y)) n++;
     }
-    const got = myceliumYield(n) * (state.evo.mods.fungus ?? 1) * (biomeRules(state).fungus ?? 1); // sim-03 : Mycose ; sim-08 : marais, cendres
+    const got = myceliumYield(n) * (state.evo.mods.fungus ?? 1) * (biomeRules(state).fungus ?? 1) * mobilisationMycelium(state); // sim-03 : Mycose ; sim-08 : marais, cendres ; épargne : mobilisation
     if (got > 0) deliver(state, 'biomasse', got);
     state.brain.myc = got;
   }

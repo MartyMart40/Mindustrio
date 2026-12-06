@@ -9,10 +9,14 @@
  * à la main (l'interface l'avertit si cela entame l'épargne). La cible elle-même puise dans sa réserve :
  * l'organe est payé à la pose, la méga-bibitte à l'éclosion (sans la réserve de ponte habituelle).
  *
+ * MOBILISATION (fin de partie) : tant que l'épargne est active au stade Cortex, la colonie travaille pour la cible : mycéliums
+ * plus généreux, digesteurs et glandes plus rapides, entretien réduit (jeûne), et les nodules visent au-delà de leur plafond
+ * les matières que la cible attend (voir MOBILISATION dans content.ts, `mobilisee` et `besoinEpargne` ci-dessous).
+ *
  * Pas d'aléa, pas de lecture de l'heure : une partie sans épargne est strictement identique à avant
  * (la réserve vaut 0 partout tant que `state.epargne` est absent).
  */
-import { CREATURES, ORGANS } from '../content/content';
+import { CREATURES, MOBILISATION, ORGANS, RECIPES } from '../content/content';
 import type { OrganDef } from '../content/content';
 import { defiMult } from './defi';
 import { setOrders, hatchOf } from './orders';
@@ -71,6 +75,38 @@ export function reserveEpargne(state: GameState, item: ItemId): number {
   }
   const p = e.id in CREATURES ? prixEclosion(state, e.id as CreatureId) : null;
   return p === null ? 0 : ((p.cost[item] as number | undefined) ?? 0) * p.mult;
+}
+
+/** Mobilisation : une épargne est active et le cerveau est au Cortex (voir MOBILISATION). Toute la colonie travaille pour la cible. */
+export function mobilisee(state: GameState): boolean {
+  return state.epargne !== undefined && state.evo.stage >= MOBILISATION.stage;
+}
+/** Mobilisation : multiplicateur du débit des digesteurs et des glandes (1 sans épargne). */
+export function mobilisationUsine(state: GameState): number {
+  return mobilisee(state) ? MOBILISATION.plantRate : 1;
+}
+/** Mobilisation : multiplicateur du rendement des mycéliums (1 sans épargne). */
+export function mobilisationMycelium(state: GameState): number {
+  return mobilisee(state) ? MOBILISATION.fungus : 1;
+}
+/** Mobilisation : multiplicateur de l'entretien du cerveau, le jeûne (1 sans épargne). */
+export function jeuneEpargne(state: GameState): number {
+  return mobilisee(state) ? MOBILISATION.jeune : 1;
+}
+
+/**
+ * Ce que l'épargne en cours attend encore de cette matière PREMIÈRE, glandes comprises : sa part du prix, plus ce que les glandes
+ * en consommeront pour fabriquer la chitine ou le neurogel du prix qui manquent encore. 0 sans épargne. Les nodules s'en servent
+ * pour continuer à viser l'or, le méthane ou le fer au-delà de leur plafond habituel : sans cela les matières rares stagnent.
+ */
+export function besoinEpargne(state: GameState, item: ItemId): number {
+  if (state.epargne === undefined) return 0;
+  let n = reserveEpargne(state, item);
+  for (const r of RECIPES) {
+    const q = r.in[item];
+    if (q !== undefined) n += q * Math.max(0, reserveEpargne(state, r.out) - state.stock[r.out]);
+  }
+  return n;
 }
 
 /** Vrai si la cible de l'épargne est cette méga-bibitte (sa propre ponte puise dans la réserve). */
