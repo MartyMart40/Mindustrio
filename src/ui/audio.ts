@@ -27,7 +27,9 @@ export type SfxName =
   // escadrille : bourdonnement aigu de la libellule irisée, sifflement de chute et « ploc » acide de la bombe du scarabée
   | 'libelluleBourdon' | 'bombeChute' | 'bombePloc'
   // Kraken des lacs : grondement sous-marin (éveil, remontée) et claquement de tentacule (saisie, fouet)
-  | 'krakenGronde' | 'krakenClaque';
+  | 'krakenGronde' | 'krakenClaque'
+  // Arche volante : battement d'ailes grave et lent, souffle de l'envol
+  | 'archeAiles' | 'archeEnvol';
 
 const MUTE_KEY = 'voracine.muet';
 const VOLUME_KEY = 'voracine.volume';
@@ -43,6 +45,7 @@ const GAP: Record<SfxName, number> = {
   criRampant: 450, criVolant: 450, rugissement: 1500, stridule: 260, ruche: 2000, dard: 220,
   libelluleBourdon: 900, bombeChute: 300, bombePloc: 150,
   krakenGronde: 3500, krakenClaque: 220,
+  archeAiles: 2200, archeEnvol: 6000,
 };
 /** sons qui passent même quand toutes les voix sont prises */
 const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega', 'boss', 'bossChute', 'arbre', 'chute', 'impact', 'serpent', 'krakenGronde']);
@@ -784,6 +787,20 @@ export class Sfx {
           this.noise('highpass', 4500, 3000, 0.16, 0.04 * vol);
           break;
         }
+        case 'archeAiles':
+          // battement d'ailes géantes, grave et lent : un souffle d'air qui roule et deux basses très douces, sans attaque brusque
+          this.tone('sine', 52 * r, 38 * r, 1.4, 0.07 * vol, 0.0);
+          this.tone('triangle', 78 * r, 60 * r, 1.2, 0.03 * vol, 0.06);
+          this.noise('lowpass', 520, 160, 1.5, 0.05 * vol, 0.0, 3);
+          this.noise('bandpass', 300, 140, 1.2, 0.03 * vol, 0.5, 2);
+          break;
+        case 'archeEnvol':
+          // envol de l'Arche : une longue montée grave, un grand souffle d'air et trois battements lourds
+          this.tone('sine', 40 * r, 120 * r, 3.2, 0.16 * vol, 0.0);
+          this.tone('triangle', 60 * r, 180 * r, 3.0, 0.07 * vol, 0.1);
+          this.noise('lowpass', 300, 900, 3.0, 0.1 * vol, 0.0, 3);
+          for (let i = 0; i < 3; i++) this.tone('sine', 58 * r, 34 * r, 0.9, 0.12 * vol, 0.5 + i * 0.9);
+          break;
         case 'ruche':
           // bourdonnement doux et grave d'une ruche : trois ailes très désaccordées, souffle fin, long et sans attaque brusque
           this.tone('sawtooth', 96 * r, 100 * r, 2.4, 0.018 * vol, 0.0);

@@ -189,6 +189,8 @@ export interface OrganDef {
   merveille?: true;
   /** ruche flottante : une fois mûre, elle s'élève et dérive où le joueur la mène (voir RUCHE). */
   ruchevol?: true;
+  /** Arche volante : merveille unique, chantier au sol puis île de chair qui plane et sert d'ancre mobile (voir ARCHE et arche.ts). */
+  arche?: true;
   /** Abysse : se pose au bord d'un grand lac et couve le Kraken des lacs (voir KRAKEN et kraken.ts). Un seul par planète. */
   abysse?: true;
 }
@@ -376,6 +378,31 @@ export const ARBRE = {
   choc: { ticks: 120 * TPS, wound: 0.3, stock: 0.1, upkeep: 1.5, growth: 0.6, hatch: 0.6 },
 };
 
+/**
+ * Arche volante : la merveille de stade 4 qui plane (organe 'arche', une seule par planète, voir arche.ts).
+ *  - chantier : au sol, sur le tapis, `buildTicks` de l'organe (3 minutes) ; achevé, l'organe disparaît et l'Arche s'élève en `lift` tics ;
+ *  - déplacement : commande 'arche', en ligne droite à `speed` tuiles par seconde, sans limite de portée (lente) ;
+ *  - ancre mobile : en l'air, l'Arche compte comme un second cerveau. Son noyau (`noyau` tuiles autour de sa tuile) est la source de
+ *    tentacules (au plus `racines`), et un tapis vivant de `rayon` tuiles l'entoure : on y pose des organes comme ailleurs. Ces pousses
+ *    sont reliées au réseau tant que leur racine reste à `rayon` tuiles de l'Arche ; leurs paquets traversent un cordon aérien vers le
+ *    cerveau à `cordon` de la vitesse normale. Quand elle s'éloigne, elles restent, coupées (elles dépérissent comme toute branche coupée) ;
+ *  - défense : toutes les `strike` tics, `darts` dards (`damage` points, zone `splash`) sur les humains au sol dans `reach` tuiles ;
+ *    aura : les organes à moins de `soin.rayon` tuiles regagnent `soin.pct` de leur vie max par seconde ;
+ *  - fragile : `hp` points de vie ; les humains qui touchent l'air (humanHitsAir) à moins de `hitReach` tuiles, à `hitShare` de leur cadence,
+ *    toutes les `hitEvery` tics, l'abattent : elle s'écrase (`crash` points en zone de `crashR` tuiles) et la merveille est perdue.
+ * `hautFait` : distance (tuiles) au cerveau d'un organe posé grâce à l'Arche pour « Arche des cieux ».
+ */
+export const ARCHE = {
+  lift: 10 * TPS, speed: 0.45, hp: 7000,
+  noyau: 1, rayon: 4, racines: 3, cordon: 0.3,
+  strike: 30, reach: 9, darts: 3, damage: 16, splash: 1.3,
+  soin: { rayon: 7, pct: 0.02, every: 15 },
+  hitReach: 8, hitShare: 0.4, hitEvery: 5,
+  crash: 500, crashR: 5.5, hautFait: 60,
+  /** tics pendant lesquels un dard reste visible (rendu) */
+  dardTics: 14,
+};
+
 export const ORGANS: Record<OrganId, OrganDef> = {
   nodule: {
     name: 'Nodule', desc: 'Mini-cerveau greffé sur un tentacule. Il envoie tout seul des tentacules vers les arbres et gisements de son secteur, rétracte les branches vides, et fouette ce qui entre dans son secteur.',
@@ -503,6 +530,12 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     cost: { biomasse: 45000, chitine: 2200, fer: 1200, or: 1300, methane: 1400, neurogel: 1100, ichor: 16 }, hp: 9000, color: '#c2457f', stage: 4, place: 'tapis', buildTicks: 150 * TPS,
     merveille: true,
   },
+  // merveille volante (stade 4) : un chantier de trois minutes au sol, puis une île de chair qui plane et sert d'ancre mobile
+  arche: {
+    name: 'Arche volante', desc: "La seconde base de ta race : une île de chair suspendue sous des ailes membraneuses géantes, unique par planète. Son chantier dure trois minutes au sol, sur le tapis. Achevée, elle s'élève et dérive où tu la mènes (touche « Déplacer » puis un point de la carte), lentement mais sans limite de portée. Là où elle plane, elle compte comme un point relié : tu fais pousser des tentacules et poses des organes à partir de la tuile qu'elle survole (4 tuiles autour), même loin de la colonie ; ces pousses sont reliées au cerveau par un cordon aérien (transport plus lent) tant qu'elle reste au-dessus, et se coupent quand elle s'éloigne. Elle lâche des dards sur les humains en dessous et soigne les organes proches. Les tireurs antiaériens, les balistes et les drones la visent : à zéro point de vie elle s'écrase et la merveille est perdue. Prix colossal.",
+    cost: { biomasse: 64000, chitine: 3000, fer: 1500, or: 2000, methane: 2000, neurogel: 1800, ichor: 22 }, hp: 4500, color: '#d8a0c8', stage: 4, place: 'tapis', buildTicks: 180 * TPS,
+    arche: true,
+  },
   // méga aquatique (stade 4) : se pose au bord d'un grand lac, couve le Kraken des lacs
   abysse: {
     name: 'Abysse', desc: "Gouffre vivant qu'on creuse au bord d'un grand lac (au moins 90 tuiles d'eau reliées, à trois tuiles au plus de la rive) : il couve le Kraken des lacs, une méga aquatique qui nage d'un lac relié à l'autre et jaillit des rives pour saisir tout ce qui passe à portée de ses huit tentacules. Un seul par planète, couvaison de plusieurs minutes et prix colossal. Choisis le lac où l'envoyer depuis sa fiche.",
@@ -511,7 +544,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     abysse: true,
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'ruchevol', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'abysse', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'ruchevol', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'arche', 'abysse', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**

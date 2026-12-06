@@ -3,7 +3,7 @@
  * Les tests sont purs et ne font que lire l'état. La mémoire vit dans localStorage,
  * à part de la sauvegarde de la partie : un haut fait débloqué le reste.
  */
-import { ESCADRILLE, KRAKEN, METEORES, RUCHE } from '../content/content';
+import { ARCHE, ESCADRILLE, KRAKEN, METEORES, RUCHE } from '../content/content';
 import { escadrilleComplete } from '../sim/escadrille';
 import { conquestStatus } from '../sim/planet';
 import { TPS } from '../sim/types';
@@ -54,6 +54,7 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'pillard', nom: 'Pillard', description: 'Détruis tous les camions d’un convoi de ravitaillement.', test: (s) => (s.convoi?.pillages ?? 0) > 0 },
   { id: 'chasseur-etoiles', nom: 'Chasseur d’étoiles', description: 'Relie 5 fragments célestes tombés d’une pluie de météores.', test: (s) => (s.meteores?.relies ?? 0) >= METEORES.hautFait },
   { id: 'ciel-peuple', nom: 'Ciel peuplé', description: 'Déplace une ruche flottante à plus de ' + RUCHE.hautFait + ' tuiles de sa souche.', test: (s) => (s.rucheLoin ?? 0) > RUCHE.hautFait },
+  { id: 'arche-des-cieux', nom: 'Arche des cieux', description: 'Pose un organe à plus de ' + ARCHE.hautFait + ' tuiles du cerveau grâce à l’Arche volante.', test: (s) => (s.archeLoin ?? 0) > ARCHE.hautFait },
   { id: 'dragon-des-cieux', nom: 'Dragon des cieux', description: 'Fais éclore le Serpent céleste, la méga-bibitte ultime.', test: (s) => (s.megasEclos ?? []).includes('serpent') },
   { id: 'seigneur-des-abysses', nom: 'Seigneur des abysses', description: 'Entraîne ' + KRAKEN.hautFait + ' humains sous l’eau avec le Kraken des lacs.', test: (s) => (s.krakenNoyes ?? 0) >= KRAKEN.hautFait },
   { id: 'escadrille', nom: 'Escadrille', description: 'Aie en même temps ' + ESCADRILLE.hautFait.frelon + ' frelons, ' + ESCADRILLE.hautFait.irisee + ' libellules irisées et ' + ESCADRILLE.hautFait.scarabee + ' scarabées-bombardiers.', test: escadrilleComplete },

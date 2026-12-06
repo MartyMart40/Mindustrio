@@ -23,7 +23,7 @@ const ITEM_CODES: ItemId[] = ['biomasse', 'minerai_fer', 'minerai_or', 'fer', 'o
 /** parent voisin codé par sa direction (-2..-5), -1 = le cerveau, sinon la clé brute. */
 const PARENT_DIRS = [1, 0, -1, 0, 0, 1, 0, -1];
 
-/** Tous les segments à plat : x, y, parent, hp, maxHp, flowed, level, paquet, progress, rooted, absorbTimer, rr, drapeau (0 rien, 1 auto, 2 liane aérienne). */
+/** Tous les segments à plat : x, y, parent, hp, maxHp, flowed, level, paquet, progress, rooted, absorbTimer, rr, drapeau (0 rien, 1 auto, 2 liane aérienne, plus 4 pour une racine d'Arche volante). */
 function packSegments(segs: Map<number, Segment>): number[] {
   const out: number[] = [];
   for (const g of segs.values()) {
@@ -32,7 +32,7 @@ function packSegments(segs: Map<number, Segment>): number[] {
       for (let d = 0; d < 8; d += 2) if (par === tkey(g.x + PARENT_DIRS[d], g.y + PARENT_DIRS[d + 1])) { par = -2 - d / 2; break; }
     }
     out.push(g.x, g.y, par, g.hp, g.maxHp, g.flowed, g.level, g.item === null ? -1 : ITEM_CODES.indexOf(g.item),
-      g.progress, g.rooted ? 1 : 0, g.absorbTimer, g.rr, g.aerien === true ? 2 : g.auto === true ? 1 : 0);
+      g.progress, g.rooted ? 1 : 0, g.absorbTimer, g.rr, (g.aerien === true ? 2 : g.auto === true ? 1 : 0) + (g.ancre === true ? 4 : 0));
   }
   return out;
 }
@@ -51,8 +51,10 @@ function unpackSegments(v: number[]): Map<number, Segment> {
       item: v[i + 7] < 0 ? null : ITEM_CODES[v[i + 7]] ?? null, progress: v[i + 8], rooted: v[i + 9] === 1,
       absorbTimer: v[i + 10], connected: false, organ: 0, rr: v[i + 11],
     };
-    if (v[i + 12] === 1) g.auto = true;
-    else if (v[i + 12] === 2) g.aerien = true;
+    const flag = v[i + 12];
+    if ((flag & 3) === 1) g.auto = true;
+    else if ((flag & 3) === 2) g.aerien = true;
+    if ((flag & 4) !== 0) g.ancre = true;
     segs.set(tkey(x, y), g);
   }
   return segs;
@@ -187,6 +189,13 @@ export function deserialize(text: string): GameState {
     const old = o as unknown as { buf?: unknown; pass?: unknown };
     delete old.buf; delete old.pass;
   }
+  // Arche volante : un état abîmé est oublié (avant le dérivé : l'Arche en l'air ancre le réseau)
+  if (state.arche !== undefined) {
+    const a = state.arche;
+    if (![a.x, a.y, a.z, a.hp, a.maxHp, a.gx, a.gy, a.cd, a.dx, a.dy, a.dt].every((v) => Number.isFinite(v))) delete state.arche;
+    else if ((a.tx !== undefined && !Number.isFinite(a.tx)) || (a.ty !== undefined && !Number.isFinite(a.ty))) { delete a.tx; delete a.ty; }
+  }
+  if (state.archeLoin !== undefined && !Number.isFinite(state.archeLoin)) delete state.archeLoin;
   rebuildDerived(state);
   // sauvegarde d'avant les paliers et les reliques : acquis marqués sans versement (voir sites.ts)
   migrateOldSave(state, had);

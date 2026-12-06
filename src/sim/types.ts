@@ -71,6 +71,8 @@ export interface Segment {
   rr: number;
   /** vrai si le segment a été poussé par un nodule : il se rétracte seul une fois inutile. */
   auto?: boolean;
+  /** vrai pour la racine d'un tentacule parti de l'Arche volante (parent -1 comme au cerveau, mais relié seulement tant que l'Arche plane au-dessus). */
+  ancre?: boolean;
   /** vrai si le segment fait partie d'une liane de Pont aérien : fragile, jamais plus gros, visible des seuls tireurs antiaériens (voir pont.ts). */
   aerien?: boolean;
 }
@@ -87,6 +89,8 @@ export interface GrowthJob {
   /** pousse lancée par un nodule (ses segments porteront auto), et id de ce nodule. */
   auto?: boolean;
   owner?: number;
+  /** pousse partie de l'Arche volante (fromKey vaut -1, mais le premier segment est une racine d'Arche). */
+  ancre?: boolean;
   /** multiplicateur de TENTACLE.cost payé par tuile au lancement (absent : ancienne sauvegarde, mods.growthCost courant). */
   mult?: number;
   /** banquise : rang de la première tuile du chemin hors du tapis au lancement (le grand froid ralentit la pousse à partir de là). */
@@ -128,7 +132,26 @@ export type OrganId =
   /** merveille (stade 4) : l'Arbre-monde, unique par planète (voir ARBRE et arbre.ts). */
   | 'arbremonde'
   /** méga aquatique (stade 4) : se pose au bord d'un grand lac, couve le Kraken des lacs (voir kraken.ts). */
-  | 'abysse';
+  | 'abysse'
+  /** merveille volante (stade 4) : chantier au sol, puis île de chair qui plane et sert d'ancre mobile (voir ARCHE et arche.ts). */
+  | 'arche';
+
+/**
+ * Arche volante (voir ARCHE et sim/arche.ts) : la merveille une fois achevée. Elle vit dans GameState.arche, sans organe au sol.
+ * Position (centre de tuile), hauteur d'envol, destination, vie, dernier volée de dards, tuile d'ancrage appliquée au réseau.
+ */
+export interface ArcheEtat {
+  x: number; y: number;
+  /** envol de 0 (au sol) à 1 (en l'air, mobile et ancre du réseau) */
+  z: number;
+  hp: number; maxHp: number;
+  /** destination (tuile), absente si elle stationne */
+  tx?: number; ty?: number;
+  /** tics avant la prochaine volée de dards, dernier dard (lieu d'impact, tics restants : rendu) */
+  cd: number; dx: number; dy: number; dt: number;
+  /** tuile d'ancrage prise en compte par le réseau (le tapis est refait quand elle change) */
+  gx: number; gy: number;
+}
 
 /** Ruche flottante en l'air (voir RUCHE et sim/ruche.ts) : position, hauteur d'envol, destination, vie. */
 export interface Ruche {
@@ -596,6 +619,11 @@ export type SimEvent =
   | { type: 'rucheVol'; x: number; y: number; tx: number; ty: number }
   | { type: 'rucheDard'; x: number; y: number; tx: number; ty: number }
   | { type: 'rucheChute'; x: number; y: number }
+  /** Arche volante : elle s'élève (x, y), part vers (tx, ty), lâche un dard sur (tx, ty), ou s'écrase en (x, y). */
+  | { type: 'archeEnvol'; x: number; y: number }
+  | { type: 'archeVol'; x: number; y: number; tx: number; ty: number }
+  | { type: 'archeDard'; x: number; y: number; tx: number; ty: number }
+  | { type: 'archeChute'; x: number; y: number }
   /** escadrille : un scarabée lâche sa bombe (de (x, y) vers (tx, ty)) ; elle touche le sol en (x, y), rayon r. */
   | { type: 'bombeAcide'; x: number; y: number; tx: number; ty: number }
   | { type: 'bombeImpact'; x: number; y: number; r: number }
@@ -835,6 +863,8 @@ export interface GameState {
 
   /** Arbre-monde : état de la merveille (absent : jamais bâtie). */
   arbre?: ArbreState;
+  /** Arche volante : la merveille en l'air (absent : pas d'Arche achevée). */
+  arche?: ArcheEtat;
 
   /** boss humains terrassés sur cette planète (ids des types, un par chute). Absent = aucun. */
   bossSlain?: HumanId[];
@@ -870,6 +900,8 @@ export interface GameState {
   flaques?: Flaque[];
   /** ruche flottante : plus grande distance (tuiles) franchie depuis une souche, pour le haut fait « Ciel peuplé ». */
   rucheLoin?: number;
+  /** Arche volante : plus grande distance (tuiles) au cerveau d'un organe posé grâce à elle, pour le haut fait « Arche des cieux ». */
+  archeLoin?: number;
   /** Kraken des lacs : humains entraînés sous l'eau depuis le début de la planète (haut fait « Seigneur des abysses »). Absent : aucun. */
   krakenNoyes?: number;
 
@@ -896,6 +928,8 @@ export type Command =
   | { type: 'pont'; id: number; x: number; y: number }
   /** ruche flottante : l'organe `id` dérive vers la tuile (x, y). */
   | { type: 'ruche'; id: number; x: number; y: number }
+  /** Arche volante : elle dérive vers la tuile (x, y). */
+  | { type: 'arche'; x: number; y: number }
   /** Kraken des lacs : l'envoyer vers le lac de la tuile d'eau (x, y). */
   | { type: 'kraken'; x: number; y: number }
   /**

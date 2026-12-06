@@ -15,6 +15,7 @@ import { cancelGrowth, rebuildDerived, refreshDerived, removeAt, startGrowth, ti
 import { placeOrgan, tickOrgans, tuneOrgan } from './organs';
 import { lancerPont, tickPont } from './pont';
 import { deplacerRuche } from './ruche';
+import { deplacerArche } from './arche';
 import { ordonnerKraken } from './kraken';
 import { tickArbre } from './arbre';
 import { awakenLegacy, evolve, overdrive, tickBrain } from './evolution';
@@ -128,6 +129,7 @@ export function applyCommand(state: GameState, cmd: Command): CmdResult {
     case 'consigne': return setOrders(state, cmd.id, cmd.hatch, cmd.posture); // sim-06
     case 'pont': return lancerPont(state, cmd.id, cmd.x, cmd.y);
     case 'ruche': return deplacerRuche(state, cmd.id, cmd.x, cmd.y);
+    case 'arche': return deplacerArche(state, cmd.x, cmd.y);
     case 'kraken': return ordonnerKraken(state, cmd.x, cmd.y);
     case 'annulerPousse': return cancelGrowth(state, cmd.id, cmd.x, cmd.y);
     case 'epargne': return epargner(state, cmd.cible);

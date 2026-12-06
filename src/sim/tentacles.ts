@@ -8,15 +8,16 @@
  */
 import { tapisChanged } from './tapisVersion';
 import { denseOf } from './dense';
-import { ANNULATION, SCAR_MAX, BRAIN, HEALING, NODES, ORGANS, OVERDRIVE, TENTACLE } from '../content/content';
+import { ANNULATION, ARCHE, SCAR_MAX, BRAIN, HEALING, NODES, ORGANS, OVERDRIVE, TENTACLE } from '../content/content';
 import { invalidatePath } from './path';
 import { rand } from './rng';
 import { biomeRules } from './scale';
 import { weatherMult } from './weather';
 import { overdriveOn } from './evolution';
 import { arbreChocPousse } from './arbre';
+import { archeAncre, estNoyauArche, racineAncree, racinesArche } from './arche';
 import { canAfford, deliver, gain, pay } from './stock';
-import type { CmdResult, Cost, GameState, GrowthJob, GrowthPlan, ItemId, Organ, Pt, Segment } from './types';
+import type { ArcheEtat, CmdResult, Cost, GameState, GrowthJob, GrowthPlan, ItemId, Organ, Pt, Segment } from './types';
 import { NodeKind, Terrain, TPS, tkey, tkeyX, tkeyY } from './types';
 import { ensureArea, nodeAt, takeFromNode, terrainAt } from './world';
 
@@ -63,6 +64,8 @@ function tapisOffsets(state: GameState): number[] {
   return TAPIS_BY_EXTRA[extra] ??= disc(TENTACLE.tapisRadius + extra);
 }
 const BRAIN_OFFSETS = BRAIN.sizes.map((z) => disc(z.tapis));
+/** Décalages du tapis vivant de l'Arche volante (voir arche.ts). */
+const ARCHE_OFFSETS = disc(ARCHE.rayon);
 
 /** Plafond du débit du cerveau en paquets par minute (infini tant que BRAIN.sizes[].intake est neutre). */
 export function intakeCap(state: GameState): number {
@@ -93,8 +96,8 @@ export function maxRoots(state: GameState): number {
 /** Tentacules qui partent du cerveau : segments racines, plus les pousses qui n'ont pas encore leur premier segment. */
 export function rootCount(state: GameState): number {
   let n = 0;
-  for (const s of state.segments.values()) if (s.parent === -1) n++;
-  for (const job of state.growth) if (job.fromKey === -1 && job.index === 0) n++;
+  for (const s of state.segments.values()) if (s.parent === -1 && s.ancre !== true) n++;
+  for (const job of state.growth) if (job.fromKey === -1 && job.index === 0 && job.ancre !== true) n++;
   return n;
 }
 
@@ -108,6 +111,7 @@ export function isBrainTile(state: GameState, x: number, y: number): boolean {
 /** Vrai si un tentacule peut occuper la tuile. */
 function passable(state: GameState, x: number, y: number, reserved: Set<number> | null): boolean {
   if (isBrainTile(state, x, y)) return false;
+  if (state.arche !== undefined && estNoyauArche(state, x, y)) return false; // le noyau de l'Arche volante occupe sa tuile
   const k = tkey(x, y);
   if (state.segments.has(k) || state.organAt.has(k)) return false;
   if (reserved !== null && reserved.has(k)) return false;
@@ -146,7 +150,16 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
   // sources : toutes les tuiles du cerveau, ou le segment d'origine
   const sources: number[] = [];
   const fromBrain = isBrainTile(state, fx, fy);
-  if (fromBrain) {
+  const fromAncre = !fromBrain && state.arche !== undefined && estNoyauArche(state, fx, fy);
+  if (fromAncre) {
+    // l'Arche volante est un second cerveau : le pourtour de son noyau suffit
+    const a = archeAncre(state) as ArcheEtat, r = ARCHE.noyau;
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dy = -r; dy <= r; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) === r) sources.push(tkey(a.gx + dx, a.gy + dy));
+      }
+    }
+  } else if (fromBrain) {
     // le pourtour du cerveau suffit : l'intérieur n'a pas de voisin libre
     const r = brainRadius(state);
     for (let dx = -r; dx <= r; dx++) {
@@ -164,6 +177,9 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
 
   // viser un segment existant, c'est vouloir s'y joindre : le tracé s'arrête à côté de lui
   const targetKey = tkey(tx, ty);
+  if (fromAncre && state.segments.has(targetKey)) {
+    return { ok: false, reason: "Le cordon de l'Arche ne se greffe pas sur un tentacule existant : vise une tuile libre.", path: [], cost: 0 };
+  }
   const joining = state.segments.has(targetKey) && (fromBrain || targetKey !== tkey(fx, fy));
   if (joining) {
     for (const k of sources) {
@@ -281,6 +297,9 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
 
   const cost = tileCost(state, path.length);
   if (path.length === 0) return { ok: false, reason: 'Aucun passage par ici.', path, cost };
+  if (fromAncre && racinesArche(state) >= ARCHE.racines) {
+    return { ok: false, path, cost, reason: `L'Arche ne porte que ${ARCHE.racines} tentacules. Branche-toi sur l'un d'eux.` };
+  }
   if (fromBrain && rootCount(state) >= maxRoots(state)) {
     return {
       ok: false, path, cost,
@@ -441,14 +460,16 @@ export function startGrowth(state: GameState, from: Pt, to: Pt, owner?: number, 
     return { ok: false, reason: 'Pas assez de biomasse.' };
   }
   const fx = Math.floor(from.x), fy = Math.floor(from.y);
+  const ancre = state.arche !== undefined && !isBrainTile(state, fx, fy) && estNoyauArche(state, fx, fy);
   state.growth.push({
     id: state.nextId++,
     path: plan.path,
     index: 0,
     progress: 0,
-    fromKey: isBrainTile(state, fx, fy) ? -1 : tkey(fx, fy),
+    fromKey: ancre || isBrainTile(state, fx, fy) ? -1 : tkey(fx, fy),
   });
   const job = state.growth[state.growth.length - 1];
+  if (ancre) job.ancre = true;
   if (plan.join !== undefined) job.join = plan.join;
   if (owner !== undefined) job.owner = owner;
   if (auto) job.auto = true;
@@ -811,8 +832,10 @@ export function rebuildDerived(state: GameState): void {
   for (const s of segs.values()) {
     s.connected = false;
     s.organ = 0;
-    if (s.parent === -1) roots.push(s);
-    else {
+    if (s.parent === -1) {
+      // racine d'Arche : reliée seulement tant que l'Arche plane au-dessus ; sinon elle reste, coupée (orpheline)
+      if (s.ancre !== true || racineAncree(state, s.x, s.y)) roots.push(s);
+    } else {
       const list = byParent.get(s.parent);
       if (list) list.push(s); else byParent.set(s.parent, [s]);
     }
@@ -851,6 +874,12 @@ export function rebuildDerived(state: GameState): void {
   const bk = tkey(state.brain.x, state.brain.y);
   const brainOffsets = BRAIN_OFFSETS[state.evo.stage] ?? BRAIN_OFFSETS[1];
   for (let j = 0; j < brainOffsets.length; j++) cover.set(bk + brainOffsets[j], 1);
+  const arche = archeAncre(state);
+  if (arche !== null) {
+    // l'Arche volante étend son propre tapis vivant sous elle (on y pose des organes comme près du cerveau)
+    const ak = tkey(arche.gx, arche.gy);
+    for (let j = 0; j < ARCHE_OFFSETS.length; j++) { const t = ak + ARCHE_OFFSETS[j]; cover.set(t, (cover.get(t) ?? 0) + 1); }
+  }
   const offs = tapisOffsets(state);
   for (let i = 0; i < order.length; i++) {
     const k = tkey(order[i].x, order[i].y);
@@ -960,7 +989,7 @@ export function growBrain(state: GameState): void {
 
 // ---------------------------------------------------------------- pousse
 /** Crée le segment d'une pousse et met à jour les dérivés de façon incrémentale. */
-function addSegment(state: GameState, cache: Cache, x: number, y: number, parent: number, wide: boolean, auto: boolean, last: boolean): void {
+function addSegment(state: GameState, cache: Cache, x: number, y: number, parent: number, wide: boolean, auto: boolean, last: boolean, ancre = false): void {
   if (wide) ensureArea(state, x, y, 40);
   const k = tkey(x, y);
   const node = nodeAt(state, x, y);
@@ -974,6 +1003,7 @@ function addSegment(state: GameState, cache: Cache, x: number, y: number, parent
     absorbTimer: 0, connected: true, organ: 0, rr: 0,
   };
   if (auto) seg.auto = true;
+  if (ancre) seg.ancre = true;
   denseOf(state.segments).put(k, seg);
   // repousser sur la tuile d'un segment détruit répare la coupure : ses enfants orphelins (qui
   // désignent toujours cette tuile comme parent) sont rebranchés tout de suite, comme le ferait
@@ -1050,7 +1080,7 @@ function tickGrowth(state: GameState, cache: Cache): boolean {
       if (prevKey !== -1) {
         const prev = state.segments.get(prevKey);
         blocked = prev === undefined || !prev.connected || !cache.index.has(prevKey);
-      }
+      } else if (job.ancre === true) blocked = !racineAncree(state, p.x, p.y); // l'Arche s'est éloignée : la pousse s'arrête
       if (blocked || !passable(state, p.x, p.y, null)) {
         // la pousse s'arrête : le reste est remboursé
         gain(state, TENTACLE.cost, (job.path.length - job.index) * state.evo.mods.growthCost);
@@ -1060,7 +1090,7 @@ function tickGrowth(state: GameState, cache: Cache): boolean {
       if (job.progress < TENTACLE.growTicks) break;
       job.progress -= TENTACLE.growTicks;
       const last = job.index === job.path.length - 1;
-      addSegment(state, cache, p.x, p.y, prevKey, last || job.index % 8 === 0, job.auto === true, last);
+      addSegment(state, cache, p.x, p.y, prevKey, last || job.index % 8 === 0, job.auto === true, last, job.ancre === true && job.index === 0);
       (state.young ??= new Map()).set(tkey(p.x, p.y), [state.tick, job.mult ?? state.evo.mods.growthCost, job.id]);
       job.index++;
     }
@@ -1217,7 +1247,7 @@ export function tickTentacles(state: GameState): void {
   for (let i = 0; i < roots.length; i++) {
     const c = roots[i];
     if (c.item === null) continue;
-    advance(c, fl(c));
+    advance(c, c.ancre === true ? fl(c) * ARCHE.cordon : fl(c)); // le cordon aérien de l'Arche est plus lent
     if (ready(c) && takeIntake(state, cap)) {
       deliver(state, c.item as ItemId);
       leave(state, c);

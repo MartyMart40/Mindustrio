@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, BOONS, ESCADRILLE, CARACTERES, KRAKEN, SERPENT, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, ARCHE, BOONS, ESCADRILLE, CARACTERES, KRAKEN, SERPENT, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -156,6 +156,15 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Au bord du lac', 'sur le tapis, à ' + KRAKEN.rayonPose + ' tuiles au plus d’un grand lac : au moins ' + KRAKEN.lacMin + ' tuiles d’eau reliées. Un seul par planète, réservé au stade 4. Chantier de ' + min(d.buildTicks) + ' min']);
     rows.push(['Le Kraken', 'couvé par l’Abysse après ' + min(KRAKEN.couvaison) + ' minutes d’attente, puis le prix de l’éclosion est payé : ' + costWords(d.spawnCost ?? {}) + '. Il naît dans l’eau du lac voisin ; un seul en vie à la fois']);
     rows.push(['Ordre', 'sélectionne l’Abysse et touche « Envoyer le Kraken » puis une tuile d’eau : il nage jusqu’à ce lac s’il est relié à l’eau où il se trouve, et le garde. Les consignes de l’organe valent aussi (Assaut : il va vers la rive la plus proche d’un bastion)']);
+  }
+  if (d.arche) {
+    const min = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
+    rows.push(['Merveille', 'une seule par planète, réservée au stade 4. Chantier de ' + min(d.buildTicks) + ' min au sol, sur le tapis : fragile, il peut être abattu. Achevé, l’organe disparaît et l’Arche s’élève en ' + sec(ARCHE.lift)]);
+    rows.push(['Déplacement', 'sélectionne-la, touche « Déplacer » puis un point de la carte : elle y dérive tout droit à ' + String(ARCHE.speed).replace('.', ',') + ' tuile par seconde, très lentement, sans limite de portée']);
+    rows.push(['Ancre mobile', 'là où elle plane, elle compte comme un second cerveau : fais pousser jusqu’à ' + ARCHE.racines + ' tentacules depuis la tuile qu’elle survole, et pose des organes sur son tapis (' + ARCHE.rayon + ' tuiles autour), même à des centaines de tuiles de la colonie']);
+    rows.push(['Cordon aérien', 'ces pousses sont reliées au cerveau tant que l’Arche reste au-dessus : leurs ressources voyagent par un cordon à ' + Math.round(ARCHE.cordon * 100) + ' % de la vitesse normale. Si elle s’éloigne, elles restent mais sont coupées du réseau : elles dépérissent comme toute branche coupée']);
+    rows.push(['Défense', 'toutes les ' + sec(ARCHE.strike) + ', ' + ARCHE.darts + ' dards sur les humains au sol dans ' + ARCHE.reach + ' tuiles (' + ARCHE.damage + ' dégâts en zone de ' + String(ARCHE.splash).replace('.', ',') + ' tuile). Son aura soigne de ' + num(ARCHE.soin.pct * 100, 1).replace('.', ',') + ' % de leur vie par seconde les organes à moins de ' + ARCHE.soin.rayon + ' tuiles']);
+    rows.push(['Fragile', ARCHE.hp + ' points de vie ; les tireurs antiaériens, les balistes et les drones la visent. À zéro elle s’écrase (' + ARCHE.crash + ' dégâts en zone de ' + String(ARCHE.crashR).replace('.', ',') + ' tuiles aux humains dessous), la merveille est perdue et ses pousses sont coupées']);
   }
   if (id === 'arbremonde') {
     const min = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');

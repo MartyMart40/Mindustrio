@@ -52,6 +52,8 @@ import type { Style } from './style';
 import { eclairageActif, forceEclair, niveauEclairage, reglagesEclairage } from './eclairageMath';
 import type { ReglagesEclairage } from './eclairageMath';
 import { dessinerMeduses } from './meduse';
+import { dessinerArche, dessinerViseeArche, hauteurArche } from './arche';
+import type { ViseArche } from './arche';
 import { dessinerRuches, dessinerViseeRuche, hauteurEnvol } from './ruche';
 import type { ViseRuche } from './ruche';
 import { ARBRE_DIM, drawArbreLoin, drawArbreMonde, drawArbreRuine } from './arbre';
@@ -152,6 +154,8 @@ export interface Overlay {
   visePont?: VisePont | null;
   /** Ruche flottante : visée en cours (trajectoire vers la tuile survolée), ou null */
   viseRuche?: ViseRuche | null;
+  /** Arche volante : visée en cours (trajectoire vers la tuile survolée), ou null */
+  viseArche?: ViseArche | null;
   /** Kraken des lacs : visée en cours (trajectoire vers la tuile d'eau survolée), ou null */
   viseKraken?: ViseKraken | null;
 }
@@ -586,8 +590,9 @@ export class Renderer {
     if (!sk.has('seg')) { dessinerPontAerien(g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); this.drawFlow(state, x0, y0, x1, y1, time, lod); }
     if (ov.visePont) dessinerVisee(g, state, ov.visePont, time, this.calm || this.reduced);
     this.drawTraces(state);
-    if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); dessinerMeduses(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerOuvrieres(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerRuches(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal, dpr }); }
+    if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); dessinerMeduses(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerOuvrieres(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerRuches(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal, dpr }); dessinerArche(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal, dpr }); }
     if (ov.viseRuche) dessinerViseeRuche(g, state, ov.viseRuche, time, this.calm || this.reduced);
+    if (ov.viseArche) dessinerViseeArche(g, state, ov.viseArche, time, this.calm || this.reduced);
     if (ov.viseKraken) dessinerViseeKraken(g, state, ov.viseKraken, time, this.calm || this.reduced);
     this.drawFx(state, x0, y0, x1, y1, time);
     if (pluieVisible(state)) dessinerMeteores(g, state, x0, y0, x1, y1, time, z, { calme: this.calm || this.reduced, lowDetail: this.lowDetail, mode: this.pal.mode });
@@ -647,6 +652,15 @@ export class Renderer {
       const hy = r.y - hauteurEnvol(r.z);
       t.ajouter('organe', sx(r.x), sy(hy - 0.4), 4.2 * z, 0.85, 0, 0, o.id + 0.5);
       t.ajouter('bibitte', sx(r.x), sy(hy + 0.3), 2.4 * z, 0.7, 0, 0, o.id + 0.9);
+    }
+    // l'Arche volante : lueur de la corolle et du ventre de l'île, qui suit sa position en l'air (chantier : plus faible, au sol)
+    const arc = state.arche;
+    if (arc !== undefined && arc.x > x0 - 12 && arc.x < x1 + 12 && arc.y > y0 - 12 && arc.y < y1 + 12) {
+      const hy = arc.y - hauteurArche(arc.z) - 1.3;
+      t.ajouter('cerveau', sx(arc.x), sy(hy - 0.1), 7 * z, 0.95, 0, 0, 8.1);
+      t.ajouter('organe', sx(arc.x), sy(hy + 1.4), 5 * z, 0.7, 0, 0, 8.3);
+      t.ajouter('bibitte', sx(arc.x - 2), sy(hy + 0.9), 2.6 * z, 0.55, 0, 0, 8.5);
+      t.ajouter('bibitte', sx(arc.x + 2), sy(hy + 0.9), 2.6 * z, 0.55, 0, 0, 8.7);
     }
     // l'Arbre-monde : une lumière forte sur la couronne (plus faible et plus basse pendant le chantier), visible de très loin
     const ar = state.arbre !== undefined && state.arbre.id !== 0 ? state.organs.get(state.arbre.id) : undefined;
@@ -1232,7 +1246,7 @@ export class Renderer {
         const cx = cur.x + 0.5, cy = cur.y + 0.5;
         let px: number, py: number;
         const par = cur.parent === -1 ? undefined : segs.get(cur.parent);
-        if (cur.parent === -1) { px = Math.max(bx - br, Math.min(bx + br, cx)); py = Math.max(by - br, Math.min(by + br, cy)); }
+        if (cur.parent === -1) { px = (cur.ancre === true ? cx : Math.max(bx - br, Math.min(bx + br, cx))); py = (cur.ancre === true ? cy : Math.max(by - br, Math.min(by + br, cy))); }
         else if (par) { px = par.x + 0.5; py = par.y + 0.5; }
         else { px = tkeyX(cur.parent) + 0.5; py = tkeyY(cur.parent) + 0.5; }
         if (vis(cx, cy) || vis(px, py)) {
@@ -1403,7 +1417,7 @@ export class Renderer {
           if (!lod && (s0 as { auto?: boolean }).auto) {
             // nervure claire : ce segment a été poussé par un nodule
             let ax: number, ay: number;
-            if (s0.parent === -1) { ax = Math.max(bx - this.br, Math.min(bx + this.br, sx)); ay = Math.max(by - this.br, Math.min(by + this.br, sy)); }
+            if (s0.parent === -1) { ax = (s0.ancre === true ? sx : Math.max(bx - this.br, Math.min(bx + this.br, sx))); ay = (s0.ancre === true ? sy : Math.max(by - this.br, Math.min(by + this.br, sy))); }
             else { ax = tkeyX(s0.parent) + 0.5; ay = tkeyY(s0.parent) + 0.5; }
             if (!autoPath) autoPath = new Path2D();
             autoPath.moveTo(sx, sy); autoPath.lineTo((sx + ax) / 2, (sy + ay) / 2);
@@ -1534,7 +1548,7 @@ export class Renderer {
           if (!vis(sx, sy)) continue;
           if (!act) act = new Path2D();
           act.moveTo(sx, sy);
-          if (s0.parent === -1) act.lineTo(Math.max(bx - this.br, Math.min(bx + this.br, sx)), Math.max(by - this.br, Math.min(by + this.br, sy)));
+          if (s0.parent === -1) act.lineTo((s0.ancre === true ? sx : Math.max(bx - this.br, Math.min(bx + this.br, sx))), (s0.ancre === true ? sy : Math.max(by - this.br, Math.min(by + this.br, sy))));
           else act.lineTo(tkeyX(s0.parent) + 0.5, tkeyY(s0.parent) + 0.5);
         }
       }
@@ -1714,7 +1728,7 @@ export class Renderer {
       const s = segs.get(k)!;
       const sx = s.x + 0.5, sy = s.y + 0.5;
       let px: number, py: number;
-      if (s.parent === -1) { px = Math.max(bx - br, Math.min(bx + br, sx)); py = Math.max(by - br, Math.min(by + br, sy)); }
+      if (s.parent === -1) { px = (s.ancre === true ? sx : Math.max(bx - br, Math.min(bx + br, sx))); py = (s.ancre === true ? sy : Math.max(by - br, Math.min(by + br, sy))); }
       else { px = tkeyX(s.parent) + 0.5; py = tkeyY(s.parent) + 0.5; }
       (rows[d] || (rows[d] = [])).push(sx, sy, px, py);
     }
@@ -1793,7 +1807,7 @@ export class Renderer {
         if (actOn) {
           // trait de débit, du centre du segment vers son parent
           let px: number, py: number;
-          if (s.parent === -1) { px = Math.max(bx - this.br, Math.min(bx + this.br, sx)); py = Math.max(by - this.br, Math.min(by + this.br, sy)); }
+          if (s.parent === -1) { px = (s.ancre === true ? sx : Math.max(bx - this.br, Math.min(bx + this.br, sx))); py = (s.ancre === true ? sy : Math.max(by - this.br, Math.min(by + this.br, sy))); }
           else { px = tkeyX(s.parent) + 0.5; py = tkeyY(s.parent) + 0.5; }
           // trait droit d'un centre à l'autre : aux coins il ne s'écarte de la courbe que d'un fil
           if (!act) act = new Path2D();
@@ -1948,7 +1962,7 @@ export class Renderer {
     const cx = s.x + 0.5, cy = s.y + 0.5;
     const par = s.parent === -1 ? undefined : segs.get(s.parent);
     let px: number, py: number;
-    if (s.parent === -1) { px = Math.max(bx - this.br, Math.min(bx + this.br, cx)); py = Math.max(by - this.br, Math.min(by + this.br, cy)); }
+    if (s.parent === -1) { px = (s.ancre === true ? cx : Math.max(bx - this.br, Math.min(bx + this.br, cx))); py = (s.ancre === true ? cy : Math.max(by - this.br, Math.min(by + this.br, cy))); }
     else if (par) { px = par.x + 0.5; py = par.y + 0.5; }
     else { px = tkeyX(s.parent) + 0.5; py = tkeyY(s.parent) + 0.5; }
     const mx = (cx + px) / 2, my = (cy + py) / 2;
@@ -1968,7 +1982,7 @@ export class Renderer {
     if (!par) { this.qx = mx + (px - mx) * h; this.qy = my + (py - my) * h; return; }
     // dans la tuile du parent : première moitié de sa courbe
     let gx: number, gy: number;
-    if (par.parent === -1) { gx = Math.max(bx - this.br, Math.min(bx + this.br, px)); gy = Math.max(by - this.br, Math.min(by + this.br, py)); }
+    if (par.parent === -1) { gx = (par.ancre === true ? px : Math.max(bx - this.br, Math.min(bx + this.br, px))); gy = (par.ancre === true ? py : Math.max(by - this.br, Math.min(by + this.br, py))); }
     else { gx = tkeyX(par.parent) + 0.5; gy = tkeyY(par.parent) + 0.5; }
     const m2x = (px + gx) / 2, m2y = (py + gy) / 2;
     const pk = primary.get(s.parent);
@@ -3347,7 +3361,7 @@ export class Renderer {
           const s = state.segments.get(k);
           if (!s) continue;
           g.moveTo(s.x + 0.5, s.y + 0.5);
-          if (s.parent === -1) g.lineTo(Math.max(bx - this.br, Math.min(bx + this.br, s.x + 0.5)), Math.max(by - this.br, Math.min(by + this.br, s.y + 0.5)));
+          if (s.parent === -1) g.lineTo((s.ancre === true ? s.x + 0.5 : Math.max(bx - this.br, Math.min(bx + this.br, s.x + 0.5))), (s.ancre === true ? s.y + 0.5 : Math.max(by - this.br, Math.min(by + this.br, s.y + 0.5))));
           else g.lineTo(tkeyX(s.parent) + 0.5, tkeyY(s.parent) + 0.5);
         }
         g.stroke();

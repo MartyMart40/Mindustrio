@@ -19,6 +19,7 @@ import { invalidatePath } from './path';
 import { biomeRules } from './scale';
 import { canAfford, deliver, pay } from './stock';
 import { ecraserRuche } from './ruche';
+import { estNoyauArche, noterArcheLoin } from './arche';
 import { addScar, isBrainTile, planGrowth, retractSegment, startGrowth } from './tentacles';
 import type { CmdResult, CreatureId, GameState, ItemId, Organ, OrganId, Segment } from './types';
 import { NodeKind, Terrain, TPS, tkey } from './types';
@@ -39,6 +40,10 @@ export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: nu
   if (def.abysse === true) {
     for (const o of state.organs.values()) if (o.type === organ) return { ok: false, reason: `Un seul ${def.name} par planète.` };
   }
+  if (def.arche === true) {
+    if (state.arche !== undefined) return { ok: false, reason: `Un seul ${def.name} par planète.` };
+    for (const o of state.organs.values()) if (o.type === organ) return { ok: false, reason: `Un seul ${def.name} par planète.` };
+  }
   if (def.ruchevol === true) {
     let n = 0;
     for (const o of state.organs.values()) if (o.type === organ) n++;
@@ -57,6 +62,7 @@ export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: nu
   }
   if (seg) return { ok: false, reason: 'Un tentacule occupe cette tuile.' };
   if (isBrainTile(state, x, y)) return { ok: false, reason: 'Le cerveau occupe cette tuile.' };
+  if (state.arche !== undefined && estNoyauArche(state, x, y)) return { ok: false, reason: "Le noyau de l'Arche occupe cette tuile." };
   if (!state.tapis.has(k)) return { ok: false, reason: 'Hors du tapis vivant.' };
   if (terrainAt(state, x, y) !== Terrain.Sol) return { ok: false, reason: 'Terrain impraticable.' };
   if (nodeAt(state, x, y) !== null) return { ok: false, reason: 'Une ressource occupe cette tuile.' };
@@ -96,10 +102,11 @@ export function placeOrgan(state: GameState, organ: OrganId, x: number, y: numbe
   }
   if (def.merveille === true && organ === 'arbremonde') arbrePose(state, o);
   epargneOrganePose(state, organ);
+  if (state.arche !== undefined) noterArcheLoin(state, x, y); // posé sur le tapis de l'Arche volante : haut fait « Arche des cieux »
   return { ok: true };
 }
 
-function removeOrgan(state: GameState, o: Organ): void {
+export function removeOrgan(state: GameState, o: Organ): void {
   state.organs.delete(o.id);
   if (o.ruche !== undefined) ecraserRuche(state, o); // la ruche flottante tombe avec sa souche
   if (ORGANS[o.type].blocks) invalidatePath(state);
@@ -119,7 +126,7 @@ export function damageOrgan(state: GameState, id: number, dmg: number): void {
   o.hp -= dmg;
   if (o.hp <= 0) {
     // détruit par les humains : un nid pourra le refaire pousser (sauf une merveille, trop chère pour un geste automatique)
-    if (ORGANS[o.type].merveille !== true && ORGANS[o.type].ruchevol !== true && ORGANS[o.type].abysse !== true) addScar(state, o);
+    if (ORGANS[o.type].merveille !== true && ORGANS[o.type].ruchevol !== true && ORGANS[o.type].abysse !== true && ORGANS[o.type].arche !== true) addScar(state, o);
     removeOrgan(state, o);
     if (o.type === 'arbremonde') arbreAbattu(state, o);
     // poche de réserve crevée : une part du stock se répand (sim-04)

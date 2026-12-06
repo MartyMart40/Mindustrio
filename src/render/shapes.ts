@@ -53,7 +53,7 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'ruchevol', 'arbremonde', 'abysse']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'ruchevol', 'arbremonde', 'arche', 'abysse']);
 
 /**
  * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût ; pour le pont, > 0 veut dire « ballon parti ».
@@ -441,6 +441,24 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       g.fillStyle = `rgba(190,255,235,${p})`;
       g.beginPath(); g.ellipse(x, y + 0.04 * u, 0.06 * u, 0.22 * u, 0, 0, TAU); g.fill();
       g.lineCap = 'butt';
+      break;
+    }
+    case 'arche': {
+      // bourgeon de l'Arche volante (icône et pastille du chantier) : une coupelle de chair, un ovoïde clair veiné qui gonfle, deux bourgeons d'ailes
+      g.fillStyle = '#2a1a22';
+      disc(g, x, y + 0.05 * u, 0.44 * u); g.fill(); g.stroke();
+      const pul = t === 0 ? 0 : Math.sin(t * 1.6) * 0.02;
+      for (const s of [-1, 1]) {
+        g.fillStyle = ra(250, 214, 236, 0.75);
+        g.beginPath(); g.moveTo(x + s * 0.2 * u, y - 0.05 * u); g.quadraticCurveTo(x + s * 0.5 * u, y - 0.3 * u, x + s * 0.46 * u, y + 0.04 * u); g.quadraticCurveTo(x + s * 0.34 * u, y + 0.02 * u, x + s * 0.2 * u, y + 0.08 * u); g.closePath(); g.fill(); g.stroke();
+      }
+      g.fillStyle = col;
+      g.beginPath(); g.ellipse(x, y - 0.02 * u, (0.26 + pul) * u, (0.3 + pul) * u, 0, 0, TAU); g.fill(); g.stroke();
+      g.strokeStyle = ra(120, 36, 84, 0.55); g.lineWidth = 0.025 * u;
+      for (const k of [-0.1, 0, 0.1]) { g.beginPath(); g.moveTo(x, y - 0.3 * u); g.quadraticCurveTo(x + k * 3 * u * 0.3, y, x + k * 0.8 * u, y + 0.26 * u); g.stroke(); }
+      g.strokeStyle = OUTLINE;
+      g.fillStyle = ra(255, 255, 255, 0.6);
+      disc(g, x - 0.08 * u, y - 0.12 * u, 0.04 * u); g.fill();
       break;
     }
     case 'abysse': {

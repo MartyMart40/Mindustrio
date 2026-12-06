@@ -433,6 +433,24 @@ export class Juice {
         if (this.vis(x, y, 5)) this.shake(3);
         break;
       }
+      case 'archeEnvol': {
+        // l'île décolle : grand anneau pâle sur le sol, poussière soulevée, secousse légère
+        this.ring(ev.x, ev.y, 0.5, 7, 1.4, C_PALE, 0.16, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 30, 1.5, 5, 1.1, 0.1, C_TERRE, C_TERRE2, 8);
+        if (this.vis(ev.x, ev.y, 8)) this.shake(3);
+        break;
+      }
+      case 'archeChute': {
+        // l'île s'écrase : onde de choc sur tout le rayon, gerbe de chair et de débris, forte secousse
+        this.ring(ev.x, ev.y, 0.4, 9, 0.9, C_ROUGE, 0.3, true);
+        this.ring(ev.x, ev.y, 0.3, 6, 0.7, C_CLAIR, 0.16, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 46, 2, 8, 1.1, 0.12, C_CHAIR, C_ROUGE, 6);
+        this.burst(ev.x, ev.y, 30, 1.2, 5, 1.2, 0.1, C_TERRE, C_TERRE2, 9);
+        if (this.vis(ev.x, ev.y, 10)) this.shake(9);
+        break;
+      }
       case 'siteCapture': {
         const x = ev.x + 0.5, y = ev.y + 0.5;
         const c1 = ev.kind === 'relique' ? C_OR : ev.kind === 'antenne' ? C_BLEU : C_VIOLET;

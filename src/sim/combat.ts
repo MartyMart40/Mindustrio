@@ -18,6 +18,7 @@ import { defiMult } from './defi';
 import { weatherMult } from './weather';
 import { tickMeduses } from './meduse';
 import { ruchePatrouille, tickRuches } from './ruche';
+import { tickArche } from './arche';
 import { convoyArrived, convoyDied, nearestTruck } from './convoi';
 import { escouadeTick } from './meteores';
 import { tickOuvrieres } from './ouvrieres';
@@ -1855,6 +1856,7 @@ export function tickCombat(state: GameState): void {
   tickDefense(state);
   tickMeduses(state, allHumans);
   tickRuches(state, allHumans);
+  tickArche(state, allHumans);
   tickOuvrieres(state, allHumans);
   tickCreatures(state);
   if (state.bombes !== undefined || state.flaques !== undefined) tickEscadrille(state, allHumans, state.evo.mods.creatureDamage + state.evo.mods.venom);

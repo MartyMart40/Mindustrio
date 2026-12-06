@@ -111,6 +111,10 @@ export function raisonRefus(state: GameState, c: CibleEpargne): string | null {
     if (d === undefined) return 'Cette cible n’existe pas.';
     if (state.evo.stage < d.stage) return 'Stade ' + d.stage + ' requis pour ' + d.name + '.';
     if (c.id === 'arbremonde' && state.arbre !== undefined && state.arbre.id !== 0) return 'Il y a déjà un Arbre-monde sur cette planète.';
+    if (d.arche === true) {
+      if (state.arche !== undefined) return 'Il y a déjà une ' + d.name + ' sur cette planète.';
+      for (const o of state.organs.values()) if (o.type === c.id) return 'Il y a déjà une ' + d.name + ' sur cette planète.';
+    }
     if (d.abysse === true) for (const o of state.organs.values()) if (o.type === c.id) return 'Il y a déjà un ' + d.name + ' sur cette planète.';
     return null;
   }

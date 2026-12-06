@@ -26,7 +26,8 @@ import type { CibleEpargne } from '../src/sim/types';
 import { meduseCharge } from '../src/sim/meduse';
 import { ouvrieresVivantes } from '../src/sim/ouvrieres';
 import { ancrePlusProche } from '../src/sim/ruche';
-import { RUCHE } from '../src/content/content';
+import { racinesArche } from '../src/sim/arche';
+import { ARCHE, RUCHE } from '../src/content/content';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const quiet = process.argv.includes('--quiet');
@@ -85,7 +86,14 @@ const arbre = process.argv.includes('--x-arbre');
 const kraken = process.argv.includes('--x-kraken');
 const kra = { poses: 0, eclos: 0, saisies: 0, noyes: 0, fouets: 0, tentative: 0 };
 /**
- * --epargne=CIBLE (serpent, abysse, arbre, portenuee, kraken) : dès que la cible est débloquée, le bot active l'objectif d'épargne
+ * --x-arche : au stade 4, le bot met de côté de quoi payer l'Arche volante (ses dépenses de confort attendent) et la pose près du cerveau ;
+ * une fois en l'air, il la mène au meilleur bosquet entre 50 et 140 tuiles du cerveau, y pousse jusqu'à ARCHE.racines tentacules depuis son
+ * noyau vers les arbres voisins (les nodules habituels font le reste). À combiner avec --epargne=arche. Ligne ARCHE en fin de partie.
+ */
+const archeBot = process.argv.includes('--x-arche');
+const archeStats = { poses: 0, envols: 0, chutes: 0, ordres: 0, pousses: 0, tPose: -1, tEnvol: -1, tArrivee: -1, loinMax: 0, segMax: 0, orgMax: 0, cible: null as Pt | null };
+/**
+ * --epargne=CIBLE (serpent, abysse, arbre, arche, portenuee, kraken) : dès que la cible est débloquée, le bot active l'objectif d'épargne
  * du jeu (la réserve du jeu protège le stock des dépenses facultatives) ; tant qu'il dure, il s'abstient lui-même de la croissance
  * de confort et de l'expansion, garde défense et réparations, puis lance la cible (pose ou consigne de couveuse) dès que tout est réuni.
  * À combiner avec --x-serpent, --x-kraken, --x-arbre, --x-portenuee (qui bâtissent le cocon, l'aérodrome, etc.).
@@ -96,10 +104,11 @@ const EPARGNE_CIBLES: Record<string, { cible: CibleEpargne; debloque: () => bool
   portenuee: { cible: { kind: 'creature', id: 'portenuee' }, debloque: () => s.evo.stage >= 4 },
   abysse: { cible: { kind: 'organe', id: 'abysse' }, debloque: () => s.evo.stage >= 4 },
   arbre: { cible: { kind: 'organe', id: 'arbremonde' }, debloque: () => s.evo.stage >= 4 },
+  arche: { cible: { kind: 'organe', id: 'arche' }, debloque: () => s.evo.stage >= 4 },
   kraken: { cible: { kind: 'creature', id: 'kraken' }, debloque: () => s.evo.stage >= 4 && krakenPose() },
 };
 const epargneBot = epargneNom !== '' ? EPARGNE_CIBLES[epargneNom] ?? null : null;
-if (epargneNom !== '' && epargneBot === null) throw new Error('--epargne=CIBLE : serpent, abysse, arbre, portenuee ou kraken');
+if (epargneNom !== '' && epargneBot === null) throw new Error('--epargne=CIBLE : serpent, abysse, arbre, arche, portenuee ou kraken');
 const epStat = { debut: -1, reunie: -1, fini: -1, atteinte: false, lancee: false, annulee: 0, bioMax: 0 };
 /** minutes de jeu depuis le début de la partie (affichage de la ligne EPARGNE) */
 const epMin = (tick: number): string => (tick < 0 ? '-' : (tick / TPS / 60).toFixed(1));
@@ -589,6 +598,75 @@ function piloterRuche(): void {
   }
 }
 
+// ------------------------------------------------------------ arche volante
+/** Le meilleur bosquet à 50..140 tuiles du cerveau : beaucoup d'arbres autour, pas trop loin. */
+function bosquetArche(): Pt | null {
+  let best: Pt | null = null, bs = -Infinity;
+  for (const sp of spots.get(NodeKind.Arbre) ?? []) {
+    if (sp.d < 50 || sp.d > 140 || sp.value < 800) continue;
+    const sc = sp.value - sp.d * 6;
+    if (sc > bs && terrainAt(s, sp.x, sp.y) === Terrain.Sol) { bs = sc; best = { x: sp.x, y: sp.y }; }
+  }
+  return best;
+}
+/** --x-arche, une fois par seconde : pose l'Arche dès qu'elle est payée, la mène au bosquet, y pousse des tentacules depuis son noyau. */
+function piloterArche(i: number): void {
+  const a = s.arche;
+  if (a === undefined) {
+    if (s.evo.stage < ORGANS.arche.stage || count('arche') > 0) return;
+    if (s.stock.biomasse >= (ORGANS.arche.cost.biomasse ?? 0) && canAffordCost(ORGANS.arche.cost) && placeNear('arche', 1.8)) { archeStats.poses++; if (archeStats.tPose < 0) archeStats.tPose = i; }
+    return;
+  }
+  const loin = Math.hypot(a.x - s.brain.x, a.y - s.brain.y);
+  if (loin > archeStats.loinMax) archeStats.loinMax = loin;
+  if (a.z < 1) return;
+  if (a.tx !== undefined) return;
+  if (archeStats.cible === null) {
+    const c = bosquetArche();
+    if (c === null) return;
+    archeStats.cible = c;
+  }
+  const c = archeStats.cible;
+  if (Math.hypot(a.x - c.x - 0.5, a.y - c.y - 0.5) > 1.5) {
+    if (applyCommand(s, { type: 'arche', x: c.x, y: c.y }).ok) archeStats.ordres++;
+    return;
+  }
+  if (archeStats.tArrivee < 0) archeStats.tArrivee = i;
+  if (i % (5 * TPS) !== 0 || racinesArche(s) >= ARCHE.racines || s.stock.biomasse < 300) return;
+  // l'arbre plein le plus proche du noyau, hors des tuiles occupées
+  let best: Pt | null = null, bd = Infinity;
+  for (let dy = -14; dy <= 14; dy++) for (let dx = -14; dx <= 14; dx++) {
+    const x = a.gx + dx, y = a.gy + dy, d = dx * dx + dy * dy;
+    if (d < 9 || d >= bd || d > 196) continue;
+    const n = nodeAt(s, x, y);
+    if (n === null || n.kind !== NodeKind.Arbre || n.amount <= 0 || s.segments.has(tkey(x, y))) continue;
+    bd = d; best = { x, y };
+  }
+  if (best === null) return;
+  const plan = planGrowth(s, { x: a.gx, y: a.gy }, best);
+  if (plan.ok && applyCommand(s, { type: 'pousser', from: { x: a.gx, y: a.gy }, to: best }).ok) archeStats.pousses++;
+}
+/** Ce que l'Arche rapporte, mesuré à la fin : segments (et enracinés) de son réseau, organes sur son tapis, paquets passés par son cordon. */
+function mesureArche(): { seg: number; racines: number; paquets: number; organes: number; nodules: number } {
+  let seg = 0, racines = 0, paquets = 0, organes = 0, nodules = 0;
+  for (const g of s.segments.values()) {
+    if (g.ancre === true && g.parent === -1) { racines++; paquets += g.flowed; }
+  }
+  for (const g of s.segments.values()) {
+    if (!g.connected) continue;
+    let c: Segment | undefined = g;
+    for (let n = 0; c !== undefined && c.parent !== -1 && n < 4000; n++) c = s.segments.get(c.parent);
+    if (c !== undefined && c.ancre === true && c.parent === -1) seg++;
+  }
+  if (s.arche !== undefined) {
+    for (const o of s.organs.values()) {
+      if (Math.hypot(o.x - s.arche.gx, o.y - s.arche.gy) <= ARCHE.rayon + 0.5 && o.type !== 'arche') organes++;
+      if (o.type === 'nodule' && o.connected && Math.hypot(o.x - s.arche.gx, o.y - s.arche.gy) < 40) nodules++;
+    }
+  }
+  return { seg, racines, paquets, organes, nodules };
+}
+
 // ------------------------------------------------------------ siège
 let siegeJob = -1;
 let siegePause = 0;
@@ -839,6 +917,7 @@ function pilotEpargne(i: number): void {
   if (e.kind === 'organe') {
     if (e.id === 'arbremonde') { if (placeNear('arbremonde', 1.8)) arb.poses++; }
     else if (e.id === 'abysse') placerAbysse();
+    else if (e.id === 'arche') { if (placeNear('arche', 1.8)) { archeStats.poses++; if (archeStats.tPose < 0) archeStats.tPose = s.tick; } }
   } else if (!e.lance) {
     if (applyCommand(s, { type: 'epargneLancer' }).ok) epStat.lancee = true;
   }
@@ -900,6 +979,12 @@ function think(i: number): void {
     const m = ORGANS.arbremonde.cost as Cost;
     for (const k of ['chitine', 'fer', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, m[k] ?? 0);
   }
+  // --x-arche : au stade 4, de quoi payer l'Arche volante tant qu'elle n'est ni en chantier ni en l'air
+  const archeAttendue = archeBot && stage >= 4 && s.arche === undefined && count('arche') === 0;
+  if (archeAttendue) {
+    const m = ORGANS.arche.cost as Cost;
+    for (const k of ['chitine', 'fer', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, m[k] ?? 0);
+  }
   // --x-kraken : de quoi payer l'Abysse, puis l'éclosion du Kraken (un seul par planète)
   const krakenAttendu = kraken && stage >= 4 && !krakenPose();
   if (krakenAttendu) {
@@ -912,7 +997,7 @@ function think(i: number): void {
   const stageBio = next ? (evolutionCost(s, next).biomasse ?? 0) + 150 : 0;
   // un joueur correct économise pour le stade suivant au lieu de tout convertir en épines
   const epargneEnCours = epargneBot !== null && s.epargne !== undefined;
-  const saving = epargneEnCours || (next !== undefined && next !== '' && stage >= 2 && s.stock.biomasse < stageBio) || (arbreAttendu && s.stock.biomasse < (ORGANS.arbremonde.cost.biomasse ?? 0) + 400) || (krakenAttendu && s.stock.biomasse < (ORGANS.abysse.cost.biomasse ?? 0) + 400);
+  const saving = epargneEnCours || (next !== undefined && next !== '' && stage >= 2 && s.stock.biomasse < stageBio) || (arbreAttendu && s.stock.biomasse < (ORGANS.arbremonde.cost.biomasse ?? 0) + 400) || (archeAttendue && s.stock.biomasse < (ORGANS.arche.cost.biomasse ?? 0) + 400) || (krakenAttendu && s.stock.biomasse < (ORGANS.abysse.cost.biomasse ?? 0) + 400);
   evolveStep(reserve, saving);
   if (epargneBot !== null) pilotEpargne(i);
   if (krakenAttendu && s.stock.biomasse >= (ORGANS.abysse.cost.biomasse ?? 0) && canAffordCost(ORGANS.abysse.cost)) placerAbysse();
@@ -1237,6 +1322,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   const humansBefore = b0 ? new Map([...s.humans].map(([id, h]) => [id, { type: h.type, x: h.x, y: h.y, ttl: h.ttl }])) : null;
   tick(s);
   if (rucheVol && i % TPS === 0) piloterRuche();
+  if (archeBot && i % TPS === 0) piloterArche(i);
   if (i % TPS === 0 && (ailes || reine || portenuee || serpent)) suiviMegas(i);
   if (b0 && humansBefore && s.planet === b0.planet) {
     for (const [id, h] of humansBefore) {
@@ -1295,6 +1381,8 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'bombeAcide') escStats.bombes++;
     else if (e.type === 'bombeImpact') escStats.impacts++;
     else if (e.type === 'rucheChute') rucheStats.chutes++;
+    else if (e.type === 'archeEnvol') { archeStats.envols++; if (archeStats.tEnvol < 0) archeStats.tEnvol = i; journal.push(`P${s.planet} arche en vol ${now(i)}`); }
+    else if (e.type === 'archeChute') { archeStats.chutes++; archeStats.cible = null; archeStats.tArrivee = -1; journal.push(`P${s.planet} arche écrasée ${now(i)}`); }
     else if (e.type === 'bastionDetruit') { escStats.bastions++; journal.push(`P${s.planet} bastion ${now(i)}`); siegePause = s.tick + (s.stock.biomasse > 8000 ? 1 : 4) * 60 * TPS; dismantle.push({ x: e.x, y: e.y }); }
     else if (e.type === 'forteresseOuverte') { journal.push(`P${s.planet} ouverte ${now(i)}`); fortressOpenAt = s.tick; }
     else if (e.type === 'planeteConquise') journal.push(`P${s.planet} conquise ${now(i)}`);
@@ -1393,6 +1481,11 @@ if (ailes || reine || portenuee || serpent) {
   const mort = l.filter((m) => m.died !== undefined);
   const vie = (m: { born: number; died?: number }): number => ((m.died ?? total) - m.born) / TPS / 60;
   console.log(`MEGAS graine ${seed} | écloses ${l.length} | mortes ${mort.length} | vie moyenne ${l.length ? (l.reduce((a, m) => a + vie(m), 0) / l.length).toFixed(1) : '-'} min | vie moyenne des mortes ${mort.length ? (mort.reduce((a, m) => a + vie(m), 0) / mort.length).toFixed(1) : '-'} min | détail ${l.map((m) => m.type + ' P' + m.planet + ' ' + vie(m).toFixed(1) + (m.died === undefined ? '+' : '')).join(', ') || 'aucune'}`);
+}
+if (archeBot) {
+  const m = mesureArche();
+  const mn = (t: number): string => (t < 0 ? '-' : (t / TPS / 60).toFixed(1));
+  console.log(`ARCHE graine ${seed} | posées ${archeStats.poses} (pose ${mn(archeStats.tPose)} min) | envols ${archeStats.envols} (${mn(archeStats.tEnvol)} min) | chutes ${archeStats.chutes} | ordres ${archeStats.ordres} | arrivée au bosquet ${mn(archeStats.tArrivee)} min | plus loin du cerveau ${Math.round(archeStats.loinMax)} tuiles | en l'air à la fin ${s.arche !== undefined ? 'oui (' + Math.round(s.arche.hp) + ' PV)' : 'non'} | pousses lancées ${archeStats.pousses} | réseau de l'Arche : ${m.seg} segments reliés, ${m.racines} racines, ${m.nodules} nodules, ${m.organes} organes sur son tapis, ${m.paquets} paquets passés par le cordon | planète ${s.planet} | stade ${s.evo.stage} | assaut ${s.waves.number} | stock bio ${s.stock.biomasse | 0}`);
 }
 if (rucheVol) console.log(`RUCHE graine ${seed} | posées ${rucheStats.poses} | ordres ${rucheStats.ordres} | dards ${rucheStats.dards} | chutes ${rucheStats.chutes} | plus loin ${(s.rucheLoin ?? 0).toFixed(1)} tuiles | ruches en vie ${count('ruchevol')} | frelons ${[...s.creatures.values()].filter((c) => c.type === 'frelon').length} | planète ${s.planet} | assaut ${s.waves.number} | tués ${s.stats.humansKilled} | stock bio ${s.stock.biomasse | 0}`);
 if (portenuee) console.log(`PORTENUEE graine ${seed} | aérodromes ${[...s.organs.values()].filter((o) => o.type === 'aerodrome').length} | Porte-nuée éclos ${journal.filter((l) => l.includes('mega portenuee')).length} vivant ${[...s.creatures.values()].filter((c) => c.type === 'portenuee').length} | libellules ${[...s.creatures.values()].filter((c) => c.type === 'libellule').length} frelons ${[...s.creatures.values()].filter((c) => c.type === 'frelon').length} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} neuro ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0} | stade ${s.evo.stage} | planète ${s.planet} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'}`);
