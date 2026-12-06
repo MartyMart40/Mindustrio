@@ -1,4 +1,5 @@
 import { assainirEscadrille } from './escadrille';
+import { krakenSain } from './kraken';
 import { BASE_MODS, CREATURES, DIFFICULTIES, PALIERS_V, SERPENT, WAVES } from '../content/content';
 import { fortressPhaseOf, garrisonMax, seedTargets } from './scale';
 import { emptyStock } from './stock';
@@ -203,6 +204,9 @@ export function deserialize(text: string): GameState {
     const sp = c.sp;
     if (sp !== undefined && !(Number.isFinite(sp.ha) && Number.isFinite(sp.dive) && Array.isArray(sp.ring) && sp.ring.length === 2 * SERPENT.anneaux && sp.ring.every((v) => Number.isFinite(v)))) delete c.sp;
   }
+  // Kraken des lacs : un état abîmé est oublié (il se reforme au tic suivant, au lieu de naissance), le compteur de noyés est assaini
+  for (const c of state.creatures.values()) if (c.kr !== undefined && !krakenSain(c.kr)) delete c.kr;
+  if (state.krakenNoyes !== undefined && !(Number.isFinite(state.krakenNoyes) && state.krakenNoyes >= 0)) delete state.krakenNoyes;
   // escadrille : bombes en vol, flaques, recharge et marques abîmées sont écartées ; une ancienne sauvegarde n'en a pas
   assainirEscadrille(state);
   if (state.megasEclos !== undefined) state.megasEclos = Array.isArray(raw.megasEclos) ? (raw.megasEclos as unknown[]).filter((v): v is CreatureId => typeof v === 'string' && v in CREATURES) : undefined;

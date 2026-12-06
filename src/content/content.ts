@@ -189,6 +189,8 @@ export interface OrganDef {
   merveille?: true;
   /** ruche flottante : une fois mûre, elle s'élève et dérive où le joueur la mène (voir RUCHE). */
   ruchevol?: true;
+  /** Abysse : se pose au bord d'un grand lac et couve le Kraken des lacs (voir KRAKEN et kraken.ts). Un seul par planète. */
+  abysse?: true;
 }
 
 /** Réserve de biomasse que le cocon royal laisse toujours au stock (en plus de BROOD_RESERVE) : il ne vide pas le cerveau. */
@@ -501,8 +503,15 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     cost: { biomasse: 45000, chitine: 2200, fer: 1200, or: 1300, methane: 1400, neurogel: 1100, ichor: 16 }, hp: 9000, color: '#c2457f', stage: 4, place: 'tapis', buildTicks: 150 * TPS,
     merveille: true,
   },
+  // méga aquatique (stade 4) : se pose au bord d'un grand lac, couve le Kraken des lacs
+  abysse: {
+    name: 'Abysse', desc: "Gouffre vivant qu'on creuse au bord d'un grand lac (au moins 90 tuiles d'eau reliées, à trois tuiles au plus de la rive) : il couve le Kraken des lacs, une méga aquatique qui nage d'un lac relié à l'autre et jaillit des rives pour saisir tout ce qui passe à portée de ses huit tentacules. Un seul par planète, couvaison de plusieurs minutes et prix colossal. Choisis le lac où l'envoyer depuis sa fiche.",
+    cost: { biomasse: 32000, chitine: 1700, fer: 700, or: 1000, methane: 900, neurogel: 800, ichor: 12 }, hp: 3200, color: '#1f8fa8', stage: 4, place: 'tapis', buildTicks: 90 * TPS,
+    spawn: 'kraken', spawnTicks: 420 * TPS, spawnCost: { biomasse: 62000, chitine: 2700, or: 1800, methane: 1700, neurogel: 1600, ichor: 24 }, brood: 3, spawns: ['kraken'],
+    abysse: true,
+  },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'ruchevol', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'ruchevol', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'abysse', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**
@@ -542,6 +551,8 @@ export interface CreatureDef {
   vsHuman?: number;
   /** Serpent céleste : vole en anneaux et plonge sur sa cible (voir SERPENT et serpent.ts). */
   serpent?: boolean;
+  /** Kraken des lacs : nage sans quitter l'eau, tentacules qui saisissent depuis les rives (voir KRAKEN et kraken.ts). */
+  kraken?: boolean;
   /** esquive : chance (0 à 1) qu'un tir humain qui la vise la rate (tirage déterministe, voir ESCADRILLE). */
   dodge?: number;
   /** éclaireuse : repère les humains proches (ils sont marqués, voir ESCADRILLE.marque) et harcèle les tireurs isolés. */
@@ -625,6 +636,10 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
     mega: true, cap: 1, vsPost: 1.5, weight: 8, serpent: true, hatchTicks: 600 * TPS,
     cost: { biomasse: 85000, chitine: 3600, or: 2400, methane: 2700, neurogel: 2100, ichor: 30 },
     desc: 'La méga-bibitte ultime : un immense serpent volant, fait d\'anneaux qui suivent sa tête et ondulent dans le ciel. Il plonge sur un bastion ou la forteresse, le traverse en ligne et écrase tout ce qui est sous son corps, puis remonte et se recharge longuement. Une seule barre de vie, mais son corps raccourcit quand elle baisse. Débloqué après deux méga-bibittes différentes écloses, c\'est la bibitte la plus chère du jeu.' },
+  kraken: { name: 'Kraken des lacs', hp: 70000, damage: 0, cooldown: 30, range: 6.5, speed: 2.2, color: '#14606e', aggro: 34,
+    mega: true, cap: 1, vsPost: 1, weight: 7, kraken: true, hatchTicks: 420 * TPS,
+    cost: { biomasse: 62000, chitine: 2700, or: 1800, methane: 1700, neurogel: 1600, ichor: 24 },
+    desc: 'Méga aquatique : une masse sombre qui nage sous la surface d\'un lac et de tous les lacs reliés au sien, sans jamais en sortir. Ses huit tentacules jaillissent des rives : tout humain, véhicule ou barge à six tuiles de l\'eau est saisi et entraîné sous la surface, et les bastions du bord sont fouettés. La nuit il remonte et frappe bien plus loin. Hors de portée des rives il est inutile. Une seule à la fois, très chère.' },
   reine: { name: 'Reine-mère', hp: 24000, damage: 70, cooldown: 60, range: 2.4, speed: 0.5, color: '#d6a640', aggro: 70, mega: true, cap: 1, vsPost: 1,
     lays: { type: 'rampant', every: 5 * TPS, cap: 12 }, hatchTicks: 200 * TPS,
     cost: { biomasse: 17000, chitine: 750, or: 450, methane: 500, neurogel: 400 },
@@ -644,6 +659,25 @@ export const SERPENT = {
   anneaux: 13, ecart: 1.05, rayon: 1.3, minAnneaux: 5,
   onde: 0.07, ondeAmp: 0.018, virage: 0.022, passe: 14,
   portee: 26, mini: 6, aligne: 0.5, depassement: 14, vitesse: 9, degats: 200, recharge: 40 * TPS,
+};
+
+/**
+ * Kraken des lacs. Pose de l'Abysse : au moins `lacMin` tuiles d'eau reliées (8 voisins) à moins de `rayonPose` tuiles ; `couvaison` : attente en plus
+ * avant le paiement de l'éclosion. Nage : `vision` tuiles pour repérer une proie, `replan` tics entre deux calculs de route, `bfsMax` tuiles d'eau
+ * explorées au plus. Tentacules : `tentacules` en tout ; `portee` (jour, nuit) depuis le corps ; `simultanes` (jour, nuit) humains saisis à la fois ;
+ * une prise dure `sort` tics (le tentacule jaillit) puis `tire` tics (il entraîne), la victime subit `noie` dégâts ; un tentacule libre attend
+ * `repos` tics ; `fouet` : dégâts au bastion (par coup) et `fouetHumain` à un boss (non saisissable), tous les `fouetTous` tics.
+ * Il reste hors de l'eau `emerge` tics après un geste (puis replonge, intouchable) ; sous l'eau il regagne `soin` de sa vie par seconde.
+ * Nuit : au-dessus de `nuitSeuil` du cycle (voir teinteCycle). `hautFait` : humains entraînés sous l'eau.
+ */
+export const KRAKEN = {
+  lacMin: 90, rayonPose: 3, couvaison: 360 * TPS,
+  vision: 34, replan: 2 * TPS, bfsMax: 7000,
+  tentacules: 8, portee: { jour: 6.5, nuit: 9.5 }, simultanes: { jour: 2, nuit: 4 },
+  sort: 14, tire: 30, noie: 2200, repos: 24,
+  fouet: 340, fouetHumain: 320, fouetTous: 32,
+  emerge: 5 * TPS, soin: 0.004, nuitSeuil: 0.55,
+  hautFait: 20,
 };
 
 /**

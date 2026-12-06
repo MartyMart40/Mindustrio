@@ -22,6 +22,7 @@ import { convoyArrived, convoyDied, nearestTruck } from './convoi';
 import { escouadeTick } from './meteores';
 import { tickOuvrieres } from './ouvrieres';
 import { serpentAnneaux, serpentTic } from './serpent';
+import { krakenTic } from './kraken';
 import { bonusMarque, lacherBombe, tickEscadrille, tirEsquive } from './escadrille';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
@@ -228,7 +229,7 @@ function revealBurrowers(state: GameState): void {
   }
   if (dogs === null) return;
   for (const c of state.creatures.values()) {
-    if (c.burrow !== true || c.hp <= 0) continue;
+    if (c.burrow !== true || c.hp <= 0 || CREATURES[c.type].kraken === true) continue; // le Kraken, sous l'eau, n'est pas flairé
     for (const h of dogs) {
       const r = HUMANS[h.type].reveal ?? 0;
       const dx = h.x - c.x, dy = h.y - c.y;
@@ -578,6 +579,11 @@ function tickCreatures(state: GameState): void {
     if (c.harpon !== undefined) {
       if (--c.harpon <= 0) delete c.harpon;
       else spd *= 1 - (HUMANS.chasseur.harpon?.slow ?? 0.5);
+    }
+    // Kraken des lacs : il nage et saisit sans passer par la chasse, le repli ni les postures de marche (voir kraken.ts)
+    if (def.kraken === true) {
+      krakenTic(state, c, allHumans, state.organs.get(c.home ?? 0)?.posture ?? 'chasse', mult, siegeMult, spd);
+      continue;
     }
     if (def.lays !== undefined) layEgg(state, c, def.lays);
     if (def.scout === true && (state.tick + c.id) % ESCADRILLE.marque.tous === 0) marquer(c);
@@ -1301,6 +1307,8 @@ function tickHumans(state: GameState): void {
       fx(state, 'mort', h.x, h.y, h.x, h.y, 8, true);
       continue;
     }
+    // Kraken des lacs : un tentacule le tient, il ne bouge ni ne tire jusqu'à la fin de la prise
+    if (h.pris !== undefined) { if (state.tick < h.pris) continue; delete h.pris; }
     const def = HUMANS[h.type];
     const x0 = h.x, y0 = h.y;
     if (h.cooldown > 0) h.cooldown--;

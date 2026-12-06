@@ -62,6 +62,8 @@ import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsReto
 import { OUTLINE, drawAnimal, drawCreature, drawMarquesBibitte, ombreEscadrille, rayonCreature, drawHuman, drawNode, drawOrgan } from './shapes';
 import { FERME, LutinsEscadrille, VOL_ARME, VOL_VIDE, drawBombe, drawFlaque, drawMarque, estEscadrille } from './escadrille';
 import { purgerLutinsSerpent } from './serpentDessin';
+import { KRAKEN_R, dessinerKrakenCorps, dessinerKrakenTentacules, dessinerViseeKraken } from './krakenDessin';
+import type { CtxKraken, ViseKraken } from './krakenDessin';
 import type { EtatCreature } from './shapes';
 import { serpentAlt, serpentAnneaux } from '../sim/serpent';
 import { normTeinte, setTeinte, apparenceCourante, teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
@@ -148,6 +150,8 @@ export interface Overlay {
   visePont?: VisePont | null;
   /** Ruche flottante : visée en cours (trajectoire vers la tuile survolée), ou null */
   viseRuche?: ViseRuche | null;
+  /** Kraken des lacs : visée en cours (trajectoire vers la tuile d'eau survolée), ou null */
+  viseKraken?: ViseKraken | null;
 }
 
 interface Lab extends Etiquette { kind: number; text: string; col: string; bad: boolean }
@@ -580,6 +584,7 @@ export class Renderer {
     this.drawTraces(state);
     if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); dessinerMeduses(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerOuvrieres(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerRuches(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal, dpr }); }
     if (ov.viseRuche) dessinerViseeRuche(g, state, ov.viseRuche, time, this.calm || this.reduced);
+    if (ov.viseKraken) dessinerViseeKraken(g, state, ov.viseKraken, time, this.calm || this.reduced);
     this.drawFx(state, x0, y0, x1, y1, time);
     if (pluieVisible(state)) dessinerMeteores(g, state, x0, y0, x1, y1, time, z, { calme: this.calm || this.reduced, lowDetail: this.lowDetail, mode: this.pal.mode });
     this.drawAlarm(state, x0, y0, x1, y1, time);
@@ -653,6 +658,13 @@ export class Renderer {
       t.ajouter('cerveau', sx(c.x), sy(c.y), 7 * z, 0.9, 0, 0, c.id + 0.5);
       const rg = c.sp.ring;
       for (let i = 4; i < rg.length; i += 6) t.ajouter('organe', sx(rg[i]), sy(rg[i + 1]), 2.4 * z, 0.5, 0, 0, c.id + i);
+    }
+    // le Kraken des lacs : deux yeux qui luisent sous la surface (forts une fois sorti de l'eau), et une pâle lueur de sa masse
+    for (const c of state.creatures.values()) {
+      if (c.kr === undefined || c.x < x0 - 12 || c.x > x1 + 12 || c.y < y0 - 12 || c.y > y1 + 12) continue;
+      const f = c.burrow === true ? 0.45 : 1, ca = Math.cos(c.kr.ha), sa = Math.sin(c.kr.ha);
+      for (const s of [-1, 1]) t.ajouter('bibitte', sx(c.x + ca * KRAKEN_R * 0.98 - sa * 0.36 * s), sy(c.y + sa * KRAKEN_R * 0.98 + ca * 0.36 * s), 2.4 * z * f + 6, 0.9 * f, 0, 0, c.id + s * 0.3);
+      t.ajouter('bibitte', sx(c.x), sy(c.y), 4.2 * z, 0.35 * f, 0, 0, c.id + 0.7);
     }
     if (r.fines) {
       if (z >= 9) {
@@ -2533,6 +2545,26 @@ export class Renderer {
     return this.facing.get(id) ?? 0;
   }
 
+  /** Kraken des lacs : ce que la seconde passe (tentacules, par-dessus les humains) retient de la première (objet réutilisé, rien n'est alloué par image). */
+  private krakenVu: Creature | null = null;
+  private krakenX = 0; private krakenY = 0; private krakenCap = 0;
+  private krakenCtx: CtxKraken = { calm: false, pal: undefined as unknown as CtxKraken['pal'], nuit: 0, z: 30 };
+  /** Première passe du Kraken : le corps sous la surface (position interpolée), barre de vie une fois émergé. */
+  private krakenCorps(state: GameState, c: Creature, x: number, y: number, time: number): void {
+    const k = this.krakenCtx;
+    k.calm = this.calm || this.reduced; k.pal = this.pal; k.nuit = this.nuitDe(state); k.z = this.zoomNow;
+    const cap = c.kr !== undefined ? c.kr.ha : this.facing.get(c.id) ?? 0;
+    this.krakenVu = c; this.krakenX = x; this.krakenY = y; this.krakenCap = cap;
+    dessinerKrakenCorps(this.g, c, x, y, cap, time, k);
+    if (c.burrow !== true) this.bar(x, y - KRAKEN_R - 0.9, 5.2, c.hp / c.maxHp, false);
+  }
+  /** Seconde passe du Kraken : les huit tentacules, au-dessus des humains. */
+  private krakenTentacules(state: GameState, time: number): void {
+    const c = this.krakenVu;
+    if (c === null) return;
+    this.krakenVu = null;
+    dessinerKrakenTentacules(this.g, state, c, this.krakenX, this.krakenY, this.krakenCap, time, this.krakenCtx);
+  }
   /** Ce que le dessin du serpent lit de lui (objet réutilisé : rien n'est alloué par image). */
   private serpentLu: EtatCreature = { serpent: { ring: [], n: 0, alt: 1, dive: false, px: 0, dx: 0, dy: 0, calm: false } };
   private etatSerpent(c: Creature, sp: NonNullable<Creature['sp']>, x: number, y: number): EtatCreature {
@@ -2580,7 +2612,7 @@ export class Renderer {
     }
     this.drawHunts(state, x0, y0, x1, y1);
     if (state.flaques !== undefined) this.dessinerFlaques(state, x0, y0, x1, y1, time);
-    if (this.zoomNow < 15 || (this.lowDetail && state.humans.size + state.creatures.size > 120 && this.zoomNow < 26)) { this.drawUnitsFar(state, x0, y0, x1, y1, ov); return; }
+    if (this.zoomNow < 15 || (this.lowDetail && state.humans.size + state.creatures.size > 120 && this.zoomNow < 26)) { this.drawUnitsFar(state, x0, y0, x1, y1, ov, time); return; }
     const niv = this.niveauAnim = niveauAnimation(this.qualPref, this.lowDetail, this.calm || this.reduced);
     const animMarche = marcheAnimee(niv), animActions = actionsAnimees(niv), A = this.anim;
     if (animActions) A.observer(state.fx, state.tick, time, this.frameNo, state.humans, state.creatures);
@@ -2595,11 +2627,12 @@ export class Renderer {
     const evoPlaques = state.evo.levels.cb_plaques ?? 0, evoVenin = state.evo.levels.cb_venin ?? 0;
     for (const c of state.creatures.values()) {
       // le serpent est long : sa tête peut être hors de la vue alors que sa queue y est encore
-      const mg = c.sp !== undefined ? 16 : 1;
+      const mg = c.sp !== undefined ? 16 : c.kr !== undefined ? 12 : 1;
       if (c.x < x0 - mg || c.x > x1 + mg || c.y < y0 - mg || c.y > y1 + mg) continue;
       const [x, y, ang] = pos(c.id, c.x, c.y);
       // ailes et méga : en Effets réduits, battements et halo restent figés (t = 0)
       const cd = CREATURES[c.type];
+      if (cd.kraken === true) { this.krakenCorps(state, c, x, y, time); continue; } // le Kraken a son propre dessin (krakenDessin.ts), tentacules en seconde passe
       const ccol = couleurAmi(this.pal, c.type, cd.color);
       const etat = cd.burrower || cd.kamikaze || cd.swarm ? { burrow: c.burrow, fuse: c.fuse, seed: c.id, calm: this.calm || this.reduced }
         : c.sp !== undefined ? this.etatSerpent(c, c.sp, x, y) : undefined;
@@ -2744,6 +2777,7 @@ export class Renderer {
       else if (h.type === 'titan') this.bar(x, y - 1.85, 2.8, h.hp / h.maxHp, true);
       else if (h.hp < h.maxHp) { const big = h.type === 'marcheur' || h.type === 'barge'; this.bar(x, y - (big ? 0.95 : 0.55), big ? 1.2 : 0.6, h.hp / h.maxHp, true); }
     }
+    if (this.krakenVu !== null) this.krakenTentacules(state, time);
   }
 
   /** Éclair de bouche d'un humain qui vient de tirer : petite étoile claire au bout du canon (opacité a). */
@@ -2873,7 +2907,7 @@ export class Renderer {
   }
 
   /** Vue éloignée : une forme simple par unité, regroupées par couleur. */
-  private drawUnitsFar(state: GameState, x0: number, y0: number, x1: number, y1: number, ov: Overlay): void {
+  private drawUnitsFar(state: GameState, x0: number, y0: number, x1: number, y1: number, ov: Overlay, time: number): void {
     const g = this.g, a = ov.alpha;
     const batch = new Map<string, Path2D>();
     const get = (col: string): Path2D => { let p = batch.get(col); if (!p) { p = new Path2D(); batch.set(col, p); } return p; };
@@ -2890,8 +2924,9 @@ export class Renderer {
       get(ANIMALS[an.type].color).rect(x - 0.24, y - 0.16, 0.48, 0.32);
     }
     for (const c of state.creatures.values()) {
-      if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
+      if (c.x < x0 - (c.kr !== undefined ? 12 : 1) || c.x > x1 + (c.kr !== undefined ? 12 : 1) || c.y < y0 - (c.kr !== undefined ? 12 : 1) || c.y > y1 + (c.kr !== undefined ? 12 : 1)) continue;
       const [x, y] = lerp(c.id, c.x, c.y);
+      if (CREATURES[c.type].kraken === true) { this.krakenCorps(state, c, x, y, time); continue; }
       const r = c.type === 'libellule' || c.type === 'guepe' ? 0.34 : c.type === 'moucheron' ? 0.2 : rayonCreature(c.type);
       // fouisseuse sous terre : une motte brune ; bombe à la mèche allumée : un anneau rouge
       const p = get(c.net !== undefined ? '#e8ffe8' : c.burrow && c.revealed === undefined ? '#6b4626' : c.revealed !== undefined ? '#ffe8a0' : te(couleurAmi(this.pal, c.type, CREATURES[c.type].color)));
@@ -2932,6 +2967,7 @@ export class Renderer {
       g.stroke();
       g.restore();
     }
+    if (this.krakenVu !== null) this.krakenTentacules(state, time);
   }
 
   // ------------------------------------------------------------ effets

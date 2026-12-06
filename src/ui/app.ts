@@ -56,7 +56,9 @@ import { RETRAIT_ANNULE_S, UNDO_REFRESH_FRAMES, boutonAnnuler, boutonAnnulerRetr
 import { barrePont, conseilPont, indiceTerrain, libellePont, lignesPont } from './pontUi';
 import { planPont } from '../sim/pont';
 import { planRuche, ruchesEnVol } from '../sim/ruche';
+import { krakenVivant, planKraken } from '../sim/kraken';
 import { conseilEscadrille } from './escadrilleUi';
+import { barreKraken, conseilKraken, conseilKrakenEclos, conseilStadeKraken, grandLacRelie, libelleKraken, lignesAbysse } from './krakenUi';
 import { barreRuche, conseilRuche, conseilStadeRuche, libelleRuche, lignesRuche } from './rucheUi';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, prefereCerveau, proposalText } from './pousse';
 import type { Proposition } from './pousse';
@@ -1042,11 +1044,23 @@ export function mount(root: HTMLElement): void {
   /** Ruche flottante : organe qu'on mène (0 : aucun) et point choisi (confirmé par la barre ou par un second toucher) */
   let rucheVise = 0;
   let rucheCible: Pt | null = null;
-  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; colle = null; pontVise = 0; pontCible = null; rucheVise = 0; rucheCible = null; };
+  /** Kraken des lacs : vrai quand on vise le lac où l'envoyer, et tuile d'eau choisie (confirmée par la barre ou par un second toucher) */
+  let krakenVise = false;
+  let krakenCible: Pt | null = null;
+  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; colle = null; pontVise = 0; pontCible = null; rucheVise = 0; rucheCible = null; krakenVise = false; krakenCible = null; };
   /** « Lancer le pont » : ferme la fiche et attend la tuile de l'autre rive. */
   function fichePont(): void {
     const s = sel;
     const o = s && s.organ ? game.organs.get(s.organ) : undefined;
+    if (o && !game.gameOver && o.type === 'abysse') {
+      // « Envoyer le Kraken » : la visée est celle d'un lac relié au sien
+      if (libelleKraken(game, o) === undefined) return;
+      closeInspect();
+      selectTool({ kind: 'aucun' });
+      clearPending();
+      krakenVise = true; krakenCible = null;
+      return;
+    }
     if (o && !game.gameOver && o.type === 'ruchevol') {
       // « Déplacer » : même bouton de fiche, la visée est celle de la ruche flottante
       if (libelleRuche(o) === undefined) return;
@@ -1084,6 +1098,17 @@ export function mount(root: HTMLElement): void {
     if (!o || o.ruche === undefined) { rucheVise = 0; rucheCible = null; return; }
     if (rucheCible && rucheCible.x === t.x && rucheCible.y === t.y && planRuche(game, rucheVise, t.x, t.y).ok) { confirmRuche(); return; }
     rucheCible = { x: t.x, y: t.y };
+  }
+  /** Un toucher en visée du Kraken : la tuile devient la cible ; retoucher une cible valide l'envoie. */
+  function actKraken(t: Pt): void {
+    if (krakenCible && krakenCible.x === t.x && krakenCible.y === t.y && barreKraken(game, krakenCible).ok) { confirmKraken(); return; }
+    krakenCible = { x: t.x, y: t.y };
+  }
+  function confirmKraken(): void {
+    if (!krakenVise || !krakenCible || game.gameOver) return;
+    const r = command({ type: 'kraken', x: krakenCible.x, y: krakenCible.y });
+    if (r.ok) { krakenVise = false; krakenCible = null; sfx.play('ui'); }
+    else hud.toast(r.reason || 'Le Kraken ne peut pas y aller.', 'bad');
   }
   function confirmRuche(): void {
     if (!rucheVise || !rucheCible || game.gameOver) return;
@@ -1445,6 +1470,7 @@ export function mount(root: HTMLElement): void {
     if (colle) { colle.at = { x: t0.x, y: t0.y }; colle.key = ''; return; }
     if (pontVise) { actPont(t0); return; }
     if (rucheVise) { actRuche(t0); return; }
+    if (krakenVise) { actKraken(t0); return; }
     const t = snapLine(t0, cam.wx(p.x), cam.wy(p.y));
     const k = tkey(t.x, t.y);
     if (tool.kind === 'aucun') {
@@ -1605,7 +1631,7 @@ export function mount(root: HTMLElement): void {
         subject: 'o' + o.id, organ: o.type, title: def.name, hp: { cur: Math.ceil(o.hp), max: o.maxHp }, status: sp.status,
         desc: def.desc, more, next: nextLabel(ids, o.id), tune: tunable(o.type), codex: true, remove: true,
         annulable: ficheFraiche(o.id), orders: consigneModel(o, consignesAuxAutres(game.organs, o.id).length, game),
-        same: true, copier: copierLabel(o.id), pont: libelleRuche(o) ?? libellePont(o),
+        same: true, copier: copierLabel(o.id), pont: libelleKraken(game, o) ?? libelleRuche(o) ?? libellePont(o),
       };
     }
     const k = tkey(s.tx, s.ty);
@@ -2003,11 +2029,12 @@ export function mount(root: HTMLElement): void {
       if (hud.close()) return;
       if (sel || tune.openId) { closeInspect(); return; }
       // d'abord la proposition ou le choix du départ, puis l'outil
-      if (proposal || picking || ghost || removal || geste || colle || pontVise || rucheVise) { clearPending(); return; }
+      if (proposal || picking || ghost || removal || geste || colle || pontVise || rucheVise || krakenVise) { clearPending(); return; }
       selectTool({ kind: 'aucun' });
       return;
     }
     if (k === 'Enter' && rucheVise && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmRuche(); return; }
+    if (k === 'Enter' && krakenVise && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmKraken(); return; }
     if (k === 'Enter' && pontVise && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmPont(); return; }
     if (k === 'Enter' && hud.open === 'aucun' && (proposal || ghost || removal || geste || colle) && !(tg && tg.tagName === 'BUTTON')) {
       e.preventDefault();
@@ -2091,6 +2118,7 @@ export function mount(root: HTMLElement): void {
           hud.toast('Le cerveau-mère atteint le stade ' + (STAGE_NAMES[ev.stage] || ev.stage) + '.', 'good', undefined, 'stade');
           if (ev.stage === 3) { const cm = conseilStade3(methaneBudget(game, 'stade4')); if (cm) adviseOnce('conseil-methane-s4', cm); }
           { const cr = conseilStadeRuche(ev.stage); if (cr !== null) adviseOnce('conseil-ruche-stade', cr); }
+          { const ck = conseilStadeKraken(ev.stage); if (ck !== null && grandLacRelie(game) !== null) adviseOnce('conseil-kraken', conseilKraken()); }
           break;
         case 'evolution': {
           const def = EVOLUTIONS.find((d) => d.id === ev.id);
@@ -2249,8 +2277,26 @@ export function mount(root: HTMLElement): void {
             hud.toast(d.name + ' vient d’éclore : il plonge sur les bastions et écrase tout sous son corps, puis se recharge longuement. Une seule barre de vie, mais son corps raccourcit quand elle baisse.', 'good', { x: ev.x, y: ev.y }, 'mega');
             break;
           }
+          if (ev.creature === 'kraken') {
+            // le Kraken s'éveille : grondement sous-marin, annonce, conseil sur ses limites
+            sfx.play('krakenGronde');
+            hud.banner('Le Kraken des lacs s’éveille', true);
+            hud.toast(d.name + ' vient d’éclore : il nage d’un lac relié à l’autre et saisit tout ce qui passe à six tuiles des rives. Hors de portée des rives, il ne sert à rien.', 'good', { x: ev.x, y: ev.y }, 'mega');
+            adviseOnce('conseil-kraken-eclos', conseilKrakenEclos());
+            break;
+          }
           hud.banner(d.name + ' vient d’éclore');
           hud.toast(d.name + ' vient d’éclore. Une seule à la fois : prends-en soin.', 'good', { x: ev.x, y: ev.y }, 'mega');
+          break;
+        }
+        case 'krakenSurgit': {
+          const sx = cam.sx(ev.x), sy = cam.sy(ev.y); const on = sx > 0 && sx < cam.w && sy > 0 && sy < cam.h;
+          sfx.play('krakenGronde', on ? 0.8 : 0.3, on ? (sx / cam.w) * 2 - 1 : 0);
+          break;
+        }
+        case 'krakenSaisit': case 'krakenFouet': {
+          const sx = cam.sx(ev.tx), sy = cam.sy(ev.ty); const on = sx > 0 && sx < cam.w && sy > 0 && sy < cam.h;
+          sfx.play('krakenClaque', on ? 0.85 : 0.3, on ? (sx / cam.w) * 2 - 1 : 0);
           break;
         }
         case 'serpentPret':
@@ -2793,6 +2839,8 @@ export function mount(root: HTMLElement): void {
         for (const l of lignesPont(game, organ)) lines.push(l);
       } else if (od.ruchevol) {
         for (const l of lignesRuche(organ)) lines.push(l);
+      } else if (od.abysse) {
+        for (const l of lignesAbysse(game, organ)) lines.push(l);
       } else if (organ.type === 'vortex') {
         dim('Envoie chaque paquet droit au cerveau' + (od.ammo ? ' pour ' + costWords(od.ammo) : ''));
       } else if (od.range && od.damage && od.cooldown) {
@@ -2931,7 +2979,7 @@ export function mount(root: HTMLElement): void {
     // simulation à pas fixe : la vitesse effective ralentit ou arrête le temps pendant la pose
     const eff = effectiveSpeed(speed, {
       tool: tool.kind !== 'aucun',
-      pending: !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || rucheVise !== 0 || tune.openId !== 0,
+      pending: !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || rucheVise !== 0 || krakenVise || tune.openId !== 0,
       tracing: !!down && down.mode === 'trace',
       pref: getPref('pose') as PosePref,
       assault: game.waves.phase === 'assaut',
@@ -3040,6 +3088,11 @@ export function mount(root: HTMLElement): void {
       const ro = game.organs.get(rucheVise);
       if (game.gameOver || !ro || ro.ruche === undefined || tool.kind !== 'aucun') { rucheVise = 0; rucheCible = null; }
     }
+    if (krakenVise && (game.gameOver || tool.kind !== 'aucun' || krakenVivant(game) === undefined)) { krakenVise = false; krakenCible = null; }
+    {
+      const kto = krakenVise ? (krakenCible ?? overlay.hover) : null;
+      overlay.viseKraken = krakenVise ? { to: kto, ok: kto !== null && planKraken(game, kto.x, kto.y).ok } : null;
+    }
     {
       const rto = rucheVise ? (rucheCible ?? overlay.hover) : null;
       overlay.viseRuche = rucheVise ? { id: rucheVise, to: rto, ok: rto !== null && planRuche(game, rucheVise, rto.x, rto.y).ok } : null;
@@ -3116,7 +3169,7 @@ export function mount(root: HTMLElement): void {
       }
     }
     // pendant un tracé au doigt ou une proposition, l'étiquette du dessin et la barre suffisent : pas d'infobulle
-    const noTip = !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || rucheVise !== 0 || (!!down && down.mode === 'trace' && down.type === 'touch') || btnDrag || (!!down && down.mode === 'peinture');
+    const noTip = !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || rucheVise !== 0 || krakenVise || (!!down && down.mode === 'trace' && down.type === 'touch') || btnDrag || (!!down && down.mode === 'peinture');
     // « Montrer » : la pastille suit, et le voile s'efface après FOCUS_MS (temps réel)
     if (overlay.focus && now > overlay.focus.until) clearFocus();
     hud.showFocus(overlay.focus ? focusInfo : '');
@@ -3148,6 +3201,7 @@ export function mount(root: HTMLElement): void {
         }
         else if (pontVise) { bar = barrePont(game, pontVise, pontCible); onOk = confirmPont; onNo = clearPending; }
         else if (rucheVise) { bar = barreRuche(game, rucheVise, rucheCible); onOk = confirmRuche; onNo = clearPending; }
+        else if (krakenVise) { bar = barreKraken(game, krakenCible); onOk = confirmKraken; onNo = clearPending; }
         else if (ghost && tool.kind === 'organe') { bar = poseText(ORGANS[tool.organ].name, ORGANS[tool.organ].cost, ghostCheck(ghost), game.stock); onOk = confirmGhost; onNo = clearPending; }
         else if (removal && tool.kind === 'retirer') { bar = removalText(removal.r); onOk = confirmRemoval; onNo = clearPending; }
       }
@@ -3232,6 +3286,8 @@ export function mount(root: HTMLElement): void {
       } catch { /* rien */ }
     }
     if (frameNo % 30 === 3) sfx.setStade(game.evo.stage);
+    // stade 4 : un grand lac touche la colonie, l'Abysse peut couver le Kraken (vérifié de temps en temps, jusqu'au conseil)
+    if (frameNo % 300 === 7 && game.evo.stage >= 4 && !game.gameOver && !uiState(game).done.includes('conseil-kraken') && grandLacRelie(game) !== null) adviseOnce('conseil-kraken', conseilKraken());
     if (frameNo % 30 === 4) {
       // un boss en jeu (aussi après un chargement de sauvegarde) ; la chute passe par l'événement bossTombe
       let boss = false;
