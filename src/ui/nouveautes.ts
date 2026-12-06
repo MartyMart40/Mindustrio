@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 69,
+    titre: 'Lance-ciel',
+    date: '2026-12-06',
+    points: [
+      'Nouvelle défense au stade 3, le Lance-ciel : une tige osseuse qui ne vise que les volants, deux fois plus loin que l’aiguillon, en grappes d’épines tirées en cloche. Redoutable contre le Zeppelin-forteresse (nacelles d’abord) : cinq Lance-ciel l’abattent en un peu plus d’une minute.',
+      'Un conseil apparaît quand des volants humains arrivent et que tu n’as rien pour toucher le ciel.',
+      'Qualité Haute plus fluide : les parties fixes du cerveau évolué (couronne, relief, yeux) sont mises en cache, sans changement visible.',
+    ],
+  },
+  {
     version: 68,
     titre: 'Zeppelin-forteresse',
     date: '2026-12-06',
@@ -56,15 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Épargner pour : choisis une cible chère (Serpent céleste, Kraken, Arbre-monde, Porte-nuée, gros organe) depuis sa fiche, le Codex ou le bandeau d’outil. La colonie cesse ses dépenses automatiques facultatives sur cette part du stock, une pastille montre chaque matière et le temps restant, puis « Lancer » quand tout est réuni.',
       'Le cerveau change avec le stade : veines, couronne d’épines ou de cristaux selon tes gènes, puis halo de filaments et yeux qui clignent au stade 4.',
       'Les organes vieillissent (taches, excroissances, mousse lumineuse), portent la marque de tes gènes et montrent leurs blessures : fissures, puis suintement, refermées par la réparation.',
-    ],
-  },
-  {
-    version: 63,
-    titre: 'Kraken des lacs et ciel vivant',
-    date: '2026-12-06',
-    points: [
-      'Kraken des lacs : méga-bibitte aquatique hors de prix, couvée dans un Abysse (stade 4) bâti au bord d’un grand lac. Il nage de lac en lac et ses huit tentacules entraînent sous l’eau humains, véhicules et barges près des rives, plus loin et plus nombreux la nuit. Bouton « Envoyer le Kraken » sur la fiche. Haut fait « Seigneur des abysses ».',
-      'Ciel vivant : aurores boréales la nuit sur la banquise (et parfois ailleurs), brouillard à l’aube, étoiles et étoiles filantes, arc-en-ciel après l’orage, pollen doré, lucioles près des lacs et rayons de soleil en fin de journée. Selon la qualité graphique, adapté aux styles Néon et Encre.',
     ],
   },
 ];
