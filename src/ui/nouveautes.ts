@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 63,
+    titre: 'Kraken des lacs et ciel vivant',
+    date: '2026-12-06',
+    points: [
+      'Kraken des lacs : méga-bibitte aquatique hors de prix, couvée dans un Abysse (stade 4) bâti au bord d’un grand lac. Il nage de lac en lac et ses huit tentacules entraînent sous l’eau humains, véhicules et barges près des rives, plus loin et plus nombreux la nuit. Bouton « Envoyer le Kraken » sur la fiche. Haut fait « Seigneur des abysses ».',
+      'Ciel vivant : aurores boréales la nuit sur la banquise (et parfois ailleurs), brouillard à l’aube, étoiles et étoiles filantes, arc-en-ciel après l’orage, pollen doré, lucioles près des lacs et rayons de soleil en fin de journée. Selon la qualité graphique, adapté aux styles Néon et Encre.',
+    ],
+  },
+  {
     version: 62,
     titre: 'Styles visuels et escadrille',
     date: '2026-12-06',
@@ -58,16 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Accueil, Défi du jour : même graine pour tout le monde ce jour-là, difficulté Normal, et une règle du jour (Humains pressés, Terre riche, Nuit éternelle, Colonie fragile, Essaims, Sève vive ou Garde-manger).',
       'Fais le plus de points en 20 minutes : biomasse absorbée, humains tués, sites conquis et stade. Ton meilleur score du jour et les 7 derniers jours sont gardés, et un bouton copie ton résultat pour le partager.',
       'Le défi a sa propre sauvegarde : ta partie principale n’est jamais écrasée. La simulation tourne aussi environ un tiers plus vite en fin de partie, sans rien changer à son déroulement.',
-    ],
-  },
-  {
-    version: 57,
-    titre: 'Pont aérien et cosmétiques',
-    date: '2026-12-05',
-    points: [
-      'Pont aérien (stade 2) : greffé au bord de l’eau ou d’une crevasse, il gonfle un ballon de chair qui tend une liane jusqu’à l’autre rive, 12 cases au plus. La liane transporte comme un tentacule mais reste fragile : soldats et drones peuvent la couper.',
-      'Menu, Forme du cerveau : Corail, Oursin, Méduse ou Nébuleuse. Motif des tentacules : Annelé, Épineux, Veines dorées ou Bioluminescent. Chacun se débloque par un haut fait, le Classique reste toujours là.',
-      'Les motifs de tentacules se voient de près en qualité Haute.',
     ],
   },
 ];
