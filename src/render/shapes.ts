@@ -9,6 +9,8 @@ import { teinter as tc, teinterRgba as ra, teinterEtre as te } from './teintes';
 import { drawSerpent } from './serpentDessin';
 import { dessinerIconeKraken } from './krakenDessin';
 import { drawTempete } from './tempeteDessin';
+import { drawMeduseCeleste } from './meduseCeleste';
+import type { EtatCeleste } from './meduseCeleste';
 import type { EtatTempete } from './tempeteDessin';
 import type { EtatSerpent } from './serpentDessin';
 import { dessinerZeppelin } from './zeppelinDessin';
@@ -866,7 +868,9 @@ export interface EtatCreature { burrow?: boolean; fuse?: number; seed?: number; 
   /** scarabée-bombardier : élytres fermés (il se recharge, posé) ; bombe prête sous le ventre ; sans ombre (le lutin la reçoit à part) */
   ferme?: boolean; arme?: boolean; sansOmbre?: boolean;
   /** Reine des tempêtes : résolution, vulnérabilité, genre des éclairs (voir tempeteDessin.ts) */
-  tempete?: EtatTempete }
+  tempete?: EtatTempete;
+  /** Méduse céleste : phase du soin et filaments en action (voir meduseCeleste.ts) */
+  celeste?: EtatCeleste }
 
 export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: number, ang: number, t: number, col: string, etat?: EtatCreature): void {
   col = te(col);
@@ -886,6 +890,7 @@ export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: 
   if (type === 'portenuee') { drawPorteNuee(g, x, y, u, ang, t, col); return; }
   if (type === 'irisee') { drawIrisee(g, x, y, u, ang, t, col, etat?.sansOmbre === true); return; }
   if (type === 'scarabee') { drawScarabee(g, x, y, u, ang, t, col, etat?.ferme === true, etat?.arme !== false, etat?.sansOmbre === true); return; }
+  if (type === 'meduseceleste') { drawMeduseCeleste(g, x, y, u, t, col, etat?.celeste); return; }
   if (type === 'spore') { drawSpore(g, x, y, u, ang, t, col); return; }
   if (type === 'serpent') { drawSerpent(g, x, y, u, ang, t, col, etat?.serpent); return; }
   if (type === 'kraken') { dessinerIconeKraken(g, x, y, u, ang, t, col); return; }
@@ -998,6 +1003,7 @@ export function rayonCreature(type: CreatureId): number {
     case 'frelon': return 0.5;
     case 'irisee': return 0.42;
     case 'scarabee': return 0.62;
+    case 'meduseceleste': return 0.62;
     case 'reine': return 2.0;
     case 'behemoth': return 1.5;
     case 'colosse': return 1.1;

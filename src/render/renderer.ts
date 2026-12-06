@@ -58,6 +58,7 @@ import type { ReglagesEclairage } from './eclairageMath';
 import { dessinerMeduses } from './meduse';
 import { dessinerArche, dessinerViseeArche, hauteurArche } from './arche';
 import type { ViseArche } from './arche';
+import { filamentsActifs, phaseSoin } from '../sim/meduseCeleste';
 import { dessinerRuches, dessinerViseeRuche, hauteurEnvol } from './ruche';
 import type { ViseRuche } from './ruche';
 import { ARBRE_DIM, drawArbreLoin, drawArbreMonde, drawArbreRuine } from './arbre';
@@ -2767,7 +2768,7 @@ export class Renderer {
       if (cd.kraken === true) { this.krakenCorps(state, c, x, y, time); continue; } // le Kraken a son propre dessin (krakenDessin.ts), tentacules en seconde passe
       const ccol = couleurAmi(this.pal, c.type, cd.color);
       const etat = cd.burrower || cd.kamikaze || cd.swarm ? { burrow: c.burrow, fuse: c.fuse, seed: c.id, calm: this.calm || this.reduced }
-        : c.sp !== undefined ? this.etatSerpent(c, c.sp, x, y) : cd.tempete === true ? this.etatTempete(state, c) : undefined;
+        : c.sp !== undefined ? this.etatSerpent(c, c.sp, x, y) : cd.tempete === true ? this.etatTempete(state, c) : cd.celeste === true ? { celeste: { soin: phaseSoin(c), fil: filamentsActifs(c) } } : undefined;
       if (estEscadrille(c.type)) this.dessinerEscadrille(c, x, y, ang, ccol, niv, time);
       else if (niv === 'ancien') {
         const vivant = (cd.flying || cd.mega || cd.burrower || cd.kamikaze) && (this.calm || this.reduced) ? 0 : time;

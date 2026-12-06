@@ -1,4 +1,5 @@
 import { assainirEscadrille } from './escadrille';
+import { assainirMeduseCeleste } from './meduseCeleste';
 import { assainirLances } from './lanceCiel';
 import { krakenSain } from './kraken';
 import { tempeteSain } from './tempete';
@@ -226,6 +227,7 @@ export function deserialize(text: string): GameState {
   if (state.krakenNoyes !== undefined && !(Number.isFinite(state.krakenNoyes) && state.krakenNoyes >= 0)) delete state.krakenNoyes;
   // escadrille : bombes en vol, flaques, recharge et marques abîmées sont écartées ; une ancienne sauvegarde n'en a pas
   assainirEscadrille(state);
+  assainirMeduseCeleste(state);
   // lance-ciel : grappes en vol et visée abîmées sont écartées ; une ancienne sauvegarde n'en a pas
   assainirLances(state);
   // Zeppelin-forteresse : les épaves abîmées sont oubliées ; la vie des nacelles d'un Zeppelin abîmé est reconstituée

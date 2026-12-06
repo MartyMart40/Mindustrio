@@ -58,7 +58,7 @@ describe('Porte-nuée : fiche et coût', () => {
     const a = ORGANS.aerodrome;
     expect(a.stage).toBe(4);
     expect(a.spawn).toBe('frelon');
-    expect(a.spawns).toEqual(['frelon', 'irisee', 'scarabee', 'portenuee']);
+    expect(a.spawns).toEqual(['frelon', 'irisee', 'scarabee', 'portenuee', 'meduseceleste']);
   });
 });
 

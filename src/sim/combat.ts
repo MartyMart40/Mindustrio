@@ -25,6 +25,7 @@ import { tickOuvrieres } from './ouvrieres';
 import { serpentAnneaux, serpentTic } from './serpent';
 import { krakenTic } from './kraken';
 import { tempeteTic } from './tempete';
+import { meduseCelesteTic } from './meduseCeleste';
 import { bonusMarque, lacherBombe, tickEscadrille, tirEsquive } from './escadrille';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
@@ -613,6 +614,8 @@ function tickCreatures(state: GameState): void {
       if (--c.net <= 0) delete c.net;
       else { separate(occ, c, c.id, state, false); continue; }
     }
+    // Méduse céleste : elle dérive, soigne et paralyse sans passer par la chasse, le repli ni les postures (voir meduseCeleste.ts)
+    if (def.celeste === true) { meduseCelesteTic(state, c, allHumans, spd, TPS); continue; }
     // sim-06 : la posture se lit sur le foyer (absent ou disparu : 'chasse')
     const home = c.home !== undefined ? state.organs.get(c.home) : undefined;
     const posture: PostureId = home?.posture ?? 'chasse';

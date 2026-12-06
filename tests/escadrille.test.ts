@@ -91,11 +91,11 @@ describe('fiches', () => {
     expect(sc.cap).toBeLessThanOrEqual(6);
   });
   it("l'Aérodrome les propose et la fiche affiche choix et prix", () => {
-    expect(ORGANS.aerodrome.spawns).toEqual(['frelon', 'irisee', 'scarabee', 'portenuee']);
+    expect(ORGANS.aerodrome.spawns).toEqual(['frelon', 'irisee', 'scarabee', 'portenuee', 'meduseceleste']);
     const s = monde();
     const o = aerodrome(s);
     const m = consigneModel(o, 0, s)!;
-    expect(m.eclosion.map((e) => e.id)).toEqual(['frelon', 'irisee', 'scarabee', 'portenuee']);
+    expect(m.eclosion.map((e) => e.id)).toEqual(['frelon', 'irisee', 'scarabee', 'portenuee', 'meduseceleste']);
     expect(m.eclosion.find((e) => e.id === 'scarabee')!.cout).toContain('hitine');
   });
   it('la nichée de l\'Aérodrome peut porter toute l\'escadrille du haut fait', () => {

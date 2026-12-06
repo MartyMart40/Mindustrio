@@ -533,9 +533,9 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   },
   // volants lourds (stade 4) : frelons de siège, et le Porte-nuée, porte-avions vivant
   aerodrome: {
-    name: 'Aérodrome', desc: 'Fait éclore des frelons de siège, très durs contre les bastions et les structures, des libellules irisées (éclaireuses vives qui esquivent les tirs et marquent les humains), des scarabées-bombardiers (lourds, ils lâchent des bombes d\'acide puis reviennent se recharger), ou couve le Porte-nuée : un porte-avions vivant énorme et lent, qui largue sans cesse des libellules gratuites. Un seul Porte-nuée à la fois, prix colossal (voir sa fiche et le Codex). Les lance-filets humains gênent les frelons, pas le Porte-nuée.',
+    name: 'Aérodrome', desc: 'Fait éclore des frelons de siège, très durs contre les bastions et les structures, des libellules irisées (éclaireuses vives qui esquivent les tirs et marquent les humains), des scarabées-bombardiers (lourds, ils lâchent des bombes d\'acide puis reviennent se recharger), ou couve le Porte-nuée : un porte-avions vivant énorme et lent, qui largue sans cesse des libellules gratuites. Un seul Porte-nuée à la fois, prix colossal (voir sa fiche et le Codex). Elle couve aussi la Méduse céleste, un soutien qui soigne et paralyse (trois au plus). Les lance-filets humains gênent les frelons, pas le Porte-nuée.',
     cost: { biomasse: 700, chitine: 260, or: 140 }, hp: 800, color: '#e8a23a', stage: 4, place: 'tapis', buildTicks: 12 * TPS,
-    spawn: 'frelon', spawnTicks: 18 * TPS, spawnCost: { biomasse: 150, chitine: 10, methane: 6 }, brood: 8, spawns: ['frelon', 'irisee', 'scarabee', 'portenuee'],
+    spawn: 'frelon', spawnTicks: 18 * TPS, spawnCost: { biomasse: 150, chitine: 10, methane: 6 }, brood: 8, spawns: ['frelon', 'irisee', 'scarabee', 'portenuee', 'meduseceleste'],
   },
   ruchevol: {
     name: 'Ruche flottante', desc: "Une ruche vivante suspendue sous un ballon de chair translucide. Greffée sur un tentacule, elle pousse au sol puis, une fois mûre, s'élève et devient mobile : sélectionne-la, touche « Déplacer » puis un point de la carte, et elle y dérive lentement par-dessus tout, reliée à la colonie par un fil de soie (25 tuiles au plus du tentacule ou de l'organe le plus proche). Là où elle flotte, elle lâche des dards sur les humains en dessous, repère ceux qui approchent, et sert de point de ralliement aux frelons de l'Aérodrome. Les tireurs antiaériens et les drones la visent : abattue, elle s'écrase. Deux au plus.",
@@ -612,6 +612,8 @@ export interface CreatureDef {
   scout?: boolean;
   /** bombardier : vole jusqu'à sa cible, lâche une bombe d'acide en cloche, puis revient se recharger à son foyer (voir ESCADRILLE.bombe). */
   bombardier?: boolean;
+  /** méduse céleste : dérive au-dessus de la colonie, soigne organes et créatures proches, paralyse brièvement les humains qu'elle frôle (voir MEDUSE_CEL). */
+  celeste?: boolean;
 }
 /** Poids d'une créature dans l'alerte et l'entretien (1 sauf mention contraire). */
 export function creatureWeight(type: CreatureId): number { return CREATURES[type].weight ?? 1; }
@@ -668,6 +670,11 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
     bombardier: true, weight: 4, cap: 4, hatchTicks: 30 * TPS,
     cost: { biomasse: 320, chitine: 80, methane: 60 },
     desc: 'Gros scarabée cuirassé qui ouvre ses élytres pour voler. Il vole jusqu\'à un bastion ou un groupe d\'humains et lâche une bombe d\'acide en cloche : une flaque qui ronge humains et bâtiments pendant quelques secondes. Puis il rentre se recharger à l\'Aérodrome, sans défense. Les tireurs antiaériens et les lance-filets le visent en priorité.' },
+  // soutien volant de l'Aérodrome : la Méduse céleste (soigne, paralyse)
+  meduseceleste: { name: 'Méduse céleste', hp: 240, damage: 0, cooldown: 30, range: 1.5, speed: 0.7, color: '#7fe6d8', aggro: 30, flying: true, hitsAir: false,
+    celeste: true, weight: 2, cap: 3, hatchTicks: 40 * TPS,
+    cost: { biomasse: 420, chitine: 90, or: 40, methane: 30 },
+    desc: 'Grande ombrelle translucide qui dérive lentement au-dessus de ta colonie, sans jamais attaquer. Toutes les quelques secondes elle soigne un peu les organes et les créatures proches, et ses filaments paralysent un court instant les humains à pied qu\'elle frôle. Fragile : les tireurs la visent comme tout ce qui vole. Trois au plus à la fois.' },
   // Arbre-monde : volée de spores gratuites, qui s'éteignent d'elles-mêmes (ARBRE.volee)
   spore: { name: 'Spore ailée', hp: 26, damage: 5, cooldown: 10, range: 1.1, speed: 5.4, color: '#ffd0f0', aggro: 30, hitsAir: true, flying: true, weight: 0,
     desc: "Petite graine ailée lâchée par l'Arbre-monde : gratuite, elle fonce sur les humains proches puis s'éteint au bout d'une trentaine de secondes. Fragile, mais la volée est nombreuse.",
@@ -750,6 +757,19 @@ export const ESCADRILLE = {
   harcele: { isoleTireur: 0.15, entoureTireur: 1.4, isole: 0.5, entoure: 2.5, groupe: 4, tireurPortee: 3 },
   bombe: { vol: Math.round(1.6 * TPS), hauteur: 3.2, rayon: 2.3, degats: 70, vsPost: 2.2, recharge: 12 * TPS, flaque: { ticks: 8 * TPS, dps: 16 }, max: 24 },
   hautFait: { frelon: 3, irisee: 3, scarabee: 2 },
+};
+
+/**
+ * MÉDUSE CÉLESTE (soutien volant de l'Aérodrome). Elle dérive à `vitesse` tuiles par seconde : vers l'organe blessé le plus proche
+ * (à `cherche` tuiles, revu tous les `revue` tics), sinon en flânant (`orbite` tuiles au plus) autour de son foyer, la cible changeant
+ * tous les `flane` tics. Soin : toutes les `soinTous` tics, +`soinOrgane` de vie aux organes reliés et +`soinCreature` aux autres
+ * créatures à moins de `soinRayon` tuiles. Filaments : toutes les `paraTous` tics, les humains à pied à moins de `paraRayon` tuiles
+ * (ni boss, ni déjà saisis) sont paralysés `paraTics` tics (ils ne bougent ni ne tirent).
+ */
+export const MEDUSE_CEL = {
+  vitesse: 0.7, cherche: 16, revue: 45, flane: 360, orbite: 8, orbiteMin: 3,
+  soinTous: 4 * TPS, soinRayon: 5.5, soinOrgane: 24, soinCreature: 18,
+  paraTous: 5 * TPS, paraRayon: 1.6, paraTics: Math.round(1.8 * TPS),
 };
 
 /**
