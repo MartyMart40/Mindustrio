@@ -973,6 +973,7 @@ function setPostures(): void {
       let behemoth = false, leviathan = false, queen = false;
       for (const c of s.creatures.values()) { if (c.type === 'behemoth') behemoth = true; else if (c.type === 'leviathan') leviathan = true; else if (c.type === 'reine') queen = true; }
       if (serpent && serpentDebloque(s)) { let vivant = false; for (const c of s.creatures.values()) if (c.type === 'serpent') vivant = true; if (!vivant) { order(o, 'siege', 'serpent'); continue; } }
+      if (serpent) { order(o, 'siege', (s.megasEclos ?? []).includes('behemoth') ? 'leviathan' : 'behemoth'); continue; } // deux méga différentes, vite
       order(o, 'siege', behemoth ? (reine && leviathan && !queen ? 'reine' : 'leviathan') : 'behemoth');
       continue;
     }
