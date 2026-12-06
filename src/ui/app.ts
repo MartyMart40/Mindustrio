@@ -28,6 +28,8 @@ import { GardeFluidite } from './gardeFluidite';
 import { cycleForce, forceMeteo, teinteCycle } from '../render/cielMath';
 import { Ciel, VOILE_CHAUD, VOILE_FLASH, VOILE_NUIT, VOILE_ORAGE } from '../render/ciel';
 import { normMode } from '../render/couleurs';
+import type { ModeCouleurs } from '../render/couleurs';
+import { formeCerveau } from '../render/cerveau';
 import { QUALITY, fxSettings, plafondDensite, qualitySettings } from './qualite';
 import { DIRECT_BIENVENUE, DIRECT_VU_KEY, VIBRE_ANNULE, VIBRE_LOT, VIBRE_PLAN, VIBRE_POUSSE, VIBRE_TRACE, astuceApresPose, boutonAnnulerOrgane, departGlisser, doubleToucher, facteurZoomDoigt, gesteAuMouvement, modeDoigt, poseDirecte } from './tactile';
 import type { ModeDoigt } from './tactile';
@@ -77,6 +79,7 @@ import { compass, fmt, fmtDuration, fmtTime, h } from './dom';
 import { Sfx } from './audio';
 import { SuiviBibittes } from './bibittesSon';
 import { Cinematique } from './cinematique';
+import { jouerChute } from './chute';
 import type { Palette } from './cinematique';
 import { planetReport } from './bilan';
 import { reglagesAmbiance } from '../render/ambiance';
@@ -119,6 +122,7 @@ export function mount(root: HTMLElement): void {
   const renderer = new Renderer(canvas);
   const juice = new Juice();
   const cine = new Cinematique(wrap, canvas, { lowDetail: () => renderer.lowDetail, recenter: () => { cam.x = game.brain.x + 0.5; cam.y = game.brain.y + 0.5; } });
+  let chutant = false; // la chute du cerveau-mère est à l'écran : le temps du jeu est suspendu, rien d'autre ne change
   let swarming = false; // le changement de monde de l'essaimage appelle setGame sans couper sa propre cinématique
   const jg = canvas.getContext('2d')!; // le même contexte que le moteur de rendu
   const minimap = new Minimap(168);
@@ -327,11 +331,46 @@ export function mount(root: HTMLElement): void {
     for (const id of ITEM_ORDER) n += st.stats.absorbed[id] || 0;
     return n;
   }
-  function newGame(seed?: number, difficulty?: Difficulty, ecrire = true): void {
+  function newGame(seed?: number, difficulty?: Difficulty, ecrire = true, chute = false): void {
     const s = seed === undefined ? ((Math.random() * 0x7fffffff) | 0) + 1 : seed | 0;
     setGame(createGame(s, { difficulty: difficulty || (game ? game.difficulty : undefined) || 'normal' }));
     clearWaveSaves();
     if (ecrire) writeSave();
+    if (chute) chuteCerveau();
+  }
+  /**
+   * Chute du cerveau-mère, au lancement d'une partie neuve ou à l'arrivée sur une nouvelle planète (jamais à la reprise
+   * d'une sauvegarde). Purement visuelle : l'état du jeu est déjà celui de la partie neuve (tic 0), seule la simulation
+   * attend la fin de l'image (`chutant`), sans toucher à la vitesse. Se lance aussi en Effets réduits, en version calme.
+   */
+  function chuteCerveau(): void {
+    if (!jouerChute({ nouvellePartie: true, preference: getPref('chute') })) return;
+    let eauProche = false;
+    const b = game.brain;
+    try {
+      for (let dy = -6; dy <= 6 && !eauProche; dy++) for (let dx = -6; dx <= 6; dx++) {
+        if (dx * dx + dy * dy <= 36 && renderer.chunks.terrainAt(game, b.x + dx, b.y + dy) === Terrain.Eau) { eauProche = true; break; }
+      }
+    } catch { eauProche = false; }
+    const humains: { dx: number; dy: number }[] = [];
+    for (const hu of game.humans.values()) {
+      const dx = hu.x - (b.x + 0.5), dy = hu.y - (b.y + 0.5);
+      if (dx * dx + dy * dy <= 100) humains.push({ dx, dy });
+    }
+    const bi = biomeOf(game.planet || 1);
+    let mode: ModeCouleurs = 'normales';
+    try { mode = normMode(getPref('couleurs')); } catch { mode = 'normales'; }
+    chutant = true;
+    cine.chute({
+      reduit: reducedMotion() || getPref('effets') === 'reduits',
+      centre: { x: cam.sx(b.x + 0.5), y: cam.sy(b.y + 0.5) },
+      zoom: cam.zoom,
+      k: (brainR(game) + 0.5) / 1.5,
+      biome: bi.id, palette: bi.palette, eauProche, humains,
+      forme: formeCerveau(game.evo.stage, 1), mode, graine: game.seed,
+      son: (nom) => sfx.play(nom),
+      end: () => { chutant = false; },
+    });
   }
   // ------------------------------------------------------------ défi du jour
   /** Résumé de deux ou trois lignes d'une partie sauvegardée, pour l'accueil. */
@@ -364,6 +403,7 @@ export function mount(root: HTMLElement): void {
     const d = date || dateLocale();
     setGame(createGame(graineDuJour(d), { difficulty: 'normal', defi: { date: d, mod: modDuJour(d).id } }));
     writeSave();
+    chuteCerveau();
   }
   /** Reprend l'autre partie (principale ou défi) : la partie en cours est sauvegardée d'abord. Faux si elle est introuvable. */
   function reprendre(kind: 'principale' | 'defi'): boolean {
@@ -400,8 +440,12 @@ export function mount(root: HTMLElement): void {
     const bc = game.brain;
     let depart: { nom: string; palette: Palette; water: number; planet: number } | undefined;
     try { const b0 = biomeOf(game.planet || 1); depart = { nom: planetName(game).replace(', ', ' : '), palette: b0.palette, water: b0.water, planet: game.planet || 1 }; } catch { depart = undefined; }
+    // la chute s'enchaîne après l'arrivée (nom de la planète) au lieu de l'ouverture en iris ; pas si l'essaimage a échoué
+    const swarmChute = jouerChute({ nouvellePartie: true, preference: getPref('chute') });
+    let arrive = false;
     cine.swarm({
       depart,
+      enchaine: swarmChute,
       phrase: 'Le cerveau-mère s’arrache du sol...',
       center: () => ({ x: cam.sx(bc.x + 0.5), y: cam.sy(bc.y + 0.5) }),
       mid: () => {
@@ -417,11 +461,12 @@ export function mount(root: HTMLElement): void {
           writeSave();
         } finally { swarming = false; }
         hud.toast('Nouvelle planète. Tu repars de zéro, avec un gène de plus.', 'good', undefined, 'planete');
+        arrive = true;
         const bi = biomeOf(game.planet || 1);
         const gd = GENES.find((x) => x.id === gene);
         return { title: planetName(game).replace(', ', ' : '), sub: bi.desc, gene: gd ? 'Gène : ' + gd.name : '', palette: bi.palette, water: bi.water, planet: game.planet || 1 };
       },
-      end: () => { if (speed === 0 && game && !game.gameOver) setSpeed(lastSpeed || 1); },
+      end: () => { if (speed === 0 && game && !game.gameOver) setSpeed(lastSpeed || 1); if (swarmChute && arrive && game && !game.gameOver) chuteCerveau(); },
     });
     return { ok: true };
   }
@@ -628,7 +673,7 @@ export function mount(root: HTMLElement): void {
     closeInspect, fichePush, fichePont, nextDeposit, nextTrouble, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal, ficheSame, ficheCopyPlan, fichePastePlan, ficheNextPlan,
     ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
-    newGame: (d, seed) => newGame(seed, d),
+    newGame: (d, seed) => newGame(seed, d, true, true),
     newDefi, reprendre, infoDefi,
     swarm,
     adapter: (id) => command({ type: 'adapter', id }, true),
@@ -2759,7 +2804,7 @@ export function mount(root: HTMLElement): void {
       idleMs: now - lastActive,
     });
     juice.shakeScale = shakeScale(getPref('secousses'), tool.kind !== 'aucun', pointers.size > 0, lastPtrTouch);
-    const running = eff > 0 && !game.gameOver && !hud.blocking();
+    const running = eff > 0 && !game.gameOver && !hud.blocking() && !chutant;
     if (running) {
       acc += (dt / 1000) * TPS * eff;
       let n = Math.floor(acc);

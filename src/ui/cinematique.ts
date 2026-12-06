@@ -8,6 +8,9 @@ import { fmt, fmtDuration, h } from './dom';
 import type { Bilan, BilanLigne } from './bilan';
 import { teinterRgba } from '../render/teintes';
 import { apresTap, chrono, contamination, opaciteArrivee } from './sequenceMonde';
+import { apresTapChute, chronoChute } from './chute';
+import { creerScene } from './chuteDessin';
+import type { ParamsChute } from './chuteDessin';
 
 export interface Palette { sol: string; sol2: string; roche: string; eau: string; arbre: string }
 export interface SwarmArrival { title: string; sub: string; gene: string; palette: Palette; water: number; planet: number }
@@ -16,6 +19,8 @@ export interface SwarmDepart { nom: string; palette: Palette; water: number; pla
 export interface SwarmOpts {
   /** planète conquise (facultatif : sans elle, pas d'adieu dessiné) */
   depart?: SwarmDepart;
+  /** la chute du cerveau-mère suit : la séquence s'arrête sur l'arrivée, encore couverte, sans ouverture en iris */
+  enchaine?: boolean;
   /** phrase de départ */
   phrase: string;
   /** position du cerveau à l'écran, en pixels CSS */
@@ -23,6 +28,13 @@ export interface SwarmOpts {
   /** change de monde, écran couvert. Renvoie null si la commande a échoué (l'erreur est déjà annoncée). */
   mid(): SwarmArrival | null;
   /** fin de séquence (réussie ou non) : rétablit la vitesse */
+  end(): void;
+}
+/** Chute du cerveau-mère au lancement d'une partie neuve (voir chute.ts et chuteDessin.ts). */
+export interface ChuteOpts extends Omit<ParamsChute, 'chrono' | 'leger'> {
+  /** bruitages : 'chute' au départ, 'impact' au choc (pas en Effets réduits) */
+  son(nom: 'chute' | 'impact'): void;
+  /** fin de séquence (réussie ou sautée) : le jeu reprend son cours */
   end(): void;
 }
 export interface ConquestActions { essaimer(): void; rester(): void }
@@ -163,8 +175,8 @@ export class Cinematique {
     this.layer = layer;
     return layer;
   }
-  private canvas(): { g: CanvasRenderingContext2D; w: number; h: number; sync(): void } | null {
-    if (!this.layer || reduced()) return null;
+  private canvas(force = false): { g: CanvasRenderingContext2D; w: number; h: number; sync(): void } | null {
+    if (!this.layer || (reduced() && !force)) return null;
     const c = h('canvas', 'vc-cv', undefined, this.layer);
     this.layer.insertBefore(c, this.layer.firstChild);
     this.cv = c;
@@ -389,8 +401,8 @@ export class Cinematique {
       phrase.classList.toggle('vc-on', t >= 0.1 && t < c.mid - 0.25);
       if (depart) depart.classList.toggle('vc-on', t >= 0.5 && t < c.mid - 0.25);
       arrive.classList.toggle('vc-on', midDone && opaciteArrivee(t, c) > 0.05 && t < c.iris - 0.1);
-      if (quiet && t >= c.iris - 0.1) layer.classList.remove('vc-cover');
-      if (t >= c.fin) { finish(); return false; }
+      if (quiet && !o.enchaine && t >= c.iris - 0.1) layer.classList.remove('vc-cover');
+      if (t >= c.fin || (o.enchaine && t >= c.iris)) { finish(); return false; }
       if (!cv) return true;
 
       cv.sync();
@@ -494,6 +506,46 @@ export class Cinematique {
       }
       return true;
     });
+  }
+
+  // ------------------------------------------------------------ chute
+  /**
+   * Chute du cerveau-mère (3,6 s, voir chute.ts) : image posée devant le jeu, qui n'avance pas pendant ce temps
+   * (l'appelant suspend la simulation). Un toucher saute au déploiement, d'où l'image s'efface sur le jeu ;
+   * pendant ce fondu le calque laisse passer les touchers. Effets réduits : fondu calme de 1,2 s.
+   */
+  chute(o: ChuteOpts): void {
+    const c = chronoChute(o.reduit);
+    const layer = this.mount('vc-chute');
+    const cv = this.canvas(true);
+    let done = false;
+    const finish = (): void => { if (done) return; done = true; this.end(); o.end(); };
+    if (!cv) { finish(); return; }
+    const scene = creerScene({ ...o, chrono: c, leger: this.hooks.lowDetail() || Math.min(cv.w, cv.h) < 420 });
+    const t0 = performance.now();
+    let skip = 0, sautee = false, choc = false, passant = false;
+    const clock = (now: number): number => (now - t0) / 1000 + skip;
+    this.onTap = () => {
+      const now = performance.now();
+      const nt = apresTapChute(clock(now), c);
+      if (nt === null) return;
+      if (clock(now) < c.impact) sautee = true;
+      skip += nt - clock(now);
+    };
+    if (!o.reduit) o.son('chute');
+    const frame = (now: number): boolean => {
+      if (done) return false;
+      const t = clock(now);
+      if (t >= c.fin) { finish(); return false; }
+      if (!choc && t >= c.impact) { choc = true; if (!o.reduit && !sautee) o.son('impact'); }
+      if (!passant && t >= c.ouvre) { passant = true; this.onTap = null; layer.style.pointerEvents = 'none'; }
+      cv.sync();
+      scene.dessiner(cv.g, cv.w, cv.h, t);
+      return true;
+    };
+    frame(t0); // première image tout de suite : pas un éclair du jeu avant la scène
+    layer.classList.add('vc-chute-on');
+    this.run(frame);
   }
 
   // ------------------------------------------------------------ défaite

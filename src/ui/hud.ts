@@ -680,7 +680,7 @@ export class Hud {
     ok.addEventListener('click', () => this.dismissIntro());
     this.introEl = el;
     // le premier toucher, où qu'il tombe, referme l'encart
-    const close = (): void => { this.root.removeEventListener('pointerdown', close, true); if (this.open !== 'accueil') window.setTimeout(() => this.dismissIntro(), 0); else this.root.addEventListener('pointerdown', close, true); };
+    const close = (): void => { if (this.root.querySelector('.vc-chute')) return; /* le toucher qui saute la chute n'est pas pour l'encart */ this.root.removeEventListener('pointerdown', close, true); if (this.open !== 'accueil') window.setTimeout(() => this.dismissIntro(), 0); else this.root.addEventListener('pointerdown', close, true); };
     this.root.addEventListener('pointerdown', close, true);
   }
 
