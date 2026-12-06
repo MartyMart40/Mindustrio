@@ -78,6 +78,7 @@ import { apercuAnnulation, isBrainTile, planGrowth } from '../sim/tentacles';
 import { canPlaceOrgan } from '../sim/organs';
 import { brainR, brainSize, lashRange, maxRoots, noduleSector, rootCount } from '../render/brain';
 import { Camera } from '../render/camera';
+import { observerRencontres } from './bestiaire';
 import { SessionPhoto, composerPrise, dateDuJour, dessinerChaleur, echelleSortie, etatInitial, heureForcee, unitesChaudes } from './modePhoto';
 import { InterfacePhoto } from './modePhotoUi';
 import { bandeauLignes, boiteEnglobante, cadrer, composer, margePour, nomFichier, preparerEnregistreur, proposer, tuilesColonie } from './photo';
@@ -3481,6 +3482,14 @@ export function mount(root: HTMLElement): void {
     if (frameNo % 30 === 3) sfx.setAssaut(!game.gameOver && game.waves.phase === 'assaut');
     if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);
     if (frameNo % 30 === 2) refreshInsets();
+
+    // bestiaire : ce qui apparaît à l'écran entre au registre de la carrière (une écriture seulement si c'est nouveau)
+    if (frameNo % 30 === 11 && !game.gameOver && !cine.busy) {
+      try {
+        const vu = observerRencontres(game, { x0: cam.wx(0), y0: cam.wy(0), x1: cam.wx(cam.w), y1: cam.wy(cam.h) });
+        if (vu.length) window.dispatchEvent(new Event('voracine-bestiaire'));
+      } catch (e) { console.error(e); }
+    }
 
     // hauts faits : une vérification par seconde de jeu, jamais pendant une cinématique ni après la défaite
     if (!game.gameOver && !cine.busy && Math.abs(game.tick - hautsFaitsTick) >= TPS) {

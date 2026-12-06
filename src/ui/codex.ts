@@ -10,9 +10,11 @@ import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
 import type { AnimalId, CibleEpargne, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
 import { brainSize } from '../render/brain';
-import { drawCreature, drawHuman, drawOrgan } from '../render/shapes';
 import { drawSiteIcon } from '../render/sites';
 import { h } from './dom';
+import { fichePour, groupesBestiaire, nomVignette, registreBestiaire } from './bestiaire';
+import type { FicheBestiaire } from './bestiaire';
+import { portraits, TAILLE_FICHE, TAILLE_VIGNETTE } from './portraits';
 import { cibleCreature, cibleOrgane } from './epargneUi';
 import { costChips, costWords, icon, num } from './widgets';
 import { regleLignes } from './regles';
@@ -88,6 +90,18 @@ function entry(parent: HTMLElement, ic: HTMLElement | null, name: string, tag?: 
   const head = h('div', 'vx-cx-name', undefined, body);
   h('b', undefined, name, head);
   if (tag) h('span', 'vx-cx-tag', tag, head);
+  return body;
+}
+
+/** Entrée du Codex avec le portrait animé de l'unité à la place de l'icône. */
+function entryPortrait(parent: HTMLElement, fiche: FicheBestiaire, name: string, tag?: string): HTMLElement {
+  const body = entry(parent, null, name, tag);
+  const e = body.parentElement as HTMLElement;
+  e.dataset.bestiaire = fiche.cle;
+  e.classList.add('vx-cx-has-portrait');
+  const box = h('div', 'vx-cx-icon vx-cx-portrait');
+  box.appendChild(portraits.creer(fiche, { w: TAILLE_FICHE.w, h: TAILLE_FICHE.h, anime: true }));
+  e.insertBefore(box, body);
   return body;
 }
 
@@ -273,6 +287,40 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   rule('Les avant-postes humains tiennent le terrain.',
     'On les trouve à plus de ' + OUTPOST.minDist + ' tuiles du cerveau. Ils tirent à ' + OUTPOST.range + ' tuiles et envoient des patrouilles à partir de l’assaut ' + OUTPOST.patrolFromWave + '. En détruire un rapporte ' + costWords(OUTPOST.loot) + '.');
 
+  // ------------------------------------------------------------ bestiaire illustré
+  {
+    const bs = section(body, nav, body, 'Bestiaire');
+    const reg = registreBestiaire();
+    const groupes = groupesBestiaire();
+    const total = groupes.reduce((n, g) => n + g.fiches.length, 0);
+    const compteur = h('p', 'vx-cx-desc vx-bs-compte', undefined, bs);
+    const majCompteur = (): void => { compteur.textContent = reg.liste().length + ' sur ' + total + ' rencontrés dans ta carrière. Les silhouettes noires attendent encore leur première apparition à l’écran. Touche une vignette pour ouvrir sa fiche.'; };
+    majCompteur();
+    try { window.addEventListener('voracine-bestiaire', majCompteur); } catch { /* sans fenêtre */ }
+    for (const g of groupes) {
+      const bloc = h('div', 'vx-bs-groupe', undefined, bs);
+      h('h4', undefined, g.groupe.titre, bloc);
+      const grille = h('div', 'vx-bs-grille', undefined, bloc);
+      for (const f of g.fiches) {
+        const b = h('button', 'vx-bs-tuile', undefined, grille);
+        b.type = 'button';
+        b.appendChild(portraits.creer(f, { w: TAILLE_VIGNETTE.w, h: TAILLE_VIGNETTE.h, anime: false, rencontre: () => reg.a(f.cle) }));
+        const nom = h('span', 'vx-bs-nom', undefined, b);
+        const maj = (): void => { const v = reg.a(f.cle); nom.textContent = nomVignette(f, v); b.title = v ? f.nom : 'Pas encore rencontré : ouvre la fiche'; b.setAttribute('aria-label', v ? f.nom : 'Unité pas encore rencontrée, ouvrir sa fiche (' + f.nom + ')'); b.classList.toggle('vx-bs-inconnu', !v); };
+        maj();
+        try { window.addEventListener('voracine-bestiaire', maj); } catch { /* sans fenêtre */ }
+        b.addEventListener('click', () => {
+          const cible = body.querySelector('[data-bestiaire="' + f.cle + '"]') as HTMLElement | null;
+          if (!cible) return;
+          const go = (): void => { body.scrollTop = Math.max(0, body.scrollTop + cible.getBoundingClientRect().top - body.getBoundingClientRect().top - 8); };
+          go(); window.setTimeout(go, 60);
+          cible.classList.add('vx-cx-flash');
+          window.setTimeout(() => cible.classList.remove('vx-cx-flash'), 2000);
+        });
+      }
+    }
+  }
+
   // ------------------------------------------------------------ matières
   const mat = section(body, nav, body, 'Matières');
   for (const id of ITEM_ORDER) {
@@ -289,7 +337,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   const org = section(body, nav, body, 'Organes');
   for (const id of ORGAN_ORDER) {
     const d = ORGANS[id];
-    const e = entry(org, icon((g, x, y, u) => drawOrgan(g, id, x, y, u, 0, d.color), 96), d.name, 'Stade ' + d.stage + ', ' + STAGE_NAMES[d.stage]);
+    const e = entryPortrait(org, fichePour('organe', id), d.name, 'Stade ' + d.stage + ', ' + STAGE_NAMES[d.stage]);
     (e.parentElement as HTMLElement).dataset.organ = id;
     h('p', 'vx-cx-desc', d.desc, e);
     const cost = h('div', 'vx-cx-cost', undefined, e);
@@ -353,8 +401,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   const hs = (Object.keys(HUMANS) as HumanId[]).sort((a, b) => HUMANS[a].fromWave - HUMANS[b].fromWave);
   for (const id of hs) {
     const d = HUMANS[id];
-    const k = id === 'mecha' ? 0.15 : id === 'croiseur' ? 0.13 : id === 'titan' ? 0.26 : id === 'marcheur' || id === 'barge' ? 0.5 : 0.95;
-    const e = entry(hu, icon((g, x, y, u) => drawHuman(g, id, x, y, u * k, -0.5, 0, d.color), 96), d.name,
+    const e = entryPortrait(hu, fichePour('humain', id), d.name,
       id === 'mecha' ? 'BOSS, assauts 10, 30, 50...' : id === 'croiseur' ? 'BOSS, assauts 20, 40... (et 15, 35... dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'titan' ? 'Colosse, dès l’assaut 20 et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : d.vsMega !== undefined ? 'Riposte aux méga-bibittes, dès l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
     const rows: [string, string][] = [];
     if (id === 'camion') {
@@ -398,14 +445,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   for (const id of Object.keys(CREATURES) as CreatureId[]) {
     const d = CREATURES[id];
     const from = ORGAN_ORDER.find((o) => ORGANS[o].spawn === id || (ORGANS[o].spawns ?? []).includes(id));
-    const e = entry(cr, icon((g, x, y, u) => {
-      if (id === 'moucheron') {
-        // un petit nuage : cinq moucherons agrandis
-        for (let i = 0; i < 5; i++) drawCreature(g, id, x + Math.cos(i * 1.9) * u * 0.28, y + Math.sin(i * 1.9) * u * 0.24, u * 2.6, -0.5 + i * 0.7, 0, d.color, { seed: i });
-        return;
-      }
-      drawCreature(g, id, x, y, u * (id === 'kraken' ? 0.34 : id === 'serpent' ? 0.15 : id === 'portenuee' ? 0.22 : id === 'frelon' ? 1.5 : id === 'irisee' ? 1.7 : id === 'scarabee' ? 1.2 : id === 'leviathan' ? 0.27 : id === 'reine' ? 0.24 : id === 'behemoth' ? 0.36 : id === 'colosse' ? 0.45 : id === 'broyeur' ? 0.6 : id === 'bombe' ? 1.5 : 1.1), -0.5, 0, d.color, { calm: true });
-    }, 96), d.name,
+    const e = entryPortrait(cr, fichePour('creature', id), d.name,
       from ? 'Éclot dans : ' + low(ORGANS[from].name) : id === 'colosse' ? 'Naît d’un cocon capturé' : undefined);
     if (d.desc) h('p', 'vx-cx-desc', d.desc, e);
     const rows: [string, string][] = [

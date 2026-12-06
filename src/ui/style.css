@@ -362,6 +362,22 @@ body { overscroll-behavior: none; }
 .vx-cx-time { color: var(--ink-faint); font-size: calc(12px * var(--ts, 1)); margin-left: auto; }
 .vx-cx-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
 .vx-cx-two > div { padding: 9px 10px; background: var(--panel-2); border: 1px solid var(--edge-soft); border-radius: 8px; }
+/* Bestiaire illustré : portraits animés des fiches et grille de vignettes */
+.vx-portrait { display: block; border-radius: 8px; border: 1px solid var(--edge-soft); background: var(--panel); }
+.vx-cx-icon.vx-cx-portrait { width: 120px; }
+.vx-cx-portrait .vx-portrait { width: 120px; height: 90px; }
+.vx-bs-groupe { margin-bottom: 10px; }
+.vx-bs-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+.vx-bs-tuile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px; min-height: 44px; background: var(--panel-2); border: 1px solid var(--edge-soft); border-radius: 8px; color: var(--ink); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.vx-bs-tuile:hover, .vx-bs-tuile:focus-visible { border-color: var(--flesh-hi); outline: none; }
+.vx-bs-tuile .vx-portrait { border-radius: 6px; }
+.vx-bs-nom { font-size: calc(11.5px * var(--ts, 1)); line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.vx-bs-inconnu .vx-bs-nom { color: var(--ink-faint); letter-spacing: 0.1em; }
+@media (max-width: 560px) {
+  .vx-cx-entry.vx-cx-has-portrait { flex-direction: column; gap: 8px; }
+  .vx-cx-icon.vx-cx-portrait { width: auto; justify-content: flex-start; }
+  .vx-bs-grille { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+}
 
 /* ---------------------------------------------------------------- petits écrans */
 @media (max-width: 899px) {
