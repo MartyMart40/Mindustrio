@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 66,
+    titre: 'Arche volante et Volcan',
+    date: '2026-12-06',
+    points: [
+      'Arche volante : merveille du stade 4 (64 000 biomasse et matières rares, cible d’épargne possible). Achevée, elle s’envole en île de chair ailée que tu déplaces partout : sous elle, tu fais pousser tentacules et organes même très loin du cerveau, reliés par un cordon aérien. Elle soigne et pique ce qui est dessous, mais la DCA la vise. Haut fait « Arche des cieux ».',
+      'Nouveau biome, le Volcan (planètes 11, 22, 33...) : coulées de lave infranchissables qui brûlent ce qui les longe, champs d’obsidienne riches en fer et en or, fumerolles qui crachent leur vapeur. Règle Chaleur : près de la lave, les organes produisent 30 % de plus mais s’usent. Météo Éruption : bombes de lave annoncées par une ombre rouge.',
+    ],
+  },
+  {
     version: 65,
     titre: 'Musique des colosses',
     date: '2026-12-06',
@@ -56,17 +65,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Serpent céleste : la méga-bibitte ultime et la plus chère du jeu (85 000 biomasse, or, neurogel, ichor). Elle se couve au Cocon royal une fois que deux autres mégas différentes ont éclos. Immense serpent volant qui plonge à travers les bastions, chaque anneau frappe. Haut fait « Dragon des cieux ».',
       'Ruche flottante (stade 3) : une construction vivante qui s’élève sous un ballon de chair et que tu déplaces avec « Déplacer » sur sa fiche, jusqu’à 25 tuiles de la colonie. Elle lâche des dards sur les humains, repère ceux qui approchent et rallie les frelons. Attention à la DCA. Haut fait « Ciel peuplé ».',
-    ],
-  },
-  {
-    version: 60,
-    titre: 'Pluie de météores',
-    date: '2026-12-06',
-    points: [
-      'Événement rare dès le stade 2 : une pluie de météores est annoncée 20 s avant. L’ombre de chaque impact grossit au sol, puis le météore frappe en zone (organes, tentacules, humains, bastions) et laisse un cratère.',
-      'Chaque impact laisse un fragment céleste pendant 3 minutes : relie-le d’un tentacule pour de l’ichor, du neurogel ou de l’or, avant que les escouades humaines ne le récupèrent. Haut fait « Chasseur d’étoiles ».',
-      'Les personnages s’animent : les humains marchent, reculent au tir et tombent, roues et rotors tournent, les bibittes pédalent, battent des ailes et mordent, les mégas tanguent (selon la qualité graphique).',
-      'Correction : les repères au bord de l’écran ne s’affichent plus pour une cible déjà visible sur grand écran.',
     ],
   },
 ];
