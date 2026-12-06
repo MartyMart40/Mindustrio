@@ -29,7 +29,7 @@ export function lignesRuche(o: Organ): { t: string; cls?: string }[] {
 
 /** La barre de confirmation de la visée : consigne tant qu'aucune tuile n'est choisie, puis raison d'un refus ou départ. */
 export function barreRuche(state: GameState, id: number, to: Pt | null): { text: string; ok: boolean; action: string } {
-  if (to === null) return { text: 'Touche un point de la carte : la ruche y dérive (' + RUCHE.range + ' tuiles au plus de la colonie).', ok: false, action: LIBELLE_DEPLACER_RUCHE };
+  if (to === null) return { text: 'Touche un point de la carte (' + RUCHE.range + ' tuiles au plus de la colonie).', ok: false, action: LIBELLE_DEPLACER_RUCHE };
   const plan = planRuche(state, id, to.x, to.y);
   if (!plan.ok) return { text: plan.reason || 'Déplacement impossible.', ok: false, action: LIBELLE_DEPLACER_RUCHE };
   const o = state.organs.get(id);

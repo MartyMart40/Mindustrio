@@ -36,12 +36,12 @@ export function lignesAbysse(state: GameState, o: Organ): { t: string; cls?: str
 
 /** La barre de confirmation de la visée : consigne tant qu'aucune tuile n'est choisie, puis raison d'un refus ou départ. */
 export function barreKraken(state: GameState, to: Pt | null): { text: string; ok: boolean; action: string } {
-  if (to === null) return { text: 'Touche une tuile d’eau : le Kraken y nage (il ne quitte jamais l’eau, d’un lac relié à l’autre).', ok: false, action: LIBELLE_ENVOYER_KRAKEN };
+  if (to === null) return { text: 'Touche une tuile d’eau : le Kraken y nage.', ok: false, action: LIBELLE_ENVOYER_KRAKEN };
   const p = planKraken(state, to.x, to.y);
   if (!p.ok) return { text: p.reason || 'Il ne peut pas y aller.', ok: false, action: LIBELLE_ENVOYER_KRAKEN };
   const c = krakenVivant(state);
   const d = c === undefined ? 0 : Math.round(Math.hypot(to.x + 0.5 - c.x, to.y + 0.5 - c.y));
-  return { text: 'Le Kraken nage sur environ ' + d + ' tuiles, puis garde ce lac. Aucun coût.', ok: true, action: LIBELLE_ENVOYER_KRAKEN };
+  return { text: 'Le Kraken nage sur environ ' + d + ' tuiles. Aucun coût.', ok: true, action: LIBELLE_ENVOYER_KRAKEN };
 }
 
 /** Une tuile du réseau (tapis) à moins de la portée de pose d'un grand lac : le conseil du stade 4 ne vaut que pour elle. Null si aucune. */

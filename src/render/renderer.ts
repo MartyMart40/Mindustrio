@@ -4,7 +4,7 @@
 import { ANIMALS, ARBRE, BRAIN, CREATURES, CREATURE_RULES, HUMANS, ITEMS, ITEM_ORDER, METEO, METEO_WARN, ORGANS, TENTACLE, biomeOf } from '../content/content';
 import { forceMeteo, teinteCycle } from './cielMath';
 import type { TeinteCycle } from './cielMath';
-import { CHUNK, NodeKind, tkey, tkeyX, tkeyY } from '../sim/types';
+import { CHUNK, NodeKind, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Creature, CreatureId, Fx, GameState, HumanId, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
 import { brainR, lashRange, organSector } from './brain';
 import { assaultRoute, routeVersion } from '../sim/path';
@@ -1095,7 +1095,9 @@ export class Renderer {
     const k = (brainR(state) + 0.5) / 1.5;
     const b = state.brain;
     const frac = fractionVie(b.hp, b.maxHp);
-    const rate = cadenceCerveau(k, !!state.waves && state.waves.phase === 'assaut', frac, Math.sin(time * 2.3) * Math.sin(time * 0.83));
+    // Effets réduits : le battement reste lent et régulier (ni accélération d'assaut, ni arythmie de blessure)
+    const doux = this.calm || this.reduced;
+    const rate = doux ? cadenceCerveau(k, false, 1, 0) : cadenceCerveau(k, !!state.waves && state.waves.phase === 'assaut', frac, Math.sin(time * 2.3) * Math.sin(time * 0.83));
     const cible = stadeValide(state.evo.stage);
     const dt = this.beatT < 0 ? 0 : Math.max(0, Math.min(0.25, time - this.beatT));
     this.stadeF = this.stadeF < 0 ? cible : stadeAffiche(this.stadeF, cible, dt);
@@ -2557,11 +2559,14 @@ export class Renderer {
   /** Kraken des lacs : ce que la seconde passe (tentacules, par-dessus les humains) retient de la première (objet réutilisé, rien n'est alloué par image). */
   private krakenVu: Creature | null = null;
   private krakenX = 0; private krakenY = 0; private krakenCap = 0;
-  private krakenCtx: CtxKraken = { calm: false, pal: undefined as unknown as CtxKraken['pal'], nuit: 0, z: 30 };
+  private krakenCtx: CtxKraken = { calm: false, pal: undefined as unknown as CtxKraken['pal'], nuit: 0, z: 30, eau: null };
+  private krakenEtat: GameState | null = null;
+  private readonly krakenEau = (tx: number, ty: number): boolean => this.krakenEtat !== null && this.chunks.terrainAt(this.krakenEtat, tx, ty) === Terrain.Eau;
   /** Première passe du Kraken : le corps sous la surface (position interpolée), barre de vie une fois émergé. */
   private krakenCorps(state: GameState, c: Creature, x: number, y: number, time: number): void {
     const k = this.krakenCtx;
     k.calm = this.calm || this.reduced; k.pal = this.pal; k.nuit = this.nuitDe(state); k.z = this.zoomNow;
+    this.krakenEtat = state; k.eau = this.krakenEau;
     const cap = c.kr !== undefined ? c.kr.ha : this.facing.get(c.id) ?? 0;
     this.krakenVu = c; this.krakenX = x; this.krakenY = y; this.krakenCap = cap;
     dessinerKrakenCorps(this.g, c, x, y, cap, time, k);
