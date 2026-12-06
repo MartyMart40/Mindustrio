@@ -4,6 +4,7 @@
  * se fait dans tentacles.ts, au passage des paquets)
  */
 import { CREATURES, CREATURE_RULES, ECONOMY, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL } from '../content/content';
+import { defiMult } from './defi';
 import { overdriveOn } from './evolution';
 import { arbreAbattu, arbreChocEclosion, arbrePose } from './arbre';
 import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, STAGE_NAMES } from '../content/content';
@@ -65,7 +66,7 @@ export function placeOrgan(state: GameState, organ: OrganId, x: number, y: numbe
   const def = ORGANS[organ];
   if (!pay(state, def.cost)) return { ok: false, reason: 'Ressources insuffisantes.' };
   // sim-03 : les parois suivent aussi wallHp (Citadelle), comme dans rescaleHp
-  const maxHp = def.hp * state.evo.mods.organHp * (def.blocks ? state.evo.mods.wallHp ?? 1 : 1);
+  const maxHp = def.hp * state.evo.mods.organHp * (def.blocks ? state.evo.mods.wallHp ?? 1 : 1) * defiMult(state, 'organHp');
   const o: Organ = {
     id: state.nextId++, type: organ, x, y,
     hp: maxHp, maxHp, connected: true, cooldown: 0, building: def.buildTicks, born: state.tick,
@@ -545,7 +546,7 @@ export function tickOrgans(state: GameState): void {
     const price = t === def.spawn ? def.spawnCost : cdef.cost ?? def.spawnCost;
     if (price) {
       // sim-03 : Essaim, éclosions moins chères (hatchCost)
-      const cm = Math.max(0, state.evo.mods.hatchCost ?? 1);
+      const cm = Math.max(0, (state.evo.mods.hatchCost ?? 1) * defiMult(state, 'hatchCost'));
       if (state.stock.biomasse - (price.biomasse ?? 0) * cm < (cdef.mega ? MEGA_RESERVE : BROOD_RESERVE)) continue;
       if (!pay(state, price, cm)) continue;
     }

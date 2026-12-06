@@ -605,6 +605,15 @@ export interface Site {
   timer?: number;
 }
 
+// ---------------------------------------------------------------- défi du jour
+/** Score d'un défi : le total et ses quatre parts. */
+export interface DefiScore { total: number; biomasse: number; humains: number; sites: number; stade: number }
+/**
+ * Défi du jour : date locale (AAAA-MM-JJ) et identifiant du modificateur ; `fin` est le score figé à 20 minutes
+ * de jeu (ou à la défaite) ; `vu` : l'écran de fin a déjà été montré.
+ */
+export interface DefiEtat { date: string; mod: string; fin?: DefiScore & { tick: number }; vu?: boolean }
+
 // ---------------------------------------------------------------- état global
 /**
  * Arbre-monde (voir ARBRE et arbre.ts) : mémoire de la merveille de la planète. Absent tant qu'aucun chantier n'a été lancé.
@@ -700,6 +709,8 @@ export interface GameState {
   pulsions?: { cur?: { id: string; base: number; until: number }; last?: string; next: number; n: number; done: number; failed: number; serie: number };
   /** contenu-01 : génération des paliers connue de cette sauvegarde (absent = 1). */
   paliersV?: number;
+  /** Défi du jour : présent seulement dans une partie de défi (voir defi.ts). Absent d'une partie normale. */
+  defi?: DefiEtat;
   /** sim-08 : météo du biome : épisode en cours jusqu'au tic `until`, prochain épisode au tic `next`. Absent : pas encore tirée, ou biome sans météo. */
   weather?: { kind: MeteoId; until: number; next: number;
     /** orage : tic du prochain éclair, et dernier éclair tombé (pour le rendu : tic, lieu, cible, graine du tracé). Absents hors orage. */

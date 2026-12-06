@@ -1451,3 +1451,24 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-photo-msg:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .vx-photo .vx-btn { transition: none; } }
 .vx-fxcalm .vx-photo .vx-btn { transition: none; }
+
+/* défi du jour */
+.vx-start-defi { margin: 12px 0 4px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--edge); border-left: 4px solid var(--warn); background: var(--panel-2); }
+.vx-start-defi[hidden], .vx-start-autre[hidden] { display: none; }
+.vx-defi-mod { display: block; margin: 2px 0 4px; font: 700 calc(18px * var(--ts, 1))/1.2 var(--display); color: var(--flesh-hi); }
+.vx-defi-desc, .vx-defi-best { margin: 0 0 6px; font-size: calc(13px * var(--ts, 1)); line-height: 1.45; color: var(--ink-dim); }
+.vx-defi-best { color: var(--ink); font-weight: 600; }
+.vx-start-defi .vx-btn { width: 100%; min-height: 48px; font-size: calc(15px * var(--ts, 1)); }
+.vx-start-autre .vx-btn { min-height: 44px; }
+.vx-defi-compteur { position: absolute; left: 50%; bottom: calc(var(--sab, 0px) + 100px); transform: translateX(-50%); z-index: 3; padding: 1px 9px; border-radius: 9px; font-size: calc(11px * var(--ts, 1)); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink-dim); background: rgba(14, 8, 14, 0.7); pointer-events: none; white-space: nowrap; }
+.vx-defi-compteur[hidden] { display: none; }
+.vx-defifin-score { margin: 6px 0 10px; font: 800 calc(34px * var(--ts, 1))/1.1 var(--display); color: var(--flesh-hi); }
+.vx-defifin-detail { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0 0 8px; font-size: calc(14px * var(--ts, 1)); }
+.vx-defifin-detail dt { color: var(--ink-dim); }
+.vx-defifin-detail dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vx-defifin-jours { list-style: none; margin: 0 0 10px; padding: 0; font-size: calc(14px * var(--ts, 1)); }
+.vx-defifin-jours li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 6px; border-radius: 6px; }
+.vx-defifin-jours li.vx-on { background: rgba(255, 255, 255, 0.07); color: var(--flesh-hi); }
+.vx-defifin-copie { width: 100%; box-sizing: border-box; margin-top: 6px; min-height: 52px; font: inherit; font-size: calc(14px * var(--ts, 1)); background: var(--panel-2); color: var(--ink); border: 1px solid var(--edge); border-radius: 8px; padding: 6px 8px; }
+.vx-defifin-mod { font: 700 calc(18px * var(--ts, 1))/1.2 var(--display); color: var(--ink); }
+.vx-defifin .vx-defeat-kicker { color: var(--warn); }

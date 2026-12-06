@@ -87,6 +87,7 @@ export function swarm(state: GameState, gene: string): CmdResult {
   career.ticks += state.tick;
   const fresh = createGame(nextSeed(state.seed, state.planet), { difficulty: state.difficulty, planet: state.planet + 1, genes, ...legacyOf(state) }); // sim-08 : héritage
   fresh.career = career;
+  if (state.defi !== undefined) fresh.defi = state.defi; // le défi du jour survit à l'essaimage
   fresh.events.push({ type: 'essaimage', planet: fresh.planet });
   Object.assign(state, fresh);
   // sim-08 : les champs de l'ancienne planète remis à undefined disparaissent, comme après un rechargement

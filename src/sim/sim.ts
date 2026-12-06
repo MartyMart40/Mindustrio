@@ -3,6 +3,7 @@
  * commandes du joueur. Chaque système vit dans son propre fichier.
  */
 import { BASE_MODS, BRAIN, DIFFICULTIES, GENES, PALIERS_V } from '../content/content';
+import { defiCalm, tickDefi } from './defi';
 import { swarm } from './planet';
 import { seedTargets } from './scale';
 import { SAVE_VERSION } from './save';
@@ -38,7 +39,7 @@ export const emptyCareer = (): Career => ({
   planets: 0, waves: 0, humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0, ticks: 0,
 });
 
-export function createGame(seed: number, opts: { difficulty?: Difficulty; planet?: number; genes?: string[]; legacy?: string[]; legacyLevels?: Record<string, number> } = {}): GameState {
+export function createGame(seed: number, opts: { difficulty?: Difficulty; planet?: number; genes?: string[]; legacy?: string[]; legacyLevels?: Record<string, number>; defi?: { date: string; mod: string } } = {}): GameState {
   const genes = [...(opts.genes ?? [])];
   const mods = startMods(genes);
   const hp = BRAIN.sizes[1].hp * mods.brainHp;
@@ -52,7 +53,7 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
     segments: new Map(), growth: [], tapis: new Set(), dirty: true,
     organs: new Map(), organAt: new Map(),
     animals: new Map(), creatures: new Map(), humans: new Map(), outposts: new Map(),
-    waves: { number: 1, phase: 'calme', timer: Math.round((Math.floor(opts.planet ?? 1) > 1 ? WAVES.firstDelayLater : WAVES.firstDelay) * DIFFICULTIES[difficulty].calm), dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
+    waves: { number: 1, phase: 'calme', timer: Math.round((Math.floor(opts.planet ?? 1) > 1 ? WAVES.firstDelayLater : WAVES.firstDelay) * DIFFICULTIES[difficulty].calm * (opts.defi ? defiCalm(opts.defi.mod) : 1)), dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
     evo: { stage: 1, done: [], levels: {}, mods, crossWater: false, crossRock: false },
     stats: { absorbed: emptyStock(), produced: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
     sites: [], boons: [], paliers: [], calmBonus: 1, paliersV: PALIERS_V,
@@ -62,6 +63,7 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
     // sim-08 : champs optionnels propres à une planète, posés explicitement (l'essaimage
     // recopie cet état sur l'ancien : rien de la planète précédente ne doit survivre)
     young: undefined, weather: undefined, alarm: undefined, adapt: undefined, pulsions: undefined, arbre: undefined,
+    ...(opts.defi ? { defi: { date: opts.defi.date, mod: opts.defi.mod } } : {}), // défi du jour (absent d'une partie normale)
     legacy: opts.legacy && opts.legacy.length > 0 ? [...opts.legacy] : undefined,
     legacyLevels: opts.legacyLevels && Object.keys(opts.legacyLevels).length > 0 ? { ...opts.legacyLevels } : undefined,
   };
@@ -93,6 +95,7 @@ export function tick(state: GameState): void {
   tickWaves(state);
   tickConvoi(state); // convoi de ravitaillement
   tickWeather(state); // sim-08
+  tickDefi(state); // défi du jour : score figé à 20 minutes
   if (state.legacy !== undefined && state.tick % TPS === 0) awakenLegacy(state); // sim-08 : par sûreté
   for (let i = state.fx.length - 1; i >= 0; i--) if (--state.fx[i].ttl <= 0) state.fx.splice(i, 1);
   if (state.brain.hp <= 0 && !state.gameOver) {

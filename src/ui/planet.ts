@@ -19,6 +19,10 @@ export interface PlanetActions {
   swarm(gene: string): CmdResult;
   adapter(id: string): CmdResult;
   start(difficulty: Difficulty, seed?: number): void;
+  /** défi du jour : infos de l'accueil, lancement, reprise de l'autre partie */
+  infoDefi(): InfoDefiAccueil;
+  lancerDefi(): void;
+  reprendre(kind: 'principale' | 'defi'): void;
   /** ouvre un panneau (Nouveautés, Confort, Aide) depuis l'accueil */
   openPanel(which: 'nouveautes' | 'confort' | 'codex'): void;
   toast(text: string): void;
@@ -317,6 +321,9 @@ export class DominationPanel {
   }
 }
 
+import { nombreEspaces } from '../sim/defi';
+import type { InfoDefiAccueil } from './defiJour';
+
 /** Écran de départ : titre, ambiance, choix de la difficulté. Sert aussi à « Nouvelle partie ». */
 export class StartScreen {
   readonly el: HTMLElement;
@@ -324,19 +331,38 @@ export class StartScreen {
   private resumeBox: HTMLElement; private resumeText: HTMLElement; private newTitle: HTMLElement; private go: HTMLButtonElement;
   private warn: HTMLElement; private seedIn!: HTMLInputElement; private seedErr!: HTMLElement;
   private cards: { id: Difficulty; el: HTMLButtonElement }[] = [];
+  private defiBox: HTMLElement; private defiTitre: HTMLElement; private defiMod: HTMLElement; private defiDesc: HTMLElement; private defiBest: HTMLElement; private defiGo: HTMLButtonElement; private autreBox: HTMLElement; private autreTitre: HTMLElement; private autreText: HTMLElement; private autreBtn: HTMLButtonElement;
+  private resumeLabel: HTMLElement;
+  private autreKind: 'principale' | 'defi' = 'defi';
+  private act: PlanetActions;
   private picked: Difficulty = 'normal';
 
   constructor(parent: HTMLElement, title: string, act: PlanetActions) {
+    this.act = act;
     this.el = h('div', 'vx-dialog vx-start', undefined, parent);
     h('div', 'vx-start-title', title, this.el);
     h('p', 'vx-start-lead', 'Un cerveau-mère tombe du ciel sur une colonie humaine. Étends tes tentacules, dévore ce monde, brise ses bastions, puis essaime vers le suivant.', this.el);
     this.resumeBox = h('div', 'vx-start-resume', undefined, this.el);
-    h('span', 'vx-label', 'Partie sauvegardée', this.resumeBox);
+    this.resumeLabel = h('span', 'vx-label', 'Partie sauvegardée', this.resumeBox);
     this.resumeText = h('p', undefined, '', this.resumeBox);
     const cont = h('button', 'vx-btn vx-btn-swarm', 'Continuer', this.resumeBox);
     cont.addEventListener('click', () => act.close());
+    // l'autre partie sauvegardée (défi si la principale est en cours, et inversement)
+    this.autreBox = h('div', 'vx-start-resume vx-start-autre', undefined, this.el);
+    this.autreTitre = h('span', 'vx-label', '', this.autreBox);
+    this.autreText = h('p', undefined, '', this.autreBox);
+    this.autreBtn = h('button', 'vx-btn', '', this.autreBox);
+    this.autreBtn.addEventListener('click', () => act.reprendre(this.autreKind));
+    // défi du jour
+    this.defiBox = h('div', 'vx-start-defi', undefined, this.el);
+    this.defiTitre = h('span', 'vx-label', 'Défi du jour', this.defiBox);
+    this.defiMod = h('b', 'vx-defi-mod', '', this.defiBox);
+    this.defiDesc = h('p', 'vx-defi-desc', '', this.defiBox);
+    this.defiBest = h('p', 'vx-defi-best', '', this.defiBox);
+    this.defiGo = h('button', 'vx-btn vx-btn-swarm', 'Défi du jour', this.defiBox);
+    this.defiGo.addEventListener('click', () => act.lancerDefi());
     this.newTitle = h('h3', 'vx-start-new', 'Nouvelle partie', this.el);
-    this.warn = h('p', 'vx-start-warn', 'Commencer une nouvelle partie remplace la partie en cours et sa sauvegarde.', this.el);
+    this.warn = h('p', 'vx-start-warn', 'Commencer une nouvelle partie remplace la partie principale et sa sauvegarde (le défi du jour a la sienne).', this.el);
     h('h3', undefined, 'Difficulté', this.el);
     const list = h('div', 'vx-start-list', undefined, this.el);
     for (const id of Object.keys(DIFFICULTIES) as Difficulty[]) {
@@ -384,6 +410,24 @@ export class StartScreen {
    * resume : résumé de la partie sauvegardée, qui fait apparaître « Continuer ».
    */
   show(first: boolean, current?: Difficulty, resume?: string): void {
+    let info: InfoDefiAccueil | null = null;
+    try { info = this.act.infoDefi(); } catch { info = null; }
+    this.defiBox.hidden = !info;
+    this.autreBox.hidden = !info || !info.autre;
+    if (info) {
+      this.defiTitre.textContent = 'Défi du jour, ' + info.date;
+      this.defiMod.textContent = info.modNom;
+      this.defiDesc.textContent = info.modDesc + ' Graine fixe, difficulté Normal, le plus de points en 20 minutes de jeu.';
+      this.defiBest.textContent = info.meilleur === null ? 'Pas encore tenté aujourd’hui.' : 'Ton meilleur score du jour : ' + nombreEspaces(info.meilleur) + ' points.';
+      this.defiGo.textContent = 'Lancer le défi du jour';
+      if (info.autre) {
+        this.autreKind = info.autre.kind;
+        this.autreTitre.textContent = info.autre.kind === 'defi' ? 'Défi sauvegardé' : 'Partie principale sauvegardée';
+        this.autreText.textContent = info.autre.resume;
+        this.autreBtn.textContent = info.autre.kind === 'defi' ? 'Reprendre le défi' : 'Reprendre la partie principale';
+      }
+    }
+    this.resumeLabel.textContent = info && info.courante === 'defi' ? 'Défi en cours' : 'Partie sauvegardée';
     this.resumeBox.hidden = !resume;
     this.seedIn.value = ''; this.seedErr.hidden = true;
     this.resumeText.textContent = resume || '';

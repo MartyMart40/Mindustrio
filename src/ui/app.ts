@@ -7,6 +7,9 @@ import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, OrganId, PostureId, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
 import { planetName, targetList } from './planet';
+import { DEFI_SAVE_KEY, SAVE_PRINCIPALE_KEY, cleDeSauvegarde, derniersJours, ecrireHistorique, enregistrerScore, lireHistorique } from './defiJour';
+import type { InfoDefiAccueil, ResultatDefi } from './defiJour';
+import { dateLocale, graineDuJour, modDe, modDuJour, nombreEspaces, scoreDe, terminerDefi } from '../sim/defi';
 import { organFacts } from './codex';
 import { FOCUS_MS, decisionZoomConfort, focusText, nextOrgan, orderedOrgans, soucis, souciSuivant } from './trouver';
 import { pointSurTapis } from './guideCible';
@@ -87,7 +90,9 @@ import { CONSEIL_CONVOI, GROUPE_CONVOI, aDesBibittesDAttaque, convoiAnnonceJourn
 import { cibleRepere } from '../render/convoi';
 import type { TipLine, Tool } from './hud';
 
-const SAVE_KEY = 'voracine.sauvegarde.v1';
+const SAVE_KEY = SAVE_PRINCIPALE_KEY;
+/** quelle sauvegarde était active à la dernière écriture (« defi » ou « principale ») : c'est celle qu'on rouvre */
+const ACTIF_KEY = 'voracine.actif.v1';
 /** début de l'assaut en cours, et début de l'assaut d'avant : pour revenir en arrière après une défaite */
 const WAVE_KEY = 'voracine.assaut.v1';
 const PREV_KEY = 'voracine.assautPrec.v1';
@@ -131,6 +136,7 @@ export function mount(root: HTMLElement): void {
   const seenFx = new WeakSet<Fx>();
   let lastGrown = 0, lastAbsorbed = 0, wasFamine = false, lastR = 0;
   let memSave: string | null = null;
+  let memDefi: string | null = null;
   let lastAutosave = performance.now();
   /** instant de la dernière écriture réussie de la partie (jamais : -Infinity), pour ne pas sauter l'écriture de pagehide à tort */
   let lastWrite = -Infinity;
@@ -175,9 +181,11 @@ export function mount(root: HTMLElement): void {
     if (!game || game.gameOver || fatal) return false;
     let text: string;
     try { saveView(); text = serialize(game); } catch { return false; }
-    memSave = text;
+    const defi = game.defi !== undefined;
+    if (defi) memDefi = text; else memSave = text;
     lastAutosave = performance.now();
-    const ok = store(SAVE_KEY, text);
+    const ok = store(cleDeSauvegarde(game), text);
+    store(ACTIF_KEY, defi ? 'defi' : 'principale');
     if (ok) lastWrite = performance.now();
     if (ok && onSaved) onSaved();
     return ok;
@@ -186,7 +194,7 @@ export function mount(root: HTMLElement): void {
   /** Au début d'un assaut : l'instantané précédent recule d'un cran, le nouveau prend sa place. */
   /** `base` : texte déjà sérialisé de la partie, pour éviter une seconde sérialisation. */
   function writeWaveSave(base?: string): void {
-    if (!game || game.gameOver || fatal) return;
+    if (!game || game.gameOver || fatal || game.defi !== undefined) return; // le défi n'a pas d'instantané d'assaut : ceux de la partie principale restent intacts
     let text: string;
     try { if (base === undefined) saveView(); text = gameTag(game) + '\n' + (base ?? serialize(game)); } catch { return; }
     const prev = fetchKey(WAVE_KEY);
@@ -212,9 +220,11 @@ export function mount(root: HTMLElement): void {
     if (!game) return;
     uiState(game).view = { x: Math.round(cam.x * 100) / 100, y: Math.round(cam.y * 100) / 100, z: Math.round(cam.zoom * 10) / 10, v: speed || lastSpeed || 1 };
   }
-  function readSave(): string | null {
-    try { const t = window.localStorage.getItem(SAVE_KEY); if (t) return t; } catch { /* stockage indisponible */ }
-    return memSave;
+  /** Sauvegarde de la partie `kind` (par défaut celle de la partie en cours). */
+  function readSave(kind: 'principale' | 'defi' = game && game.defi !== undefined ? 'defi' : 'principale'): string | null {
+    const key = kind === 'defi' ? DEFI_SAVE_KEY : SAVE_KEY;
+    try { const t = window.localStorage.getItem(key); if (t) return t; } catch { /* stockage indisponible */ }
+    return kind === 'defi' ? memDefi : memSave;
   }
   function setGame(state: GameState): void {
     if (!swarming) cine.cancel();
@@ -239,6 +249,7 @@ export function mount(root: HTMLElement): void {
     canvas.dataset.tool = tool.kind;
     lastGrown = state.stats.segmentsGrown; lastAbsorbed = absorbedTotal(state); wasFamine = !!state.brain.famine;
     renderer.reset(state.seed, state.planet || 1);
+    { const cy = cycleDefi(); renderer.forceCycle = cy; ciel.cycleForce = cy; }
     juice.reset();
     cam.x = state.brain.x + 0.5; cam.y = state.brain.y + 0.5;
     hud.resetGame();
@@ -321,6 +332,62 @@ export function mount(root: HTMLElement): void {
     setGame(createGame(s, { difficulty: difficulty || (game ? game.difficulty : undefined) || 'normal' }));
     clearWaveSaves();
     if (ecrire) writeSave();
+  }
+  // ------------------------------------------------------------ défi du jour
+  /** Résumé de deux ou trois lignes d'une partie sauvegardée, pour l'accueil. */
+  function resumeDe(st: GameState): string {
+    if (st.defi !== undefined) {
+      return 'Défi du ' + st.defi.date + ' (' + modDe(st).nom + ')\n' + fmtDuration(st.tick / TPS) + ' de jeu, ' + nombreEspaces(scoreDe(st).total) + ' points' + (st.defi.fin !== undefined ? ', défi terminé' : '');
+    }
+    return planetName(st) + '\nStade ' + (STAGE_NAMES[st.evo.stage] || st.evo.stage) + '\n' + fmtDuration(st.tick / TPS) + ' de jeu, ' + (st.waves.number - 1) + ' assaut(s) survécu(s)\nGraine ' + st.seed;
+  }
+  /** Ce que l'accueil montre du défi : date, modificateur, meilleur score du jour, et l'autre partie à reprendre. */
+  function infoDefi(): InfoDefiAccueil {
+    const date = dateLocale();
+    const m = modDuJour(date);
+    const h = lireHistorique();
+    const cur = game.defi !== undefined ? 'defi' : 'principale';
+    const autre = cur === 'defi' ? 'principale' : 'defi';
+    const info: InfoDefiAccueil = { date, modNom: m.nom, modDesc: m.desc, meilleur: h[date] ? h[date].score : null, courante: cur };
+    const t = readSave(autre);
+    if (t) {
+      try {
+        const st = deserialize(t);
+        if (st && st.brain && st.segments && !st.gameOver) info.autre = { kind: autre, resume: resumeDe(st) };
+      } catch { /* sauvegarde illisible : pas proposée */ }
+    }
+    return info;
+  }
+  /** Lance le défi du jour (ou celui de la date donnée, pour « Réessayer »). La partie en cours est d'abord sauvegardée, intacte. */
+  function newDefi(date?: string): void {
+    if (game && !game.gameOver && !fatal && game.tick > 0) writeSave(); // une partie encore vierge n'a rien à garder
+    const d = date || dateLocale();
+    setGame(createGame(graineDuJour(d), { difficulty: 'normal', defi: { date: d, mod: modDuJour(d).id } }));
+    writeSave();
+  }
+  /** Reprend l'autre partie (principale ou défi) : la partie en cours est sauvegardée d'abord. Faux si elle est introuvable. */
+  function reprendre(kind: 'principale' | 'defi'): boolean {
+    if ((game.defi !== undefined ? 'defi' : 'principale') === kind) return true;
+    const t = readSave(kind);
+    if (!t) return false;
+    let st: GameState;
+    try { st = deserialize(t); } catch { return false; }
+    if (!st || !st.brain || !st.segments || st.gameOver) return false;
+    if (!game.gameOver && !fatal && game.tick > 0) writeSave();
+    setGame(st);
+    writeSave(); // marque cette partie comme la dernière active
+    return true;
+  }
+  /** Fin de défi (20 minutes ou défaite) : score figé, meilleur du jour et historique mis à jour une seule fois. */
+  function clotureDefi(st: GameState): ResultatDefi | null {
+    const d = st.defi;
+    if (d === undefined) return null;
+    terminerDefi(st);
+    const fin = scoreDe(st);
+    const r = enregistrerScore(lireHistorique(), d.date, fin.total, d.mod);
+    if (r.record) ecrireHistorique(r.hist);
+    d.vu = true;
+    return { date: d.date, modNom: modDe(st).nom, score: fin, record: r.record, avant: r.avant, jours: derniersJours(r.hist, d.date), defaite: st.gameOver };
   }
   /** Essaimage : fondu, changement de planète (l'état est réinitialisé en place), arrivée. */
   function swarm(gene: string): CmdResult {
@@ -476,6 +543,10 @@ export function mount(root: HTMLElement): void {
     declencher: () => { void declencherPhoto(); },
     quitter: () => sortirPhoto(),
   });
+  /** Défi « Nuit éternelle » : la nuit imposée à l'affichage (null sinon, ou si le joueur a coupé le cycle jour-nuit). */
+  function cycleDefi(): ReturnType<typeof cycleForce> | null {
+    return game && game.defi !== undefined && modDe(game).nuit === true && getPref('jourNuit') !== 'non' ? cycleForce('nuit') : null;
+  }
   function lignesPhoto(): { titre: string; detail: string } {
     return bandeauLignes(planetName(game), STAGE_NAMES[game.evo.stage] || String(game.evo.stage), fmtDuration(Math.max(0, game.tick / TPS)), dateDuJour());
   }
@@ -483,7 +554,7 @@ export function mount(root: HTMLElement): void {
     const e = session.etat;
     renderer.cacherHumains = !e.humains; renderer.cacherBibittes = !e.bibittes;
     const hf = heureForcee(e);
-    const cy = hf ? cycleForce(hf) : null;
+    const cy = hf ? cycleForce(hf) : cycleDefi();
     renderer.forceCycle = cy; ciel.cycleForce = cy;
     photoUi.maj(e);
   }
@@ -501,7 +572,7 @@ export function mount(root: HTMLElement): void {
   function sortirPhoto(): void {
     if (!session.sortir()) return;
     renderer.cacherHumains = false; renderer.cacherBibittes = false;
-    renderer.forceCycle = null; ciel.cycleForce = null;
+    renderer.forceCycle = cycleDefi(); ciel.cycleForce = cycleDefi();
     wrap.classList.remove('vx-modephoto');
     photoUi.cacher();
     cancelGlide();
@@ -558,6 +629,7 @@ export function mount(root: HTMLElement): void {
     ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
     newGame: (d, seed) => newGame(seed, d),
+    newDefi, reprendre, infoDefi,
     swarm,
     adapter: (id) => command({ type: 'adapter', id }, true),
     overdrive: () => command({ type: 'surregime' }),
@@ -619,7 +691,7 @@ export function mount(root: HTMLElement): void {
   let previewKey = '';
   /** une partie existe : l'accueil propose de la continuer */
   function proposerReprise(): void {
-    hud.showStart(false, game.difficulty, planetName(game) + '\nStade ' + (STAGE_NAMES[game.evo.stage] || game.evo.stage) + '\n' + fmtDuration(game.tick / TPS) + ' de jeu, ' + (game.waves.number - 1) + ' assaut(s) survécu(s)\nGraine ' + game.seed);
+    hud.showStart(false, game.difficulty, resumeDe(game));
   }
   /** Reprend data.save si présent (rechargement à chaud), sinon la sauvegarde locale, sinon une nouvelle partie. */
   function start(data?: HotData | null): void {
@@ -633,11 +705,15 @@ export function mount(root: HTMLElement): void {
       };
       let ok = false;
       if (data && typeof data.save === 'string' && data.save) ok = tryLoad(data.save);
-      if (!ok) { const saved = readSave(); if (saved) ok = tryLoad(saved); }
+      if (!ok) {
+        // la partie qui était active à la dernière écriture, sinon l'autre
+        const ordre: ('principale' | 'defi')[] = fetchKey(ACTIF_KEY) === 'defi' ? ['defi', 'principale'] : ['principale', 'defi'];
+        for (const k of ordre) { const saved = readSave(k); if (saved && tryLoad(saved)) { ok = true; break; } }
+      }
       const hot = !!(data && typeof data.save === 'string' && data.save);
       if (!ok) {
         // une sauvegarde qui ne se charge pas n'est pas écrasée par la nouvelle partie : copie de secours sous une autre clé
-        const perdue = readSave();
+        const perdue = readSave('principale');
         if (perdue) store(SAVE_KEY + '.illisible', perdue);
         // pas d'écriture immédiate : la première sauvegarde viendra de l'autosauvegarde ou de la fermeture de la page
         newGame(undefined, undefined, false); hud.showStart(true);
@@ -2723,7 +2799,13 @@ export function mount(root: HTMLElement): void {
       defeatShown = true;
       clearDown();
       const lost = game;
-      cine.defeat(() => { if (game === lost && game.gameOver) hud.showDefeat(game); });
+      const defi = lost.defi !== undefined && !lost.defi.vu ? clotureDefi(lost) : null;
+      cine.defeat(() => { if (game === lost && game.gameOver) hud.showDefeat(game, defi); });
+    }
+    // défi du jour : à 20 minutes de jeu, l'écran de fin (une fois, quand rien d'autre n'est ouvert)
+    if (game.defi !== undefined && game.defi.fin !== undefined && !game.defi.vu && !game.gameOver && hud.open === 'aucun') {
+      const r = clotureDefi(game);
+      if (r) { writeSave(); hud.showDefiFin(r); }
     }
     if (!game.gameOver && now - lastAutosave > AUTOSAVE_MS) writeSave();
 

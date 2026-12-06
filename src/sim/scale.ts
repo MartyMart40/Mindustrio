@@ -4,6 +4,7 @@
  */
 import { CARACTERES, CONQUEST, DIFFICULTIES, PLANET_STEP, biomeOf } from '../content/content';
 import type { BiomeRules, CaractereDef } from '../content/content';
+import { reglesDefi } from './defi';
 import { hash2 } from './rng';
 import type { GameState } from './types';
 
@@ -27,7 +28,7 @@ export function planetScale(state: GameState): { enemy: number; budget: number; 
 const NO_RULES: BiomeRules = {};
 /** Règles du biome de la planète en cours (objet vide en prairie). Pur. */
 export function biomeRules(state: GameState): BiomeRules {
-  return biomeOf(state.planet ?? 1).regles ?? NO_RULES;
+  return reglesDefi(state, biomeOf(state.planet ?? 1).regles ?? NO_RULES); // défi du jour : règles du modificateur par-dessus
 }
 
 /** Graine de la planète suivante (essaimage depuis la planète `planet` de graine `seed`). */

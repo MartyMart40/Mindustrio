@@ -14,6 +14,7 @@ import { hash2, rand } from './rng';
 import { glaceAt } from './world';
 import { FAR, nearestFooting, nextStep, pathOpen, solid, stepX, stepY, walkDistance } from './path';
 import { biomeRules, fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, reprisalDamage, reprisalLevel, traitOf } from './scale';
+import { defiMult } from './defi';
 import { weatherMult } from './weather';
 import { tickMeduses } from './meduse';
 import { convoyArrived, convoyDied, nearestTruck } from './convoi';
@@ -1154,7 +1155,7 @@ function tickHumans(state: GameState): void {
   const slow = state.evo.mods.slow ?? 0;
   // sim-08 : sol spongieux (marais), crue, tempête de poussière (vision réduite, rien ne vole)
   const footSpeed = (biomeRules(state).humanSpeed ?? 1) * weatherMult(state, 'humanSpeed');
-  const sight = weatherMult(state, 'vision');
+  const sight = weatherMult(state, 'vision') * defiMult(state, 'vision');
   const grounded = weatherMult(state, 'fly') === 0;
   const verglas = biomeRules(state).glace === true; // banquise : plaques de glace
   const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;

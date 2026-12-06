@@ -51,6 +51,8 @@ import { CODEX_FLASH_MS, Fiche, TOOL_HOLD_MS, TRAY_DESC_LINES } from './fiche';
 import type { FicheModel } from './fiche';
 import { VOIE_IDS, raisonExclue, voiesStatiques, voiesVue } from './voies';
 import { VOILE, meteoBadge } from './regles';
+import { nombreEspaces, resteDefi, scoreDe, texteDePartage } from '../sim/defi';
+import type { InfoDefiAccueil, ResultatDefi } from './defiJour';
 import { bossBarre, bossProchain, bossResume } from './boss';
 
 export type Tool =
@@ -67,6 +69,10 @@ export interface HudActions {
   buy(id: string): CmdResult;
   goto(x: number, y: number): void;
   newGame(difficulty?: Difficulty, seed?: number): void;
+  /** défi du jour : lance celui de la date donnée (aujourd'hui par défaut), reprend l'autre partie, infos de l'accueil */
+  newDefi(date?: string): void;
+  reprendre(kind: 'principale' | 'defi'): boolean;
+  infoDefi(): InfoDefiAccueil;
   swarm(gene: string): CmdResult;
   adapter(id: string): CmdResult;
   saveNow(): boolean;
@@ -138,7 +144,7 @@ export interface HudActions {
   modePhoto(): void;
 }
 
-export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes' | 'journal' | 'organes' | 'hautsfaits';
+export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes' | 'journal' | 'organes' | 'hautsfaits' | 'defifin';
 
 export interface TipLine { t: string; cls?: string }
 
@@ -308,7 +314,7 @@ export class Hud {
   private codexPanel!: HTMLElement; private codexBuilt = false; private codexNav!: HTMLElement; private codexBody!: HTMLElement;
   readonly meter = new Meter();
   readonly history = new History();
-  private domPanel!: DominationPanel; private startScreen!: StartScreen; private fondTitre!: FondTitre; private confortHead!: HTMLElement; private backToStart = false; private savedEl!: HTMLElement; private savedTimer = 0; private defeatCauses!: HTMLElement; private defeatRetry!: HTMLButtonElement; private defeatSeed: { d: Difficulty; seed: number } = { d: 'normal', seed: 1 }; private domBtn!: HTMLButtonElement; private domLine!: HTMLElement;
+  private domPanel!: DominationPanel; private startScreen!: StartScreen; private fondTitre!: FondTitre; private confortHead!: HTMLElement; private backToStart = false; private savedEl!: HTMLElement; private savedTimer = 0; private defeatDefi!: HTMLElement; private defeatCauses!: HTMLElement; private defeatRetry!: HTMLButtonElement; private defeatSeed: { d: Difficulty; seed: number } = { d: 'normal', seed: 1 }; private domBtn!: HTMLButtonElement; private domLine!: HTMLElement;
   private warpEl!: HTMLElement; private menuPlanet!: HTMLElement; private firstStart = false;
   private defeatWave!: HTMLButtonElement; private defeatChart!: HTMLCanvasElement; private defeatRecord!: HTMLElement;
   /** dernier taux net de biomasse par seconde (revenu récent moins métabolisme) */
@@ -318,7 +324,7 @@ export class Hud {
   private router = new Router();
   private journal = new Journal();
   private journalFilter: JournalFilter = 'tout';
-  private hfPanel!: HTMLElement; private hfBody!: HTMLElement; private journalPanel!: HTMLElement; private journalList!: HTMLElement; private bellBtn!: HTMLButtonElement; private bellNum!: HTMLElement;
+  private dfPanel!: HTMLElement; private dfBody!: HTMLElement; private defiEl!: HTMLElement; private defiTxt = ''; private defiRetryDate = ''; private hfPanel!: HTMLElement; private hfBody!: HTMLElement; private journalPanel!: HTMLElement; private journalList!: HTMLElement; private bellBtn!: HTMLButtonElement; private bellNum!: HTMLElement;
   private journalFilters: Partial<Record<JournalFilter, HTMLButtonElement>> = {};
   private refreshGuideBtns: () => void = () => { /* construit avec le menu */ };
   /** notifications critiques en attente de la fin de la bannière (téléphone) */
@@ -1300,6 +1306,9 @@ export class Hud {
       close: (): void => { if (!this.firstStart || this.open !== 'accueil') this.close(); },
       swarm: (gene: string): CmdResult => this.act.swarm(gene),
       adapter: (id: string): CmdResult => this.act.adapter(id),
+      infoDefi: (): InfoDefiAccueil => this.act.infoDefi(),
+      lancerDefi: (): void => { this.firstStart = false; this.backToStart = false; this.open = 'aucun'; this.applyOpen(); this.act.newDefi(); },
+      reprendre: (kind: 'principale' | 'defi'): void => { if (this.act.reprendre(kind)) { this.firstStart = false; this.backToStart = false; this.close(true); } else this.toast('Cette sauvegarde est introuvable.', 'bad'); },
       start: (d: Difficulty, seed?: number): void => { this.firstStart = false; this.backToStart = false; this.open = 'aucun'; this.applyOpen(); this.act.newGame(d, seed); },
       openPanel: (which: 'nouveautes' | 'confort' | 'codex'): void => {
         this.backToStart = true; this.open = 'aucun';
@@ -1370,6 +1379,16 @@ export class Hud {
     const hx = h('button', 'vx-btn vx-close', 'Fermer', hh);
     hx.addEventListener('click', () => this.close());
     this.hfBody = h('div', 'vx-hf-body', undefined, this.hfPanel);
+
+    // ---- fin de défi
+    this.dfPanel = h('div', 'vx-dialog vx-defifin', undefined, this.modal);
+    const dfh = h('div', 'vx-dialog-head', undefined, this.dfPanel);
+    h('h2', undefined, 'Défi terminé', dfh);
+    h('button', 'vx-btn vx-close', 'Fermer', dfh).addEventListener('click', () => this.close(true));
+    this.dfBody = h('div', 'vx-defifin-body', undefined, this.dfPanel);
+    this.defiEl = h('div', 'vx-defi-compteur', '', this.root);
+    this.defiEl.hidden = true;
+    this.defiEl.setAttribute('aria-live', 'off');
 
     // ---- journal
     this.journalPanel = h('div', 'vx-dialog vx-journal', undefined, this.modal);
@@ -1526,9 +1545,11 @@ export class Hud {
     this.defeatCauses = h('ul', 'vx-defeat-causes', undefined, this.defeatPanel);
     const dr0 = h('div', 'vx-defeat-main', undefined, this.defeatPanel);
     this.defeatRetry = h('button', 'vx-btn vx-btn-swarm', 'Réessayer, même graine', dr0);
-    this.defeatRetry.addEventListener('click', () => { const s = this.defeatSeed; this.close(true); this.act.newGame(s.d, s.seed); });
+    this.defeatRetry.addEventListener('click', () => { const s = this.defeatSeed; this.close(true); if (this.defiRetryDate) this.act.newDefi(this.defiRetryDate); else this.act.newGame(s.d, s.seed); });
     const dn0 = h('button', 'vx-btn', 'Nouvelle partie', dr0);
     dn0.addEventListener('click', () => { this.close(true); this.showStart(false); });
+    this.defeatDefi = h('p', 'vx-record vx-new', '', this.defeatPanel);
+    this.defeatDefi.hidden = true;
     this.defeatRecord = h('p', 'vx-record', '', this.defeatPanel);
     this.defeatChart = h('canvas', 'vx-chart', undefined, this.defeatPanel);
     this.defeatChart.width = 1040; this.defeatChart.height = 320;
@@ -1635,7 +1656,7 @@ export class Hud {
     // la fenêtre Nouveautés (non bloquante avant) arrête le jeu tant qu'elle est affichée
     if (!this.newsPop.hidden) return true;
     const o = this.open;
-    if (o === 'menu' || o === 'codex' || o === 'nouveautes' || o === 'hautsfaits' || o === 'accueil' || o === 'defaite') return true;
+    if (o === 'menu' || o === 'codex' || o === 'nouveautes' || o === 'hautsfaits' || o === 'defifin' || o === 'accueil' || o === 'defaite') return true;
     return o !== 'aucun' && this.small();
   }
 
@@ -1720,12 +1741,16 @@ export class Hud {
     this.codexPanel.hidden = this.open !== 'codex';
     this.newsPanel.hidden = this.open !== 'nouveautes';
     this.hfPanel.hidden = this.open !== 'hautsfaits';
+    this.dfPanel.hidden = this.open !== 'defifin';
     this.journalPanel.hidden = this.open !== 'journal';
     this.organesPanel.hidden = this.open !== 'organes';
   }
 
-  showDefeat(state: GameState): void {
+  showDefeat(state: GameState, defi: ResultatDefi | null = null): void {
     this.open = 'defaite';
+    this.defiRetryDate = state.defi ? state.defi.date : '';
+    this.defeatDefi.hidden = !defi;
+    if (defi) this.defeatDefi.textContent = 'Défi du ' + defi.date + ' (' + defi.modNom + ') : ' + nombreEspaces(defi.score.total) + ' points' + (defi.record ? ', meilleur score du jour.' : '.');
     this.defeatStats.textContent = '';
     this.defeatSeed = { d: state.difficulty, seed: state.seed };
     this.defeatCauses.textContent = '';
@@ -2162,7 +2187,68 @@ export class Hud {
     }
   }
 
+  /** Petit compteur discret du défi du jour : temps restant et score, ou score figé une fois le défi fini. */
+  private majDefi(state: GameState): void {
+    const d = state.defi;
+    if (d === undefined) { if (!this.defiEl.hidden) { this.defiEl.hidden = true; this.defiTxt = ''; } return; }
+    const pts = nombreEspaces(scoreDe(state).total) + ' pts';
+    const txt = d.fin !== undefined ? 'Défi terminé, ' + pts : 'Défi ' + fmtTime(resteDefi(state) / TPS) + ', ' + pts;
+    if (txt !== this.defiTxt) { this.defiTxt = txt; this.defiEl.textContent = txt; }
+    this.defiEl.hidden = false;
+  }
+
+  /** Écran de fin de défi : score, détail, comparaison avec le meilleur du jour et les 7 derniers jours, bouton Partager. */
+  showDefiFin(r: ResultatDefi): void {
+    const b = this.dfBody;
+    b.textContent = '';
+    h('div', 'vx-defeat-kicker', 'Défi du jour, ' + r.date, b);
+    h('div', 'vx-defifin-mod', r.modNom, b);
+    h('div', 'vx-defifin-score', nombreEspaces(r.score.total) + ' points', b);
+    const dl = h('dl', 'vx-defifin-detail', undefined, b);
+    const add = (k: string, v: number): void => { h('dt', undefined, k, dl); h('dd', undefined, nombreEspaces(v), dl); };
+    add('Biomasse absorbée', r.score.biomasse);
+    add('Humains tués (x10)', r.score.humains);
+    add('Sites conquis (x500)', r.score.sites);
+    add('Stade atteint (x1000 par stade)', r.score.stade);
+    const cmp = r.avant === null ? 'Premier score de la journée : c’est ton meilleur du jour.'
+      : r.record ? 'Nouveau meilleur score du jour, contre ' + nombreEspaces(r.avant) + ' avant.'
+        : 'Meilleur score du jour : ' + nombreEspaces(r.avant) + ' points.';
+    h('p', 'vx-record' + (r.record ? ' vx-new' : ''), cmp, b);
+    h('h3', 'vx-defeat-h', '7 derniers jours', b);
+    const ul = h('ul', 'vx-defifin-jours', undefined, b);
+    for (const j of r.jours) {
+      const li = h('li', j.date === r.date ? 'vx-on' : undefined, undefined, ul);
+      h('span', undefined, j.date, li);
+      h('b', undefined, j.score === null ? 'pas joué' : nombreEspaces(j.score) + ' pts', li);
+    }
+    h('p', 'vx-hint', r.defaite ? 'Le cerveau est tombé avant les 20 minutes : ce score est définitif.' : 'Tu peux continuer la partie librement : le score ne bouge plus.', b);
+    const row = h('div', 'vx-defeat-main', undefined, b);
+    const status = h('div', 'vx-menu-status', '', b);
+    const part = h('button', 'vx-btn vx-btn-swarm', 'Partager', row);
+    part.addEventListener('click', () => {
+      const text = texteDePartage(r.date, r.modNom, r.score.total);
+      const fallback = (): void => {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.readOnly = true; ta.className = 'vx-defifin-copie';
+        b.insertBefore(ta, status); ta.focus(); ta.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch { ok = false; }
+        status.textContent = ok ? 'Copié : ' + text : 'Texte sélectionné : copie-le avec Ctrl+C.';
+      };
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => { status.textContent = 'Copié : ' + text; }, fallback);
+        else fallback();
+      } catch { fallback(); }
+    });
+    const go = h('button', 'vx-btn', r.defaite ? 'Fermer' : 'Continuer la partie', row);
+    go.addEventListener('click', () => this.close(true));
+    this.open = 'defifin';
+    this.act.closeInspect();
+    this.applyOpen();
+  }
+
   update(state: GameState, speed: number, tool: Tool, eff: number = speed): void {
+    this.majDefi(state);
     // stock
     for (const id of ITEM_ORDER) {
       const v = state.stock[id];

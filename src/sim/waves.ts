@@ -2,6 +2,7 @@
  * ASSAUTS : niveau d'alerte, minuterie, direction annoncée, composition, apparition.
  */
 import { BOSS, CONQUEST, CREATURES, DIFFICULTIES, creatureLoad, creatureWeight, DOCTRINES, DOCTRINE_ORDER, HUMANS, ORGANS, RIPOSTE, WAVES } from '../content/content';
+import { defiMult } from './defi';
 import { adaptBudget } from './milieu';
 import { planetScale, reprisalLevel, traitOf } from './scale';
 import { spawnHuman } from './combat';
@@ -369,7 +370,7 @@ export function tickWaves(state: GameState): void {
 
   state.events.push({ type: 'assautFin', number: w.number });
   w.phase = 'calme';
-  w.timer = Math.round(WAVES.calm * (DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal).calm * Math.pow(CONQUEST.reprisal.calm, reprisalLevel(state)) * (state.calmBonus ?? 1) * (state.evo.mods.calm ?? 1) * (traitOf(state)?.calm ?? 1)); // sim-03 : Nerf veilleur (calm) ; sim-08 : caractère
+  w.timer = Math.round(WAVES.calm * (DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal).calm * Math.pow(CONQUEST.reprisal.calm, reprisalLevel(state)) * (state.calmBonus ?? 1) * (state.evo.mods.calm ?? 1) * (traitOf(state)?.calm ?? 1) * defiMult(state, 'calm')); // défi du jour ; sim-03 : Nerf veilleur (calm) ; sim-08 : caractère
   // sim-07 : la forteresse a appelé à l'aide pendant l'assaut : ce répit-ci est raccourci
   if (w.hurry) { w.timer = Math.max(1, Math.floor(w.timer * CONQUEST.fortressPhases.calmCut)); w.hurry = undefined; }
   w.number++;
