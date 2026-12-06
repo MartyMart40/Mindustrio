@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 68,
+    titre: 'Zeppelin-forteresse',
+    date: '2026-12-06',
+    points: [
+      'Nouveau boss à partir de la planète 4 : le Zeppelin-forteresse, un dirigeable géant qui ne craint que les attaques aériennes. Il largue des tapis de bombes (ombres d’alerte au sol), des parachutistes derrière tes défenses, et la nuit son projecteur affaiblit les organes éclairés. Détruis ses nacelles-canons une à une avant de percer l’enveloppe ; il s’écrase en flammes et laisse de la ferraille.',
+      'Il ne vient jamais si tu n’as aucun moyen de toucher le ciel : un conseil t’invite alors à bâtir un Aérodrome ou des défenses anti-aériennes. Disponible aussi dans le Bac à sable.',
+      'Plus fluide sur téléphone : la mini-carte n’est plus redessinée quand elle est cachée et garde son décor en cache, et plusieurs calculs répétés à chaque image sont mis en mémoire.',
+    ],
+  },
+  {
     version: 67,
     titre: 'Bac à sable et bestiaire',
     date: '2026-12-06',
@@ -55,16 +65,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Kraken des lacs : méga-bibitte aquatique hors de prix, couvée dans un Abysse (stade 4) bâti au bord d’un grand lac. Il nage de lac en lac et ses huit tentacules entraînent sous l’eau humains, véhicules et barges près des rives, plus loin et plus nombreux la nuit. Bouton « Envoyer le Kraken » sur la fiche. Haut fait « Seigneur des abysses ».',
       'Ciel vivant : aurores boréales la nuit sur la banquise (et parfois ailleurs), brouillard à l’aube, étoiles et étoiles filantes, arc-en-ciel après l’orage, pollen doré, lucioles près des lacs et rayons de soleil en fin de journée. Selon la qualité graphique, adapté aux styles Néon et Encre.',
-    ],
-  },
-  {
-    version: 62,
-    titre: 'Styles visuels et escadrille',
-    date: '2026-12-06',
-    points: [
-      'Confort, Style : Classique, Néon (monde bioluminescent, contours lumineux, tentacules qui brillent au rythme du flux) ou Encre (dessin à la plume sur papier crème, hachures, la nuit vire au sépia).',
-      'Aérodrome : deux nouveaux volants. La Libellule irisée, la plus rapide du jeu, esquive près d’un tir sur deux et marque les humains (plus de dégâts pour la meute). Le Scarabée-bombardier lâche une bombe d’acide qui laisse une flaque rongeante, puis revient se recharger.',
-      'L’Aérodrome garde jusqu’à 8 volants. Haut fait « Escadrille » : 3 frelons, 3 libellules et 2 scarabées en même temps.',
     ],
   },
 ];
