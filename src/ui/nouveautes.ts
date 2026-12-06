@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 75,
+    titre: 'Drapeau de ralliement',
+    date: '2026-12-06',
+    points: [
+      'Nouvel outil Ralliement (touche V) : plante un drapeau sur la carte, tes créatures en posture Chasse et Assaut s’y rassemblent et attaquent tout ce qui est à moins de 8 tuiles, volantes et mégas compris. Garde et Patrouille des lignes gardent leur rôle, et les blessées se replient toujours. Retouche le drapeau ou « Lever » pour le retirer.',
+      'Bruitages rééquilibrés : volumes harmonisés par famille, graves inutiles coupés, plus de saturation quand beaucoup de sons jouent ensemble, et un même son ne se superpose plus à l’infini.',
+    ],
+  },
+  {
     version: 74,
     titre: 'Retouches téléphone',
     date: '2026-12-06',
@@ -57,16 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Carte galactique : toutes les planètes reliées en spirale, la colonie au centre, les planètes conquises veinées de ta couleur. Sur téléphone en portrait, elle s’ouvre zoomée sur ta colonie ; le bouton Tout redonne la vue d’ensemble.',
       'Nouveau méga, la Reine des tempêtes : une créature volante qui foudroie les humains en chaînes d’éclairs. Et à chaque conquête, un bilan de la planète (durée, assauts, record, hauts faits, courbes) avant le départ de l’essaim, à partager.',
       'Fin de partie : l’épargne mobilise toute la colonie vers la merveille visée (mycéliums et digesteurs accélérés, cerveau qui jeûne). Nouveaux bruitages d’interface, fragments de ressources aux formes distinctes, voile d’éruption allégé de jour, cerveau figé en pause et en Effets réduits.',
-    ],
-  },
-  {
-    version: 69,
-    titre: 'Lance-ciel',
-    date: '2026-12-06',
-    points: [
-      'Nouvelle défense au stade 3, le Lance-ciel : une tige osseuse qui ne vise que les volants, deux fois plus loin que l’aiguillon, en grappes d’épines tirées en cloche. Redoutable contre le Zeppelin-forteresse (nacelles d’abord) : cinq Lance-ciel l’abattent en un peu plus d’une minute.',
-      'Un conseil apparaît quand des volants humains arrivent et que tu n’as rien pour toucher le ciel.',
-      'Qualité Haute plus fluide : les parties fixes du cerveau évolué (couronne, relief, yeux) sont mises en cache, sans changement visible.',
     ],
   },
 ];

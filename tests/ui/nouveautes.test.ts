@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(74);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Retouches téléphone', 'Bibittes plus vivantes', 'Nuée-mère', 'Méduse céleste', 'Carte galactique et Reine des tempêtes', 'Lance-ciel']);
+    expect(NOUVEAUTES[0].version).toBe(75);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Drapeau de ralliement', 'Retouches téléphone', 'Bibittes plus vivantes', 'Nuée-mère', 'Méduse céleste', 'Carte galactique et Reine des tempêtes']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
