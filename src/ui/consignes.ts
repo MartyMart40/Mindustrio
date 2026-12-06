@@ -5,7 +5,9 @@
 import { CREATURES, ORGANS, POSTURES, POSTURE_ORDER } from '../content/content';
 import { hatchOf, postureOf } from '../sim/orders';
 import { serpentDebloque } from '../sim/serpent';
-import type { Command, CreatureId, GameState, Organ, PostureId } from '../sim/types';
+import type { CibleEpargne, Command, CreatureId, GameState, Organ, PostureId } from '../sim/types';
+import { raisonRefus } from '../sim/epargne';
+import { cibleCreature, estCible } from './epargneUi';
 import { costWords } from './widgets';
 
 /** Hauteur minimale des boutons de consigne, en px (cible tactile). */
@@ -15,7 +17,11 @@ export interface ChoixEclosion { id: CreatureId; name: string; cout: string; act
   /** raison du verrouillage (Serpent céleste avant deux méga différentes écloses) ; absent : choisissable */
   verrou?: string }
 export interface ChoixPosture { id: PostureId; name: string; actif: boolean }
+/** « Épargner pour : Serpent céleste » sur la fiche d'un couveur : la méga-bibitte choisie, et si l'épargne la vise déjà. */
+export interface EpargneFiche { cible: CibleEpargne; nom: string; actif: boolean }
 export interface ConsigneModel {
+  /** méga-bibitte choisie en éclosion : bouton « Épargner pour » (absent pour une créature ordinaire ou une cible impossible) */
+  epargne?: EpargneFiche;
   /** les créatures possibles ; vide ou une seule : pas de choix à proposer */
   eclosion: ChoixEclosion[];
   postures: ChoixPosture[];
@@ -54,7 +60,13 @@ export function consigneModel(o: Organ, autres = 0, etat?: GameState): ConsigneM
   parts.push('Posture : ' + POSTURES[post].name + '.');
   const nom = def.name.toLowerCase();
   const tous = autres <= 0 ? '' : autres === 1 ? 'Appliquer à l’autre ' + nom : 'Appliquer aux ' + autres + ' autres ' + nom + 's';
-  return { eclosion, postures, resume: parts.join(' '), desc: POSTURES[post].desc, autres, tous };
+  const model: ConsigneModel = { eclosion, postures, resume: parts.join(' '), desc: POSTURES[post].desc, autres, tous };
+  if (etat !== undefined && cur !== undefined) {
+    const c = cibleCreature(cur);
+    // proposé si la cible est valable (ou déjà choisie) : pas devant un Serpent encore verrouillé ni une méga déjà en vie
+    if (c !== null && (estCible(etat, c) || raisonRefus(etat, c) === null)) model.epargne = { cible: c, nom: CREATURES[cur].name, actif: estCible(etat, c) };
+  }
+  return model;
 }
 
 /** Les commandes qui copient la consigne de cet organe sur les autres du même type (ceux qui diffèrent). */

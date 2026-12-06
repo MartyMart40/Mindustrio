@@ -1,5 +1,6 @@
 import { assainirEscadrille } from './escadrille';
 import { krakenSain } from './kraken';
+import { epargneSaine } from './epargne';
 import { BASE_MODS, CREATURES, DIFFICULTIES, PALIERS_V, SERPENT, WAVES } from '../content/content';
 import { fortressPhaseOf, garrisonMax, seedTargets } from './scale';
 import { emptyStock } from './stock';
@@ -210,6 +211,8 @@ export function deserialize(text: string): GameState {
   // escadrille : bombes en vol, flaques, recharge et marques abîmées sont écartées ; une ancienne sauvegarde n'en a pas
   assainirEscadrille(state);
   if (state.megasEclos !== undefined) state.megasEclos = Array.isArray(raw.megasEclos) ? (raw.megasEclos as unknown[]).filter((v): v is CreatureId => typeof v === 'string' && v in CREATURES) : undefined;
+  // objectif d'épargne : absent d'une ancienne sauvegarde ; un état abîmé (ou une cible disparue) est oublié
+  if (state.epargne !== undefined && !epargneSaine(state.epargne)) delete state.epargne;
   // sauvegarde d'avant la croissance du cerveau : il prend la taille de son stade
   if (raw.brain.r === undefined) {
     state.brain.r = 1;

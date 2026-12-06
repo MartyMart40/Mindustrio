@@ -38,7 +38,7 @@ export function idleReason(o: Organ): string {
   if (!o.connected || o.idle === 'coupe') return 'coupé du réseau : rebranche le tapis vivant jusqu’à lui';
   if (o.building > 0) return 'encore en croissance';
   if (o.idle === 'stock') return o.type === 'glande' ? 'il manque un ingrédient dans le stock' : 'plus de minerai brut dans le stock';
-  if (o.idle === 'reserve') return 'réserve de biomasse atteinte : il laisse ' + GLAND_RESERVE + ' de biomasse au stock';
+  if (o.idle === 'reserve') return 'réserve de biomasse atteinte (ou épargne en cours) : il laisse ' + GLAND_RESERVE + ' de biomasse au stock';
   return '';
 }
 

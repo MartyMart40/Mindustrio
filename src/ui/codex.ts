@@ -8,11 +8,12 @@ import {
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
-import type { AnimalId, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
+import type { AnimalId, CibleEpargne, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
 import { brainSize } from '../render/brain';
 import { drawCreature, drawHuman, drawOrgan } from '../render/shapes';
 import { drawSiteIcon } from '../render/sites';
 import { h } from './dom';
+import { cibleCreature, cibleOrgane } from './epargneUi';
 import { costChips, costWords, icon, num } from './widgets';
 import { regleLignes } from './regles';
 import { voiesStatiques } from './voies';
@@ -178,12 +179,20 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
 }
 
 /** Construit le contenu du codex dans `body` (zone défilante) et sa navigation dans `nav`. */
-export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
+export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: CibleEpargne) => void): void {
   // sur téléphone, le sommaire est une liste repliable plutôt que des onglets coupés
   const sum = h('button', 'vx-btn vx-cx-sum', 'Sommaire', nav);
   sum.addEventListener('click', () => nav.classList.toggle('vx-open'));
   nav.addEventListener('click', (e) => { if (e.target !== sum) nav.classList.remove('vx-open'); });
   const up = BRAIN.upkeep;
+  /** bouton « Épargner » d'une entrée très chère (organe ou méga-bibitte) : le Hud en tient le libellé à jour */
+  const epargnerBtn = (parent: HTMLElement, c: CibleEpargne | null): void => {
+    if (!onEpargne || c === null) return;
+    const b = h('button', 'vx-btn vx-cx-epargne', 'Épargner', parent);
+    b.dataset.epargne = c.kind + ':' + c.id;
+    b.title = 'Garde de côté le prix : nodules, glandes et méga-bibittes concurrentes n’y touchent plus (défense et réparations continuent).';
+    b.addEventListener('click', () => onEpargne(c));
+  };
 
   // ------------------------------------------------------------ règles clés
   const rules = section(body, nav, body, 'Règles clés');
@@ -193,6 +202,8 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     h('b', undefined, title, li);
     h('span', undefined, text, li);
   };
+  rule('Épargner pour une merveille.',
+    'Serpent céleste, Kraken, Arbre-monde, Porte-nuée coûtent des dizaines de milliers de biomasse, et la colonie dépense sans cesse. Touche « Épargner » sur leur fiche ou leur entrée du Codex : le prix est mis de côté, nodules, glandes et méga-bibittes concurrentes n’y touchent plus (réparations, défense et entretien continuent), une pastille suit l’avancement, puis « Lancer ».');
   rule('Rien ne pousse sans biomasse.',
     'Chaque tuile de tentacule coûte ' + costWords(TENTACLE.cost) + ', chaque organe a son prix. Commence par les arbres et la faune, étends-toi ensuite.');
   if ('nodule' in (ORGANS as Record<string, unknown>)) {
@@ -276,6 +287,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     costChips(cost, d.cost);
     const rows = organFacts(id);
     facts(e, rows);
+    epargnerBtn(e, cibleOrgane(id));
   }
 
   // ------------------------------------------------------------ recettes
@@ -405,6 +417,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     if (d.vsPost && d.vsPost !== 1) rows.push(['Contre les bastions', 'dégâts x' + num(d.vsPost) + ' sur les avant-postes, les bastions et la forteresse']);
     if (d.vsHuman && d.vsHuman !== 1) rows.push(['Contre les humains', 'ses coups ne font que ' + Math.round(d.vsHuman * 100) + ' % de leurs dégâts sur les soldats : envoie-le sur les structures']);
     if (d.cost) rows.push(['Prix d’une éclosion', costWords(d.cost)]);
+    if (d.mega === true) rows.push(['Épargne', 'le bouton « Épargner » de cette entrée ou de la fiche de son couveur garde de côté le prix ; la méga-bibitte naît quand la couvaison est finie et que tout est réuni']);
     if (d.burrower) rows.push(['Sous terre', 'elle creuse sous les obstacles et les parois : invisible et intouchable tant qu’elle creuse, elle ressort au contact de sa cible. Son premier coup, en surgissant, fait ' + (d.damage * (d.ambush ?? 1)) + ' dégâts']);
     if (d.kamikaze) rows.push(['Mèche', 'elle gonfle et clignote ' + num(d.kamikaze.fuse / TPS) + ' s avant d’exploser ; abattue avant, elle n’explose pas. Elle vise le plus gros groupe d’humains']);
     if (d.swarm) rows.push(['Nuée', 'chaque éclosion en lâche de ' + d.swarm.min + ' à ' + d.swarm.max + ' d’un coup, et la ruche n’en refait pas tant que la nuée est là']);
@@ -443,6 +456,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement): void {
     if (d.hatchTicks) rows.push(['Éclosion lente', 'l’organe attend ' + num(d.hatchTicks / TPS) + ' s avant la suivante']);
     if (d.cap) rows.push(['Plafond', d.cap === 1 ? 'une seule en vie à la fois, ' + (d.mega ? 'et elle part seule au siège' : 'toutes ruches confondues') : 'au plus ' + d.cap + ' en vie à la fois, toutes ruches confondues']);
     facts(e, rows);
+    epargnerBtn(e, cibleCreature(id));
   }
 
   // ------------------------------------------------------------ évolutions des bibittes

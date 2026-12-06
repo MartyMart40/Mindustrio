@@ -5,6 +5,7 @@
  */
 import { CREATURES, CREATURE_RULES, ECONOMY, KRAKEN, MEGA_RESERVE, OVERDRIVE, POCHE_SPILL, SERPENT } from '../content/content';
 import { defiMult } from './defi';
+import { epargneNee, epargneOrganePose, epargneLaisse, epargneVise, glandeLaisse, reserveEpargne } from './epargne';
 import { overdriveOn } from './evolution';
 import { denseOf } from './dense';
 import { arbreAbattu, arbreChocEclosion, arbrePose } from './arbre';
@@ -94,6 +95,7 @@ export function placeOrgan(state: GameState, organ: OrganId, x: number, y: numbe
     if (seg) seg.organ = o.id;
   }
   if (def.merveille === true && organ === 'arbremonde') arbrePose(state, o);
+  epargneOrganePose(state, organ);
   return { ok: true };
 }
 
@@ -179,6 +181,7 @@ function processOne(state: GameState, o: Organ): 'stock' | 'reserve' | null {
     const r = RECIPES[o.recipe ?? 0] ?? RECIPES[0];
     for (const k in r.in) if (stock[k as ItemId] < (r.in[k as ItemId] as number)) return 'stock';
     if (r.in.biomasse !== undefined && stock.biomasse - r.in.biomasse < GLAND_RESERVE) return 'reserve';
+    if (state.epargne !== undefined && !glandeLaisse(state, r)) return 'reserve'; // l'épargne en cours garde sa part du stock
     for (const k in r.in) stock[k as ItemId] -= r.in[k as ItemId] as number;
     stock[r.out] += 1;
     state.stats.produced[r.out] += 1;
@@ -314,6 +317,8 @@ function glutted(state: GameState, kind: NodeKind, rooted: Record<number, number
 
 /** Lance la pousse du nodule vers le meilleur nœud de son secteur. Renvoie la clé visée, ou -1. */
 function sprout(state: GameState, o: Organ, radius: number, aimed: Set<number>): number {
+  // l'épargne en cours garde sa part du stock : les gros sauts attendent l'excédent, les petits (NODULE_MIN_HOP) passent toujours
+  const libre = state.stock.biomasse - reserveEpargne(state, 'biomasse');
   if (state.stock.biomasse < NODULE_RESERVE) return -1;
   // segments reliés du secteur (points de départ possibles) et nœuds libres
   const segs: Segment[] = [];
@@ -385,7 +390,7 @@ function sprout(state: GameState, o: Organ, radius: number, aimed: Set<number>):
   }
   // on attend la biomasse : jamais sous la réserve, et jamais une grosse part du stock d'un coup
   const spare = state.stock.biomasse - NODULE_RESERVE;
-  if (!plan.ok || plan.cost > spare || plan.cost > Math.max(NODULE_MIN_HOP, spare * NODULE_SPEND_SHARE)) return -1;
+  if (!plan.ok || plan.cost > spare || plan.cost > Math.max(NODULE_MIN_HOP, (libre - NODULE_RESERVE) * NODULE_SPEND_SHARE)) return -1;
   return startGrowth(state, from, { x: bx, y: by }, o.id).ok ? key : -1;
 }
 
@@ -589,7 +594,11 @@ export function tickOrgans(state: GameState): void {
     if (price) {
       // sim-03 : Essaim, éclosions moins chères (hatchCost)
       const cm = Math.max(0, (state.evo.mods.hatchCost ?? 1) * defiMult(state, 'hatchCost'));
-      if (state.stock.biomasse - (price.biomasse ?? 0) * cm < (cdef.mega ? MEGA_RESERVE : BROOD_RESERVE)) continue;
+      // la cible de l'épargne puise dans sa réserve (sans la réserve de ponte) ; une autre méga-bibitte attend que l'épargne soit faite
+      if (!epargneVise(state, t)) {
+        if (state.stock.biomasse - (price.biomasse ?? 0) * cm < (cdef.mega ? MEGA_RESERVE : BROOD_RESERVE)) continue;
+        if (cdef.mega && !epargneLaisse(state, price, cm)) continue;
+      }
       if (!pay(state, price, cm)) continue;
     }
     if (swarm !== undefined) {
@@ -611,6 +620,7 @@ export function tickOrgans(state: GameState): void {
     alive.set(o.id, n + 1);
     if (cdef.cap !== undefined) byType.set(t, (byType.get(t) ?? 0) + 1);
     if (o.couve !== undefined) delete o.couve;
+    epargneNee(state, t);
     if (cdef.mega) {
       state.events.push({ type: 'megaEclot', creature: t, x: born.x, y: born.y });
       if (noterMega(state, t)) state.events.push({ type: 'serpentPret' });

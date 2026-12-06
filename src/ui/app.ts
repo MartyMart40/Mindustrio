@@ -4,7 +4,7 @@
  */
 import { METEO, METEO_WARN, ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
-import type { CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, OrganId, PostureId, Pt } from '../sim/types';
+import type { CibleEpargne, CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, OrganId, PostureId, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
 import { planetName, targetList } from './planet';
 import { DEFI_SAVE_KEY, SAVE_PRINCIPALE_KEY, cleDeSauvegarde, derniersJours, ecrireHistorique, enregistrerScore, lireHistorique } from './defiJour';
@@ -41,6 +41,8 @@ import { vibre } from './vibre';
 import { LINE_SNAP_TILES, countSubtree, isGhostConfirm, pickRemovable, poseText, removalText, snapFree } from './pose';
 import type { Retrait } from './pose';
 import { commandeConsigne, consigneModel, consignesAuxAutres } from './consignes';
+import { avertissementEpargne, cibleOrgane, conseilTropCher, nonPayable } from './epargneUi';
+import { nomCible, raisonRefus } from '../sim/epargne';
 import { AUTO, planRemplacer, pointDuCamp } from '../sim/auto';
 import { cibleDeSiege } from './conquete';
 import { LIBELLE_POUSSER_PLUTOT, bilanGeste, gesteDuGuide, gesteSpawner, messageRegle, texteGeste } from './auto';
@@ -492,8 +494,12 @@ export function mount(root: HTMLElement): void {
   // ------------------------------------------------------------ commandes
   function command(cmd: Command, quiet = false): CmdResult {
     let r: CmdResult;
+    // objectif d'épargne : un geste de la main du joueur reste permis, mais on prévient s'il entame la réserve
+    let entame: string | null = null;
+    if (game.epargne !== undefined) { try { entame = avertissementEpargne(game, cmd); } catch { entame = null; } }
     try { r = applyCommand(game, cmd); } catch (e) { r = { ok: false, reason: e instanceof Error ? e.message : 'Erreur.' }; }
     version++;
+    if (r.ok && entame !== null) hud.toast(entame, 'info', undefined, 'epargne-entame');
     if (r.ok) { undo = null; undoOrg = null; undoRet = null; } // une autre action commence : le bouton « Annuler la pousse » s'efface (grow() le rearme)
     if (!r.ok && !quiet) { hud.toast(r.reason || 'Action impossible.', 'bad', undefined, 'cmd:' + (r.reason || '')); sfx.play('refus'); }
     else if (r.ok && cmd.type === 'organe') { sfx.play('organe'); juice.placed(cmd.x, cmd.y, cmd.organ); }
@@ -515,6 +521,11 @@ export function mount(root: HTMLElement): void {
       return;
     }
     tool = t;
+    // devant un organe très cher qu'on ne peut pas encore payer : un conseil, une seule fois, vers « Épargner »
+    if (t.kind === 'organe' && game.epargne === undefined && !game.gameOver) {
+      const c = cibleOrgane(t.organ);
+      if (c !== null && nonPayable(game, t.organ) && raisonRefus(game, c) === null) adviseOnce('conseil-epargne', conseilTropCher(ORGANS[t.organ].name));
+    }
     down = null;
     ghost = null; removal = null; remKey = ''; serie = false; geste = null; vueAvant = null; colle = null;
     proposal = null; picking = false; propKey = '';
@@ -681,6 +692,7 @@ export function mount(root: HTMLElement): void {
   const hud = new Hud(wrap, {
     modePhoto: () => entrerPhoto(),
     setSpeed, selectTool, goto, showTypes, seeType, clearFocus,
+    epargner, epargneAnnuler, epargneLancer,
     closeInspect, fichePush, fichePont, nextDeposit, nextTrouble, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal, ficheSame, ficheCopyPlan, fichePastePlan, ficheNextPlan,
     ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
@@ -1709,6 +1721,42 @@ export function mount(root: HTMLElement): void {
     sel = { organ: n.id, tx: n.x, ty: n.y, wx: n.x + 0.5, wy: n.y + 0.5, tuning: false, fresh: false };
     ensureVisible(n.x + 0.5, n.y + 0.5, true);
   }
+  // ------------------------------------------------------------ objectif d'épargne
+  /** Choisit la cible d'épargne (la précédente est remplacée) ; le toast dit pourquoi si c'est impossible. */
+  function epargner(cible: CibleEpargne): void {
+    const refus = raisonRefus(game, cible);
+    if (refus !== null) { hud.toast(refus, 'bad', undefined, 'epargne'); sfx.play('refus'); return; }
+    const avant = game.epargne;
+    const r = command({ type: 'epargne', cible });
+    if (!r.ok) return;
+    sfx.play('ui');
+    if (avant !== undefined && avant.kind === cible.kind && avant.id === cible.id) return;
+    const nom = nomCible(cible.kind, cible.id);
+    hud.toast('Épargne pour : ' + nom + '. Nodules, glandes et méga-bibittes concurrentes laissent le prix de côté ; défense, réparations et entretien continuent.', 'good', undefined, 'epargne');
+    const lines = selLinesNow();
+    if (lines && sel) hud.showFiche(ficheModel(lines));
+  }
+  function epargneAnnuler(): void {
+    const e = game.epargne;
+    if (e === undefined) return;
+    if (!command({ type: 'epargne', cible: null }).ok) return;
+    sfx.play('ui');
+    hud.toast('Épargne annulée : ' + nomCible(e.kind, e.id) + '.', 'info', undefined, 'epargne');
+    const lines = selLinesNow();
+    if (lines && sel) hud.showFiche(ficheModel(lines));
+  }
+  /** « Lancer » : une méga-bibitte reçoit sa consigne de couveuse ; un organe passe en main, à toi de choisir l'emplacement. */
+  function epargneLancer(): void {
+    const e = game.epargne;
+    if (e === undefined) return;
+    if (e.kind === 'organe') {
+      selectTool({ kind: 'organe', organ: e.id as OrganId });
+      hud.toast('Choisis l’emplacement de ' + nomCible(e.kind, e.id).toLowerCase() + ' : il est payé à la pose.', 'info', undefined, 'epargne');
+      return;
+    }
+    const r = command({ type: 'epargneLancer' });
+    if (r.ok) hud.toast('Couvaison lancée pour ' + nomCible(e.kind, e.id) + ' : l’épargne reste jusqu’à la naissance, le prix est payé à l’éclosion.', 'good', undefined, 'epargne');
+  }
   /** Boutons de consigne de la fiche : une commande, puis la fiche se rafraîchit tout de suite. */
   function ficheOrder(hatch?: CreatureId, posture?: PostureId): void {
     const s = sel;
@@ -2421,6 +2469,16 @@ export function mount(root: HTMLElement): void {
           adviseOnce('arbre-assaut', 'L’Arbre-monde est fragile pendant son chantier et les humains le savent : ils arrivent par groupes, droit sur lui. Garde tes défenses et tes créatures à son pied.');
           overlay.alertAt = { x: ev.x, y: ev.y, until: now + 9000 };
           sfx.play('alerte');
+          break;
+        case 'epargneReunie': {
+          const nom = nomCible(ev.kind, ev.id);
+          hud.banner('Épargne réunie', true);
+          hud.toast('Épargne réunie pour ' + nom + ' : ' + (ev.kind === 'organe' ? 'touche « Poser » dans la pastille Épargne, puis choisis l’emplacement.' : 'touche « Lancer » dans la pastille Épargne (la couvaison commence, le prix est payé à la naissance).'), 'good', undefined, 'epargne');
+          sfx.play('ui');
+          break;
+        }
+        case 'epargneFinie':
+          if (ev.atteinte) hud.toast('Épargne accomplie : ' + nomCible(ev.kind, ev.id) + '. L’objectif s’arrête, le stock est de nouveau libre.', 'good', undefined, 'epargne');
           break;
         case 'arbreAcheve':
           hud.banner('Arbre-monde dressé', true);

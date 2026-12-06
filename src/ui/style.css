@@ -1472,3 +1472,29 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-defifin-copie { width: 100%; box-sizing: border-box; margin-top: 6px; min-height: 52px; font: inherit; font-size: calc(14px * var(--ts, 1)); background: var(--panel-2); color: var(--ink); border: 1px solid var(--edge); border-radius: 8px; padding: 6px 8px; }
 .vx-defifin-mod { font: 700 calc(18px * var(--ts, 1))/1.2 var(--display); color: var(--ink); }
 .vx-defifin .vx-defeat-kicker { color: var(--warn); }
+
+/* objectif d'épargne : pastille « Épargne : Serpent céleste 34 % », barre par matière, temps restant, Annuler / Lancer */
+.vx-epargne[hidden] { display: none; }
+.vx-epargne { border-color: rgba(138, 79, 192, 0.7); }
+.vx-epargne.vx-ep-ok { border-color: var(--ok); box-shadow: 0 0 0 2px rgba(143, 209, 79, 0.35), 0 0 14px rgba(143, 209, 79, 0.35); }
+.vx-ep-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.vx-ep-mini { flex: none; width: 34px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); overflow: hidden; margin-left: 2px; }
+.vx-ep-mini > i { display: block; height: 100%; width: 0; background: var(--violet); border-radius: 3px; }
+.vx-ep-ok .vx-ep-mini > i { background: var(--ok); }
+.vx-ep-row { display: grid; grid-template-columns: minmax(84px, 36%) minmax(36px, 1fr) auto; align-items: center; gap: 4px 8px; padding: 2px 0; font-size: calc(12.5px * var(--ts, 1)); }
+.vx-ep-name { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-dim); }
+.vx-ep-bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.vx-ep-bar > i { display: block; height: 100%; width: 0; background: var(--violet); border-radius: 4px; }
+.vx-ep-bar.vx-ep-full > i { background: var(--ok); }
+.vx-ep-num { font-variant-numeric: tabular-nums; font-size: calc(12px * var(--ts, 1)); white-space: nowrap; text-align: right; }
+.vx-ep-est { margin: 6px 0 4px; font-size: calc(12.5px * var(--ts, 1)); line-height: 1.35; color: var(--ink); white-space: normal; }
+.vx-ep-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.vx-ep-acts .vx-btn { min-height: 40px; flex: 1 1 auto; }
+.vx-ep-acts .vx-btn[hidden] { display: none; }
+.vx-ep-go { border-color: var(--ok); color: var(--ok); font-weight: 700; }
+.vx-mode-epargne { flex: none; padding: 4px 10px; min-height: 36px; font-size: calc(12.5px * var(--ts, 1)); border-color: var(--violet); }
+.vx-mode-epargne[hidden] { display: none; }
+.vx-cx-epargne { margin: 4px 0 8px; min-height: 36px; padding: 4px 12px; border-color: var(--violet); font-size: calc(13px * var(--ts, 1)); }
+.vx-cx-epargne:disabled { opacity: 0.8; }
+.vx-ord-epargne { grid-column: 1 / -1; width: 100%; margin-top: 6px; border-color: var(--violet); flex-direction: row; }
+@media (max-width: 560px) { .vx-ep-row { grid-template-columns: minmax(70px, 34%) minmax(30px, 1fr) auto; } .vx-ep-mini { width: 24px; } }

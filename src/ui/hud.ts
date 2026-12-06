@@ -45,6 +45,10 @@ import { modeDoigt } from './tactile';
 import { PICK_TEXT } from './pousse';
 import { SPEED_LONG_PRESS_MS, rhythmNote, speedLabel, togglePosePref } from './rythme';
 import { adaptVue, pulsionVue } from './milieu';
+import { cibleOrgane, estCible, libelleLancer, noterStock, nonPayable, pourcent, texteEpargne, texteEstimation } from './epargneUi';
+import type { Echantillon } from './epargneUi';
+import { raisonRefus, vueEpargne } from '../sim/epargne';
+import type { CibleEpargne } from '../sim/types';
 import { ORGAN_CATS, Trouver, soucis, soucisTexte } from './trouver';
 import { LIBELLE_GISEMENT } from './gisements';
 import { CODEX_FLASH_MS, Fiche, TOOL_HOLD_MS, TRAY_DESC_LINES } from './fiche';
@@ -119,6 +123,10 @@ export interface HudActions {
   /** consigne d'une couveuse ou d'une matrice (éclosion et / ou posture) */
   ficheOrder(hatch?: CreatureId, posture?: PostureId): void;
   ficheOrderAll(): void;
+  /** objectif d'épargne : choisir la cible, annuler, lancer quand tout est réuni (la raison d'un refus est déjà montrée par l'interface) */
+  epargner(cible: CibleEpargne): void;
+  epargneAnnuler(): void;
+  epargneLancer(): void;
   /** plans à coller */
   ficheSame(): void;
   /** « Pousser ici » de la fiche d'une tuile */
@@ -300,6 +308,10 @@ export class Hud {
   private pulsBtn!: HTMLButtonElement; private pulsTxt!: HTMLElement; private pulsBar!: HTMLElement; private pulsTick = -1; private pulsKey = '';
   private adaptBtn!: HTMLButtonElement; private adaptNum!: HTMLElement; private adaptKey = '';
   private soucisBtn!: HTMLButtonElement; private soucisNum!: HTMLElement; private soucisTick = -1; private soucisKey = '';
+  private epRoot!: HTMLElement; private epTitle!: HTMLElement; private epMiniFill!: HTMLElement; private epRows!: HTMLElement; private epEst!: HTMLElement;
+  private epGo!: HTMLButtonElement; private epCancel!: HTMLButtonElement; private epTick = -1; private epKey = ''; private epRowKey = ''; private epHist: Echantillon[] = []; private epReunieVue = false;
+  private epRowEls = new Map<string, { fill: HTMLElement; txt: HTMLElement }>();
+  private modeEpargne!: HTMLButtonElement; private modeEpargneCible: CibleEpargne | null = null;
   private propOk: () => void = () => { /* rien */ }; private propCancel: () => void = () => { /* rien */ };
   private rootsKey = '';
   private prodRoots = '';
@@ -361,6 +373,7 @@ export class Hud {
       tune: () => this.act.ficheTune(),
       next: () => this.act.ficheNext(),
       codex: () => { if (this.ficheOrgan) this.openCodex(this.ficheOrgan); },
+      epargner: (c) => this.act.epargner(c),
       remove: () => this.act.ficheRemove(),
       order: (hatch, posture) => this.act.ficheOrder(hatch, posture),
       orderAll: () => this.act.ficheOrderAll(),
@@ -543,6 +556,21 @@ export class Hud {
     this.soucisNum = h('b', 'vx-bell-n', '', this.soucisBtn);
     this.soucisBtn.hidden = true;
     this.soucisBtn.addEventListener('click', () => this.act.nextTrouble());
+    // objectif d'épargne : une ligne (cible et avancement), le détail par matière, le temps restant et les boutons au toucher
+    const ep = this.pill(side, 'vx-epargne');
+    this.epRoot = ep.root;
+    this.epRoot.hidden = true;
+    ep.head.title = 'Objectif d’épargne : toucher pour le détail';
+    this.epTitle = h('span', 'vx-h vx-ep-title', '', ep.head);
+    h('i', 'vx-ep-mini', undefined, ep.head).appendChild(this.epMiniFill = h('i'));
+    h('i', 'vx-pill-caret', undefined, ep.head);
+    this.epRows = h('div', 'vx-ep-rows', undefined, ep.body);
+    this.epEst = h('p', 'vx-ep-est', '', ep.body);
+    const epActs = h('div', 'vx-ep-acts', undefined, ep.body);
+    this.epGo = h('button', 'vx-btn vx-ep-go', 'Lancer', epActs);
+    this.epGo.addEventListener('click', () => this.act.epargneLancer());
+    this.epCancel = h('button', 'vx-btn vx-ep-cancel', 'Annuler l’épargne', epActs);
+    this.epCancel.addEventListener('click', () => this.act.epargneAnnuler());
     // contenu-01 : pulsion en cours et adaptation à choisir (cachées par défaut)
     this.pulsBtn = h('button', 'vx-dompill vx-panel vx-bell vx-pulsion', undefined, side) as HTMLButtonElement;
     this.pulsTxt = h('span', undefined, '', this.pulsBtn);
@@ -1068,6 +1096,10 @@ export class Hud {
     this.modeRoute.title = 'Centre la vue là où l’assaut annoncé croisera ton tapis';
     this.modeRoute.hidden = true;
     this.modeRoute.addEventListener('click', () => this.act.seeRoute());
+    // « Épargner » : l'organe en main est trop cher pour l'instant, la colonie garde de côté ce qu'il faut
+    this.modeEpargne = h('button', 'vx-btn vx-mode-epargne', 'Épargner', this.modeEl);
+    this.modeEpargne.hidden = true;
+    this.modeEpargne.addEventListener('click', () => { if (this.modeEpargneCible) this.act.epargner(this.modeEpargneCible); });
     const help = h('button', 'vx-btn vx-mode-help', '?', this.modeEl);
     help.title = 'Aide courte sur cet outil';
     help.setAttribute('aria-label', 'Aide sur cet outil');
@@ -1638,7 +1670,7 @@ export class Hud {
     if (which === 'journal') { this.renderJournal(); this.journal.markRead(); this.refreshBell(1); }
     if (which === 'codex' && !this.codexBuilt) {
       this.codexBuilt = true;
-      try { buildCodex(this.codexNav, this.codexBody); } catch (e) { console.error(e); h('p', 'vx-hint', 'Le codex n’a pas pu être généré.', this.codexBody); }
+      try { buildCodex(this.codexNav, this.codexBody, (c) => this.act.epargner(c)); if (this.lastState) this.refreshCodexEpargne(this.lastState); } catch (e) { console.error(e); h('p', 'vx-hint', 'Le codex n’a pas pu être généré.', this.codexBody); }
     }
     this.prodCountKey = '';
     if (which === 'organes' && this.lastState) this.trouver.update(this.lastState);
@@ -1994,6 +2026,88 @@ export class Hud {
     this.soucisBtn.setAttribute('aria-label', txt);
   }
 
+  /**
+   * Pastille Épargne : une ligne « Épargne : Serpent céleste 34 % », puis une barre par matière du prix, le temps restant
+   * au rythme mesuré sur les 90 dernières secondes de jeu, « Annuler » et, quand tout est réuni, « Lancer ».
+   * Le DOM ne change que si le texte change ; le bouton « Épargner » du bandeau d'outil suit l'organe en main.
+   */
+  private updateEpargne(state: GameState): void {
+    const t = Math.floor(state.tick / 15);
+    // bandeau d'outil : « Épargner » seulement devant un organe trop cher, quand la cible est valable
+    const mt = this.modeTool && this.modeTool.organ ? this.modeTool.organ : null;
+    let bc: CibleEpargne | null = null;
+    if (mt !== null && !state.gameOver && nonPayable(state, mt)) {
+      const c = cibleOrgane(mt);
+      if (c !== null && !estCible(state, c) && raisonRefus(state, c) === null) bc = c;
+    }
+    if ((bc === null) !== (this.modeEpargneCible === null) || (bc !== null && this.modeEpargneCible !== null && bc.id !== this.modeEpargneCible.id)) {
+      this.modeEpargneCible = bc;
+      this.modeEpargne.hidden = bc === null;
+      if (bc !== null) this.modeEpargne.title = 'Épargner pour : ' + ORGANS[mt as OrganId].name + '. La colonie garde de côté ce qu’il faut ; défense et réparations continuent.';
+    }
+    if (t === this.epTick) return;
+    this.epTick = t;
+    const v = state.gameOver ? null : vueEpargne(state);
+    if (v === null) {
+      if (!this.epRoot.hidden) { this.epRoot.hidden = true; this.epRoot.classList.remove('vx-unfolded'); }
+      this.epHist.length = 0; this.epKey = ''; this.epRowKey = ''; this.epReunieVue = false;
+      this.refreshCodexEpargne(state);
+      return;
+    }
+    noterStock(this.epHist, state, v.lignes.map((l) => l.item));
+    const rowKey = v.id + ':' + v.lignes.map((l) => l.item).join(',');
+    if (rowKey !== this.epRowKey) {
+      this.epRowKey = rowKey;
+      this.epRows.textContent = '';
+      this.epRowEls.clear();
+      for (const l of v.lignes) {
+        const row = h('div', 'vx-ep-row', undefined, this.epRows);
+        const name = h('span', 'vx-ep-name', undefined, row);
+        colorDot(h('i', 'vx-dot', undefined, name), l.item);
+        h('span', undefined, ITEMS[l.item].name, name);
+        const bar = h('span', 'vx-ep-bar', undefined, row);
+        const fill = h('i', undefined, undefined, bar);
+        const txt = h('b', 'vx-ep-num', '', row);
+        this.epRowEls.set(l.item, { fill, txt });
+      }
+    }
+    const est = texteEstimation(v, this.epHist);
+    const key = texteEpargne(v) + '|' + est + '|' + v.lignes.map((l) => Math.floor(l.have)).join(',') + '|' + (v.lance ? 'l' : '');
+    if (key === this.epKey) return;
+    this.epKey = key;
+    this.epRoot.hidden = false;
+    setText(this.epTitle, texteEpargne(v));
+    this.epMiniFill.style.width = pourcent(v) + '%';
+    for (const l of v.lignes) {
+      const r = this.epRowEls.get(l.item);
+      if (!r) continue;
+      r.fill.style.width = Math.round(l.part * 100) + '%';
+      setClass(r.fill.parentElement as HTMLElement, 'vx-ep-full', l.have >= l.need);
+      setText(r.txt, fmt(l.have) + ' / ' + fmt(l.need));
+    }
+    setText(this.epEst, est);
+    this.epGo.hidden = !v.reunie;
+    setText(this.epGo, libelleLancer(v));
+    setClass(this.epRoot, 'vx-ep-ok', v.reunie);
+    this.epRoot.title = texteEpargne(v) + '. ' + est;
+    // tout vient d'être réuni : la pastille s'ouvre d'elle-même, une seule fois
+    if (v.reunie && !this.epReunieVue) { this.epReunieVue = true; this.epRoot.classList.add('vx-unfolded'); }
+    if (!v.reunie) this.epReunieVue = false;
+    this.refreshCodexEpargne(state);
+  }
+
+  /** Les boutons « Épargner » du Codex disent « Épargne en cours » pour la cible choisie. */
+  private refreshCodexEpargne(state: GameState): void {
+    if (!this.codexBuilt) return;
+    const e = state.epargne;
+    for (const b of Array.from(this.codexBody.querySelectorAll('button[data-epargne]')) as HTMLButtonElement[]) {
+      const on = e !== undefined && b.dataset.epargne === e.kind + ':' + e.id;
+      setText(b, on ? 'Épargne en cours' : 'Épargner');
+      setClass(b, 'vx-on', on);
+      b.disabled = on;
+    }
+  }
+
   /** Pastilles Pulsion et Adaptation : une fois par seconde de jeu, le DOM change seulement si le texte change. */
   private updateMilieu(state: GameState): void {
     const t = Math.floor(state.tick / 30);
@@ -2266,6 +2380,7 @@ export class Hud {
     this.updateBoss(state);
     this.updateMeteo(state);
     this.updateSoucis(state);
+    this.updateEpargne(state);
     this.updateMilieu(state);
     this.placeSay();
     this.maybeNewsPop(state);

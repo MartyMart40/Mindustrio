@@ -631,6 +631,9 @@ export type SimEvent =
   | { type: 'arbreAcheve'; x: number; y: number }
   | { type: 'arbreVolee'; x: number; y: number; n: number }
   | { type: 'arbreAbattu'; x: number; y: number; fini: boolean }
+  /** objectif d'épargne : tout est réuni (reunie) ; la cible est atteinte (fini : posée ou éclose) ou abandonnée (sinon) */
+  | { type: 'epargneReunie'; kind: 'organe' | 'creature'; id: string }
+  | { type: 'epargneFinie'; kind: 'organe' | 'creature'; id: string; atteinte: boolean }
   /** une méga-bibitte vient d'éclore (annonce) : creature = son type, (x,y) : l'endroit. */
   | { type: 'megaEclot'; creature: CreatureId; x: number; y: number }
   /** Serpent céleste : il vient de faire éclore la deuxième méga différente (le Cocon royal peut le couver), il plonge, il frappe. */
@@ -845,6 +848,9 @@ export interface GameState {
   /** méga-bibittes différentes déjà écloses dans la partie, de planète en planète (ids, sans doublon) : deux suffisent à débloquer le Serpent céleste. Absent : aucune. */
   megasEclos?: CreatureId[];
 
+  /** objectif d'épargne en cours (une seule cible) : la part du stock égale à son prix est réservée aux dépenses facultatives. Absent : aucune épargne. */
+  epargne?: EpargneEtat;
+
   stats: {
     absorbed: Stock;          // total absorbé depuis le début
     produced: Stock;          // total fabriqué par les digesteurs et les glandes (depuis le stock)
@@ -896,7 +902,16 @@ export type Command =
    * droit à l'erreur : annule une pousse en cours ou récente (moins de ANNULATION.windowTicks),
    * désignée par son id (GrowthJob.id) ou par une de ses tuiles (segment poussé ou tuile encore à pousser).
    */
-  | { type: 'annulerPousse'; id?: number; x?: number; y?: number };
+  | { type: 'annulerPousse'; id?: number; x?: number; y?: number }
+  /** objectif d'épargne : choisit la cible (une seule à la fois) ou, avec `cible: null`, l'annule. */
+  | { type: 'epargne'; cible: CibleEpargne | null }
+  /** épargne réunie : pour une méga-bibitte, règle la consigne d'une couveuse capable de la faire éclore (l'épargne reste jusqu'à la naissance). */
+  | { type: 'epargneLancer' };
+
+/** Ce qu'on peut épargner : un organe à poser, ou une méga-bibitte à faire éclore. */
+export type CibleEpargne = { kind: 'organe'; id: OrganId } | { kind: 'creature'; id: CreatureId };
+/** Objectif d'épargne : la cible, le tic du début, « tout est réuni » et « lancé » (consigne donnée à la couveuse). */
+export interface EpargneEtat { kind: 'organe' | 'creature'; id: string; depuis: number; reunie: boolean; lance?: boolean }
 
 export interface CmdResult { ok: boolean; reason?: string }
 

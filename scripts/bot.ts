@@ -21,6 +21,8 @@ import { economieAdvice } from '../src/ui/economie';
 import { planUsine } from '../src/sim/auto';
 import { serialize } from '../src/sim/save';
 import { serpentDebloque } from '../src/sim/serpent';
+import { reserveEpargne, vueEpargne } from '../src/sim/epargne';
+import type { CibleEpargne } from '../src/sim/types';
 import { meduseCharge } from '../src/sim/meduse';
 import { ouvrieresVivantes } from '../src/sim/ouvrieres';
 import { ancrePlusProche } from '../src/sim/ruche';
@@ -82,6 +84,25 @@ const arbre = process.argv.includes('--x-arbre');
 /** --x-kraken : au stade 4, le bot met de côté de quoi payer l'Abysse puis le Kraken, cherche une tuile de tapis au bord d'un grand lac, y pousse un tentacule et la pose, puis garde le Kraken en chasse. */
 const kraken = process.argv.includes('--x-kraken');
 const kra = { poses: 0, eclos: 0, saisies: 0, noyes: 0, fouets: 0, tentative: 0 };
+/**
+ * --epargne=CIBLE (serpent, abysse, arbre, portenuee, kraken) : dès que la cible est débloquée, le bot active l'objectif d'épargne
+ * du jeu (la réserve du jeu protège le stock des dépenses facultatives) ; tant qu'il dure, il s'abstient lui-même de la croissance
+ * de confort et de l'expansion, garde défense et réparations, puis lance la cible (pose ou consigne de couveuse) dès que tout est réuni.
+ * À combiner avec --x-serpent, --x-kraken, --x-arbre, --x-portenuee (qui bâtissent le cocon, l'aérodrome, etc.).
+ */
+const epargneNom = process.argv.find((a) => a.startsWith('--epargne='))?.split('=')[1] ?? '';
+const EPARGNE_CIBLES: Record<string, { cible: CibleEpargne; debloque: () => boolean }> = {
+  serpent: { cible: { kind: 'creature', id: 'serpent' }, debloque: () => serpentDebloque(s) },
+  portenuee: { cible: { kind: 'creature', id: 'portenuee' }, debloque: () => s.evo.stage >= 4 },
+  abysse: { cible: { kind: 'organe', id: 'abysse' }, debloque: () => s.evo.stage >= 4 },
+  arbre: { cible: { kind: 'organe', id: 'arbremonde' }, debloque: () => s.evo.stage >= 4 },
+  kraken: { cible: { kind: 'creature', id: 'kraken' }, debloque: () => s.evo.stage >= 4 && krakenPose() },
+};
+const epargneBot = epargneNom !== '' ? EPARGNE_CIBLES[epargneNom] ?? null : null;
+if (epargneNom !== '' && epargneBot === null) throw new Error('--epargne=CIBLE : serpent, abysse, arbre, portenuee ou kraken');
+const epStat = { debut: -1, reunie: -1, fini: -1, atteinte: false, lancee: false, annulee: 0, bioMax: 0 };
+/** minutes de jeu depuis le début de la partie (affichage de la ligne EPARGNE) */
+const epMin = (tick: number): string => (tick < 0 ? '-' : (tick / TPS / 60).toFixed(1));
 const arb = { poses: 0, acheves: 0, abattus: 0, achevesFinis: 0, spores: 0, assauts: 0 };
 /** --x-terrier : des terriers près du cerveau (fouisseuses et bombes vivantes tour à tour) et une ruche qui lâche des nuées de moucherons : mesure de leur effet. */
 const terrier = process.argv.includes('--x-terrier');
@@ -803,6 +824,25 @@ function suiviMegas(i: number): void {
   for (const c of s.creatures.values()) if (CREATURES[c.type].mega && c.hp > 0) { vivantes.add(c.id); if (!megaVie.has(c.id)) megaVie.set(c.id, { type: c.type, born: i, planet: s.planet }); }
   for (const [id, m] of megaVie) if (m.died === undefined && !vivantes.has(id)) m.died = i;
 }
+/** --epargne : active l'épargne dès que la cible est débloquée, puis lance la cible (pose, consigne de couveuse) quand tout est réuni. */
+function pilotEpargne(i: number): void {
+  if (epargneBot === null || i % 60 !== 0) return;
+  const e = s.epargne;
+  if (e === undefined) {
+    if (epStat.fini >= 0 || !epargneBot.debloque()) return;
+    if (applyCommand(s, { type: 'epargne', cible: epargneBot.cible }).ok && epStat.debut < 0) { epStat.debut = i; journal.push(`P${s.planet} épargne ${epargneNom} active ${now(i)}`); }
+    return;
+  }
+  const v = vueEpargne(s);
+  if (v !== null && s.stock.biomasse > epStat.bioMax) epStat.bioMax = s.stock.biomasse;
+  if (v === null || !v.reunie) return;
+  if (e.kind === 'organe') {
+    if (e.id === 'arbremonde') { if (placeNear('arbremonde', 1.8)) arb.poses++; }
+    else if (e.id === 'abysse') placerAbysse();
+  } else if (!e.lance) {
+    if (applyCommand(s, { type: 'epargneLancer' }).ok) epStat.lancee = true;
+  }
+}
 function think(i: number): void {
   const min = i / TPS / 60;
   const st = s.stock;
@@ -871,8 +911,10 @@ function think(i: number): void {
   // tout est réuni sauf la biomasse : on met de côté au lieu de la dépenser en confort
   const stageBio = next ? (evolutionCost(s, next).biomasse ?? 0) + 150 : 0;
   // un joueur correct économise pour le stade suivant au lieu de tout convertir en épines
-  const saving = (next !== undefined && next !== '' && stage >= 2 && s.stock.biomasse < stageBio) || (arbreAttendu && s.stock.biomasse < (ORGANS.arbremonde.cost.biomasse ?? 0) + 400) || (krakenAttendu && s.stock.biomasse < (ORGANS.abysse.cost.biomasse ?? 0) + 400);
+  const epargneEnCours = epargneBot !== null && s.epargne !== undefined;
+  const saving = epargneEnCours || (next !== undefined && next !== '' && stage >= 2 && s.stock.biomasse < stageBio) || (arbreAttendu && s.stock.biomasse < (ORGANS.arbremonde.cost.biomasse ?? 0) + 400) || (krakenAttendu && s.stock.biomasse < (ORGANS.abysse.cost.biomasse ?? 0) + 400);
   evolveStep(reserve, saving);
+  if (epargneBot !== null) pilotEpargne(i);
   if (krakenAttendu && s.stock.biomasse >= (ORGANS.abysse.cost.biomasse ?? 0) && canAffordCost(ORGANS.abysse.cost)) placerAbysse();
   if (arbreAttendu && canAffordCost(ORGANS.arbremonde.cost) && placeNear('arbremonde', 1.8)) arb.poses++;
 
@@ -1269,6 +1311,8 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'arbreAssaut') { journal.push(`P${s.planet} arbre posé ${now(i)}`); arb.assauts++; }
     else if (e.type === 'arbreAcheve') { journal.push(`P${s.planet} arbre achevé ${now(i)}`); arb.acheves++; }
     else if (e.type === 'arbreAbattu') { journal.push(`P${s.planet} arbre abattu ${now(i)}${e.fini ? '' : ' (chantier)'}`); arb.abattus++; if (e.fini) arb.achevesFinis++; }
+    else if (e.type === 'epargneReunie') { epStat.reunie = i; journal.push(`P${s.planet} épargne réunie ${now(i)}`); }
+    else if (e.type === 'epargneFinie') { epStat.fini = i; epStat.atteinte = e.atteinte; if (!e.atteinte) epStat.annulee++; journal.push(`P${s.planet} épargne ${e.atteinte ? 'atteinte' : 'abandonnée'} ${now(i)}`); }
     else if (e.type === 'krakenSaisit') kra.saisies++;
     else if (e.type === 'krakenNoie') kra.noyes++;
     else if (e.type === 'krakenFouet') kra.fouets++;
@@ -1359,4 +1403,8 @@ if (escadrille || process.argv.includes('--x-stats')) {
 if (kraken) console.log(`KRAKEN graine ${seed} | tentatives ${kra.tentative} | abysses posés ${kra.poses} | éclos ${kra.eclos} | vivant ${[...s.creatures.values()].filter((c) => c.type === 'kraken').length} | tentacules: prises ${kra.saisies} noyés ${kra.noyes} (compteur ${s.krakenNoyes ?? 0}) fouets ${kra.fouets} | planète ${s.planet} | stade ${s.evo.stage} | assaut ${s.waves.number}`);
 if (arbre) console.log(`ARBRE graine ${seed} | posés ${arb.poses} | achevés ${arb.acheves} | abattus ${arb.abattus} (dont achevés ${arb.achevesFinis}) | spores lâchées ${arb.spores} | debout à la fin ${s.arbre?.on ? 'oui' : 'non'} | planète ${s.planet} | assaut ${s.waves.number} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} neuro ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0}`);
 if (serpent) console.log(`SERPENT graine ${seed} | méga écloses ${(s.megasEclos ?? []).join(',') || 'aucune'} | débloqué ${serpentDebloque(s) ? 'oui' : 'non'} | serpent éclos ${journal.filter((l) => l.includes('mega serpent')).length} vivant ${[...s.creatures.values()].filter((c) => c.type === 'serpent').length} | PV ${[...s.creatures.values()].filter((c) => c.type === 'serpent').map((c) => Math.round(c.hp / c.maxHp * 100) + '%').join(',') || '-'} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} neuro ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0} | stade ${s.evo.stage} | planète ${s.planet} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'}`);
+if (epargneBot !== null) {
+  const v = vueEpargne(s);
+  console.log(`EPARGNE graine ${seed} | cible ${epargneNom} | activée ${epMin(epStat.debut)} min | réunie ${epMin(epStat.reunie)} min | ${epStat.fini >= 0 ? (epStat.atteinte ? 'ATTEINTE à ' + epMin(epStat.fini) + ' min' : 'abandonnée à ' + epMin(epStat.fini) + ' min') : 'non atteinte' + (v ? ' (' + Math.round(v.part * 100) + ' %, ' + v.lignes.map((l) => l.item + ' ' + Math.round(l.have) + '/' + Math.round(l.need)).join(' ') + ')' : '')} | lancée ${epStat.lancee ? 'oui' : 'non'} | bio max épargnée ${Math.round(epStat.bioMax)} | cerveau min ${Math.round(stats.minBrain)} | organes perdus ${stats.organsLost} | survie ${(s.tick / TPS / 60).toFixed(1)} min | stade ${s.evo.stage} | planète ${s.planet}`);
+}
 if (ailes) console.log(`AILES graine ${seed} | méga écloses ${megaBorn} | méga vivantes ${[...s.creatures.values()].filter((c) => CREATURES[c.type].mega).map((c) => c.type).join(',') || 'aucune'} | libellules ${[...s.creatures.values()].filter((c) => c.type === 'libellule').length} guêpes ${[...s.creatures.values()].filter((c) => c.type === 'guepe').length} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} | cocons ${[...s.organs.values()].filter((o) => o.type === 'cocon_royal').length} | planète ${s.planet} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'}`);

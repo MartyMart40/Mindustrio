@@ -26,6 +26,7 @@ import { tickMeteores } from './meteores';
 import { seedSites, tickSites } from './sites';
 import { adapter, tickMilieu } from './milieu';
 import { setOrders } from './orders';
+import { epargner, lancerEpargne, tickEpargne } from './epargne';
 import { WAVES } from '../content/content';
 
 /** Mods de départ d'une planète : la base, plus les gènes acquis. */
@@ -67,7 +68,7 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
     events: [], fx: [], gameOver: false,
     // sim-08 : champs optionnels propres à une planète, posés explicitement (l'essaimage
     // recopie cet état sur l'ancien : rien de la planète précédente ne doit survivre)
-    young: undefined, weather: undefined, alarm: undefined, adapt: undefined, pulsions: undefined, arbre: undefined, megasEclos: undefined,
+    young: undefined, weather: undefined, alarm: undefined, adapt: undefined, pulsions: undefined, arbre: undefined, megasEclos: undefined, epargne: undefined,
     ...(opts.defi ? { defi: { date: opts.defi.date, mod: opts.defi.mod } } : {}), // défi du jour (absent d'une partie normale)
     legacy: opts.legacy && opts.legacy.length > 0 ? [...opts.legacy] : undefined,
     legacyLevels: opts.legacyLevels && Object.keys(opts.legacyLevels).length > 0 ? { ...opts.legacyLevels } : undefined,
@@ -91,6 +92,7 @@ export function tick(state: GameState): void {
   tickWorld(state);
   tickTentacles(state);
   tickOrgans(state);
+  tickEpargne(state); // objectif d'épargne : annonce « réunie », abandon d'une cible devenue impossible
   tickPont(state); // pont aérien : vol des ballons
   tickArbre(state);
   tickSites(state);
@@ -128,6 +130,8 @@ export function applyCommand(state: GameState, cmd: Command): CmdResult {
     case 'ruche': return deplacerRuche(state, cmd.id, cmd.x, cmd.y);
     case 'kraken': return ordonnerKraken(state, cmd.x, cmd.y);
     case 'annulerPousse': return cancelGrowth(state, cmd.id, cmd.x, cmd.y);
+    case 'epargne': return epargner(state, cmd.cible);
+    case 'epargneLancer': return lancerEpargne(state);
   }
 }
 
