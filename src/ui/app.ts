@@ -27,6 +27,8 @@ import { getPref, setPref } from './confort';
 import { GardeFluidite } from './gardeFluidite';
 import { cycleForce, forceMeteo, teinteCycle } from '../render/cielMath';
 import { normStyle, paramsStyle } from '../render/style';
+import { AmbianceCiel } from '../render/ambianceCiel';
+import { niveauAmbianceCiel } from '../render/ambianceCielMath';
 import { Ciel, VOILE_CHAUD, VOILE_FLASH, VOILE_NUIT, VOILE_ORAGE } from '../render/ciel';
 import { normMode } from '../render/couleurs';
 import type { ModeCouleurs } from '../render/couleurs';
@@ -657,6 +659,7 @@ export function mount(root: HTMLElement): void {
       juice.draw(jg, cam, renderer.canvas.width / cam.w, t, renderer.lowDetail);
       ciel.eclActif = renderer.eclActif;
       ciel.draw(jg, cam, renderer.canvas.width / cam.w, t, game);
+      ambCiel.dessiner(cam, t, game, ciel.cycleForce);
       const couches: Element[] = [];
       for (let el = canvas.nextElementSibling; el && el.classList.contains('vx-voile'); el = el.nextElementSibling) couches.push(el);
       image = composerPrise({
@@ -778,6 +781,7 @@ export function mount(root: HTMLElement): void {
   }
   // ------------------------------------------------------------ taille
   const ciel = new Ciel();
+  const ambCiel = new AmbianceCiel();
   let voileNuitEl: HTMLElement | null = null;
   {
     // voiles de nuit : calques HTML juste au-dessus de la carte, sous l'interface
@@ -796,6 +800,9 @@ export function mount(root: HTMLElement): void {
     canvas.insertAdjacentElement('afterend', chaud);
     canvas.insertAdjacentElement('afterend', nuit);
     ciel.voileDom = { nuit, chaud, orage, flash };
+    // aurores, brouillard, arc-en-ciel, lucioles : calque au-dessus des voiles (pas assombri par la nuit)
+    const air = ambCiel.canvas;
+    if (air) { air.className = 'vx-voile vx-eclairage'; air.style.display = 'none'; flash.insertAdjacentElement('afterend', air); }
     // couche d'éclairage de nuit : au-dessus du voile de nuit simple, éteinte de jour et en qualité Basse
     const ecl = renderer.ecl.canvas;
     if (ecl) {
@@ -824,6 +831,8 @@ export function mount(root: HTMLElement): void {
     ciel.calm = fx.calm;
     ciel.level = fx.particleLevel;
     ciel.jourNuit = getPref('jourNuit') !== 'non';
+    ambCiel.jourNuit = ciel.jourNuit;
+    ambCiel.regler(niveauAmbianceCiel(getPref('qualite'), qs.lowDetail, qs.resolution), fx.calm);
     renderer.reglerEclairage(getPref('qualite'), qs.lowDetail, qs.resolution, fx.calm, normMode(getPref('couleurs')) === 'contraste');
     // voile de nuit simple selon le style (Encre : sépia, Néon : bleu nuit profond)
     const pst = paramsStyle(normStyle(getPref('style')));
@@ -3274,6 +3283,7 @@ export function mount(root: HTMLElement): void {
         juice.draw(jg, cam, renderer.canvas.width / cam.w, now / 1000, renderer.lowDetail);
         ciel.eclActif = renderer.eclActif;
         ciel.draw(jg, cam, renderer.canvas.width / cam.w, now / 1000, game);
+        ambCiel.dessiner(cam, now / 1000, game, ciel.cycleForce);
       } finally { cam.x = cx0; cam.y = cy0; }
       if (session.actif) chaleurApercu();
       if (frameNo % 12 === 1) { minimap.draw(game, cam); drawMinimapSites(minimap.canvas, game, minimap.radius, minimap.size); }
