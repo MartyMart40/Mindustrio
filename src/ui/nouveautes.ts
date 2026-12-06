@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 74,
+    titre: 'Retouches téléphone',
+    date: '2026-12-06',
+    points: [
+      'Carte galactique sur téléphone : les boutons de zoom passent en rangée sous le titre et ne cachent plus les planètes.',
+      'Les annonces de boss ne recouvrent plus la barre d’outils rapide, et l’encart « Pour commencer » ne touche plus l’objectif en paysage.',
+      'Textes du jeu harmonisés avec de vraies apostrophes typographiques.',
+    ],
+  },
+  {
     version: 73,
     titre: 'Bibittes plus vivantes',
     date: '2026-12-06',
@@ -57,16 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Nouvelle défense au stade 3, le Lance-ciel : une tige osseuse qui ne vise que les volants, deux fois plus loin que l’aiguillon, en grappes d’épines tirées en cloche. Redoutable contre le Zeppelin-forteresse (nacelles d’abord) : cinq Lance-ciel l’abattent en un peu plus d’une minute.',
       'Un conseil apparaît quand des volants humains arrivent et que tu n’as rien pour toucher le ciel.',
       'Qualité Haute plus fluide : les parties fixes du cerveau évolué (couronne, relief, yeux) sont mises en cache, sans changement visible.',
-    ],
-  },
-  {
-    version: 68,
-    titre: 'Zeppelin-forteresse',
-    date: '2026-12-06',
-    points: [
-      'Nouveau boss à partir de la planète 4 : le Zeppelin-forteresse, un dirigeable géant qui ne craint que les attaques aériennes. Il largue des tapis de bombes (ombres d’alerte au sol), des parachutistes derrière tes défenses, et la nuit son projecteur affaiblit les organes éclairés. Détruis ses nacelles-canons une à une avant de percer l’enveloppe ; il s’écrase en flammes et laisse de la ferraille.',
-      'Il ne vient jamais si tu n’as aucun moyen de toucher le ciel : un conseil t’invite alors à bâtir un Aérodrome ou des défenses anti-aériennes. Disponible aussi dans le Bac à sable.',
-      'Plus fluide sur téléphone : la mini-carte n’est plus redessinée quand elle est cachée et garde son décor en cache, et plusieurs calculs répétés à chaque image sont mis en mémoire.',
     ],
   },
 ];
