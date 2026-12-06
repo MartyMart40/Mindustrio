@@ -22,7 +22,7 @@ export { getVibrations, peutVibrer, setVibrations } from './vibre';
 export type SfxName =
   | 'pousse' | 'organe' | 'retire' | 'absorbe' | 'tir' | 'tirHumain' | 'acide' | 'mort'
   | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil' | 'coupe' | 'avantPoste' | 'adaptation' | 'mega' | 'surgit' | 'bombe' | 'nuee' | 'boss' | 'bossChute' | 'bossPas' | 'bossCanon' | 'arbre' | 'chute' | 'impact'
-  | 'criRampant' | 'criVolant' | 'rugissement' | 'stridule';
+  | 'criRampant' | 'criVolant' | 'rugissement' | 'stridule' | 'ruche' | 'dard';
 
 const MUTE_KEY = 'voracine.muet';
 const VOLUME_KEY = 'voracine.volume';
@@ -35,7 +35,7 @@ const GAP: Record<SfxName, number> = {
   assaut: 3000, repousse: 3000, cerveau: 700, evolution: 300, stade: 1000, defaite: 4000, refus: 250, famine: 6000, croissance: 1500, jonction: 400, essaim: 3000, bastion: 1500, forteresse: 3000, conquete: 3000,
   ui: 60, pose: 120, alerte: 3000, gain: 400, explosion: 120, site: 1200, debarque: 2500, conseil: 4000, coupe: 1200, avantPoste: 2000, adaptation: 1500, mega: 4000, surgit: 160, bombe: 110, nuee: 900,
   boss: 6000, bossChute: 6000, bossPas: 700, bossCanon: 1500, arbre: 8000, chute: 4000, impact: 4000,
-  criRampant: 450, criVolant: 450, rugissement: 1500, stridule: 260,
+  criRampant: 450, criVolant: 450, rugissement: 1500, stridule: 260, ruche: 2000, dard: 220,
 };
 /** sons qui passent même quand toutes les voix sont prises */
 const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega', 'boss', 'bossChute', 'arbre', 'chute', 'impact']);
@@ -728,6 +728,18 @@ export class Sfx {
           this.noise('highpass', 4500, 3000, 0.16, 0.04 * vol);
           break;
         }
+        case 'ruche':
+          // bourdonnement doux et grave d'une ruche : trois ailes très désaccordées, souffle fin, long et sans attaque brusque
+          this.tone('sawtooth', 96 * r, 100 * r, 2.4, 0.018 * vol, 0.0);
+          this.tone('sawtooth', 101 * r, 97 * r, 2.4, 0.016 * vol, 0.05);
+          this.tone('triangle', 192 * r, 198 * r, 2.2, 0.02 * vol, 0.1);
+          this.noise('bandpass', 700, 900, 2.0, 0.018 * vol, 0.1, 2);
+          break;
+        case 'dard':
+          // dard : sifflement fin qui plonge, petit claquement à l'impact
+          this.tone('sine', 1900 * r, 520 * r, 0.16, 0.07 * vol);
+          this.noise('highpass', 3200, 2000, 0.05, 0.05 * vol, 0.13);
+          break;
         case 'famine':
           this.tone('sine', 196, 147, 0.5, 0.2);
           this.tone('sine', 147, 98, 0.7, 0.2, 0.45);

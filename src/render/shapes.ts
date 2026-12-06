@@ -50,7 +50,7 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'arbremonde']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'ruchevol', 'arbremonde']);
 
 /**
  * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût ; pour le pont, > 0 veut dire « ballon parti ».
@@ -524,6 +524,33 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       disc(g, x, by + ry + 0.01 * u, 0.045 * u); g.fill();
       g.fillStyle = ra(255, 255, 255, 0.65);
       g.beginPath(); g.ellipse(x - 0.09 * u, by - 0.1 * u, 0.045 * u, 0.08 * u, -0.5, 0, TAU); g.fill();
+      break;
+    }
+    case 'ruchevol': {
+      // souche de la ruche flottante : coupelle sombre cerclée de chair, un gâteau d'alvéoles dorées qui gonfle ; `kick` > 0 : la ruche
+      // s'est envolée (elle est dessinée en l'air par ruche.ts) et il ne reste que la coupelle vide, d'où part le fil de soie
+      g.fillStyle = '#2a1a22';
+      disc(g, x, y + 0.04 * u, 0.42 * u); g.fill(); g.stroke();
+      g.strokeStyle = tc('#c2457f'); g.lineWidth = 0.055 * u;
+      disc(g, x, y + 0.04 * u, 0.34 * u); g.stroke();
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.05 * u;
+      const cells: [number, number][] = kick > 0 ? [[0, 0]] : [[0, 0], [-0.17, -0.1], [0.17, -0.1], [-0.17, 0.12], [0.17, 0.12], [0, -0.22], [0, 0.24]];
+      for (let i = 0; i < cells.length; i++) {
+        const cx = cells[i][0], cy = cells[i][1];
+        g.fillStyle = kick > 0 ? '#1a0f16' : i % 2 === 0 ? col : shade(col, -0.18);
+        g.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = Math.PI / 6 + (k * TAU) / 6;
+          const px = x + cx * u + Math.cos(a) * 0.11 * u, py = y + cy * u + Math.sin(a) * 0.11 * u;
+          if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
+        }
+        g.closePath(); g.fill(); g.stroke();
+      }
+      if (kick === 0) {
+        const bat = t === 0 ? 0 : Math.sin(t * 2.2);
+        g.fillStyle = ra(255, 244, 190, 0.5 + bat * 0.1);
+        disc(g, x - 0.04 * u, y - 0.06 * u, 0.07 * u); g.fill();
+      }
       break;
     }
     case 'meduse': {

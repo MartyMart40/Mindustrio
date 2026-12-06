@@ -3,7 +3,7 @@
  * Les tests sont purs et ne font que lire l'état. La mémoire vit dans localStorage,
  * à part de la sauvegarde de la partie : un haut fait débloqué le reste.
  */
-import { METEORES } from '../content/content';
+import { METEORES, RUCHE } from '../content/content';
 import { conquestStatus } from '../sim/planet';
 import { TPS } from '../sim/types';
 import type { GameState } from '../sim/types';
@@ -52,6 +52,7 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'arbre-monde', nom: 'Arbre-monde dressé', description: 'Achève l’Arbre-monde, la merveille du stade 4.', test: (s) => (s.arbre?.acheves ?? 0) > 0 },
   { id: 'pillard', nom: 'Pillard', description: 'Détruis tous les camions d’un convoi de ravitaillement.', test: (s) => (s.convoi?.pillages ?? 0) > 0 },
   { id: 'chasseur-etoiles', nom: 'Chasseur d’étoiles', description: 'Relie 5 fragments célestes tombés d’une pluie de météores.', test: (s) => (s.meteores?.relies ?? 0) >= METEORES.hautFait },
+  { id: 'ciel-peuple', nom: 'Ciel peuplé', description: 'Déplace une ruche flottante à plus de ' + RUCHE.hautFait + ' tuiles de sa souche.', test: (s) => (s.rucheLoin ?? 0) > RUCHE.hautFait },
   { id: 'creatures-30', nom: 'Grouillement', description: 'Réunis 30 créatures en vie.', test: (s) => s.creatures.size >= 30 },
 ];
 

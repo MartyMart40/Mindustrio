@@ -117,6 +117,8 @@ export type OrganId =
   | 'cocon_royal'
   /** volants lourds (stade 4) : frelons de siège et Porte-nuée. */
   | 'aerodrome'
+  /** ruche flottante : s'élève une fois mûre et dérive où le joueur la mène (voir ruche.ts). */
+  | 'ruchevol'
   /** défense volante : nid qui garde une méduse flottante, ne touche que l'air. */
   | 'meduse'
   /** nid qui entretient des ouvrières ailées : soin, chantier, coupures. */
@@ -125,6 +127,23 @@ export type OrganId =
   | 'pont'
   /** merveille (stade 4) : l'Arbre-monde, unique par planète (voir ARBRE et arbre.ts). */
   | 'arbremonde';
+
+/** Ruche flottante en l'air (voir RUCHE et sim/ruche.ts) : position, hauteur d'envol, destination, vie. */
+export interface Ruche {
+  x: number; y: number; hp: number;
+  /** envol de 0 (au sol) à 1 (en l'air, mobile) */
+  z: number;
+  /** destination (tuile), absente si elle stationne */
+  tx?: number; ty?: number;
+  /** tics avant le prochain dard */
+  cd: number;
+  /** dernier dard : lieu d'impact et tics restants (rendu) */
+  dx: number; dy: number; dt: number;
+  /** point d'attache du fil de soie : l'élément relié le plus proche (recalculé de temps en temps) */
+  ax: number; ay: number;
+  /** distance maximale (tuiles) atteinte depuis la souche */
+  max: number;
+}
 
 /** Méduse d'un nid de méduse-sentinelle (voir MEDUSE) : position au sol, vie, tics avant d'être refaite. */
 export interface Meduse {
@@ -191,6 +210,8 @@ export interface Organ {
   ouv?: Ouvriere[];
   /** pont aérien : le vol en cours (absent : au repos). */
   pont?: PontVol;
+  /** ruche flottante : la ruche en l'air (absente avant le premier tic de l'organe mûr). */
+  ruche?: Ruche;
   /** tic de la pose (droit à l'erreur, voir ANNULATION) ; absent = ancienne sauvegarde, jamais remboursé en entier. */
   born?: number;
 }
@@ -533,6 +554,11 @@ export type SimEvent =
   | { type: 'pontVol'; x: number; y: number; tx: number; ty: number }
   | { type: 'pontRelie'; x: number; y: number; tx: number; ty: number; n: number }
   | { type: 'pontRate'; x: number; y: number }
+  /** ruche flottante : elle s'élève (x, y), part vers (tx, ty), lâche un dard sur (tx, ty), ou s'écrase en (x, y). */
+  | { type: 'rucheEnvol'; x: number; y: number }
+  | { type: 'rucheVol'; x: number; y: number; tx: number; ty: number }
+  | { type: 'rucheDard'; x: number; y: number; tx: number; ty: number }
+  | { type: 'rucheChute'; x: number; y: number }
   | { type: 'epuise'; x: number; y: number; kind: NodeKind }
   | { type: 'ichor'; x: number; y: number }
   | { type: 'avantPosteDetruit'; x: number; y: number }
@@ -781,6 +807,8 @@ export interface GameState {
    * objectifs accomplis, etc. Remise à zéro à l'essaimage si l'interface le souhaite.
    */
   ui?: { done?: string[]; [k: string]: unknown };
+  /** ruche flottante : plus grande distance (tuiles) franchie depuis une souche, pour le haut fait « Ciel peuplé ». */
+  rucheLoin?: number;
 
   events: SimEvent[];
   fx: Fx[];
@@ -803,6 +831,8 @@ export type Command =
   | { type: 'consigne'; id: number; hatch?: CreatureId; posture?: PostureId }
   /** pont aérien : le ballon de l'organe `id` part vers la tuile (x, y), sur l'autre rive. */
   | { type: 'pont'; id: number; x: number; y: number }
+  /** ruche flottante : l'organe `id` dérive vers la tuile (x, y). */
+  | { type: 'ruche'; id: number; x: number; y: number }
   /**
    * droit à l'erreur : annule une pousse en cours ou récente (moins de ANNULATION.windowTicks),
    * désignée par son id (GrowthJob.id) ou par une de ses tuiles (segment poussé ou tuile encore à pousser).

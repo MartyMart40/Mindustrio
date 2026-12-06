@@ -17,6 +17,7 @@ import { biomeRules, fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, r
 import { defiMult } from './defi';
 import { weatherMult } from './weather';
 import { tickMeduses } from './meduse';
+import { ruchePatrouille, tickRuches } from './ruche';
 import { convoyArrived, convoyDied, nearestTruck } from './convoi';
 import { escouadeTick } from './meteores';
 import { tickOuvrieres } from './ouvrieres';
@@ -643,7 +644,12 @@ function tickCreatures(state: GameState): void {
       const truck = posture === 'chasse' && state.convoi?.cur !== undefined ? nearestTruck(state, c.x, c.y, CONVOI.rally) : null;
       const muster = truck !== null || posture === 'garde' || def.hunter || (posture === 'escorte' && alarm !== undefined) ? null : musterPoint(state, c);
       const tree = truck === null && c.ttl !== undefined ? arbreOrganeProche(state) : undefined;
-      if (truck !== null) {
+      // ruche flottante : un frelon sans cible patrouille autour de la ruche en l'air la plus proche
+      const ruche = truck === null && tree === undefined && c.type === 'frelon' && posture !== 'garde' ? ruchePatrouille(state, c.x, c.y) : null;
+      if (ruche !== null) {
+        const an = a + state.tick * 0.012;
+        gx = ruche.x + Math.cos(an) * (2.2 + r * 0.45); gy = ruche.y - 0.8 + Math.sin(an) * (1.6 + r * 0.3); reach = 0.3;
+      } else if (truck !== null) {
         gx = truck.x + Math.cos(a) * r * 0.4; gy = truck.y + Math.sin(a) * r * 0.4; reach = 0.3;
       } else if (tree !== undefined) {
         // spore sans cible : elle tournoie autour de l'arbre
@@ -1744,6 +1750,7 @@ export function tickCombat(state: GameState): void {
 
   tickDefense(state);
   tickMeduses(state, allHumans);
+  tickRuches(state, allHumans);
   tickOuvrieres(state, allHumans);
   tickCreatures(state);
   tickHumans(state);

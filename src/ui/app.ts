@@ -54,6 +54,8 @@ import type { FicheModel } from './fiche';
 import { RETRAIT_ANNULE_S, UNDO_REFRESH_FRAMES, boutonAnnuler, boutonAnnulerRetrait, retraitDirect, compteARebours, ligneFiche, messageAnnule } from './annulation';
 import { barrePont, conseilPont, indiceTerrain, libellePont, lignesPont } from './pontUi';
 import { planPont } from '../sim/pont';
+import { planRuche, ruchesEnVol } from '../sim/ruche';
+import { barreRuche, conseilRuche, conseilStadeRuche, libelleRuche, lignesRuche } from './rucheUi';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, prefereCerveau, proposalText } from './pousse';
 import type { Proposition } from './pousse';
 import { stalePointerIds } from './pointeurs';
@@ -1028,11 +1030,23 @@ export function mount(root: HTMLElement): void {
   /** Pont aérien : organe dont on vise l'autre rive (0 : aucun) et tuile choisie (confirmée par la barre ou par un second toucher) */
   let pontVise = 0;
   let pontCible: Pt | null = null;
-  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; colle = null; pontVise = 0; pontCible = null; };
+  /** Ruche flottante : organe qu'on mène (0 : aucun) et point choisi (confirmé par la barre ou par un second toucher) */
+  let rucheVise = 0;
+  let rucheCible: Pt | null = null;
+  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; colle = null; pontVise = 0; pontCible = null; rucheVise = 0; rucheCible = null; };
   /** « Lancer le pont » : ferme la fiche et attend la tuile de l'autre rive. */
   function fichePont(): void {
     const s = sel;
     const o = s && s.organ ? game.organs.get(s.organ) : undefined;
+    if (o && !game.gameOver && o.type === 'ruchevol') {
+      // « Déplacer » : même bouton de fiche, la visée est celle de la ruche flottante
+      if (libelleRuche(o) === undefined) return;
+      closeInspect();
+      selectTool({ kind: 'aucun' });
+      clearPending();
+      rucheVise = o.id; rucheCible = null;
+      return;
+    }
     if (!o || game.gameOver || libellePont(o) === undefined) return;
     closeInspect();
     selectTool({ kind: 'aucun' });
@@ -1052,6 +1066,21 @@ export function mount(root: HTMLElement): void {
     if (r.ok) {
       pontVise = 0; pontCible = null;
       hud.toast('Le ballon s’envole vers l’autre rive.', 'good', undefined, 'pont');
+      sfx.play('organe');
+    }
+  }
+  /** Un toucher en visée de ruche : le point devient la cible ; retoucher une cible valide lance la dérive. */
+  function actRuche(t: Pt): void {
+    const o = game.organs.get(rucheVise);
+    if (!o || o.ruche === undefined) { rucheVise = 0; rucheCible = null; return; }
+    if (rucheCible && rucheCible.x === t.x && rucheCible.y === t.y && planRuche(game, rucheVise, t.x, t.y).ok) { confirmRuche(); return; }
+    rucheCible = { x: t.x, y: t.y };
+  }
+  function confirmRuche(): void {
+    if (!rucheVise || !rucheCible || game.gameOver) return;
+    const r = command({ type: 'ruche', id: rucheVise, x: rucheCible.x, y: rucheCible.y });
+    if (r.ok) {
+      rucheVise = 0; rucheCible = null;
       sfx.play('organe');
     }
   }
@@ -1406,6 +1435,7 @@ export function mount(root: HTMLElement): void {
     if (game.gameOver) return;
     if (colle) { colle.at = { x: t0.x, y: t0.y }; colle.key = ''; return; }
     if (pontVise) { actPont(t0); return; }
+    if (rucheVise) { actRuche(t0); return; }
     const t = snapLine(t0, cam.wx(p.x), cam.wy(p.y));
     const k = tkey(t.x, t.y);
     if (tool.kind === 'aucun') {
@@ -1566,7 +1596,7 @@ export function mount(root: HTMLElement): void {
         subject: 'o' + o.id, organ: o.type, title: def.name, hp: { cur: Math.ceil(o.hp), max: o.maxHp }, status: sp.status,
         desc: def.desc, more, next: nextLabel(ids, o.id), tune: tunable(o.type), codex: true, remove: true,
         annulable: ficheFraiche(o.id), orders: consigneModel(o, consignesAuxAutres(game.organs, o.id).length),
-        same: true, copier: copierLabel(o.id), pont: libellePont(o),
+        same: true, copier: copierLabel(o.id), pont: libelleRuche(o) ?? libellePont(o),
       };
     }
     const k = tkey(s.tx, s.ty);
@@ -1964,10 +1994,11 @@ export function mount(root: HTMLElement): void {
       if (hud.close()) return;
       if (sel || tune.openId) { closeInspect(); return; }
       // d'abord la proposition ou le choix du départ, puis l'outil
-      if (proposal || picking || ghost || removal || geste || colle || pontVise) { clearPending(); return; }
+      if (proposal || picking || ghost || removal || geste || colle || pontVise || rucheVise) { clearPending(); return; }
       selectTool({ kind: 'aucun' });
       return;
     }
+    if (k === 'Enter' && rucheVise && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmRuche(); return; }
     if (k === 'Enter' && pontVise && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmPont(); return; }
     if (k === 'Enter' && hud.open === 'aucun' && (proposal || ghost || removal || geste || colle) && !(tg && tg.tagName === 'BUTTON')) {
       e.preventDefault();
@@ -2050,6 +2081,7 @@ export function mount(root: HTMLElement): void {
           sfx.play('stade');
           hud.toast('Le cerveau-mère atteint le stade ' + (STAGE_NAMES[ev.stage] || ev.stage) + '.', 'good', undefined, 'stade');
           if (ev.stage === 3) { const cm = conseilStade3(methaneBudget(game, 'stade4')); if (cm) adviseOnce('conseil-methane-s4', cm); }
+          { const cr = conseilStadeRuche(ev.stage); if (cr !== null) adviseOnce('conseil-ruche-stade', cr); }
           break;
         case 'evolution': {
           const def = EVOLUTIONS.find((d) => d.id === ev.id);
@@ -2106,6 +2138,25 @@ export function mount(root: HTMLElement): void {
           renderer.joinFx(ev.tx, ev.ty, now / 1000);
           sfx.play('jonction');
           hud.toast('Pont aérien tendu : l’autre rive est reliée.', 'good', { x: ev.tx, y: ev.ty }, 'pont');
+          break;
+        case 'rucheEnvol':
+          sfx.play('organe');
+          hud.toast('Ta ruche s’élève dans le ciel.', 'good', { x: ev.x, y: ev.y }, 'ruche');
+          adviseOnce('conseil-ruche', conseilRuche());
+          break;
+        case 'rucheVol':
+          hud.toast('La ruche dérive vers sa destination.', 'good', { x: ev.tx, y: ev.ty }, 'ruche');
+          break;
+        case 'rucheDard': {
+          // le dard s'entend (à peine hors de la vue), plus ou moins à gauche ou à droite selon sa place à l'écran
+          const sxv = cam.sx(ev.tx), syv = cam.sy(ev.ty);
+          const vue = sxv >= 0 && sxv <= cam.w && syv >= 0 && syv <= cam.h;
+          sfx.play('dard', vue ? 1 : 0.2, Math.max(-1, Math.min(1, (sxv / Math.max(1, cam.w)) * 2 - 1)));
+          break;
+        }
+        case 'rucheChute':
+          sfx.play('explosion');
+          hud.toast('La ruche flottante s’écrase !', 'bad', { x: ev.x, y: ev.y }, 'ruche');
           break;
         case 'pontRate':
           sfx.play('refus');
@@ -2696,6 +2747,8 @@ export function mount(root: HTMLElement): void {
         dim('Les humains la visent. Crevée, elle répand ' + POCHE_SPILL + ' de biomasse');
       } else if (od.pont) {
         for (const l of lignesPont(game, organ)) lines.push(l);
+      } else if (od.ruchevol) {
+        for (const l of lignesRuche(organ)) lines.push(l);
       } else if (organ.type === 'vortex') {
         dim('Envoie chaque paquet droit au cerveau' + (od.ammo ? ' pour ' + costWords(od.ammo) : ''));
       } else if (od.range && od.damage && od.cooldown) {
@@ -2834,7 +2887,7 @@ export function mount(root: HTMLElement): void {
     // simulation à pas fixe : la vitesse effective ralentit ou arrête le temps pendant la pose
     const eff = effectiveSpeed(speed, {
       tool: tool.kind !== 'aucun',
-      pending: !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || tune.openId !== 0,
+      pending: !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || rucheVise !== 0 || tune.openId !== 0,
       tracing: !!down && down.mode === 'trace',
       pref: getPref('pose') as PosePref,
       assault: game.waves.phase === 'assaut',
@@ -2939,6 +2992,14 @@ export function mount(root: HTMLElement): void {
       const po = game.organs.get(pontVise);
       if (game.gameOver || !po || po.pont !== undefined || tool.kind !== 'aucun') { pontVise = 0; pontCible = null; }
     }
+    if (rucheVise) {
+      const ro = game.organs.get(rucheVise);
+      if (game.gameOver || !ro || ro.ruche === undefined || tool.kind !== 'aucun') { rucheVise = 0; rucheCible = null; }
+    }
+    {
+      const rto = rucheVise ? (rucheCible ?? overlay.hover) : null;
+      overlay.viseRuche = rucheVise ? { id: rucheVise, to: rto, ok: rto !== null && planRuche(game, rucheVise, rto.x, rto.y).ok } : null;
+    }
     {
       const to = pontVise ? (pontCible ?? overlay.hover) : null;
       overlay.visePont = pontVise ? { id: pontVise, to, ok: to !== null && planPont(game, pontVise, to.x, to.y).ok } : null;
@@ -3011,7 +3072,7 @@ export function mount(root: HTMLElement): void {
       }
     }
     // pendant un tracé au doigt ou une proposition, l'étiquette du dessin et la barre suffisent : pas d'infobulle
-    const noTip = !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || (!!down && down.mode === 'trace' && down.type === 'touch') || btnDrag || (!!down && down.mode === 'peinture');
+    const noTip = !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || rucheVise !== 0 || (!!down && down.mode === 'trace' && down.type === 'touch') || btnDrag || (!!down && down.mode === 'peinture');
     // « Montrer » : la pastille suit, et le voile s'efface après FOCUS_MS (temps réel)
     if (overlay.focus && now > overlay.focus.until) clearFocus();
     hud.showFocus(overlay.focus ? focusInfo : '');
@@ -3042,6 +3103,7 @@ export function mount(root: HTMLElement): void {
           else bar = proposalText(proposal.plan, game.stock.biomasse);
         }
         else if (pontVise) { bar = barrePont(game, pontVise, pontCible); onOk = confirmPont; onNo = clearPending; }
+        else if (rucheVise) { bar = barreRuche(game, rucheVise, rucheCible); onOk = confirmRuche; onNo = clearPending; }
         else if (ghost && tool.kind === 'organe') { bar = poseText(ORGANS[tool.organ].name, ORGANS[tool.organ].cost, ghostCheck(ghost), game.stock); onOk = confirmGhost; onNo = clearPending; }
         else if (removal && tool.kind === 'retirer') { bar = removalText(removal.r); onOk = confirmRemoval; onNo = clearPending; }
       }
@@ -3104,6 +3166,14 @@ export function mount(root: HTMLElement): void {
       try {
         const cadre = { x0: cam.wx(0) - 1, x1: cam.wx(cam.w) + 1, y0: cam.wy(0) - 1, y1: cam.wy(cam.h) + 1 };
         voixBibittes.mettreAJour(sfx, game.creatures, cadre, performance.now());
+        // ruches flottantes à l'écran : bourdonnement doux, plus fort au centre, placé à gauche ou à droite selon sa position
+        if (game.organs.size > 0) for (const r of ruchesEnVol(game)) {
+          const sxv = cam.sx(r.x), syv = cam.sy(r.y);
+          if (sxv < -40 || sxv > cam.w + 40 || syv < -60 || syv > cam.h + 40) continue;
+          const mid = 1 - Math.min(1, Math.abs(sxv / Math.max(1, cam.w) - 0.5) * 1.6);
+          sfx.play('ruche', 0.35 + 0.5 * mid, Math.max(-1, Math.min(1, (sxv / Math.max(1, cam.w)) * 2 - 1)));
+          break;
+        }
       } catch { /* rien */ }
     }
     if (frameNo % 30 === 3) sfx.setStade(game.evo.stage);

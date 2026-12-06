@@ -22,6 +22,8 @@ import { planUsine } from '../src/sim/auto';
 import { serialize } from '../src/sim/save';
 import { meduseCharge } from '../src/sim/meduse';
 import { ouvrieresVivantes } from '../src/sim/ouvrieres';
+import { ancrePlusProche } from '../src/sim/ruche';
+import { RUCHE } from '../src/content/content';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const quiet = process.argv.includes('--quiet');
@@ -67,6 +69,8 @@ const arb = { poses: 0, acheves: 0, abattus: 0, achevesFinis: 0, spores: 0, assa
 const terrier = process.argv.includes('--x-terrier');
 /** --x-meduse : au stade 3, 3 méduses-sentinelles (nids antiaériens) du côté de l'assaut : mesure de leur effet sur les drones et le Croiseur. */
 const meduse = process.argv.includes('--x-meduse');
+/** --x-ruche : au stade 3, une Ruche flottante près du cerveau ; une fois en l'air, le bot la mène vers le bastion le plus proche (dans la limite de sa portée) : mesure de l'effet des dards et du ralliement. */
+const rucheVol = process.argv.includes('--x-ruche');
 /** --x-ouvrieres : au stade 3, 2 nids d'ouvrières près du cerveau dès que possible : mesure de leur effet sur les organes perdus et les coupes. */
 const ouvrieres = process.argv.includes('--x-ouvrieres');
 const ter = { surgit: 0, bombes: 0, nuees: 0, moucherons: 0 };
@@ -501,6 +505,30 @@ function prune(net: Net): void {
   }
   if (deadSince.size > 4 * s.segments.size + 100) {
     for (const k of deadSince.keys()) if (!s.segments.has(k)) deadSince.delete(k);
+  }
+}
+
+// ------------------------------------------------------------ ruche flottante
+const rucheStats = { poses: 0, ordres: 0, dards: 0, chutes: 0, loin: 0 };
+/** --x-ruche, une fois par seconde : pose la ruche dès qu'elle est payée (réserve de biomasse comprise), puis la mène vers le bastion le plus proche. */
+function piloterRuche(): void {
+  if (s.evo.stage < ORGANS.ruchevol.stage) return;
+  if (count('ruchevol') < 1 && s.stock.biomasse > 1400 && canAffordCost(ORGANS.ruchevol.cost, { biomasse: 400 }) && placeNear('ruchevol', 1.2)) rucheStats.poses++;
+  for (const o of s.organs.values()) {
+    if (o.type !== 'ruchevol' || o.ruche === undefined || o.ruche.z < 1 || o.ruche.tx !== undefined) continue;
+    // au-dessus du bastion le plus proche : à défaut, la forteresse ouverte
+    let cible: Outpost | null = null, bd = Infinity;
+    for (const p of s.outposts.values()) {
+      if (p.hp <= 0 || (p.kind !== 'bastion' && p.kind !== 'forteresse')) continue;
+      const d = (p.x - o.x) * (p.x - o.x) + (p.y - o.y) * (p.y - o.y);
+      if (d < bd) { bd = d; cible = p; }
+    }
+    if (cible === null) continue;
+    // point de la droite colonie-bastion le plus loin permis : la ruche s'arrête à la portée de son fil de soie
+    const a = ancrePlusProche(s, cible.x + 0.5, cible.y + 0.5);
+    const k = a.d <= RUCHE.range - 1 ? 1 : (RUCHE.range - 1) / a.d;
+    const tx = Math.floor(a.x + (cible.x + 0.5 - a.x) * k), ty = Math.floor(a.y + (cible.y + 0.5 - a.y) * k);
+    if (applyCommand(s, { type: 'ruche', id: o.id, x: tx, y: ty }).ok) rucheStats.ordres++;
   }
 }
 
@@ -1113,6 +1141,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   let corpses = 0;
   const humansBefore = b0 ? new Map([...s.humans].map(([id, h]) => [id, { type: h.type, x: h.x, y: h.y, ttl: h.ttl }])) : null;
   tick(s);
+  if (rucheVol && i % TPS === 0) piloterRuche();
   if (i % TPS === 0 && (ailes || reine || portenuee)) suiviMegas(i);
   if (b0 && humansBefore && s.planet === b0.planet) {
     for (const [id, h] of humansBefore) {
@@ -1167,6 +1196,8 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   }
   for (const e of s.events) {
     if (e.type === 'coupe') stats.cuts++;
+    else if (e.type === 'rucheDard') rucheStats.dards++;
+    else if (e.type === 'rucheChute') rucheStats.chutes++;
     else if (e.type === 'bastionDetruit') { journal.push(`P${s.planet} bastion ${now(i)}`); siegePause = s.tick + (s.stock.biomasse > 8000 ? 1 : 4) * 60 * TPS; dismantle.push({ x: e.x, y: e.y }); }
     else if (e.type === 'forteresseOuverte') { journal.push(`P${s.planet} ouverte ${now(i)}`); fortressOpenAt = s.tick; }
     else if (e.type === 'planeteConquise') journal.push(`P${s.planet} conquise ${now(i)}`);
@@ -1261,6 +1292,7 @@ if (ailes || reine || portenuee) {
   const vie = (m: { born: number; died?: number }): number => ((m.died ?? total) - m.born) / TPS / 60;
   console.log(`MEGAS graine ${seed} | écloses ${l.length} | mortes ${mort.length} | vie moyenne ${l.length ? (l.reduce((a, m) => a + vie(m), 0) / l.length).toFixed(1) : '-'} min | vie moyenne des mortes ${mort.length ? (mort.reduce((a, m) => a + vie(m), 0) / mort.length).toFixed(1) : '-'} min | détail ${l.map((m) => m.type + ' P' + m.planet + ' ' + vie(m).toFixed(1) + (m.died === undefined ? '+' : '')).join(', ') || 'aucune'}`);
 }
+if (rucheVol) console.log(`RUCHE graine ${seed} | posées ${rucheStats.poses} | ordres ${rucheStats.ordres} | dards ${rucheStats.dards} | chutes ${rucheStats.chutes} | plus loin ${(s.rucheLoin ?? 0).toFixed(1)} tuiles | ruches en vie ${count('ruchevol')} | frelons ${[...s.creatures.values()].filter((c) => c.type === 'frelon').length} | planète ${s.planet} | assaut ${s.waves.number} | tués ${s.stats.humansKilled} | stock bio ${s.stock.biomasse | 0}`);
 if (portenuee) console.log(`PORTENUEE graine ${seed} | aérodromes ${[...s.organs.values()].filter((o) => o.type === 'aerodrome').length} | Porte-nuée éclos ${journal.filter((l) => l.includes('mega portenuee')).length} vivant ${[...s.creatures.values()].filter((c) => c.type === 'portenuee').length} | libellules ${[...s.creatures.values()].filter((c) => c.type === 'libellule').length} frelons ${[...s.creatures.values()].filter((c) => c.type === 'frelon').length} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} neuro ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0} | stade ${s.evo.stage} | planète ${s.planet} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'}`);
 if (arbre) console.log(`ARBRE graine ${seed} | posés ${arb.poses} | achevés ${arb.acheves} | abattus ${arb.abattus} (dont achevés ${arb.achevesFinis}) | spores lâchées ${arb.spores} | debout à la fin ${s.arbre?.on ? 'oui' : 'non'} | planète ${s.planet} | assaut ${s.waves.number} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} neuro ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0}`);
 if (ailes) console.log(`AILES graine ${seed} | méga écloses ${megaBorn} | méga vivantes ${[...s.creatures.values()].filter((c) => CREATURES[c.type].mega).map((c) => c.type).join(',') || 'aucune'} | libellules ${[...s.creatures.values()].filter((c) => c.type === 'libellule').length} guêpes ${[...s.creatures.values()].filter((c) => c.type === 'guepe').length} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} | cocons ${[...s.organs.values()].filter((o) => o.type === 'cocon_royal').length} | planète ${s.planet} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'}`);

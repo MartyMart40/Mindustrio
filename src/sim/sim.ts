@@ -14,6 +14,7 @@ import { ensureArea, planetTargets, tickWorld } from './world';
 import { cancelGrowth, rebuildDerived, refreshDerived, removeAt, startGrowth, tickTentacles } from './tentacles';
 import { placeOrgan, tickOrgans, tuneOrgan } from './organs';
 import { lancerPont, tickPont } from './pont';
+import { deplacerRuche } from './ruche';
 import { tickArbre } from './arbre';
 import { awakenLegacy, evolve, overdrive, tickBrain } from './evolution';
 import { tickWeather } from './weather';
@@ -123,6 +124,7 @@ export function applyCommand(state: GameState, cmd: Command): CmdResult {
     case 'surregime': return overdrive(state);
     case 'consigne': return setOrders(state, cmd.id, cmd.hatch, cmd.posture); // sim-06
     case 'pont': return lancerPont(state, cmd.id, cmd.x, cmd.y);
+    case 'ruche': return deplacerRuche(state, cmd.id, cmd.x, cmd.y);
     case 'annulerPousse': return cancelGrowth(state, cmd.id, cmd.x, cmd.y);
   }
 }

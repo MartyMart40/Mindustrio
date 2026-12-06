@@ -187,6 +187,8 @@ export interface OrganDef {
   pont?: true;
   /** merveille : une seule vivante par planète, jamais refaite par un nid (voir ARBRE). */
   merveille?: true;
+  /** ruche flottante : une fois mûre, elle s'élève et dérive où le joueur la mène (voir RUCHE). */
+  ruchevol?: true;
 }
 
 /** Réserve de biomasse que le cocon royal laisse toujours au stock (en plus de BROOD_RESERVE) : il ne vide pas le cerveau. */
@@ -284,6 +286,26 @@ export const MEDUSE = {
   respawn: 25 * TPS, first: 4 * TPS, rebirth: { biomasse: 20 } as Cost,
   /** tics pendant lesquels les filaments restent éclairés après une touche (rendu). */
   zapTicks: 10,
+};
+
+/**
+ * Ruche flottante : l'organe 'ruchevol' (greffé sur un tentacule) devient, une fois mûr, une ruche suspendue sous un ballon de chair.
+ * Elle s'élève en `lift` tics, puis le joueur la mène d'un point à un autre (commande 'ruche') : elle dérive tout droit, en l'air, à
+ * `speed` tuiles par seconde. Elle ne s'éloigne jamais de plus de `range` tuiles du tentacule ou de l'organe relié le plus proche
+ * (un fil de soie l'y rattache). Là où elle flotte : toutes les `strike` tics elle lâche un dard sur l'humain au sol le plus proche
+ * dans `reach` tuiles (`damage` points en zone de `splash` tuiles) ; elle repère les humains à moins de `sight` tuiles (pas de
+ * brouillard dans le jeu : le rendu les marque) ; les frelons sans cible patrouillent autour d'elle. Les humains qui touchent l'air
+ * l'abattent à `hitShare` de leur cadence dans `hitReach` tuiles : elle tombe alors, écrase `crash` points en zone de `crashR`
+ * tuiles, et la souche au sol est perdue. `cap` ruches au plus. Elle pèse `upkeep` créatures dans l'entretien du cerveau.
+ * `hautFait` : distance (tuiles) à franchir depuis sa souche pour « Ciel peuplé ».
+ */
+export const RUCHE = {
+  cap: 2, range: 25, speed: 0.7, lift: 6 * TPS, hp: 520,
+  strike: 36, reach: 5, damage: 9, splash: 1.3, sight: 14,
+  hitReach: 6, hitShare: 0.5, hitEvery: 5,
+  crash: 60, crashR: 1.8, upkeep: 2, hautFait: 20,
+  /** tics pendant lesquels un dard reste visible (rendu) */
+  dardTics: 14,
 };
 
 /**
@@ -468,6 +490,11 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     cost: { biomasse: 700, chitine: 260, or: 140 }, hp: 800, color: '#e8a23a', stage: 4, place: 'tapis', buildTicks: 12 * TPS,
     spawn: 'frelon', spawnTicks: 18 * TPS, spawnCost: { biomasse: 150, chitine: 10, methane: 6 }, brood: 4, spawns: ['frelon', 'portenuee'],
   },
+  ruchevol: {
+    name: 'Ruche flottante', desc: "Une ruche vivante suspendue sous un ballon de chair translucide. Greffée sur un tentacule, elle pousse au sol puis, une fois mûre, s'élève et devient mobile : sélectionne-la, touche « Déplacer » puis un point de la carte, et elle y dérive lentement par-dessus tout, reliée à la colonie par un fil de soie (25 tuiles au plus du tentacule ou de l'organe le plus proche). Là où elle flotte, elle lâche des dards sur les humains en dessous, repère ceux qui approchent, et sert de point de ralliement aux frelons de l'Aérodrome. Les tireurs antiaériens et les drones la visent : abattue, elle s'écrase. Deux au plus.",
+    cost: { biomasse: 900, chitine: 320, or: 160 }, hp: 500, color: '#f0c85a', stage: 3, place: 'ligne', buildTicks: 14 * TPS,
+    ruchevol: true,
+  },
   // merveille (stade 4) : un chantier de plus de deux minutes, visible de loin, que les humains veulent abattre
   arbremonde: {
     name: 'Arbre-monde', desc: "La merveille de ta race : un arbre vivant colossal, unique par planète. Son chantier dure deux minutes et demie, pendant lesquelles il est fragile et visible de très loin : les humains viennent l'abattre en priorité. Achevé, il régénère organes et tentacules dans un rayon de 20 tuiles et en réduit l'entretien, lâche toutes les 30 secondes une volée de spores ailées gratuites contre les humains proches, et accélère la conquête des sites et des bastions. Abattu, il laisse une ruine et un choc qui affaiblit toute la colonie. Prix colossal.",
@@ -475,7 +502,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     merveille: true,
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'ruchevol', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**

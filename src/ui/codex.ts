@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, BOONS, CARACTERES, MEDUSE, OUVRIERES, PONT, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, BOONS, CARACTERES, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -138,6 +138,16 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Fragile', PONT.hp + ' points de vie par segment : les volants humains et les tireurs qui visent l’air la coupent, les fantassins au corps à corps ne la voient pas. Coupée, la partie au-delà dépérit : relance le ballon, il ne repaie que les tuiles manquantes']);
     rows.push(['Un obstacle à la fois', 'pas de franchissement de la carte entière. Les Racines noyées (eau) et l’Acide lithophage (roche) laissent au contraire passer tous tes tentacules, mais coûtent bien plus cher']);
     rows.push(['Entretien', 'un ballon en vol pèse ' + num(PONT.upkeep) + ' créature dans l’entretien du cerveau ; la liane compte comme des segments']);
+  }
+  if (d.ruchevol) {
+    rows.push(['Ruche volante', 'greffée sur un tentacule relié, elle pousse au sol en ' + sec(d.buildTicks)]);
+    rows.push(['Envol', 'une fois mûre, elle s’élève en ' + sec(RUCHE.lift) + ' sous son ballon de chair et devient mobile. Sélectionne-la, touche « Déplacer » puis un point de la carte : elle y dérive tout droit, par-dessus tout, à ' + String(RUCHE.speed).replace('.', ',') + ' tuile par seconde']);
+    rows.push(['Fil de soie', 'elle reste reliée à la colonie : le point visé doit se trouver à ' + RUCHE.range + ' tuiles au plus d’un tentacule relié, d’une liane ou d’un organe. Au-delà, elle refuse']);
+    rows.push(['Dards', 'toutes les ' + sec(RUCHE.strike) + ', elle lâche un dard sur l’humain au sol le plus proche dans ' + RUCHE.reach + ' tuiles : ' + RUCHE.damage + ' dégâts en zone de ' + String(RUCHE.splash).replace('.', ',') + ' tuile. Elle ne touche pas les volants']);
+    rows.push(['Vue', 'elle repère les humains à moins de ' + RUCHE.sight + ' tuiles (le jeu n’a pas de brouillard : un repère doré les marque à l’écran)']);
+    rows.push(['Ralliement', 'les frelons de l’Aérodrome qui n’ont pas de cible patrouillent autour de la ruche en l’air la plus proche']);
+    rows.push(['Fragile', RUCHE.hp + ' points de vie en l’air ; les tireurs qui visent l’air (et les drones) l’abattent. Elle s’écrase alors : ' + RUCHE.crash + ' dégâts en zone aux humains dessous, et la souche au sol est perdue']);
+    rows.push(['Limite', RUCHE.cap + ' ruches flottantes au plus. Chacune pèse ' + num(RUCHE.upkeep) + ' créatures dans l’entretien du cerveau une fois envolée']);
   }
   if (id === 'arbremonde') {
     const min = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');

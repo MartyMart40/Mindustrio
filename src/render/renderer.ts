@@ -48,6 +48,8 @@ import { Eclairage } from './eclairage';
 import { eclairageActif, forceEclair, niveauEclairage, reglagesEclairage } from './eclairageMath';
 import type { ReglagesEclairage } from './eclairageMath';
 import { dessinerMeduses } from './meduse';
+import { dessinerRuches, dessinerViseeRuche, hauteurEnvol } from './ruche';
+import type { ViseRuche } from './ruche';
 import { ARBRE_DIM, drawArbreLoin, drawArbreMonde, drawArbreRuine } from './arbre';
 import { dessinerOuvrieres } from './ouvrieres';
 import { RenduConvoi, cibleRepere, convoiVisible, couleurTrajet } from './convoi';
@@ -138,6 +140,8 @@ export interface Overlay {
   hideTargets?: boolean;
   /** Pont aérien : visée en cours (portée, tracé proposé), ou null */
   visePont?: VisePont | null;
+  /** Ruche flottante : visée en cours (trajectoire vers la tuile survolée), ou null */
+  viseRuche?: ViseRuche | null;
 }
 
 interface Lab extends Etiquette { kind: number; text: string; col: string; bad: boolean }
@@ -174,7 +178,7 @@ const ORGAN_CAT: Record<string, string> = {
   nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, spawner: CAT_COL.recolte, vortex: CAT_COL.recolte, pont: CAT_COL.recolte, poche: CAT_COL.digestion,
   digesteur: CAT_COL.digestion, glande: CAT_COL.digestion,
   epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, meduse: CAT_COL.defense, ouvrieres: CAT_COL.defense, nid: CAT_COL.defense,
-  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, terrier: CAT_COL.attaque, cocon_royal: CAT_COL.attaque, aerodrome: CAT_COL.attaque,
+  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, terrier: CAT_COL.attaque, cocon_royal: CAT_COL.attaque, aerodrome: CAT_COL.attaque, ruchevol: CAT_COL.attaque,
 };
 /** onde du réseau : vitesse (tuiles par seconde) et épaisseur de la fenêtre (tuiles de réseau) */
 const PULSE_SPEED = 9;
@@ -556,7 +560,8 @@ export class Renderer {
     if (!sk.has('seg')) { dessinerPontAerien(g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); this.drawFlow(state, x0, y0, x1, y1, time, lod); }
     if (ov.visePont) dessinerVisee(g, state, ov.visePont, time, this.calm || this.reduced);
     this.drawTraces(state);
-    if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); dessinerMeduses(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerOuvrieres(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); }
+    if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); dessinerMeduses(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerOuvrieres(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerRuches(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal, dpr }); }
+    if (ov.viseRuche) dessinerViseeRuche(g, state, ov.viseRuche, time, this.calm || this.reduced);
     this.drawFx(state, x0, y0, x1, y1, time);
     if (pluieVisible(state)) dessinerMeteores(g, state, x0, y0, x1, y1, time, z, { calme: this.calm || this.reduced, lowDetail: this.lowDetail, mode: this.pal.mode });
     this.drawAlarm(state, x0, y0, x1, y1, time);
@@ -605,6 +610,14 @@ export class Renderer {
       if (o.x < x0 - 3 || o.x > x1 + 3 || o.y < y0 - 3 || o.y > y1 + 3) continue;
       const ok = o.connected && o.building <= 0;
       t.ajouter('organe', sx(o.x + 0.5), sy(o.y + 0.5), (ok ? 2.2 : 1.3) * z, ok ? 0.7 : 0.3, 0, 0, o.id);
+    }
+    // ruches flottantes : lueur douce du ballon et de la ruche, qui suit sa position en l'air
+    for (const o of state.organs.values()) {
+      const r = o.ruche;
+      if (r === undefined || r.x < x0 - 4 || r.x > x1 + 4 || r.y < y0 - 6 || r.y > y1 + 4) continue;
+      const hy = r.y - hauteurEnvol(r.z);
+      t.ajouter('organe', sx(r.x), sy(hy - 0.4), 4.2 * z, 0.85, 0, 0, o.id + 0.5);
+      t.ajouter('bibitte', sx(r.x), sy(hy + 0.3), 2.4 * z, 0.7, 0, 0, o.id + 0.9);
     }
     // l'Arbre-monde : une lumière forte sur la couronne (plus faible et plus basse pendant le chantier), visible de très loin
     const ar = state.arbre !== undefined && state.arbre.id !== 0 ? state.organs.get(state.arbre.id) : undefined;
@@ -2201,7 +2214,7 @@ export class Renderer {
             const px = Math.round(ta * x + te - S / 2), py = Math.round(ta * y + tf - S / 2);
             g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, (px - te) / ta, (py - tf) / ta, S / ta, S / ta);
           }
-        } else drawOrgan(g, o.type, x, y, sc, tk + o.id, def.color, o.type === 'pont' && o.pont !== undefined ? 1 : 0); // pont : kick = ballon parti
+        } else drawOrgan(g, o.type, x, y, sc, tk + o.id, def.color, (o.type === 'pont' && o.pont !== undefined) || (o.type === 'ruchevol' && o.ruche !== undefined) ? 1 : 0); // pont, ruche : kick = ballon parti
       }
       if (def.maxRate && o.building <= 0) {
         // voyant d'état des organes de traitement : vert actif, orange ralenti, gris à l'arrêt, rouge coupé
