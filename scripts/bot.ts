@@ -147,9 +147,9 @@ const arb = { poses: 0, acheves: 0, abattus: 0, achevesFinis: 0, spores: 0, assa
  */
 /** --x-sans-mobilisation : neutralise la mobilisation de l'épargne (mycéliums, glandes, jeûne) pour mesurer ce qu'elle apporte. */
 if (process.argv.includes('--x-sans-mobilisation')) { MOBILISATION.fungus = 1; MOBILISATION.plantRate = 1; MOBILISATION.jeune = 1; }
-const megaVoulue = serpent || kraken || archeBot || arbre || portenuee || epargneBot !== null;
+const megaVoulue = serpent || kraken || archeBot || arbre || portenuee || reineTempeteBot || epargneBot !== null;
 /** objectifs atteints dans la partie (ils le restent d'une planète à l'autre : le bot reprend ensuite son jeu habituel) */
-const fin = { serpent: false, portenuee: false, arbre: false, arche: false, kraken: false, depuis: -1, atteint: -1, myc: 0 };
+const fin = { serpent: false, tempete: false, portenuee: false, arbre: false, arche: false, kraken: false, depuis: -1, atteint: -1, myc: 0 };
 /** une étape à payer : `fait` = payée (posée, éclose), `fini` = l'objectif est atteint (le bot peut repartir) */
 interface Etape { nom: string; cost: Cost; fait: () => boolean; fini: () => boolean }
 function etapesFin(): Etape[] {
@@ -161,6 +161,10 @@ function etapesFin(): Etape[] {
     l.push({ nom: 'béhémoth', cost: CREATURES.behemoth.cost as Cost, fait: () => pret() || eclos('behemoth'), fini: () => fin.serpent });
     l.push({ nom: 'léviathan', cost: ORGANS.cocon_royal.spawnCost as Cost, fait: () => pret() || eclos('leviathan'), fini: () => fin.serpent });
     l.push({ nom: 'serpent', cost: CREATURES.serpent.cost as Cost, fait: () => fin.serpent, fini: () => fin.serpent });
+  }
+  if (reineTempeteBot) {
+    l.push({ nom: 'cocon royal (tempête)', cost: ORGANS.cocon_royal.cost, fait: () => fin.tempete || count('cocon_royal') > 0, fini: () => fin.tempete });
+    l.push({ nom: 'reine des tempêtes', cost: CREATURES.tempete.cost as Cost, fait: () => fin.tempete, fini: () => fin.tempete });
   }
   if (portenuee) {
     l.push({ nom: 'aérodrome', cost: ORGANS.aerodrome.cost, fait: () => fin.portenuee || count('aerodrome') > 0, fini: () => fin.portenuee });
@@ -1068,7 +1072,7 @@ function think(i: number): void {
     for (const k of ['chitine', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, m[k] ?? 0);
   }
   // --x-reinetempete : au stade 4, on met de côté de quoi payer la Reine des tempêtes tant qu'elle n'est pas éclose
-  if (reineTempeteBot && stage >= 4 && reineTempete(s) === undefined) {
+  if (reineTempeteBot && !fin.tempete && stage >= 4 && reineTempete(s) === undefined) {
     const m = CREATURES.tempete.cost as Cost;
     for (const k of ['chitine', 'or', 'methane', 'neurogel', 'ichor'] as const) reserve[k] = Math.max(reserve[k] ?? 0, m[k] ?? 0);
   }
@@ -1183,7 +1187,7 @@ function think(i: number): void {
     if (meduse && count('meduse') < 3 && bio > 350 && canAffordCost(ORGANS.meduse.cost, reserve)) placeNear('meduse', 1.2);
     if (terrier && nearBrain('terrier') < 3 && bio > 450 && canAffordCost(ORGANS.terrier.cost, reserve)) placeNear('terrier', 1.3);
     if (terrier && !ailes && nearBrain('ruche') < 1 && bio > 500 && canAffordCost(ORGANS.ruche.cost, reserve)) placeNear('ruche', 1.4);
-    if (reineTempeteBot && stage >= 4 && count('cocon_royal') < 1 && bio > 1500 && canAffordCost(ORGANS.cocon_royal.cost, reserve)) placeNear('cocon_royal', 1.4);
+    if (reineTempeteBot && !fin.tempete && stage >= 4 && count('cocon_royal') < 1 && bio > 1500 && canAffordCost(ORGANS.cocon_royal.cost, finPartie ? {} : reserve)) placeNear('cocon_royal', 1.4);
     if (serpent && !fin.serpent && stage >= 4 && count('cocon_royal') < 1 && bio > 1500 && canAffordCost(ORGANS.cocon_royal.cost, finPartie ? {} : reserve)) placeNear('cocon_royal', 1.4);
     if (portenuee && !fin.portenuee && stage >= 4 && nearBrain('aerodrome') < 1 && bio > 1500 && canAffordCost(ORGANS.aerodrome.cost, finPartie ? {} : reserve)) placeNear('aerodrome', 1.4);
     if (lanceCiel > 0 && count('lanceciel') < lanceCiel && bio > 300 && canAffordCost(ORGANS.lanceciel.cost, reserve)) placeNear('lanceciel', 1.0);
@@ -1530,7 +1534,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'forteresseOuverte') { journal.push(`P${s.planet} ouverte ${now(i)}`); fortressOpenAt = s.tick; }
     else if (e.type === 'planeteConquise') journal.push(`P${s.planet} conquise ${now(i)}`);
     else if (e.type === 'tempeteEclair') { tmp.eclairs++; tmp.touches += e.n; }
-    else if (e.type === 'megaEclot' && e.creature === 'tempete') { journal.push(`P${s.planet} mega tempete ${now(i)}`); megaBorn++; if (tmp.eclose < 0) { tmp.eclose = i; tmp.tuesAvant = s.career.humansKilled + s.stats.humansKilled; tmp.bastionsAvant = s.career.outpostsDestroyed + s.stats.outpostsDestroyed; } }
+    else if (e.type === 'megaEclot' && e.creature === 'tempete') { fin.tempete = true; journal.push(`P${s.planet} mega tempete ${now(i)}`); megaBorn++; if (tmp.eclose < 0) { tmp.eclose = i; tmp.tuesAvant = s.career.humansKilled + s.stats.humansKilled; tmp.bastionsAvant = s.career.outpostsDestroyed + s.stats.outpostsDestroyed; } }
     else if (e.type === 'megaEclot') { journal.push(`P${s.planet} mega ${e.creature} ${now(i)}`); megaBorn++; if (e.creature === 'kraken') { kra.eclos++; fin.kraken = true; } else if (e.creature === 'serpent') fin.serpent = true; else if (e.creature === 'portenuee') fin.portenuee = true; }
     else if (e.type === 'essaimage') journal.push(`essaimage vers P${e.planet} ${now(i)}`);
     else if (e.type === 'stade') journal.push(`P${s.planet} stade${e.stage} ${now(i)}`);
