@@ -797,6 +797,7 @@ export class Renderer {
       }
     }
     // feux et explosions
+    let nTir = 0;
     for (const f of state.fx) {
       const max = this.fxMax.get(f) ?? Math.max(1, f.ttl), a = Math.max(0, Math.min(1, f.ttl / max));
       if (f.kind === 'flamme' && f.humain) {
@@ -806,6 +807,11 @@ export class Renderer {
         const dx = f.x2 - f.x1, dy = f.y2 - f.y1;
         if (dx * dx + dy * dy < 0.01) t.ajouter('explosion', sx(f.x1), sy(f.y1), 4.5 * z, Math.min(1, a * 1.5), 0, 0, 1);
         else if (f.humain && max >= 20 && a < 0.12) t.ajouter('explosion', sx(f.x2), sy(f.y2), 4 * z, a / 0.12, 0, 0, 2);
+        else if (nTir < 24 && f.x2 > x0 - 2 && f.x2 < x1 + 2 && f.y2 > y0 - 2 && f.y2 < y1 + 2) {
+          // projectile en vol : petite lueur à la pointe du trait (colonie : teinte du joueur ; humains : orange)
+          nTir++;
+          t.ajouter(f.humain ? 'feu' : 'bibitte', sx(f.x2), sy(f.y2), Math.max(1.5 * z, 12), 0.7 * a, 0, 0, f.x2 * 3.1 + f.y2);
+        }
       }
     }
     // pluie de météores : lueur froide des fragments (qui scintille), feu du météore en chute, éclat de l'impact
