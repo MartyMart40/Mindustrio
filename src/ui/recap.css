@@ -1,0 +1,152 @@
+/* Récapitulatif de planète (recapPlaneteUi.ts) : calque plein écran montré à l'essaimage, avant le voyage. */
+.vr-layer {
+  --vr-fond: #150c17; --vr-fond2: #1f1224; --vr-bord: #4b2845; --vr-encre: #f1e6ec; --vr-doux: #b9a5b2;
+  --vr-a: var(--vr-colonie, #ff6ad0); --vr-b: #ffb45c; --vr-grille: rgba(255, 255, 255, 0.09); --vr-axe: rgba(255, 255, 255, 0.3);
+  --vr-stade: var(--vr-a); --vr-assaut: #ff8a5c; --vr-bastion: #5fb0ff; --vr-boss: #ff5a4a; --vr-meteores: #b79cff; --vr-eruption: #ffc247; --vr-eclosion: #8fd14f;
+  position: absolute; inset: 0; z-index: 46; display: flex; align-items: center; justify-content: center;
+  padding: calc(14px + var(--sat, 0px)) calc(14px + var(--sar, 0px)) calc(14px + var(--sab, 0px)) calc(14px + var(--sal, 0px));
+  background: rgba(8, 4, 10, 0.82); color: var(--vr-encre); font: 500 14px/1.4 var(--font);
+  -webkit-user-select: none; user-select: none; animation: vr-entree 0.35s ease both;
+}
+.vr-layer.vr-neon {
+  --vr-fond: #040618; --vr-fond2: #0a0f2c; --vr-bord: rgba(60, 220, 255, 0.55); --vr-encre: #d8f6ff; --vr-doux: #8fb9d6;
+  --vr-b: #3fe0ff; --vr-grille: rgba(90, 200, 255, 0.12); --vr-axe: rgba(90, 220, 255, 0.45);
+  --vr-assaut: #ff8a5c; --vr-bastion: #4ea3ff; --vr-boss: #ff4a6a; --vr-meteores: #c08cff; --vr-eruption: #ffd447; --vr-eclosion: #5cff9a;
+  background: rgba(1, 2, 12, 0.86);
+}
+.vr-layer.vr-encre {
+  --vr-fond: #f1e8cc; --vr-fond2: #e6dab6; --vr-bord: #2a1e14; --vr-encre: #2a1e14; --vr-doux: #5f4e3c;
+  --vr-a: #2a1e14; --vr-b: #a3341f; --vr-grille: rgba(42, 30, 20, 0.13); --vr-axe: rgba(42, 30, 20, 0.6);
+  --vr-stade: #7a2a5a; --vr-assaut: #a3341f; --vr-bastion: #2c5a8a; --vr-boss: #6e1410; --vr-meteores: #5a3f8a; --vr-eruption: #a8641a; --vr-eclosion: #3f6b24;
+  background: rgba(60, 44, 28, 0.6);
+}
+.vr-layer.vr-contraste { --vr-fond: #000; --vr-fond2: #000; --vr-bord: #fff; --vr-encre: #fff; --vr-doux: #fff; --vr-grille: rgba(255, 255, 255, 0.3); --vr-axe: #fff; }
+.vr-layer.vr-contraste.vr-encre { --vr-fond: #fff; --vr-fond2: #fff; --vr-bord: #000; --vr-encre: #000; --vr-doux: #000; --vr-a: #000; --vr-grille: rgba(0, 0, 0, 0.3); --vr-axe: #000; }
+@keyframes vr-entree { from { opacity: 0; } to { opacity: 1; } }
+
+.vr-panneau {
+  width: min(940px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--vr-fond); border: 1px solid var(--vr-bord); border-radius: 14px; box-shadow: 0 14px 50px rgba(0, 0, 0, 0.65);
+}
+.vr-neon .vr-panneau { box-shadow: 0 0 0 1px rgba(60, 220, 255, 0.15), 0 0 34px rgba(40, 200, 255, 0.22); }
+.vr-encre .vr-panneau { border-width: 1.5px; border-radius: 6px; box-shadow: 5px 6px 0 rgba(42, 30, 20, 0.4); }
+.vr-corps { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 18px 22px 10px; }
+
+.vr-tete { text-align: center; margin-bottom: 14px; }
+.vr-tete .vr-sur { margin: 0; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--vr-doux); }
+.vr-tete h1 { margin: 2px 0 0; font: 700 34px/1.1 var(--display); letter-spacing: 0.01em; color: var(--vr-encre); }
+.vr-tete .vr-biome { margin: 4px 0 0; font-size: 14px; color: var(--vr-doux); }
+.vr-neon .vr-tete h1 { text-shadow: 0 0 14px var(--vr-a), 0 0 2px #fff; }
+.vr-layer h2 { margin: 0 0 6px; font: 700 12px/1.2 var(--font); letter-spacing: 0.12em; text-transform: uppercase; color: var(--vr-doux); }
+
+.vr-haut { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); gap: 18px; align-items: start; }
+.vr-photo { margin: 0; border: 1px solid var(--vr-bord); border-radius: 10px; overflow: hidden; background: var(--vr-fond2); }
+.vr-photo img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+.vr-photo figcaption { padding: 5px 10px 6px; font-size: 12px; color: var(--vr-doux); }
+.vr-sans-photo { aspect-ratio: 16 / 6; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--vr-doux); }
+.vr-encre .vr-photo { border-width: 1.5px; border-radius: 3px; padding: 6px 6px 0; background: #fbf5e2; transform: rotate(-0.7deg); box-shadow: 2px 3px 0 rgba(42, 30, 20, 0.3); }
+.vr-encre .vr-photo img { filter: sepia(0.35) contrast(1.05); }
+.vr-neon .vr-photo { box-shadow: 0 0 16px rgba(40, 200, 255, 0.2); }
+
+.vr-record { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 9px 12px; border: 1px solid var(--vr-bord); border-radius: 10px; background: var(--vr-fond2); }
+.vr-record svg { flex: none; color: var(--vr-doux); }
+.vr-record b { display: block; font-size: 15px; }
+.vr-record span { display: block; font-size: 13px; color: var(--vr-doux); }
+.vr-record.vr-nouveau { border-color: #ffc247; }
+.vr-record.vr-nouveau svg { color: #ffc247; }
+.vr-encre .vr-record { border-width: 1.5px; border-radius: 3px; }
+.vr-encre .vr-record.vr-nouveau { border-color: #2a1e14; border-style: double; border-width: 4px; }
+.vr-encre .vr-record.vr-nouveau svg { color: #a8641a; }
+.vr-neon .vr-record.vr-nouveau { box-shadow: 0 0 14px rgba(255, 194, 71, 0.35); }
+
+.vr-chiffres { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.vr-chiffres > div { padding: 8px 10px 9px; border-radius: 9px; background: var(--vr-fond2); border: 1px solid transparent; min-width: 0; }
+.vr-chiffres dt { font-size: 11.5px; line-height: 1.2; color: var(--vr-doux); }
+.vr-chiffres dd { margin: 3px 0 0; font: 700 19px/1.15 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vr-chiffres > div:first-child { grid-column: span 2; }
+.vr-chiffres > div:first-child dd { font-size: 23px; color: var(--vr-a); }
+.vr-chiffres > div:nth-child(2) { grid-column: span 2; }
+.vr-encre .vr-chiffres > div { border-radius: 3px; border: 1px solid rgba(42, 30, 20, 0.35); }
+.vr-neon .vr-chiffres > div { border-color: rgba(60, 220, 255, 0.18); }
+.vr-neon .vr-chiffres > div:first-child dd { text-shadow: 0 0 10px var(--vr-a); }
+.vr-contraste .vr-chiffres > div { border-color: var(--vr-bord); }
+.vr-note { margin: 8px 0 0; font-size: 12.5px; color: var(--vr-doux); }
+.vr-faits { margin-top: 12px; }
+.vr-faits ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.vr-faits li { padding: 3px 10px 4px; border-radius: 999px; font-size: 12.5px; font-weight: 600; border: 1px solid var(--vr-a); background: color-mix(in srgb, var(--vr-a) 16%, transparent); }
+.vr-faits .vr-note { margin-top: 0; }
+.vr-encre .vr-faits li { border-radius: 3px; background: none; border-width: 1.5px; }
+
+.vr-temps { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--vr-grille); }
+.vr-zone { position: relative; touch-action: pan-y; }
+.vr-zone svg { display: block; overflow: visible; }
+.vr-graphe-titre { display: flex; align-items: baseline; gap: 7px; font-size: 13px; margin-top: 4px; }
+.vr-graphe-titre i { width: 14px; height: 3px; border-radius: 2px; align-self: center; flex: none; }
+.vr-graphe-titre span { flex: 1; font-weight: 600; }
+.vr-graphe-titre b { font-variant-numeric: tabular-nums; font-size: 14px; }
+.vr-g-bio { --vr-c: var(--vr-a); }
+.vr-g-tues { --vr-c: var(--vr-b); }
+.vr-graphe-titre i { background: var(--vr-c); }
+.vr-grille { stroke: var(--vr-grille); stroke-width: 1; }
+.vr-axe { stroke: var(--vr-axe); stroke-width: 1; }
+.vr-grad { fill: var(--vr-doux); font: 500 10.5px var(--font); font-variant-numeric: tabular-nums; }
+.vr-trait { stroke: var(--vr-c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; animation: vr-trace 1.3s cubic-bezier(0.3, 0.1, 0.2, 1) 0.2s both; }
+.vr-aire { fill: var(--vr-c); opacity: 0.14; animation: vr-aire 0.7s ease 1s both; }
+.vr-bout { fill: var(--vr-c); stroke: var(--vr-fond); stroke-width: 2; animation: vr-aire-pleine 0.3s ease 1.3s both; }
+@keyframes vr-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes vr-aire { from { opacity: 0; } to { opacity: 0.14; } }
+@keyframes vr-aire-pleine { from { opacity: 0; } to { opacity: 1; } }
+/* Néon : courbes luminescentes */
+.vr-neon .vr-trait { stroke-width: 2.2; filter: drop-shadow(0 0 3px var(--vr-c)) drop-shadow(0 0 9px var(--vr-c)); }
+.vr-neon .vr-bout { fill: #fff; stroke: var(--vr-c); filter: drop-shadow(0 0 6px var(--vr-c)); }
+.vr-neon .vr-aire { opacity: 0.1; }
+.vr-neon .vr-graphe-titre i { box-shadow: 0 0 8px var(--vr-c); }
+/* Encre : tracé à la plume, aire hachurée */
+.vr-encre .vr-trait { stroke-width: 2.4; }
+.vr-encre .vr-aire { opacity: 0.55; }
+.vr-encre .vr-hachure { stroke: var(--vr-c); stroke-width: 0.9; opacity: 0.5; }
+.vr-encre .vr-bout { stroke: var(--vr-fond); }
+.vr-encre .vr-grille { stroke-dasharray: 2 4; }
+
+.vr-frise { margin-top: 8px; }
+.vr-f-titre { fill: var(--vr-encre); font: 600 11.5px var(--font); }
+.vr-f-fil { stroke: var(--vr-grille); stroke-width: 1; }
+.vr-f-marque { fill: var(--vr-m); stroke: var(--vr-fond); stroke-width: 2; }
+.vr-f-marque.vr-creux { fill: var(--vr-fond); stroke: var(--vr-m); }
+.vr-f-nb { fill: #14090f; font: 700 10.5px var(--font); pointer-events: none; }
+.vr-encre .vr-f-nb { fill: #f6efd8; }
+.vr-f-stade { --vr-m: var(--vr-stade); } .vr-f-assaut { --vr-m: var(--vr-assaut); } .vr-f-bastion { --vr-m: var(--vr-bastion); } .vr-f-boss { --vr-m: var(--vr-boss); }
+.vr-f-meteores { --vr-m: var(--vr-meteores); } .vr-f-eruption { --vr-m: var(--vr-eruption); } .vr-f-eclosion { --vr-m: var(--vr-eclosion); }
+.vr-neon .vr-f-marque { filter: drop-shadow(0 0 4px var(--vr-m)); }
+.vr-viseur { position: absolute; top: 0; bottom: 0; left: 0; width: 1px; background: var(--vr-axe); opacity: 0; pointer-events: none; }
+.vr-lecture { margin: 6px 0 0; min-height: 2.8em; font-size: 12.5px; color: var(--vr-doux); font-variant-numeric: tabular-nums; }
+
+.vr-pied { display: flex; align-items: center; gap: 10px; padding: 10px 22px calc(12px); border-top: 1px solid var(--vr-bord); background: var(--vr-fond2); }
+.vr-etat { flex: 1; min-width: 0; font-size: 12.5px; color: var(--vr-doux); }
+.vr-pied .vx-btn { min-height: 44px; padding: 8px 18px; font-size: 15px; font-weight: 700; }
+.vr-pied .vr-continuer { background: var(--flesh, #c2457f); border-color: var(--flesh-hi, #ff8fc0); color: #fff; min-width: 150px; }
+.vr-pied .vr-continuer:hover { filter: brightness(1.12); }
+.vr-neon .vr-pied .vx-btn { background: #071033; border-color: rgba(60, 220, 255, 0.6); color: #d8f6ff; }
+.vr-neon .vr-pied .vr-continuer { background: #0b2a55; border-color: #3fe0ff; box-shadow: 0 0 14px rgba(63, 224, 255, 0.45); }
+.vr-encre .vr-pied .vx-btn { background: #f1e8cc; color: #2a1e14; border: 1.5px solid #2a1e14; border-radius: 4px; }
+.vr-encre .vr-pied .vr-continuer { background: #2a1e14; color: #f6efd8; }
+.vr-contraste .vr-pied .vx-btn { background: var(--vr-fond); color: var(--vr-encre); border: 2px solid var(--vr-bord); }
+
+/* Effets réduits : rien ne s'anime, les courbes sont posées d'un coup */
+.vr-reduit, .vr-reduit .vr-trait, .vr-reduit .vr-aire, .vr-reduit .vr-bout { animation: none; }
+@media (prefers-reduced-motion: reduce) { .vr-layer, .vr-trait, .vr-aire, .vr-bout { animation: none; } }
+
+@media (max-width: 720px) {
+  .vr-layer { padding: calc(6px + var(--sat, 0px)) calc(6px + var(--sar, 0px)) calc(6px + var(--sab, 0px)) calc(6px + var(--sal, 0px)); }
+  .vr-corps { padding: 14px 12px 8px; }
+  .vr-tete h1 { font-size: 27px; }
+  .vr-haut { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .vr-chiffres { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vr-chiffres > div:first-child, .vr-chiffres > div:nth-child(2) { grid-column: span 1; }
+  .vr-chiffres > div:first-child dd { font-size: 19px; }
+  .vr-pied { padding: 8px 12px; flex-wrap: wrap; }
+  .vr-etat { flex-basis: 100%; }
+  .vr-etat:empty { display: none; }
+  .vr-pied .vx-btn { flex: 1; }
+  .vr-pied .vr-continuer { flex: 2; }
+}

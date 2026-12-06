@@ -225,6 +225,25 @@ export function zoomEntier(w: number, h: number, nb: number): number {
   return Math.max(8, Math.min((w - 16) / (2 * r), (h - 120) / (2 * r * 0.94)));
 }
 
+/** L'écran est-il en portrait marqué (téléphone tenu droit) ? La carte, presque ronde, n'y occuperait qu'une bande au centre. */
+export function estPortrait(w: number, h: number): boolean { return h > w * 1.25; }
+
+/**
+ * Cadrage à l'ouverture de la carte. En paysage : toute la galaxie. En portrait : le zoom remplit la hauteur
+ * (les planètes ont une taille lisible, la route se suit du doigt), et la vue se place sur la colonie sans
+ * jamais montrer plus de vide que de carte sur les côtés. Le bouton « Tout » rend la vue d'ensemble.
+ */
+export function cadrageInitial(w: number, h: number, nb: number, actuelle: number, out: Vue = { x: 0, y: 0, z: 1 }): Vue {
+  const z0 = zoomEntier(w, h, nb);
+  out.x = 0; out.y = 0; out.z = z0;
+  if (!estPortrait(w, h)) return out;
+  const r = rayonCarte(nb);
+  out.z = Math.min(Math.max(z0, (h - 120) / (2 * r * 0.94)), z0 * 2.4, limitesZoom(w, h, nb).max);
+  const libre = Math.max(0, r - (w - 16) / 2 / out.z);
+  out.x = borne(positionPlanete(Math.max(1, Math.min(nb, actuelle))).x, -libre, libre);
+  return out;
+}
+
 export function limitesZoom(w: number, h: number, nb: number): { min: number; max: number } {
   const z = zoomEntier(w, h, nb);
   return { min: z * 0.8, max: Math.max(z * 4, Math.min(w, h) * 0.9) };

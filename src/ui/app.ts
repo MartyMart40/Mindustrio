@@ -102,6 +102,11 @@ import { SuiviBibittes } from './bibittesSon';
 import { Cinematique } from './cinematique';
 import { CarteGalactique } from './carteGalactique';
 import { ecrireRecords, jouerVoyage, lireRecords, noterConquete } from './galaxie';
+import { Suivi, bandePhoto, construireRecap, ecrirePhoto, evenementDe, idJournal, lirePhoto } from './recapPlanete';
+import type { Releve } from './recapPlanete';
+import { EcranRecap } from './recapPlaneteUi';
+import { couleurColonie } from './galaxieDessin';
+import { conquestStatus } from '../sim/planet';
 import { jouerChute } from './chute';
 import type { Palette } from './cinematique';
 import { planetReport } from './bilan';
@@ -129,7 +134,7 @@ const MAX_TICKS_PER_FRAME = 12;
 /** en départ automatique, le cerveau est préféré s'il ne coûte pas plus que ce nombre de tuiles en plus */
 const BRAIN_BONUS = 4;
 
-interface TestHook { readonly proposal: Proposition | null; readonly overlay: Overlay; readonly state: GameState; readonly cam: Camera; readonly tool: Tool; readonly renderer: Renderer; readonly juice: Juice; readonly carte: CarteGalactique; readonly cine: { readonly busy: boolean; readonly rafs: number; readonly gray: boolean; readonly started: number }; readonly quality: number; readonly perf: { draw: number; draws: number; tick: number; ticks: number; frame: number; frames: number }; setSpeed(n: number): void; newGame(seed?: number): void }
+interface TestHook { readonly proposal: Proposition | null; readonly overlay: Overlay; readonly state: GameState; readonly cam: Camera; readonly tool: Tool; readonly renderer: Renderer; readonly juice: Juice; readonly carte: CarteGalactique; readonly recap: EcranRecap; readonly cine: { readonly busy: boolean; readonly rafs: number; readonly gray: boolean; readonly started: number }; readonly quality: number; readonly perf: { draw: number; draws: number; tick: number; ticks: number; frame: number; frames: number }; setSpeed(n: number): void; newGame(seed?: number): void }
 /** données conservées par le rechargement à chaud de la page publiée */
 interface HotData { save?: string; speed?: number }
 interface HotApi { snapshot?(fn: () => HotData): void; ready?(fn: (data?: HotData | null) => void): void; data?: HotData | null }
@@ -158,6 +163,10 @@ export function mount(root: HTMLElement): void {
     nappe: (on) => { try { sfx.setNappeSpatiale(on); } catch { /* rien */ } },
     son: (nom) => { try { sfx.play(nom); } catch { /* rien */ } },
   });
+  // récapitulatif de planète : journal léger de la planète en cours (localStorage, à part de la sauvegarde) et écran montré à l'essaimage
+  const suiviRecap = new Suivi();
+  const recapUi = new EcranRecap(wrap);
+  const releveRecap = (): Releve => ({ sorte: game.bac !== undefined ? 'bac' : game.defi !== undefined ? 'defi' : 'principale', graine: game.seed, planete: game.planet || 1, t: Math.max(0, game.tick / TPS), biomasse: game.stats.absorbed.biomasse || 0, tues: game.stats.humansKilled || 0 });
   let chutant = false; // la chute du cerveau-mère est à l'écran : le temps du jeu est suspendu, rien d'autre ne change
   let swarming = false; // le changement de monde de l'essaimage appelle setGame sans couper sa propre cinématique
   const jg = canvas.getContext('2d')!; // le même contexte que le moteur de rendu
@@ -272,7 +281,7 @@ export function mount(root: HTMLElement): void {
     return kind === 'bac' ? memBac : kind === 'defi' ? memDefi : memSave;
   }
   function setGame(state: GameState): void {
-    if (!swarming) { cine.cancel(); carte.annuler(); }
+    if (!swarming) { cine.cancel(); carte.annuler(); recapUi.fermer(); }
     game = state;
     voixBibittes.reset();
     emptyNod.clear(); hud.emptyNodules = 0;
@@ -483,8 +492,83 @@ export function mount(root: HTMLElement): void {
     d.vu = true;
     return { date: d.date, modNom: modDe(st).nom, score: fin, record: r.record, avant: r.avant, jours: derniersJours(r.hist, d.date), defaite: st.gameOver };
   }
-  /** Essaimage : fondu, changement de planète (l'état est réinitialisé en place), arrivée. */
+  /** Petite photo de la colonie pour le récapitulatif (même composition que la Photo de la colonie, sans bandeau), gardée à part. */
+  function photoRecap(): string | null {
+    if (!game || fatal) return null;
+    const boite = boiteEnglobante(tuilesColonie(game));
+    if (!boite) return null;
+    const c0 = { x: cam.x, y: cam.y, zoom: cam.zoom };
+    let url: string | null = null;
+    try {
+      // la colonie est cadrée dans une bande centrale au format paysage, seule gardée
+      const bande = bandePhoto(cam.w, cam.h);
+      const cadre = cadrer(boite, bande.w, bande.h, margePour(boite));
+      cam.x = cadre.x; cam.y = cadre.y; cam.zoom = cadre.zoom;
+      const couches = dessinerPourPhoto(performance.now() / 1000);
+      const image = composerPrise({ source: renderer.canvas, couches, etat: { ...etatInitial(), cadre: false }, echelle: 1, lignes: { titre: '', detail: '' } });
+      const b = bandePhoto(image.width, image.height);
+      const petit = document.createElement('canvas');
+      petit.width = 640; petit.height = 400;
+      const g = petit.getContext('2d');
+      if (g) { g.imageSmoothingQuality = 'high'; g.drawImage(image, b.x, b.y, b.w, b.h, 0, 0, 640, 400); url = petit.toDataURL('image/jpeg', 0.78); }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      cam.x = c0.x; cam.y = c0.y; cam.zoom = c0.zoom;
+    }
+    if (url) ecrirePhoto({ id: idJournal(game.seed, game.planet || 1), url });
+    return url;
+  }
+  function copierTexte(texte: string): Promise<string> {
+    const secours = (): string => {
+      const ta = document.createElement('textarea');
+      ta.value = texte; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      ta.remove();
+      return ok ? 'Résumé copié dans le presse-papiers.' : 'Copie impossible sur cet appareil.';
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(texte).then(() => 'Résumé copié dans le presse-papiers.', secours);
+    } catch { /* on tente l'ancienne méthode */ }
+    return Promise.resolve(secours());
+  }
+  /** Essaimage : d'abord le récapitulatif « Planète N conquise », puis (Continuer) le voyage vers la planète suivante. */
   function swarm(gene: string): CmdResult {
+    let chk: CmdResult;
+    try { chk = canSwarm(game); } catch (e) { chk = { ok: false, reason: e instanceof Error ? e.message : 'Essaimage impossible.' }; }
+    if (!chk.ok) return chk;
+    try {
+      const rel = releveRecap();
+      const journal = suiviRecap.clore(rel);
+      const planete = game.planet || 1;
+      const cs = conquestStatus(game);
+      let biome = '';
+      try { biome = biomeOf(planete).name; } catch { biome = ''; }
+      const recap = construireRecap({
+        planete, biome, tics: game.tick, tps: TPS, assauts: Math.max(0, (game.waves.number || 1) - 1), tues: game.stats.humansKilled || 0,
+        bastions: cs.bastions, bastionsTotal: cs.bastionsTotal, biomasse: game.stats.absorbed.biomasse || 0, journal, record: lireRecords()[String(planete)],
+      });
+      const style = normStyle(getPref('style'));
+      hud.close();
+      setSpeed(0);
+      recapUi.montrer({
+        recap, journal, photo: lirePhoto(journal.id) ?? photoRecap(), style, contraste: normMode(getPref('couleurs')) === 'contraste',
+        reduit: getPref('effets') === 'reduits' || reducedMotion(), couleur: couleurColonie(style),
+      }, {
+        continuer: () => { const r = essaimerVraiment(gene); if (!r.ok) { hud.toast(r.reason || 'Essaimage impossible.', 'bad'); if (speed === 0 && game && !game.gameOver) setSpeed(lastSpeed || 1); } },
+        partager: copierTexte,
+      });
+      return { ok: true };
+    } catch (e) {
+      console.error(e); // le récapitulatif ne doit jamais empêcher d'essaimer
+      recapUi.fermer();
+      return essaimerVraiment(gene);
+    }
+  }
+  /** Fondu, changement de planète (l'état est réinitialisé en place), arrivée. */
+  function essaimerVraiment(gene: string): CmdResult {
     let chk: CmdResult;
     try { chk = canSwarm(game); } catch (e) { chk = { ok: false, reason: e instanceof Error ? e.message : 'Essaimage impossible.' }; }
     if (!chk.ok) return chk;
@@ -505,6 +589,7 @@ export function mount(root: HTMLElement): void {
         game.events.length = 0;
         (game as { ui?: unknown }).ui = {}; // nouvelle planète : objectifs, historique et vue repartent de zéro
         clearWaveSaves();
+        suiviRecap.effacer(game.bac !== undefined ? 'bac' : game.defi !== undefined ? 'defi' : 'principale'); // le journal de la planète quittée s'efface
         setGame(game); // même objet, nouveau monde : tous les caches repartent de zéro
         setSpeed(0); // la vitesse revient à la fin de la séquence
         writeSave();
@@ -2353,6 +2438,7 @@ export function mount(root: HTMLElement): void {
     const herites: string[] = [];
     for (const ev of evs) if (ev.type === 'heritage') herites.push(ev.id);
     for (const ev of evs) {
+      try { suiviRecap.evenement(releveRecap(), evenementDe(ev, game.tick / TPS, (g, id) => (g === 'stade' ? STAGE_NAMES[Number(id)] : g === 'boss' ? HUMANS[id as keyof typeof HUMANS]?.name : CREATURES[id as keyof typeof CREATURES]?.name) || id)); } catch { /* journal indisponible */ }
       juice.onEvent(ev, game);
       renderer.traces.depuisEvenement(ev);
       switch (ev.type) {
@@ -2564,7 +2650,13 @@ export function mount(root: HTMLElement): void {
         case 'planeteConquise':
           sfx.play('conquete');
           // record personnel de la planète (carte galactique) : la partie principale seulement
-          if (game.bac === undefined && game.defi === undefined) { try { const rec = lireRecords(); noterConquete(rec, game.planet || 1, game.tick, Math.max(0, game.waves.number - 1)); ecrireRecords(rec); } catch { /* rien */ } }
+          {
+            const assautsRecap = Math.max(0, game.waves.number - 1);
+            let avantRecap: { tics: number; assauts: number; fois: number } | null | undefined;
+            if (game.bac === undefined && game.defi === undefined) { try { const rec = lireRecords(); const a = rec[String(game.planet || 1)]; avantRecap = a ? { ...a } : null; noterConquete(rec, game.planet || 1, game.tick, assautsRecap); ecrireRecords(rec); } catch { /* rien */ } }
+            // récapitulatif : instant de la conquête, record d'avant, et photo de la colonie à cet instant
+            try { suiviRecap.conquete(releveRecap(), { tics: game.tick, assauts: assautsRecap, avant: avantRecap }); photoRecap(); } catch { /* rien */ }
+          }
           hud.toast('La planète est à toi. Ouvre Domination pour essaimer.', 'good', undefined, 'conquise');
           writeSave();
           if (speed > 1) setSpeed(1);
@@ -3449,9 +3541,11 @@ export function mount(root: HTMLElement): void {
     if (overlay.alertAt && now > overlay.alertAt.until) overlay.alertAt = null;
     if (frameNo % 90 === 17 && !game.gameOver) { try { checkEmptyNodules(); } catch { /* secteur indisponible */ } }
     if (frameNo % 40 === 5) { try { updateGoal(now); } catch { overlay.goal = null; } }
+    if (frameNo % 30 === 11 && !game.gameOver && !swarming) { try { suiviRecap.suivre(releveRecap()); } catch { /* journal indisponible */ } }
     if (frameNo % 6 === 2 && !game.gameOver) {
       // dégâts et pertes depuis le dernier passage : éclats sur la carte, messages, voile rouge
       const sc = losses.scan(game);
+      if (sc.lost.length) suiviRecap.organesPerdus(releveRecap(), sc.lost.length);
       for (const q of sc.hits) { renderer.hitFx(q.x, q.y, now / 1000); juice.hit(q.x, q.y); }
       for (const q of sc.lost) {
         renderer.hitFx(q.x, q.y, now / 1000, true);
@@ -3765,6 +3859,7 @@ export function mount(root: HTMLElement): void {
         if (neufs.length && hautsFaitsMuets) ecrireMemoire(hautsFaits);
         else if (neufs.length) {
           ecrireMemoire(hautsFaits);
+          suiviRecap.hautsFaits(releveRecap(), neufs.map((hf) => hf.nom));
           // un seul message, toujours visible (niveau critique : différé au téléphone si un bandeau occupe l'écran), même si plusieurs tombent d'un coup
           const titre = neufs.length === 1 ? 'Haut fait : ' + neufs[0].nom + '.' : neufs.length + ' hauts faits : ' + neufs.map((hf) => hf.nom).join(', ') + '.';
           const detail = neufs.map((hf) => hf.nom + ' : ' + hf.description).join(' ');
@@ -3826,6 +3921,7 @@ export function mount(root: HTMLElement): void {
     juice,
     cine,
     carte,
+    recap: recapUi,
     get quality() { return qualitySettings(getPref('qualite'), qIndex).resolution; },
     setSpeed,
     newGame: (seed?: number) => newGame(seed),
