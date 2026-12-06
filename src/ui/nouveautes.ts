@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 70,
+    titre: 'Carte galactique et Reine des tempêtes',
+    date: '2026-12-06',
+    points: [
+      'Carte galactique : toutes les planètes reliées en spirale, la colonie au centre, les planètes conquises veinées de ta couleur. Sur téléphone en portrait, elle s’ouvre zoomée sur ta colonie ; le bouton Tout redonne la vue d’ensemble.',
+      'Nouveau méga, la Reine des tempêtes : une créature volante qui foudroie les humains en chaînes d’éclairs. Et à chaque conquête, un bilan de la planète (durée, assauts, record, hauts faits, courbes) avant le départ de l’essaim, à partager.',
+      'Fin de partie : l’épargne mobilise toute la colonie vers la merveille visée (mycéliums et digesteurs accélérés, cerveau qui jeûne). Nouveaux bruitages d’interface, fragments de ressources aux formes distinctes, voile d’éruption allégé de jour, cerveau figé en pause et en Effets réduits.',
+    ],
+  },
+  {
     version: 69,
     titre: 'Lance-ciel',
     date: '2026-12-06',
@@ -56,16 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Chaque méga-bibitte vivante ajoute son thème à la musique (cuivres graves, nappe aérienne pour le Serpent, grondement sous-marin pour le Kraken), avec une fanfare à l’éclosion.',
       'Pluie de météores en musique : la tension monte pendant l’annonce, chaque impact frappe en rythme, puis des étincelles retombent. Nappe cristalline sous les aurores, couleur synthétique en style Néon, acoustique en Encre.',
       'Finitions : la pastille d’épargne ne bouscule plus les pastilles d’urgence, le compteur du Défi ne cache plus les repères, le Kraken reste dans l’eau, textes du Codex corrigés, Effets réduits plus calmes (battement du cerveau, clignotements).',
-    ],
-  },
-  {
-    version: 64,
-    titre: 'Épargne et colonie qui mûrit',
-    date: '2026-12-06',
-    points: [
-      'Épargner pour : choisis une cible chère (Serpent céleste, Kraken, Arbre-monde, Porte-nuée, gros organe) depuis sa fiche, le Codex ou le bandeau d’outil. La colonie cesse ses dépenses automatiques facultatives sur cette part du stock, une pastille montre chaque matière et le temps restant, puis « Lancer » quand tout est réuni.',
-      'Le cerveau change avec le stade : veines, couronne d’épines ou de cristaux selon tes gènes, puis halo de filaments et yeux qui clignent au stade 4.',
-      'Les organes vieillissent (taches, excroissances, mousse lumineuse), portent la marque de tes gènes et montrent leurs blessures : fissures, puis suintement, refermées par la réparation.',
     ],
   },
 ];
