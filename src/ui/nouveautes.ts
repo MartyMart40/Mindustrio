@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 61,
+    titre: 'Serpent céleste et Ruche flottante',
+    date: '2026-12-06',
+    points: [
+      'Serpent céleste : la méga-bibitte ultime et la plus chère du jeu (85 000 biomasse, or, neurogel, ichor). Elle se couve au Cocon royal une fois que deux autres mégas différentes ont éclos. Immense serpent volant qui plonge à travers les bastions, chaque anneau frappe. Haut fait « Dragon des cieux ».',
+      'Ruche flottante (stade 3) : une construction vivante qui s’élève sous un ballon de chair et que tu déplaces avec « Déplacer » sur sa fiche, jusqu’à 25 tuiles de la colonie. Elle lâche des dards sur les humains, repère ceux qui approchent et rallie les frelons. Attention à la DCA. Haut fait « Ciel peuplé ».',
+    ],
+  },
+  {
     version: 60,
     titre: 'Pluie de météores',
     date: '2026-12-06',
@@ -59,16 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Menu, Mode photo : le jeu se met en pause, l’interface disparaît, la caméra va plus loin et plus près. Six filtres : Naturel, Bioluminescent, Sépia, Noir et blanc, Rêve, Infrarouge.',
       'Réglages du mode photo : cacher les humains ou les bibittes, vignette, cadre avec planète, stade et date, heure forcée (jour, crépuscule, nuit). Le bouton Photo enregistre l’image.',
       'Les conseils et hauts faits n’écrasent plus le message que tu es en train de lire : ils attendent leur tour, et ceux qui arrivent pendant une bannière ne se perdent plus.',
-    ],
-  },
-  {
-    version: 55,
-    titre: 'Voix des bibittes, harpons humains',
-    date: '2026-12-05',
-    points: [
-      'Tes bibittes ont une voix : bourdonnement des volants et grouillement des rampants selon ce qui est à l’écran, ronronnement et rugissement des méga-bibittes, cris d’éclosion et stridulations. Ça suit le curseur Ambiance.',
-      'Si tu alignes des méga-bibittes, les humains envoient des Chasseurs de colosses : leur harpon fait cinq fois plus mal aux mégas et les ralentit de moitié pendant 4 secondes.',
-      'Leurs bastions et la forteresse se dotent aussi d’une Baliste lourde, lente mais longue portée, qui ne vise que tes mégas. Sans méga, rien ne change.',
     ],
   },
 ];
