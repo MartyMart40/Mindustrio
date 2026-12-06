@@ -4,7 +4,7 @@
  * endroit, qui reste tant qu'on ne la ferme pas.
  */
 import { LIBELLE_POUSSER_ICI } from './gisements';
-import type { OrganId } from '../sim/types';
+import type { CibleEpargne, OrganId } from '../sim/types';
 import type { CreatureId, PostureId } from '../sim/types';
 import type { ConsigneModel } from './consignes';
 import { h, setText } from './dom';
@@ -197,6 +197,8 @@ export interface FicheActions {
   order(hatch?: CreatureId, posture?: PostureId): void;
   /** applique la consigne affichée à toutes les autres couveuses (ou matrices) */
   orderAll(): void;
+  /** objectif d'épargne : la méga-bibitte choisie en éclosion */
+  epargner(c: CibleEpargne): void;
   /** plans à coller : outil du même organe, copie du groupe, collage, plan suivant */
   same(): void;
   /** « Pousser ici » : prépare un tracé vers la tuile */
@@ -311,6 +313,13 @@ export class Fiche {
       bt.addEventListener('click', () => this.act.order(undefined, p.id));
     }
     h('p', 'vx-ord-desc', c.desc, b);
+    if (c.epargne) {
+      const ep = c.epargne;
+      const bt = h('button', 'vx-btn vx-ord-btn vx-ord-epargne' + (ep.actif ? ' vx-on' : ''), ep.actif ? 'Épargne en cours : ' + ep.nom : 'Épargner pour : ' + ep.nom, b);
+      bt.title = 'Garde de côté le prix de l’éclosion : nodules, glandes et méga-bibittes concurrentes n’y touchent plus.';
+      bt.disabled = ep.actif;
+      bt.addEventListener('click', () => this.act.epargner(ep.cible));
+    }
     if (c.tous) {
       const all = h('button', 'vx-btn vx-ord-btn vx-ord-all', c.tous, b);
       all.addEventListener('click', () => this.act.orderAll());
@@ -331,7 +340,7 @@ export class Fiche {
     const fresh = this.el.hidden || m.subject !== this.subject;
     if (fresh) { this.subject = m.subject; this.expanded = false; this.key = ''; this.ico.textContent = ''; if (m.organ) this.ico.appendChild(this.act.icon(m.organ)); this.ico.hidden = !m.organ; }
     this.el.hidden = false;
-    const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove, m.annulable || '', m.same ? 's' : '', m.copier || '', m.coller || '', m.autrePlan ? 'a' : '', m.pousser ? 'p' : '', m.pont || '', m.orders ? m.orders.resume + m.orders.autres + m.orders.postures.map((p) => p.id + p.actif).join() + m.orders.eclosion.map((e) => e.id + e.actif + (e.verrou ? 'v' : '')).join() : ''].join('|');
+    const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove, m.annulable || '', m.same ? 's' : '', m.copier || '', m.coller || '', m.autrePlan ? 'a' : '', m.pousser ? 'p' : '', m.pont || '', m.orders ? m.orders.resume + m.orders.autres + m.orders.postures.map((p) => p.id + p.actif).join() + m.orders.eclosion.map((e) => e.id + e.actif + (e.verrou ? 'v' : '')).join() + (m.orders.epargne ? 'e' + m.orders.epargne.cible.id + m.orders.epargne.actif : '') : ''].join('|');
     if (key === this.key) return;
     this.key = key;
     this.isOrgan = !!m.organ;

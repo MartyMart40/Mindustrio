@@ -5,6 +5,7 @@
  */
 import { CONQUEST, ORGANS, TENTACLE } from '../content/content';
 import { canPlaceOrgan } from './organs';
+import { reserveEpargne } from './epargne';
 import { assaultRoute } from './path';
 import { brainRadius, planGrowth } from './tentacles';
 import type { Cost, GameState, GrowthPlan, OrganId } from './types';
@@ -36,7 +37,8 @@ export interface AutoPlan {
   /** emplacements valides trouvés, payables ou non (toujours >= poses.length) */
   valides: number;
 }
-export interface AutoOpts { reserve?: number; max?: number }
+/** `epargne` : la dépense est facultative, elle respecte la réserve de l'objectif d'épargne (usine, siège, spawner : oui ; défense et réparations : non). */
+export interface AutoOpts { reserve?: number; max?: number; epargne?: boolean }
 
 /** Voisines en anneau (Tchebychev 1 puis 2), triées par distance, puis dy, puis dx. */
 const ANNEAU: { dx: number; dy: number }[] = (() => {
@@ -49,14 +51,22 @@ const ANNEAU: { dx: number; dy: number }[] = (() => {
 
 function vide(): AutoPlan { return { poses: [], cout: {}, valides: 0 }; }
 
-/** Budget : copie du stock, la réserve ne protège que la biomasse. */
+/** Budget : copie du stock, la réserve ne protège que la biomasse ; `epargne` ajoute la part réservée par l'objectif d'épargne, matière par matière. */
 export class Budget {
   private readonly stock: Record<string, number>;
-  constructor(state: GameState, private readonly reserve: number) { this.stock = { ...state.stock } as Record<string, number>; }
+  private readonly gardee: Record<string, number> | null;
+  constructor(state: GameState, private readonly reserve: number, epargne = false) {
+    this.stock = { ...state.stock } as Record<string, number>;
+    this.gardee = null;
+    if (epargne && state.epargne !== undefined) {
+      this.gardee = {};
+      for (const m of Object.keys(state.stock)) this.gardee[m] = reserveEpargne(state, m as keyof GameState['stock']);
+    }
+  }
   payable(cost: Cost): boolean {
     for (const m of Object.keys(cost)) {
       const c = (cost as Record<string, number>)[m] ?? 0;
-      if ((this.stock[m] ?? 0) - c < (m === 'biomasse' ? this.reserve : 0)) return false;
+      if ((this.stock[m] ?? 0) - c < (m === 'biomasse' ? this.reserve : 0) + (this.gardee !== null ? this.gardee[m] ?? 0 : 0)) return false;
     }
     return true;
   }
@@ -168,7 +178,7 @@ export function planSpawner(state: GameState, cible: Pt, opts: AutoOpts = {}): A
   }
   if (!best) return plan;
   plan.valides = 1;
-  const budget = new Budget(state, opts.reserve ?? 0);
+  const budget = new Budget(state, opts.reserve ?? 0, opts.epargne ?? true);
   if (budget.payable(def.cost)) { budget.retirer(def.cost, plan.cout); plan.poses.push({ organ: 'spawner', x: best.x, y: best.y }); }
   return plan;
 }
@@ -190,7 +200,7 @@ export function planUsine(state: GameState, organ: OrganId, n: number, opts: Aut
     cand.push({ x, y, d: (x - bx) ** 2 + (y - by) ** 2 });
   }
   cand.sort((a, b) => a.d - b.d || a.y - b.y || a.x - b.x);
-  const budget = new Budget(state, opts.reserve ?? 0);
+  const budget = new Budget(state, opts.reserve ?? 0, opts.epargne ?? true);
   const cible = Math.min(n, opts.max ?? AUTO.maxParGeste);
   for (const t of cand) {
     if (plan.poses.length >= cible) break;
@@ -289,7 +299,7 @@ export function planSiege(state: GameState, cible: CibleSiege, organ: OrganeSieg
   // bombardes et couveuses : le plus loin possible ; épines : tout près du feu, pour couvrir les bombardes
   const sens = organ === 'epine' ? 1 : -1;
   cand.sort((a, b) => sens * (a.r - b.r) || a.y - b.y || a.x - b.x);
-  const budget = new Budget(state, opts.reserve ?? 0);
+  const budget = new Budget(state, opts.reserve ?? 0, opts.epargne ?? true);
   const max = Math.min(n, opts.max ?? AUTO.maxParGeste);
   for (const t of cand) {
     if (plan.poses.length >= max) break;
