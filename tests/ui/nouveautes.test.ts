@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(66);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Arche volante et Volcan', 'Musique des colosses', 'Épargne et colonie qui mûrit', 'Kraken des lacs et ciel vivant', 'Styles visuels et escadrille', 'Serpent céleste et Ruche flottante']);
+    expect(NOUVEAUTES[0].version).toBe(67);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Bac à sable et bestiaire', 'Arche volante et Volcan', 'Musique des colosses', 'Épargne et colonie qui mûrit', 'Kraken des lacs et ciel vivant', 'Styles visuels et escadrille']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {

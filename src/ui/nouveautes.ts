@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 67,
+    titre: 'Bac à sable et bestiaire',
+    date: '2026-12-06',
+    points: [
+      'Accueil, Bac à sable : une partie à part (ta partie principale et le défi ne sont jamais écrasés). Choisis la planète (jusqu’à 33, Banquise et Volcan compris) et le stade, puis fais apparaître ce que tu veux : Serpent céleste, Kraken, boss, assaut, météores, météo, Arbre-monde ou Arche volante achevés. Ressources illimitées, humains coupés, vitesse x8, jour ou nuit. Les hauts faits n’y comptent pas.',
+      'Codex, Bestiaire : chaque fiche a son portrait animé, dessiné avec le vrai rendu du jeu, dans ton style visuel. Une grille réunit toutes les créatures, unités humaines et merveilles ; celles que tu n’as pas encore croisées restent des silhouettes.',
+    ],
+  },
+  {
     version: 66,
     titre: 'Arche volante et Volcan',
     date: '2026-12-06',
@@ -56,15 +65,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Confort, Style : Classique, Néon (monde bioluminescent, contours lumineux, tentacules qui brillent au rythme du flux) ou Encre (dessin à la plume sur papier crème, hachures, la nuit vire au sépia).',
       'Aérodrome : deux nouveaux volants. La Libellule irisée, la plus rapide du jeu, esquive près d’un tir sur deux et marque les humains (plus de dégâts pour la meute). Le Scarabée-bombardier lâche une bombe d’acide qui laisse une flaque rongeante, puis revient se recharger.',
       'L’Aérodrome garde jusqu’à 8 volants. Haut fait « Escadrille » : 3 frelons, 3 libellules et 2 scarabées en même temps.',
-    ],
-  },
-  {
-    version: 61,
-    titre: 'Serpent céleste et Ruche flottante',
-    date: '2026-12-06',
-    points: [
-      'Serpent céleste : la méga-bibitte ultime et la plus chère du jeu (85 000 biomasse, or, neurogel, ichor). Elle se couve au Cocon royal une fois que deux autres mégas différentes ont éclos. Immense serpent volant qui plonge à travers les bastions, chaque anneau frappe. Haut fait « Dragon des cieux ».',
-      'Ruche flottante (stade 3) : une construction vivante qui s’élève sous un ballon de chair et que tu déplaces avec « Déplacer » sur sa fiche, jusqu’à 25 tuiles de la colonie. Elle lâche des dards sur les humains, repère ceux qui approchent et rallie les frelons. Attention à la DCA. Haut fait « Ciel peuplé ».',
     ],
   },
 ];
