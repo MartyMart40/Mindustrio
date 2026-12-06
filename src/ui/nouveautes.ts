@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 71,
+    titre: 'Méduse céleste',
+    date: '2026-12-06',
+    points: [
+      'Nouvelle créature volante à l’Aérodrome (stade 4), la Méduse céleste : elle dérive vers tes organes blessés et soigne tout ce qui l’entoure, et ses filaments paralysent un instant les humains à pied qu’elle frôle. Trois au plus, fragiles : garde-les loin des tireurs.',
+      'Reine des tempêtes rééquilibrée : les chasseurs de colosses portent un harnais isolant et ne craignent plus sa foudre. Une colonie humaine bien armée finit par l’user.',
+    ],
+  },
+  {
     version: 70,
     titre: 'Carte galactique et Reine des tempêtes',
     date: '2026-12-06',
@@ -56,16 +65,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Arche volante : merveille du stade 4 (64 000 biomasse et matières rares, cible d’épargne possible). Achevée, elle s’envole en île de chair ailée que tu déplaces partout : sous elle, tu fais pousser tentacules et organes même très loin du cerveau, reliés par un cordon aérien. Elle soigne et pique ce qui est dessous, mais la DCA la vise. Haut fait « Arche des cieux ».',
       'Nouveau biome, le Volcan (planètes 11, 22, 33...) : coulées de lave infranchissables qui brûlent ce qui les longe, champs d’obsidienne riches en fer et en or, fumerolles qui crachent leur vapeur. Règle Chaleur : près de la lave, les organes produisent 30 % de plus mais s’usent. Météo Éruption : bombes de lave annoncées par une ombre rouge.',
-    ],
-  },
-  {
-    version: 65,
-    titre: 'Musique des colosses',
-    date: '2026-12-06',
-    points: [
-      'Chaque méga-bibitte vivante ajoute son thème à la musique (cuivres graves, nappe aérienne pour le Serpent, grondement sous-marin pour le Kraken), avec une fanfare à l’éclosion.',
-      'Pluie de météores en musique : la tension monte pendant l’annonce, chaque impact frappe en rythme, puis des étincelles retombent. Nappe cristalline sous les aurores, couleur synthétique en style Néon, acoustique en Encre.',
-      'Finitions : la pastille d’épargne ne bouscule plus les pastilles d’urgence, le compteur du Défi ne cache plus les repères, le Kraken reste dans l’eau, textes du Codex corrigés, Effets réduits plus calmes (battement du cerveau, clignotements).',
     ],
   },
 ];
