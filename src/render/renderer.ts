@@ -40,6 +40,9 @@ import {
   tempsImage, vitesseLissee,
 } from './animations';
 import type { NiveauAnim } from './animations';
+import { etirable, facteursEtirement, negligeable } from './etirement';
+import type { Etirement } from './etirement';
+import { ChampFoulee } from './herbeFoulee';
 import { alerteBombes, embrasementChute, faisceauZeppelin, ombreChute, parachute, surcoucheZeppelin, ZEP_L, ZEP_W, capChute } from './zeppelinDessin';
 import { posChute } from '../sim/zeppelin';
 import { HumanSprites, estBoss, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
@@ -262,6 +265,30 @@ export class Renderer {
   private decor = new DecorCache();
   /** détails animés du sol par biome (lucioles, herbes, bulles...) : rendu seulement */
   private ambiance = new Ambiance();
+  /** herbe couchée au passage des unités (voir herbeFoulee.ts) */
+  private foulee = new ChampFoulee();
+  /** étirement et tassement des bibittes de l'image en cours (objet réutilisé, voir etirement.ts) */
+  private etir: Etirement = { along: 1, across: 1 };
+  /**
+   * Marque dans le champ de foulées les unités au sol visibles (créatures et humains, plafonné) : l'herbe se couche
+   * sur leur passage, puis se redresse. Rien en qualité Basse, en Effets réduits ou sans animation d'ambiance.
+   */
+  private marquerHerbe(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number): void {
+    const F = this.foulee;
+    F.debut(time);
+    if (this.qualPref === 'basse' || this.calm || this.reduced || !this.ambiance.reglages.anim) return;
+    for (const c of state.creatures.values()) {
+      if (c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
+      const cd = CREATURES[c.type];
+      if (cd.flying === true || c.burrow === true || c.sp !== undefined || c.kr !== undefined) continue;
+      if (!F.marquer(c.x, c.y, rayonCreature(c.type), time)) return;
+    }
+    for (const h of state.humans.values()) {
+      if (h.x < x0 - 1 || h.x > x1 + 1 || h.y < y0 - 1 || h.y > y1 + 1) continue;
+      if (HUMANS[h.type].flying === true) continue;
+      if (!F.marquer(h.x, h.y, rayonHumain(h.type), time)) return;
+    }
+  }
   setAmbiance(r: ReglagesAmbiance): void { this.ambiance.reglages = r; }
   /** eau et herbe vivantes (voir eau.ts) : un changement de qualité refait aussi les textures du sol */
   private eau = new Eau();
@@ -282,7 +309,7 @@ export class Renderer {
     const f = storm ? forceMeteo(state.tick, wt, METEO.poussiere.duree, METEO_WARN).force : 0;
     this.eau.draw(this.g, this.chunks, state, x0, y0, x1, y1, time, {
       biome: biomeOf(state.planet || 1).id, nuit: this.nuitDe(state), vent: forceVent(storm, f), crue, zoom: z,
-      neon: styleCourant() === 'neon', segs: this.segIdx.buckets, bx: state.brain.x + 0.5, by: state.brain.y + 0.5, br: this.br, herbe: [this.chunks.treeLight, this.chunks.treeMid],
+      neon: styleCourant() === 'neon', segs: this.segIdx.buckets, bx: state.brain.x + 0.5, by: state.brain.y + 0.5, br: this.br, herbe: [this.chunks.treeLight, this.chunks.treeMid], foulee: this.foulee,
     });
   }
   /** lutins des organes animés (voir OrganSprites) */
@@ -374,7 +401,7 @@ export class Renderer {
     const f = storm ? forceMeteo(state.tick, wt, METEO.poussiere.duree, METEO_WARN).force : 0;
     this.ambiance.draw(this.g, this.chunks, state, x0, y0, x1, y1, time, {
       biome: biomeOf(state.planet || 1).id, nuit: this.forceCycle ? this.forceCycle.nuit : teinteCycle(state.tick).nuit, vent: forceVent(storm, f),
-      bx: state.brain.x + 0.5, by: state.brain.y + 0.5, br: this.br, zoom: z,
+      bx: state.brain.x + 0.5, by: state.brain.y + 0.5, br: this.br, zoom: z, foulee: this.foulee,
     });
   }
   private segTex = new Map<number, { canvas: HTMLCanvasElement; sig: number; used: number; tp: number; st: number; bio?: Path2D | null }>();
@@ -542,7 +569,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.volcan = biomeOf(planet || 1).id === 'volcan'; this.lave.reset(); this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.escSprites.reset(); this.anim.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
+  reset(seed: number, planet = 1): void { this.volcan = biomeOf(planet || 1).id === 'volcan'; this.lave.reset(); this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.foulee.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.escSprites.reset(); this.anim.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     if (this.cacherHumains || this.cacherBibittes) state = this.sansUnites(state);
@@ -625,6 +652,7 @@ export class Renderer {
       this.drawStatic(state, x0, y0, x1, y1, time, ov, lod, far, sol);
     }
     // ---- ce qui bouge à chaque image
+    if (!this.reduced && z >= ZOOM_AMBIANCE) this.marquerHerbe(state, x0, y0, x1, y1, time);
     if (!this.reduced && z >= ZOOM_EAU) this.drawEau(state, x0, y0, x1, y1, time, z);
     if (this.volcan && !this.reduced && z >= ZOOM_LAVE) this.lave.draw(g, this.chunks, state, x0, y0, x1, y1, time, z, varianteLave(styleCourant(), this.pal.mode), this.nuitDe(state));
     if (!this.reduced && z >= ZOOM_AMBIANCE) this.drawAmbiance(state, x0, y0, x1, y1, time, z);
@@ -2844,6 +2872,16 @@ export class Renderer {
         f.v = vitesseLissee(f.v, Math.hypot(x - f.x, y - f.y), dt);
         f.ta = avancerHorloge(f.ta, dt, f.v, cd.speed, cd.flying === true);
         f.x = x; f.y = y; f.ang = ang; f.t = time; f.vu = this.frameNo; f.col = ccol;
+        // étirement le long de la vitesse, tassement à l'impact d'une morsure et à l'atterrissage (voir etirement.ts)
+        const sol = (c.burrow === true ? 1 : 0) | (c.net !== undefined ? 2 : 0);
+        if (animActions && (((f.sol & 1) !== 0 && (sol & 1) === 0) || ((f.sol & 2) === 0 && (sol & 2) !== 0))) f.pose = time;
+        f.sol = sol;
+        let et: Etirement | null = null;
+        if (c.burrow !== true && etirable(cd, c.sp !== undefined)) {
+          et = facteursEtirement(f.v, animActions ? time - f.mord : 1e9, animActions ? time - f.pose : 1e9, this.etir);
+          if (negligeable(et)) et = null;
+        }
+        if (et !== null) { g.save(); g.translate(x, y); g.rotate(ang); g.scale(et.along, et.across); g.rotate(-ang); g.translate(-x, -y); }
         const lourd = cd.mega === true && cd.flying !== true;
         const mord = animActions ? courbeMorsure(time - f.mord) : 0;
         if (lourd || mord > 0) {
@@ -2858,6 +2896,7 @@ export class Renderer {
             g.restore();
           } else drawCreature(g, c.type, px, py, 1, ang, f.ta, ccol, etat);
         } else drawCreature(g, c.type, x, y, 1, ang, f.ta, ccol, etat);
+        if (et !== null) g.restore();
       }
       // sim-06 : repli vers le foyer, un anneau clair pointillé
       if (c.retreat) {
@@ -3055,6 +3094,8 @@ export class Renderer {
       f.x = x; f.y = y; f.ang = ang; f.t = time; f.vu = this.frameNo; f.col = ccol;
       ta = f.ta; v = f.v;
     }
+    let et: Etirement | null = null;
+    if (niv === 'marche' || niv === 'complet') { et = facteursEtirement(v, 1e9, 1e9, this.etir); if (negligeable(et)) et = null; }
     const scar = c.type === 'scarabee';
     const ferme = scar && c.rec !== undefined && v < 0.15;
     const variante = scar ? (ferme ? FERME : c.rec === undefined ? VOL_ARME : VOL_VIDE) : 0;
@@ -3064,7 +3105,12 @@ export class Renderer {
       const S = es.size / (Math.round(d * 4) / 4);
       g.save();
       g.translate(x, y); g.rotate(ang);
+      if (et !== null) g.scale(et.along, et.across);
       g.drawImage(es.canvas!, es.sx, es.sy, es.size, es.size, -S / 2, -S / 2, S, S);
+      g.restore();
+    } else if (et !== null) {
+      g.save(); g.translate(x, y); g.rotate(ang); g.scale(et.along, et.across); g.rotate(-ang); g.translate(-x, -y);
+      drawCreature(g, c.type, x, y, 1, ang, ta, ccol, { ferme, arme: variante === VOL_ARME, sansOmbre: true });
       g.restore();
     } else drawCreature(g, c.type, x, y, 1, ang, ta, ccol, { ferme, arme: variante === VOL_ARME, sansOmbre: true });
   }

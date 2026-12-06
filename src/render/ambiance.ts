@@ -15,6 +15,7 @@ import { CHUNK, tkey } from '../sim/types';
 import type { GameState } from '../sim/types';
 import type { ChunkCache } from './terrain';
 import { hash2 } from './terrain';
+import type { ChampFoulee, LectureHerbe } from './herbeFoulee';
 
 /** types de terrain (mêmes valeurs que Terrain dans sim/types) */
 const SOL = 0, ROCHE = 1, EAU = 2, LAVE = 3;
@@ -210,6 +211,8 @@ export interface ContexteAmbiance {
   bx: number; by: number; br: number;
   /** au-dessous de ce zoom (pixels par tuile) rien n'est dessiné */
   zoom: number;
+  /** herbe couchée au passage des unités (voir herbeFoulee.ts) ; absent : l'herbe reste debout */
+  foulee?: ChampFoulee;
 }
 
 /** Zoom minimal pour dessiner les détails animés (plus loin ils ne se voient pas). */
@@ -277,6 +280,7 @@ export class Ambiance {
     out[0] = ax / m; out[1] = ay / m; out[2] = f;
   }
   private fl = [0, 0, 0];
+  private lec: LectureHerbe = { pente: 0, plat: 0 };
 
   draw(g: CanvasRenderingContext2D, chunks: ChunkCache, state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, c: ContexteAmbiance): void {
     const r = this.reglages;
@@ -292,6 +296,7 @@ export class Ambiance {
     const tapis = state.tapis, organAt = state.organAt;
     const bx = c.bx, by = c.by, br2 = (c.br + 1.2) * (c.br + 1.2);
     let left = r.max, crit = 12;
+    const foulee = c.foulee !== undefined && c.foulee.actif ? c.foulee : null, lec = this.lec;
     g.save();
     g.lineCap = 'round';
     for (let cy = cy0; cy <= cy1 && left > 0; cy++) for (let cx = cx0; cx <= cx1 && left > 0; cx++) {
@@ -349,17 +354,20 @@ export class Ambiance {
           g.fillStyle = '#1c1812';
           g.beginPath(); g.ellipse(x, y, 0.07, 0.045, ang, 0, TAU); g.fill();
         } else if (k === 'herbe') {
-          const sway = Math.sin(time * 1.5 + ph * TAU + wx * 0.35) * (0.05 + 0.06 * vent) + (vent > 1 ? Math.sin(time * 5 + ph * 11) * 0.05 * (vent - 1) : 0);
+          let sway = Math.sin(time * 1.5 + ph * TAU + wx * 0.35) * (0.05 + 0.06 * vent) + (vent > 1 ? Math.sin(time * 5 + ph * 11) * 0.05 * (vent - 1) : 0);
           const bxp = px + (ph - 0.5) * 0.4, byp = py + 0.18;
+          // couchée par le passage d'une unité : poussée latérale et brins raccourcis, puis elle se redresse
+          let h = 1;
+          if (foulee !== null && foulee.lire(bxp, byp, time, lec)) { sway += lec.pente * 0.3; h = 1 - lec.plat * (0.75 + 0.25 * ph); }
           left--;
           g.globalAlpha = 0.42; g.strokeStyle = treeLight; g.lineWidth = 0.045;
           g.beginPath();
-          g.moveTo(bxp - 0.06, byp); g.quadraticCurveTo(bxp - 0.07 + sway * 0.4, byp - 0.2, bxp - 0.05 + sway, byp - 0.36);
-          g.moveTo(bxp, byp); g.quadraticCurveTo(bxp + sway * 0.5, byp - 0.25, bxp + sway * 1.2, byp - 0.45);
-          g.moveTo(bxp + 0.06, byp); g.quadraticCurveTo(bxp + 0.07 + sway * 0.4, byp - 0.18, bxp + 0.05 + sway * 0.9, byp - 0.32);
+          g.moveTo(bxp - 0.06, byp); g.quadraticCurveTo(bxp - 0.07 + sway * 0.4, byp - 0.2 * h, bxp - 0.05 + sway, byp - 0.36 * h);
+          g.moveTo(bxp, byp); g.quadraticCurveTo(bxp + sway * 0.5, byp - 0.25 * h, bxp + sway * 1.2, byp - 0.45 * h);
+          g.moveTo(bxp + 0.06, byp); g.quadraticCurveTo(bxp + 0.07 + sway * 0.4, byp - 0.18 * h, bxp + 0.05 + sway * 0.9, byp - 0.32 * h);
           g.stroke();
           g.globalAlpha = 0.35; g.strokeStyle = treeMid;
-          g.beginPath(); g.moveTo(bxp + 0.02, byp); g.quadraticCurveTo(bxp + 0.02 + sway * 0.4, byp - 0.2, bxp + 0.02 + sway, byp - 0.3); g.stroke();
+          g.beginPath(); g.moveTo(bxp + 0.02, byp); g.quadraticCurveTo(bxp + 0.02 + sway * 0.4, byp - 0.2 * h, bxp + 0.02 + sway, byp - 0.3 * h); g.stroke();
         } else if (k === 'fougere') {
           const sway = Math.sin(time * 1.1 + ph * TAU + wx * 0.3) * (0.03 + 0.035 * vent);
           left--;

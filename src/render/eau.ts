@@ -19,6 +19,7 @@ import type { ChunkCache } from './terrain';
 import { hash2 } from './terrain';
 import { biomeStyle } from './palette';
 import type { SegBucket } from './segindex';
+import type { ChampFoulee, LectureHerbe } from './herbeFoulee';
 
 const SOL = 0, ROCHE = 1, EAU = 2;
 const TAU = Math.PI * 2;
@@ -67,6 +68,12 @@ export function cranHerbe(time: number, wx: number, wy: number, ph: number, vent
   const v = 0.2 * vent + 0.5 * rafale * (0.6 + 0.4 * vent) + 0.22 * fin;
   const c = Math.round((Math.max(-1, Math.min(1, v)) + 1) * 2);
   return c < 0 ? 0 : c > 4 ? 4 : c;
+}
+
+/** Cran d'une touffe couchée : le cran du vent déplacé vers le côté poussé (`pente` -1 à 1), de 0 à 4. */
+export function cranCouche(cran: number, pente: number): number {
+  const c = Math.round(cran + pente * 2.4);
+  return c <= 0 ? 0 : c > 4 ? 4 : c;
 }
 
 // ------------------------------------------------------------ géométrie de l'eau d'un morceau (pure)
@@ -341,6 +348,8 @@ export interface ContexteEau {
   bx: number; by: number; br: number;
   /** couleurs de l'herbe du biome (clair, foncé) */
   herbe: [string, string];
+  /** herbe couchée au passage des unités (voir herbeFoulee.ts) ; absent : les touffes restent debout */
+  foulee?: ChampFoulee;
 }
 
 const cle = (cx: number, cy: number): number => (cx + 4096) * 8192 + (cy + 4096);
@@ -376,6 +385,7 @@ export class Eau {
   morceaux = 0;
   ondes = 0;
   touffes = 0;
+  private lec: LectureHerbe = { pente: 0, plat: 0 };
 
   reset(): void { this.lots.clear(); this.herbes.clear(); this.planche = null; this.herbier = null; this.herbierCle = ''; this.biome = ''; }
 
@@ -543,6 +553,7 @@ export class Eau {
     const tapis = state.tapis, organAt = state.organAt, segs = state.segments;
     const br2 = (c.br + 1.4) * (c.br + 1.4);
     let left = HERBE_MAX;
+    const foulee = c.foulee !== undefined && c.foulee.actif ? c.foulee : null, lec = this.lec;
     g.globalAlpha = 1;
     g.imageSmoothingEnabled = true;
     for (let cy = cy0; cy <= cy1 && left > 0; cy++) for (let cx = cx0; cx <= cx1 && left > 0; cx++) {
@@ -558,8 +569,13 @@ export class Eau {
         const k = tkey(tx, ty), ku = tkey(tx, ty - 1);
         if (tapis.has(k) || tapis.has(ku) || segs.has(k) || segs.has(ku) || organAt.has(k) || organAt.has(ku)) continue;
         left--;
-        const f = cranHerbe(time, tx, ty, a[i + 3], c.vent);
-        g.drawImage(at, f * CELL, a[i + 2] * CELL, CELL, CELL, x - 0.35, y - 0.66, 0.7, 0.7);
+        let f = cranHerbe(time, tx, ty, a[i + 3], c.vent), h = 0.7;
+        // couchée par le passage d'une unité : penchée du côté opposé (cran extrême) et raccourcie, puis elle se redresse
+        if (foulee !== null && foulee.lire(x, y - 0.25, time, lec)) {
+          f = cranCouche(f, lec.pente);
+          h = 0.7 * (1 - lec.plat * (0.75 + 0.25 * a[i + 3]));
+        }
+        g.drawImage(at, f * CELL, a[i + 2] * CELL, CELL, CELL, x - 0.35, y + 0.04 - h, 0.7, h);
       }
     }
     this.touffes = HERBE_MAX - left;

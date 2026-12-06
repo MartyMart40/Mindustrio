@@ -210,6 +210,8 @@ export interface Fiche {
   ta: number;
   /** instants du dernier tir et de la dernière morsure (secondes d'horloge de dessin) */
   tir: number; mord: number;
+  /** instant du dernier atterrissage (étirement et tassement, voir etirement.ts) et état précédent (1 : creuse, 2 : clouée au sol) */
+  pose: number; sol: number;
   /** numéro de la dernière image où l'unité a été dessinée */
   vu: number;
   /** dernière couleur de dessin (pour la chute) */
@@ -258,7 +260,7 @@ export class Animations {
     let f = this.fiches.get(id);
     if (f === undefined) {
       if (this.fiches.size > 3000) this.fiches.clear();
-      f = { humain, type, x, y, ang, t, phase: ((id * 2654435761) % 1000003) / 1000003, v: 0, ta: departHorloge(id), tir: -1e9, mord: -1e9, vu: 0, col: '' };
+      f = { humain, type, x, y, ang, t, phase: ((id * 2654435761) % 1000003) / 1000003, v: 0, ta: departHorloge(id), tir: -1e9, mord: -1e9, pose: -1e9, sol: 0, vu: 0, col: '' };
       this.fiches.set(id, f);
     }
     return f;
