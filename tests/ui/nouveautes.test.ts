@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(58);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Défi du jour', 'Pont aérien et cosmétiques', 'Mode photo', 'Voix des bibittes, harpons humains', 'Arbre-monde et convois', 'Qualité Haute deux fois plus fluide']);
+    expect(NOUVEAUTES[0].version).toBe(59);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Le cerveau tombe du ciel', 'Défi du jour', 'Pont aérien et cosmétiques', 'Mode photo', 'Voix des bibittes, harpons humains', 'Arbre-monde et convois']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {

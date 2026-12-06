@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 59,
+    titre: 'Le cerveau tombe du ciel',
+    date: '2026-12-06',
+    points: [
+      'Au début d’une nouvelle partie et à chaque nouvelle planète, le cerveau-mère tombe du ciel en météorite de chair enflammée : traînée de feu, impact, onde de choc, cratère, humains projetés, puis il se déploie. Un tap pour passer.',
+      'Neige qui vole sur la banquise, braises dans les cendres, eau qui gicle près d’un lac. Version courte et calme en Effets réduits, et option « Cinématique d’arrivée » dans Confort.',
+      'Correction : une partie rechargée et la même partie jouée d’une traite restent désormais parfaitement identiques, même juste après une coupe de tentacule.',
+    ],
+  },
+  {
     version: 58,
     titre: 'Défi du jour',
     date: '2026-12-06',
@@ -58,16 +68,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Arbre-monde (stade 4, une seule par planète) : la merveille la plus chère du jeu, 45000 biomasse et beaucoup de toutes les matières, 2 minutes et demie de chantier. Les humains lancent aussitôt un assaut pour l’abattre.',
       'Debout, il soigne organes et tentacules sur 20 cases, réduit l’entretien, lâche des volées de spores ailées et accélère les sièges. Abattu, il laisse une ruine et un choc de deux minutes.',
       'Convois de ravitaillement : entre deux assauts, des camions blindés escortés traversent la carte sur un trajet annoncé. Pille-les pour leur or, chitine et méthane ; s’ils arrivent, le bastion visé est renforcé. Haut fait « Pillard ».',
-    ],
-  },
-  {
-    version: 53,
-    titre: 'Qualité Haute deux fois plus fluide',
-    date: '2026-12-05',
-    points: [
-      'La qualité Haute tourne environ deux fois plus vite : le sol et les tentacules immobiles sont gardés en mémoire au lieu d’être repeints à chaque image, et la densité de pixels plafonne à 1,75.',
-      'Si la qualité Haute rame quand même (moins de 24 images par seconde pendant 10 secondes), le jeu te propose une fois de passer en Auto. Il ne change rien sans ton accord.',
-      'La qualité Auto en profite aussi : à fluidité égale, l’image est plus nette.',
     ],
   },
 ];
