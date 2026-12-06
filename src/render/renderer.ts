@@ -26,6 +26,12 @@ import { dessinerMotifTentacule, dessinerPointsBio, tracerPointsBio } from './mo
 import { viderFormesCerveau } from './cerveauFormes';
 import { lireMemoire } from '../ui/hautsFaits';
 import { PAS_CAP, PAS_CAP_BASSE, Pas } from './pas';
+import {
+  Animations, actionsAnimees, avancementChute, avancerHorloge, avancerPhase, boucheHumain, cadenceVol, courbeEclair, courbeMorsure, courbeRecul,
+  echelleChute, fouleeHumain, imageHumain, marcheAnimee, niveauAnimation, opaciteChute, recroquevillement, reculHumain, rotationChute,
+  tempsImage, vitesseLissee,
+} from './animations';
+import type { NiveauAnim } from './animations';
 import { HumanSprites, estBoss, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
 import { couleurAmi, couleurEnnemi, couleurMatiere, couleurVenin, normMode, paletteCouleurs } from './couleurs';
 import type { PaletteCouleurs } from './couleurs';
@@ -237,6 +243,9 @@ export class Renderer {
   private sprites = new OrganSprites();
   /** lutins des humains par type et par couleur (voir humains.ts) */
   private humSprites = new HumanSprites();
+  /** animations des personnages : fiches par unité, chutes en cours, niveau selon la qualité */
+  private anim = new Animations();
+  private niveauAnim: NiveauAnim = 'complet';
   /** convoi de ravitaillement : trajet annoncé, traces de roues, poussière */
   private convoi = new RenduConvoi();
   /** banquise : traces de pas dans la neige, et habillage d'hiver des humains */
@@ -455,7 +464,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
+  reset(seed: number, planet = 1): void { this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.anim.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     if (this.cacherHumains || this.cacherBibittes) state = this.sansUnites(state);
@@ -2467,6 +2476,11 @@ export class Renderer {
     }
     this.drawHunts(state, x0, y0, x1, y1);
     if (this.zoomNow < 15 || (this.lowDetail && state.humans.size + state.creatures.size > 120 && this.zoomNow < 26)) { this.drawUnitsFar(state, x0, y0, x1, y1, ov); return; }
+    const niv = this.niveauAnim = niveauAnimation(this.qualPref, this.lowDetail, this.calm || this.reduced);
+    const animMarche = marcheAnimee(niv), animActions = actionsAnimees(niv), A = this.anim;
+    if (animActions) A.observer(state.fx, state.tick, time, this.frameNo, state.humans, state.creatures);
+    if (this.frameNo % 300 === 0) A.purger(this.frameNo);
+    if (animActions) this.dessinerChutes(time);
     for (const an of state.animals.values()) {
       if (an.x < x0 - 1 || an.x > x1 + 1 || an.y < y0 - 1 || an.y > y1 + 1) continue;
       const [x, y, ang] = pos(an.id, an.x, an.y);
@@ -2479,9 +2493,34 @@ export class Renderer {
       const [x, y, ang] = pos(c.id, c.x, c.y);
       // ailes et méga : en Effets réduits, battements et halo restent figés (t = 0)
       const cd = CREATURES[c.type];
-      const vivant = (cd.flying || cd.mega || cd.burrower || cd.kamikaze) && (this.calm || this.reduced) ? 0 : time;
+      const ccol = couleurAmi(this.pal, c.type, cd.color);
       const etat = cd.burrower || cd.kamikaze || cd.swarm ? { burrow: c.burrow, fuse: c.fuse, seed: c.id, calm: this.calm || this.reduced } : undefined;
-      drawCreature(g, c.type, x, y, 1, ang, vivant, couleurAmi(this.pal, c.type, cd.color), etat);
+      if (niv === 'ancien') {
+        const vivant = (cd.flying || cd.mega || cd.burrower || cd.kamikaze) && (this.calm || this.reduced) ? 0 : time;
+        drawCreature(g, c.type, x, y, 1, ang, vivant, ccol, etat);
+      } else if (niv === 'fixe') drawCreature(g, c.type, x, y, 1, ang, 0, ccol, etat);
+      else {
+        // horloge de pas propre à l'unité : pattes proportionnelles à la vitesse réelle, ailes toujours battantes
+        const f = A.fiche(c.id, c.type, false, x, y, ang, time);
+        const dt = time - f.t;
+        f.v = vitesseLissee(f.v, Math.hypot(x - f.x, y - f.y), dt);
+        f.ta = avancerHorloge(f.ta, dt, f.v, cd.speed, cd.flying === true);
+        f.x = x; f.y = y; f.ang = ang; f.t = time; f.vu = this.frameNo; f.col = ccol;
+        const lourd = cd.mega === true && cd.flying !== true;
+        const mord = animActions ? courbeMorsure(time - f.mord) : 0;
+        if (lourd || mord > 0) {
+          // démarche pesante des mégas (roulis et rebond lents) et avancée de la tête à la morsure
+          const sh = mord > 0 ? Math.min(0.35, 0.7 * rayonCreature(c.type)) * mord : 0;
+          const roll = lourd ? Math.sin(f.ta * 2) * 0.03 * Math.min(1, f.v / Math.max(0.1, cd.speed)) : 0;
+          const bob = lourd ? -Math.abs(Math.sin(f.ta * 2)) * 0.03 * Math.min(1, f.v / Math.max(0.1, cd.speed)) : 0;
+          const px = x + Math.cos(ang) * sh, py = y + Math.sin(ang) * sh + bob;
+          if (roll !== 0) {
+            g.save(); g.translate(px, py); g.rotate(roll); g.translate(-px, -py);
+            drawCreature(g, c.type, px, py, 1, ang, f.ta, ccol, etat);
+            g.restore();
+          } else drawCreature(g, c.type, px, py, 1, ang, f.ta, ccol, etat);
+        } else drawCreature(g, c.type, x, y, 1, ang, f.ta, ccol, etat);
+      }
       // sim-06 : repli vers le foyer, un anneau clair pointillé
       if (c.retreat) {
         g.save();
@@ -2555,23 +2594,91 @@ export class Renderer {
         g.globalAlpha = 1;
       }
       const col = couleurEnnemi(this.pal, h.type, HUMANS[h.type].color);
+      // animation : image clé de marche (jambes, rotors, roues) selon la vitesse réelle, recul au tir
+      let img = -1, rx = 0, ry = 0, tirAge = 1e9;
+      if (animMarche) {
+        const f = A.fiche(h.id, h.type, true, x, y, ha[i], time);
+        const dt = time - f.t, dist = Math.hypot(x - f.x, y - f.y);
+        f.v = vitesseLissee(f.v, dist, dt);
+        const cad = cadenceVol(h.type);
+        if (cad > 0) { if (dt > 0 && dt < 0.25) f.phase += dt * cad; } else f.phase = avancerPhase(f.phase, dist, fouleeHumain(h.type));
+        f.x = x; f.y = y; f.ang = ha[i]; f.t = time; f.vu = this.frameNo; f.col = col;
+        img = imageHumain(h.type, f.phase, f.v);
+        if (animActions) {
+          tirAge = time - f.tir;
+          const rc = courbeRecul(tirAge);
+          if (rc > 0) { const k = reculHumain(h.type) * rc; rx = -Math.cos(ha[i]) * k; ry = -Math.sin(ha[i]) * k; }
+        }
+      }
       const bal = balancementMarche(h.type, reg);
       const moving = ov.prevX.get(h.id) !== h.x || ov.prevY.get(h.id) !== h.y;
       const pose = poseMarche(bal, time, phaseHumain(h.id), moving || !!HUMANS[h.type].flying);
       if (h.type === 'camion' && moving) this.convoi.poussiere(g, x, y, ha[i], h.id, time, this.zoomNow, this.calm || this.reduced, this.lowDetail);
       if (this.neige && moving && !HUMANS[h.type].flying && !estBoss(h.type)) this.pas.note(h.id, x, y, ha[i], time);
-      if (droit && hs.get(h.type, col, tm.a, !this.lowDetail)) {
-        // lutin pré-rendu tourné vers l'est : posé avec cap et balancement
+      if (droit && hs.get(h.type, col, tm.a, !this.lowDetail, img)) {
+        // lutin pré-rendu tourné vers l'est : posé avec cap et balancement (une image clé de la planche si animé)
         const S = hs.size / (Math.round(tm.a * 2) / 2);
         g.save();
-        g.translate(x, y + pose.dy); g.rotate(ha[i] + pose.rot);
-        g.drawImage(hs.canvas!, -S / 2, -S / 2, S, S);
+        g.translate(x + rx, y + pose.dy + ry); g.rotate(ha[i] + pose.rot);
+        g.drawImage(hs.canvas!, hs.sx, 0, hs.size, hs.size, -S / 2, -S / 2, S, S);
         g.restore();
-      } else drawHuman(g, h.type, x, y + pose.dy, 1, ha[i] + pose.rot, time, col, !this.lowDetail, this.neige);
+      } else if (img >= 0) drawHuman(g, h.type, x + rx, y + pose.dy + ry, 1, ha[i] + pose.rot, tempsImage(h.type, img), col, !this.lowDetail, this.neige, img);
+      else drawHuman(g, h.type, x, y + pose.dy, 1, ha[i] + pose.rot, time, col, !this.lowDetail, this.neige);
+      if (tirAge < 0.08) this.eclairBouche(h.type, x + rx, y + pose.dy + ry, ha[i] + pose.rot, courbeEclair(tirAge));
       if (estBoss(h.type)) this.bar(x, y - rayonHumain(h.type) - 0.7, 6, h.hp / h.maxHp, true);
       else if (h.type === 'titan') this.bar(x, y - 1.85, 2.8, h.hp / h.maxHp, true);
       else if (h.hp < h.maxHp) { const big = h.type === 'marcheur' || h.type === 'barge'; this.bar(x, y - (big ? 0.95 : 0.55), big ? 1.2 : 0.6, h.hp / h.maxHp, true); }
     }
+  }
+
+  /** Éclair de bouche d'un humain qui vient de tirer : petite étoile claire au bout du canon (opacité a). */
+  private eclairBouche(type: HumanId, x: number, y: number, ang: number, a: number): void {
+    const b = boucheHumain(type);
+    if (b === null || a <= 0) return;
+    const g = this.g, c = Math.cos(ang), s = Math.sin(ang);
+    const cx = x + c * b[0], cy = y + s * b[0], R = b[1];
+    g.globalAlpha = a;
+    g.fillStyle = '#ffe9a8';
+    g.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const r = k % 2 === 0 ? R : R * 0.35, aa = ang + k * Math.PI / 4;
+      const px = cx + Math.cos(aa) * r, py = cy + Math.sin(aa) * r;
+      if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.closePath(); g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(cx, cy, R * 0.28, 0, TAU); g.fill();
+    g.globalAlpha = 1;
+  }
+
+  /** Chutes en cours (Haute) : l'humain bascule et s'affaisse, la bibitte se recroqueville, puis la trace au sol prend le relais. */
+  private dessinerChutes(time: number): void {
+    const A = this.anim;
+    if (A.tenirChutes(time) === 0) return;
+    const g = this.g, hs = this.humSprites, tm = g.getTransform();
+    const droit = tm.b === 0 && tm.c === 0 && tm.a === tm.d;
+    for (const c of A.chutes) {
+      if (!c.actif) continue;
+      const u = avancementChute(time - c.t0);
+      g.globalAlpha = opaciteChute(u);
+      g.save();
+      g.translate(c.x, c.y);
+      if (c.humain) {
+        const sc = echelleChute(u);
+        g.rotate(c.ang + rotationChute(u, c.sens)); g.scale(sc, sc);
+        const t = c.type as HumanId;
+        if (droit && hs.get(t, c.col, tm.a, !this.lowDetail, 0)) {
+          const S = hs.size / (Math.round(tm.a * 2) / 2);
+          g.drawImage(hs.canvas!, hs.sx, 0, hs.size, hs.size, -S / 2, -S / 2, S, S);
+        } else drawHuman(g, t, 0, 0, 1, 0, 0, c.col, !this.lowDetail, this.neige, 0);
+      } else {
+        const q = recroquevillement(u);
+        g.rotate(c.ang + c.sens * 0.45 * u); g.scale(q.sx, q.sy);
+        drawCreature(g, c.type as CreatureId, 0, 0, 1, 0, c.ta, c.col);
+      }
+      g.restore();
+    }
+    g.globalAlpha = 1;
   }
 
   /** Contre-attaque de la forteresse : fine flèche pointillée de chaque chasseur vers l'organe visé. */

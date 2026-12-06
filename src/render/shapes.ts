@@ -1510,8 +1510,68 @@ function parka(g: Ctx, x: number, y: number, u: number, ang: number): void {
   disc(g, x - c * 0.04 * u, y - s * 0.04 * u, 0.095 * u); g.fill();
 }
 
-export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number, ang: number, t: number, col: string, fin = true, hiver = false): void {
+/** Jambes et bras des fantassins : demi-écartement latéral du pied, amplitude du pas, rayon du pied, amplitude des bras. */
+const PIEDS: Partial<Record<HumanId, [number, number, number, number]>> = {
+  soldat: [0.2, 0.16, 0.075, 0.1], eclaireur: [0.15, 0.22, 0.06, 0.12], incinerateur: [0.27, 0.13, 0.085, 0.08],
+  sapeur: [0.26, 0.14, 0.08, 0.09], artilleur: [0.27, 0.12, 0.08, 0.07], lancefilets: [0.27, 0.14, 0.08, 0.09], chasseur: [0.3, 0.13, 0.085, 0.09],
+};
+/** Balancier des quatre images clés : milieu, pied gauche en avant, milieu, pied droit en avant. */
+const BALANCIER = [0, 1, 0, -1];
+
+/**
+ * Jambes et bras d'un fantassin à l'image clé `m` (0 à 3), dessinés sous le corps : les bottes alternent
+ * d'avant en arrière, les mains en sens inverse. L'image 0 est aussi la pose immobile.
+ */
+function membres(g: Ctx, type: HumanId, x: number, y: number, u: number, ang: number, m: number, col: string): void {
+  const d = PIEDS[type];
+  if (!d) return;
+  const [lat, sw, fr, ba] = d;
+  const s = BALANCIER[m & 3];
+  const c = Math.cos(ang), sn = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * sn) * u, y + (fx * sn + fy * c) * u];
+  g.strokeStyle = '#0a1420'; g.lineWidth = 0.04 * u; g.lineJoin = 'round';
+  // bras : un trait court de l'épaule à la main, en opposition avec la jambe du même côté
+  g.lineCap = 'round';
+  g.strokeStyle = shade(col, -0.35); g.lineWidth = 0.07 * u;
+  g.beginPath();
+  for (const side of [-1, 1]) {
+    const [ax, ay] = P(0.04, side * lat * 0.6), [bx, by] = P(0.1 - side * s * ba, side * (lat + 0.06));
+    g.moveTo(ax, ay); g.lineTo(bx, by);
+  }
+  g.stroke();
+  g.lineCap = 'butt';
+  // bottes : une ellipse allongée dans le sens de la marche
+  g.fillStyle = '#18212e'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.035 * u;
+  for (const side of [-1, 1]) {
+    const [px, py] = P(side * s * sw, side * lat);
+    g.beginPath(); g.ellipse(px, py, fr * 1.5 * u, fr * u, ang, 0, TAU); g.fill(); g.stroke();
+  }
+}
+
+/** Chenilles de roues du camion : des barrettes claires qui défilent sur les quatre roues (image clé m). */
+function barrettes(g: Ctx, x: number, y: number, u: number, ang: number, m: number): void {
+  const c = Math.cos(ang), sn = Math.sin(ang);
+  const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * sn) * u, y + (fx * sn + fy * c) * u];
+  g.strokeStyle = '#4d5d7a'; g.lineWidth = 0.035 * u; g.lineCap = 'butt';
+  g.beginPath();
+  for (const fx of [0.38, -0.3]) for (const fy of [0.38, -0.38]) {
+    for (let j = 0; j < 2; j++) {
+      const o = -0.14 + ((m & 3) * 0.035 + j * 0.14);
+      const [ax, ay] = P(fx + o, fy - 0.07), [bx, by] = P(fx + o, fy + 0.07);
+      g.moveTo(ax, ay); g.lineTo(bx, by);
+    }
+  }
+  g.stroke();
+}
+
+/**
+ * Silhouette d'un humain. `m` (0 à 3) : image clé de marche, avec jambes et bras des fantassins et barrettes de roues ;
+ * -1 (par défaut) : dessin d'avant, sans membres.
+ */
+export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number, ang: number, t: number, col: string, fin = true, hiver = false, m = -1): void {
+  if (m >= 0) membres(g, type, x, y, u, ang, m, col);
   drawHumanBase(g, type, x, y, u, ang, t, col, fin);
+  if (m >= 0 && type === 'camion') barrettes(g, x, y, u, ang, m);
   if (hiver && PARKA.has(type)) parka(g, x, y, u, ang);
 }
 

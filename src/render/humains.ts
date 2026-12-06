@@ -10,6 +10,7 @@
 import type { HumanId } from '../sim/types';
 import type { ModeCouleurs } from './couleurs';
 import { drawHuman } from './shapes';
+import { FASES, tempsImage } from './animations';
 
 const TAU = Math.PI * 2;
 
@@ -181,17 +182,21 @@ export function rayonLointain(type: HumanId): number {
 // ------------------------------------------------------------------ cache des lutins
 const MAX_SHEETS = 48;
 const PURGE_AFTER = 180;
-const BUILD_MAX = 4;
+/** images de lutin construites au plus par image d'écran (une planche animée en coûte FASES) */
+const BUILD_MAX = 6;
+/** au-delà de ce nombre de pixels (toutes images), la planche animée est remplacée par l'image fixe */
+const MAX_PIXELS_ANIME = 4_000_000;
 
-interface Lutin { canvas: HTMLCanvasElement; size: number; used: number }
+interface Lutin { canvas: HTMLCanvasElement; size: number; frames: number; used: number }
 
 export class HumanSprites {
   private lutins = new Map<string, Lutin>();
   private frame = 0;
   private built = 0;
-  /** sortie de get() : lutin et côté en pixels */
+  /** sortie de get() : lutin, coin source horizontal et côté en pixels */
   canvas: HTMLCanvasElement | null = null;
   size = 0;
+  sx = 0;
 
   /** habillage d'hiver (banquise) : parkas, dans la clé des lutins */
   hiver = false;
@@ -213,28 +218,37 @@ export class HumanSprites {
 
   /**
    * Prépare le lutin du type `type` de couleur `col` pour d pixels réels par tuile (fin : détails
-   * complets, sinon silhouette simplifiée). Vrai si canvas et size sont prêts, faux s'il faut dessiner en direct.
+   * complets, sinon silhouette simplifiée). Vrai si canvas, sx et size sont prêts, faux s'il faut dessiner en direct.
+   * `image` : -1 pour le lutin d'avant (fixe, sans membres) ; 0 à FASES - 1 pour l'image clé de la planche
+   * animée (jambes, rotors, roues), construite d'un coup à la première demande. Si la planche serait trop
+   * grande (types géants en gros plan), seule l'image 0 est gardée.
    */
-  get(type: HumanId, col: string, d: number, fin: boolean): boolean {
+  get(type: HumanId, col: string, d: number, fin: boolean, image = -1): boolean {
     if (!lutinServi(d)) return false;
     const dq = Math.round(d * 2) / 2;
-    const key = type + col + dq + (fin ? 'f' : 's') + (this.hiver ? 'h' : '');
+    const anim = image >= 0;
+    const key = type + col + dq + (fin ? 'f' : 's') + (this.hiver ? 'h' : '') + (anim ? 'a' : '');
     let s = this.lutins.get(key);
     if (!s) {
-      if (this.built >= BUILD_MAX) return false;
-      this.built++;
       const half = demiLutin(type);
       const size = Math.ceil(2 * half * dq) + 2;
+      const frames = anim && size * size * FASES <= MAX_PIXELS_ANIME ? FASES : 1;
+      if (this.built >= BUILD_MAX) return false;
+      this.built += frames;
       const canvas = document.createElement('canvas');
-      canvas.width = size; canvas.height = size;
+      canvas.width = size * frames; canvas.height = size;
       const g = canvas.getContext('2d')!;
-      g.setTransform(dq, 0, 0, dq, size / 2, size / 2);
-      drawHuman(g, type, 0, 0, 1, 0, 0, col, fin, this.hiver);
-      s = { canvas, size, used: 0 };
+      for (let k = 0; k < frames; k++) {
+        g.setTransform(dq, 0, 0, dq, k * size + size / 2, size / 2);
+        if (anim) drawHuman(g, type, 0, 0, 1, 0, tempsImage(type, k), col, fin, this.hiver, k);
+        else drawHuman(g, type, 0, 0, 1, 0, 0, col, fin, this.hiver);
+      }
+      s = { canvas, size, frames, used: 0 };
       this.lutins.set(key, s);
     }
     s.used = this.frame;
     this.canvas = s.canvas; this.size = s.size;
+    this.sx = anim && s.frames > 1 ? (image % s.frames) * s.size : 0;
     return true;
   }
 }

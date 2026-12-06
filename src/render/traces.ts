@@ -16,6 +16,7 @@ import { TPS } from '../sim/types';
 import { CREATURES, HUMANS } from '../content/content';
 import { rayonCreature } from './shapes';
 import { LutinsTraces } from './tracesDessin';
+import { DUREE_CHUTE } from './animations';
 import type { ResolveurCouleurs } from './tracesDessin';
 
 export type KindTrace = 'cadavreH' | 'cadavreB' | 'aile' | 'flaque' | 'crater' | 'brulure' | 'seve' | 'debris';
@@ -228,6 +229,7 @@ export class Traces {
     const lut = this.lutins ?? (this.lutins = new LutinsTraces());
     const kmode = contraste ? 0.55 : 1;
     const anime = this.reg.anime;
+    const haute = this.reg.cap >= CAP_HAUTE;
     g.save();
     for (let i = 0; i < L.length; i++) {
       const t = L[i];
@@ -235,7 +237,9 @@ export class Traces {
       if (t.x + s < x0 || t.x - s > x1 || t.y + s < y0 || t.y - s > y1) continue;
       if (s * zoom * dpr < 3) continue;
       const age = this.now - t.t0;
-      const a = opaciteTrace(age, t.dur) * t.alpha * kmode;
+      let a = opaciteTrace(age, t.dur) * t.alpha * kmode;
+      // Haute : le cadavre apparaît en fondu pendant que l'unité finit de tomber (voir animations.ts), sans à-coup
+      if (anime && haute && age < DUREE_CHUTE && (t.kind === 'cadavreH' || t.kind === 'cadavreB')) a *= age / DUREE_CHUTE;
       if (a <= 0.01) continue;
       const spr = lut.obtenir(t.kind, t.variant, t.id, stamp, coul);
       if (!spr) continue;
