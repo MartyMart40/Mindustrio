@@ -163,17 +163,22 @@ function borne(v: number, a: number, b: number): number { return v < a ? a : v >
  * Ce que le cerveau porte en plus selon son stade (éventuellement flottant, en transition), la qualité et les gènes.
  * Basse : seule la couronne (un tracé simple), sans relief, filaments ni yeux.
  */
-export function evolutionCerveau(stade: number, q: QualiteEvo, genes: readonly string[] | undefined): EvolutionCerveau {
+export function evolutionCerveau(stade: number, q: QualiteEvo, genes: readonly string[] | undefined, out?: EvolutionCerveau): EvolutionCerveau {
   const s = Number.isFinite(stade) ? stade : 1;
   const basse = q === 'basse';
-  return {
-    relief: basse ? 0 : borne(s - 1, 0, 1) * 0.55 + borne(s - 2, 0, 2) * 0.225,
-    couronne: borne(s - 2, 0, 1),
-    forme: couronneGenes(genes),
-    filaments: basse ? 0 : borne(s - 3, 0, 1),
-    yeux: basse ? 0 : borne(s - 3, 0, 1),
-  };
+  const r = out ?? { relief: 0, couronne: 0, forme: 'epines' as Couronne, filaments: 0, yeux: 0 };
+  r.relief = basse ? 0 : borne(s - 1, 0, 1) * 0.55 + borne(s - 2, 0, 2) * 0.225;
+  r.couronne = borne(s - 2, 0, 1);
+  // la forme ne dépend que des gènes : recalculée seulement s'ils changent (même tableau, même longueur)
+  if (out !== undefined && genes === genesVus && (genes?.length ?? 0) === nGenesVus) r.forme = formeVue;
+  else { r.forme = couronneGenes(genes); if (out !== undefined) { genesVus = genes; nGenesVus = genes?.length ?? 0; formeVue = r.forme; } }
+  r.filaments = basse ? 0 : borne(s - 3, 0, 1);
+  r.yeux = basse ? 0 : borne(s - 3, 0, 1);
+  return r;
 }
+let genesVus: readonly string[] | undefined;
+let nGenesVus = -1;
+let formeVue: Couronne = 'epines';
 
 /**
  * Ouverture d'un œil de 0 (fermé) à 1 (ouvert). `ouverture` vient du stade (yeux qui s'ouvrent), `t` est le
