@@ -15,42 +15,42 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   // cri du Serpent céleste (éclosion, plongeon) : rare, très grave, au niveau de l'éclosion d'une méga
   serpent: 1.7,
   // Kraken des lacs : le grondement est rare et grave (au niveau de l'éclosion d'une méga), le claquement bref et fréquent
-  krakenGronde: 1.5,
-  krakenClaque: 0.7,
+  krakenGronde: 1.9,
+  krakenClaque: 0.55,
   // Reine des tempêtes : éclairs fréquents (sous les alertes), vent du Cyclone rare et ample
-  tempeteEclair: 0.75,
-  tempeteVent: 1.3,
+  tempeteEclair: 0.55,
+  tempeteVent: 1.6,
   // bruitages très fréquents : ils ne doivent pas couvrir les alertes
   organe: 0.7,
   pose: 0.5,
-  explosion: 0.55,
+  explosion: 0.7,
   // terriers et nuée : brefs et nombreux, ils restent sous les alertes
-  surgit: 0.8,
+  surgit: 1,
   bombe: 0.6,
-  nuee: 0.7,
+  nuee: 0.95,
   mort: 0.85,
   // tonnerre de l'orage (voir ambiance, curseur Ambiance) : rare, long, jamais au niveau de l'alerte d'assaut
   tonnerre: 0.8,
   // boss : arrivée et chute dominent tout, les pas et le canon restent sous les alertes
-  boss: 2.2,
-  bossChute: 2.2,
+  boss: 2,
+  bossChute: 1.8,
   bossPas: 0.9,
   bossCanon: 0.85,
   // voix des bibittes : brèves, fréquentes ou rares, jamais au niveau d'une alerte
-  criRampant: 0.7,
-  criVolant: 0.65,
+  criRampant: 0.9,
+  criVolant: 0.85,
   rugissement: 0.9,
-  stridule: 0.5,
+  stridule: 0.8,
   // Arche volante : battement grave en fond, envol solennel (un peu plus fort, rare)
   archeAiles: 0.9,
   archeEnvol: 1.4,
   // ruche flottante : bourdonnement discret et dard bref, sous les alertes
-  ruche: 0.8,
-  dard: 0.6,
+  ruche: 1,
+  dard: 1,
   // escadrille : bourdon aigu, chute et ploc acide de la bombe, brefs, sous les alertes
-  libelluleBourdon: 0.6,
+  libelluleBourdon: 1,
   bombeChute: 0.65,
-  bombePloc: 0.8,
+  bombePloc: 1,
   // Zeppelin : sifflement discret, bombes sourdes et fréquentes (sous les alertes)
   zepSiffle: 0.85,
   zepBombe: 0.75,

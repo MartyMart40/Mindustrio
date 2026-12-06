@@ -6,6 +6,7 @@
  * Les décisions (catégories, atténuation, limites) sont dans bruitages.ts.
  */
 import { CATEGORIES, COUPURE_MAX, ENVOI_REVERB, SEUIL_FILTRE, type Categorie } from './bruitages';
+import { COUPE_GRAVE_HZ, enveloppeSfx } from './niveauxSfx';
 
 interface Groupe {
   entree: GainNode;
@@ -48,15 +49,19 @@ export class Bruiteur {
 
   constructor(private ctx: AudioContext, sortie: AudioNode, private bruitBuf: AudioBuffer) {
     const fixe = <T extends AudioNode>(n: T): T => { this.fixesListe.push(n); return n; };
+    // coupe les sous-graves inaudibles (et tout décalage continu) avant la sortie : bus et réverbération passent par là
+    const grave = fixe(ctx.createBiquadFilter());
+    grave.type = 'highpass'; grave.frequency.value = COUPE_GRAVE_HZ; grave.Q.value = 0.5;
+    grave.connect(sortie);
     const conv = fixe(ctx.createConvolver());
     conv.normalize = false;
     conv.buffer = reponseReverb(ctx);
     const retour = fixe(ctx.createGain());
     retour.gain.value = REVERB_RETOUR;
-    conv.connect(retour); retour.connect(sortie);
+    conv.connect(retour); retour.connect(grave);
     for (const c of CATEGORIES) {
       const b = fixe(ctx.createGain());
-      b.connect(sortie);
+      b.connect(grave);
       const envoi = fixe(ctx.createGain());
       envoi.gain.value = ENVOI_REVERB[c];
       b.connect(envoi); envoi.connect(conv);
@@ -144,10 +149,10 @@ export class Bruiteur {
   }
 
   private enveloppe(g: GainNode, t: number, dur: number, vol: number, attaque: number): void {
-    const a = Math.max(0.002, Math.min(attaque, dur * 0.45));
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + a);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const e = enveloppeSfx(dur, vol, attaque);
+    g.gain.setValueAtTime(e.plancher, t);
+    g.gain.exponentialRampToValueAtTime(e.pic, t + e.attaque);
+    g.gain.exponentialRampToValueAtTime(e.plancher, t + dur);
   }
 
   /** Oscillateur simple qui glisse de f0 à f1. */

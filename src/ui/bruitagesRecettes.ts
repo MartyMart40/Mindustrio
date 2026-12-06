@@ -42,9 +42,9 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
     case 'pousse': {
       // un tentacule s'allonge : succion brève qui monte, chair qui glisse, un grain de chitine
       const m = VAR_POUSSE[va.variante];
-      N('bandpass', 420 * r, 1500 * r, 0.085, 0.095 * vol, 0, 5, 0.02);
-      F(hz(m - 7) * r, hz(m) * r, 0.5, 0.5, 0.1, 0.135 * vol, 0, 0.018);
-      if (va.u[1] > 0.4) C('bandpass', 2200, 1600, 0.06, 0.061 * vol, 0.02, 2);
+      N('bandpass', 420 * r, 1500 * r, 0.085, 0.133 * vol, 0, 5, 0.02);
+      F(hz(m - 7) * r, hz(m) * r, 0.5, 0.5, 0.1, 0.189 * vol, 0, 0.018);
+      if (va.u[1] > 0.4) C('bandpass', 2200, 1600, 0.06, 0.085 * vol, 0.02, 2);
       break;
     }
     case 'organe':
@@ -67,31 +67,31 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       break;
     case 'ui':
       // toucher d'interface : un tic doux, très court
-      T('sine', hz(86) * r, hz(84) * r, 0.03, 0.05 * vol, 0, 0.004);
-      N('bandpass', 3200, 2600, 0.014, 0.015 * vol, 0, 2, 0.003);
+      T('sine', hz(86) * r, hz(84) * r, 0.03, 0.09 * vol, 0, 0.004);
+      N('bandpass', 3200, 2600, 0.014, 0.027 * vol, 0, 2, 0.003);
       break;
     case 'uiOuvre':
       // un panneau s'ouvre : petite quinte qui monte, souffle fin
-      T('sine', hz(74), hz(74), 0.05, 0.048 * vol, 0, 0.006);
-      T('sine', hz(81), hz(81), 0.07, 0.045 * vol, 0.04, 0.006);
-      N('bandpass', 1800, 3200, 0.07, 0.012 * vol, 0, 1.5, 0.02);
+      T('sine', hz(74), hz(74), 0.05, 0.067 * vol, 0, 0.006);
+      T('sine', hz(81), hz(81), 0.07, 0.063 * vol, 0.04, 0.006);
+      N('bandpass', 1800, 3200, 0.07, 0.017 * vol, 0, 1.5, 0.02);
       break;
     case 'uiFerme':
       // un panneau se ferme : la même quinte, à l'envers, plus discrète
-      T('sine', hz(81), hz(81), 0.045, 0.039 * vol, 0, 0.006);
-      T('sine', hz(74), hz(74), 0.07, 0.039 * vol, 0.035, 0.006);
-      N('bandpass', 3000, 1500, 0.06, 0.011 * vol, 0, 1.5, 0.015);
+      T('sine', hz(81), hz(81), 0.045, 0.055 * vol, 0, 0.006);
+      T('sine', hz(74), hz(74), 0.07, 0.055 * vol, 0.035, 0.006);
+      N('bandpass', 3000, 1500, 0.06, 0.015 * vol, 0, 1.5, 0.015);
       break;
     case 'uiOutil':
       // un outil en main : tic mat et sa note
-      N('bandpass', 2400, 1800, 0.016, 0.021 * vol, 0, 2, 0.003);
-      T('triangle', hz(79), hz(79), 0.045, 0.051 * vol, 0.004, 0.005);
+      N('bandpass', 2400, 1800, 0.016, 0.038 * vol, 0, 2, 0.003);
+      T('triangle', hz(79), hz(79), 0.045, 0.092 * vol, 0.004, 0.005);
       break;
     case 'uiValide':
       // validation : deux notes montantes, accordées à la musique
-      T('sine', hz(74), hz(74), 0.06, 0.047 * vol, 0, 0.006);
-      T('sine', hz(81), hz(81), 0.11, 0.047 * vol, 0.055, 0.006);
-      T('sine', hz(86), hz(86), 0.09, 0.016 * vol, 0.06, 0.01);
+      T('sine', hz(74), hz(74), 0.06, 0.053 * vol, 0, 0.006);
+      T('sine', hz(81), hz(81), 0.11, 0.053 * vol, 0.055, 0.006);
+      T('sine', hz(86), hz(86), 0.09, 0.018 * vol, 0.06, 0.01);
       break;
     case 'refus':
       // refus : deux coups mats et graves, sans agressivité
@@ -107,35 +107,35 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       break;
     case 'gain':
       // gain : trois petites cloches de chair, accordées
-      [74, 77, 81].forEach((m, i) => F(hz(m) * r, hz(m) * r, 2, 0.35, 0.22, 0.076 * vol, i * 0.06, 0.006));
+      [74, 77, 81].forEach((m, i) => F(hz(m) * r, hz(m) * r, 2, 0.35, 0.22, 0.054 * vol, i * 0.06, 0.006));
       break;
     case 'retire':
       // arrachement : succion à l'envers, chair qui cède, chitine qui craque, petit « pop » final
-      N('bandpass', 1300 * r, 320 * r, 0.16, 0.14 * vol, 0, 3.5);
-      T('triangle', 240 * r, 110 * r, 0.14, 0.1 * vol);
-      C('bandpass', 2000, 1100, 0.12, 0.045 * vol, 0.01, 1.5);
-      T('sine', 480 * r, 860 * r, 0.035, 0.035 * vol, 0.13, 0.005);
+      N('bandpass', 1300 * r, 320 * r, 0.16, 0.196 * vol, 0, 3.5);
+      T('triangle', 240 * r, 110 * r, 0.14, 0.14 * vol);
+      C('bandpass', 2000, 1100, 0.12, 0.063 * vol, 0.01, 1.5);
+      T('sine', 480 * r, 860 * r, 0.035, 0.049 * vol, 0.13, 0.005);
       break;
     case 'absorbe': {
       // une ligne qui débite bien monte d'un degré à chaque absorption rapprochée : petite bulle qui remonte
       const f = hz(CHAINE_ABSORBE[x.chaine]) * r;
-      T('sine', f * 0.82, f * 1.22, 0.05, 0.028 * vol, 0, 0.008);
-      T('sine', f * 0.41, f * 0.56, 0.055, 0.012 * vol, 0, 0.01);
+      T('sine', f * 0.82, f * 1.22, 0.05, 0.056 * vol, 0, 0.008);
+      T('sine', f * 0.41, f * 0.56, 0.055, 0.024 * vol, 0, 0.01);
       break;
     }
     case 'tir': {
       // épine crachée par la colonie : « fpt » mouillé, corps bref qui plonge, éclat de chitine
       const f = hz(VAR_TIR[va.variante]) * r;
-      N('bandpass', 2600 * r, 900, 0.055, 0.075 * vol, 0, 2.5, 0.004);
-      T('triangle', f, f * 0.34, 0.065, 0.051 * vol, 0, 0.004);
-      if (va.u[1] > 0.35) C('highpass', 3200, 2400, 0.035, 0.053 * vol, 0.012, 1);
+      N('bandpass', 2600 * r, 900, 0.055, 0.15 * vol, 0, 2.5, 0.004);
+      T('triangle', f, f * 0.34, 0.065, 0.102 * vol, 0, 0.004);
+      if (va.u[1] > 0.35) C('highpass', 3200, 2400, 0.035, 0.106 * vol, 0.012, 1);
       break;
     }
     case 'tirHumain':
       // arme humaine : claquement sec de culasse, résonance de métal, détonation courte
-      N('highpass', 1900, 1500, 0.028, 0.028 * vol, 0, 1, 0.002);
-      F(430 * r, 190 * r, 2.76, 1.1, 0.065, 0.022 * vol, 0, 0.003);
-      T('square', 118 * r, 72 * r, 0.045, 0.013 * vol, 0.004, 0.003);
+      N('highpass', 1900, 1500, 0.028, 0.062 * vol, 0, 1, 0.002);
+      F(430 * r, 190 * r, 2.76, 1.1, 0.065, 0.048 * vol, 0, 0.003);
+      T('square', 118 * r, 72 * r, 0.045, 0.029 * vol, 0.004, 0.003);
       break;
     case 'acide':
       // jet d'acide : chuintement qui s'ouvre, gargouillis, grésillement de ce qui ronge
@@ -248,7 +248,7 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       // crissement de pattes et de carapace : des grains très serrés qui résonnent à la hauteur de la famille
       const f = x.strid * r;
       C('bandpass', f, f * 0.9, 0.19, 0.28 * vol, 0, 9, 2.2);
-      N('highpass', 4500, 3000, 0.16, 0.042 * vol);
+      N('bandpass', 5500, 3800, 0.16, 0.07 * vol, 0, 0.6);
       break;
     }
     case 'zepBombe':
@@ -308,11 +308,11 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       break;
     case 'conseil':
       // petit appel doux et rare : deux notes montantes
-      T('sine', hz(81), hz(81), 0.16, 0.07 * vol);
-      T('sine', hz(86), hz(86), 0.26, 0.07 * vol, 0.11);
+      T('sine', hz(81), hz(81), 0.16, 0.056 * vol);
+      T('sine', hz(86), hz(86), 0.26, 0.056 * vol, 0.11);
       break;
     case 'evolution':
-      [392, 494, 587, 784].forEach((f, i) => T('triangle', f, f, 0.2, 0.13, i * 0.085));
+      [392, 494, 587, 784].forEach((f, i) => T('triangle', f, f, 0.2, 0.195, i * 0.085));
       break;
     case 'stade':
       [262, 330, 392, 523, 659, 784].forEach((f, i) => T('triangle', f, f * 1.005, 0.36, 0.13, i * 0.11));
@@ -347,10 +347,10 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       break;
     case 'avantPoste':
       // avant-poste détruit : choc sourd puis deux notes de victoire
-      T('sine', 130 * r, 50, 0.3, 0.3 * vol);
-      N('lowpass', 1500, 150, 0.3, 0.16 * vol);
-      T('triangle', hz(74) * r, hz(74) * r, 0.2, 0.1 * vol, 0.2);
-      T('triangle', hz(81) * r, hz(81) * r, 0.34, 0.1 * vol, 0.3);
+      T('sine', 130 * r, 50, 0.3, 0.42 * vol);
+      N('lowpass', 1500, 150, 0.3, 0.224 * vol);
+      T('triangle', hz(74) * r, hz(74) * r, 0.2, 0.14 * vol, 0.2);
+      T('triangle', hz(81) * r, hz(81) * r, 0.34, 0.14 * vol, 0.3);
       break;
     case 'adaptation':
       // l'essaim mute : glissando organique montant, puis tierce brillante

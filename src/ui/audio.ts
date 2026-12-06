@@ -19,6 +19,7 @@ import {
 import { Bruiteur } from './bruitagesSynth';
 import { CHAINE_ABSORBE, jouerRecette } from './bruitagesRecettes';
 import { NappeSpatiale, niveauNappe } from './nappeSpatiale';
+import { LimiteurParSon, courbeEcretage } from './niveauxSfx';
 import { delaiTonnerre, niveauTonnerre } from './ambianceMath';
 
 export { getVibrations, peutVibrer, setVibrations } from './vibre';
@@ -128,6 +129,7 @@ export class Sfx {
   private ambBus: GainNode | null = null;
   private variateur = new Variateur();
   private limiteur = new LimiteurCategories();
+  private parSon = new LimiteurParSon();
   private file: Demande[] = [];
   private videPrevu = false;
   private cadre: Cadre = { x: 0, y: 0, w: 1000, h: 600, zoom: ZOOM_REF };
@@ -179,7 +181,10 @@ export class Sfx {
         comp.attack.value = 0.004; comp.release.value = 0.18;
         const out = ctx.createGain();
         out.gain.value = this.level();
-        out.connect(comp); comp.connect(ctx.destination);
+        // écrêtage doux en dernier : même au pire empilement, la sortie ne sature jamais (±1)
+        const secu = ctx.createWaveShaper();
+        secu.curve = courbeEcretage(); secu.oversample = '2x';
+        out.connect(comp); comp.connect(secu); secu.connect(ctx.destination);
         const len = Math.floor(ctx.sampleRate * 2);
         const buf = ctx.createBuffer(1, len, ctx.sampleRate);
         const d = buf.getChannelData(0);
@@ -575,7 +580,7 @@ export class Sfx {
     const prio = PRIORITY.has(name);
     if (!prio && (b.vivants >= MAX_NOEUDS || b.couches >= MAX_COUCHES)) { c.refusNoeuds++; return; }
     const cat = categorieDe(name);
-    if (!this.limiteur.libre(cat, now, prio)) { c.refusCategorie++; return; }
+    if (!this.limiteur.libre(cat, now, prio) || !this.parSon.libre(name, now)) { c.refusCategorie++; return; }
     this.last.set(name, now);
     c.joues++;
     if (g.n > 1) c.regroupes += g.n - 1;
@@ -616,6 +621,7 @@ export class Sfx {
     b.fermer();
     // la queue d'un son long ne bloque pas sa catégorie : on ne compte que son début
     this.limiteur.occuper(cat, now + Math.min(duree, DUREE_COMPTEE_MS));
+    this.parSon.occuper(name, now + duree);
   }
 
   /** Creux léger de l'ambiance (biome, essaim, nappe) pendant une alerte, puis retour en fondu. */
