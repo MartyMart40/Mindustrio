@@ -70,10 +70,10 @@ export function bossConseil(boss: HumanId): string {
   if (boss === 'zeppelin') return 'Le Zeppelin-forteresse vole au-dessus de tout et ne subit presque rien tant qu’une de ses nacelles-canons tient : détruis d’abord les nacelles (chacune lui retire une capacité), puis perce l’enveloppe. Des ombres rouges au sol annoncent les bombes, 1,5 s avant : écarte tes créatures. Ce qu’éclaire son projecteur encaisse plus : abats les parachutistes.';
   return boss === 'mecha'
     ? 'Le Mécha-goliath est lent mais son canon porte à ' + BOSS.mecha.cannonRange + ' tuiles : un organe détruit par tir. Lance tes créatures sur lui, en nombre : de près, son lance-flammes brûle tentacules et créatures.'
-    : 'Le Croiseur aérien plane au-dessus des parois. Seuls l’aiguillon, la méduse-sentinelle, la cracheuse et tes créatures volantes le touchent : pose des défenses antiaériennes autour du cerveau.';
+    : 'Le Croiseur aérien plane au-dessus des parois. Seuls le lance-ciel, l’aiguillon, la méduse-sentinelle, la cracheuse et tes créatures volantes le touchent : pose des défenses antiaériennes autour du cerveau.';
 }
 
-/** Vrai si le joueur a au moins un organe antiaérien relié et fini : aiguillon, méduse-sentinelle ou ruche ailée. */
+/** Vrai si le joueur a au moins un organe antiaérien relié et fini : lance-ciel, aiguillon (tout organe qui touche l'air), méduse-sentinelle ou ruche ailée. */
 export function aDefenseAerienne(state: GameState): boolean {
   for (const c of state.creatures.values()) if (c.hp > 0 && CREATURES[c.type].hitsAir === true) return true;
   for (const o of state.organs.values()) {
@@ -91,7 +91,7 @@ export function aDefenseAerienne(state: GameState): boolean {
 export function bossConseilAerien(state: GameState, boss: HumanId): string | null {
   if (boss === 'zeppelin') {
     if (aDefenseAerienne(state)) return null;
-    return 'Tu n’as aucun moyen de toucher l’air : le Zeppelin-forteresse ne peut être touché que par le ciel. Construis un Aérodrome (libellules irisées) ou des organes anti-aériens : aiguillons près du cerveau, méduses-sentinelles, ruche ailée.';
+    return 'Tu n’as aucun moyen de toucher l’air : le Zeppelin-forteresse ne peut être touché que par le ciel. Construis un Aérodrome (libellules irisées) ou des organes anti-aériens : des Lance-ciel (Défense, stade 3), les plus efficaces contre lui, des aiguillons près du cerveau, des méduses-sentinelles, une ruche ailée.';
   }
   if (boss !== 'croiseur' || aDefenseAerienne(state)) return null;
   const stade = state.evo.stage >= ORGANS.meduse.stage;

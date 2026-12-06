@@ -24,7 +24,7 @@ const PAPIER = '#f1e5c4';
 /** Rayon approximatif du corps de chaque type (tuiles) : les détails se posent dessus. */
 const RAYON: Record<string, number> = {
   nodule: 0.4, mycelium: 0.38, epine: 0.34, digesteur: 0.4, couveuse: 0.42, glande: 0.38,
-  matrice: 0.34, poche: 0.34, spawner: 0.28, bombarde: 0.36, paroi: 0.4, aiguillon: 0.3,
+  matrice: 0.34, poche: 0.34, spawner: 0.28, bombarde: 0.36, paroi: 0.4, aiguillon: 0.3, lanceciel: 0.34,
 };
 
 /** Décalage d'angle propre à chaque type, pour que deux types n'aient pas les mêmes taches. */

@@ -30,8 +30,8 @@ const ASSAULT_TIMEOUT = 90 * TPS;
 const LATERAL = 8;
 
 /**
- * Stade de la colonie à partir duquel le Zeppelin peut venir : celui de la méduse-sentinelle, qui s'ajoute à l'aiguillon (stade 2)
- * pour toucher l'air. Avant, le Croiseur le remplace (aucun moyen sûr de l'abattre).
+ * Stade de la colonie à partir duquel le Zeppelin peut venir : celui du lance-ciel et de la méduse-sentinelle, qui s'ajoutent
+ * à l'aiguillon (stade 2) pour toucher l'air. Avant, le Croiseur le remplace (aucun moyen sûr de l'abattre).
  */
 export const ZEPPELIN_STADE = 3;
 

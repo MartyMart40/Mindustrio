@@ -72,6 +72,9 @@ const reine = process.argv.includes('--x-reine');
 const portenuee = process.argv.includes('--x-portenuee');
 /** --x-escadrille : au stade 4, jusqu'à 2 aérodromes près du cerveau qui pondent en assaut un mélange de frelons, de libellules irisées et de scarabées-bombardiers (le type le moins fourni d'abord) : mesure de l'effet de l'escadrille. */
 const escadrille = process.argv.includes('--x-escadrille');
+/** --x-lanceciel[=N] : dès le stade 3, jusqu'à N lance-ciel (5 par défaut) près du cerveau ; à lire avec --x-zeppelin=12 --planete=4 : le Zeppelin est-il abattu, et en combien de temps (ligne LANCECIEL). */
+const lanceCiel = ((): number => { const a = process.argv.find((x) => x === '--x-lanceciel' || x.startsWith('--x-lanceciel=')); return a === undefined ? 0 : a.includes('=') ? Number(a.split('=')[1]) : 5; })();
+const lcStats = { tirs: 0, impacts: 0, surZep: 0, premier: -1, tombe: -1, arrive: -1 };
 const escStats = { bombes: 0, impacts: 0, bastions: 0 };
 const ESC_CIBLES = { frelon: 3, irisee: 4, scarabee: 2 } as const;
 /** le type de l'escadrille le moins fourni par rapport à sa cible */
@@ -1075,6 +1078,7 @@ function think(i: number): void {
     if (terrier && !ailes && nearBrain('ruche') < 1 && bio > 500 && canAffordCost(ORGANS.ruche.cost, reserve)) placeNear('ruche', 1.4);
     if (serpent && stage >= 4 && count('cocon_royal') < 1 && bio > 1500 && canAffordCost(ORGANS.cocon_royal.cost, reserve)) placeNear('cocon_royal', 1.4);
     if (portenuee && stage >= 4 && nearBrain('aerodrome') < 1 && bio > 1500 && canAffordCost(ORGANS.aerodrome.cost, reserve)) placeNear('aerodrome', 1.4);
+    if (lanceCiel > 0 && count('lanceciel') < lanceCiel && bio > 300 && canAffordCost(ORGANS.lanceciel.cost, reserve)) placeNear('lanceciel', 1.0);
     if (escadrille && stage >= 4 && count('aerodrome') < 2 && bio > 1500 && canAffordCost(ORGANS.aerodrome.cost, reserve)) placeNear('aerodrome', 1.4);
     if (ailes) {
       if (nearBrain('ruche') < 2 && bio > 500 && canAffordCost(ORGANS.ruche.cost, reserve)) placeNear('ruche', 1.4);
@@ -1384,6 +1388,8 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'rucheDard') rucheStats.dards++;
     else if (e.type === 'bombeAcide') escStats.bombes++;
     else if (e.type === 'bombeImpact') escStats.impacts++;
+    else if (e.type === 'lanceCiel') lcStats.tirs++;
+    else if (e.type === 'lanceImpact') { lcStats.impacts++; if (e.zep) { lcStats.surZep++; if (lcStats.premier < 0) lcStats.premier = s.tick; } }
     else if (e.type === 'rucheChute') rucheStats.chutes++;
     else if (e.type === 'archeEnvol') { archeStats.envols++; if (archeStats.tEnvol < 0) archeStats.tEnvol = i; journal.push(`P${s.planet} arche en vol ${now(i)}`); }
     else if (e.type === 'archeChute') { archeStats.chutes++; archeStats.cible = null; archeStats.tArrivee = -1; journal.push(`P${s.planet} arche écrasée ${now(i)}`); }
@@ -1397,13 +1403,13 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'adaptPrise') { journal.push(`P${s.planet} adaptation ${e.id} ${now(i)}`); carriere.adapt++; }
     else if (e.type === 'pulsion' && e.etat !== 'debut') { journal.push(`P${s.planet} pulsion ${e.id} ${e.etat === 'reussie' ? 'ok' : 'ratée'} ${now(i)}`); if (e.etat === 'reussie') carriere.reussies++; }
     else if (e.type === 'pulsion') carriere.tirees++;
-    else if (e.type === 'bossArrive') { journal.push(`P${s.planet} boss ${e.boss} arrive ${now(i)} (assaut ${s.waves.number})`); bossMemo.set(e.id, { tick: s.tick, organs: stats.organsLost, cuts: stats.cuts, cree: creaturesLost, canon: bossShots }); }
+    else if (e.type === 'bossArrive') { if (e.boss === 'zeppelin' && lcStats.arrive < 0) lcStats.arrive = s.tick; journal.push(`P${s.planet} boss ${e.boss} arrive ${now(i)} (assaut ${s.waves.number})`); bossMemo.set(e.id, { tick: s.tick, organs: stats.organsLost, cuts: stats.cuts, cree: creaturesLost, canon: bossShots }); }
     else if (e.type === 'bossCanon') bossShots++;
     else if (e.type === 'zepNacelle') { zepNac++; journal.push(`P${s.planet} zeppelin nacelle ${e.i} tombée ${now(i)}`); }
     else if (e.type === 'zepAlerte') zepAlertes++;
     else if (e.type === 'zepParachutes') zepParas++;
     else if (e.type === 'zepImpact') { zepImpacts++; journal.push(`P${s.planet} zeppelin écrasé ${now(i)}`); }
-    else if (e.type === 'bossTombe') { const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}, cerveau ${Math.round(s.brain.hp)}${e.boss === 'zeppelin' ? `, nacelles tombées ${zepNac}, tapis de bombes ${zepAlertes}, parachutages ${zepParas}` : ''}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
+    else if (e.type === 'bossTombe') { if (e.boss === 'zeppelin' && lcStats.tombe < 0) lcStats.tombe = s.tick; const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}, cerveau ${Math.round(s.brain.hp)}${e.boss === 'zeppelin' ? `, nacelles tombées ${zepNac}, tapis de bombes ${zepAlertes}, parachutages ${zepParas}` : ''}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
     else if (e.type === 'arbreAssaut') { journal.push(`P${s.planet} arbre posé ${now(i)}`); arb.assauts++; }
     else if (e.type === 'arbreAcheve') { journal.push(`P${s.planet} arbre achevé ${now(i)}`); arb.acheves++; }
     else if (e.type === 'arbreAbattu') { journal.push(`P${s.planet} arbre abattu ${now(i)}${e.fini ? '' : ' (chantier)'}`); arb.abattus++; if (e.fini) arb.achevesFinis++; }
@@ -1500,6 +1506,11 @@ if (portenuee) console.log(`PORTENUEE graine ${seed} | aérodromes ${[...s.organ
 if (escadrille || process.argv.includes('--x-stats')) {
   const vivants = (t: string): number => [...s.creatures.values()].filter((c) => c.type === t).length;
   console.log(`ESCADRILLE graine ${seed} | aérodromes ${count('aerodrome')} | en vie frelons ${vivants('frelon')} libellules irisées ${vivants('irisee')} scarabées ${vivants('scarabee')} | bombes lâchées ${escStats.bombes} (impacts ${escStats.impacts}) | unités tuées ${s.career.humansKilled + s.stats.humansKilled} | bastions détruits ${escStats.bastions} | planète ${s.planet} | stade ${s.evo.stage} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} ch4 ${s.stock.methane | 0}`);
+}
+if (lanceCiel > 0) {
+  const sec = (t: number): string => (t < 0 ? '-' : String(Math.round(t / TPS)));
+  const duree = lcStats.tombe >= 0 && lcStats.premier >= 0 ? lcStats.tombe - lcStats.premier : -1;
+  console.log(`LANCECIEL graine ${seed} | lance-ciel posés ${count('lanceciel')} (visés ${lanceCiel}) | grappes tirées ${lcStats.tirs} (impacts ${lcStats.impacts}, sur le Zeppelin ${lcStats.surZep}) | Zeppelin ${lcStats.arrive < 0 ? 'jamais venu' : lcStats.tombe >= 0 ? 'ABATTU' : 'NON abattu'} | arrivée ${sec(lcStats.arrive)} s | premier impact ${sec(lcStats.premier)} s | abattu après ${sec(duree)} s de tirs (${duree < 0 ? '-' : (duree / TPS / 60).toFixed(1)} min) | nacelles tombées ${zepNac} | tapis de bombes ${zepAlertes} | parachutages ${zepParas}`);
 }
 if (kraken) console.log(`KRAKEN graine ${seed} | tentatives ${kra.tentative} | abysses posés ${kra.poses} | éclos ${kra.eclos} | vivant ${[...s.creatures.values()].filter((c) => c.type === 'kraken').length} | tentacules: prises ${kra.saisies} noyés ${kra.noyes} (compteur ${s.krakenNoyes ?? 0}) fouets ${kra.fouets} | planète ${s.planet} | stade ${s.evo.stage} | assaut ${s.waves.number}`);
 if (arbre) console.log(`ARBRE graine ${seed} | posés ${arb.poses} | achevés ${arb.acheves} | abattus ${arb.abattus} (dont achevés ${arb.achevesFinis}) | spores lâchées ${arb.spores} | debout à la fin ${s.arbre?.on ? 'oui' : 'non'} | planète ${s.planet} | assaut ${s.waves.number} | bastions détruits ${s.reprisal ?? 0} | conquise ${s.conquered ? 'oui' : 'non'} | stock bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} neuro ${s.stock.neurogel | 0} ichor ${s.stock.ichor | 0}`);

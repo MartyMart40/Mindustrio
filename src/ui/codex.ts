@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, CARACTERES, KRAKEN, SERPENT, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -138,6 +138,11 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Filaments', MEDUSE.damage + ' dégâts toutes les ' + sec(MEDUSE.strike) + ' à ' + String(MEDUSE.reach).replace('.', ',') + ' tuiles, ralentissent de 40 % et brûlent (' + MEDUSE.burn.dps + ' par seconde, ' + sec(MEDUSE.burn.ticks) + ')']);
     rows.push(['Fragile', MEDUSE.hp + ' points de vie ; les tireurs qui visent l’air l’abattent. Morte, son nid en refait une après ' + sec(MEDUSE.respawn) + ' contre ' + costWords(MEDUSE.rebirth) + '. Si le nid tombe, elle disparaît avec lui']);
     rows.push(['Entretien', 'une méduse vivante brûle comme une créature, ' + num(BRAIN.upkeep.perCreature) + ' de biomasse par seconde, en plus de l’organe']);
+  }
+  if (d.lanceciel) {
+    rows.push(['Tir en cloche', 'la tige se tourne vers le volant le plus proche, son bulbe se contracte ' + sec(LANCECIEL.charge) + ', puis une grappe de ' + LANCECIEL.epines + ' épines monte en cloche et suit sa cible : ' + d.damage + ' dégâts à l’arrivée, à tous les volants dans ' + String(LANCECIEL.rayon).replace('.', ',') + ' tuiles du point d’impact']);
+    rows.push(['Longue portée', 'elle porte à ' + d.range + ' tuiles, bien plus loin que l’aiguillon (' + ORGANS.aiguillon.range + '), et ne touche jamais ce qui marche : garde des épines et des cracheurs pour le sol']);
+    rows.push(['Contre le Zeppelin', 'dégâts x' + String(LANCECIEL.vsZepNacelle).replace('.', ',') + ' sur ses nacelles-canons, x' + String(LANCECIEL.vsZepEnveloppe).replace('.', ',') + ' sur l’enveloppe une fois les nacelles tombées : quelques lance-ciel suffisent à l’abattre. Il pousse dès le stade ' + d.stage + ', celui à partir duquel le Zeppelin peut venir : tu as de quoi le toucher à temps']);
   }
   if (d.ouvrieres) {
     rows.push(['Ouvrières', OUVRIERES.count + ' abeilles-fourmis ailées, non combattantes, qui travaillent dans un rayon de ' + OUVRIERES.radius + ' tuiles autour du nid']);
@@ -421,7 +426,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     rows.push(['Vie', String(d.hp)]);
     rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + num(d.range) + ' tuiles'
       + (d.vsStructure !== 1 ? ', dégâts x' + num(d.vsStructure) + ' contre tentacules et organes' : '')]);
-    rows.push(['Déplacement', (d.flying ? 'vole (les parois ne l’arrêtent pas ; l’aiguillon, la méduse-sentinelle, la cracheuse et tes créatures volantes l’atteignent), ' : 'au sol, ') + vitesseTexte(d.speed)]);
+    rows.push(['Déplacement', (d.flying ? 'vole (les parois ne l’arrêtent pas ; le lance-ciel, l’aiguillon, la méduse-sentinelle, la cracheuse et tes créatures volantes l’atteignent), ' : 'au sol, ') + vitesseTexte(d.speed)]);
     rows.push(['Tire sur les volants', humanHitsAir(d) ? 'oui : arme à distance (portée d’au moins ' + AIR_MIN_RANGE + ' tuiles)' : 'non : il ne voit que ce qui marche']);
     if (d.vsAir !== undefined) rows.push(['Contre les volants', 'dégâts x' + num(d.vsAir) + ' sur les créatures volantes ; son filet les cloue au sol ' + num((d.net ?? 0) / TPS) + ' s (ni mouvement ni tir ; les méga-bibittes y échappent). Il ne vient que si tu as des volants : plus tu en as, plus il est nombreux.']);
     if (d.reveal !== undefined) rows.push(['Flair', 'toute fouisseuse sous terre à moins de ' + num(d.reveal) + ' tuiles est révélée : visible, et touchée par les tirs et les épines. Il ne vient que si tu as des fouisseuses.']);
@@ -432,7 +437,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     }
     if (id === 'zeppelin') {
       const Z = BOSS.zeppelin;
-      rows.push(['Seuls les dégâts aériens le touchent', 'aiguillons, méduses-sentinelles, ruche ailée et toutes tes créatures qui touchent l’air (libellule irisée, Porte-nuée, Serpent céleste...). Sans cela, il passe sans mal : construis un Aérodrome ou des organes anti-aériens.']);
+      rows.push(['Seuls les dégâts aériens le touchent', 'lance-ciel (les plus efficaces), aiguillons, méduses-sentinelles, ruche ailée et toutes tes créatures qui touchent l’air (libellule irisée, Porte-nuée, Serpent céleste...). Sans cela, il passe sans mal : construis un Aérodrome ou des organes anti-aériens.']);
       rows.push(['Nacelles-canons', '2 (avant l’assaut ' + Z.nacelles3 + '), 3 (avant le ' + Z.nacelles4 + 'e) puis 4. Chacune porte une capacité (tapis de bombes, parachutistes, projecteur, canons) et la perd en tombant. Tant qu’il en reste une, l’enveloppe ne subit que ' + Math.round(Z.fuite * 100) + ' % des dégâts : abats-les d’abord.']);
       rows.push(['Tapis de bombes', Z.bombs + ' bombes en ligne toutes les ' + Math.round(Z.bombEvery / TPS) + ' s ; des ombres rouges au sol l’annoncent ' + num(Z.alert / TPS) + ' s avant. ' + Z.bombDamage + ' dégâts de zone aux organes et tentacules, ' + Z.bombCreature + ' aux créatures.']);
       rows.push(['Parachutistes', 'jusqu’à ' + Z.dropN + ' soldats toutes les ' + Math.round(Z.dropEvery / TPS) + ' s, qui atterrissent à ' + Z.dropMin + ' à ' + Z.dropMax2 + ' tuiles du cerveau, derrière tes défenses.']);

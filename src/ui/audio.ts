@@ -32,7 +32,9 @@ export type SfxName =
   // Arche volante : battement d'ailes grave et lent, souffle de l'envol
   | 'archeAiles' | 'archeEnvol'
   // Zeppelin-forteresse : sifflement des bombes qui annoncent le tapis, détonation sourde d'une bombe
-  | 'zepSiffle' | 'zepBombe';
+  | 'zepSiffle' | 'zepBombe'
+  // lance-ciel : « fwoump » grave et sec du tir d'une grappe d'épines
+  | 'fwoump';
 
 const MUTE_KEY = 'voracine.muet';
 const VOLUME_KEY = 'voracine.volume';
@@ -50,6 +52,7 @@ const GAP: Record<SfxName, number> = {
   krakenGronde: 3500, krakenClaque: 220,
   archeAiles: 2200, archeEnvol: 6000,
   zepSiffle: 1200, zepBombe: 90,
+  fwoump: 130,
 };
 /** sons qui passent même quand toutes les voix sont prises */
 const PRIORITY = new Set<SfxName>(['assaut', 'defaite', 'stade', 'evolution', 'cerveau', 'famine', 'croissance', 'essaim', 'bastion', 'forteresse', 'conquete', 'alerte', 'site', 'debarque', 'adaptation', 'mega', 'boss', 'bossChute', 'arbre', 'chute', 'impact', 'serpent', 'krakenGronde']);
@@ -888,6 +891,13 @@ export class Sfx {
           this.tone('triangle', 210 * r, 70 * r, 0.22, 0.16 * vol);
           this.noise('lowpass', 900, 160, 0.4, 0.22 * vol, 0, 1);
           this.noise('bandpass', 2400 * r, 900, 0.14, 0.1 * vol);
+          break;
+        case 'fwoump':
+          // lance-ciel : « fwoump » grave et sec, la poche d'air qui claque, un souffle bref et les épines qui fusent
+          this.tone('sine', 150 * r, 52 * r, 0.2, 0.3 * vol);
+          this.tone('triangle', 96 * r, 46 * r, 0.14, 0.16 * vol);
+          this.noise('lowpass', 800, 150, 0.1, 0.16 * vol, 0, 1);
+          this.noise('bandpass', 2800 * r, 1700, 0.07, 0.05 * vol, 0.03, 2);
           break;
         case 'bombePloc':
           // impact acide : « ploc » rond et mouillé, éclaboussure, puis un grésillement de flaque qui ronge

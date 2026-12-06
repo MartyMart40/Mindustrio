@@ -191,6 +191,8 @@ export interface OrganDef {
   ruchevol?: true;
   /** Arche volante : merveille unique, chantier au sol puis île de chair qui plane et sert d'ancre mobile (voir ARCHE et arche.ts). */
   arche?: true;
+  /** Lance-ciel : organe antiaérien à longue portée, grappes d'épines en cloche (voir LANCECIEL et lanceCiel.ts). */
+  lanceciel?: true;
   /** Abysse : se pose au bord d'un grand lac et couve le Kraken des lacs (voir KRAKEN et kraken.ts). Un seul par planète. */
   abysse?: true;
 }
@@ -489,6 +491,11 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     cost: { chitine: 80, neurogel: 60, ichor: 2 }, hp: 250, color: '#58d6c4', stage: 4, place: 'ligne', buildTicks: 6 * TPS,
     ammo: { methane: 0.05 },
   },
+  lanceciel: {
+    name: 'Lance-ciel', desc: "Tige osseuse orientable qui ne vise que ce qui vole, de très loin (bien plus loin que l'aiguillon) : son bulbe se contracte, puis une grappe d'épines monte en cloche et retombe sur la cible. Dégâts forts contre les volants, redoutable contre le Zeppelin-forteresse, nacelles d'abord. Ne touche jamais le sol.",
+    cost: { biomasse: 60, chitine: 70, methane: 15 }, hp: 170, color: '#c4dd6c', stage: 3, place: 'tapis', buildTicks: 5 * TPS,
+    range: 17, damage: 90, cooldown: 2 * TPS, ammo: { biomasse: 0.5 }, hitsGround: false, hitsAir: true, lanceciel: true,
+  },
   // sim-07 : arme de siège
   bombarde: {
     name: 'Bombarde', desc: "Arme de siège : lance de lourdes boules d'acide sur les bastions et la forteresse, de plus loin que leurs canons. Elle ne vise jamais les humains : protège-la des sorties de la garnison. Brûle du méthane et un peu de biomasse à chaque tir.",
@@ -544,7 +551,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     abysse: true,
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'ruchevol', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'arche', 'abysse', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'ruchevol', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'arche', 'abysse', 'lanceciel', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**
@@ -726,6 +733,18 @@ export const ESCADRILLE = {
   harcele: { isoleTireur: 0.15, entoureTireur: 1.4, isole: 0.5, entoure: 2.5, groupe: 4, tireurPortee: 3 },
   bombe: { vol: Math.round(1.6 * TPS), hauteur: 3.2, rayon: 2.3, degats: 70, vsPost: 2.2, recharge: 12 * TPS, flaque: { ticks: 8 * TPS, dps: 16 }, max: 24 },
   hautFait: { frelon: 3, irisee: 3, scarabee: 2 },
+};
+
+/**
+ * LANCE-CIEL : une grappe de `epines` épines (OrganDef.damage pour la grappe entière) monte en cloche vers un volant et
+ * retombe sur lui. Visée en deux temps : `charge` tics de bulbe qui se contracte (l'organe se tourne, la cible est choisie ici,
+ * rechoisie au tir), puis le vol (`volBase` + `volParTuile` par tuile, en tics) pendant lequel la grappe suit sa cible.
+ * Au toucher, tous les volants à moins de `rayon` tuiles du point d'impact reçoivent les dégâts.
+ * Contre le Zeppelin : x`vsZepNacelle` tant qu'une nacelle vit (elles tombent d'abord), x`vsZepEnveloppe` ensuite.
+ */
+export const LANCECIEL = {
+  epines: 5, charge: 9, volBase: 14, volParTuile: 1.6, hauteur: 3.6, rayon: 1.5, max: 96,
+  vsZepNacelle: 2.6, vsZepEnveloppe: 2.0,
 };
 
 /** sim-06 : consignes des couveuses et matrices (Organ.posture ; absent = 'chasse'). */

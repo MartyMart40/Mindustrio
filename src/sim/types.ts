@@ -123,6 +123,8 @@ export type OrganId =
   | 'aerodrome'
   /** ruche flottante : s'élève une fois mûre et dérive où le joueur la mène (voir ruche.ts). */
   | 'ruchevol'
+  /** défense antiaérienne à longue portée : grappes d'épines en cloche (voir lanceCiel.ts). */
+  | 'lanceciel'
   /** défense volante : nid qui garde une méduse flottante, ne touche que l'air. */
   | 'meduse'
   /** nid qui entretient des ouvrières ailées : soin, chantier, coupures. */
@@ -203,6 +205,9 @@ export interface Ouvriere {
 /** Vol d'un ballon de Pont aérien : la rive visée, tics restants, durée totale, tuiles de liane payées au lancement. */
 export interface PontVol { tx: number; ty: number; t: number; n: number; p: number }
 
+/** Grappe d'épines du lance-ciel en vol : part de (x0, y0), retombe sur (x1, y1) (suit la cible `tid` tant qu'elle vit) ; `t` tics écoulés sur `dur`, `d` dégâts. */
+export interface Lance { x0: number; y0: number; x1: number; y1: number; t: number; dur: number; tid: number; d: number }
+
 export interface Organ {
   id: number; type: OrganId;
   x: number; y: number;
@@ -211,6 +216,8 @@ export interface Organ {
   connected: boolean;
   /** minuterie d'usage général (rechargement, incubation, digestion). */
   cooldown: number;
+  /** lance-ciel : tics de bulbe qui se contracte avant le tir (absent : au repos), et dernier angle de visée (radians). */
+  charge?: number; aim?: number;
   /** tics restants avant la fin de la pousse de l'organe (0 = actif). */
   building: number;
   /** digesteur, glande : débit réglé par le joueur, entre 0 et OrganDef.maxRate unités par seconde (absent = maxRate). */
@@ -637,6 +644,9 @@ export type SimEvent =
   /** escadrille : un scarabée lâche sa bombe (de (x, y) vers (tx, ty)) ; elle touche le sol en (x, y), rayon r. */
   | { type: 'bombeAcide'; x: number; y: number; tx: number; ty: number }
   | { type: 'bombeImpact'; x: number; y: number; r: number }
+  /** lance-ciel : une grappe part de (x, y) vers (tx, ty) ; elle touche en l'air en (x, y) (zep : sur le Zeppelin). */
+  | { type: 'lanceCiel'; x: number; y: number; tx: number; ty: number }
+  | { type: 'lanceImpact'; x: number; y: number; zep: boolean }
   | { type: 'epuise'; x: number; y: number; kind: NodeKind }
   | { type: 'ichor'; x: number; y: number }
   | { type: 'avantPosteDetruit'; x: number; y: number }
@@ -936,6 +946,8 @@ export interface GameState {
   /** escadrille : bombes d'acide en vol et flaques au sol (absent : aucune ; voir sim/escadrille.ts). */
   bombes?: Bombe[];
   flaques?: Flaque[];
+  /** lance-ciel : grappes d'épines en vol (absent : aucune ; voir sim/lanceCiel.ts). */
+  lances?: Lance[];
   /** ruche flottante : plus grande distance (tuiles) franchie depuis une souche, pour le haut fait « Ciel peuplé ». */
   rucheLoin?: number;
   /** Arche volante : plus grande distance (tuiles) au cerveau d'un organe posé grâce à elle, pour le haut fait « Arche des cieux ». */

@@ -328,6 +328,14 @@ export class Juice {
         if (this.vis(ev.x, ev.y, 4)) this.shake(1.8);
         break;
       }
+      case 'lanceImpact': {
+        // épines qui éclatent en l'air : petite onde pâle et gerbe fine ; Effets réduits : l'onde seule
+        if (!this.vis(ev.x, ev.y, 2)) break;
+        this.ring(ev.x, ev.y, 0.15, ev.zep ? 1.5 : 1.1, 0.25, C_PALE, 0.07);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, ev.zep ? 6 : 8, 1.2, 3.4, 0.35, 0.07, C_CLAIR, C_PALE, 0);
+        break;
+      }
       case 'zepNacelle': {
         // une nacelle-canon saute : onde, gerbe d'éclats, la coque tressaute
         this.ring(ev.x, ev.y, 0.4, 3.2, 0.5, C_ORANGE, 0.2, true);

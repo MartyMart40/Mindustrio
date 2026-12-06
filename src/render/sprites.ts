@@ -29,6 +29,8 @@ const PERIOD: Record<string, number> = {
   // paroi et aiguillon : lutin immobile (leur respiration animée en lutin a été mesurée trop chère,
   // les défenses sont nombreuses) ; ils ne respirent qu'en gros plan, dessinés en direct
   paroi: 0, aiguillon: 0,
+  // lance-ciel : la planche est un tour d'horizon (48 angles de visée) ; t est l'angle, pas l'horloge (voir renderer)
+  lanceciel: TAU,
 };
 const N_PHASES = 48;
 /** ombre portée des organes (le renderer dessine la même pour les organes hors lutin) */

@@ -67,6 +67,7 @@ import { archeAncre, estNoyauArche, planArche, racinesArche } from '../sim/arche
 import { barreArche, centreArche, conseilArche, conseilStadeArche, libelleArche, lignesArche, toucheArche } from './archeUi';
 import { krakenVivant, planKraken } from '../sim/kraken';
 import { conseilEscadrille } from './escadrilleUi';
+import { conseilVolantHumain } from './lanceCielUi';
 import { barreKraken, conseilKraken, conseilKrakenEclos, conseilStadeKraken, grandLacRelie, libelleKraken, lignesAbysse } from './krakenUi';
 import { barreRuche, conseilRuche, conseilStadeRuche, libelleRuche, lignesRuche } from './rucheUi';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, prefereCerveau, proposalText } from './pousse';
@@ -2387,6 +2388,13 @@ export function mount(root: HTMLElement): void {
           sfx.play('bombeChute', vue ? 1 : 0.25, Math.max(-1, Math.min(1, (sxv / Math.max(1, cam.w)) * 2 - 1)));
           break;
         }
+        case 'lanceCiel': {
+          // fwoump du tir : plus discret hors de la vue, placé selon la position de l'organe
+          const sxv = cam.sx(ev.x), syv = cam.sy(ev.y);
+          const vue = sxv >= 0 && sxv <= cam.w && syv >= 0 && syv <= cam.h;
+          sfx.play('fwoump', vue ? 1 : 0.3, Math.max(-1, Math.min(1, (sxv / Math.max(1, cam.w)) * 2 - 1)));
+          break;
+        }
         case 'bombeImpact': {
           const sxv = cam.sx(ev.x), syv = cam.sy(ev.y);
           const vue = sxv >= 0 && sxv <= cam.w && syv >= 0 && syv <= cam.h;
@@ -3533,6 +3541,8 @@ export function mount(root: HTMLElement): void {
           if (vu) sfx.play('libelluleBourdon', 0.6, Math.max(-1, Math.min(1, (bx / Math.max(1, cam.w)) * 2 - 1)));
           if (nouveau && !game.gameOver) adviseOnce('conseil-escadrille', conseilEscadrille());
         }
+        // un volant humain paraît et rien ne touche l'air : le conseil du lance-ciel (une fois)
+        if (game.humans.size > 0 && !game.gameOver) { const cv = conseilVolantHumain(game); if (cv !== null) adviseOnce('conseil-lanceciel', cv); }
         // Arche volante à l'écran : battement d'ailes grave et lent, plus fort au centre (une fois par battement, voir GAP)
         if (game.arche !== undefined && game.arche.z > 0) {
           const sxv = cam.sx(game.arche.x), syv = cam.sy(game.arche.y);

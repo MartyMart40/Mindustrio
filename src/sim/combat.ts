@@ -29,6 +29,7 @@ import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
 import { denseOf } from './dense';
 import { lancerChute, tickChutesZep } from './zeppelin';
+import { tickLanceCiel, tickLances } from './lanceCiel';
 import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, PostureId, TargetRef } from './types';
 import { TPS, tkey, tkeyX, tkeyY } from './types';
 
@@ -310,6 +311,11 @@ function tickDefense(state: GameState): void {
       post.hp -= (def.damage ?? 0) * mult * arbreSiege(state); // Arbre-monde : conquête accélérée
       fx(state, 'acide', ox, oy, post.x + 0.5, post.y + 0.5, SIEGE_FX, false);
       o.cooldown = def.cooldown ?? 30;
+      continue;
+    }
+    if (def.lanceciel) {
+      // lance-ciel : grappes d'épines contre les seuls volants (voir lanceCiel.ts)
+      tickLanceCiel(state, o, allHumans, mult, reach, fireRate, reload);
       continue;
     }
     if (def.lash) {
@@ -2040,6 +2046,7 @@ export function tickCombat(state: GameState): void {
   tickOuvrieres(state, allHumans);
   tickCreatures(state);
   if (state.bombes !== undefined || state.flaques !== undefined) tickEscadrille(state, allHumans, state.evo.mods.creatureDamage + state.evo.mods.venom);
+  if (state.lances !== undefined) tickLances(state, allHumans);
   tickHumans(state);
   tickOutposts(state);
   cleanup(state);

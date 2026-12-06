@@ -169,7 +169,7 @@ const STOCK_SCROLL_MARGIN = 8;
 const STOCK_DRAG_PX = 8;
 const SHORT: Record<string, string> = {
   nodule: 'Nodule', nid: 'Nid', mycelium: 'Mycélium', epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
-  cracheur: 'Cracheur', aiguillon: 'Aiguillon', meduse: 'Méduse', ouvrieres: 'Ouvrières', pont: 'Pont', matrice: 'Matrice', vortex: 'Vortex', poche: 'Poche', spawner: 'Tapis', bombarde: 'Bombarde', ruche: 'Ruche', terrier: 'Terrier', cocon_royal: 'Cocon', aerodrome: 'Aérodrome', ruchevol: 'Ruche vol.', arbremonde: 'Arbre-monde', arche: 'Arche', abysse: 'Abysse',
+  cracheur: 'Cracheur', aiguillon: 'Aiguillon', lanceciel: 'Lance-ciel', meduse: 'Méduse', ouvrieres: 'Ouvrières', pont: 'Pont', matrice: 'Matrice', vortex: 'Vortex', poche: 'Poche', spawner: 'Tapis', bombarde: 'Bombarde', ruche: 'Ruche', terrier: 'Terrier', cocon_royal: 'Cocon', aerodrome: 'Aérodrome', ruchevol: 'Ruche vol.', arbremonde: 'Arbre-monde', arche: 'Arche', abysse: 'Abysse',
 };
 /** Touches des outils, dans l'ordre de la barre : tentacule, organes, retirer. */
 export const TOOL_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
@@ -239,7 +239,7 @@ const USAGE_KEY = 'voracine.usage';
 const CAT_LOOK: Record<string, { icon: string; title: string }> = {
   recolte: { icon: '❀', title: 'Récolter et acheminer : nodule, mycélium, spawner de tapis, vortex' },
   production: { icon: '⚙', title: 'Transformer et garder les matières : digesteur, glande, poche' },
-  defense: { icon: '⛨', title: 'Défendre et réparer : épine, paroi, cracheur, aiguillon, méduse-sentinelle, nid d’ouvrières, nid' },
+  defense: { icon: '⛨', title: 'Défendre et réparer : épine, paroi, cracheur, aiguillon, lance-ciel, méduse-sentinelle, nid d’ouvrières, nid' },
   attaque: { icon: '⚔', title: 'Créatures, méga-bibittes et arme de siège : couveuse, ruche ailée, terrier, matrice, cocon royal, aérodrome, bombarde' },
 };
 const TOOL_CATS: { id: string; name: string; icon: string; title: string; organs: OrganId[] }[] = [

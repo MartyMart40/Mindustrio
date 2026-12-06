@@ -71,6 +71,7 @@ import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
 import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
 import { OUTLINE, drawAnimal, drawCreature, drawMarquesBibitte, ombreEscadrille, rayonCreature, drawHuman, drawNode, drawOrgan } from './shapes';
+import { AnglesLanceCiel, dessinerLance, kickLanceCiel } from './lanceCielDessin';
 import { FERME, LutinsEscadrille, VOL_ARME, VOL_VIDE, drawBombe, drawFlaque, drawMarque, estEscadrille } from './escadrille';
 import { purgerLutinsSerpent } from './serpentDessin';
 import { KRAKEN_R, dessinerKrakenCorps, dessinerKrakenTentacules, dessinerViseeKraken } from './krakenDessin';
@@ -200,7 +201,7 @@ const CAT_COL = { recolte: '#9be564', digestion: '#ffb347', defense: '#45dcd0', 
 const ORGAN_CAT: Record<string, string> = {
   nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, spawner: CAT_COL.recolte, vortex: CAT_COL.recolte, pont: CAT_COL.recolte, poche: CAT_COL.digestion,
   digesteur: CAT_COL.digestion, glande: CAT_COL.digestion,
-  epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, meduse: CAT_COL.defense, ouvrieres: CAT_COL.defense, nid: CAT_COL.defense,
+  epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, lanceciel: CAT_COL.defense, meduse: CAT_COL.defense, ouvrieres: CAT_COL.defense, nid: CAT_COL.defense,
   couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, terrier: CAT_COL.attaque, cocon_royal: CAT_COL.attaque, aerodrome: CAT_COL.attaque, ruchevol: CAT_COL.attaque,
 };
 /** onde du réseau : vitesse (tuiles par seconde) et épaisseur de la fenêtre (tuiles de réseau) */
@@ -282,6 +283,8 @@ export class Renderer {
   private humSprites = new HumanSprites();
   /** lutins de l'escadrille de l'Aérodrome : libellule irisée, scarabée, flaque d'acide (voir escadrille.ts) */
   private escSprites = new LutinsEscadrille();
+  /** angles de visée lissés des lance-ciel (voir lanceCielDessin.ts) */
+  private anglesLC = new AnglesLanceCiel();
   /** animations des personnages : fiches par unité, chutes en cours, niveau selon la qualité */
   private anim = new Animations();
   private niveauAnim: NiveauAnim = 'complet';
@@ -2350,10 +2353,17 @@ export class Renderer {
           const a = amplitudeOrgane(o.type, def.maxRate, o, vie);
           if (a > 0) sc *= echelleRespiration(a, vitesseRespiration(o.type, def.maxRate, o), phaseOrgane(o.x, o.y), time);
         }
-        if (o.type === 'bombarde' && kick > 0) {
+        // lance-ciel : t est l'angle de visée lissé (la planche en a 48) ; bulbe qui se contracte ou recule : dessin direct
+        const lc = o.type === 'lanceciel';
+        const tAng = lc ? this.anglesLC.de(o, this.calm || this.reduced) : tk + o.id;
+        const lk = lc && !this.lowDetail ? kickLanceCiel(o.charge) : 0;
+        if (lk !== 0) {
+          g.fillStyle = SHADOW; g.beginPath(); g.ellipse(x + 0.06, y + 0.08, 0.42, 0.36, 0, 0, TAU); g.fill();
+          drawOrgan(g, o.type, x, y, 1, tAng, def.color, lk);
+        } else if (o.type === 'bombarde' && kick > 0) {
           // recul du canon : dessiné en direct pendant les quatre tics qui suivent le tir
           drawOrgan(g, o.type, x, y, 1, tk + o.id, def.color, kick);
-        } else if (sp && OrganSprites.serves(o.type, ta) && sp.get(o.type, def.color, tk + o.id, ta, !this.lowDetail, this.pal.mode,
+        } else if (sp && OrganSprites.serves(o.type, ta) && sp.get(o.type, def.color, tAng, ta, !this.lowDetail, this.pal.mode,
           varianteOrgane(evoQ, palierMaturite(o.born === undefined ? undefined : evoTick - o.born), palierBlessureOrgane(o.hp, o.maxHp), evoAccent, ta, evoV))) {
           // lutin pré-rendu, posé sur le pixel (voir OrganSprites)
           const S = sp.size;
@@ -2362,7 +2372,7 @@ export class Renderer {
             const px = Math.round(ta * x + te - S / 2), py = Math.round(ta * y + tf - S / 2);
             g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, (px - te) / ta, (py - tf) / ta, S / ta, S / ta);
           }
-        } else drawOrgan(g, o.type, x, y, sc, tk + o.id, def.color, (o.type === 'pont' && o.pont !== undefined) || (o.type === 'ruchevol' && o.ruche !== undefined) ? 1 : 0); // pont, ruche : kick = ballon parti
+        } else drawOrgan(g, o.type, x, y, sc, tAng, def.color, (o.type === 'pont' && o.pont !== undefined) || (o.type === 'ruchevol' && o.ruche !== undefined) ? 1 : 0); // pont, ruche : kick = ballon parti
       }
       if (def.maxRate && o.building <= 0) {
         // voyant d'état des organes de traitement : vert actif, orange ralenti, gris à l'arrêt, rouge coupé
@@ -2877,6 +2887,11 @@ export class Renderer {
       if (estBoss(h.type)) this.bar(x, y - rayonHumain(h.type) - 0.7, 6, h.hp / h.maxHp, true);
       else if (h.type === 'titan') this.bar(x, y - 1.85, 2.8, h.hp / h.maxHp, true);
       else if (h.hp < h.maxHp) { const big = h.type === 'marcheur' || h.type === 'barge'; this.bar(x, y - (big ? 0.95 : 0.55), big ? 1.2 : 0.6, h.hp / h.maxHp, true); }
+    }
+    // lance-ciel : grappes d'épines en vol, par-dessus les volants qu'elles frappent (après les unités, avant les chutes)
+    if (state.lances !== undefined) {
+      const tl = this.calm || this.reduced ? 0 : time;
+      for (const l of state.lances) if (Math.max(l.x0, l.x1) > x0 - 4 && Math.min(l.x0, l.x1) < x1 + 4 && Math.max(l.y0, l.y1) > y0 - 8 && Math.min(l.y0, l.y1) < y1 + 4) dessinerLance(g, l, a, tl, this.calm || this.reduced);
     }
     if (chZ !== undefined) this.dessinerChutesZep(chZ, state.tick - 1 + a, time, droit);
     if (this.krakenVu !== null) this.krakenTentacules(state, time);

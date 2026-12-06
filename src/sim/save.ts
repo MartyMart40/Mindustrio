@@ -1,4 +1,5 @@
 import { assainirEscadrille } from './escadrille';
+import { assainirLances } from './lanceCiel';
 import { krakenSain } from './kraken';
 import { epargneSaine } from './epargne';
 import { assainirChutes } from './zeppelin';
@@ -220,6 +221,8 @@ export function deserialize(text: string): GameState {
   if (state.krakenNoyes !== undefined && !(Number.isFinite(state.krakenNoyes) && state.krakenNoyes >= 0)) delete state.krakenNoyes;
   // escadrille : bombes en vol, flaques, recharge et marques abîmées sont écartées ; une ancienne sauvegarde n'en a pas
   assainirEscadrille(state);
+  // lance-ciel : grappes en vol et visée abîmées sont écartées ; une ancienne sauvegarde n'en a pas
+  assainirLances(state);
   // Zeppelin-forteresse : les épaves abîmées sont oubliées ; la vie des nacelles d'un Zeppelin abîmé est reconstituée
   assainirChutes(state);
   for (const h of state.humans.values()) if (h.type === 'zeppelin' && !(Array.isArray(h.nac) && h.nac.every((v) => Number.isFinite(v)) && Number.isFinite(h.hp0 ?? 0))) { delete h.nac; delete h.hp0; }

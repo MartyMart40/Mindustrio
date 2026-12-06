@@ -54,9 +54,10 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'ruchevol', 'arbremonde', 'arche', 'abysse']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'ruchevol', 'arbremonde', 'arche', 'abysse', 'lanceciel']);
 
 /**
+ * Lance-ciel : `t` est l'angle de visée (radians) ; `kick` < 0 : bulbe qui se contracte (-1 = serré), > 0 : recul.
  * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût ; pour le pont, > 0 veut dire « ballon parti ».
  */
 export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number, t: number, col: string, kick = 0): void {
@@ -340,6 +341,60 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       g.fill(); g.stroke();
       g.fillStyle = '#f4fdff';
       disc(g, x, y, 0.07 * u); g.fill();
+      break;
+    }
+    case 'lanceciel': {
+      // tige osseuse orientable (t = angle de visée + 0,8, voir POSE_ICONE : t = 0 donne la pose des icônes, vers le haut à droite)
+      // sur un collet de chitine ; bulbe à la base de la tige.
+      // kick < 0 : le bulbe se contracte avant le tir (-1 = serré à fond) ; kick > 0 : recul après le tir (1 = tige rentrée).
+      const ang = t - 0.8;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      const serre = kick < 0 ? -kick : 0, recul = kick > 0 ? kick : 0;
+      // collet : disque sombre cerclé de la couleur de l'organe
+      g.fillStyle = shade(col, -0.62);
+      disc(g, x, y, 0.4 * u); g.fill(); g.stroke();
+      g.strokeStyle = col; g.lineWidth = 0.06 * u;
+      disc(g, x, y, 0.31 * u); g.stroke();
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.055 * u;
+      // tige : tube effilé qui rentre de 0,12 tuile au recul
+      const ox = x - ca * recul * 0.12 * u, oy = y - sa * recul * 0.12 * u;
+      g.fillStyle = shade(col, -0.2);
+      poly(g, ox, oy, [-0.02, -0.085, 0.58, -0.05, 0.58, 0.05, -0.02, 0.085], u, ang); g.fill(); g.stroke();
+      g.fillStyle = col;
+      poly(g, ox, oy, [-0.02, -0.085, 0.58, -0.05, 0.58, -0.012, -0.02, 0.0], u, ang); g.fill();
+      // nœuds de la tige
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.04 * u;
+      for (const f of [0.2, 0.38]) {
+        g.beginPath();
+        g.moveTo(ox + (ca * f - sa * -0.075) * u, oy + (sa * f + ca * -0.075) * u);
+        g.lineTo(ox + (ca * f - sa * 0.075) * u, oy + (sa * f + ca * 0.075) * u);
+        g.stroke();
+      }
+      // bouche : trois épines pâles en éventail au bout de la tige
+      g.fillStyle = shade(col, 0.55); g.strokeStyle = OUTLINE; g.lineWidth = 0.035 * u;
+      for (const da of [-0.38, 0, 0.38]) {
+        poly(g, ox + ca * 0.58 * u, oy + sa * 0.58 * u, [0, -0.04, 0.17, 0, 0, 0.04], u, ang + da); g.fill(); g.stroke();
+      }
+      // bulbe : à cheval sur le pivot, côté opposé à la bouche ; gonflé au repos, serré avant le tir, gonflé d'un coup au recul
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.055 * u;
+      const rb = 0.2 * (1 - 0.34 * serre) * (1 + 0.18 * recul);
+      const bx = x - ca * 0.14 * u, by = y - sa * 0.14 * u;
+      g.fillStyle = serre > 0 ? shade(col, 0.1 - 0.35 * serre) : shade(col, 0.18);
+      disc(g, bx, by, rb * u); g.fill(); g.stroke();
+      // veines du bulbe, qui s'éclairent en se contractant
+      g.strokeStyle = `rgba(236,255,170,${(0.35 + 0.55 * serre).toFixed(3)})`; g.lineWidth = 0.03 * u; g.lineCap = 'round';
+      for (const da of [-0.9, 0.2, 1.4]) {
+        const va = ang + Math.PI + da, cv = Math.cos(va), sv = Math.sin(va);
+        g.beginPath();
+        g.moveTo(bx + cv * rb * 0.25 * u, by + sv * rb * 0.25 * u);
+        g.lineTo(bx + cv * rb * 0.85 * u, by + sv * rb * 0.85 * u);
+        g.stroke();
+      }
+      g.fillStyle = `rgba(250,255,210,${(0.55 + 0.4 * serre).toFixed(3)})`;
+      disc(g, bx - ca * 0.02 * u, by - sa * 0.02 * u, (0.05 + 0.035 * serre) * u); g.fill();
+      // pivot par-dessus
+      g.fillStyle = '#2a3010'; g.strokeStyle = OUTLINE; g.lineWidth = 0.045 * u;
+      disc(g, x, y, 0.07 * u); g.fill(); g.stroke();
       break;
     }
     case 'glande': {
