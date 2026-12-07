@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 76,
+    titre: 'Ralliement affiné',
+    date: '2026-12-07',
+    points: [
+      'Drapeau de ralliement testé en vraies parties : une forteresse tombe en moins d’une minute et demie quand tu y rallies ta colonie. Les créatures ralliées ne poursuivent plus leurs proies à l’autre bout de la carte : elles restent à moins de 20 tuiles du drapeau.',
+      'Les veilleurs et fouisseuses, qui ne vont jamais aux sièges, ignorent désormais le drapeau. Les bastions et forteresses dont le bord touche le cercle sont bien attaqués.',
+      'Attention : un drapeau loin du cerveau dégarnit sa défense. Lève-le pour rappeler tes créatures.',
+    ],
+  },
+  {
     version: 75,
     titre: 'Drapeau de ralliement',
     date: '2026-12-06',
@@ -56,16 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Nouvelle créature volante à l’Aérodrome (stade 4), la Méduse céleste : elle dérive vers tes organes blessés et soigne tout ce qui l’entoure, et ses filaments paralysent un instant les humains à pied qu’elle frôle. Trois au plus, fragiles : garde-les loin des tireurs.',
       'Reine des tempêtes rééquilibrée : les chasseurs de colosses portent un harnais isolant et ne craignent plus sa foudre. Une colonie humaine bien armée finit par l’user.',
-    ],
-  },
-  {
-    version: 70,
-    titre: 'Carte galactique et Reine des tempêtes',
-    date: '2026-12-06',
-    points: [
-      'Carte galactique : toutes les planètes reliées en spirale, la colonie au centre, les planètes conquises veinées de ta couleur. Sur téléphone en portrait, elle s’ouvre zoomée sur ta colonie ; le bouton Tout redonne la vue d’ensemble.',
-      'Nouveau méga, la Reine des tempêtes : une créature volante qui foudroie les humains en chaînes d’éclairs. Et à chaque conquête, un bilan de la planète (durée, assauts, record, hauts faits, courbes) avant le départ de l’essaim, à partager.',
-      'Fin de partie : l’épargne mobilise toute la colonie vers la merveille visée (mycéliums et digesteurs accélérés, cerveau qui jeûne). Nouveaux bruitages d’interface, fragments de ressources aux formes distinctes, voile d’éruption allégé de jour, cerveau figé en pause et en Effets réduits.',
     ],
   },
 ];
