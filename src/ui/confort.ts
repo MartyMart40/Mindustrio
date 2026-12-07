@@ -45,6 +45,11 @@ export const PREFS: PrefDef[] = [
     defTouch: 'complets', defMouse: 'complets',
   },
   {
+    key: 'interface', label: 'Interface (touche I)',
+    choices: [{ value: 'complete', label: 'Complète' }, { value: 'repliee', label: 'Repliée' }],
+    defTouch: 'complete', defMouse: 'complete',
+  },
+  {
     key: 'jourNuit', label: 'Jour et nuit',
     choices: [{ value: 'oui', label: 'Oui' }, { value: 'non', label: 'Non' }],
     defTouch: 'oui', defMouse: 'oui',

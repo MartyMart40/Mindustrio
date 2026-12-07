@@ -662,6 +662,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     ['Espace', 'pause'],
     ['E, P, G, H, M', 'Évolution, Production, Domination, Codex, Menu'],
     ['C', 'recentrer sur le cerveau'],
+    ['I', 'replier ou déplier l’interface (flèche à gauche) : la barre de construction reste, la carte passe presque en plein écran'],
   ]);
   const ap = h('div', undefined, undefined, two);
   h('h4', undefined, 'Apparence et photo', ap);

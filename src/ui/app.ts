@@ -2428,6 +2428,7 @@ export function mount(root: HTMLElement): void {
     if (k === 'e') { hud.toggle('evolution'); return; }
     if (k === 'm') { hud.toggle('menu'); return; }
     if (k === 'j') { hud.toggle('journal'); return; }
+    if (k === 'i') { hud.basculerReplie(); return; }
     if (k === 'o') { hud.toggle('organes'); return; }
     if (k === 'p') { hud.toggle('production'); return; }
     if (k === 'g') { hud.toggle('domination'); return; }

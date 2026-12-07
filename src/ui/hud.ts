@@ -41,6 +41,7 @@ import { FileAttente, Journal, LIFE_MAX_MS, MIN_READ_MS, Router, TOAST_MAX_DESKT
 import type { JournalFilter, Kind, Level } from './messages';
 import { causesDefaite } from './fin';
 import { buildConfort, getPref, isCoarse, majConfort, setPref } from './confort';
+import { basculerReplie, lireReplie } from './replie';
 import { GLISSE_BOUTON_PX, RAPIDE_KEY, boutonsRapides, colonneRepliee, lireRecents, noterRecent, rapideVisible } from './rapide';
 import type { CleRapide } from './rapide';
 import { modeDoigt } from './tactile';
@@ -205,6 +206,7 @@ const KEYS: [string, string][] = [
   ['C ou Origine', 'recentrer sur le cerveau'],
   ['M', 'menu'],
   ['J', 'journal des messages'],
+  ['I', 'replier ou déplier l’interface (flèche à gauche), seule la barre de construction reste'],
   ['O', 'liste de tes organes (Voir, Montrer)'],
   ['Entrée', 'confirmer la proposition en cours (Poser, Pousser, Retirer)'],
   ['Au doigt', 'glisser pour déplacer, pincer pour zoomer, toucher pour agir, appui prolongé pour l’infobulle'],
@@ -369,6 +371,7 @@ export class Hud {
     this.rapideEl.hidden = true;
     try { this.rapideRecents = lireRecents(window.localStorage.getItem(RAPIDE_KEY)); } catch { this.rapideRecents = []; }
     this.buildCorner(minimap);
+    this.buildFleche();
     this.undoEl = h('button', 'vx-btn vx-undo', undefined, root);
     this.undoEl.hidden = true;
     this.undoTxt = h('span', 'vx-undo-txt', '', this.undoEl);
@@ -415,6 +418,42 @@ export class Hud {
     this.errorEl = h('div', 'vx-error', undefined, root);
     // mention « en pause » dans l'en-tête des panneaux qui arrêtent le jeu
     for (const hd of Array.from(root.querySelectorAll('.vx-dialog-head'))) { const n = h('span', 'vx-pause-note', 'jeu en pause'); hd.insertBefore(n, hd.querySelector('.vx-close')); }
+  }
+
+  // ------------------------------------------------------------ interface repliée
+  private fleche!: HTMLButtonElement;
+  private buildFleche(): void {
+    const b = h('button', 'vx-replie-btn', undefined, this.root);
+    h('i', undefined, undefined, b);
+    b.addEventListener('click', () => this.basculerReplie());
+    this.fleche = b;
+    try { window.addEventListener('voracine-confort', () => this.appliquerReplie()); } catch { /* sans fenêtre */ }
+    this.appliquerReplie();
+  }
+  /** Replie ou déplie l'interface (flèche, touche I) ; l'état est mémorisé avec les réglages de confort. */
+  basculerReplie(): void {
+    let st: Storage | null = null;
+    try { st = window.localStorage; } catch { st = null; }
+    const n = basculerReplie(st);
+    // le stockage peut manquer : la classe suit quand même le geste
+    this.poserReplie(n);
+    try { window.dispatchEvent(new Event('voracine-confort')); } catch { /* sans fenêtre */ }
+  }
+  private appliquerReplie(): void {
+    let st: Storage | null = null;
+    try { st = window.localStorage; } catch { st = null; }
+    this.poserReplie(lireReplie(st));
+  }
+  private poserReplie(replie: boolean): void {
+    if (!replie) {
+      // hauteur de la barre du haut, pour que les alertes remontent à sa place une fois repliée
+      const t = this.head.querySelector('.vx-top') as HTMLElement | null;
+      const hh = t ? t.offsetHeight : 0;
+      if (hh > 0) this.root.style.setProperty('--vx-top-h', hh + 5 + 'px');
+    }
+    setClass(this.root, 'vx-replie', replie);
+    const t = replie ? 'Déplier l’interface (I)' : 'Replier l’interface (I)';
+    this.fleche.title = t; this.fleche.setAttribute('aria-label', t); this.fleche.setAttribute('aria-expanded', String(!replie));
   }
 
   // ------------------------------------------------------------ construction
