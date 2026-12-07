@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 77,
+    titre: 'Interface repliable',
+    date: '2026-12-07',
+    points: [
+      'Nouvelle flèche au bord gauche de l’écran (ou touche I) : elle replie la barre du haut, les pastilles, les boutons de zoom et la mini-carte pour voir la carte presque en plein écran. La barre de construction et ses tiroirs restent là. Recliquer la flèche remet tout.',
+      'Les alertes importantes (assaut, boss, famine, défaite) s’affichent quand même. Le choix est retenu, et se règle aussi dans le Menu.',
+    ],
+  },
+  {
     version: 76,
     titre: 'Ralliement affiné',
     date: '2026-12-07',
@@ -57,15 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Nouveau méga, le plus cher de tous : la Nuée-mère, une immense raie organique qui éclot au Cocon royal. Elle plane vers les humains et largue des salves de libellules et de frelons. Son dos cuirassé encaisse, mais quand elle ouvre le ventre pour larguer, elle devient très vulnérable.',
       'Les nuages projettent leurs ombres qui glissent sur la carte avec le vent (qualité Moyenne et Haute).',
       'Les organes poussent comme un cœur qui bat, avec un petit rebond à l’achèvement, et éclatent en morceaux quand ils sont détruits. Les tirs en vol luisent la nuit.',
-    ],
-  },
-  {
-    version: 71,
-    titre: 'Méduse céleste',
-    date: '2026-12-06',
-    points: [
-      'Nouvelle créature volante à l’Aérodrome (stade 4), la Méduse céleste : elle dérive vers tes organes blessés et soigne tout ce qui l’entoure, et ses filaments paralysent un instant les humains à pied qu’elle frôle. Trois au plus, fragiles : garde-les loin des tireurs.',
-      'Reine des tempêtes rééquilibrée : les chasseurs de colosses portent un harnais isolant et ne craignent plus sa foudre. Une colonie humaine bien armée finit par l’user.',
     ],
   },
 ];
