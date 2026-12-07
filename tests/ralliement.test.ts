@@ -167,6 +167,54 @@ describe('attaque dans le rayon', () => {
   });
 });
 
+describe('poursuite bornée', () => {
+  it('une proie du réseau loin du drapeau et pas au contact ne détourne pas la créature ; au contact, oui', () => {
+    const loin = scene();
+    setRalliement(loin.s, { x: 70, y: 0 });
+    loin.c.x = 70.5; loin.c.y = 0.5;
+    const h = cible(loin.s, 33.5, 4.5);
+    // le fantassin est sur le tapis : la Chasse normale le viserait
+    for (let i = 0; i < 30 * TPS; i++) { run(loin.s, 1); hold(h, 33.5, 4.5); }
+    expect(loin.c.target).toBe(0);
+    expect(h.hp).toBe(1e9);
+    expect(dist(loin.c, 70.5, 0.5)).toBeLessThan(5);
+    const pres = scene();
+    setRalliement(pres.s, { x: 70, y: 0 });
+    pres.c.x = 45.5; pres.c.y = 0.5;
+    const g = cible(pres.s, 33.5, 4.5);
+    for (let i = 0; i < 30 * TPS; i++) { run(pres.s, 1); hold(g, 33.5, 4.5); }
+    expect(pres.c.target).toBe(g.id);
+    expect(g.hp).toBeLessThan(1e9);
+  });
+  it('un avant-poste loin du drapeau, hors de portée de contact, n’est pas cherché', () => {
+    const { s, c } = scene();
+    setRalliement(s, { x: 70, y: 0 });
+    c.x = 70.5; c.y = 0.5;
+    const p: Outpost = { id: s.nextId++, x: 70, y: 60, hp: 1e9, maxHp: 1e9, cooldown: 1e9, spawnTimer: 1e9, level: 1, reserve: 0 };
+    s.outposts.set(p.id, p);
+    run(s, 60 * TPS);
+    expect(c.target).toBe(0);
+    expect(dist(c, 70.5, 0.5)).toBeLessThan(5);
+  });
+  it('une structure compte dans le rayon dès que son bord y touche (bastion à rayon + 1)', () => {
+    const { s, c } = scene();
+    setRalliement(s, { x: 150, y: 0 });
+    const p: Outpost = { id: s.nextId++, x: 150 + RALLIEMENT.radius + 1, y: 0, hp: 1e9, maxHp: 1e9, cooldown: 1e9, spawnTimer: 1e9, level: 1, reserve: 0, kind: 'bastion' };
+    s.outposts.set(p.id, p);
+    run(s, 120 * TPS);
+    expect(c.target).toBe(p.id);
+  });
+  it('un chasseur (veilleur) ne suit pas le drapeau', () => {
+    const { s, c } = scene('chasse', 'rampant');
+    const v = spawnCreature(s, 'veilleur', 30.5, 1.5);
+    v.home = c.home; v.hp = v.maxHp = 1e9;
+    setRalliement(s, { x: 150, y: 0 });
+    run(s, 80 * TPS);
+    expect(dist(c, 150.5, 0.5)).toBeLessThan(10);
+    expect(dist(v, 150.5, 0.5)).toBeGreaterThan(60);
+  });
+});
+
 describe('postures non affectées', () => {
   it('Garde et Patrouille des lignes ignorent le drapeau', () => {
     for (const posture of ['garde', 'escorte'] as const) {

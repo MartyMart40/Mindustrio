@@ -837,7 +837,7 @@ export const POSTURES: Record<PostureId, { name: string; desc: string }> = {
 };
 
 /** Drapeau de ralliement : rayon (tuiles) autour du drapeau où les créatures en Chasse et en Assaut attaquent tout ce qui est hostile. */
-export const RALLIEMENT = { radius: 8, name: 'Ralliement' };
+export const RALLIEMENT = { radius: 8, name: 'Ralliement', /** tuiles au-delà du rayon où une proie peut encore détourner une créature ralliée */ poursuite: 12, /** distance de la créature sous laquelle une proie est attaquée où qu'elle soit */ contact: 14 };
 
 /** sim-06 : règles des rôles, postures et du repli. */
 export const CREATURE_RULES = {

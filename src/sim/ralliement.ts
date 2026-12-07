@@ -33,3 +33,12 @@ export function centreRalliement(state: GameState): Pt | null {
 
 /** Rayon d'effet (tuiles). */
 export const RAYON_RALLIEMENT = RALLIEMENT.radius;
+/** Au-delà de ce rayon autour du drapeau, une proie qui n'est pas au contact ne détourne plus la créature ralliée. */
+export const RAYON_POURSUITE = RALLIEMENT.radius + RALLIEMENT.poursuite;
+/** Distance de la créature en deçà de laquelle une proie reste attaquée même loin du drapeau (ce qui est sur son chemin). */
+export const RAYON_CONTACT = RALLIEMENT.contact;
+
+/** Demi-taille d'une structure humaine (tuiles) : une structure compte dans le rayon dès que son bord y touche. */
+export function rayonOutpostRalliement(p: { kind?: 'avant-poste' | 'bastion' | 'forteresse' }): number {
+  return p.kind === 'forteresse' ? 2.2 : p.kind === 'bastion' ? 1.4 : 0.7;
+}

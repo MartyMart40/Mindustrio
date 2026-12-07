@@ -17,7 +17,7 @@ import { biomeRules, fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, r
 import { defiMult } from './defi';
 import { weatherMult } from './weather';
 import { tickMeduses } from './meduse';
-import { RAYON_RALLIEMENT } from './ralliement';
+import { RAYON_RALLIEMENT, RAYON_POURSUITE, RAYON_CONTACT, rayonOutpostRalliement } from './ralliement';
 import { ruchePatrouille, tickRuches } from './ruche';
 import { tickArche } from './arche';
 import { convoyArrived, convoyDied, nearestTruck } from './convoi';
@@ -589,6 +589,7 @@ function tickCreatures(state: GameState): void {
   // drapeau de ralliement (centre de sa tuile) : suivi par les créatures en Chasse et en Assaut
   const flag = state.ralliement;
   const rlx = flag !== undefined ? flag.x + 0.5 : 0, rly = flag !== undefined ? flag.y + 0.5 : 0;
+  const poursuite2 = RAYON_POURSUITE * RAYON_POURSUITE, contact2 = RAYON_CONTACT * RAYON_CONTACT;
   // sim-06 : alarme encore fraîche (escorte)
   const al = state.alarm;
   const alarm = al !== undefined && state.tick >= al.tick && state.tick - al.tick < R.alarmTicks ? al : undefined;
@@ -652,7 +653,7 @@ function tickCreatures(state: GameState): void {
     }
 
     // suit le drapeau : Chasse ou Assaut (le repli est déjà passé), hors spores de l'Arbre-monde
-    const ralliee = flag !== undefined && (posture === 'chasse' || posture === 'siege') && c.ttl === undefined;
+    const ralliee = flag !== undefined && (posture === 'chasse' || posture === 'siege') && c.ttl === undefined && def.hunter !== true;
     let h: Human | undefined = c.target ? state.humans.get(c.target) : undefined;
     if (h && (h.hp <= 0 || (!def.hitsAir && !isGround(h)))) h = undefined;
     let op: Outpost | undefined = !h && c.target ? state.outposts.get(c.target) : undefined;
@@ -679,6 +680,8 @@ function tickCreatures(state: GameState): void {
         let d2 = dx * dx + dy * dy;
         if (d2 >= r2) continue;
         if (guard) { dx = g.x - c.x; dy = g.y - c.y; d2 = dx * dx + dy * dy; }
+        // drapeau : une proie loin du drapeau et pas au contact ne détourne pas la créature (pas de poursuite à travers la carte)
+        if (ralliee && d2 > contact2 && (g.x - rlx) * (g.x - rlx) + (g.y - rly) * (g.y - rly) > poursuite2) continue;
         let score = def.hunter ? d2 * hunterFactor(g) : d2;
         const grp = def.kamikaze !== undefined ? def.kamikaze.radius : def.bombardier === true ? ESCADRILLE.bombe.rayon : undefined;
         if (grp !== undefined) {
@@ -714,7 +717,8 @@ function tickCreatures(state: GameState): void {
           for (const p of state.outposts.values()) {
             if (p.hp <= 0 || p.shielded) continue;
             const ex = p.x + 0.5 - rlx, ey = p.y + 0.5 - rly;
-            if (ex * ex + ey * ey > rr2) continue;
+            const pr = RAYON_RALLIEMENT + rayonOutpostRalliement(p);
+            if (ex * ex + ey * ey > pr * pr) continue;
             const d2 = (p.x + 0.5 - c.x) * (p.x + 0.5 - c.x) + (p.y + 0.5 - c.y) * (p.y + 0.5 - c.y);
             if (d2 < bd) { bd = d2; op = p; }
           }
@@ -728,6 +732,7 @@ function tickCreatures(state: GameState): void {
             if (p.hp <= 0 || (p.kind !== undefined && p.kind !== 'avant-poste')) continue;
             const dx = p.x + 0.5 - c.x, dy = p.y + 0.5 - c.y;
             const d2 = dx * dx + dy * dy;
+            if (ralliee && d2 > contact2 && (p.x + 0.5 - rlx) * (p.x + 0.5 - rlx) + (p.y + 0.5 - rly) * (p.y + 0.5 - rly) > poursuite2) continue;
             if (d2 < bo) { bo = d2; op = p; }
           }
         }
@@ -735,7 +740,8 @@ function tickCreatures(state: GameState): void {
         // (le veilleur ne va pas aux sièges)
         const sp = def.hunter ? undefined : siegeFirst ?? nearestSiege(state, c);
         const sd = sdist2;
-        if (sp !== undefined && (!op || sd < bo)) {
+        const spLoin = sp !== undefined && ralliee && sd > contact2 && (sp.x + 0.5 - rlx) * (sp.x + 0.5 - rlx) + (sp.y + 0.5 - rly) * (sp.y + 0.5 - rly) > poursuite2;
+        if (sp !== undefined && !spLoin && (!op || sd < bo)) {
           let ready = was === sp.id || def.mega === true || def.bombardier === true; // déjà lancée : elle va au bout ; une méga ou un bombardier n'attend pas la meute
           if (!ready) {
             let pack = 0;
