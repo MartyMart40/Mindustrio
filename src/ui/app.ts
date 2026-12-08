@@ -1980,7 +1980,7 @@ export function mount(root: HTMLElement): void {
       for (const [k, v] of rows) more.push(k + ' : ' + v + '.');
       const ids = orderedOrgans(game, o.type);
       return {
-        subject: 'o' + o.id, organ: o.type, title: def.name, hp: { cur: Math.ceil(o.hp), max: o.maxHp }, status: sp.status,
+        subject: 'o' + o.id, organ: o.type, title: def.name, hp: { cur: Math.ceil(o.hp), max: Math.ceil(o.maxHp) }, status: sp.status,
         desc: def.desc, more, next: nextLabel(ids, o.id), tune: tunable(o.type), codex: true, remove: true,
         annulable: ficheFraiche(o.id), orders: consigneModel(o, consignesAuxAutres(game.organs, o.id).length, game),
         same: true, copier: copierLabel(o.id), pont: libelleKraken(game, o) ?? libelleCyclone(game, o) ?? libelleRuche(o) ?? libellePont(o),
@@ -3316,7 +3316,7 @@ export function mount(root: HTMLElement): void {
     const lines: TipLine[] = [];
     const head = (t: string): void => { lines.push({ t, cls: 'vx-tip-h' }); };
     const dim = (t: string): void => { lines.push({ t, cls: 'vx-tip-dim' }); };
-    const hp = (a: number, b: number): string => 'Vie : ' + fmt(Math.ceil(a)) + ' / ' + fmt(b);
+    const hp = (a: number, b: number): string => 'Vie : ' + fmt(Math.ceil(a)) + ' / ' + fmt(Math.ceil(b));
     // unités sous le curseur
     let bestD = 0.75 * 0.75, found = false;
     let unit: TipLine[] = [];
