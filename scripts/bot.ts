@@ -101,6 +101,13 @@ const ailes = process.argv.includes('--x-ailes');
 /** --x-bibittes : le bot achète aussi la branche des évolutions de bibittes (cb_*), sinon il les ignore ; --x-reine : le cocon royal fait aussi éclore la Reine-mère. */
 const bibittes = process.argv.includes('--x-bibittes');
 const reine = process.argv.includes('--x-reine');
+/**
+ * --eco (désactivé par défaut : sans l'option, rien de ce qu'il pilote ne change) : économie de joueur attentif.
+ *  - au stade 3, plusieurs glandes fabriquent le neurogel du Cortex (une seule, c'est 25 minutes pour 1500) et plus d'évents à méthane s'ouvrent tant qu'il en manque ;
+ *  - le passage au stade 4 est permis en plein assaut quand le stock est très large ;
+ *  - avant un assaut de boss, une réserve de biomasse est gardée (le confort attend) et les sièges ne se lancent pas.
+ */
+const eco = process.argv.includes('--eco');
 /** --x-portenuee : au stade 4, un aérodrome vivant près du cerveau, qui couve le Porte-nuée (puis des frelons de siège tant qu'il vit) : mesure de l'effet du porte-avions vivant. */
 const portenuee = process.argv.includes('--x-portenuee');
 /** --x-escadrille : au stade 4, jusqu'à 2 aérodromes près du cerveau qui pondent en assaut un mélange de frelons, de libellules irisées et de scarabées-bombardiers (le type le moins fourni d'abord) : mesure de l'effet de l'escadrille. */
@@ -619,13 +626,15 @@ function managePlants(wantChitine: number, wantGel: boolean, finPartie = false, 
   // fin de partie : une glande à neurogel de plus par tranche de 400 qui manque (4 au plus), tant que l'or et le méthane suivent
   const gelN = finPartie && wantGel && st.or > 150 && st.methane > 300 ? Math.min(4, 1 + Math.floor(gelManque / 400)) : 1;
   const GEL_RANG = [1, 3, 5, 4];
-  const glandesVoulues = Math.max(s.evo.stage >= 3 ? 3 : 1, gelN > 1 ? GEL_RANG[gelN - 1] + 1 : 0);
+  // --eco : au stade 3, une glande à chitine (la première) et autant de glandes à neurogel que le manque le demande (6 au plus)
+  const gelEco = eco && s.evo.stage === 3 && wantGel && st.or > 150 && st.methane > 200 ? Math.min(6, 1 + Math.floor(gelManque / 250)) : 0;
+  const glandesVoulues = Math.max(s.evo.stage >= 3 ? 3 : 1, gelN > 1 ? GEL_RANG[gelN - 1] + 1 : 0, gelEco > 0 ? 1 + gelEco : 0);
   if (glands.length < glandesVoulues && bio > 160 && canAffordCost(ORGANS.glande.cost)) placeNear('glande', 2.2);
   // la première et la troisième font la chitine (matrices, mutations), la seconde le neurogel ;
   // débit coupé quand le produit suffit ou que la biomasse manque
   const needChit = st.chitine < wantChitine && bio >= 120;
   glands.forEach((o, n) => {
-    const recipe = n === 1 || (gelN > 1 && GEL_RANG.indexOf(n) >= 0 && GEL_RANG.indexOf(n) < gelN) ? 1 : 0;
+    const recipe = n === 1 || (gelN > 1 && GEL_RANG.indexOf(n) >= 0 && GEL_RANG.indexOf(n) < gelN) || (gelEco > 0 && n >= 1 && n <= gelEco) ? 1 : 0;
     const rate = recipe === 0 ? (needChit ? 1 : 0) : (wantGel ? 1 : 0);
     if ((o.recipe ?? 0) !== recipe || (o.rate ?? 1) !== rate) applyCommand(s, { type: 'regler', id: o.id, rate, recipe });
   });
@@ -936,7 +945,9 @@ function evolveStep(reserve: Cost, saving: boolean): void {
   if (next && canEvolve(s, next).ok) {
     // pas en plein assaut, et sans vider la réserve de biomasse qui paie la défense
     const cost = evolutionCost(s, next);
-    if (s.evo.stage === 1 || (s.waves.phase === 'calme' && s.stock.biomasse >= (cost.biomasse ?? 0) + 150)) {
+    // --eco : au stade 3, un stock très large permet de franchir le Cortex en plein assaut (le stade 4 est ce qui arrête le boss)
+    if (s.evo.stage === 1 || (s.waves.phase === 'calme' && s.stock.biomasse >= (cost.biomasse ?? 0) + 150) || (eco && s.evo.stage === 3 && s.stock.biomasse >= (cost.biomasse ?? 0) + 1500)) {
+      if (eco && s.evo.stage === 3 && s.stock.biomasse < (cost.biomasse ?? 0) + 600) return;
       applyCommand(s, { type: 'evoluer', id: next });
     }
     return;
@@ -1216,7 +1227,13 @@ function think(i: number): void {
   const stageBio = next ? (evolutionCost(s, next).biomasse ?? 0) + 150 : 0;
   // un joueur correct économise pour le stade suivant au lieu de tout convertir en épines
   const epargneEnCours = epargneBot !== null && s.epargne !== undefined;
-  const saving = finPartie || epargneEnCours || (next !== undefined && next !== '' && stage >= 2 && s.stock.biomasse < stageBio) || (arbreAttendu && s.stock.biomasse < (ORGANS.arbremonde.cost.biomasse ?? 0) + 400) || (archeAttendue && s.stock.biomasse < (ORGANS.arche.cost.biomasse ?? 0) + 400) || (krakenAttendu && s.stock.biomasse < (ORGANS.abysse.cost.biomasse ?? 0) + 400);
+  // --eco, stade 3 : tant que la ligne de méthane ou d'ichor du Cortex n'est pas ouverte, la biomasse va d'abord aux expéditions (elles demandent 150 à 300 de stock),
+  // et le socle de défense attend un stock plus large : un stock collé au plancher n'ouvre jamais ces lignes et le stade 4 n'arrive pas
+  const ecoLignes = eco && stage === 3 && ((live(T.EventMethane) < 2 && st.methane < 700) || (st.ichor < (reserve.ichor ?? 0) && live(T.VeineIchor) < 1));
+  // --eco : les trois assauts qui précèdent un boss (7, 8, 9 modulo la période), le confort et les mutations attendent que le stock atteigne 5000 ;
+  // les sièges ne démarrent pas, pour garder les créatures près du cerveau
+  const avantBoss = eco && stage >= 3 && s.waves.number % BOSS.every >= BOSS.every - 3;
+  const saving = (ecoLignes && st.biomasse < 900) || (avantBoss && st.biomasse < 5000) || finPartie || epargneEnCours || (next !== undefined && next !== '' && stage >= 2 && s.stock.biomasse < stageBio) || (arbreAttendu && s.stock.biomasse < (ORGANS.arbremonde.cost.biomasse ?? 0) + 400) || (archeAttendue && s.stock.biomasse < (ORGANS.arche.cost.biomasse ?? 0) + 400) || (krakenAttendu && s.stock.biomasse < (ORGANS.abysse.cost.biomasse ?? 0) + 400);
   evolveStep(reserve, saving);
   if (epargneBot !== null) pilotEpargne(i);
   if (krakenAttendu && s.stock.biomasse >= (ORGANS.abysse.cost.biomasse ?? 0) && canAffordCost(ORGANS.abysse.cost)) placerAbysse();
@@ -1265,8 +1282,8 @@ function think(i: number): void {
   const rich = bio > 700;
   // socle minimal, même en période d'économie : quelques épines du côté annoncé, des aiguillons contre les drones
   const epines = nearBrain('epine');
-  if (epines < Math.min(26, 6 + wave) && bio > 110) placeNear('epine');
-  if (nearBrain('aiguillon') < Math.min(8, wave - 4) && bio > 150 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
+  if (epines < Math.min(26, 6 + wave) && bio > (ecoLignes ? 450 : 110)) placeNear('epine');
+  if (nearBrain('aiguillon') < Math.min(8, wave - 4) && bio > (ecoLignes ? 450 : 150) && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
   // mycéliums : un revenu durable, à l'abri près du cerveau, que les assauts ne rasent pas
   // (rendement décroissant : on s'arrête quand le suivant rapporterait moins de 0.15/s)
   // (avec le rendement décroissant de sim-04, activé : on s'arrêterait quand le suivant rapporte moins de 0.15/s)
@@ -1282,7 +1299,8 @@ function think(i: number): void {
   if (stage >= 3 && nearBrain('couveuse') < 2 && bio > 200 && canAffordCost(ORGANS.couveuse.cost)) placeNear('couveuse', 1.2);
   if (!saving || finPartie) {
   // (à partir du stade 3, le confort passe après les lignes lointaines : méthane, ichor)
-  const spare = stage >= 3 ? 260 : 90;
+  // (--eco : au stade 3 et plus, 800 de biomasse restent toujours au stock : c'est elle qui refait les défenses pendant un boss)
+  const spare = stage >= 3 ? (eco ? 800 : 260) : 90;
   if (epines < Math.min(rich ? 60 : 36, 3 + wave * 2 + (rich ? 20 : 0)) && bio > spare) placeNear('epine');
   // les aiguillons collés au cerveau : c'est lui que les drones visent
   if (count('aiguillon') < Math.min(16, wave - 3) && bio > spare + 40 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
@@ -1332,18 +1350,20 @@ function think(i: number): void {
   // le neurogel du Cortex se fait à 2 méthane l'unité : le besoin réel est 2 x gel manquant + méthane du stade
   const ch4Need = stage === 3 ? 2 * Math.max(0, (reserve.neurogel ?? 0) - st.neurogel) + (reserve.methane ?? 0) : 0;
   const ch4Short = stage === 3 && st.methane < 100 && bio > 2000;
-  const ch4Events = ch4Short ? Math.min(8, 4 + Math.floor(ch4Need / 800)) : 2;
+  // --eco : tant que le méthane du Cortex n'est pas réuni, on ouvre plus d'évents (le stock de biomasse est là pour ça)
+  const ch4Eco = eco && stage === 3 && st.methane < ch4Need && bio > 1500;
+  const ch4Events = ch4Short ? Math.min(8, 4 + Math.floor(ch4Need / 800)) : ch4Eco ? 3 : 2;
   // ichor : juste ce que demande le stade Cortex (la forteresse en rend assez pour essaimer)
   // (une expédition à la fois, et pas plus de 600 de biomasse par tranche de 10 minutes : les bastions en rendent aussi)
-  if (free() && (stage === 3 || finPartie) && live(T.VeineIchor) < 1 && st.ichor < (reserve.ichor ?? 0) && bio > 300 && recentSpend('k5') < 600) grow(net, T.VeineIchor, scanned, 0, 0, 30, BIT.biomasse);
+  if (free() && (stage === 3 || finPartie) && live(T.VeineIchor) < 1 && st.ichor < (reserve.ichor ?? 0) && bio > 300 && recentSpend('k5') < (eco ? 1500 : 600)) grow(net, T.VeineIchor, scanned, 0, 0, 30, BIT.biomasse);
   // (les évents passent après l'ichor : un stade 3 qui attend l'ichor ne doit pas céder la pousse aux évents)
-  if (free() && stage >= 3 && live(T.EventMethane) < (finPartie && st.methane < ch4Vise ? 6 : ch4Events) && st.methane < Math.max(600, ch4Vise + 200) && bio > 150) grow(net, T.EventMethane, scanned, 0, 0, 30, BIT.biomasse);
+  if (free() && stage >= 3 && live(T.EventMethane) < (finPartie && st.methane < ch4Vise ? 6 : ch4Events) && st.methane < Math.max(600, ch4Vise + 200) && bio > 150 && (!eco || recentSpend('k4') < 2000)) grow(net, T.EventMethane, scanned, 0, 0, 30, BIT.biomasse);
 
   if (i % 60 === 0) reachSites(net);
   if (i % 60 === 0) setPostures();
   if (nouveautes) nouveautesBot(i, reserve);
   // (fin de partie : le siège attend, la biomasse va à la merveille)
-  if (i % 60 === 0 && !finPartie) siege(net, reserve);
+  if (i % 60 === 0 && !finPartie && !avantBoss) siege(net, reserve);
   if (siegeLog && i % (5 * 60 * TPS) === 0) {
     const t = siegeTarget();
     if (t) {
