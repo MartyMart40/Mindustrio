@@ -23,6 +23,11 @@ import {
   phaseJour, reglagesAmbianceCiel,
 } from './ambianceCielMath';
 import type { EtatCiel, EntreeCiel, Filante, ReglagesCiel } from './ambianceCielMath';
+import { couvertMeteo } from './ambianceCielMath';
+import { etatBiome, nouvelEtatBiome } from './ambianceBiomeMath';
+import type { EntreeBiome } from './ambianceBiomeMath';
+import { AmbianceBiome } from './ambianceBiomeDessin';
+import type { PointsEau } from './ambianceBiomeDessin';
 
 /** Échelle du calque (part des pixels CSS) : tout est doux, la demi-résolution suffit. */
 const ECHELLE = 0.5;
@@ -170,6 +175,10 @@ export class AmbianceCiel {
   private lutins = new Map<Style, Lutins>();
   private etat: EtatCiel = nouvelEtatCiel();
   private entree: EntreeCiel = { biome: '', planet: 1, tick: 0, nuit: 0, phase: null, meteo: undefined, meteoForce: 0, fin: 0, contraste: false };
+  /** ambiances propres à un biome (cendres, banquise, marais, steppe) : voir ambianceBiomeDessin.ts */
+  private biome = new AmbianceBiome();
+  private etatB = nouvelEtatBiome();
+  private entreeB: EntreeBiome = { biome: '', nuit: 0, couvert: 0, meteo: undefined, meteoForce: 0, contraste: false };
   private fil: Filante = { actif: false, age: 0, x: 0, y: 0, angle: 0 };
   // étoiles, pollen, lucioles : graines tirées une fois
   private ex = new Float32Array(ETOILES_MAX);
@@ -191,6 +200,7 @@ export class AmbianceCiel {
   private ay = new Float32Array(EAU_MAX);
   private nEau = 0;
   private eauPart = 0;
+  private pointsEau: PointsEau = { x: this.ax, y: this.ay, n: 0 };
   private releveT = -99;
   private releveX = 0;
   private releveY = 0;
@@ -291,7 +301,10 @@ export class AmbianceCiel {
     const fs = formeStyle(style);
     const s = etatAmbianceCiel(r, fs, e, this.etat);
     if (forceCycle !== null && forceCycle.chaud > 0.9 && forceCycle.nuit > 0.2 && forceCycle.nuit < 0.8 && r.rayons) s.rayons = 0.9, s.actif = true;
-    if (!s.actif) { this.eteindre(); return; }
+    const eb = this.entreeB;
+    eb.biome = biome; eb.nuit = e.nuit; eb.couvert = couvertMeteo(kind, e.meteoForce); eb.meteo = kind; eb.meteoForce = e.meteoForce; eb.contraste = e.contraste;
+    const sb = etatBiome(eb, r.niveau === 2 ? 1 : 0.5, this.etatB);
+    if (!s.actif && !sb.actif) { this.eteindre(); return; }
     const L = this.lutinsDe(style);
     if (L === null) { this.eteindre(); return; }
     const w = cam.w, h = cam.h;
@@ -305,8 +318,9 @@ export class AmbianceCiel {
     g.clearRect(0, 0, w, h);
     // temps d'animation : figé en Effets réduits (aurores immobiles)
     const t = r.fige ? 3.7 : time;
-    const veutRelever = (s.brume > 0.01 && r.brouillard === 2) || s.lucioles > 0.01;
+    const veutRelever = (s.brume > 0.01 && r.brouillard === 2) || s.lucioles > 0.01 || sb.brumeMarais > 0.01;
     if (veutRelever) this.releve(state, cam, time, s.lucioles > 0.01);
+    if (sb.actif) { this.pointsEau.n = this.nEau; this.biome.dessiner(g, cam, w, h, t, style, sb, r.fige, this.pointsEau); }
     if (s.etoiles > 0.01) this.etoiles(g, L, w, h, cam, t, s.etoiles, style, r.fige, r.etoiles);
     if (s.aurore > 0.01) this.aurore(g, L, w, h, cam, t, s.aurore * fs.vif, fs.trait);
     if (s.filante) { const f = etoileFilante(time, this.fil); if (f.actif) this.filante(g, L, w, h, f, s.etoiles); }
