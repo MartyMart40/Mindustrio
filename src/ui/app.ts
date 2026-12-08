@@ -30,6 +30,7 @@ import { methaneBudget } from '../sim/evolution';
 import { conseilStade3 } from './methane';
 import { getPref, setPref } from './confort';
 import { GardeFluidite } from './gardeFluidite';
+import { PAUSE_APRES_SAUT_MS, fenetreVide, noteSaut } from './saccadeResolution';
 import { avecEclipse, cycleForce, forceMeteo, teinteCycle } from '../render/cielMath';
 import { eclipseEnCours, forceEclipse } from '../sim/eclipse';
 import { normStyle, paramsStyle } from '../render/style';
@@ -3680,10 +3681,14 @@ export function mount(root: HTMLElement): void {
   // (le plus gros levier sur téléphone) ; on la remonte quand l'appareil suit largement.
   // premier cran : même résolution, mais le décor passe par un cache (voir Renderer.lowDetail)
   let slow = 0, fast = 0, qHold = 0;
+  const fenetreSaut = fenetreVide();
   function adaptQuality(dt: number): void {
-    if (dt > 200 || document.hidden) return;
+    if (dt > 200 || document.hidden) { fenetreSaut.ms = 0; fenetreSaut.n = 0; return; }
     if (!qualitySettings(getPref('qualite'), qIndex).auto) { slow = 0; fast = 0; return; }
-    if (qHold > 0) { qHold -= dt; return; }
+    if (qHold > 0) { qHold -= dt; fenetreSaut.ms = 0; fenetreSaut.n = 0; return; }
+    // forte saccade (plus de 80 ms par image en moyenne sur 0,5 s) : on saute plusieurs crans d'un coup
+    const saut = noteSaut(fenetreSaut, dt, qIndex, QUALITY);
+    if (saut !== null) { qIndex = saut; slow = 0; fast = 0; qHold = PAUSE_APRES_SAUT_MS; resize(); return; }
     if (dt > 30) { slow += dt; fast = 0; } else if (dt < 19) { fast += dt; slow = Math.max(0, slow - dt * 0.5); } else { fast = 0; slow = Math.max(0, slow - dt * 0.25); }
     if (slow > 1500 && qIndex < QUALITY.length - 1) { qIndex++; slow = 0; fast = 0; qHold = 1200; resize(); }
     else if (fast > 12000 && qIndex > 0) { qIndex--; slow = 0; fast = 0; qHold = 3000; resize(); }
