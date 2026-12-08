@@ -273,6 +273,13 @@ const CRACHAT_TTL = 8;
 const SEGS_MARGE = 128;
 const segCle = (cx: number, cy: number): number => (cx + 4096) * 8192 + (cy + 4096);
 
+/** Vue éloignée : taille minimale à l'écran (pixels de rayon) des bibittes, des noctules (demi-envergure) et des humains, pour rester visibles au plus petit zoom. */
+const PX_MIN_LOIN_BIBITTE = 3.4;
+const PX_MIN_LOIN_NOCTULE = 5.2;
+const PX_MIN_LOIN_HUMAIN = 4;
+/** Silhouette éloignée d'une noctule éveillée : ailes déployées, deux oreilles (x vers l'est, y vers le sud, demi-envergure 1). */
+const CONTOUR_NOCTULE: readonly number[] = [0, -0.5, 0.2, -0.9, 0.38, -0.45, 1, -0.7, 0.8, 0, 1, 0.4, 0.45, 0.2, 0.2, 0.65, 0, 0.4, -0.2, 0.65, -0.45, 0.2, -1, 0.4, -0.8, 0, -1, -0.7, -0.38, -0.45, -0.2, -0.9];
+
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
   readonly chunks = new ChunkCache();
@@ -2991,7 +2998,7 @@ export class Renderer {
     const zonesB = zonesBrouillage(state.humans.values());
     let optB: OptionsBrouillage | null = null;
     if (zonesB.length > 0) {
-      optB = { style: styleCourant(), calme: this.calm || this.reduced, simple: this.lowDetail, zoom: this.zoomNow };
+      optB = { style: styleCourant(), calme: this.calm || this.reduced, simple: this.lowDetail, zoom: this.zoomNow, nuit: nuitCreatures };
       for (const z of zonesB) {
         if (z.x < x0 - 9 || z.x > x1 + 9 || z.y < y0 - 9 || z.y > y1 + 9) continue;
         const [zx, zy] = pos(z.id, z.x, z.y);
@@ -3393,6 +3400,7 @@ export class Renderer {
     const retreatRings: [number, number, number][] = [];
     const dangers = new Map<string, Path2D>();
     let segments: Path2D | undefined;
+    let chauves: Path2D | undefined;
     // position interpolée entre deux tics, rendue dans lx, ly (pas de tableau par unité et par image)
     let lx = 0, ly = 0;
     const lerp = (id: number, x: number, y: number): void => {
@@ -3411,7 +3419,16 @@ export class Renderer {
       if (c.x < x0 - mg || c.x > x1 + mg || c.y < y0 - mg || c.y > y1 + mg) continue;
       lerp(c.id, c.x, c.y); const x = lx, y = ly;
       if (CREATURES[c.type].kraken === true) { this.krakenCorps(state, c, x, y, time); continue; }
-      const r = c.type === 'libellule' || c.type === 'guepe' ? 0.34 : c.type === 'moucheron' ? 0.2 : rayonCreature(c.type);
+      const r = Math.max(c.type === 'libellule' || c.type === 'guepe' ? 0.34 : c.type === 'moucheron' ? 0.2 : rayonCreature(c.type), PX_MIN_LOIN_BIBITTE / this.zoomNow);
+      // noctule éveillée : une silhouette de chauve-souris (ailes et oreilles), pour ne pas la confondre avec un disque de bibitte
+      if (c.type === 'noctule' && c.perche !== true && c.burrow !== true) {
+        const rb = Math.max(0.55, PX_MIN_LOIN_NOCTULE / this.zoomNow);
+        chauves ??= new Path2D();
+        for (let k = 0; k < CONTOUR_NOCTULE.length; k += 2) { const px = x + CONTOUR_NOCTULE[k] * rb, py = y + CONTOUR_NOCTULE[k + 1] * rb; if (k === 0) chauves.moveTo(px, py); else chauves.lineTo(px, py); }
+        chauves.closePath();
+        if (c.retreat) { const q = get('#8fe0ff'); const rr = rb + 0.35; q.moveTo(x + rr, y); q.arc(x, y, rr, 0, TAU); retreatRings.push([x, y, rr]); }
+        continue;
+      }
       // fouisseuse sous terre : une motte brune ; bombe à la mèche allumée : un anneau rouge
       const p = get(c.net !== undefined ? '#e8ffe8' : c.burrow && c.revealed === undefined ? '#6b4626' : c.revealed !== undefined ? '#ffe8a0' : te(couleurAmi(this.pal, c.type, CREATURES[c.type].color)));
       // Serpent céleste : de loin aussi, un corps d'anneaux qui s'amenuise derrière la tête (pas un simple disque)
@@ -3433,7 +3450,7 @@ export class Renderer {
       if (h.x < x0 - 2 || h.x > x1 + 2 || h.y < y0 - 2 || h.y > y1 + 2) continue;
       lerp(h.id, h.x, h.y); const x = lx, y = ly;
       const titan = h.type === 'titan' || estBoss(h.type);
-      const r = rayonLointain(h.type);
+      const r = Math.max(rayonLointain(h.type), PX_MIN_LOIN_HUMAIN / this.zoomNow);
       const p = get(couleurEnnemi(this.pal, h.type, HUMANS[h.type].color));
       // une silhouette propre à chaque type, lisible même de loin ; pointe vers l'est
       const pts = contourLointain(h.type);
@@ -3444,8 +3461,17 @@ export class Renderer {
       if (rep) { let a2 = dangers.get(rep.couleur); if (!a2) { a2 = new Path2D(); dangers.set(rep.couleur, a2); } const rh = r + 0.2; a2.moveTo(x + rh, y); a2.arc(x, y, rh, 0, TAU); }
     }
     const ce = this.pal.contourEnnemi;
+    // la nuit, le contour sombre se perd dans le sol : un liseré clair dessous détache chaque unité (comme en vue rapprochée)
+    const rime = this.nuitDe(state) > 0.35;
+    if (rime) {
+      g.save(); g.lineJoin = 'round'; g.strokeStyle = 'rgba(236,224,255,0.62)'; g.lineWidth = (ce ? 0.16 : 0.09) + 1.5 / this.zoomNow;
+      for (const [col, p] of batch) { if (col === '#8fe0ff' || col === '#ff5a3c') continue; g.stroke(p); }
+      if (chauves) g.stroke(chauves);
+      g.restore();
+    }
     g.strokeStyle = ce ?? '#0a0a10'; g.lineWidth = ce ? 0.16 : 0.09;
     for (const [col, p] of batch) { if (col === '#8fe0ff' || col === '#ff5a3c') continue; g.fillStyle = col; g.stroke(p); g.fill(p); }
+    if (chauves) { g.fillStyle = te(couleurAmi(this.pal, 'noctule', CREATURES.noctule.color)); g.lineJoin = 'round'; g.stroke(chauves); g.fill(chauves); }
     if (segments) { g.save(); g.globalAlpha = 0.45; g.lineWidth = Math.max(0.06, 1 / this.zoomNow); g.stroke(segments); g.restore(); }
     const meche = batch.get('#ff5a3c');
     if (meche) { g.strokeStyle = '#ff5a3c'; g.lineWidth = Math.max(0.1, 1.4 / this.zoomNow); g.stroke(meche); }

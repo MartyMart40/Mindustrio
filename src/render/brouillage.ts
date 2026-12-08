@@ -18,6 +18,8 @@ export interface OptionsBrouillage {
   simple: boolean;
   /** Zoom courant (pixels par tuile) : garde des traits lisibles de loin. */
   zoom: number;
+  /** Force de la nuit (0 à 1) : la nuit les ondes sont plus nettes, le bord de la zone doit rester lisible sur le sol sombre. */
+  nuit?: number;
 }
 
 interface Coul { trait: string; ombre: string; lueur: boolean }
@@ -38,12 +40,13 @@ const PERIODE = 3.2;
  */
 export function dessinerOndes(g: Ctx, x: number, y: number, time: number, o: OptionsBrouillage): void {
   const c = COUL[o.style], R = BROUILLEUR.rayon;
-  const lw = Math.max(0.03, 1.2 / o.zoom);
+  const nuit = Math.max(0, Math.min(1, o.nuit ?? 0));
+  const lw = Math.max(0.03, (1.2 + 0.8 * nuit) / o.zoom);
   g.save();
   if (c.lueur && !o.simple) g.globalCompositeOperation = 'lighter';
   g.lineWidth = lw;
   // bord de la zone
-  g.strokeStyle = `rgba(${c.trait},${o.style === 'neon' ? 0.34 : 0.3})`;
+  g.strokeStyle = `rgba(${c.trait},${((o.style === 'neon' ? 0.34 : 0.3) + 0.3 * nuit).toFixed(3)})`;
   g.setLineDash([0.35, 0.3]);
   if (!o.calme && !o.simple) g.lineDashOffset = -time * 0.25;
   g.beginPath(); g.arc(x, y, R, 0, TAU); g.stroke();
@@ -52,7 +55,7 @@ export function dessinerOndes(g: Ctx, x: number, y: number, time: number, o: Opt
     for (let k = 0; k < ANNEAUX; k++) {
       // figé : trois anneaux à des rayons fixes ; animé : chacun part du centre et s'efface en arrivant au bord
       const p = o.calme ? (k + 1) / (ANNEAUX + 1) : ((time / PERIODE) + k / ANNEAUX) % 1;
-      const a = o.calme ? 0.14 : 0.3 * (1 - p) * Math.min(1, p * 6);
+      const a = (o.calme ? 0.14 : 0.3 * (1 - p) * Math.min(1, p * 6)) * (1 + 0.8 * nuit);
       if (a < 0.01) continue;
       g.strokeStyle = `rgba(${c.trait},${a.toFixed(3)})`;
       g.beginPath(); g.arc(x, y, 0.5 + (R - 0.5) * p, 0, TAU); g.stroke();
