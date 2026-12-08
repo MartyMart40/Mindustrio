@@ -998,6 +998,14 @@ export interface GameState {
   foudroyes?: number;
   /** Nuée-mère : bibittes larguées depuis le début de la partie (haut fait « Maîtresse des essaims »). Absent : aucune. */
   nueeLarguees?: number;
+  /** Drapeau de ralliement : bastions et forteresses tombés avec un drapeau (général ou de couveuse) posé à moins de HAUTS_FAITS_NEUFS.ralliementDistance tuiles. Absent : aucun. */
+  ralliementChutes?: number;
+  /** Marais toxique : humains tués par les nuages de gaz depuis le début de la planète. Absent : aucun. */
+  gazTues?: number;
+  /** Méduse céleste : points de vie rendus (organes et créatures) depuis le début de la planète. Absent : aucun. */
+  soinsCeleste?: number;
+  /** Lance-ciel : volants humains abattus par ses grappes depuis le début de la planète. Absent : aucun. */
+  lancesAbattus?: number;
 
   events: SimEvent[];
   fx: Fx[];

@@ -89,7 +89,10 @@ export function tickToxique(state: GameState): void {
     for (const h of state.humans.values()) {
       if (h.hp <= 0 || HUMANS[h.type].flying) continue;
       const dx = h.x - px, dy = h.y - py;
-      if (dx * dx + dy * dy <= R2) h.hp -= G.humain;
+      if (dx * dx + dy * dy > R2) continue;
+      const avant = h.hp;
+      h.hp -= G.humain;
+      if (avant > 0 && h.hp <= 0) state.gazTues = (state.gazTues ?? 0) + 1; // haut fait : tué par le gaz
     }
   }
 }

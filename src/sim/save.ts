@@ -227,6 +227,11 @@ export function deserialize(text: string): GameState {
   // Nuée-mère : un état abîmé est oublié (le cycle repart au tic suivant), le compteur de bibittes larguées est assaini
   for (const c of state.creatures.values()) if (c.nm !== undefined && !nueeSaine(c.nm)) delete c.nm;
   if (state.nueeLarguees !== undefined && !(Number.isFinite(state.nueeLarguees) && state.nueeLarguees >= 0)) delete state.nueeLarguees;
+  // compteurs des hauts faits récents : un compteur abîmé est oublié, une ancienne sauvegarde n'en a pas
+  for (const k of ['ralliementChutes', 'gazTues', 'soinsCeleste', 'lancesAbattus'] as const) {
+    const v = state[k];
+    if (v !== undefined && !(Number.isFinite(v) && v >= 0)) delete state[k];
+  }
   // Kraken des lacs : un état abîmé est oublié (il se reforme au tic suivant, au lieu de naissance), le compteur de noyés est assaini
   for (const c of state.creatures.values()) if (c.kr !== undefined && !krakenSain(c.kr)) delete c.kr;
   if (state.krakenNoyes !== undefined && !(Number.isFinite(state.krakenNoyes) && state.krakenNoyes >= 0)) delete state.krakenNoyes;

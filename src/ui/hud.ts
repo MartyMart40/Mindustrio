@@ -33,7 +33,7 @@ import { FondTitre } from './ecranTitre';
 import { conquestStatus } from '../sim/planet';
 import { marchSeconds } from '../sim/path';
 import { History, Meter } from './stats';
-import { HAUTS_FAITS, lireMemoire } from './hautsFaits';
+import { HAUTS_FAITS, iconeHautFait, lireMemoire } from './hautsFaits';
 import type { PartieKind } from './defiJour';
 import { NOUVEAUTES, dateFr, marquerVue, nouveauAVoir, type Nouveaute } from './nouveautes';
 import { colorDot, costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
@@ -442,6 +442,8 @@ export class Hud {
     this.poserReplie(n);
     try { window.dispatchEvent(new Event('voracine-confort')); } catch { /* sans fenêtre */ }
   }
+  /** Vrai si l'interface est actuellement repliée. */
+  estReplie(): boolean { return this.root.classList.contains('vx-replie'); }
   private appliquerReplie(): void {
     let st: Storage | null = null;
     try { st = window.localStorage; } catch { st = null; }
@@ -1703,9 +1705,21 @@ export class Hud {
       const date = mem[f.id];
       const card = h('section', 'vx-card vx-hf-item' + (date ? ' vx-hf-on' : ' vx-hf-off'), undefined, this.hfBody);
       const top = h('div', 'vx-news-top', undefined, card);
+      h('span', 'vx-hf-icone', iconeHautFait(f.id), top).setAttribute('aria-hidden', 'true');
       h('span', 'vx-card-name', f.nom, top);
       if (date) h('small', 'vx-news-date', dateFr(date), top);
       h('p', 'vx-hint', f.description, card);
+      // progression chiffrée tant que le haut fait n'est pas débloqué (état de la partie en cours)
+      if (!date && f.progres && this.lastState && this.lastState.bac === undefined) {
+        let pr: { val: number; max: number } | null = null;
+        try { pr = f.progres(this.lastState); } catch { pr = null; }
+        if (pr) {
+          const bar = h('div', 'vx-hf-bar', undefined, card);
+          bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-valuenow', String(pr.val)); bar.setAttribute('aria-valuemax', String(pr.max));
+          h('i', undefined, undefined, bar).style.width = Math.round((100 * pr.val) / pr.max) + '%';
+          h('small', 'vx-hf-num', pr.val + ' / ' + pr.max, card);
+        }
+      }
     }
   }
 

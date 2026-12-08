@@ -117,6 +117,7 @@ import { planetReport } from './bilan';
 import { reglagesAmbiance } from '../render/ambiance';
 import { reglagesEau } from '../render/eau';
 import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
+import { suiviAssautVide, suivreAssautReplie } from './replie';
 import { Hud, TOOL_KEYS, nodeLabel } from './hud';
 import { bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien } from './boss';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
@@ -200,6 +201,9 @@ export function mount(root: HTMLElement): void {
   let defeatShown = false;
   const hautsFaits = lireMemoire();
   let hautsFaitsTick = -1e9;
+  // haut fait « Le calme dans la tempête » : l'interface est-elle restée repliée pendant tout l'assaut ?
+  const suiviReplie = suiviAssautVide();
+  let suiviReplieTick = 0;
   // après un import, ce que la partie importée a déjà accompli est noté sans message
   let hautsFaitsMuets = false;
   let fatal = false;
@@ -3962,6 +3966,19 @@ export function mount(root: HTMLElement): void {
         const vu = observerRencontres(game, { x0: cam.wx(0), y0: cam.wy(0), x1: cam.wx(cam.w), y1: cam.wy(cam.h) });
         if (vu.length) window.dispatchEvent(new Event('voracine-bestiaire'));
       } catch (e) { console.error(e); }
+    }
+
+    // assaut traversé interface repliée : noté dans la mémoire de l'interface de la partie (ignorée par la simulation)
+    if (frameNo % 6 === 1 && !cine.busy) {
+      // partie perdue, rechargée, importée ou remontée dans le temps : le suivi repart de zéro
+      if (game.gameOver || game.bac !== undefined || game.tick < suiviReplieTick || game.tick - suiviReplieTick > 4 * TPS) { suiviReplie.phase = null; suiviReplie.replie = false; }
+      suiviReplieTick = game.tick;
+    }
+    if (frameNo % 6 === 1 && !game.gameOver && !cine.busy && game.bac === undefined) {
+      if (suivreAssautReplie(suiviReplie, game.waves.phase, hud.estReplie(), false)) {
+        const ui = (game.ui ??= {});
+        ui.assautsReplie = (typeof ui.assautsReplie === 'number' ? ui.assautsReplie : 0) + 1;
+      }
     }
 
     // hauts faits : une vérification par seconde de jeu, jamais pendant une cinématique ni après la défaite

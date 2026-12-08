@@ -1600,3 +1600,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-top, .vx-side, .vx-corner, .vx-toast, .vx-saved, .vx-defi-compteur, .vx-intro, .vx-replie-btn i, .vx-replie-btn i::after { transition: none; }
 }
 .vx-fxcalm .vx-top, .vx-fxcalm .vx-side, .vx-fxcalm .vx-corner, .vx-fxcalm .vx-toast, .vx-fxcalm .vx-saved, .vx-fxcalm .vx-defi-compteur, .vx-fxcalm .vx-intro, .vx-fxcalm .vx-replie-btn i, .vx-fxcalm .vx-replie-btn i::after { transition: none; }
+.vx-hf-icone { display: inline-block; width: 1.4em; margin-right: 6px; text-align: center; color: var(--warn); font-size: calc(16px * var(--ts, 1)); }
+.vx-hf-off .vx-hf-icone { color: var(--ink-faint); }
+.vx-hf-bar { height: 6px; margin: 6px 0 2px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.vx-hf-bar > i { display: block; height: 100%; background: var(--warn); }
+.vx-hf-num { color: var(--ink-faint); }

@@ -827,6 +827,14 @@ export const NUEEMERE = {
   carapace: 0.75, fragile: 1.8, hautFait: 200,
 };
 
+/**
+ * Seuils des hauts faits récents (drapeau de ralliement, marais toxique, méduse céleste, tempêtes, lance-ciel).
+ * `ralliementDistance` : distance maximale (tuiles) entre le drapeau et la structure qui tombe ; `couveuses` : drapeaux de couveuse en même temps.
+ */
+export const HAUTS_FAITS_NEUFS = {
+  ralliementDistance: 10, couveuses: 3, gaz: 50, soins: 5000, foudre: 300, lance: 25,
+};
+
 /** sim-06 : consignes des couveuses et matrices (Organ.posture ; absent = 'chasse'). */
 export const POSTURE_ORDER: PostureId[] = ['chasse', 'garde', 'escorte', 'siege'];
 export const POSTURES: Record<PostureId, { name: string; desc: string }> = {
