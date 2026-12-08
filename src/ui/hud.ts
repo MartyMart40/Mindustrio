@@ -2985,7 +2985,9 @@ export class Hud {
       // resterait masqué pour toujours après le tutoriel, et le joueur n'aurait plus aucune direction
       let toggleHidden = false;
       try { toggleHidden = getComputedStyle(this.objTog).display === 'none'; } catch { toggleHidden = false; }
-      const auto = (tutorialActive(state) || toggleHidden || !!this.advice) && !state.gameOver;
+      // sur la première planète, le guide reste affiché jusqu'au stade Ganglion : après le tutoriel, le stade suivant demande encore de l'or et de la chitine à chercher
+      const premiere = (state.planet || 1) <= 1 && state.evo.stage < 3;
+      const auto = (tutorialActive(state) || premiere || toggleHidden || !!this.advice) && !state.gameOver;
       if (auto !== this.objShown) this.applyObjShown(auto);
     }
     const ob = this.objShown && !state.gameOver ? this.objective : null;

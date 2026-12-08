@@ -15,7 +15,7 @@ describe('recette ux-09 : défauts trouvés en jouant une partie neuve au doigt'
   it("le guide reste affiché après le tutoriel quand la bascule Objectifs est cachée (petit écran)", () => {
     const hud = read('hud.ts');
     expect(hud).toMatch(/toggleHidden/);
-    expect(hud).toMatch(/\(tutorialActive\(state\) \|\| toggleHidden( \|\| !!this\.advice)?\) && !state\.gameOver/);
+    expect(hud).toMatch(/\(tutorialActive\(state\) \|\| (premiere \|\| )?toggleHidden( \|\| !!this\.advice)?\) && !state\.gameOver/);
   });
   it("« Voir » du second nodule vise le gisement de fer atteint, pas le plus proche du cerveau", () => {
     const app = read('app.ts');
