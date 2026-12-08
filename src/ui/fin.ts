@@ -29,8 +29,15 @@ export function causesDefaite(state: GameState): string[] {
   if (w.phase === 'assaut' && n >= 0) {
     const d = w.doctrine && DOCTRINES[w.doctrine] ? DOCTRINES[w.doctrine].name : '';
     out.push('Dernière vague : assaut n° ' + Math.max(1, n) + (d && w.doctrine !== 'standard' ? ' (' + d.toLowerCase() + ')' : '') + '.');
-  } else out.push('Dernière vague repoussée : assaut n° ' + Math.max(0, n) + '. Le suivant n’avait pas commencé.');
+  } else if (n <= 0) out.push('Aucun assaut n’avait encore eu lieu : le premier n’avait pas commencé.');
+  else out.push('Dernière vague repoussée : assaut n° ' + n + '. Le suivant n’avait pas commencé.');
   return out;
+}
+
+/** Un conseil pour la partie suivante, selon la cause : la famine, ou sinon la défense (bouton « Défense » de la barre d’outils). */
+export function conseilDefaite(state: GameState): string {
+  if (state.brain.famine) return 'Garde de la biomasse en réserve : pose des nodules sur les tentacules au milieu des arbres pour que le stock ne tombe pas à sec.';
+  return 'Avant l’assaut, ouvre « Défense » dans la barre d’outils : le guide dit quoi bâtir autour du cerveau.';
 }
 
 /** Graine saisie : vide = aléatoire (null) ; un entier positif ; sinon invalide (undefined). Un texte quelconque donne une graine stable. */
