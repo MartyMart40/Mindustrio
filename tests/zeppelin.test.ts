@@ -87,7 +87,7 @@ describe('zeppelin : calendrier', () => {
     BOSS.zeppelin.force = 12;
     try {
       expect(bossOf(1, 12, 1)).toBe('zeppelin');
-      expect(bossOf(1, 13, 1)).toBeNull();
+      expect(bossOf(1, 14, 1)).toBeNull();
     } finally { BOSS.zeppelin.force = 0; }
   });
   it('l\'aperçu, la file et l\'annonce le nomment', () => {

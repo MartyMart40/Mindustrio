@@ -1007,7 +1007,7 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'camion';
+  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'camion';
   /** bac à sable : peut être posé à la main (les boss le sont toujours). */
   bac?: boolean;
   /** boss : rare, annoncé à l'avance, barre de vie en haut de l'écran, grosse récompense à sa chute. */
@@ -1053,6 +1053,11 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     name: 'Gyrodyne-faucheur', hp: 9000, damage: 0, cooldown: 30, range: 0, speed: 1.8, color: '#5b6b46', flying: true, cost: 0, fromWave: 8, vsStructure: 1,
     role: 'gyrodyne', boss: true,
     desc: 'Boss d’épreuve : hélicoptère d’attaque à deux rotors, le premier boss volant. Il vole vite et ne se pose jamais : il fauche en passes de mitraillage (ligne rouge au sol deux secondes avant) les tentacules, organes et créatures sous sa trajectoire, puis plane au-dessus du cerveau, puis s’éloigne hors de portée. Seule ta défense antiaérienne (aiguillons, lance-ciel, méduses, créatures volantes) peut l’atteindre. Sans elle, il finit par repartir de lui-même après avoir fait des dégâts. Répétition avant le Croiseur aérien.',
+  },
+  moissonneuse: {
+    name: 'Moissonneuse-trancheuse', hp: 19000, damage: 0, cooldown: 30, range: 0, speed: 1.4, color: '#d9801c', flying: false, cost: 0, fromWave: 13, vsStructure: 1,
+    role: 'moissonneuse', boss: true, vision: 6,
+    desc: 'Boss d’épreuve : moissonneuse-batteuse monstrueuse à scie circulaire orange. Elle choisit la branche la plus fragile de ton réseau (celle qui nourrit le plus d’organes sans second chemin), marche droit dessus, la tranche et en cherche une autre ; sa cible est marquée d’un trait rouge au sol. Elle ne s’en prend ni au cerveau ni aux organes : seulement aux tentacules, et sa scie surchauffe après quelques coupes. Enseigne à boucler son réseau et à défendre ses branches.',
   },
   croiseur: {
     name: 'Croiseur aérien', hp: 22000, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#4a5878', flying: true, cost: 0, fromWave: 15, vsStructure: 1,
@@ -1250,8 +1255,30 @@ export const BOSS = {
     /** assaut forcé par le bot (--x-gyrodyne) : 0 = aucun. */
     force: 0,
   },
+  /**
+   * Moissonneuse-trancheuse (boss d'épreuve, au sol, sans arme : elle ne coupe que des tentacules). Elle choisit la branche la plus fragile du réseau
+   * (organes nourris sans second chemin, voir branchesFragiles, à plus de `distMin` tuiles du cerveau), marche droit dessus, la tranche (un segment par
+   * `scie` tics à moins de `portee` tuiles), puis en cherche une autre. Garde-fous : au plus `coupesMinute` coupes par fenêtre de `fenetre` tics, et sa
+   * scie surchauffe `surchauffe` tics après chaque série de `serie` coupes (immobile, elle subit alors `ouvert` fois les dégâts). La scie blesse aussi
+   * les créatures au sol (`creatures` par passage, rayon `rayon`) et, si un mur lui barre la route, le tranche. Elle ne touche jamais au cerveau.
+   * Après `tenue` tics passés à moins de `engage` tuiles du cerveau, elle repart d'elle-même, sans butin.
+   */
+  moissonneuse: {
+    scie: 15, portee: 1.6, coupesMinute: 8, fenetre: 60 * TPS, serie: 3, surchauffe: 6 * TPS, ouvert: 1.5,
+    rayon: 1.6, creatures: 14, distMin: 5, stuckTicks: 45, murs: 40, detour: 40 * TPS,
+    engage: 30, tenue: 140 * TPS,
+    /** blindage : elle ne perd jamais plus de `plafond` de sa vie maximale par seconde (le surplus est dissipé), avec une réserve de `banque` secondes de ce flux pour les coups isolés : un combat dure au moins 1 / plafond secondes. */
+    plafond: 0.018, banque: 3,
+    /** assaut ordinaire d'escorte : part du budget normal. */
+    escorte: 0.3,
+    /** planète -> assaut où elle vient (les autres planètes : jamais ; le Croiseur tient l'assaut 15 dès la planète 3). */
+    assauts: <Record<number, number>>{ 1: 13, 2: 15 },
+    /** assaut forcé par le bot (--x-moissonneuse) : 0 = aucun. */
+    force: 0,
+  },
   /** récompense à la chute (ressources rares). */
   reward: <Record<BossId, Cost>>{
+    moissonneuse: { or: 200, chitine: 200, methane: 150, neurogel: 100 } as Cost,
     gyrodyne: { or: 200, chitine: 250, methane: 200, neurogel: 150 } as Cost,
     rouleau: { or: 120, chitine: 120, neurogel: 60 } as Cost,
     mecha: { or: 400, chitine: 300, methane: 300, neurogel: 200, ichor: 40 } as Cost,

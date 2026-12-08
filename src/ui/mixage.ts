@@ -62,6 +62,7 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   zepSiffle: 0.85,
   rouleauSifflet: 0.9,
   gyroAlerte: 0.85, gyroRafale: 0.8, gyroRotor: 0.7,
+  moissonScie: 0.65, moissonCoupe: 0.85, moissonSurchauffe: 0.8,
   zepBombe: 0.75,
   // lance-ciel : fwoump grave et sec, fréquent (plusieurs organes), sous les alertes
   fwoump: 0.7,

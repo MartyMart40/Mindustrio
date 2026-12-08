@@ -41,7 +41,7 @@ import { fanalProche, tickFanaux } from './fanal';
 import { eclipseEnCours } from './eclipse';
 import { bonusMarque, lacherBombe, tickEscadrille, tirEsquive } from './escadrille';
 import { canAfford, deliver, gain, pay } from './stock';
-import { damageSegment } from './tentacles';
+import { branchesFragiles, damageSegment } from './tentacles';
 import { denseOf } from './dense';
 import { lancerChute, tickChutesZep } from './zeppelin';
 import { tickLanceCiel, tickLances } from './lanceCiel';
@@ -113,6 +113,9 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
       h.sx = x; h.sy = y;
     } else if (type === 'rouleau') {
       h.cd2 = BOSS.rouleau.chauffe; h.cd3 = 0; h.cdp = BOSS.rouleau.ecrase; h.hp0 = hp;
+    } else if (type === 'moissonneuse') {
+      h.cd2 = 0; h.cd3 = 0; h.cdp = BOSS.moissonneuse.scie; h.cdn = BOSS.moissonneuse.tenue; h.drops = 0; h.bombs = 0; h.sx = state.tick; h.goal = -1; h.stuck = 0; h.hp0 = hp; h.bq = hp * BOSS.moissonneuse.plafond * BOSS.moissonneuse.banque;
+      h.bx = x; h.by = y;
     } else if (type === 'gyrodyne') {
       h.cd2 = 0; h.cd3 = 0; h.cdp = 0; h.cdn = BOSS.gyrodyne.tenue; h.drops = 0; h.hp0 = hp; h.sx = hp * BOSS.gyrodyne.plafond * BOSS.gyrodyne.banque;
       gyroLigne(state, h);
@@ -1597,6 +1600,140 @@ function rouleauStep(state: GameState, h: Human, def: HumanDef, enemy: number, o
   }
 }
 
+/** Moissonneuse-trancheuse : vrai pendant la surchauffe de la scie (elle est immobile et vulnérable). */
+export function moissonneuseSurchauffe(h: Human): boolean { return h.cd3 === 2; }
+
+/** Moissonneuse-trancheuse : scie surchauffée, elle subit BOSS.moissonneuse.ouvert fois les dégâts reçus depuis le dernier passage (même méthode que le Rouleau). */
+function moissonAbsorbe(h: Human): void {
+  const M = BOSS.moissonneuse;
+  const prev = h.hp0 ?? h.hp;
+  // blindage : la perte de vie depuis le dernier passage est plafonnée par une réserve qui se remplit de maxHp * plafond par seconde (au plus `banque` secondes
+  // de ce flux) ; le surplus est dissipé. Un combat dure ainsi toujours quelque temps, quelle que soit la défense du joueur.
+  const flux = h.maxHp * M.plafond / TPS;
+  const banque = Math.min(h.maxHp * M.plafond * M.banque, (h.bq ?? 0) + flux);
+  let perte = prev - h.hp;
+  if (perte > 0) {
+    perte = Math.min(perte, banque);
+    h.bq = banque - perte;
+    h.hp = Math.min(h.maxHp, prev - perte * (moissonneuseSurchauffe(h) ? M.ouvert : 1));
+  } else h.bq = banque;
+  h.hp0 = h.hp;
+}
+
+/** Pas possible pour la Moissonneuse : terrain solide (ou elle y est déjà) et aucune paroi. */
+function canStepBoss(state: GameState, nx: number, ny: number, x: number, y: number): boolean {
+  return (solid(state, nx, ny) || !solid(state, x, y)) && blockerAt(state, nx, ny, x, y) === 0;
+}
+
+/**
+ * Moissonneuse-trancheuse : moissonneuse géante qui tranche les tentacules. Elle vise la branche la plus fragile du réseau (voir branchesFragiles : organes
+ * nourris sans second chemin), marche droit dessus (en longeant les obstacles, en tranchant un mur au besoin), la coupe puis recommence. Au plus
+ * BOSS.moissonneuse.coupesMinute coupes par minute ; après une série de coupes la scie surchauffe (immobile, vulnérable). Elle ne touche pas au cerveau.
+ * Phases (cd3) : 0 en chasse, 2 scie surchauffée, 3 départ (le temps de combat est écoulé : sans butin).
+ */
+function moissonneuseStep(state: GameState, h: Human, def: HumanDef, enemy: number, occ: Map<number, Mobile>, footSpeed: number): void {
+  const M = BOSS.moissonneuse;
+  moissonAbsorbe(h);
+  const b = state.brain;
+  const bx = b.x + 0.5, by = b.y + 0.5;
+  const dB = Math.hypot(bx - h.x, by - h.y);
+  let speed = def.speed / TPS * footSpeed;
+  if (h.slow !== undefined) speed *= 1 - STING.slow;
+  if (h.gel !== undefined) speed *= TEMPETE.gel.vitesse;
+  const phase = h.cd3 ?? 0;
+  if (phase !== 3 && dB < M.engage && (h.cdn = (h.cdn ?? M.tenue) - 1) <= 0) {
+    h.cd3 = 3;
+    state.events.push({ type: 'bossRepart', boss: h.type, x: h.x, y: h.y });
+    return;
+  }
+  if (phase === 3) {
+    // départ : cap droit loin du cerveau, puis elle disparaît (ni mort ni butin)
+    const ex = h.x - bx, ey = h.y - by, el = Math.max(1e-6, Math.hypot(ex, ey));
+    h.x += (ex / el) * speed * 1.5; h.y += (ey / el) * speed * 1.5;
+    if (el > M.engage + 25) { state.humans.delete(h.id); fx(state, 'mort', h.x, h.y, h.x, h.y, 8, true); }
+    return;
+  }
+  if (state.tick - (h.sx ?? 0) >= M.fenetre) { h.sx = state.tick; h.drops = 0; }
+  if (phase === 2) {
+    // scie surchauffée : immobile, fumante, plus fragile
+    separate(occ, h, h.id, state, true);
+    if (--(h.cd2 as number) <= 0) { h.cd3 = 0; h.bombs = 0; h.cdp = M.scie; }
+    return;
+  }
+  const peutCouper = (h.drops ?? 0) < M.coupesMinute;
+  // cible : la branche la plus fragile, gardée jusqu'à sa coupe
+  let g = h.goal !== undefined && h.goal >= 0 ? state.segments.get(h.goal) : undefined;
+  if (g !== undefined && !g.connected) g = undefined;
+  if (g === undefined && peutCouper && (state.tick + h.id) % 15 === 0) {
+    const c = branchesFragiles(state, { x: h.x, y: h.y }, 1, M.distMin);
+    if (c.length > 0) {
+      h.goal = c[0].key; h.stuck = 0; h.st = 0; h.sy = 1e9;
+      g = state.segments.get(h.goal);
+      state.events.push({ type: 'moissonVise', x: h.x, y: h.y, tx: c[0].x + 0.5, ty: c[0].y + 0.5 });
+    } else h.goal = -1;
+  }
+  if (g === undefined) h.goal = -1;
+  // marche : droit sur la cible ; sans cible, ou en détour, le long du champ de distance vers le cerveau (où elle s'arrête à 9 tuiles)
+  let tx = bx, ty = by, stop = 9;
+  if (g !== undefined) { tx = g.x + 0.5; ty = g.y + 0.5; stop = M.portee * 0.8; }
+  const d = Math.hypot(tx - h.x, ty - h.y);
+  const detour = (h.st ?? 0) > 0;
+  if (g !== undefined) {
+    if (detour) {
+      // détour : elle suit le champ (le contournement d'un lac) jusqu'à être plus près de sa branche qu'au départ, ou jusqu'à ce que le droit chemin s'ouvre ;
+      // trop long, elle y renonce et prend la branche la plus proche
+      h.st = (h.st as number) + 1;
+      if (d < (h.sy ?? 1e9) - 1.5 && canStepBoss(state, h.x + ((tx - h.x) / d) * 2, h.y + ((ty - h.y) / d) * 2, h.x, h.y)) { h.st = 0; h.stuck = 0; }
+      else if ((h.st as number) > M.detour) {
+        let best = Infinity, bk = -1;
+        for (const [k, sg] of state.segments) {
+          if (!sg.connected || sg.aerien === true) continue;
+          const dd = Math.hypot(sg.x + 0.5 - h.x, sg.y + 0.5 - h.y);
+          if (dd < best) { best = dd; bk = k; }
+        }
+        h.goal = bk; h.st = 0; h.stuck = 0; h.sy = 1e9;
+      }
+    } else if (d < (h.sy ?? 1e9) - 0.02) { h.sy = d; h.stuck = 0; }
+    else if ((h.stuck = (h.stuck ?? 0) + 1) > M.stuckTicks) { h.st = 1; h.stuck = 0; } // elle n'avance plus vers sa branche (l'eau, un mur) : détour
+  }
+  if (d > stop) {
+    let mx = tx, my = ty;
+    if (((h.st ?? 0) > 0 || g === undefined) && nextStep(state, h.x, h.y)) { mx = stepX; my = stepY; }
+    const ex = mx - h.x, ey = my - h.y, el = Math.sqrt(ex * ex + ey * ey);
+    if (el > 1e-6) {
+      const st = Math.min(speed, el);
+      const sx = (ex / el) * st, sy = (ey / el) * st;
+      if (canStepBoss(state, h.x + sx, h.y + sy, h.x, h.y)) { h.x += sx; h.y += sy; }
+      else if (canStepBoss(state, h.x + sx, h.y, h.x, h.y)) h.x += sx;
+      else if (canStepBoss(state, h.x, h.y + sy, h.x, h.y)) h.y += sy;
+      else if ((state.tick + h.id) % M.scie === 0) {
+        // une paroi lui barre la route : la scie la tranche (la paroi seulement, jamais un organe ni un tentacule)
+        const bid = blockerAt(state, h.x + sx * 20, h.y + sy * 20, h.x, h.y) || blockerAt(state, h.x + sx * 20, h.y, h.x, h.y) || blockerAt(state, h.x, h.y + sy * 20, h.x, h.y);
+        if (bid !== 0) damageOrgan(state, bid, M.murs);
+      }
+    }
+  }
+  separate(occ, h, h.id, state, true);
+  // la scie tourne : elle blesse les créatures au sol qui l'approchent
+  if (--(h.cdp as number) <= 0) {
+    h.cdp = M.scie;
+    const fd = M.creatures * enemy;
+    within(cGrid, h.x, h.y, M.rayon, (c) => { if (onGround(c)) c.hp -= fd; });
+    state.events.push({ type: 'bossPas', x: h.x, y: h.y });
+    if (g !== undefined && peutCouper && Math.hypot(g.x + 0.5 - h.x, g.y + 0.5 - h.y) <= M.portee) {
+      const gx = g.x + 0.5, gy = g.y + 0.5;
+      damageSegment(state, h.goal as number, 1e9);
+      state.events.push({ type: 'moissonCoupe', x: gx, y: gy });
+      h.goal = -1; h.drops = (h.drops ?? 0) + 1;
+      if ((h.bombs = (h.bombs ?? 0) + 1) >= M.serie) {
+        h.cd3 = 2; h.cd2 = M.surchauffe;
+        state.events.push({ type: 'moissonSurchauffe', x: h.x, y: h.y });
+        fx(state, 'mort', h.x, h.y, h.x, h.y, 10, true, 'moissonneuse');
+      }
+    }
+  }
+}
+
 /** Un organe du joueur tiré au hasard (rng.ts) parmi ceux qui sont finis, ou null. */
 function organeAuHasard(state: GameState): { x: number; y: number; id: number } | null {
   let n = 0;
@@ -1811,6 +1948,7 @@ function tickHumans(state: GameState): void {
       if (role === 'croiseur') { croiseurStep(state, h, def, enemy); continue; }
       if (role === 'zeppelin') { zeppelinStep(state, h, def, enemy); continue; }
       if (role === 'gyrodyne') { gyrodyneStep(state, h, def, enemy); continue; }
+      if (role === 'moissonneuse') { moissonneuseStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'rouleau') { rouleauStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'mecha') mechaCannon(state, h);
       if (role === 'sapeur' && sapperBlast(state, h, def, enemy)) continue;
@@ -2281,6 +2419,7 @@ function nearTapis(state: GameState, x: number, y: number): boolean {
 function cleanup(state: GameState): void {
   for (const h of state.humans.values()) {
     if (h.type === 'gyrodyne' && h.hp <= 0) gyroAbsorbe(h); // le blindage dissipe d'abord le surplus de ce tic
+    if (h.type === 'moissonneuse' && h.hp <= 0) moissonAbsorbe(h);
     if (h.type === 'rouleau' && h.hp <= 0) rouleauAbsorbe(h); // les dégâts de ce tic passent d'abord par le blindage (ou la soupape)
     if (h.type === 'zeppelin' && h.hp <= 0) zeppelinAbsorbe(state, h); // les dégâts de ce tic vont d'abord aux nacelles
     if (h.hp > 0) continue;

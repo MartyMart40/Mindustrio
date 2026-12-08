@@ -329,6 +329,27 @@ export class Juice {
         if (!this.calm && !this.reduced && this.vis(ev.x, ev.y, 14)) this.shake(1.4);
         break;
       }
+      case 'moissonVise': {
+        // la Moissonneuse a choisi sa branche : un anneau rouge à son pied
+        this.ring(ev.tx, ev.ty, 0.4, 2.2, 0.8, C_ROUGE, 0.22, true);
+        break;
+      }
+      case 'moissonCoupe': {
+        // la scie tranche un tentacule : gerbe de sève verte et d'étincelles orange, onde, petit tremblement (rien en Effets réduits)
+        this.ring(ev.x, ev.y, 0.3, 3, 0.5, C_SEVE, 0.22, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 30, 1.2, 5.5, 0.9, 0.13, C_SEVE, C_PALE, 4);
+        this.burst(ev.x, ev.y, 14, 2, 6, 0.4, 0.09, C_ORANGE, C_FEU, 0);
+        if (this.vis(ev.x, ev.y, 12)) this.shake(1.2);
+        break;
+      }
+      case 'moissonSurchauffe': {
+        // la scie surchauffe : anneaux blancs et vapeur, comme la soupape du Rouleau mais plus brève
+        this.ring(ev.x, ev.y, 0.6, 5, 1, C_EAU, 0.25, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 18, 0.6, 2.6, 1.2, 0.18, C_TEXTE, C_EAU, -0.5);
+        break;
+      }
       case 'rouleauSoupape': {
         // soupape du Rouleau-forge : anneaux blancs du sifflet, gerbe de vapeur, un tremblement bref (rien en Effets réduits)
         this.ring(ev.x, ev.y, 0.6, 7, 1.2, C_EAU, 0.3, true);

@@ -1543,6 +1543,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-boss.vx-rouleau.vx-soupape { border-color: #ffffff; box-shadow: 0 0 26px rgba(255, 255, 255, 0.75); animation: vx-soupape-pulse 0.5s ease-in-out infinite alternate; }
 .vx-boss.vx-rouleau.vx-soupape .vx-boss-bar i { background: linear-gradient(180deg, #ffffff, #ff6a4a); }
 @keyframes vx-soupape-pulse { from { box-shadow: 0 0 14px rgba(255, 255, 255, 0.5); } to { box-shadow: 0 0 34px rgba(255, 120, 90, 0.9); } }
+.vx-boss.vx-moissonneuse { border-color: #ff8a3a; box-shadow: 0 0 22px rgba(255, 138, 58, 0.4); }
+.vx-boss.vx-moissonneuse .vx-boss-bar i { background: linear-gradient(180deg, #ffb070, #c8501e); }
 .vx-boss.vx-gyrodyne { border-color: #9fc06a; box-shadow: 0 0 22px rgba(159, 192, 106, 0.4); }
 .vx-boss.vx-gyrodyne .vx-boss-bar i { background: linear-gradient(180deg, #cfe49a, #5b7a2c); }
 .vx-boss.vx-zeppelin { border-color: #d8c38a; box-shadow: 0 0 22px rgba(216, 195, 138, 0.4); }

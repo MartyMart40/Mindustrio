@@ -32,13 +32,16 @@ describe('calendrier des boss', () => {
   it('le premier Mécha vient au premier assaut après le 10 non multiple de 10, au stade 4 ou plus', () => {
     expect(bossOf(1, 11, 4)).toBe('mecha');
     expect(bossOf(1, 11, 5)).toBe('mecha');
-    expect(bossOf(1, 14, 4)).toBe('mecha');
+    expect(bossOf(1, 15, 4)).toBe('mecha');
     expect(bossOf(1, 19, 4)).toBe('mecha');
+    // jamais juste avant ni juste après la Moissonneuse-trancheuse (assaut 13 de la planète 1) : le Mécha attend
+    for (const n of [12, 14]) expect(bossOf(1, n, 4), 'assaut ' + n).toBeNull();
+    expect(bossOf(1, 13, 4)).toBe('moissonneuse');
     expect(bossOf(1, 11, 3)).toBeNull();
     expect(bossOf(1, 12, 1)).toBeNull();
     expect(bossOf(1, 11)).toBeNull();
     // le Mécha anticipé ne revient jamais une fois venu
-    for (let n = 11; n <= 29; n++) if (n % 10 !== 0) expect(bossOf(1, n, 5, true), 'assaut ' + n).toBeNull();
+    for (let n = 11; n <= 29; n++) if (n % 10 !== 0 && n !== 13) expect(bossOf(1, n, 5, true), 'assaut ' + n).toBeNull();
     // les boss suivants sont inchangés
     for (const n of [30, 50]) expect(bossOf(1, n, 5, true), 'assaut ' + n).toBe('mecha');
     expect(bossOf(1, 20, 5, true)).toBe('croiseur');
@@ -46,7 +49,7 @@ describe('calendrier des boss', () => {
     expect(bossOf(1, 30, 3, false)).toBe('mecha');
   });
   it('sur les planètes difficiles, un Croiseur de plus aux assauts 15, 35, 55', () => {
-    expect(bossOf(BOSS.croiseurPlanet - 1, 15)).toBeNull();
+    expect(bossOf(BOSS.croiseurPlanet - 1, 15)).toBe('moissonneuse'); // (la planète 2 a la Moissonneuse-trancheuse à l'assaut 15)
     for (const n of [15, 35, 55]) expect(bossOf(BOSS.croiseurPlanet, n), 'assaut ' + n).toBe('croiseur');
     expect(bossOf(BOSS.croiseurPlanet, 25)).toBeNull();
     expect(bossOf(5, 10)).toBeNull();

@@ -528,6 +528,25 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       N('highpass', 3800, 2400, 1.7, 0.09 * vol, 0, 1.2, 0.06);
       N('bandpass', 1800, 1200, 1.2, 0.04 * vol, 0.1, 0.8);
       break;
+    case 'moissonScie':
+      // ronflement de la scie : une dent qui mord en rafale rapide, une plainte métallique aiguë, un grondement de moteur dessous
+      for (let k = 0; k < 8; k++) N('highpass', 3000, 2000, 0.03, 0.05 * vol, k * 0.045, 1, 0.002);
+      T('sawtooth', 520 * r, 600 * r, 0.4, 0.04 * vol, 0, 0.03);
+      T('sine', 74 * r, 68 * r, 0.4, 0.05 * vol, 0, 0.04);
+      break;
+    case 'moissonCoupe':
+      // coupe d'un tentacule : un claquement net de la scie qui tranche, puis un flac mouillé de sève qui gicle
+      N('highpass', 2600, 1200, 0.07, 0.1 * vol, 0, 1, 0.002);
+      T('square', 240 * r, 90 * r, 0.1, 0.06 * vol, 0, 0.002);
+      N('bandpass', 700, 300, 0.22, 0.08 * vol, 0.05, 1.4, 0.01);
+      T('sine', 160 * r, 70 * r, 0.25, 0.07 * vol, 0.05, 0.01);
+      break;
+    case 'moissonSurchauffe':
+      // la scie surchauffe : un long chuintement de vapeur et une note métallique qui retombe
+      N('highpass', 3200, 1800, 1.4, 0.08 * vol, 0, 1.2, 0.05);
+      T('sawtooth', 600 * r, 160 * r, 1.0, 0.04 * vol, 0, 0.03);
+      N('bandpass', 1500, 900, 1.0, 0.04 * vol, 0.1, 0.8);
+      break;
     case 'gyroAlerte':
       // klaxon d'alerte de passe : trois notes carrées qui montent, nettes, de quoi se retourner
       for (let k = 0; k < 3; k++) { T('square', 640 * r * (1 + k * 0.12), 640 * r * (1 + k * 0.12), 0.16, 0.05 * vol, k * 0.22, 0.004); T('triangle', 320 * r * (1 + k * 0.12), 320 * r * (1 + k * 0.12), 0.16, 0.05 * vol, k * 0.22, 0.004); }

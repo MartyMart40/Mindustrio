@@ -46,6 +46,7 @@ import type { Etirement } from './etirement';
 import { ChampFoulee } from './herbeFoulee';
 import { alerteBombes, embrasementChute, faisceauZeppelin, ombreChute, parachute, surcoucheZeppelin, ZEP_L, ZEP_W, capChute } from './zeppelinDessin';
 import { surcoucheRouleau } from './rouleauDessin';
+import { sousMoissonneuse, surcoucheMoissonneuse } from './moissonneuseDessin';
 import { sousGyrodyne, surcoucheGyrodyne, GYRO_ROTOR } from './gyrodyneDessin';
 import { posChute } from '../sim/zeppelin';
 import { VARIANTE_NEUTRE, couleurDouille, couleurVariante, courbeTouche, avanceDouille, opaciteDouille, echellePoussiere, reagitAuxCoups, reculTouche, suspensionCamion, varianteHumain } from './humainsVie';
@@ -141,6 +142,8 @@ export interface Overlay {
   colle: { organ: OrganId; x: number; y: number; ok: boolean }[] | null;
   /** emplacements que le guide propose pour l'organe en main : anneaux qui pulsent (fixes en effets réduits), ou null */
   marques?: Pt[] | null;
+  /** préavis de la Moissonneuse-trancheuse : branches fragiles du réseau (sans second chemin), marquées d'un losange orange qui pulse, ou null */
+  fragiles?: Pt[] | null;
   /** tentacules d'un geste « Fais-le » en attente de confirmation : tracés dessinés comme une proposition de pousse, ou null */
   gestePlans: { plan: GrowthPlan; from: Pt; to: Pt }[] | null;
   /** tuile à surligner en rouge pour un retrait proposé qui n'est ni un organe ni un tentacule (cicatrice) */
@@ -3130,6 +3133,7 @@ export class Renderer {
     // Zeppelin : ombres d'alerte des bombes, au sol sous les unités ; ombre de l'épave en chute
     const tZ = this.calm || this.reduced ? 0 : time;
     for (let i = 0; i < list.length; i++) if (list[i].type === 'zeppelin') alerteBombes(g, list[i], tZ, this.calm || this.reduced);
+    for (let i = 0; i < list.length; i++) if (list[i].type === 'moissonneuse') sousMoissonneuse(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced);
     for (let i = 0; i < list.length; i++) if (list[i].type === 'gyrodyne') sousGyrodyne(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced);
     const chZ = state.chutesZep;
     if (chZ !== undefined) for (let i = 0; i < chZ.length; i++) ombreChute(g, chZ[i], state.tick - 1 + a, this.calm || this.reduced);
@@ -3218,6 +3222,7 @@ export class Renderer {
       if (h.type === 'brouilleur') dessinerBalise(g, x + rx, y + pose.dy + ry, ha[i] + pose.rot, vr.echelle, time, col, this.calm || this.reduced || this.lowDetail, styleCourant());
       if (h.type === 'zeppelin') surcoucheZeppelin(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail, col);
       if (h.type === 'gyrodyne') surcoucheGyrodyne(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
+      if (h.type === 'moissonneuse') surcoucheMoissonneuse(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.type === 'rouleau') surcoucheRouleau(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.par !== undefined) parachute(g, x, y + ry, Math.min(1, 1 - h.par / BOSS.zeppelin.descent + 0.3), col);
       if (tirAge < 0.08) this.eclairBouche(h.type, x + rx, y + pose.dy + ry, ha[i] + pose.rot, courbeEclair(tirAge));
@@ -4064,6 +4069,19 @@ export class Renderer {
         drawOrgan(g, c.organ, c.x + 0.5, c.y + 0.5, 1, time, ORGANS[c.organ].color);
         g.globalAlpha = 1;
       }
+    }
+    if (ov.fragiles) {
+      const fixe = this.lowDetail || this.calm;
+      ov.fragiles.forEach((m, i) => {
+        const p = fixe ? 0.5 : 0.5 + 0.5 * Math.sin(time * 3.2 + i * 0.9);
+        const rr = 0.62 + p * 0.16, cx = m.x + 0.5, cy = m.y + 0.5;
+        g.beginPath(); g.moveTo(cx, cy - rr); g.lineTo(cx + rr, cy); g.lineTo(cx, cy + rr); g.lineTo(cx - rr, cy); g.closePath();
+        g.strokeStyle = '#1a0b10'; g.lineWidth = 0.19; g.stroke();
+        g.strokeStyle = '#ffa23c'; g.lineWidth = 0.1;
+        g.globalAlpha = fixe ? 1 : 0.65 + p * 0.35;
+        g.stroke();
+        g.globalAlpha = 1;
+      });
     }
     if (ov.marques) {
       const fixe = this.lowDetail || this.calm;

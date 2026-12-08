@@ -47,6 +47,8 @@ export type SfxName =
   | 'rouleauSifflet'
   // Gyrodyne-faucheur : klaxon de l'alerte de passe, rafale de mitraillage, battement des rotors
   | 'gyroAlerte' | 'gyroRafale' | 'gyroRotor'
+  // Moissonneuse-trancheuse : ronflement de la scie, coupe d'un tentacule, sifflement de la surchauffe
+  | 'moissonScie' | 'moissonCoupe' | 'moissonSurchauffe'
   // lance-ciel : « fwoump » grave et sec du tir d'une grappe d'épines
   | 'fwoump'
   // lance-flammes humain : souffle de flamme qui rugit et crépite
@@ -82,7 +84,7 @@ const GAP: Record<SfxName, number> = {
   noctuleReveil: 3500, noctuleAiles: 1600, noctuleEbloui: 320, noctuleEclot: 700,
   krakenGronde: 3500, krakenClaque: 220, tempeteEclair: 420, tempeteVent: 1800,
   archeAiles: 2200, archeEnvol: 6000,
-  zepSiffle: 1200, zepBombe: 90, rouleauSifflet: 3000, gyroAlerte: 1800, gyroRafale: 1500, gyroRotor: 800,
+  zepSiffle: 1200, zepBombe: 90, rouleauSifflet: 3000, gyroAlerte: 1800, gyroRafale: 1500, gyroRotor: 800, moissonScie: 700, moissonCoupe: 250, moissonSurchauffe: 2500,
   fwoump: 130, flamme: 240, brouille: 1800, fuseeSiffle: 900, fuseePop: 900, fanalAllume: 1400, fanalEteint: 1400,
   comete: 3000, eclipse: 8000,
   uiOuvre: 90, uiFerme: 90, uiOutil: 70, uiValide: 150,

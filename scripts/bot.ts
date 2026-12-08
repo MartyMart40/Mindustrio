@@ -7,7 +7,7 @@ import { applyCommand, createGame, tick } from '../src/sim/sim';
 import { generateChunk, nodeAt, terrainAt } from '../src/sim/world';
 import { canPlaceOrgan, myceliumYield, sectorRadius } from '../src/sim/organs';
 import { canEvolve, canOverdrive, evolutionCost, rotThreshold } from '../src/sim/evolution';
-import { maxRoots, planGrowth, rootCount } from '../src/sim/tentacles';
+import { branchesFragiles, maxRoots, planGrowth, rootCount } from '../src/sim/tentacles';
 import { CHUNK, NodeKind, TPS, Terrain, tkey } from '../src/sim/types';
 import type { Cost, Difficulty, ItemId, Organ, OrganId, Outpost, Pt, Segment, Site } from '../src/sim/types';
 import { canSwarm, swarmOptions } from '../src/sim/planet';
@@ -61,6 +61,8 @@ const sansAdaptations = process.argv.includes('--sans-adaptations');
 { const a = process.argv.find((x) => x === '--x-rouleau' || x.startsWith('--x-rouleau=')); if (a !== undefined) BOSS.rouleau.force = a.includes('=') ? Number(a.split('=')[1]) : 5; }
 /** --x-gyrodyne[=N] : force le Gyrodyne-faucheur à l'assaut N (8 par défaut), sur n'importe quelle planète ; à lire avec --journal-boss (journal « boss gyrodyne tombé » ou « reparti » : durée du combat à moins de 30 tuiles, organes perdus). */
 { const a = process.argv.find((x) => x === '--x-gyrodyne' || x.startsWith('--x-gyrodyne=')); if (a !== undefined) BOSS.gyrodyne.force = a.includes('=') ? Number(a.split('=')[1]) : 8; }
+/** --x-moissonneuse[=N] : force la Moissonneuse-trancheuse à l'assaut N (12 par défaut), sur n'importe quelle planète ; à lire avec --journal-boss (journal « boss moissonneuse tombé » ou « reparti » : durée du combat à moins de 30 tuiles, organes perdus). */
+{ const a = process.argv.find((x) => x === '--x-moissonneuse' || x.startsWith('--x-moissonneuse=')); if (a !== undefined) BOSS.moissonneuse.force = a.includes('=') ? Number(a.split('=')[1]) : 12; }
 /** --x-sans-dca : supprime à chaque tic toute défense antiaérienne (organes qui touchent l'air, méduses, ruche, créatures volantes) : le Gyrodyne-faucheur doit alors repartir de lui-même (journal « reparti »). */
 const sansDca = process.argv.includes('--x-sans-dca');
 /** --x-zeppelin[=N] : force le Zeppelin-forteresse à l'assaut N (12 par défaut), sur n'importe quelle planète et à n'importe quel stade ; à lire avec --x-escadrille, --x-portenuee (volants) ou seul (défenses antiaériennes du bot). */
@@ -1572,7 +1574,8 @@ function courbeLine(i: number): void {
 }
 /** sim-01 : compte des unités humaines apparues (voir la ligne UNITES). */
 /** sim-02 : doctrines annoncées et incidents survenus (ligne DOCTRINES). */
-const bossMemo = new Map<number, { tick: number; organs: number; cuts: number; cree: number; canon: number; near?: { tick: number; organs: number } }>();
+let moissonCoupes = 0, moissonChauffes = 0;
+const bossMemo = new Map<number, { boss: string; tick: number; organs: number; cuts: number; cree: number; canon: number; near?: { tick: number; organs: number } }>();
 let bossShots = 0;
 /** Zeppelin : nacelles tombées, tapis de bombes annoncés, parachutages, impacts d'épave (compteurs de la partie, pour le journal). */
 let zepNac = 0, zepAlertes = 0, zepParas = 0, zepImpacts = 0;
@@ -1685,14 +1688,16 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'adaptPrise') { journal.push(`P${s.planet} adaptation ${e.id} ${now(i)}`); carriere.adapt++; }
     else if (e.type === 'pulsion' && e.etat !== 'debut') { journal.push(`P${s.planet} pulsion ${e.id} ${e.etat === 'reussie' ? 'ok' : 'ratée'} ${now(i)}`); if (e.etat === 'reussie') carriere.reussies++; }
     else if (e.type === 'pulsion') carriere.tirees++;
-    else if (e.type === 'bossArrive') { if (e.boss === 'zeppelin' && lcStats.arrive < 0) lcStats.arrive = s.tick; journal.push(`P${s.planet} boss ${e.boss} arrive ${now(i)} (assaut ${s.waves.number}${e.boss === 'gyrodyne' ? `, aiguillons ${count('aiguillon')}, lance-ciel ${count('lanceciel')}, méduses ${count('meduse')}, créatures antiaériennes ${[...s.creatures.values()].filter((c) => CREATURES[c.type].hitsAir === true).map((c) => c.type).sort().join('+') || 'aucune'}` : ''})`); bossMemo.set(e.id, { tick: s.tick, organs: stats.organsLost, cuts: stats.cuts, cree: creaturesLost, canon: bossShots }); }
+    else if (e.type === 'bossArrive') { if (e.boss === 'zeppelin' && lcStats.arrive < 0) lcStats.arrive = s.tick; journal.push(`P${s.planet} boss ${e.boss} arrive ${now(i)} (assaut ${s.waves.number}${e.boss === 'moissonneuse' ? `, branches fragiles ${branchesFragiles(s, null, 99, 5).filter((f) => !f.redondante && f.organes > 0).length}, organes reliés ${[...s.organs.values()].filter((o) => o.connected).length}` : ''}${e.boss === 'gyrodyne' ? `, aiguillons ${count('aiguillon')}, lance-ciel ${count('lanceciel')}, méduses ${count('meduse')}, créatures antiaériennes ${[...s.creatures.values()].filter((c) => CREATURES[c.type].hitsAir === true).map((c) => c.type).sort().join('+') || 'aucune'}` : ''})`); bossMemo.set(e.id, { boss: e.boss, tick: s.tick, organs: stats.organsLost, cuts: stats.cuts, cree: creaturesLost, canon: bossShots }); }
     else if (e.type === 'bossCanon') bossShots++;
+    else if (e.type === 'moissonCoupe') moissonCoupes++;
+    else if (e.type === 'moissonSurchauffe') moissonChauffes++;
     else if (e.type === 'zepNacelle') { zepNac++; journal.push(`P${s.planet} zeppelin nacelle ${e.i} tombée ${now(i)}`); }
     else if (e.type === 'zepAlerte') zepAlertes++;
     else if (e.type === 'zepParachutes') zepParas++;
     else if (e.type === 'zepImpact') { zepImpacts++; journal.push(`P${s.planet} zeppelin écrasé ${now(i)}`); }
-    else if (e.type === 'bossTombe') { if (e.boss === 'zeppelin' && lcStats.tombe < 0) lcStats.tombe = s.tick; const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}, cerveau ${Math.round(s.brain.hp)}${m.near !== undefined ? `, combat à moins de 30 tuiles ${Math.round((s.tick - m.near.tick) / TPS)} s (organes perdus ${stats.organsLost - m.near.organs})` : ''}${e.boss === 'zeppelin' ? `, nacelles tombées ${zepNac}, tapis de bombes ${zepAlertes}, parachutages ${zepParas}` : ''}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
-    else if (e.type === 'bossRepart') { const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} reparti ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, cerveau ${Math.round(s.brain.hp)}${m.near !== undefined ? `, combat à moins de 30 tuiles ${Math.round((s.tick - m.near.tick) / TPS)} s (organes perdus ${stats.organsLost - m.near.organs})` : ''})` : '')); }
+    else if (e.type === 'bossTombe') { if (e.boss === 'zeppelin' && lcStats.tombe < 0) lcStats.tombe = s.tick; const m = [...bossMemo.values()].filter((x) => x.boss === e.boss).pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}${e.boss === 'moissonneuse' ? `, coupes de la scie ${moissonCoupes}, surchauffes ${moissonChauffes}` : ''}, cerveau ${Math.round(s.brain.hp)}${m.near !== undefined ? `, combat à moins de 30 tuiles ${Math.round((s.tick - m.near.tick) / TPS)} s (organes perdus ${stats.organsLost - m.near.organs})` : ''}${e.boss === 'zeppelin' ? `, nacelles tombées ${zepNac}, tapis de bombes ${zepAlertes}, parachutages ${zepParas}` : ''}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
+    else if (e.type === 'bossRepart') { const m = [...bossMemo.values()].filter((x) => x.boss === e.boss).pop(); journal.push(`P${s.planet} boss ${e.boss} reparti ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}${e.boss === 'moissonneuse' ? `, coupes de la scie ${moissonCoupes}, surchauffes ${moissonChauffes}` : ''}, cerveau ${Math.round(s.brain.hp)}${m.near !== undefined ? `, combat à moins de 30 tuiles ${Math.round((s.tick - m.near.tick) / TPS)} s (organes perdus ${stats.organsLost - m.near.organs})` : ''})` : '')); }
     else if (e.type === 'arbreAssaut') { journal.push(`P${s.planet} arbre posé ${now(i)}`); arb.assauts++; }
     else if (e.type === 'arbreAcheve') { journal.push(`P${s.planet} arbre achevé ${now(i)}`); arb.acheves++; fin.arbre = true; }
     else if (e.type === 'arbreAbattu') { journal.push(`P${s.planet} arbre abattu ${now(i)}${e.fini ? '' : ' (chantier)'}`); arb.abattus++; if (e.fini) arb.achevesFinis++; }
