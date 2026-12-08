@@ -9,7 +9,7 @@ import './recap.css';
 import { h } from './dom';
 import { boucleTab } from './focus';
 import type { Style } from '../render/style';
-import { court, courbe, frise, graduationsTemps, releveProche, resumeTexte, tempsCourt } from './recapPlanete';
+import { compterAssauts, court, courbe, frise, resumeCourbeTexte, graduationsTemps, releveProche, resumeTexte, tempsCourt } from './recapPlanete';
 import type { Journal, LigneFrise, Recap } from './recapPlanete';
 
 export interface DonneesRecap {
@@ -162,7 +162,7 @@ export class EcranRecap {
         h('span', undefined, titre, t);
         h('b', undefined, milliers(c.fin), t);
         const hh = H_COURBE + 10 + (dernier ? 20 : 4);
-        const s = svg('svg', { width: W, height: hh, viewBox: `0 0 ${W} ${hh}`, role: 'img', 'aria-label': titre + ' au fil du temps : ' + milliers(c.fin) + ' à la fin.' }, bloc);
+        const s = svg('svg', { width: W, height: hh, viewBox: `0 0 ${W} ${hh}`, role: 'img', 'aria-label': col === 1 ? resumeCourbeTexte(titre, j.pts, j.evts) : titre + ' au fil du temps : ' + milliers(c.fin) + ' à la fin.' }, bloc);
         filtres(s, 'vr-plume-' + col);
         const g = svg('g', { transform: `translate(${marge},8)` }, s);
         for (const k of [0, 0.5, 1]) {
@@ -201,7 +201,7 @@ export class EcranRecap {
         p.style.paddingLeft = marge + 'px';
       } else {
         const hh = lignes.length * H_LIGNE + 6;
-        const s = svg('svg', { width: W, height: hh, viewBox: `0 0 ${W} ${hh}`, role: 'img', 'aria-label': 'Frise des événements : ' + lignes.map((l) => l.total + ' ' + l.titre.toLowerCase()).join(', ') + '.' }, fb);
+        const s = svg('svg', { width: W, height: hh, viewBox: `0 0 ${W} ${hh}`, role: 'img', 'aria-label': 'Frise des événements : ' + lignes.map((l) => l.total + ' ' + l.titre.toLowerCase()).join(', ') + '. Assauts : ' + compterAssauts(j.evts) + '.' }, fb);
         lignes.forEach((l, i) => {
           const y = i * H_LIGNE + H_LIGNE / 2 + 3;
           const g = svg('g', { class: 'vr-f-' + l.k }, s);

@@ -534,6 +534,27 @@ export function courbe(pts: number[], col: 1 | 2, duree: number, w: number, h: n
   return { xy, max, fin: n >= 3 ? pts[n - 3 + col] : 0 };
 }
 
+/** Nombre d'assauts notés dans la liste d'événements. */
+export function compterAssauts(evts: Evt[]): number {
+  return evts.filter((e) => e.k === 'assaut').length;
+}
+
+/** Plus grande valeur d'une colonne des relevés (1 : biomasse, 2 : humains tués). */
+export function maxReleves(pts: number[], col: 1 | 2): number {
+  let m = 0;
+  for (let i = 0; i + 2 < pts.length; i += 3) if (pts[i + col] > m) m = pts[i + col];
+  return m;
+}
+
+/** Texte alternatif de la courbe de biomasse : maximum, valeur finale et nombre d'assauts. */
+export function resumeCourbeTexte(titre: string, pts: number[], evts: Evt[]): string {
+  const n = Math.floor(pts.length / 3);
+  if (n < 3) return titre + ' : pas assez de relevés.';
+  const fin = pts[(n - 1) * 3 + 1];
+  const a = compterAssauts(evts);
+  return titre + ' au fil du temps : maximum ' + Math.round(maxReleves(pts, 1)) + ', ' + Math.round(fin) + ' à la fin, ' + a + (a > 1 ? ' assauts.' : ' assaut.');
+}
+
 /** Relevé le plus proche de la seconde t : indice (dans la liste à plat), ou -1 si le journal est vide. */
 export function releveProche(pts: number[], t: number): number {
   let best = -1, bd = Infinity;
