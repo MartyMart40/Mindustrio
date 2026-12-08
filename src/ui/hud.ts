@@ -751,16 +751,9 @@ export class Hud {
     h('h3', undefined, 'Pour commencer', el);
     const ul = h('ul', undefined, undefined, el);
     const li = (b: string, t: string): void => { const x = h('li', undefined, undefined, ul); h('b', undefined, b, x); h('span', undefined, t, x); };
+    li('Suis la consigne en jaune', ' du cadre Objectifs : elle dit quoi faire, pas à pas.');
     li('Glisse', isCoarse() ? ' pour déplacer la vue, pince deux doigts pour zoomer.' : ' pour déplacer la vue, molette pour zoomer.');
-    if (isCoarse()) {
-      li('Touche une cible', ' : ça pose ou pousse tout de suite. Annuler reste offert 20 s.');
-      li('Glisse depuis ton réseau', ' pour tracer, ou depuis un bouton de la barre rapide pour poser ailleurs.');
-      li('Touche n’importe quoi', ' pour ouvrir sa fiche.');
-    } else {
-      li('Touche une cible', ' : le jeu propose, tu confirmes.');
-      li('Touche n’importe quoi', ' pour ouvrir sa fiche.');
-      li('Le temps ralentit', ' quand tu tiens un outil.');
-    }
+    li(isCoarse() ? 'Touche une cible' : 'Clique une cible', ' : ça pose ou pousse tout de suite. Annuler reste offert 20 s.');
     h('p', 'vx-intro-pause', 'Le jeu est en pause.', el);
     const ok = h('button', 'vx-btn vx-btn-evo', 'Compris', el);
     ok.addEventListener('click', () => this.dismissIntro());
@@ -980,6 +973,8 @@ export class Hud {
     for (const [c, b] of this.rapideBtns) b.classList.toggle('vx-on', c === actif);
   }
 
+  /** tutoriel au stade 1 : les organes verrouillés restent cachés du tiroir */
+  private cacheVerrous = false; private stadeVu = 1;
   private cat = ''; private catBtns = new Map<string, HTMLButtonElement>();
 
   private usage(): Record<string, number> {
@@ -1003,7 +998,7 @@ export class Hud {
     this.cat = id;
     if (id) for (const pl of Array.from(this.root.querySelectorAll('.vx-pill.vx-unfolded'))) pl.classList.remove('vx-unfolded');
     const list = id ? this.catOrgans(id) : [];
-    for (const t of this.tools) if (t.organ) t.btn.hidden = !list.includes(t.organ);
+    for (const t of this.tools) if (t.organ) t.btn.hidden = !list.includes(t.organ) || (this.cacheVerrous && ORGANS[t.organ].stage > this.stadeVu);
     // dans l'ordre de la liste (utile aux favoris)
     for (const o of list) { const t = this.tools.find((x) => x.organ === o); if (t) this.tray.appendChild(t.btn); }
     this.trayHint.textContent = id === 'fav' && list.length === 0 ? 'Tes 5 organes les plus utilisés apparaîtront ici.' : '';
@@ -2555,8 +2550,13 @@ export class Hud {
     { const slow = getPref('pose') !== 'normal'; setClass(this.modePose, 'vx-on', slow); this.modePose.setAttribute('aria-pressed', slow ? 'true' : 'false'); this.modePose.setAttribute('aria-label', slow ? 'Ralenti de pose actif, toucher pour le couper' : 'Ralenti de pose coupé, toucher pour l’activer'); }
 
     // outils
+    // apparition progressive : tant que le tutoriel est en cours au stade 1, les organes verrouillés (et les catégories qui n'ont que ça) restent cachés
+    const cacher = state.evo.stage < 2 && tutorialActive(state);
+    this.cacheVerrous = cacher; this.stadeVu = state.evo.stage;
     for (const [k, b] of this.catBtns) {
       setClass(b, 'vx-on', k !== 'fav' && tool.kind === 'organe' && this.catOrgans(k).includes(tool.organ));
+      const vide = cacher && k !== 'fav' && this.catOrgans(k).every((o) => state.evo.stage < ORGANS[o].stage);
+      if (b.hidden !== vide) b.hidden = vide;
     }
     for (const t of this.tools) {
       const on = t.tool.kind === tool.kind && (t.tool.kind !== 'organe' || (tool.kind === 'organe' && tool.organ === t.tool.organ));
@@ -2574,6 +2574,7 @@ export class Hud {
       }
       if (t.cost && !locked) for (const id of ITEM_ORDER) { const n = t.cost[id]; if (n && state.stock[id] < n) poor = true; }
       setClass(t.btn, 'vx-locked', locked);
+      if (t.organ && locked && cacher && !t.btn.hidden) t.btn.hidden = true;
       const ord = locked ? '3' : t.tool.kind === 'organe' ? '2' : '1';
       if (t.btn.style.order !== ord) t.btn.style.order = ord;
       setClass(t.btn, 'vx-poor', poor);

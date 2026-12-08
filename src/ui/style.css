@@ -521,6 +521,9 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-start-card:hover { background: #331c3a; }
 .vx-start-card.vx-on { border-color: var(--flesh-hi); border-left-color: var(--flesh-hi); background: #4a1c44; box-shadow: 0 0 0 1px var(--flesh-hi); }
 .vx-start-go { margin-top: 14px; }
+.vx-start-rapide { margin: 10px 0 4px; }
+.vx-start-rapide[hidden] { display: none; }
+.vx-start-rapide .vx-btn { width: 100%; min-height: 48px; font-size: calc(15px * var(--ts, 1)); }
 
 /* fondu d'essaimage */
 .vx-warp { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; background: radial-gradient(circle at 50% 55%, #4a1c44 0%, #170a18 55%, #05020a 100%); opacity: 0; pointer-events: none; transition: opacity 0.9s ease; }

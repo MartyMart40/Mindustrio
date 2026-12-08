@@ -337,7 +337,7 @@ export class StartScreen {
   private warn: HTMLElement; private seedIn!: HTMLInputElement; private seedErr!: HTMLElement;
   private cards: { id: Difficulty; el: HTMLButtonElement }[] = [];
   private defiBox: HTMLElement; private defiTitre: HTMLElement; private defiMod: HTMLElement; private defiDesc: HTMLElement; private defiBest: HTMLElement; private defiGo: HTMLButtonElement; private autresBox: HTMLElement;
-  private resumeLabel: HTMLElement;
+  private resumeLabel: HTMLElement; private rapideBox: HTMLElement;
   private bacOpen!: HTMLButtonElement; private bacForm!: HTMLElement; private bacPlanete!: HTMLSelectElement; private bacStade!: HTMLSelectElement; private bacSeed!: HTMLInputElement; private bacErr!: HTMLElement;
   private act: PlanetActions;
   private picked: Difficulty = 'normal';
@@ -347,6 +347,11 @@ export class StartScreen {
     this.el = h('div', 'vx-dialog vx-start', undefined, parent);
     h('div', 'vx-start-title', title, this.el);
     h('p', 'vx-start-lead', 'Un cerveau-mère tombe du ciel sur une colonie humaine. Étends tes tentacules, dévore ce monde, brise ses bastions, puis essaime vers le suivant.', this.el);
+    // premier lancement : le bouton qui démarre tout de suite, avant les modes pour habitués (le grand « Lancer la partie » est tout en bas)
+    this.rapideBox = h('div', 'vx-start-rapide', undefined, this.el);
+    const rapide = h('button', 'vx-btn vx-btn-swarm', 'Commencer à jouer', this.rapideBox);
+    h('p', 'vx-defi-desc', 'Difficulté Normal, conseillée pour débuter. Les autres réglages sont plus bas.', this.rapideBox);
+    rapide.addEventListener('click', () => act.start('normal', undefined));
     this.resumeBox = h('div', 'vx-start-resume', undefined, this.el);
     this.resumeLabel = h('span', 'vx-label', 'Partie sauvegardée', this.resumeBox);
     this.resumeText = h('p', undefined, '', this.resumeBox);
@@ -360,7 +365,7 @@ export class StartScreen {
     this.defiMod = h('b', 'vx-defi-mod', '', this.defiBox);
     this.defiDesc = h('p', 'vx-defi-desc', '', this.defiBox);
     this.defiBest = h('p', 'vx-defi-best', '', this.defiBox);
-    this.defiGo = h('button', 'vx-btn vx-btn-swarm', 'Défi du jour', this.defiBox);
+    this.defiGo = h('button', 'vx-btn', 'Défi du jour', this.defiBox);
     this.defiGo.addEventListener('click', () => act.lancerDefi());
     // bac à sable : une partie séparée où tout est permis (planète, stade et graine au choix)
     const bacBox = h('div', 'vx-start-bac', undefined, this.el);
@@ -462,6 +467,7 @@ export class StartScreen {
     }
     this.resumeLabel.textContent = info && info.courante === 'defi' ? 'Défi en cours' : info && info.courante === 'bac' ? 'Bac à sable en cours' : 'Partie sauvegardée';
     this.resumeBox.hidden = !resume;
+    this.rapideBox.hidden = !!resume || !first;
     this.seedIn.value = ''; this.seedErr.hidden = true;
     this.resumeText.textContent = resume || '';
     this.newTitle.hidden = !resume;
