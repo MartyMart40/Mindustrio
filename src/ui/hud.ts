@@ -1895,6 +1895,8 @@ export class Hud {
     const all = h('button', 'vx-btn', 'Tout voir', row);
     all.addEventListener('click', () => { this.newsPop.hidden = true; this.toggle('nouveautes'); });
     pop.hidden = false;
+    // le focus va sur « Compris » : Entrée ou Espace la referment, Échap aussi
+    ok.focus({ preventScroll: true });
   }
 
   private status(t: string): void { this.menuStatus.textContent = t; }
@@ -1924,8 +1926,10 @@ export class Hud {
   /** Petit écran : les panneaux y sont en plein écran et cachent le jeu. */
   private small(): boolean { return this.root.clientWidth <= 720 || this.root.clientHeight <= 520; }
 
-  /** Vrai derrière une fenêtre modale (accueil, menu, codex, Nouveautés, hauts faits, fin de défi, défaite) : les raccourcis du jeu n'y agissent pas. */
+  /** Vrai derrière une fenêtre modale (accueil, menu, codex, Nouveautés ou sa fenêtre du premier lancement, hauts faits, fin de défi, défaite) : les raccourcis du jeu n'y agissent pas. */
   modaleOuverte(): boolean {
+    // la fenêtre Nouveautés du premier lancement met aussi le jeu en pause : ses touches n'y agissent pas
+    if (!this.newsPop.hidden) return true;
     const o = this.open;
     return o === 'menu' || o === 'codex' || o === 'nouveautes' || o === 'hautsfaits' || o === 'defifin' || o === 'accueil' || o === 'defaite';
   }
