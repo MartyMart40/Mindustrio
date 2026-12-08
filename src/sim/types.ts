@@ -1091,6 +1091,12 @@ export interface GameState {
   vessieAbattus?: number;
   /** Fanal : humains tombés (de n'importe quelle cause) à moins de FANAL.rayon tuiles d'un fanal allumé (haut fait « Piège à lumière »). Absent : aucun. */
   fanalTues?: number;
+  /** Éclipse : humains tombés (de n'importe quelle cause) pendant qu'une éclipse est en cours (haut fait « Soleil noir »). Absent : aucun. */
+  eclipseTues?: number;
+  /** Caverne de cristal : humains tués par l'éclat d'une grappe (haut fait « Éclat fatal »). Absent : aucun. */
+  cristalTues?: number;
+  /** Brouilleurs humains abattus (haut fait « Fin du brouillage »). Absent : aucun. */
+  brouilleursAbattus?: number;
   /** Nuits entières traversées avec au moins HAUTS_FAITS_NEUFS.nuitNoctules noctules et sans en perdre une (haut fait « Aube au complet »). Absent : aucune. */
   nuitsIntactes?: number;
   /** Nuit en cours, suivie pour « Aube au complet » : `perdue` passe à vrai dès qu'une noctule meurt. Absent le jour. */

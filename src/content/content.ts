@@ -943,6 +943,8 @@ export const HAUTS_FAITS_NEUFS = {
   tireursEteints: 3, vessieAbattus: 15,
   /** fanal : humains tués à portée d'un fanal allumé */
   fanalTues: 40,
+  /** éclipse : humains tombés pendant une éclipse ; caverne de cristal : humains tués par l'éclat d'une grappe ; brouilleurs abattus */
+  eclipseTues: 25, cristalTues: 30, brouilleursAbattus: 10,
 };
 
 /** Seuils des hauts faits de base (biomasse, glandes, animaux, humains, assauts, rapidité, réseau, corps, créatures). */

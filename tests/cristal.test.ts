@@ -235,6 +235,22 @@ describe('caverne de cristal : résonance', () => {
     expect(faible.hp).toBeLessThanOrEqual(0);
   });
 
+  it('compte les humains tués par l\'éclat (haut fait), pas les blessés ; le compteur survit à la sauvegarde', () => {
+    const { s, g } = trouve();
+    expect(s.cristalTues).toBeUndefined();
+    const fort = spawnHuman(s, 'soldat', g.x + 0.5, g.y + 0.5);
+    fort.hp = fort.maxHp = 1e6;
+    const faible = spawnHuman(s, 'eclaireur', g.x + 0.5 + 1, g.y + 0.5);
+    faible.hp = 1;
+    s.tick = ticEclat(g);
+    tickCristal(s);
+    expect(s.cristalTues).toBe(1);
+    s.cristalTues = 5;
+    expect(deserialize(serialize(s)).cristalTues).toBe(5);
+    expect(deserialize(serialize(trouve().s)).cristalTues).toBeUndefined();
+    expect(deserialize(serialize(s).replace('"cristalTues":5', '"cristalTues":-2')).cristalTues).toBeUndefined();
+  });
+
   it('ne fait rien entre deux éclats', () => {
     const { s, g } = trouve();
     const h = spawnHuman(s, 'soldat', g.x + 0.5, g.y + 0.5);

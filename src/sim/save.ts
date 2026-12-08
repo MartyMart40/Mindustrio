@@ -247,7 +247,7 @@ export function deserialize(text: string): GameState {
   for (const c of state.creatures.values()) if (c.nm !== undefined && !nueeSaine(c.nm)) delete c.nm;
   if (state.nueeLarguees !== undefined && !(Number.isFinite(state.nueeLarguees) && state.nueeLarguees >= 0)) delete state.nueeLarguees;
   // compteurs des hauts faits récents : un compteur abîmé est oublié, une ancienne sauvegarde n'en a pas
-  for (const k of ['ralliementChutes', 'gazTues', 'soinsCeleste', 'lancesAbattus', 'noctuleTues', 'noctuleOmbre', 'noctuleEclos', 'tireursEteints', 'vessieAbattus', 'nuitsIntactes', 'fanalTues'] as const) {
+  for (const k of ['ralliementChutes', 'gazTues', 'soinsCeleste', 'lancesAbattus', 'noctuleTues', 'noctuleOmbre', 'noctuleEclos', 'tireursEteints', 'vessieAbattus', 'nuitsIntactes', 'fanalTues', 'eclipseTues', 'cristalTues', 'brouilleursAbattus'] as const) {
     const v = state[k];
     if (v !== undefined && !(Number.isFinite(v) && v >= 0)) delete state[k];
   }

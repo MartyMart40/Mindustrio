@@ -94,6 +94,9 @@ const CAS: Record<string, { ok: (s: GameState) => void; sous: (s: GameState) => 
   'derniere-lueur': { ok: (s) => { s.tireursEteints = N.tireursEteints; }, sous: (s) => { s.tireursEteints = N.tireursEteints - 1; } },
   'pluie-de-filaments': { ok: (s) => { s.vessieAbattus = N.vessieAbattus; }, sous: (s) => { s.vessieAbattus = N.vessieAbattus - 1; } },
   'piege-a-lumiere': { ok: (s) => { s.fanalTues = N.fanalTues; }, sous: (s) => { s.fanalTues = N.fanalTues - 1; } },
+  'soleil-noir': { ok: (s) => { s.eclipseTues = N.eclipseTues; }, sous: (s) => { s.eclipseTues = N.eclipseTues - 1; } },
+  'eclat-fatal': { ok: (s) => { s.cristalTues = N.cristalTues; }, sous: (s) => { s.cristalTues = N.cristalTues - 1; } },
+  'fin-du-brouillage': { ok: (s) => { s.brouilleursAbattus = N.brouilleursAbattus; }, sous: (s) => { s.brouilleursAbattus = N.brouilleursAbattus - 1; } },
   'creatures-30': { ok: (s) => flotte(s, B.creatures, 0, 0), sous: (s) => flotte(s, B.creatures - 1, 0, 0) },
 };
 
@@ -158,6 +161,9 @@ describe('hauts faits : descriptions liées aux seuils', () => {
     expect(d('derniere-lueur')).toContain(String(N.tireursEteints));
     expect(d('pluie-de-filaments')).toContain(String(N.vessieAbattus));
     expect(d('piege-a-lumiere')).toContain(String(N.fanalTues));
+    expect(d('soleil-noir')).toContain(String(N.eclipseTues));
+    expect(d('eclat-fatal')).toContain(String(N.cristalTues));
+    expect(d('fin-du-brouillage')).toContain(String(N.brouilleursAbattus));
     expect(d('glandes-20')).toContain(String(B.glandes));
     expect(d('animaux-50')).toContain(String(B.animaux));
     expect(d('assaut-5')).toContain(String(B.assautMoyen));
