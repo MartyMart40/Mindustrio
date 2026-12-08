@@ -816,6 +816,8 @@ export type SimEvent =
   | { type: 'fumerolle'; x: number; y: number }
   /** marais toxique : une bulle de gaz éclate en (x, y) (naissance du nuage toxique). */
   | { type: 'bulleGaz'; x: number; y: number }
+  /** caverne de cristal : une grappe libère son éclat en (x, y). */
+  | { type: 'eclatCristal'; x: number; y: number }
   | { type: 'bombeLave'; x: number; y: number }
   /** sim-08 : une évolution héritée se réveille (gratuite ; un événement 'evolution' l'accompagne). */
   | { type: 'heritage'; id: string }

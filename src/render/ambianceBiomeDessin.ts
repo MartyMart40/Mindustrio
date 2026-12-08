@@ -12,9 +12,9 @@ import type { Style } from './style';
 import { hash01 } from './ambianceCielMath';
 import {
   BRAISES_MAX, BRINS_MAX, CAILLOUX_MAX, CENDRES_MAX, CHAMPIS_MAX, ETOILES_NETTES_MAX, GOUTTES_MAX, INSECTES_PAR_NUEE,
-  LIBELLULES_MAX, LUCIOLES_PLUS_MAX, NAPPES_MAX, NUEES_MAX, OISEAUX_MAX, POUDRE_MAX, RAFALES_MAX, RAPACES_MAX, RAYONS_MAX,
+  ECLATS_MAX, LIBELLULES_MAX, LUCIOLES_PLUS_MAX, NAPPES_MAX, NUEES_MAX, OISEAUX_MAX, POUDRE_MAX, RAFALES_MAX, RAPACES_MAX, RAYONS_MAX,
   VAPEURS_MAX,
-  braiseEn, brinEn, cailloutEn, cendreEn, deriveVent, etoileNetteEn, goutteEn, insecteEn, libelluleEn, modPos, nappeEn,
+  braiseEn, brinEn, cailloutEn, cendreEn, deriveVent, eclatCaveEn, etoileNetteEn, goutteEn, insecteEn, libelluleEn, modPos, nappeEn,
   oiseauEn, pulseChampi, rafaleFroideEn, rafaleVent, rapaceEn, rayonJungleEn, vapeurEn,
 } from './ambianceBiomeMath';
 import type { EtatBiome } from './ambianceBiomeMath';
@@ -44,6 +44,8 @@ interface Coul {
   brumeM: string; brumeB: string; rapace: string; caillou: string; etoileN: string; rafale: string;
   /** jungle : goutte, rayon, insecte, vapeur, champignon, luciole, trois oiseaux */
   goutte: string; rayonJ: string; insecte: string; vapeurC: string; champi: string; luciolePlus: string; ois: string[];
+  /** caverne de cristal : voile des profondeurs, éclat de poussière */
+  cave: string; eclatC: string;
   /** part de l'intensité de la teinte du ciel et des nappes dans ce style */
   teinte: number;
 }
@@ -54,6 +56,7 @@ const COUL: Record<Style, Coul> = {
     brumeM: '#e4ecf2', brumeB: '#5f7fd0', rapace: '#2b2622', caillou: '#8c8279', etoileN: '#ffffff', rafale: '#eaf6ff',
     goutte: '#c4ecff', rayonJ: '#fff0a8', insecte: '#2a2418', vapeurC: '#fff1c8', champi: '#52ffc4', luciolePlus: '#d4ff5c',
     ois: ['#ff3b2e', '#2e9cff', '#ffd52e'],
+    cave: '#1c1240', eclatC: '#b8a4ff',
   },
   neon: {
     ciel: '#ff3ad2', cendre: '#d2b4ff', cendre2: '#8a6cff', braise: '#ff3ad2', givre: '#18ffd6', givre2: '#7a8cff', brume: '#2cffd0',
@@ -61,6 +64,7 @@ const COUL: Record<Style, Coul> = {
     brumeM: '#7affee', brumeB: '#7a6cff', rapace: '#ff3ad2', caillou: '#a58cff', etoileN: '#c4fff4', rafale: '#bff6ff',
     goutte: '#42ffd8', rayonJ: '#ff9be0', insecte: '#ffe14a', vapeurC: '#ff9be0', champi: '#ff3ad2', luciolePlus: '#42ffd8',
     ois: ['#ff3ad2', '#18ffd6', '#ffe14a'],
+    cave: '#16063a', eclatC: '#5affff',
   },
   encre: {
     ciel: '#a8986c', cendre: '#4a3b2c', cendre2: '#3a2c1e', braise: '#3a2c1e', givre: '#4a3b2c', givre2: '#4a3b2c', brume: '#a8986c',
@@ -68,6 +72,7 @@ const COUL: Record<Style, Coul> = {
     brumeM: '#a8986c', brumeB: '#a8986c', rapace: '#3a2c1e', caillou: '#4a3b2c', etoileN: '#4a3b2c', rafale: '#4a3b2c',
     goutte: '#4a3b2c', rayonJ: '#a8986c', insecte: '#3a2c1e', vapeurC: '#a8986c', champi: '#3a2c1e', luciolePlus: '#3a2c1e',
     ois: ['#3a2c1e', '#4a3b2c', '#3a2c1e'],
+    cave: '#4a3b2c', eclatC: '#3a2c1e',
   },
 };
 
@@ -90,6 +95,9 @@ interface Lutins {
   rayon: HTMLCanvasElement;
   champi: HTMLCanvasElement;
   luciole: HTMLCanvasElement;
+  /** caverne de cristal : voile vertical violet (4 x 128) et halo d'un éclat de poussière */
+  cave: HTMLCanvasElement;
+  eclat: HTMLCanvasElement;
 }
 
 /** Halo rond doux de côté `n`. */
@@ -211,7 +219,17 @@ function fabriquer(style: Style): Lutins | null {
     gh.addColorStop(0, 'rgba(0,0,0,0)'); gh.addColorStop(0.5, 'rgba(0,0,0,1)'); gh.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gh; g.fillRect(0, 0, 36, 256);
   }
-  return { ciel, givre, brume, poussiere, trainee, braise, brumeM, brumeB, vapeur, rayon, champi, luciole };
+  r = creer(4, 128);
+  const eclat = halo(c.eclatC, 32);
+  if (!r || !eclat) return null;
+  const cave = r[0];
+  {
+    const g = r[1];
+    const gr = g.createLinearGradient(0, 0, 0, 128);
+    gr.addColorStop(0, rgba(c.cave, 0.5)); gr.addColorStop(0.5, rgba(c.cave, 0.16)); gr.addColorStop(1, rgba(c.cave, 0.46));
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
+  }
+  return { ciel, givre, brume, poussiere, trainee, braise, brumeM, brumeB, vapeur, rayon, champi, luciole, cave, eclat };
 }
 
 /** Points d'eau relevés autour de la vue (coordonnées monde, en tuiles), prêtés par AmbianceCiel. */
@@ -255,6 +273,12 @@ export class AmbianceBiome {
       g.globalAlpha = Math.min(1, s.cielCendres) * 0.3 * c.teinte;
       g.drawImage(L.ciel, 0, 0, w, h);
     }
+    // caverne de cristal : un voile violet sur tout l'écran, puis la poussière qui scintille
+    if (s.voileCave > 0.01) {
+      g.globalAlpha = Math.min(1, s.voileCave) * 0.4 * (style === 'encre' ? 0.5 : 1);
+      g.drawImage(L.cave, 0, 0, w, h);
+    }
+    if (s.eclatsCave > 0.01 && !fige) this.eclatsCave(g, L, w, h, t, s.eclatsCave, c, style);
     if (s.poussiere > 0.01) this.poussiere(g, L, w, h, t, s.poussiere, c, fige);
     if (s.brumeMarais > 0.01) this.brumeMarais(g, L, cam, w, h, t, s.brumeMarais, eau, fige, style);
     if (s.pluieCendres > 0.01 && !fige) this.cendres(g, L, w, h, t, s, c, style);
@@ -493,6 +517,26 @@ export class AmbianceBiome {
       g.fillStyle = c.ois[i % 3];
       g.beginPath(); g.arc(x + d * 5, y - 0.5, 2.6, 0, TAU); g.fill();
     }
+  }
+
+  /** Poussière de cristal : de petits éclats qui montent lentement et scintillent (Encre : points d'encre). */
+  private eclatsCave(g: CanvasRenderingContext2D, L: Lutins, w: number, h: number, t: number, f: number, c: Coul, style: Style): void {
+    const n = Math.max(1, Math.round(ECLATS_MAX * Math.min(1, f)));
+    const encre = style === 'encre';
+    const o = this.tmp;
+    if (!encre) g.globalCompositeOperation = 'lighter';
+    g.fillStyle = c.eclatC;
+    for (let i = 0; i < n; i++) {
+      eclatCaveEn(i, t, w, h, o);
+      const a = f * (0.12 + 0.88 * o[2]);
+      if (a < 0.05) continue;
+      g.globalAlpha = Math.min(1, a);
+      if (encre) { g.fillRect(o[0] - 1, o[1] - 1, 2.2, 2.2); continue; }
+      const sz = 5 + 7 * o[2];
+      g.drawImage(L.eclat, o[0] - sz, o[1] - sz, sz * 2, sz * 2);
+      g.fillRect(o[0] - 0.9, o[1] - 0.9, 1.8, 1.8);
+    }
+    g.globalCompositeOperation = 'source-over';
   }
 
   /** Champignons bioluminescents au pied des arbres : de petits halos qui pulsent (Encre : points d'encre). */

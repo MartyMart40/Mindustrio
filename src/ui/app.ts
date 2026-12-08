@@ -2610,6 +2610,9 @@ export function mount(root: HTMLElement): void {
         case 'fumerolle':
           sfx.vapeur(Math.hypot(ev.x - cam.x, ev.y - cam.y));
           break;
+        case 'eclatCristal':
+          sfx.eclatCristal(Math.hypot(ev.x - cam.x, ev.y - cam.y));
+          break;
         case 'bombeLave': {
           const d = Math.hypot(ev.x - cam.x, ev.y - cam.y);
           if (d < 60) sfx.play('explosion');

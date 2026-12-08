@@ -23,6 +23,7 @@ import { tickArbre } from './arbre';
 import { awakenLegacy, evolve, overdrive, stadeDepart, tickBrain } from './evolution';
 import { tickWeather } from './weather';
 import { tickToxique } from './toxique';
+import { tickCristal } from './cristal';
 import { tickVolcan } from './volcan';
 import { tickCombat } from './combat';
 import { tickWaves } from './waves';
@@ -116,6 +117,7 @@ export function tick(state: GameState): void {
   tickWeather(state); // sim-08
   tickVolcan(state); // volcan : brûlure, Chaleur, fumerolles, bombes de l'éruption (sort tout de suite ailleurs)
   tickToxique(state); // marais toxique : nuages des bulles de gaz (sort tout de suite ailleurs)
+  tickCristal(state); // caverne de cristal : éclat des grappes qui résonnent (sort tout de suite ailleurs)
   tickDefi(state); // défi du jour : score figé à 20 minutes
   if (state.bac !== undefined) tickBac(state); // bac à sable : ressources illimitées
   if (state.legacy !== undefined && state.tick % TPS === 0) awakenLegacy(state); // sim-08 : par sûreté

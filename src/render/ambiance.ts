@@ -112,6 +112,11 @@ const ANIMES_BIOME: Record<string, Regle[]> = {
     { terrain: EAU, kind: 'scintille', p: 0.05 }, { terrain: EAU, kind: 'onde', p: 0.12, rive: true }, { terrain: EAU, kind: 'bulle', p: 0.09 },
     { terrain: SOL, kind: 'herbe', p: 0.05 }, { terrain: SOL, kind: 'luciole', p: 0.04 }, { terrain: SOL, kind: 'bulle', p: 0.015 },
   ],
+  // caverne de cristal : des éclats de cristal qui scintillent sur le sol, un lac noir qui ondule, quelques bulles
+  cristal: [
+    { terrain: EAU, kind: 'scintille', p: 0.07 }, { terrain: EAU, kind: 'onde', p: 0.08, rive: true }, { terrain: EAU, kind: 'bulle', p: 0.02 },
+    { terrain: SOL, kind: 'scintille', p: 0.06 },
+  ],
   // banquise : éclats de givre qui scintillent sur la neige, rien dans les crevasses
   banquise: [
     { terrain: SOL, kind: 'scintille', p: 0.05 },

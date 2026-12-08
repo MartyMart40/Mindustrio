@@ -6,7 +6,7 @@
  * garanties de départ (bosquets, fer, or...) d'une courte liste calculée par graine.
  * Rien ne dépend de l'ordre dans lequel les morceaux sont générés.
  */
-import { ANIMALS, BIOMES, CONQUEST, NODE_MIN_DIST, OUTPOST, TOXIQUE, VOLCAN, biomeOf } from '../content/content';
+import { ANIMALS, BIOMES, CONQUEST, CRISTAL, NODE_MIN_DIST, OUTPOST, TOXIQUE, VOLCAN, biomeOf } from '../content/content';
 import type { Biome } from '../content/content';
 import { biomeRules, planetRichness, rawTargets, traitOf } from './scale';
 import type { PlanetTarget } from './scale';
@@ -210,6 +210,47 @@ export function bullesDuMorceau(seed: number, planet: number, cx: number, cy: nu
   BIO = saved;
   if (bullesMemo.size > 600) bullesMemo.clear();
   bullesMemo.set(key, out);
+  return out;
+}
+
+/** Une grappe de cristaux : tuile, période (tics), décalage de sa phase (voir etatGrappe dans cristal.ts) et graine de sa forme. */
+export interface Grappe { x: number; y: number; periode: number; decalage: number; graine: number }
+const SANS_GRAPPE: Grappe[] = [];
+const grappesMemo = new Map<string, Grappe[]>();
+
+/**
+ * Grappes de cristaux d'un morceau : une cellule de CRISTAL.grappe.cellule tuiles en porte une avec la probabilité proba, sur du
+ * sol naturel (ni eau ni roche), jamais près du point de chute. PUR (graine + planète + morceau), mémorisé.
+ */
+export function grappesDuMorceau(seed: number, planet: number, cx: number, cy: number): readonly Grappe[] {
+  if (biomeOf(planet).regles?.resonance !== true) return SANS_GRAPPE;
+  const key = seed + ':' + planet + ':' + cx + ',' + cy;
+  const memo = grappesMemo.get(key);
+  if (memo !== undefined) return memo;
+  const G = CRISTAL.grappe, C = G.cellule;
+  const out: Grappe[] = [];
+  const saved = BIO;
+  BIO = biomeOf(planet);
+  const gx0 = Math.floor((cx * CHUNK) / C), gx1 = Math.floor((cx * CHUNK + CHUNK - 1) / C);
+  const gy0 = Math.floor((cy * CHUNK) / C), gy1 = Math.floor((cy * CHUNK + CHUNK - 1) / C);
+  for (let gy = gy0; gy <= gy1; gy++) {
+    for (let gx = gx0; gx <= gx1; gx++) {
+      if (hash2(mix(seed, 135), gx, gy) >= G.proba) continue;
+      let x = gx * C + 3 + Math.floor(hash2(mix(seed, 136), gx, gy) * (C - 6));
+      let y = gy * C + 3 + Math.floor(hash2(mix(seed, 137), gx, gy) * (C - 6));
+      if (Math.floor(x / CHUNK) !== cx || Math.floor(y / CHUNK) !== cy) continue; // la grappe appartient au morceau qui la contient
+      // à l'écart des bords du morceau (de grands cristaux qui montent ne sont pas coupés par la texture voisine)
+      x = Math.max(cx * CHUNK + 2, Math.min(cx * CHUNK + CHUNK - 3, x));
+      y = Math.max(cy * CHUNK + 3, Math.min(cy * CHUNK + CHUNK - 3, y));
+      if (x * x + y * y < G.distMin * G.distMin) continue;
+      if (baseTerrain(seed, x, y) !== Terrain.Sol) continue;
+      const periode = G.periode[0] + Math.floor(hash2(mix(seed, 138), gx, gy) * (G.periode[1] - G.periode[0]));
+      out.push({ x, y, periode, decalage: Math.floor(hash2(mix(seed, 139), gx, gy) * periode), graine: Math.floor(hash2(mix(seed, 140), gx, gy) * 65536) });
+    }
+  }
+  BIO = saved;
+  if (grappesMemo.size > 600) grappesMemo.clear();
+  grappesMemo.set(key, out);
   return out;
 }
 
@@ -568,6 +609,15 @@ export function generateChunk(seed: number, cx: number, cy: number, planet = 1):
   if (BIO.regles?.vase === true) {
     for (const b of bullesDuMorceau(seed, planet, cx, cy)) {
       const i = (b.y - y0) * CHUNK + (b.x - x0);
+      terrain[i] = Terrain.Sol; nodeKind[i] = NodeKind.Aucun; nodeAmount[i] = 0;
+    }
+    BIO = biomeOf(planet); RICH = planetRichness(planet);
+  }
+
+  // 5c. caverne de cristal : le sol d'une grappe est nu (ni arbre ni gisement)
+  if (BIO.regles?.resonance === true) {
+    for (const gr of grappesDuMorceau(seed, planet, cx, cy)) {
+      const i = (gr.y - y0) * CHUNK + (gr.x - x0);
       terrain[i] = Terrain.Sol; nodeKind[i] = NodeKind.Aucun; nodeAmount[i] = 0;
     }
     BIO = biomeOf(planet); RICH = planetRichness(planet);

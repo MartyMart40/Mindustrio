@@ -61,6 +61,13 @@ function shapedTree(shape: string, x: number, y: number, r: number, hh: number, 
       if (!lod) { circ(tLight, x - k * 0.2, y - k * 0.75, k * 0.3); circ(tLight, x - k * 0.7, y - k * 0.1, k * 0.24); }
       break;
     }
+    case 'fungus': // caverne de cristal : champignon géant, pied épais et large chapeau
+      if (!lod) ell(tShadow, x + 0.08, y + r * 0.6, r * 1.3, r * 0.5);
+      ell(tDark, x, y + r * 0.35, r * 0.36, r * 0.72);
+      ell(tDark, x, y - r * 0.1, r * 1.45, r * 0.88);
+      ell(tMid, x - 0.04, y - r * 0.2, r * 1.15, r * 0.62);
+      if (!lod) { circ(tLight, x - r * 0.45, y - r * 0.38, r * 0.2); circ(tLight, x + r * 0.35, y - r * 0.22, r * 0.14); }
+      break;
     case 'swamp': // marais toxique : surtout des arbres morts, quelques palétuviers fatigués
       shapedTree(hh < 0.62 ? 'dead' : 'mangrove', x, y, r, hh, lod, tShadow, tDark, tMid, tLight);
       break;

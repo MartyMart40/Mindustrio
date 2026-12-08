@@ -1663,6 +1663,8 @@ export interface BiomeRules {
   vase?: boolean;
   /** marais toxique : brouillard bas qui réduit la portée de tir des humains (voir TOXIQUE.brume) */
   brouillard?: boolean;
+  /** caverne de cristal : grappes de cristaux qui résonnent et libèrent un éclat qui blesse les humains (voir CRISTAL) */
+  resonance?: boolean;
 }
 /**
  * Glace de la banquise : sur une plaque de glace, les humains à pied filent `vitesse` fois plus vite mais ratent
@@ -1714,6 +1716,19 @@ export const TOXIQUE = {
   },
   brume: { reduc: 0.3, echelle: 22 },
 };
+/**
+ * Caverne de cristal (planètes 17, 34...). Grappes : une cellule de `grappe.cellule` tuiles en porte une avec la probabilité
+ * `grappe.proba`, posée sur du sol naturel, jamais à moins de `grappe.distMin` tuiles de l'origine. Résonance : tous les
+ * `periode` tics (tirage propre à chaque grappe) la grappe se charge `charge` tics (elle luit de plus en plus et un anneau
+ * annonce la zone), puis libère un éclat : chaque humain à pied dans le rayon `rayon` perd `humain` pv d'un coup, et le rendu
+ * garde l'écho `echo` tics. La colonie (organes, tentacules, créatures) n'en souffre pas.
+ */
+export const CRISTAL = {
+  grappe: {
+    cellule: 14, proba: 0.34, distMin: 20, periode: [13 * TPS, 21 * TPS] as [number, number],
+    charge: Math.round(1.4 * TPS), echo: Math.round(0.9 * TPS), rayon: 2.8, humain: 14,
+  },
+};
 export const BIOMES: Biome[] = [
   { id: 'prairie', name: 'Prairie', desc: 'Plaines tempérées, bosquets et rivières. Le monde où tout commence.',
     palette: { sol: '#3a4b28', sol2: '#44572d', roche: '#6e6c64', eau: '#2a5a82', arbre: '#58b03c' },
@@ -1751,6 +1766,10 @@ export const BIOMES: Biome[] = [
     palette: { sol: '#25382c', sol2: '#2c4333', roche: '#4b5446', eau: '#305626', arbre: '#4a5a34' },
     water: -0.05, rock: 0.03, forest: 0.9, treeRich: 0.9, oreRich: 0.95, oreFreq: 0.9, oreDist: 1,
     regles: { nom: 'Vase et miasmes', vase: true, brouillard: true, bastionHp: 1.15, meteo: 'miasmes' } },
+  { id: 'cristal', name: 'Caverne de cristal', desc: "Un monde souterrain : un sol sombre, des lacs noirs et de grandes grappes de cristaux qui luisent dans le noir. Chaque grappe résonne à intervalles réguliers : elle se charge (elle luit de plus en plus, un anneau marque la zone), puis libère un éclat qui blesse d’un coup tous les humains à pied tout près. Ta colonie n’en souffre pas : il suffit d’attirer l’assaut vers les cristaux. Les bastions y sont 10 % plus solides.",
+    palette: { sol: '#1d1a2e', sol2: '#262241', roche: '#3a3558', eau: '#1c3f66', arbre: '#6a5aa8' },
+    water: 0.03, rock: -0.03, forest: 0.8, treeRich: 0.95, oreRich: 1, oreFreq: 1, oreDist: 1,
+    regles: { nom: 'Résonance', resonance: true, bastionHp: 1.1 } },
 ];
 // ============================================================ météo et caractère des colonies (sim-08)
 /**
@@ -1825,7 +1844,7 @@ export const CARACTERES: CaractereDef[] = [
 /**
  * Biome de la planète numéro `planet` (1 = prairie, puis les six premiers en boucle). La banquise prend chaque
  * septième planète (7, 14...) ; le volcan prend chaque onzième (11, 22...), la banquise gardant la priorité quand les deux
- * tombent ensemble (77...) ; le marais toxique prend chaque treizième (13, 26...), après les deux autres (91, 143...) : toutes les autres gardent le biome qu'elles avaient avant leur arrivée,
+ * tombent ensemble (77...) ; le marais toxique prend chaque treizième (13, 26...), après les deux autres (91, 143...) ; la caverne de cristal prend chaque dix-septième (17, 34...), en dernier : toutes les autres gardent le biome qu'elles avaient avant leur arrivée,
  * pour que les sauvegardes existantes se rechargent sur le même monde.
  */
 export const BIOMES_BOUCLE = 6;
@@ -1834,6 +1853,7 @@ export function biomeOf(planet: number): Biome {
   if (n % 7 === 0) return BIOMES[BIOMES_BOUCLE];
   if (n % 11 === 0) return BIOMES[BIOMES_BOUCLE + 1]; // le volcan (la banquise garde la priorité : 77, 154...)
   if (n % 13 === 0) return BIOMES[BIOMES_BOUCLE + 2]; // le marais toxique (banquise et volcan gardent la priorité : 91, 143...)
+  if (n % 17 === 0) return BIOMES[BIOMES_BOUCLE + 3]; // la caverne de cristal (les quatre autres rares gardent la priorité : 119, 187...)
   return BIOMES[(n - 1) % BIOMES_BOUCLE];
 }
 

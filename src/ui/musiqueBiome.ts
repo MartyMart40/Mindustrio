@@ -34,6 +34,8 @@ export const PROFILS_RYTHME: Record<string, ProfilRythme> = {
   volcan: { freq: 85, q: 1.3, mesures: [[{ t: 0, dur: 0.6, vel: 0.5 }, { t: 1.5, dur: 0.35, vel: 0.3 }, { t: 2, dur: 0.6, vel: 0.48 }, { t: 3.5, dur: 0.3, vel: 0.3 }], [{ t: 0, dur: 0.6, vel: 0.5 }, { t: 0.75, dur: 0.3, vel: 0.28 }, { t: 2, dur: 0.6, vel: 0.46 }, { t: 2.5, dur: 0.3, vel: 0.3 }, { t: 3, dur: 0.4, vel: 0.4 }]] },
   // toxique : bulles qui crèvent, petits « bloup » graves groupés puis un silence
   toxique: { freq: 150, q: 4, mesures: [[{ t: 0.25, dur: 0.25, vel: 0.32 }, { t: 0.75, dur: 0.2, vel: 0.22 }, { t: 2.5, dur: 0.3, vel: 0.3 }], [{ t: 1.25, dur: 0.22, vel: 0.28 }, { t: 1.625, dur: 0.18, vel: 0.2 }, { t: 3.25, dur: 0.25, vel: 0.26 }]] },
+  // cristal : gouttes et tintements de cristal, notes claires espacées qui résonnent
+  cristal: { freq: 2100, q: 12, mesures: [[{ t: 0.75, dur: 0.3, vel: 0.2 }, { t: 1.5, dur: 0.25, vel: 0.13 }, { t: 3, dur: 0.35, vel: 0.17 }], [{ t: 2.25, dur: 0.3, vel: 0.15 }], [{ t: 0.5, dur: 0.3, vel: 0.14 }, { t: 3.25, dur: 0.3, vel: 0.18 }]] },
   // banquise : tintements de givre, rares et aigus, résonance cristalline
   banquise: { freq: 1500, q: 10, mesures: [[{ t: 0.5, dur: 0.35, vel: 0.2 }, { t: 2.25, dur: 0.3, vel: 0.15 }], [{ t: 1.75, dur: 0.4, vel: 0.18 }], []] },
 };

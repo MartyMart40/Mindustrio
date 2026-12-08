@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BROUILLEUR, LANCEFLAMMES, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, ARCHE, ECLIPSE, BOONS, FANAL, FUSEE, VESSIE, ERUPTION, VOLCAN, TOXIQUE, ESCADRILLE, MEDUSE_CEL, NOCTULE, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, ARCHE, ECLIPSE, BOONS, FANAL, FUSEE, VESSIE, ERUPTION, VOLCAN, TOXIQUE, CRISTAL, ESCADRILLE, MEDUSE_CEL, NOCTULE, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -685,6 +685,13 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   ]);
   const tb = entry(me, dotIcon('#c8d896'), 'Brouillard bas', 'Marais toxique : portée de tir réduite');
   h('p', 'vx-cx-desc', 'Des nappes de brouillard flottent sur le marais. Un humain à pied qui s’y tient voit sa portée de tir baisser jusqu’à ' + Math.round(TOXIQUE.brume.reduc * 100) + ' % au plus épais : il doit s’approcher davantage, et tes défenses le touchent avant qu’il ne tire. Les nappes ne bougent pas : on peut les repérer et y attirer l’assaut.', tb);
+  // caverne de cristal : les grappes qui résonnent
+  const cg = entry(me, dotIcon('#8a76f0'), 'Grappes de cristaux', 'Caverne de cristal : résonance');
+  h('p', 'vx-cx-desc', 'De grandes grappes de cristaux poussent sur le sol sombre de la caverne de cristal. Chacune résonne à son rythme, toutes les ' + Math.round(CRISTAL.grappe.periode[0] / TPS) + ' à ' + Math.round(CRISTAL.grappe.periode[1] / TPS) + ' s : pendant ' + sec(CRISTAL.grappe.charge) + ' elle luit de plus en plus fort et un anneau pointillé marque la zone, puis elle libère un éclat sonore.', cg);
+  facts(cg, [
+    ['Dégâts', 'Au moment de l’éclat, chaque humain à pied dans un rayon de ' + num(CRISTAL.grappe.rayon) + ' tuiles perd ' + CRISTAL.grappe.humain + ' pv d’un coup. Les volants n’en souffrent pas.'],
+    ['Ta colonie', 'Les organes, les tentacules et les créatures ne sentent rien : défends-toi près des grappes, ou attire-y l’assaut.'],
+  ]);
   const ec = entry(me, null, 'Colonies humaines', 'À partir de la planète 2');
   facts(ec, CARACTERES.map((c): [string, string] => [c.name, c.desc]));
   const eg = entry(me, null, 'Gènes qui changent une règle', 'Un par essaimage, gardés pour toujours');
