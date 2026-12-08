@@ -130,15 +130,15 @@ export class RenduConvoi {
   }
 
   /** Poussière derrière un camion qui roule : quelques volutes beiges de plus en plus larges et pâles, dans le repère monde. */
-  poussiere(g: CanvasRenderingContext2D, x: number, y: number, cap: number, id: number, time: number, zoom: number, reduit: boolean, lowDetail: boolean): void {
+  poussiere(g: CanvasRenderingContext2D, x: number, y: number, cap: number, id: number, time: number, zoom: number, reduit: boolean, lowDetail: boolean, echelle = 1, couleur = '#b9a98a'): void {
     const n = nombreVolutes(reduit, lowDetail);
     if (n === 0) return;
     const ux = -Math.cos(cap), uy = -Math.sin(cap);
-    g.fillStyle = '#b9a98a';
+    g.fillStyle = couleur;
     for (let i = 0; i < n; i++) {
-      const dist = 0.7 + i * 0.55;
-      const ondule = Math.sin(time * 5 + id * 1.7 + i * 1.3) * 0.12;
-      const r = 0.26 + i * 0.16;
+      const dist = (0.7 + i * 0.55) * echelle;
+      const ondule = Math.sin(time * 5 + id * 1.7 + i * 1.3) * 0.12 * echelle;
+      const r = (0.26 + i * 0.16) * echelle;
       g.globalAlpha = opaciteVolute(i, n);
       g.beginPath();
       g.arc(x + ux * dist - uy * ondule, y + uy * dist + ux * ondule, r, 0, TAU);

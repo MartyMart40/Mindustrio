@@ -1834,6 +1834,21 @@ function membres(g: Ctx, type: HumanId, x: number, y: number, u: number, ang: nu
   }
 }
 
+/** Position de la tête (en avant du centre) et rayon du casque des fantassins qui en portent un (variation individuelle). */
+const TETES: Partial<Record<HumanId, [number, number, number]>> = { soldat: [0.08, 0, 0.1], eclaireur: [0.1, 0, 0.085], sapeur: [0.2, 0, 0.125] };
+
+/** Casque : calotte sombre avec un reflet clair, posée sur la tête du fantassin. */
+function casqueHumain(g: Ctx, type: HumanId, x: number, y: number, u: number, ang: number): void {
+  const t = TETES[type];
+  if (!t) return;
+  const c = Math.cos(ang), sn = Math.sin(ang);
+  const hx = x + (t[0] * c - t[1] * sn) * u, hy = y + (t[0] * sn + t[1] * c) * u, r = t[2] * u;
+  g.fillStyle = '#4c5a3c'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.035 * u;
+  disc(g, hx, hy, r); g.fill(); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,0.45)';
+  disc(g, hx + c * r * 0.3 - sn * r * 0.25, hy + sn * r * 0.3 + c * r * 0.25, r * 0.28); g.fill();
+}
+
 /** Chenilles de roues du camion : des barrettes claires qui défilent sur les quatre roues (image clé m). */
 function barrettes(g: Ctx, x: number, y: number, u: number, ang: number, m: number): void {
   const c = Math.cos(ang), sn = Math.sin(ang);
@@ -1854,9 +1869,10 @@ function barrettes(g: Ctx, x: number, y: number, u: number, ang: number, m: numb
  * Silhouette d'un humain. `m` (0 à 3) : image clé de marche, avec jambes et bras des fantassins et barrettes de roues ;
  * -1 (par défaut) : dessin d'avant, sans membres.
  */
-export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number, ang: number, t: number, col: string, fin = true, hiver = false, m = -1): void {
+export function drawHuman(g: Ctx, type: HumanId, x: number, y: number, u: number, ang: number, t: number, col: string, fin = true, hiver = false, m = -1, casque = false): void {
   if (m >= 0) membres(g, type, x, y, u, ang, m, col);
   drawHumanBase(g, type, x, y, u, ang, t, col, fin);
+  if (casque) casqueHumain(g, type, x, y, u, ang);
   if (m >= 0 && type === 'camion') barrettes(g, x, y, u, ang, m);
   if (hiver && PARKA.has(type)) parka(g, x, y, u, ang);
 }

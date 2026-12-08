@@ -45,6 +45,8 @@ import type { Etirement } from './etirement';
 import { ChampFoulee } from './herbeFoulee';
 import { alerteBombes, embrasementChute, faisceauZeppelin, ombreChute, parachute, surcoucheZeppelin, ZEP_L, ZEP_W, capChute } from './zeppelinDessin';
 import { posChute } from '../sim/zeppelin';
+import { VARIANTE_NEUTRE, couleurDouille, couleurVariante, courbeTouche, avanceDouille, opaciteDouille, echellePoussiere, reagitAuxCoups, reculTouche, suspensionCamion, varianteHumain } from './humainsVie';
+import type { Suspension } from './humainsVie';
 import { HumanSprites, estBoss, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
 import { couleurAmi, couleurEnnemi, couleurMatiere, couleurVenin, normMode, paletteCouleurs } from './couleurs';
 import type { PaletteCouleurs } from './couleurs';
@@ -2872,10 +2874,10 @@ export class Renderer {
     if (state.flaques !== undefined) this.dessinerFlaques(state, x0, y0, x1, y1, time);
     if (this.zoomNow < 15 || (this.lowDetail && state.humans.size + state.creatures.size > 120 && this.zoomNow < 26)) { this.drawUnitsFar(state, x0, y0, x1, y1, ov, time); return; }
     const niv = this.niveauAnim = niveauAnimation(this.qualPref, this.lowDetail, this.calm || this.reduced);
-    const animMarche = marcheAnimee(niv), animActions = actionsAnimees(niv), A = this.anim;
+    const animVar = niv !== 'ancien', animMarche = marcheAnimee(niv), animActions = actionsAnimees(niv), A = this.anim;
     if (animActions) A.observer(state.fx, state.tick, time, this.frameNo, state.humans, state.creatures);
     if (this.frameNo % 300 === 0) A.purger(this.frameNo);
-    if (animActions) this.dessinerChutes(time);
+    if (animActions) { this.dessinerChutes(time); this.dessinerDouilles(time); }
     for (const an of state.animals.values()) {
       if (an.x < x0 - 1 || an.x > x1 + 1 || an.y < y0 - 1 || an.y > y1 + 1) continue;
       const [x, y, ang] = pos(an.id, an.x, an.y);
@@ -3022,10 +3024,14 @@ export class Renderer {
         g.globalAlpha = 1;
         if (h.type === 'zeppelin') faisceauZeppelin(g, h, x, y, ha[i], this.nuitDe(state));
       }
-      const col = couleurEnnemi(this.pal, h.type, HUMANS[h.type].color);
+      // variation individuelle (hachage de l'identifiant) : taille, teinte de l'uniforme (couleurs Normales), casque ; aucune en Basse
+      const vr = animVar ? varianteHumain(h.id, h.type) : VARIANTE_NEUTRE;
+      const col0 = couleurEnnemi(this.pal, h.type, HUMANS[h.type].color);
+      const col = vr.teinte !== 0 && mode === 'normales' ? couleurVariante(col0, vr.teinte) : col0;
       if (h.mark !== undefined) drawMarque(g, x, y, rayonHumain(h.type) + 0.45, h.mark, this.calm || this.reduced ? 0 : time);
       // animation : image clé de marche (jambes, rotors, roues) selon la vitesse réelle, recul au tir
-      let img = -1, rx = 0, ry = 0, tirAge = 1e9;
+      let img = -1, rx = 0, ry = 0, tirAge = 1e9, tk = 0;
+      let susp: Suspension | null = null;
       if (animMarche) {
         const f = A.fiche(h.id, h.type, true, x, y, ha[i], time);
         const dt = time - f.t, dist = Math.hypot(x - f.x, y - f.y);
@@ -3034,7 +3040,15 @@ export class Renderer {
         if (cad > 0) { if (dt > 0 && dt < 0.25) f.phase += dt * cad; } else f.phase = avancerPhase(f.phase, dist, fouleeHumain(h.type));
         f.x = x; f.y = y; f.ang = ha[i]; f.t = time; f.vu = this.frameNo; f.col = col;
         img = imageHumain(h.type, f.phase, f.v);
+        if (h.type === 'camion') susp = suspensionCamion(f.phase, f.v);
         if (animActions) {
+          if (reagitAuxCoups(h.type)) {
+            // coup reçu : les points de vie baissent, flash clair et petit recul
+            if (f.hp >= 0 && h.hp < f.hp) f.touche = time;
+            f.hp = h.hp;
+            tk = courbeTouche(time - f.touche);
+            if (tk > 0) { const k = reculTouche(h.type, tk); rx -= Math.cos(ha[i]) * k; ry -= Math.sin(ha[i]) * k; }
+          }
           tirAge = time - f.tir;
           const rc = courbeRecul(tirAge);
           if (rc > 0) { const k = reculHumain(h.type) * rc; rx = -Math.cos(ha[i]) * k; ry = -Math.sin(ha[i]) * k; }
@@ -3044,18 +3058,23 @@ export class Renderer {
       if (h.par !== undefined) { haut = Math.min(1, h.par / BOSS.zeppelin.descent) * 5.5; ry -= haut; }
       const bal = balancementMarche(h.type, reg);
       const moving = ov.prevX.get(h.id) !== h.x || ov.prevY.get(h.id) !== h.y;
-      const pose = poseMarche(bal, time, phaseHumain(h.id), moving || !!HUMANS[h.type].flying);
-      if (h.type === 'camion' && moving) this.convoi.poussiere(g, x, y, ha[i], h.id, time, this.zoomNow, this.calm || this.reduced, this.lowDetail);
+      const pose = susp !== null ? susp : poseMarche(bal, time, phaseHumain(h.id), moving || !!HUMANS[h.type].flying);
+      if (moving && (h.type === 'camion' || animMarche)) {
+        // poussière derrière les machines qui roulent ou marchent (blanche sur la neige) ; le camion en laisse aussi en Basse
+        const ep = echellePoussiere(h.type);
+        if (ep > 0) this.convoi.poussiere(g, x, y, ha[i], h.id, time, this.zoomNow, this.calm || this.reduced, this.lowDetail, ep, this.neige ? '#dfe8f0' : '#b9a98a');
+      }
       if (this.neige && moving && !HUMANS[h.type].flying && !estBoss(h.type)) this.pas.note(h.id, x, y, ha[i], time);
-      if (droit && hs.get(h.type, col, tm.a, !this.lowDetail, img)) {
+      if (droit && hs.get(h.type, col, tm.a, !this.lowDetail, img, vr.casque)) {
         // lutin pré-rendu tourné vers l'est : posé avec cap et balancement (une image clé de la planche si animé)
-        const S = hs.size / (Math.round(tm.a * 2) / 2);
+        const S = hs.size / (Math.round(tm.a * 2) / 2) * vr.echelle;
         g.save();
         g.translate(x + rx, y + pose.dy + ry); g.rotate(ha[i] + pose.rot);
         g.drawImage(hs.canvas!, hs.sx, 0, hs.size, hs.size, -S / 2, -S / 2, S, S);
+        if (tk > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.7 * tk; g.drawImage(hs.canvas!, hs.sx, 0, hs.size, hs.size, -S / 2, -S / 2, S, S); }
         g.restore();
-      } else if (img >= 0) drawHuman(g, h.type, x + rx, y + pose.dy + ry, 1, ha[i] + pose.rot, tempsImage(h.type, img), col, !this.lowDetail, this.neige, img);
-      else drawHuman(g, h.type, x, y + pose.dy, 1, ha[i] + pose.rot, time, col, !this.lowDetail, this.neige);
+      } else if (img >= 0) drawHuman(g, h.type, x + rx, y + pose.dy + ry, vr.echelle, ha[i] + pose.rot, tempsImage(h.type, img), col, !this.lowDetail, this.neige, img, vr.casque);
+      else drawHuman(g, h.type, x, y + pose.dy, vr.echelle, ha[i] + pose.rot, time, col, !this.lowDetail, this.neige, -1, vr.casque);
       if (h.type === 'zeppelin') surcoucheZeppelin(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail, col);
       if (h.par !== undefined) parachute(g, x, y + ry, Math.min(1, 1 - h.par / BOSS.zeppelin.descent + 0.3), col);
       if (tirAge < 0.08) this.eclairBouche(h.type, x + rx, y + pose.dy + ry, ha[i] + pose.rot, courbeEclair(tirAge));
@@ -3187,6 +3206,8 @@ export class Renderer {
         if (droit && hs.get(t, c.col, tm.a, !this.lowDetail, 0)) {
           const S = hs.size / (Math.round(tm.a * 2) / 2);
           g.drawImage(hs.canvas!, hs.sx, 0, hs.size, hs.size, -S / 2, -S / 2, S, S);
+          // le coup fatal : flash clair au début de la chute
+          if (u < 0.3) { g.globalCompositeOperation = 'lighter'; g.globalAlpha *= 0.8 * (1 - u / 0.3); g.drawImage(hs.canvas!, hs.sx, 0, hs.size, hs.size, -S / 2, -S / 2, S, S); }
         } else drawHuman(g, t, 0, 0, 1, 0, 0, c.col, !this.lowDetail, this.neige, 0);
       } else {
         const q = recroquevillement(u);
@@ -3194,6 +3215,22 @@ export class Renderer {
         drawCreature(g, c.type as CreatureId, 0, 0, 1, 0, c.ta, c.col);
       }
       g.restore();
+    }
+    g.globalAlpha = 1;
+  }
+
+  /** Douilles éjectées par les fusils : petits traits de laiton qui glissent et tournent, puis s'effacent (au-dessus du sol, sous les unités). */
+  private dessinerDouilles(time: number): void {
+    const A = this.anim;
+    if (A.tenirDouilles(time) === 0) return;
+    const g = this.g, w = Math.max(0.025, 1.4 / this.zoomNow);
+    g.strokeStyle = couleurDouille(styleCourant()); g.lineWidth = w; g.lineCap = 'butt';
+    for (const d of A.douilles) {
+      if (!d.actif) continue;
+      const age = time - d.t0, k = avanceDouille(age), r = d.rot + d.vrot * Math.min(age, 0.25);
+      const px = d.x + d.vx * k, py = d.y + d.vy * k, c = Math.cos(r) * 0.04, s = Math.sin(r) * 0.04;
+      g.globalAlpha = opaciteDouille(age);
+      g.beginPath(); g.moveTo(px - c, py - s); g.lineTo(px + c, py + s); g.stroke();
     }
     g.globalAlpha = 1;
   }
