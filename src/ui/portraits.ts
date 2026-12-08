@@ -51,7 +51,7 @@ export interface CtxPortrait {
 
 /** Pixels par tuile (pour 90 px de haut) des créatures dans leur portrait : les silhouettes très grandes sont réduites. */
 const ECHELLE_CREATURE: Partial<Record<CreatureId, number>> = {
-  kraken: 0.48, serpent: 0.115, tempete: 0.18, nueemere: 0.09, portenuee: 0.22, frelon: 1.0, irisee: 1.0, scarabee: 0.74, meduseceleste: 0.5, noctule: 1.35, libellule: 0.95, leviathan: 0.27, reine: 0.24,
+  kraken: 0.48, serpent: 0.115, tempete: 0.18, nueemere: 0.09, portenuee: 0.22, frelon: 1.0, irisee: 1.0, scarabee: 0.74, meduseceleste: 0.5, noctule: 1.12, libellule: 0.95, leviathan: 0.27, reine: 0.24,
   behemoth: 0.36, colosse: 0.45, broyeur: 0.6, bombe: 1.15, rampant: 0.95, veilleur: 0.9, moucheron: 0.7,
 };
 const ECHELLE_HUMAIN: Partial<Record<HumanId, number>> = {
@@ -288,12 +288,12 @@ export function dessinerSujet(g: Ctx, f: FicheBestiaire, c: CtxPortrait): void {
   // l'Arche volante : la vraie île ailée en vol, pas l'icône de son chantier (ses lutins demandent un vrai canevas)
   if (id === 'arche' && typeof document !== 'undefined') { portraitArche(g, cx, cy, c.w / ENVERGURE_ARCHE, t, c.fige, col, c.mode, c.dpr); return; }
   // la Vessie-sentinelle : le ballon en vol, filaments pendus, pas la souche de son chantier
-  if (id === 'vessie' && typeof document !== 'undefined') { portraitVessie(g, cx, cy, Math.min(c.h / 5, c.w / 2.3), t, c.fige, col, c.mode, c.dpr); return; }
+  if (id === 'vessie' && typeof document !== 'undefined') { portraitVessie(g, cx, cy, Math.min(c.h / 4.7, c.w / 2.3), t, c.fige, col, c.mode, c.dpr); return; }
   // le Fanal : à gauche allumé (vert et doré, la nuit), à droite le même bulbe pâle et éteint (le jour), un peu agrandis pour que la lueur tienne dans le cadre
   if (id === 'fanal') {
-    const uf = u * 1.15, tf = c.fige ? 0 : t * 0.7;
-    dessinerFanal(g, cx - uf * 0.62, cy, uf, tf, col, { allume: 1, detail: !c.fige, seed: 1 });
-    dessinerFanal(g, cx + uf * 0.62, cy, uf, 0, col, { allume: 0, detail: !c.fige });
+    const uf = u * 0.98, tf = c.fige ? 0 : t * 0.7;
+    dessinerFanal(g, cx - uf * 0.6, cy, uf, tf, col, { allume: 1, detail: !c.fige, seed: 1 });
+    dessinerFanal(g, cx + uf * 0.6, cy, uf, 0, col, { allume: 0, detail: !c.fige });
     return;
   }
   drawOrgan(g, id, cx, cy, u, t * 0.7, col);

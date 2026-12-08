@@ -34,7 +34,7 @@ export function regleLignes(r: BiomeRules | undefined): string[] {
   if (r.chaleur === true) out.push('Chaleur : les organes à moins de ' + VOLCAN.chaleur.rayon + ' tuiles de la lave produisent ' + pct(VOLCAN.chaleur.prod) + ' % de plus, mais perdent lentement des points de vie.');
   if (r.vase === true) out.push('Vase : les humains à pied avancent ' + Math.round((1 - TOXIQUE.vase.humain) * 100) + ' % moins vite sur la vase, tes créatures au sol ' + Math.round((1 - TOXIQUE.vase.creature) * 100) + ' % moins vite. Des bulles de gaz éclatent en nuages toxiques : les humains y perdent des points de vie, ta colonie y résiste.');
   if (r.brouillard === true) out.push('Brouillard bas : la portée de tir des humains à pied baisse jusqu’à ' + Math.round(TOXIQUE.brume.reduc * 100) + ' % dans les nappes les plus épaisses.');
-  if (r.resonance === true) out.push('Résonance : toutes les ' + Math.round(CRISTAL.grappe.periode[0] / TPS) + ' à ' + Math.round(CRISTAL.grappe.periode[1] / TPS) + ' s, chaque grappe de cristaux libère un éclat qui blesse d’un coup (' + CRISTAL.grappe.humain + ' PV) les humains à pied à moins de ' + CRISTAL.grappe.rayon + ' tuiles. Ta colonie y résiste.');
+  if (r.resonance === true) out.push('Résonance : toutes les ' + Math.round(CRISTAL.grappe.periode[0] / TPS) + ' à ' + Math.round(CRISTAL.grappe.periode[1] / TPS) + ' s, chaque grappe de cristaux libère un éclat qui blesse d’un coup (' + CRISTAL.grappe.humain + ' PV) les humains à pied à moins de ' + String(CRISTAL.grappe.rayon).replace('.', ',') + ' tuiles. Ta colonie y résiste.');
   if (r.meteo !== undefined) out.push('Météo : ' + METEO[r.meteo].name + '.');
   return out;
 }

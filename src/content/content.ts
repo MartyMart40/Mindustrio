@@ -552,7 +552,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   },
   // nuit : le Fanal, lumière-leurre qui détourne les humains vers un piège
   fanal: {
-    name: 'Fanal', desc: 'Une excroissance bioluminescente, posée sur le tapis. Le jour c’est un bulbe pâle et inerte. La nuit elle s’allume et attire les humains à moins de 9 tuiles : ils se détournent de leur cible pour venir la prendre pour cible, loin de tes organes fragiles et en plein dans tes épines et tes noctules (les noctules chassent mieux autour d’elle). Solide mais pas éternelle ; touchée fort, elle s’éteint 20 secondes pour se recharger, et ne les attire plus. 2 au plus.',
+    name: 'Fanal', desc: 'Un bulbe bioluminescent, posé sur le tapis. Le jour il est pâle et inerte. La nuit il s’allume et attire les humains à moins de 9 tuiles : ils se détournent de leur cible pour venir le frapper, loin de tes organes fragiles et en plein dans tes épines et tes noctules (les noctules chassent mieux autour de lui). Solide mais pas éternel ; touché fort, il s’éteint 20 secondes pour se recharger, et n’attire plus personne. 2 au plus.',
     cost: { biomasse: 160, chitine: 50, methane: 12 }, hp: 420, color: '#9fe0a8', stage: 3, place: 'tapis', buildTicks: 6 * TPS,
     fanal: true,
   },
