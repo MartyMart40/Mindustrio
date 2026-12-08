@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 94,
+    titre: 'Guide du milieu de partie',
+    date: '2026-12-08',
+    points: [
+      'Le guide des objectifs t’accompagne jusqu’au stade Ganglion, les conseils ne clignotent plus de l’un à l’autre, et un conseil qui demande un organe dit s’il te manque du fer pour le poser.',
+      'Les cartes de stade signalent que les Voies sont un choix exclusif, avec un bouton qui y mène.',
+      'Mise en page stable : les boutons Voir et Fais-le ne bougent plus quand une pastille apparaît, le tiroir d’organes laisse voir le cerveau, et le paysage sur téléphone et tablette est corrigé.',
+    ],
+  },
+  {
     version: 93,
     titre: 'Daltonisme et tutoriel',
     date: '2026-12-08',
@@ -54,15 +64,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Nouveau biome rare, la Caverne de cristal (planète 17 et ses multiples) : sol sombre, champignons géants et grappes de cristaux qui se chargent puis résonnent, blessant les humains à pied tout près. Attire-les vers les cristaux !',
       'La musique s’assombrit la nuit, avec de petits cris aigus quand tes noctules volent et un bourdon grave pendant les éclipses. Le Brouilleur se repère mieux (gilet jaune, antenne qui clignote), nouveau haut fait Piège à lumière pour le Fanal, et les touches ne passent plus pendant les cinématiques.',
-    ],
-  },
-  {
-    version: 88,
-    titre: 'Fanal et Brouilleur',
-    date: '2026-12-08',
-    points: [
-      'Nouvel organe de défense au stade 3, le Fanal (deux au plus) : la nuit, sa lueur attire les humains à 9 tuiles, loin de tes organes fragiles, et tes noctules frappent plus fort autour. Trop malmené, il s’éteint 20 secondes.',
-      'Nouvel ennemi dès la planète 5 (assaut 18), le Brouilleur : son antenne brouille tes phéromones, et tes créatures proches oublient drapeaux et postures. Il vient plus souvent si tu poses beaucoup de drapeaux : tue-le pour tout rétablir. Corrigé : le jeu pouvait rester figé si on chargeait une partie pendant la chute du cerveau-mère.',
     ],
   },
 ];

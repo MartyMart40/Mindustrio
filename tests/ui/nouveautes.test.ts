@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(93);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Daltonisme et tutoriel', 'Préavis du Mécha', 'Bulles de découverte', 'Équilibre de la nuit', 'Caverne de cristal', 'Fanal et Brouilleur']);
+    expect(NOUVEAUTES[0].version).toBe(94);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Guide du milieu de partie', 'Daltonisme et tutoriel', 'Préavis du Mécha', 'Bulles de découverte', 'Équilibre de la nuit', 'Caverne de cristal']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
