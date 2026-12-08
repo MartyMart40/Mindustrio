@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(89);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Caverne de cristal', 'Fanal et Brouilleur', 'Récap et accessibilité', 'Éclipse', 'Fusées éclairantes', 'Confort sur téléphone']);
+    expect(NOUVEAUTES[0].version).toBe(90);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Équilibre de la nuit', 'Caverne de cristal', 'Fanal et Brouilleur', 'Récap et accessibilité', 'Éclipse', 'Fusées éclairantes']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {

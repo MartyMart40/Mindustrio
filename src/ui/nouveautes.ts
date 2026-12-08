@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 90,
+    titre: 'Équilibre de la nuit',
+    date: '2026-12-08',
+    points: [
+      'Les soldats tirent eux aussi des fusées éclairantes la nuit : une noctule éblouie lâche sa proie, fuit la lumière et ne mord plus. Le Perchoir est tempéré (dix noctules au plus, éclosions plus lentes, morsures moins rapides) : il ne gagne plus la planète 3 à lui seul.',
+      'Portraits du codex recadrés (noctule, fanal, vessie), virgules décimales partout, et quelques textes corrigés.',
+    ],
+  },
+  {
     version: 89,
     titre: 'Caverne de cristal',
     date: '2026-12-08',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Dès la planète 2, la nuit, le Lance-filets tire une fusée éclairante quand tes volants approchent : elle éclaire une zone pendant 8 secondes, éblouit les noctules et protège les humains dans sa lumière.',
       'Début de partie plus clair : un grand bouton « Commencer à jouer », l’épine demandée avant le premier assaut, un accueil plus court et seulement les organes utiles au stade Larve. Les lichens du Massif ondulent au vent, et la brume du marais toxique coûte beaucoup moins à dessiner.',
-    ],
-  },
-  {
-    version: 84,
-    titre: 'Confort sur téléphone',
-    date: '2026-12-08',
-    points: [
-      'Sur téléphone, les boutons de la barre d’outils sont plus faciles à toucher et la fiche d’un organe n’est plus coupée. En paysage, la flèche de repli, le bandeau d’objectif et les messages ne cachent plus les boutons.',
-      'Les noctules se voient mieux la nuit (liseré clair, yeux plus vifs) et ont leurs cris : réveil de l’essaim, battements d’ailes, éblouissement, éclosion. Difficulté des planètes 4 et 6 lissée, textes relus et affichage un peu plus léger.',
     ],
   },
 ];
