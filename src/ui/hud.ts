@@ -278,7 +278,7 @@ export class Hud {
   private defenseSeen = -1e9;
   private objGo!: HTMLButtonElement;
   private objDo!: HTMLButtonElement;
-  private sideEl!: HTMLElement; private objTog!: HTMLButtonElement; private objShown = false; private objPref: '' | '0' | '1' = '';
+  private sideEl!: HTMLElement; private objTog!: HTMLButtonElement; private objShown = false; private bacObj = false; private objPref: '' | '0' | '1' = '';
   private objStep!: HTMLElement; private guideKey = '';
   /** instant du dernier message de refus (l'infobulle lui laisse la place) */
   badAt = 0;
@@ -676,6 +676,8 @@ export class Hud {
     this.objTog = h('button', 'vx-dompill vx-panel vx-tog vx-obj-tog', 'Objectifs', side) as HTMLButtonElement;
     this.objTog.title = 'Afficher ou masquer l’objectif en cours et le guidage';
     this.objTog.addEventListener('click', () => {
+      // bac à sable : le choix ne vaut que pour cette partie, il ne change pas la préférence de la partie principale
+      if (this.lastState && this.lastState.bac !== undefined) { this.bacObj = !this.objShown; this.applyObjShown(this.bacObj); return; }
       this.objPref = this.objShown ? '0' : '1';
       try { window.localStorage.setItem(OBJ_KEY, this.objPref); } catch { /* stockage indisponible */ }
       this.applyObjShown(this.objPref === '1');
@@ -783,13 +785,13 @@ export class Hud {
   markJoin(state: GameState): void { markDone(state, 'jonction'); }
 
   /** Le joueur a déplacé la vue : l'encart de départ ne reviendra plus. */
-  dismissIntro(): void {
+  dismissIntro(memoriser = true): void {
     const el = this.introEl;
     if (!el) return;
     this.introEl = null;
     el.classList.add('vx-out');
     window.setTimeout(() => el.remove(), 500);
-    try { window.localStorage.setItem(INTRO_KEY, '1'); } catch { /* rien */ }
+    if (memoriser) { try { window.localStorage.setItem(INTRO_KEY, '1'); } catch { /* rien */ } }
   }
 
   /** Vrai quand la barre d'outils est en colonne à gauche (téléphone en paysage, voir style.css). */
@@ -1660,6 +1662,7 @@ export class Hud {
     const gEls = gBtns.map(([label, on]) => {
       const b = h('button', 'vx-btn vx-confort-btn', label, gc);
       b.addEventListener('click', () => {
+        if (this.lastState && this.lastState.bac !== undefined) { this.bacObj = on; this.applyObjShown(on); return; }
         this.objPref = on ? '1' : '0';
         try { window.localStorage.setItem(OBJ_KEY, this.objPref); } catch { /* stockage indisponible */ }
         this.applyObjShown(on);
@@ -3117,7 +3120,12 @@ export class Hud {
    * à toucher est mis en valeur.
    */
   private updateGuide(state: GameState, tool: Tool): void {
-    if (this.objPref === '') {
+    if (state.bac !== undefined) {
+      // bac à sable : ni objectifs ni tutoriel d'office (la bascule Objectifs, ou le Menu, les rouvre)
+      if (this.introEl) this.dismissIntro(false);
+      if (this.objShown !== this.bacObj) this.applyObjShown(this.bacObj);
+    } else if (this.bacObj) { this.bacObj = false; this.applyObjShown(this.objPref === '1'); }
+    if (state.bac === undefined && this.objPref === '') {
       // sur petit écran la bascule Objectifs est cachée (elle vit dans le Menu) : sans elle, le guide
       // resterait masqué pour toujours après le tutoriel, et le joueur n'aurait plus aucune direction
       let toggleHidden = false;

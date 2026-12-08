@@ -96,7 +96,17 @@ export class BacPanel {
     this.el.setAttribute('aria-label', 'Bac à sable');
     const head = h('div', 'vx-bac-head', undefined, this.el);
     h('h2', undefined, 'Bac à sable', head);
-    const x = h('button', 'vx-btn vx-close', 'Fermer', head);
+    const tete = h('div', 'vx-bac-btns', undefined, head);
+    const red = h('button', 'vx-btn vx-bac-reduire', 'Réduire', tete);
+    red.type = 'button';
+    red.setAttribute('aria-expanded', 'true');
+    red.addEventListener('click', () => {
+      const r = !this.el.classList.contains('vx-reduit');
+      this.el.classList.toggle('vx-reduit', r);
+      red.textContent = r ? 'Déplier' : 'Réduire';
+      red.setAttribute('aria-expanded', r ? 'false' : 'true');
+    });
+    const x = h('button', 'vx-btn vx-close', 'Fermer', tete);
     x.addEventListener('click', () => act.fermer());
     h('p', 'vx-hint', 'Partie à part : rien ici ne compte pour les hauts faits, les records ni les statistiques.', this.el);
     const body = h('div', 'vx-bac-body', undefined, this.el);
