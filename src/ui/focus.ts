@@ -10,6 +10,16 @@ export function indexTab(courant: number, n: number, retour: boolean): number {
   return retour ? (courant - 1 + n) % n : (courant + 1) % n;
 }
 
+/**
+ * Que faire d'un Tab dans une fenêtre de n éléments : null pour laisser le navigateur suivre l'ordre naturel, sinon l'index
+ * à focaliser de force (aux bouts de la liste ou quand le focus est dehors), ou -1 s'il n'y a rien à atteindre (Tab bloqué).
+ */
+export function cibleTab(courant: number, n: number, retour: boolean): number | null {
+  if (n <= 0) return -1;
+  if (courant < 0 || (retour && courant === 0) || (!retour && courant === n - 1)) return indexTab(courant, n, retour);
+  return null;
+}
+
 const FOCALISABLE = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 function visible(e: HTMLElement): boolean {
@@ -33,6 +43,15 @@ export function marquerDialogue(el: HTMLElement): void {
     if (!titre.id) titre.id = 'vx-titre-' + Math.random().toString(36).slice(2, 8);
     el.setAttribute('aria-labelledby', titre.id);
   }
+}
+
+/** Tab (et Maj+Tab) boucle dans la fenêtre : seulement aux bouts de la liste, ailleurs l'ordre naturel du navigateur reste. */
+export function boucleTab(e: KeyboardEvent, fenetre: HTMLElement): void {
+  const liste = focalisables(fenetre);
+  const c = cibleTab(liste.indexOf(document.activeElement as HTMLElement), liste.length, e.shiftKey);
+  if (c === null) return;
+  e.preventDefault();
+  if (c >= 0) liste[c].focus();
 }
 
 /**
@@ -70,12 +89,7 @@ export class GardeFocus {
 
   private touche(e: KeyboardEvent): void {
     if (e.key !== 'Tab' || !this.actif) return;
-    const liste = focalisables(this.actif);
-    if (!liste.length) { e.preventDefault(); return; }
-    const i = liste.indexOf(document.activeElement as HTMLElement);
-    const j = indexTab(i, liste.length, e.shiftKey);
-    // seulement aux bouts (ou hors de la liste) : ailleurs, l'ordre naturel du navigateur reste
-    if (i < 0 || (e.shiftKey && i === 0) || (!e.shiftKey && i === liste.length - 1)) { e.preventDefault(); liste[j].focus(); }
+    boucleTab(e, this.actif);
   }
 
   /** Le focus a quitté la fenêtre (par exemple vers l'interface cachée derrière) : on le ramène. */
@@ -86,4 +100,17 @@ export class GardeFocus {
     const cible = focalisables(this.actif)[0];
     if (cible) cible.focus({ preventScroll: true });
   }
+}
+
+/** Les touches qui ne referment pas l’encart de départ : Tab sert à y naviguer, les modificateurs ne sont pas une action. */
+const TOUCHES_NEUTRES = new Set(['Tab', 'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock', 'ContextMenu', 'Dead', 'Unidentified']);
+
+/** Une touche referme l’encart « Pour commencer » (comme le premier toucher), sauf Tab et les modificateurs. */
+export function toucheFermeEncart(key: string): boolean {
+  return !TOUCHES_NEUTRES.has(key);
+}
+
+/** La touche qui referme l’encart n’a alors pas d’autre effet : Espace (pause), Entrée (confirmation) et Échap (annulation) servent à le fermer. */
+export function toucheSeuleFermeEncart(key: string): boolean {
+  return key === ' ' || key === 'Spacebar' || key === 'Enter' || key === 'Escape';
 }

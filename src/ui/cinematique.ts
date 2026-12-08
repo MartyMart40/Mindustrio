@@ -8,7 +8,7 @@ import { fmt, fmtDuration, h } from './dom';
 import type { Bilan, BilanLigne } from './bilan';
 import { teinterRgba } from '../render/teintes';
 import { apresTap, chrono, contamination, opaciteArrivee } from './sequenceMonde';
-import { apresTapChute, chronoChute } from './chute';
+import { RappelFinChute, apresTapChute, chronoChute } from './chute';
 import { creerScene } from './chuteDessin';
 import type { ParamsChute } from './chuteDessin';
 
@@ -141,6 +141,7 @@ export class Cinematique {
   private rafId = 0;
   private grayed = false;
   private onTap: (() => void) | null = null;
+  private chuteFin = new RappelFinChute();
   /** nombre de séquences lancées (outil d'essai) */
   started = 0;
 
@@ -201,6 +202,7 @@ export class Cinematique {
     this.onTap = null;
     this.dropCanvas();
     if (this.layer) { this.layer.remove(); this.layer = null; }
+    this.chuteFin.declenche(); // une chute coupée (autre partie chargée, autre séquence) rend quand même la main à la simulation
   }
   /** Retire tout : calque, canvas, minuteurs, boucle, filtre de défaite. */
   cancel(): void {
@@ -517,9 +519,10 @@ export class Cinematique {
   chute(o: ChuteOpts): void {
     const c = chronoChute(o.reduit);
     const layer = this.mount('vc-chute');
+    this.chuteFin.arme(o.end);
     const cv = this.canvas(true);
     let done = false;
-    const finish = (): void => { if (done) return; done = true; this.end(); o.end(); };
+    const finish = (): void => { if (done) return; done = true; this.end(); };
     if (!cv) { finish(); return; }
     const scene = creerScene({ ...o, chrono: c, leger: this.hooks.lowDetail() || Math.min(cv.w, cv.h) < 420 });
     const t0 = performance.now();

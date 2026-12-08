@@ -126,3 +126,20 @@ export function longueurTentacules(t: number, c: ChronoChute): number {
 export function opaciteCerveauReduit(t: number, c: ChronoChute): number {
   return borne((t - c.impact) / (c.deploie - c.impact + 0.25));
 }
+
+/**
+ * Rappel de fin d’une chute, appelé une seule fois : à la fin normale comme à l’annulation (chargement d’une autre partie,
+ * autre cinématique). Sans cela, app.ts gardait « chutant » vrai et la simulation restait figée pour toujours.
+ */
+export class RappelFinChute {
+  private f: (() => void) | null = null;
+  arme(f: () => void): void { this.f = f; }
+  /** Appelle le rappel s’il est armé (une seule fois). Vrai s’il l’a été. */
+  declenche(): boolean {
+    const f = this.f;
+    this.f = null;
+    if (!f) return false;
+    f();
+    return true;
+  }
+}
