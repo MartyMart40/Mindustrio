@@ -55,6 +55,7 @@ export function demiLutin(type: HumanId): number {
   if (f === 'croiseur') return 6.2;
   if (f === 'zeppelin') return ZEP_DEMI;
   if (f === 'camion') return 1.0;
+  if (f === 'antenne') return 0.95;
   return f === 'colosse' ? 2.2 : f === 'marcheur' || f === 'aeronef' ? 1.15 : f === 'mortier' ? 1.15 : f === 'lanceur' || f === 'harponneur' ? 1.0 : 0.8;
 }
 

@@ -1087,6 +1087,8 @@ export interface GameState {
   tireursEteints?: number;
   /** Vessie-sentinelle : volants humains abattus par ses filaments (haut fait « Pluie de filaments »). Absent : aucun. */
   vessieAbattus?: number;
+  /** Fanal : humains tombés (de n'importe quelle cause) à moins de FANAL.rayon tuiles d'un fanal allumé (haut fait « Piège à lumière »). Absent : aucun. */
+  fanalTues?: number;
   /** Nuits entières traversées avec au moins HAUTS_FAITS_NEUFS.nuitNoctules noctules et sans en perdre une (haut fait « Aube au complet »). Absent : aucune. */
   nuitsIntactes?: number;
   /** Nuit en cours, suivie pour « Aube au complet » : `perdue` passe à vrai dès qu'une noctule meurt. Absent le jour. */
