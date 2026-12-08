@@ -243,7 +243,7 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
       const m = manqueBiomasse(s, 'epine');
       if (m > 0) return 'Il manque ' + m + ' de biomasse pour l’épine : patiente un instant, les arbres en rapportent.';
       if (!holds('epine')) return 'Ouvre Défense et choisis Épine' + price('epine') + key('epine') + '.';
-      return touch ? 'Touche le sol rose du côté d’où viendra l’assaut (bouton Voir), puis Poser.' : tap + ' le sol rose (le tapis vivant), du côté d’où viendra l’assaut.';
+      return touch ? 'Touche le tapis vivant du côté d’où viendra l’assaut (bouton Voir), puis Poser.' : tap + ' le tapis vivant, du côté d’où viendra l’assaut.';
     }
     case 'racine':
     case 'ganglion':
@@ -257,11 +257,11 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
     case 'def-epines': {
       const left = Math.max(0, 3 - countOrgan(s, 'epine'));
       if (!holds('epine')) return 'Ouvre Défense et choisis Épine' + price('epine') + key('epine') + '.';
-      return 'Bouton Sur la route, puis ' + tap.toLowerCase() + ' le sol rose près du chemin, et Poser. Encore ' + left + '.';
+      return 'Bouton Sur la route, puis ' + tap.toLowerCase() + ' le tapis vivant près du chemin, et Poser. Encore ' + left + '.';
     }
     case 'def-ligne':
       if (!holds('epine')) return 'Ouvre Défense et choisis Épine' + price('epine') + '. Bouton Voir : le nodule à garder.';
-      return tap + ' le sol rose tout près du nodule, puis Poser : les humains coupent d’abord le début de la ligne.';
+      return tap + ' le tapis vivant tout près du nodule, puis Poser : les humains coupent d’abord le début de la ligne.';
     case 'digesteur':
     case 'glande':
     case 'aiguillon':
@@ -282,7 +282,7 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
     case 'assaut1':
       if (s.waves.phase === 'assaut') return 'Les épines tirent seules. Rebranche ensuite ce qui a été coupé.';
       return holds('epine')
-        ? 'Bouton Sur la route, puis ' + tap.toLowerCase() + ' le sol rose près du chemin, et Poser.'
+        ? 'Bouton Sur la route, puis ' + tap.toLowerCase() + ' le tapis vivant près du chemin, et Poser.'
         : 'Pose deux ou trois épines du côté annoncé : Défense, Épine, puis Sur la route.';
     default:
       return null;

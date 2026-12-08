@@ -13,8 +13,8 @@ describe('texteDirect : la pose directe n\'a ni Poser ni Pousser', () => {
   it('retire « puis Pousser » et « puis Poser » en pose directe', () => {
     expect(texteDirect('Touche un bosquet d’arbres (le cercle vert), puis Pousser.', true)).toBe('Touche un bosquet d’arbres (le cercle vert).');
     expect(texteDirect('Touche le tentacule près des arbres, puis Poser.', true)).toBe('Touche le tentacule près des arbres.');
-    expect(texteDirect('Touche le sol rose tout près du nodule, puis Poser : les humains coupent', true)).toBe('Touche le sol rose tout près du nodule : les humains coupent');
-    expect(texteDirect('Bouton Sur la route, puis touche le sol rose près du chemin, et Poser. Encore 3.', true)).toBe('Bouton Sur la route, puis touche le sol rose près du chemin. Encore 3.');
+    expect(texteDirect('Touche le tapis vivant tout près du nodule, puis Poser : les humains coupent', true)).toBe('Touche le tapis vivant tout près du nodule : les humains coupent');
+    expect(texteDirect('Bouton Sur la route, puis touche le tapis vivant près du chemin, et Poser. Encore 3.', true)).toBe('Bouton Sur la route, puis touche le tapis vivant près du chemin. Encore 3.');
     expect(texteDirect('Touche le tapis vivant près du cerveau, puis Poser. Ou bouton Fais-le.', true)).toBe('Touche le tapis vivant près du cerveau. Ou bouton Fais-le.');
   });
   it('ne change rien en pose avec confirmation, ni les autres phrases', () => {

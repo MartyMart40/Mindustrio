@@ -227,6 +227,7 @@ const MAP_KEY = 'voracine.carte';
 /** Durée (ms) pendant laquelle la colonne de vue reste dépliée hors outil, avant de rendre la place à la barre rapide. */
 const CORNER_OPEN_MS = 8000;
 const OBJ_KEY = 'voracine.voirObjectifs';
+const PULSION_KEY = 'voracine.pulsionVue';
 /** La fenêtre Nouveautés ne s'ouvre pas dans les N secondes qui précèdent un assaut. */
 const NEWS_BEFORE_ASSAULT_S = 60;
 const USEFUL: ItemId[] = ITEM_ORDER.filter((id) => !DIGEST[id]);
@@ -2298,6 +2299,10 @@ export class Hud {
         // portrait très étroit : « Puls. » plutôt que rien, un chiffre seul ne disait pas ce qu'il compte
         const narrow = window.innerWidth < 360;
         setText(this.pulsTxt, narrow ? v.court.replace(/^Pulsion /, 'Puls. ') : v.court);
+        // première apparition : une seule explication de ce que compte la pastille
+        let vue = true;
+        try { vue = window.localStorage.getItem(PULSION_KEY) === '1'; if (!vue) window.localStorage.setItem(PULSION_KEY, '1'); } catch { vue = true; }
+        if (!vue) this.toast('Pulsion : un défi chronométré qui se renouvelle. Le compteur (par exemple 0/150) est ta progression sur le but, et le temps restant suit. Touche la pastille pour le détail.', 'info', undefined, 'pulsion-intro');
         this.pulsBtn.title = v.long;
         this.pulsBtn.setAttribute('aria-label', v.long);
       }
@@ -2944,14 +2949,16 @@ export class Hud {
       if (!this.advice && state.tick - this.defenseSeen >= GARDE_DEFENSE.attente * TPS) try { this.advice = economieAdvice(state, { parMin: { or: this.meter.rate('or', 60) * 60, fer: this.meter.rate('fer', 60) * 60 } }); } catch { this.advice = null; }
     }
     const adv = this.advice;
-    const key = (state.planet || 1) + ':' + done.map((d) => (d ? '1' : '0')).join('') + (adv ? '|' + adv.id + '|' + adv.text : '');
+    const key = (state.planet || 1) + ':' + done.map((d) => (d ? '1' : '0')).join('') + (adv ? '|' + adv.id + '|' + adv.text : '') + (state.waves.phase === 'assaut' ? '|A' : '');
     if (key === this.objKey) return;
     const first = this.objKey === '';
     this.objKey = key;
     setText(this.objCount, n + '/' + list.length);
     const next = currentIndex(list, done);
     this.objective = adv || (next >= 0 ? list[next] : null);
-    this.texteAvecOutil(this.objLine, adv ? adv.text : next >= 0 ? list[next].text : 'Tout est accompli. La planète est à toi.');
+    // l'avertissement « bientôt » n'a plus de sens quand l'assaut a déjà commencé
+    const enCours = state.waves.phase === 'assaut' && !adv && next >= 0 && list[next].id === 'epine';
+    this.texteAvecOutil(this.objLine, adv ? adv.text : enCours ? 'L’assaut est en cours : pose une épine sur le tapis vivant' : next >= 0 ? list[next].text : 'Tout est accompli. La planète est à toi.');
     this.objGo.hidden = !(this.objective && this.objective.cible);
     if (!first) for (const o of fresh) this.toast(o.text, 'good', undefined, 'objectif:' + o.text, true);
     this.objList.textContent = '';

@@ -253,7 +253,7 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
       id: 'def-renforcer', cible: 'route', outil: organ, test: never,
       text: 'Assaut ' + w.number + ' par ' + compass(rep.dir) + ' : il manque ' + pl(k, air ? 'aiguillon' : 'épine', air ? 'aiguillons' : 'épines'),
       step: (tool, touch) => (holds(tool, organ)
-        ? 'Bouton Sur la route, puis ' + tap(touch).toLowerCase() + ' le sol rose près du chemin, et Poser. Encore ' + k + '.'
+        ? 'Bouton Sur la route, puis ' + tap(touch).toLowerCase() + ' le tapis vivant près du chemin, et Poser. Conseil pour ce côté : encore ' + k + ' ' + (air ? (k > 1 ? 'aiguillons' : 'aiguillon') : (k > 1 ? 'épines' : 'épine')) + '.'
         : 'Ouvre Défense, choisis ' + ORGANS[organ].name + ', puis le bouton Sur la route.'),
     };
   }

@@ -139,7 +139,7 @@ export function siegeAdvice(state: GameState): DefenseAdvice | null {
         id: b.id, cible: 'camp', outil: 'bombarde', test: never, poses: b.n,
         text: 'Pose ' + pl(b.n, 'bombarde', 'bombardes') + ' à ' + feu + ' à ' + tir + ' tuiles ' + c.de,
         step: (tool, touch) => (holds(tool, 'bombarde')
-          ? tap(touch) + ' le sol rose à ' + feu + ' à ' + tir + ' tuiles, puis Poser. Plus près, ses canons tirent dessus.'
+          ? tap(touch) + ' le tapis vivant à ' + feu + ' à ' + tir + ' tuiles, puis Poser. Plus près, ses canons tirent dessus.'
           : 'Ouvre Attaque, choisis Bombarde (elle tire à ' + tir + ' tuiles, sans viser les humains). Ou bouton Fais-le.'),
       };
     case 'siege-methane':
@@ -153,7 +153,7 @@ export function siegeAdvice(state: GameState): DefenseAdvice | null {
         id: b.id, cible: 'camp', outil: 'epine', test: never, poses: b.n,
         text: 'Garde le camp : pose ' + pl(b.n, 'épine', 'épines') + ' à ' + feu + ' à ' + (feu + 4) + ' tuiles ' + c.de,
         step: (tool, touch) => (holds(tool, 'epine')
-          ? tap(touch) + ' le sol rose du camp, puis Poser. La garnison sort quand tu approches : les épines la retiennent.'
+          ? tap(touch) + ' le tapis vivant du camp, puis Poser. La garnison sort quand tu approches : les épines la retiennent.'
           : 'Ouvre Défense, choisis Épine, ou bouton Fais-le.'),
       };
     case 'siege-couveuse':
@@ -161,7 +161,7 @@ export function siegeAdvice(state: GameState): DefenseAdvice | null {
         id: b.id, cible: 'camp', outil: 'couveuse', test: never, poses: b.n,
         text: 'Pose ' + pl(b.n, 'couveuse', 'couveuses') + ' au camp : leurs rampants harcèlent ' + c.nom,
         step: (tool, touch) => (holds(tool, 'couveuse')
-          ? tap(touch) + ' le sol rose près des bombardes, puis Poser.'
+          ? tap(touch) + ' le tapis vivant près des bombardes, puis Poser.'
           : 'Ouvre Attaque, choisis Couveuse, ou bouton Fais-le.'),
       };
     default: {
