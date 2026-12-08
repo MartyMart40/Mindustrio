@@ -11,6 +11,7 @@ import { BRULURE_S, ECLAIR_S, ETINCELLES, TRACE_CAP, alphaOrage, brulure, eclatE
 import { CIEL_CAP, alphaNuit, forceMeteo, nombreFlocons, nombreParticules, teinteCycle } from './cielMath';
 import type { TeinteCycle } from './cielMath';
 import { biomeOf } from '../content/content';
+import { rafaleVent } from './ambianceBiomeMath';
 
 const VOILE: Record<MeteoId, string> = { poussiere: '#c8903c', cendres: '#3a3438', crue: '#4a78a8', orage: '#1c2640', blizzard: '#e6f0fa', eruption: '#b0300e', miasmes: '#7c9a3a' };
 const VOILE_ALPHA: Record<MeteoId, number> = { poussiere: 0.26, cendres: 0.3, crue: 0.14, orage: 0, blizzard: 0.4, eruption: 0.2, miasmes: 0.24 };
@@ -322,14 +323,16 @@ export class Ciel {
     g.globalAlpha = 1;
   }
 
-  /** Neige ambiante : flocons lents qui dérivent, un seul tracé. */
+  /** Neige ambiante : flocons lents qui dérivent et que les rafales poussent, un seul tracé. */
   private neige(g: CanvasRenderingContext2D, n: number, w: number, h: number, dt: number, time: number): void {
     if (!this.init) this.graines(w, h);
     const px = this.px, py = this.py, v = this.v, ph = this.ph;
     const contraste = normMode(getPref('couleurs')) === 'contraste';
+    // les rafales de la banquise poussent les flocons vers la gauche (les plus légers partent le plus loin)
+    const rafale = rafaleVent(time);
     for (let i = 0; i < n; i++) {
       py[i] += (22 + 22 * v[i]) * dt;
-      px[i] += (Math.sin(time * 0.6 + ph[i]) * 10 - 6) * dt;
+      px[i] += (Math.sin(time * 0.6 + ph[i]) * 10 - 6 - 150 * rafale * (0.35 + 0.65 * v[i])) * dt;
       if (py[i] > h) py[i] -= h + 6;
       if (px[i] < 0) px[i] += w; else if (px[i] > w) px[i] -= w;
     }
