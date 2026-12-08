@@ -945,6 +945,14 @@ export const HAUTS_FAITS_NEUFS = {
   fanalTues: 40,
 };
 
+/** Seuils des hauts faits de base (biomasse, glandes, animaux, humains, assauts, rapidité, réseau, corps, créatures). */
+export const HAUTS_FAITS_BASE = {
+  biomasse: 10000, glandes: 20, animaux: 50, humains: 500, assautMoyen: 5, assautGrand: 10,
+  /** stade Ganglion atteint avant ce nombre de minutes de jeu */
+  ganglionMinutes: 15,
+  segments: 1000, organes: 50, creatures: 30,
+};
+
 /** sim-06 : consignes des couveuses et matrices (Organ.posture ; absent = 'chasse'). */
 export const POSTURE_ORDER: PostureId[] = ['chasse', 'garde', 'escorte', 'siege'];
 export const POSTURES: Record<PostureId, { name: string; desc: string }> = {
