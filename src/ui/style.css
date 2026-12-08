@@ -410,6 +410,13 @@ body { overscroll-behavior: none; }
   .vx-mode:has(.vx-mode-desc:not([hidden])) { flex-wrap: wrap; }
   .vx-mode-start { flex: 0 1 auto; overflow: hidden; }
   .vx-mode-roots { margin-left: 6px; }
+  /* le badge météo (« Orage 14 s ») ne doit pas pousser Pause, Vitesse, Évolution et Menu sur une seconde rangée :
+     ces boutons sautaient sous le doigt à chaque annonce. Le temps du badge, l’état perd son nom de stade et rétrécit sa barre de vie. */
+  .vx-status:has(.vx-meteo:not([hidden])) { max-width: calc(100% - 214px); overflow: hidden; }
+  .vx-status:has(.vx-meteo:not([hidden])) .vx-stage { display: none; }
+  .vx-status:has(.vx-meteo:not([hidden])) .vx-bar { width: 28px; }
+  .vx-status:has(.vx-meteo:not([hidden])) { gap: 4px; padding: 0 6px; }
+  .vx-status:has(.vx-meteo:not([hidden])) .vx-meteo { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 2px 6px; font-size: calc(11px * var(--ts, 1)); }
 }
 @media (max-width: 560px) {
   .vx-hide-phone { display: none !important; }
