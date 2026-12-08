@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 92,
+    titre: 'Préavis du Mécha',
+    date: '2026-12-08',
+    points: [
+      'Trois assauts avant le premier Mécha-goliath d’une planète, un avertissement te dit de viser le stade 4 et de garder des créatures en réserve.',
+      'Le Perchoir pond enfin une noctule toutes les 16 s, comme annoncé, et le Codex suit les vraies valeurs des nouveautés de nuit.',
+      'Les sauvegardes abîmées ou anciennes ne font plus planter la partie, les boutons tactiles sont plus grands et les sons en rafale ne s’empilent plus.',
+    ],
+  },
+  {
     version: 91,
     titre: 'Bulles de découverte',
     date: '2026-12-08',
@@ -53,15 +63,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Le récapitulatif de planète montre les éclipses, la première nuit des noctules et les fusées, les victimes des noctules, vessies et gaz, et te décerne une mention selon ta façon de jouer (Seigneur de la nuit, Porte-drapeau, Chimiste du marais…).',
       'Jouable au clavier : le focus reste dans la fenêtre ouverte, Échap la ferme et te ramène où tu étais, et les boutons ont un nom pour les lecteurs d’écran. Textes verrouillés plus lisibles. Corrections : les noctules ne se téléportent plus quand leur perchoir disparaît, le volcan épargne celles qui dorment, et le Kraken sort aussi pendant une éclipse.',
-    ],
-  },
-  {
-    version: 86,
-    titre: 'Éclipse',
-    date: '2026-12-08',
-    points: [
-      'Dès la planète 3, une éclipse peut survenir une fois par planète : annoncée 30 secondes avant, elle plonge le jour dans la nuit pendant une minute. Tes noctules se réveillent pour chasser, et les humains allument leurs lumières et tirent leurs fusées.',
-      'Six nouveaux hauts faits de la nuit : Chasse de nuit, Ombre mortelle, Aube au complet, Grande nichée, Dernière lueur et Pluie de filaments. Au début d’une partie, l’objectif prend l’outil d’un toucher, le bandeau du tentacule est plus simple et le bouton Voir garde le cerveau à l’écran.',
     ],
   },
 ];
