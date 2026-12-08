@@ -132,7 +132,7 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
   if (d.range && d.damage && d.cooldown) {
     const cible = (d as { siege?: boolean }).siege ? 'uniquement les bastions et la forteresse ouverte, jamais les humains' : d.hitsGround && d.hitsAir ? 'sol et air' : d.hitsAir ? 'ce qui vole uniquement' : 'ce qui marche uniquement';
     const portee = Math.round(d.range * reach * 10) / 10;
-    rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + String(portee).replace('.', ',') + ' tuiles' + (reach !== 1 ? ' (évolutions comprises)' : '') + (d.splash ? ', zone de ' + d.splash + ' tuiles' : '') + ', touche ' + cible]);
+    rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + num(portee) + ' tuiles' + (reach !== 1 ? ' (évolutions comprises)' : '') + (d.splash ? ', zone de ' + d.splash + ' tuiles' : '') + ', touche ' + cible]);
   }
   if (d.ammo) rows.push([d.range ? 'Par tir' : 'Par paquet', costWords(d.ammo)]);
   if (d.blocks) rows.push(['Effet', 'bloque le passage des humains au sol']);
@@ -142,18 +142,18 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
   { const sc = (d as { sector?: number }).sector; if (sc) rows.push(['Secteur', sc + ' tuiles autour de lui : il y pousse seul vers les ressources et rétracte les branches vides']); }
   if (d.sentinelle) {
     rows.push(['Méduse', 'flotte au-dessus du nid et dérive vers le volant humain le plus proche dans ' + MEDUSE.guard + ' tuiles (drone, barge, Croiseur), puis revient. Elle ne touche jamais le sol']);
-    rows.push(['Filaments', MEDUSE.damage + ' dégâts toutes les ' + sec(MEDUSE.strike) + ' à ' + String(MEDUSE.reach).replace('.', ',') + ' tuiles, ralentissent de 40 % et brûlent (' + MEDUSE.burn.dps + ' par seconde, ' + sec(MEDUSE.burn.ticks) + ')']);
+    rows.push(['Filaments', MEDUSE.damage + ' dégâts toutes les ' + sec(MEDUSE.strike) + ' à ' + num(MEDUSE.reach) + ' tuiles, ralentissent de 40 % et brûlent (' + MEDUSE.burn.dps + ' par seconde, ' + sec(MEDUSE.burn.ticks) + ')']);
     rows.push(['Fragile', MEDUSE.hp + ' points de vie ; les tireurs qui visent l’air l’abattent. Morte, son nid en refait une après ' + sec(MEDUSE.respawn) + ' contre ' + costWords(MEDUSE.rebirth) + '. Si le nid tombe, elle disparaît avec lui']);
     rows.push(['Entretien', 'une méduse vivante brûle comme une créature, ' + num(BRAIN.upkeep.perCreature) + ' de biomasse par seconde, en plus de l’organe']);
   }
   if (d.lanceciel) {
-    rows.push(['Tir en cloche', 'la tige se tourne vers le volant le plus proche, son bulbe se contracte ' + sec(LANCECIEL.charge) + ', puis une grappe de ' + LANCECIEL.epines + ' épines monte en cloche et suit sa cible : ' + d.damage + ' dégâts à l’arrivée, à tous les volants dans ' + String(LANCECIEL.rayon).replace('.', ',') + (LANCECIEL.rayon < 2 ? ' tuile' : ' tuiles') + ' du point d’impact']);
+    rows.push(['Tir en cloche', 'la tige se tourne vers le volant le plus proche, son bulbe se contracte ' + sec(LANCECIEL.charge) + ', puis une grappe de ' + LANCECIEL.epines + ' épines monte en cloche et suit sa cible : ' + d.damage + ' dégâts à l’arrivée, à tous les volants dans ' + num(LANCECIEL.rayon) + (LANCECIEL.rayon < 2 ? ' tuile' : ' tuiles') + ' du point d’impact']);
     rows.push(['Longue portée', 'elle porte à ' + d.range + ' tuiles, bien plus loin que l’aiguillon (' + ORGANS.aiguillon.range + '), et ne touche jamais ce qui marche : garde des épines et des cracheurs pour le sol']);
-    rows.push(['Contre le Zeppelin', 'dégâts x' + String(LANCECIEL.vsZepNacelle).replace('.', ',') + ' sur ses nacelles-canons, x' + String(LANCECIEL.vsZepEnveloppe).replace('.', ',') + ' sur l’enveloppe une fois les nacelles tombées : quelques lance-ciel suffisent à l’abattre. Il pousse dès le stade ' + d.stage + ', celui à partir duquel le Zeppelin peut venir : tu as de quoi le toucher à temps']);
+    rows.push(['Contre le Zeppelin', 'dégâts x' + num(LANCECIEL.vsZepNacelle) + ' sur ses nacelles-canons, x' + num(LANCECIEL.vsZepEnveloppe) + ' sur l’enveloppe une fois les nacelles tombées : quelques lance-ciel suffisent à l’abattre. Il pousse dès le stade ' + d.stage + ', celui à partir duquel le Zeppelin peut venir : tu as de quoi le toucher à temps']);
   }
   if (d.ouvrieres) {
     rows.push(['Ouvrières', OUVRIERES.count + ' abeilles-fourmis ailées, non combattantes, qui travaillent dans un rayon de ' + OUVRIERES.radius + ' tuiles autour du nid']);
-    rows.push(['Soin', num(OUVRIERES.heal, 1).replace('.', ',') + ' points de vie par seconde et par ouvrière sur un organe blessé, contre ' + num(OUVRIERES.healCost) + ' de biomasse par point de vie, tant que le stock reste au-dessus de ' + OUVRIERES.reserve]);
+    rows.push(['Soin', num(OUVRIERES.heal, 1) + ' points de vie par seconde et par ouvrière sur un organe blessé, contre ' + num(OUVRIERES.healCost) + ' de biomasse par point de vie, tant que le stock reste au-dessus de ' + OUVRIERES.reserve]);
     rows.push(['Chantier', 'chaque ouvrière pose sa part sur un organe en construction : +' + Math.round(OUVRIERES.build * 100) + ' % de vitesse par ouvrière, sans frais']);
     rows.push(['Coupures', 'après ' + sec(OUVRIERES.seal) + ' de travail sur un tentacule coupé, elles lancent une pousse de ' + OUVRIERES.bridge + ' tuiles au plus qui le reconnecte, au prix normal d’un tentacule, si le segment existe encore']);
     rows.push(['Prudence', 'elles rentrent au nid dès qu’un humain approche à moins de ' + OUVRIERES.danger + ' tuiles d’elles ou de leur tâche, et ne vont jamais réparer en plein combat']);
@@ -169,7 +169,7 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Entretien', 'un ballon en vol pèse ' + num(PONT.upkeep) + ' créature dans l’entretien du cerveau ; la liane compte comme des segments']);
   }
   if (d.vessie) {
-    rows.push(['Gonflage', 'greffée sur un tentacule, elle pousse au sol puis, une fois mûre, se gonfle et s’élève en ' + sec(VESSIE.lift) + '. Sélectionne-la, touche « Déplacer » puis un point de la carte : elle y flotte tout droit, à ' + String(VESSIE.speed).replace('.', ',') + ' tuile par seconde']);
+    rows.push(['Gonflage', 'greffée sur un tentacule, elle pousse au sol puis, une fois mûre, se gonfle et s’élève en ' + sec(VESSIE.lift) + '. Sélectionne-la, touche « Déplacer » puis un point de la carte : elle y flotte tout droit, à ' + num(VESSIE.speed) + ' tuile par seconde']);
     rows.push(['Cordon', 'un cordon vivant la relie à la colonie : le point visé doit se trouver à ' + VESSIE.range + ' tuiles au plus d’un tentacule relié, d’une liane ou d’un organe. Au-delà, elle refuse']);
     rows.push(['Filaments', 'toutes les ' + sec(VESSIE.strike) + ', elle crache des filaments collants sur les ' + VESSIE.targets + ' volants humains les plus proches dans ' + VESSIE.reach + ' tuiles (drones, barges, Croiseur, Zeppelin) : ' + VESSIE.damage + ' dégâts chacun, et ils marchent ' + Math.round((CREATURES.moucheron.sting?.slow ?? 0.4) * 100) + ' % moins vite pendant ' + sec(VESSIE.slow) + '. Elle ne touche jamais ce qui marche']);
     rows.push(['Repérage', 'elle repère tous les humains à moins de ' + VESSIE.sight + ' tuiles (pas de brouillard de guerre : un chevron vert d’eau les marque à l’écran, un anneau de plus sur les volants)']);
@@ -179,41 +179,41 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
   }
   if (d.fanal) {
     rows.push(['Lueur', 'le jour c’est un bulbe pâle et inerte. La nuit (et pendant une éclipse) il s’allume, vert et doré, et attire tous les humains à moins de ' + FANAL.rayon + ' tuiles : ils lâchent leur cible pour venir le frapper, loin de tes organes fragiles']);
-    rows.push(['Piège', 'pose-le au milieu d’épines, de cracheurs ou près d’un perchoir : les humains attirés y arrivent en ordre dispersé. Les noctules chassent mieux autour d’un fanal allumé (dégâts x' + String(FANAL.noctule).replace('.', ',') + ') et y veillent quand elles n’ont pas de proie']);
+    rows.push(['Piège', 'pose-le au milieu d’épines, de cracheurs ou près d’un perchoir : les humains attirés y arrivent en ordre dispersé. Les noctules chassent mieux autour d’un fanal allumé (dégâts x' + num(FANAL.noctule) + ') et y veillent quand elles n’ont pas de proie']);
     rows.push(['Recharge', 'touché fort (' + Math.round(FANAL.seuil * 100) + ' % de sa vie perdue en ' + sec(FANAL.fenetre) + '), il s’éteint ' + sec(FANAL.calme) + ' et n’attire plus personne. Il reste solide, mais finit par crever : à toi de le soutenir (ouvrières, nid)']);
     rows.push(['Limite', FANAL.cap + ' fanaux au plus, reliés au réseau (coupé du réseau, il s’éteint)']);
   }
   if (d.ruchevol) {
-    rows.push(['Envol', 'une fois mûre, elle s’élève en ' + sec(RUCHE.lift) + ' sous son ballon de chair et devient mobile. Sélectionne-la, touche « Déplacer » puis un point de la carte : elle y dérive tout droit, par-dessus tout, à ' + String(RUCHE.speed).replace('.', ',') + ' tuile par seconde']);
+    rows.push(['Envol', 'une fois mûre, elle s’élève en ' + sec(RUCHE.lift) + ' sous son ballon de chair et devient mobile. Sélectionne-la, touche « Déplacer » puis un point de la carte : elle y dérive tout droit, par-dessus tout, à ' + num(RUCHE.speed) + ' tuile par seconde']);
     rows.push(['Fil de soie', 'elle reste reliée à la colonie : le point visé doit se trouver à ' + RUCHE.range + ' tuiles au plus d’un tentacule relié, d’une liane ou d’un organe. Au-delà, elle refuse']);
-    rows.push(['Dards', 'toutes les ' + sec(RUCHE.strike) + ', elle lâche un dard sur l’humain au sol le plus proche dans ' + RUCHE.reach + ' tuiles : ' + RUCHE.damage + ' dégâts en zone de ' + String(RUCHE.splash).replace('.', ',') + ' tuile. Elle ne touche pas les volants']);
+    rows.push(['Dards', 'toutes les ' + sec(RUCHE.strike) + ', elle lâche un dard sur l’humain au sol le plus proche dans ' + RUCHE.reach + ' tuiles : ' + RUCHE.damage + ' dégâts en zone de ' + num(RUCHE.splash) + ' tuile. Elle ne touche pas les volants']);
     rows.push(['Vue', 'elle repère les humains à moins de ' + RUCHE.sight + ' tuiles (pas de brouillard de guerre : un repère doré les marque à l’écran)']);
     rows.push(['Ralliement', 'les frelons de l’Aérodrome qui n’ont pas de cible patrouillent autour de la ruche en l’air la plus proche']);
     rows.push(['Fragile', RUCHE.hp + ' points de vie en l’air ; les tireurs qui visent l’air (et les drones) l’abattent. Elle s’écrase alors : ' + RUCHE.crash + ' dégâts en zone aux humains dessous, et la souche au sol est perdue']);
     rows.push(['Limite', RUCHE.cap + ' ruches flottantes au plus. Chacune pèse ' + num(RUCHE.upkeep) + ' créatures dans l’entretien du cerveau une fois envolée']);
   }
   if (d.abysse) {
-    const min = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
+    const min = (t: number): string => num(t / TPS / 60, 1);
     rows.push(['Au bord du lac', 'sur le tapis, à ' + KRAKEN.rayonPose + ' tuiles au plus d’un grand lac : au moins ' + KRAKEN.lacMin + ' tuiles d’eau reliées. Un seul par planète, réservé au stade 4. Chantier de ' + min(d.buildTicks) + ' min']);
     rows.push(['Le Kraken', 'couvé par l’Abysse après ' + min(KRAKEN.couvaison) + ' minutes d’attente, puis le prix de l’éclosion est payé : ' + costWords(d.spawnCost ?? {}) + '. Il naît dans l’eau du lac voisin ; un seul en vie à la fois']);
     rows.push(['Ordre', 'sélectionne l’Abysse et touche « Envoyer le Kraken » puis une tuile d’eau : il nage jusqu’à ce lac s’il est relié à l’eau où il se trouve, et le garde. Les consignes de l’organe valent aussi (Assaut : il va vers la rive la plus proche d’un bastion)']);
   }
   if (d.arche) {
-    const min = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
+    const min = (t: number): string => num(t / TPS / 60, 1);
     rows.push(['Merveille', 'une seule par planète, réservée au stade 4. Chantier de ' + min(d.buildTicks) + ' min au sol, sur le tapis : fragile, il peut être abattu. Achevé, l’organe disparaît et l’Arche s’élève en ' + sec(ARCHE.lift)]);
-    rows.push(['Déplacement', 'sélectionne-la, touche « Déplacer » puis un point de la carte : elle y dérive tout droit à ' + String(ARCHE.speed).replace('.', ',') + ' tuile par seconde, très lentement, sans limite de portée']);
+    rows.push(['Déplacement', 'sélectionne-la, touche « Déplacer » puis un point de la carte : elle y dérive tout droit à ' + num(ARCHE.speed) + ' tuile par seconde, très lentement, sans limite de portée']);
     rows.push(['Ancre mobile', 'là où elle plane, elle compte comme un second cerveau : fais pousser jusqu’à ' + ARCHE.racines + ' tentacules depuis la tuile qu’elle survole, et pose des organes sur son tapis (' + ARCHE.rayon + ' tuiles autour), même à des centaines de tuiles de la colonie']);
     rows.push(['Cordon aérien', 'ces pousses sont reliées au cerveau tant que l’Arche reste au-dessus : leurs ressources voyagent par un cordon à ' + Math.round(ARCHE.cordon * 100) + ' % de la vitesse normale. Si elle s’éloigne, elles restent mais sont coupées du réseau : elles dépérissent comme toute branche coupée']);
-    rows.push(['Défense', 'toutes les ' + sec(ARCHE.strike) + ', ' + ARCHE.darts + ' dards sur les humains au sol dans ' + ARCHE.reach + ' tuiles (' + ARCHE.damage + ' dégâts en zone de ' + String(ARCHE.splash).replace('.', ',') + ' tuile). Son aura soigne de ' + num(ARCHE.soin.pct * 100, 1).replace('.', ',') + ' % de leur vie par seconde les organes à moins de ' + ARCHE.soin.rayon + ' tuiles']);
-    rows.push(['Fragile', ARCHE.hp + ' points de vie ; les tireurs antiaériens, les balistes et les drones la visent. À zéro elle s’écrase (' + ARCHE.crash + ' dégâts en zone de ' + String(ARCHE.crashR).replace('.', ',') + ' tuiles aux humains dessous), la merveille est perdue et ses pousses sont coupées']);
+    rows.push(['Défense', 'toutes les ' + sec(ARCHE.strike) + ', ' + ARCHE.darts + ' dards sur les humains au sol dans ' + ARCHE.reach + ' tuiles (' + ARCHE.damage + ' dégâts en zone de ' + num(ARCHE.splash) + ' tuile). Son aura soigne de ' + num(ARCHE.soin.pct * 100, 1) + ' % de leur vie par seconde les organes à moins de ' + ARCHE.soin.rayon + ' tuiles']);
+    rows.push(['Fragile', ARCHE.hp + ' points de vie ; les tireurs antiaériens, les balistes et les drones la visent. À zéro elle s’écrase (' + ARCHE.crash + ' dégâts en zone de ' + num(ARCHE.crashR) + ' tuiles aux humains dessous), la merveille est perdue et ses pousses sont coupées']);
   }
   if (id === 'arbremonde') {
-    const min = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
+    const min = (t: number): string => num(t / TPS / 60, 1);
     rows.push(['Merveille', 'un seul par planète, réservé au stade 4. Le chantier dure ' + min(d.buildTicks) + ' min : fragile et visible de très loin, il attire les humains à ' + ARBRE.attire + ' tuiles et provoque un assaut spécial qui marche droit sur lui']);
-    rows.push(['Aura', 'achevé et relié, dans un rayon de ' + ARBRE.radius + ' tuiles : les organes regagnent ' + num(ARBRE.regen.organe * 100, 1).replace('.', ',') + ' % de leur vie par seconde, les tentacules ' + num(ARBRE.regen.segment * 100, 1).replace('.', ',') + ' %, et l’entretien de ce qu’il couvre baisse de ' + Math.round(ARBRE.upkeepCut * 100) + ' %']);
+    rows.push(['Aura', 'achevé et relié, dans un rayon de ' + ARBRE.radius + ' tuiles : les organes regagnent ' + num(ARBRE.regen.organe * 100, 1) + ' % de leur vie par seconde, les tentacules ' + num(ARBRE.regen.segment * 100, 1) + ' %, et l’entretien de ce qu’il couvre baisse de ' + Math.round(ARBRE.upkeepCut * 100) + ' %']);
     rows.push(['Spores', 'toutes les ' + sec(ARBRE.volee.every) + ', une volée de ' + ARBRE.volee.n + ' spores ailées gratuites contre les humains à moins de ' + ARBRE.volee.reach + ' tuiles']);
     rows.push(['Conquête', 'tes créatures et tes bombardes font +' + Math.round((ARBRE.siege - 1) * 100) + ' % de dégâts aux bastions et avant-postes, et la capture des sites va ' + Math.round((ARBRE.capture - 1) * 100) + ' % plus vite']);
-    rows.push(['Chute', 'abattu, il laisse une ruine et un choc de ' + sec(ARBRE.choc.ticks) + ' : entretien x' + String(ARBRE.choc.upkeep).replace('.', ',') + ', pousse et éclosions ralenties, ' + Math.round(ARBRE.choc.wound * 100) + ' % de vie perdue dans l’aura et ' + Math.round(ARBRE.choc.stock * 100) + ' % de ta biomasse. Un chantier abattu ne coûte que la moitié du choc']);
+    rows.push(['Chute', 'abattu, il laisse une ruine et un choc de ' + sec(ARBRE.choc.ticks) + ' : entretien x' + num(ARBRE.choc.upkeep) + ', pousse et éclosions ralenties, ' + Math.round(ARBRE.choc.wound * 100) + ' % de vie perdue dans l’aura et ' + Math.round(ARBRE.choc.stock * 100) + ' % de ta biomasse. Un chantier abattu ne coûte que la moitié du choc']);
   }
   if (d.maxRate) rows.push(['Débit', 'réglable de 0 à ' + num(d.maxRate, 1) + ' par seconde, sur sa fiche (touche l’organe en vue libre)']);
 
@@ -562,20 +562,20 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Contre-jeu', 'les projecteurs des bastions (' + num(N.lumiere.bastion) + ' tuiles de rayon) et de la forteresse (' + num(N.lumiere.forteresse) + '), les phares des camions (' + num(N.lumiere.camion) + '), le projecteur du Zeppelin (' + num(N.lumiere.zeppelin) + ') et les fusées éclairantes des soldats et des lance-filets (' + num(FUSEE.rayon) + ') l’éblouissent ' + sec(N.ebloui) + ' : elle lâche sa proie, fuit la lumière et évite les humains éclairés']);
     }
     if (d.serpent) {
-      const mn = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
+      const mn = (t: number): string => num(t / TPS / 60, 1);
       rows.push(['Déblocage', 'au Cocon royal, seulement après avoir fait éclore ' + SERPENT.debloque + ' méga-bibittes différentes dans la partie (le choix reste grisé avant). Couvaison de ' + mn(SERPENT.couvaison + (ORGANS.cocon_royal.spawnTicks ?? 0)) + ' minutes, puis le prix est payé']);
       rows.push(['Corps', 'une tête et ' + SERPENT.anneaux + ' anneaux qui la suivent et ondulent. Une seule barre de vie : plus elle baisse, plus le corps raccourcit (jusqu’à ' + SERPENT.minAnneaux + ' anneaux), et moins il y a d’anneaux qui frappent']);
-      rows.push(['Plongeon', 'à moins de ' + SERPENT.portee + ' tuiles de sa cible (bastion, forteresse, humain), il fonce tout droit à ' + SERPENT.vitesse + ' tuiles par seconde et la dépasse de ' + SERPENT.depassement + ' tuiles. Chaque anneau frappe tout ce qui est dessous : ' + SERPENT.degats + ' dégâts par seconde et par anneau (x' + num(d.vsPost ?? 1, 1).replace('.', ',') + ' sur les structures), au sol comme en l’air']);
+      rows.push(['Plongeon', 'à moins de ' + SERPENT.portee + ' tuiles de sa cible (bastion, forteresse, humain), il fonce tout droit à ' + SERPENT.vitesse + ' tuiles par seconde et la dépasse de ' + SERPENT.depassement + ' tuiles. Chaque anneau frappe tout ce qui est dessous : ' + SERPENT.degats + ' dégâts par seconde et par anneau (x' + num(d.vsPost ?? 1, 1) + ' sur les structures), au sol comme en l’air']);
       rows.push(['Recharge', 'après chaque plongeon il remonte, vole et se recharge ' + sec(SERPENT.recharge) + ' avant le suivant. Il obéit aux postures de son Cocon royal, comme les autres méga-bibittes']);
       rows.push(['Ses ennemis', 'il vole au-dessus de tout, mais la défense antiaérienne, les balistes lourdes des bastions et les chasseurs de colosses le visent comme n’importe quelle méga-bibitte']);
     }
     if (d.tempete) {
       const T = TEMPETE, C = TEMPETE.cyclone;
-      const mn = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
+      const mn = (t: number): string => num(t / TPS / 60, 1);
       const pc = (v: number): string => String(Math.round(v * 100));
       rows.push(['Couvaison', 'au Cocon royal, au stade 4 : ' + mn(T.couvaison) + ' minutes de couvaison, puis le prix est payé. Entre le Kraken et le Serpent céleste pour le prix']);
       rows.push(['Tempête', 'elle la suit partout, sur ' + T.rayon + ' tuiles autour d’elle : pluie battante et vent, les humains y marchent ' + pc(CREATURES.moucheron.sting?.slow ?? 0.4) + ' % moins vite']);
-      rows.push(['Éclairs', T.eclair.degats + ' dégâts sur un humain ou un véhicule de la tempête, puis l’arc saute jusqu’à ' + T.eclair.chaine + ' fois vers l’unité la plus proche (à ' + num(T.eclair.saut, 1).replace('.', ',') + ' tuiles au plus), en gardant ' + pc(T.eclair.perte) + ' % des dégâts à chaque saut. Sans humain, la foudre tombe sur un avant-poste, un bastion ou la forteresse']);
+      rows.push(['Éclairs', T.eclair.degats + ' dégâts sur un humain ou un véhicule de la tempête, puis l’arc saute jusqu’à ' + T.eclair.chaine + ' fois vers l’unité la plus proche (à ' + num(T.eclair.saut, 1) + ' tuiles au plus), en gardant ' + pc(T.eclair.perte) + ' % des dégâts à chaque saut. Sans humain, la foudre tombe sur un avant-poste, un bastion ou la forteresse']);
       rows.push(['Vent', 'drones et barges sont déstabilisés : ils perdent ' + pc(T.chute) + ' % de leur vie par seconde et tombent. Les boss volants résistent']);
       rows.push(['Tes défenses', 'les organes de défense pris dans la tempête sont rechargés par la foudre : ' + pc(T.cadence - 1) + ' % de tirs en plus']);
       rows.push(['Cyclone', 'sur ton ordre (pastille « Cyclone » ou fiche du Cocon royal, puis une direction) : un tourbillon part d’elle et balaie ' + C.longueur + ' tuiles. ' + C.dps + ' dégâts par seconde sur ' + C.rayon + ' tuiles ; les humains légers sont soulevés, entraînés, puis projetés (' + C.choc + ' dégâts à la retombée, assommés ' + sec(C.sonne) + '). Les blindés lourds et les boss restent à terre']);
@@ -586,7 +586,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     }
     if (d.nueemere) {
       const N = NUEEMERE;
-      const mn = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
+      const mn = (t: number): string => num(t / TPS / 60, 1);
       const pc = (v: number): string => String(Math.round(v * 100));
       rows.push(['Couvaison', 'au Cocon royal, au stade 4 : ' + mn(N.couvaison) + ' minutes de couvaison, puis le prix est payé. C’est la plus chère de toutes les bibittes, au-dessus du Serpent céleste']);
       rows.push(['Largages', 'dès qu’un humain est à moins de ' + N.vision + ' tuiles, elle ouvre son ventre ' + sec(N.largage) + ' et lâche toutes les ' + sec(N.ecart) + ' une salve de ' + N.essaim + ' libellules irisées, et un frelon de siège toutes les ' + N.frelonTous + ' salves. Jusqu’à ' + N.cap + ' bibittes larguées en vie à la fois, sans rien payer']);
@@ -596,13 +596,13 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Haut fait', 'Maîtresse des essaims : ' + N.hautFait + ' bibittes larguées']);
     }
     if (d.kraken) {
-      const mn = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
+      const mn = (t: number): string => num(t / TPS / 60, 1);
       rows.push(['Déblocage', 'à l’Abysse (organe de stade 4 posé au bord d’un grand lac de ' + KRAKEN.lacMin + ' tuiles d’eau reliées au moins). Couvaison de ' + mn(KRAKEN.couvaison) + ' minutes, puis le prix est payé']);
       rows.push(['Nage', 'il ne quitte jamais l’eau : il nage à ' + num(d.speed) + ' tuiles par seconde d’un lac relié à l’autre, vers les humains à moins de ' + KRAKEN.vision + ' tuiles, ou là où tu l’envoies (« Envoyer le Kraken » sur la fiche de l’Abysse)']);
-      rows.push(['Tentacules', KRAKEN.tentacules + ' tentacules géants jaillissent des rives : tout humain, véhicule ou barge à ' + String(KRAKEN.portee.jour).replace('.', ',') + ' tuiles de son corps est saisi et entraîné sous l’eau (' + KRAKEN.noie + ' dégâts), ' + KRAKEN.simultanes.jour + ' à la fois. Les boss ne sont pas saisis, ils sont fouettés']);
+      rows.push(['Tentacules', KRAKEN.tentacules + ' tentacules géants jaillissent des rives : tout humain, véhicule ou barge à ' + num(KRAKEN.portee.jour) + ' tuiles de son corps est saisi et entraîné sous l’eau (' + KRAKEN.noie + ' dégâts), ' + KRAKEN.simultanes.jour + ' à la fois. Les boss ne sont pas saisis, ils sont fouettés']);
       rows.push(['Bastions', 'les avant-postes, bastions et la forteresse à portée des rives sont fouettés : ' + KRAKEN.fouet + ' dégâts par coup. Un lac qui touche une route ou un bastion rend le Kraken terrifiant']);
-      rows.push(['La nuit', 'il remonte : portée de ' + String(KRAKEN.portee.nuit).replace('.', ',') + ' tuiles, ' + KRAKEN.simultanes.nuit + ' prises à la fois, et il fouette aussi les humains ordinaires']);
-      rows.push(['Faiblesse', 'hors de portée des rives, il est inutile. Sous l’eau il est intouchable (il regagne ' + num(KRAKEN.soin * 100, 1).replace('.', ',') + ' % de sa vie par seconde) ; il émerge ' + sec(KRAKEN.emerge) + ' pour frapper, et les chasseurs de colosses et les balistes le visent alors comme n’importe quelle méga-bibitte']);
+      rows.push(['La nuit', 'il remonte : portée de ' + num(KRAKEN.portee.nuit) + ' tuiles, ' + KRAKEN.simultanes.nuit + ' prises à la fois, et il fouette aussi les humains ordinaires']);
+      rows.push(['Faiblesse', 'hors de portée des rives, il est inutile. Sous l’eau il est intouchable (il regagne ' + num(KRAKEN.soin * 100, 1) + ' % de sa vie par seconde) ; il émerge ' + sec(KRAKEN.emerge) + ' pour frapper, et les chasseurs de colosses et les balistes le visent alors comme n’importe quelle méga-bibitte']);
       rows.push(['Haut fait', 'Seigneur des abysses : ' + KRAKEN.hautFait + ' humains entraînés sous l’eau']);
     }
     if (d.hatchTicks) rows.push(['Éclosion lente', 'l’organe attend ' + num(d.hatchTicks / TPS) + ' s avant la suivante']);

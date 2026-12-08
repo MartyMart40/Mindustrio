@@ -1,7 +1,7 @@
 /** Petits éléments d'interface partagés : pastilles de coût, icônes dessinées. */
 import { ITEMS, ITEM_ORDER } from '../content/content';
 import type { Cost, ItemId } from '../sim/types';
-import { fmt, h } from './dom';
+import { fmt, h, num } from './dom';
 import { messageLife } from './messages';
 import { couleurMatiere, normMode, paletteCouleurs } from '../render/couleurs';
 import { getPref } from './confort';
@@ -23,17 +23,7 @@ try {
   });
 } catch { /* sans fenêtre */ }
 
-/** Nombre court à la française : 0,05 ; 1,5 ; 12. */
-export function num(n: number, digits = 2): string {
-  const r = Math.round(n * Math.pow(10, digits)) / Math.pow(10, digits);
-  return String(r).replace('.', ',');
-}
-
-/** Débit négatif : « -0,4 », ou « 0 » quand il est négligeable. */
-export function neg(n: number, digits = 2): string {
-  const t = num(n, digits);
-  return t === '0' ? '0' : '-' + t;
-}
+export { num, neg } from './dom';
 
 /** Noms courts des matières, à côté des pastilles de coût. */
 export const SHORT_ITEM: Partial<Record<ItemId, string>> = { minerai_fer: 'minerai de fer', minerai_or: 'minerai d’or' };

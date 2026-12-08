@@ -4,6 +4,8 @@
  * La simulation reste déterministe : seul le nombre de tics par image change.
  */
 
+import { num } from './dom';
+
 /** Vitesses proposées par le bouton de vitesse. */
 export const SPEEDS = [0.5, 1, 2, 4];
 /** Vitesse maximale du jeu avec un outil de construction en main (ralenti de pose). */
@@ -74,7 +76,7 @@ export function nextSpeed(cur: number): number {
 
 /** Libellé du bouton : « x0,5 », « x1 », « x4 ». */
 export function speedLabel(v: number): string {
-  return 'x' + String(v).replace('.', ',');
+  return 'x' + num(v);
 }
 
 /** Mention du bandeau d'outil (« temps x0,25 ») quand la vitesse effective diffère de la vitesse choisie, sinon une chaîne vide. */

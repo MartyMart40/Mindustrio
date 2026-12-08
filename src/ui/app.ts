@@ -111,7 +111,7 @@ import { Juice } from '../render/juice';
 import { drawMinimapSites, siteLines, siteNear } from '../render/sites';
 import { ORGAN_SHAPES } from '../render/shapes';
 import type { Overlay } from '../render/renderer';
-import { compass, fmt, fmtDuration, fmtTime, h } from './dom';
+import { compass, fmt, fmtDuration, fmtTime, h, num } from './dom';
 import { brancherSonsInterface } from './sonsInterface';
 import { Sfx } from './audio';
 import { SuiviBibittes } from './bibittesSon';
@@ -3574,7 +3574,7 @@ export function mount(root: HTMLElement): void {
         const r = noduleSector(game);
         if (r > 0) {
           const left = sectorNodes(organ.id, organ.x, organ.y, r);
-          dim('Secteur : ' + String(Math.round(r * 10) / 10).replace('.', ',') + ' tuiles, ' + (left ? left + (left > 1 ? ' ressources restantes' : ' ressource restante') : 'plus aucune ressource'));
+          dim('Secteur : ' + num(r, 1) + ' tuiles, ' + (left ? left + (left > 1 ? ' ressources restantes' : ' ressource restante') : 'plus aucune ressource'));
           let growing = false;
           for (const j of game.growth) if ((j as { owner?: number }).owner === organ.id) { growing = true; break; }
           if (organ.building > 0) { /* déjà dit plus haut */ }
@@ -3592,7 +3592,7 @@ export function mount(root: HTMLElement): void {
       } else if (tunable(organ.type)) {
         dim(tuneSummary(organ).replace(/^./, (c) => c.toUpperCase()));
         const rate = organRate(organ);
-        dim('Réglage : ' + (rate <= 0 ? 'à l’arrêt' : String(rate).replace('.', ',') + ' par seconde') + ', réel : ' + String(Math.round((organ.actual || 0) * 10) / 10).replace('.', ',') + ' par seconde');
+        dim('Réglage : ' + (rate <= 0 ? 'à l’arrêt' : num(rate) + ' par seconde') + ', réel : ' + num(organ.actual || 0, 1) + ' par seconde');
         const why = idleReason(organ);
         if (why && rate > 0 && (organ.actual || 0) < rate - 0.05) lines.push({ t: why.replace(/^./, (c) => c.toUpperCase()), cls: 'vx-tip-bad' });
         if (tool.kind === 'aucun') lines.push({ t: 'Touche pour régler son débit', cls: 'vx-tip-ok' });
@@ -3601,8 +3601,8 @@ export function mount(root: HTMLElement): void {
         if (organ.building <= 0 && organ.connected && organ.cooldown > 0) dim('Prochaine éclosion dans ' + fmtTime(organ.cooldown / TPS));
       } else if ((organ.type as string) === 'mycelium') {
         const y = (od as { yield?: number }).yield || 0;
-        if (organ.building <= 0 && organ.connected) lines.push({ t: 'Produit +' + String(y).replace('.', ',') + ' de biomasse par seconde', cls: 'vx-tip-ok' });
-        else dim('Produira +' + String(y).replace('.', ',') + ' de biomasse par seconde');
+        if (organ.building <= 0 && organ.connected) lines.push({ t: 'Produit +' + num(y) + ' de biomasse par seconde', cls: 'vx-tip-ok' });
+        else dim('Produira +' + num(y) + ' de biomasse par seconde');
         dim('Pas deux mycéliums à moins de ' + MYCELIUM_SPACING + ' tuiles');
       } else if (organ.type === 'poche') {
         dim('Réserve de biomasse : retarde le pourrissement du stock');
@@ -3626,7 +3626,7 @@ export function mount(root: HTMLElement): void {
         // fiche d'un organe de défense
         const dmg = Math.round(od.damage * game.evo.mods.organDamage * 10) / 10;
         const reach = (game.evo.mods as { organRange?: number }).organRange || 1;
-        dim('Portée ' + String(Math.round(od.range * reach * 10) / 10).replace('.', ',') + ' tuiles (cercle), ' + String(dmg).replace('.', ',') + ' dégâts toutes les ' + String(Math.round((od.cooldown / TPS) * 10) / 10).replace('.', ',') + ' s' + (od.splash ? ', en zone de ' + od.splash + ' tuiles' : ''));
+        dim('Portée ' + num(od.range * reach, 1) + ' tuiles (cercle), ' + num(dmg) + ' dégâts toutes les ' + num(od.cooldown / TPS, 1) + ' s' + (od.splash ? ', en zone de ' + od.splash + ' tuiles' : ''));
         dim('Vise ' + (od.siege ? 'seulement les bastions et la forteresse ouverte' : od.hitsGround && od.hitsAir ? 'sol et air' : od.hitsAir ? 'ce qui vole seulement' : 'ce qui marche seulement'));
         if (od.ammo) {
           dim('Consomme ' + costWords(od.ammo) + ' par tir');
@@ -3637,7 +3637,7 @@ export function mount(root: HTMLElement): void {
       }
       if ((organ.type as string) === 'nodule') {
         const ls = (od as { lash?: { damage: number; cooldown: number } }).lash;
-        if (ls) dim('Fouet : ' + String(Math.round(ls.damage * 10) / 10).replace('.', ',') + ' dégâts toutes les ' + String(Math.round((ls.cooldown / TPS) * 10) / 10).replace('.', ',') + ' s sur ce qui approche');
+        if (ls) dim('Fouet : ' + num(ls.damage, 1) + ' dégâts toutes les ' + num(ls.cooldown / TPS, 1) + ' s sur ce qui approche');
       }
     }
     if (seg) {
@@ -3654,7 +3654,7 @@ export function mount(root: HTMLElement): void {
       dim(hp(game.brain.hp, game.brain.maxHp));
       dim('Racines : ' + rootCount(game) + (isFinite(mr) ? ' / ' + mr : '') + (brainSize(game.evo.stage + 1) ? ', il grandit au prochain stade' : ''));
       dim('Métabolisme : ' + neg(game.brain.upkeep || 0, 2) + ' de biomasse par seconde');
-      dim('Fouette ce qui approche à ' + String(lashRange(game)).replace('.', ',') + ' tuiles');
+      dim('Fouette ce qui approche à ' + num(lashRange(game)) + ' tuiles');
       if (game.brain.famine) lines.push({ t: 'Famine : il dépérit', cls: 'vx-tip-bad' });
       overlay.brainRange = true;
     }

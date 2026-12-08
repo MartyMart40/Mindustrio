@@ -6,7 +6,7 @@
 import { CREATURES, HUMANS, METEO, ORGANS, ORGAN_ORDER, STAGE_NAMES, biomeOf } from '../content/content';
 import { BAC_PLANETES, BAC_PLUS, BAC_STADES, creaturesBac, bossBac, humainsBac } from '../sim/bac';
 import type { BacAct, CreatureId, GameState, HumanId, MeteoId, OrganId } from '../sim/types';
-import { h } from './dom';
+import { h, num } from './dom';
 
 /** Ce que le prochain toucher sur la carte fait apparaître. */
 export type Visee =
@@ -149,7 +149,7 @@ export class BacPanel {
     this.sans = bouton(hum, 'Humains désactivés', () => this.act.commande({ k: 'sansHumains', on: !this.sans.classList.contains('vx-on') }), 'vx-bac-switch', 'Plus d’assauts, de convois ni d’incidents ; les humains présents tombent.');
 
     const vit = section('Vitesse');
-    for (const v of VITESSES_BAC) this.vit.set(v, bouton(vit, 'x' + String(v).replace('.', ','), () => this.act.vitesse(v)));
+    for (const v of VITESSES_BAC) this.vit.set(v, bouton(vit, 'x' + num(v), () => this.act.vitesse(v)));
 
     const heure = section('Heure');
     for (const [id, nom] of [['jour', 'Jour'], ['nuit', 'Nuit'], ['auto', 'Cycle normal']] as const) {
