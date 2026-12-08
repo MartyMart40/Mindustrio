@@ -163,7 +163,7 @@ export class DominationPanel {
     const rep = h('p', 'vx-dom-rep' + (c.reprisal > 0 ? ' vx-hot' : ''), undefined, b);
     h('b', undefined, 'Représailles : cran ' + c.reprisal + '. ', rep);
     h('span', undefined, c.reprisal > 0
-      ? 'Les humains ripostent : bastions et forteresse restants ont +' + Math.round(rp.hp * c.reprisal * 100) + ' % de vie et +' + Math.round(rp.damage * c.reprisal * 100) + ' % de dégâts, et les assauts sont +' + Math.round(rp.budget * c.reprisal * 100) + ' % plus gros.'
+      ? 'Les humains ripostent : bastions et forteresse restants ont +' + Math.round(rp.hp * c.reprisal * 100) + ' % de vie et +' + Math.round(rp.damage * c.reprisal * 100) + ' % de dégâts, et les assauts sont ' + Math.round(rp.budget * c.reprisal * 100) + ' % plus gros.'
       : 'Chaque bastion détruit renforce les autres (+' + Math.round(rp.hp * 100) + ' % de vie, +' + Math.round(rp.damage * 100) + ' % de dégâts) et grossit les assauts (+' + Math.round(rp.budget * 100) + ' %).', rep);
 
     // ---- conditions de l'essaimage
