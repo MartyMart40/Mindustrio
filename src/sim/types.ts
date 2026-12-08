@@ -121,6 +121,8 @@ export type OrganId =
   | 'cocon_royal'
   /** volants lourds (stade 4) : frelons de siège et Porte-nuée. */
   | 'aerodrome'
+  /** nuit : branche creuse où dorment les noctules (voir noctule.ts). */
+  | 'perchoir'
   /** ruche flottante : s'élève une fois mûre et dérive où le joueur la mène (voir ruche.ts). */
   | 'ruchevol'
   /** défense volante : ballon de gaz qui flotte, crache des filaments collants sur les volants humains (voir vessie.ts). */
@@ -290,6 +292,8 @@ export type CreatureId = 'rampant' | 'broyeur' | 'colosse'
   | 'libellule' | 'guepe' | 'leviathan' | 'behemoth' | 'reine' | 'frelon' | 'portenuee' | 'serpent' | 'kraken' | 'tempete' | 'nueemere'
   // escadrille de l'Aérodrome : libellule irisée (éclaireuse) et scarabée-bombardier
   | 'irisee' | 'scarabee' | 'meduseceleste'
+  // nuit : chauve-souris organique du Perchoir (dort le jour, chasse la nuit)
+  | 'noctule'
   // terriers et nuée : fouisseuse (sous terre), bombe vivante (kamikaze), moucheron (nuée qui ralentit)
   | 'fouisseuse' | 'bombe' | 'moucheron'
   // Arbre-monde : spore ailée gratuite et éphémère (voir ARBRE.volee)
@@ -335,6 +339,10 @@ export interface Creature {
   rec?: number;
   /** méduse céleste : point de dérive visé, tics avant le prochain soin et la prochaine paralysie (voir meduseCeleste.ts). */
   cel?: { x: number; y: number; soin: number; para: number };
+  /** noctule : vrai tant qu'elle dort suspendue sous son perchoir (inactive, à l'abri : ni visible des tirs ni touchable). */
+  perche?: boolean;
+  /** noctule : tic jusqu'auquel elle est éblouie par un projecteur humain (elle fuit la lumière et ne mord pas). */
+  ebl?: number;
 }
 
 /** Bombe d'acide en vol : part de (x0, y0), tombe sur (x1, y1) ; `t` tics écoulés sur `dur`. */

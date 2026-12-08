@@ -6,7 +6,7 @@
  */
 import { outpostFell } from './sites';
 import { arbreOrgane as arbreOrganeProche, arbreRef, arbreSiege } from './arbre';
-import { BALISTE, LANCEFLAMMES, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, TOXIQUE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { BALISTE, LANCEFLAMMES, NOCTULE, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, TOXIQUE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -33,6 +33,8 @@ import { krakenTic } from './kraken';
 import { tempeteTic } from './tempete';
 import { nueeMereTic } from './nueemere';
 import { meduseCelesteTic } from './meduseCeleste';
+import { bonusNoctule, lumieres, lumiereSur, noctuleEblouie, noctuleJour } from './noctule';
+import type { Lumiere } from './noctule';
 import { bonusMarque, lacherBombe, tickEscadrille, tirEsquive } from './escadrille';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
@@ -208,7 +210,7 @@ const onGround = (c: Creature): boolean => CREATURES[c.type].flying !== true;
 
 /** Créatures hors de terre : une fouisseuse qui creuse n'est ni visible ni touchable (ni des tirs, ni des explosions, ni du souffle), sauf si un chien renifleur la révèle. */
 function* surfaced(state: GameState): Generator<Creature> {
-  for (const c of state.creatures.values()) if (c.burrow !== true || c.revealed !== undefined) yield c;
+  for (const c of state.creatures.values()) if ((c.burrow !== true || c.revealed !== undefined) && c.perche !== true) yield c;
 }
 
 /** Vrai si la créature vole (les lance-filets la visent en priorité). */
@@ -229,6 +231,12 @@ function harcelement(g: Human): number {
   const tireur = HUMANS[g.type].range >= H.tireurPortee;
   if (autres === 0) return tireur ? H.isoleTireur : H.isole;
   return tireur ? H.entoureTireur : H.entoure;
+}
+/** Noctule : bonus de dégâts sur un humain isolé (aucun autre humain à pied à moins de NOCTULE.rayonIsole) et hors de toute lumière. */
+function bonusIsoleOmbre(g: Human, lum: Lumiere[] | null): number {
+  let autres = 0;
+  within(hGrid, g.x, g.y, NOCTULE.rayonIsole, (o) => { if (o !== g && isGround(o)) autres++; });
+  return bonusNoctule(autres === 0, lum !== null && lum.length > 0 && lumiereSur(lum, g.x, g.y) !== null);
 }
 /** Libellule irisée : marque les humains proches pour quelques secondes (toute la meute leur fait plus de dégâts). */
 function marquer(c: Creature): void {
@@ -599,6 +607,8 @@ function tickCreatures(state: GameState): void {
   const general = state.ralliement;
   const poursuite2 = RAYON_POURSUITE * RAYON_POURSUITE, contact2 = RAYON_CONTACT * RAYON_CONTACT;
   const vaseCreatures = biomeRules(state).vase === true; // marais toxique
+  // noctules : lumières humaines de la nuit, rassemblées au premier besoin (rien tant qu'aucune noctule ne chasse)
+  let lum: Lumiere[] | null = null;
   // sim-06 : alarme encore fraîche (escorte)
   const al = state.alarm;
   const alarm = al !== undefined && state.tick >= al.tick && state.tick - al.tick < R.alarmTicks ? al : undefined;
@@ -635,6 +645,12 @@ function tickCreatures(state: GameState): void {
     }
     // Méduse céleste : elle dérive, soigne et paralyse sans passer par la chasse, le repli ni les postures (voir meduseCeleste.ts)
     if (def.celeste === true) { meduseCelesteTic(state, c, allHumans, spd, TPS); continue; }
+    // Noctule : le jour elle rentre dormir au perchoir (à l'abri, inactive) ; la nuit, un projecteur ou un phare l'éblouit et la fait fuir
+    if (def.noctule === true) {
+      if (noctuleJour(state, c, spd)) { if (c.perche !== true) separate(occ, c, c.id, state, false); continue; }
+      lum ??= lumieres(state, allHumans);
+      if (noctuleEblouie(state, c, lum, spd)) { separate(occ, c, c.id, state, false); continue; }
+    }
     // sim-06 : la posture se lit sur le foyer (absent ou disparu : 'chasse')
     const home = c.home !== undefined ? state.organs.get(c.home) : undefined;
     const posture: PostureId = home?.posture ?? 'chasse';
@@ -694,6 +710,7 @@ function tickCreatures(state: GameState): void {
         let d2 = dx * dx + dy * dy;
         if (d2 >= r2) continue;
         if (guard) { dx = g.x - c.x; dy = g.y - c.y; d2 = dx * dx + dy * dy; }
+        if (def.noctule === true && lum !== null && lum.length > 0 && lumiereSur(lum, g.x, g.y) !== null) continue; // elle évite les humains sous un projecteur ou des phares
         // drapeau : une proie loin du drapeau et pas au contact ne détourne pas la créature (pas de poursuite à travers la carte)
         if (ralliee && d2 > contact2 && (g.x - rlx) * (g.x - rlx) + (g.y - rly) * (g.y - rly) > poursuite2) continue;
         let score = def.hunter ? d2 * hunterFactor(g) : d2;
@@ -724,6 +741,7 @@ function tickCreatures(state: GameState): void {
           if (g.hp <= 0) continue;
           const ex = g.x - rlx, ey = g.y - rly;
           if (ex * ex + ey * ey > rr2) continue;
+          if (def.noctule === true && lum !== null && lum.length > 0 && lumiereSur(lum, g.x, g.y) !== null) continue;
           const d2 = (g.x - c.x) * (g.x - c.x) + (g.y - c.y) * (g.y - c.y);
           if (d2 < bd) { bd = d2; h = g; }
         }
@@ -765,6 +783,7 @@ function tickCreatures(state: GameState): void {
           if (ready) op = sp;
         }
       }
+      if (def.noctule === true) op = undefined; // elle ne s'en prend jamais aux structures
       c.target = h ? h.id : op ? op.id : 0;
     }
 
@@ -774,7 +793,7 @@ function tickCreatures(state: GameState): void {
     else {
       const r = 1 + (c.id % 5);
       // convoi de ravitaillement en route : une créature en Chasse sans cible le rejoint si elle est assez près
-      const truck = posture === 'chasse' && state.convoi?.cur !== undefined ? nearestTruck(state, c.x, c.y, CONVOI.rally) : null;
+      const truck = posture === 'chasse' && def.noctule !== true && state.convoi?.cur !== undefined ? nearestTruck(state, c.x, c.y, CONVOI.rally) : null;
       const muster = truck !== null || ralliee || posture === 'garde' || def.hunter || (posture === 'escorte' && alarm !== undefined) ? null : musterPoint(state, c);
       const tree = truck === null && c.ttl !== undefined ? arbreOrganeProche(state) : undefined;
       // ruche flottante : un frelon sans cible patrouille autour de la ruche en l'air la plus proche
@@ -796,6 +815,11 @@ function tickCreatures(state: GameState): void {
       } else if (posture === 'escorte' && alarm !== undefined) {
         // escorte : elle court au dernier tentacule attaqué
         gx = alarm.x + 0.5 + Math.cos(a) * r * 0.6; gy = alarm.y + 0.5 + Math.sin(a) * r * 0.6; reach = 0.3;
+      } else if (def.noctule === true) {
+        // noctule sans proie : elle tournoie en essaim autour de son perchoir (ou du cerveau)
+        const ox = home !== undefined ? home.x + 0.5 : bx, oy = home !== undefined ? home.y + 0.5 : by;
+        const an = a + state.tick * 0.045, rad = NOCTULE.orbiteMin + ((c.id % 5) / 4) * (NOCTULE.orbite - NOCTULE.orbiteMin);
+        gx = ox + Math.cos(an) * rad; gy = oy + Math.sin(an) * rad * 0.7; reach = 0.3;
       } else if (muster !== null) {
         // une cible de siège à portée : elle attend la meute au point de rassemblement, sans rentrer au cerveau
         gx = musterX + Math.cos(a) * r; gy = musterY + Math.sin(a) * r; reach = 0.3;
@@ -927,7 +951,7 @@ function tickCreatures(state: GameState): void {
       const step = Math.min(spd / TPS, d - reach * 0.9);
       c.x += (dx / d) * step; c.y += (dy / d) * step;
     } else if (c.cooldown <= 0 && (h || op)) {
-      const dmg = def.damage * mult * packMult(c, pack) * (h ? (def.vsHuman ?? 1) * bonusMarque(h) : 1);
+      const dmg = def.damage * mult * packMult(c, pack) * (h ? (def.vsHuman ?? 1) * bonusMarque(h) * (def.noctule === true ? bonusIsoleOmbre(h, lum) : 1) : 1);
       if (h) {
         h.hp -= dmg;
         if (def.sting !== undefined && h.hp > 0) h.slow = Math.max(h.slow ?? 0, def.sting.ticks); // nuée : la piqûre ralentit
@@ -968,7 +992,7 @@ function locate(state: GameState, t: TargetRef, x: number, y: number): boolean {
     }
     case 'creature': {
       const c = state.creatures.get(t.id);
-      if (!c || c.hp <= 0 || (c.burrow === true && c.revealed === undefined)) return false;
+      if (!c || c.hp <= 0 || c.perche === true || (c.burrow === true && c.revealed === undefined)) return false;
       tgX = c.x; tgY = c.y;
       break;
     }

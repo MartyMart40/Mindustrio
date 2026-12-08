@@ -30,7 +30,7 @@ export const ORGAN_CATS: { id: string; name: string; organs: OrganId[] }[] = [
   { id: 'recolte', name: 'Récolte', organs: ['nodule', 'mycelium', 'spawner', 'vortex', 'pont'] },
   { id: 'production', name: 'Digestion', organs: ['digesteur', 'glande', 'poche'] },
   { id: 'defense', name: 'Défense', organs: ['epine', 'paroi', 'cracheur', 'aiguillon', 'lanceciel', 'vessie', 'meduse', 'ouvrieres', 'nid'] },
-  { id: 'attaque', name: 'Attaque', organs: ['couveuse', 'ruche', 'terrier', 'matrice', 'cocon_royal', 'aerodrome', 'ruchevol', 'arche', 'abysse', 'bombarde'] },
+  { id: 'attaque', name: 'Attaque', organs: ['couveuse', 'ruche', 'perchoir', 'terrier', 'matrice', 'cocon_royal', 'aerodrome', 'ruchevol', 'arche', 'abysse', 'bombarde'] },
 ];
 {
   const known = new Set(ORGAN_CATS.flatMap((c) => c.organs));

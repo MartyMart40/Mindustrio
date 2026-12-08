@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, LANCEFLAMMES, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, ARCHE, BOONS, VESSIE, ERUPTION, VOLCAN, TOXIQUE, ESCADRILLE, MEDUSE_CEL, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, ARCHE, BOONS, VESSIE, ERUPTION, VOLCAN, TOXIQUE, ESCADRILLE, MEDUSE_CEL, NOCTULE, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -25,7 +25,7 @@ const sec = (ticks: number): string => num(ticks / TPS, 1) + ' s';
 export function vitesseTexte(v: number): string { return num(v) + (v >= 2 ? ' tuiles' : ' tuile') + ' par seconde'; }
 const low = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 /** créatures féminines : « une libellule », « une fouisseuse » (sinon « un ») */
-const FEMININES = new Set<string>(['cracheuse', 'libellule', 'guepe', 'fouisseuse', 'bombe', 'reine', 'portenuee', 'irisee', 'meduseceleste', 'tempete', 'nueemere']);
+const FEMININES = new Set<string>(['cracheuse', 'libellule', 'guepe', 'fouisseuse', 'bombe', 'reine', 'portenuee', 'irisee', 'meduseceleste', 'noctule', 'tempete', 'nueemere']);
 const unCrea = (id: CreatureId): string => (FEMININES.has(id) ? 'une ' : 'un ') + low(CREATURES[id].name);
 
 function listNames(names: string[], max = 7): string {
@@ -532,6 +532,13 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Soin', 'toutes les ' + sec(M.soinTous) + ', +' + M.soinOrgane + ' de vie aux organes et +' + M.soinCreature + ' aux autres créatures à moins de ' + num(M.soinRayon) + ' tuiles (un anneau clair s’élargit autour d’elle). Elle ne se soigne pas elle-même']);
       rows.push(['Filaments', 'toutes les ' + sec(M.paraTous) + ', les humains à pied à moins de ' + num(M.paraRayon) + ' tuiles sont paralysés ' + sec(M.paraTics) + ' : ils ne bougent ni ne tirent. Les boss et les volants y échappent']);
       rows.push(['Fragile', 'elle ne se défend pas : les tireurs qui touchent l’air la visent comme le reste. Garde-la près de ta meute et de tes organes de défense']);
+    }
+    if (d.noctule) {
+      const N = NOCTULE;
+      rows.push(['Le jour', 'elle rentre à son Perchoir et s’y endort, suspendue la tête en bas : inactive et à l’abri, ni visée ni touchée par les humains, elle y soigne ses blessures']);
+      rows.push(['La nuit', 'elle se réveille et chasse en essaim, selon la posture de son Perchoir et le drapeau de ralliement (seulement la nuit) ; sans proie, elle tournoie autour du Perchoir. Elle rentre à l’aube']);
+      rows.push(['Proies', 'dégâts x' + num(N.isole) + ' sur un humain à pied isolé (aucun autre à moins de ' + num(N.rayonIsole) + ' tuiles), x' + num(N.ombre) + ' sur celui qui est hors de toute lumière. Elle ne s’en prend jamais aux structures']);
+      rows.push(['Contre-jeu', 'les projecteurs des bastions (' + num(N.lumiere.bastion) + ' tuiles) et de la forteresse (' + num(N.lumiere.forteresse) + '), les phares des camions (' + num(N.lumiere.camion) + ') et le projecteur du Zeppelin l’éblouissent ' + sec(N.ebloui) + ' : elle lâche sa proie, fuit la lumière et évite les humains éclairés']);
     }
     if (d.serpent) {
       const mn = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
