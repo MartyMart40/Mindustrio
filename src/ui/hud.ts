@@ -339,6 +339,7 @@ export class Hud {
   private prodBio!: HTMLElement; private prodCounts!: HTMLElement; private prodCountKey = '';
   private newsPanel!: HTMLElement; private newsPop!: HTMLElement; private newsPopShown = false; private newsDots: HTMLElement[] = [];
   private codexPanel!: HTMLElement; private codexBuilt = false; private codexNav!: HTMLElement; private codexBody!: HTMLElement;
+  private codexRecherche: { effacerRecherche(): void } | null = null; private codexRetour!: HTMLButtonElement; private codexPos = -1;
   readonly meter = new Meter();
   readonly history = new History();
   private domPanel!: DominationPanel; private startScreen!: StartScreen; private fondTitre!: FondTitre; private confortHead!: HTMLElement; private backToStart = false; private savedEl!: HTMLElement; private savedTimer = 0; private defeatDefi!: HTMLElement; private defeatCauses!: HTMLElement; private defeatRetry!: HTMLButtonElement; private defeatSeed: { d: Difficulty; seed: number } = { d: 'normal', seed: 1 }; private domBtn!: HTMLButtonElement; private domLine!: HTMLElement;
@@ -929,8 +930,11 @@ export class Hud {
   openCodexSel(sel: string): void {
     this.act.closeInspect();
     if (this.open !== 'codex') this.toggle('codex');
+    this.codexRecherche?.effacerRecherche(); // une recherche en cours cacherait la fiche visée
     const entry = this.codexBody.querySelector(sel) as HTMLElement | null;
     if (!entry) return;
+    this.codexPos = this.codexBody.scrollTop;
+    this.codexRetour.hidden = false;
     const go = (): void => { const d = entry.getBoundingClientRect().top - this.codexBody.getBoundingClientRect().top - 8; this.codexBody.scrollTop = Math.max(0, this.codexBody.scrollTop + d); };
     go();
     window.setTimeout(go, 60);
@@ -1537,6 +1541,12 @@ export class Hud {
     this.codexPanel = h('div', 'vx-dialog vx-codex', undefined, this.modal);
     const ch = h('div', 'vx-dialog-head', undefined, this.codexPanel);
     h('h2', undefined, 'Codex', ch);
+    // après un saut vers une fiche (bulle, bouton Codex d'une fiche), ramène à l'endroit où l'on lisait
+    this.codexRetour = h('button', 'vx-btn vx-cx-retour', 'Retour', ch) as HTMLButtonElement;
+    this.codexRetour.type = 'button';
+    this.codexRetour.hidden = true;
+    this.codexRetour.title = 'Revenir à l’endroit où tu lisais';
+    this.codexRetour.addEventListener('click', () => { if (this.codexPos >= 0) this.codexBody.scrollTop = this.codexPos; this.codexPos = -1; this.codexRetour.hidden = true; });
     const cx = h('button', 'vx-btn vx-close', 'Fermer', ch);
     cx.addEventListener('click', () => this.close());
     this.codexNav = h('div', 'vx-cx-navbar', undefined, this.codexPanel);
@@ -1918,7 +1928,7 @@ export class Hud {
     if (which === 'journal') { this.renderJournal(); this.journal.markRead(); this.refreshBell(1); }
     if (which === 'codex' && !this.codexBuilt) {
       this.codexBuilt = true;
-      try { buildCodex(this.codexNav, this.codexBody, (c) => this.act.epargner(c)); if (this.lastState) this.refreshCodexEpargne(this.lastState); } catch (e) { console.error(e); h('p', 'vx-hint', 'Le codex n’a pas pu être généré.', this.codexBody); }
+      try { this.codexRecherche = buildCodex(this.codexNav, this.codexBody, (c) => this.act.epargner(c)); if (this.lastState) this.refreshCodexEpargne(this.lastState); } catch (e) { console.error(e); h('p', 'vx-hint', 'Le codex n’a pas pu être généré.', this.codexBody); }
     }
     this.prodCountKey = '';
     if (which === 'organes' && this.lastState) this.trouver.update(this.lastState);
@@ -2051,6 +2061,7 @@ export class Hud {
   }
 
   private hidePanels(): void {
+    this.codexPos = -1; if (this.codexRetour) this.codexRetour.hidden = true;
     this.evoPanel.hidden = this.open !== 'evolution';
     this.menuPanel.hidden = this.open !== 'menu';
     if (this.open === 'menu') majConfort();

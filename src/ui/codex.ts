@@ -20,6 +20,7 @@ import { cibleCreature, cibleOrgane } from './epargneUi';
 import { costChips, costWords, icon, num } from './widgets';
 import { regleLignes } from './regles';
 import { voiesStatiques } from './voies';
+import { correspond } from './codexRecherche';
 
 /** « 8e, la 16e ou la 24e » : les fins de cycle où une éclipse peut tomber. */
 export function minutesEclipse(): string {
@@ -230,11 +231,51 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
 }
 
 /** Construit le contenu du codex dans `body` (zone défilante) et sa navigation dans `nav`. */
-export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: CibleEpargne) => void): void {
+export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: CibleEpargne) => void): { effacerRecherche(): void } {
   // sur téléphone, le sommaire est une liste repliable plutôt que des onglets coupés
   const sum = h('button', 'vx-btn vx-cx-sum', 'Sommaire', nav);
   sum.addEventListener('click', () => nav.classList.toggle('vx-open'));
-  nav.addEventListener('click', (e) => { if (e.target !== sum) nav.classList.remove('vx-open'); });
+  nav.addEventListener('click', (e) => { if (e.target !== sum && !(e.target as HTMLElement).closest('.vx-cx-search')) nav.classList.remove('vx-open'); });
+
+  // recherche par nom : filtre les fiches (organes, créatures, humains, météo, boss…) sans toucher au jeu
+  const zone = h('div', 'vx-cx-search', undefined, nav);
+  const champ = h('input', 'vx-cx-champ', undefined, zone) as HTMLInputElement;
+  champ.type = 'search';
+  champ.placeholder = 'Chercher une fiche';
+  champ.setAttribute('aria-label', 'Chercher une fiche du Codex par nom');
+  champ.autocomplete = 'off';
+  champ.spellcheck = false;
+  const etat = h('span', 'vx-cx-resultat', undefined, zone);
+  etat.setAttribute('role', 'status');
+  const filtre = (): void => {
+    const q = champ.value;
+    const actif = q.trim() !== '';
+    body.classList.toggle('vx-cx-filtre', actif);
+    let total = 0;
+    const secs = Array.from(body.querySelectorAll<HTMLElement>('.vx-cx-sec'));
+    const boutons = Array.from(nav.querySelectorAll<HTMLElement>('.vx-cx-nav'));
+    secs.forEach((s, i) => {
+      let n = 0;
+      const cibles = Array.from(s.querySelectorAll<HTMLElement>('.vx-cx-entry, .vx-cx-rules > li'));
+      for (const c of cibles) {
+        const nom = (c.querySelector('.vx-cx-name b, :scope > b') as HTMLElement | null)?.textContent ?? '';
+        const ok = !actif || correspond(nom, q);
+        c.classList.toggle('vx-cx-off', !ok);
+        if (ok) n++;
+      }
+      total += n;
+      s.classList.toggle('vx-cx-off', actif && n === 0);
+      if (boutons[i]) boutons[i].classList.toggle('vx-cx-off', actif && n === 0);
+    });
+    etat.textContent = actif ? (total === 0 ? 'Aucune fiche' : total + (total > 1 ? ' fiches' : ' fiche')) : '';
+    body.scrollTop = 0;
+  };
+  champ.addEventListener('input', filtre);
+  champ.addEventListener('keydown', (e) => {
+    // Échap vide d'abord la recherche ; champ vide, il remonte et ferme le Codex. Les autres touches ne vont pas au jeu.
+    if (e.key === 'Escape') { if (champ.value !== '') { e.stopPropagation(); e.preventDefault(); champ.value = ''; filtre(); } return; }
+    e.stopPropagation();
+  });
   const up = BRAIN.upkeep;
   /** bouton « Épargner » d'une entrée très chère (organe ou méga-bibitte) : le Hud en tient le libellé à jour */
   const epargnerBtn = (parent: HTMLElement, c: CibleEpargne | null): void => {
@@ -760,4 +801,5 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     ['Temps', 'le ralenti de pose est coupé par défaut : le bouton Lent du bandeau ou Menu, Confort le remet. Espace ou Pause arrête toujours le jeu.'],
     ['Confort', 'dans le Menu : messages, ralenti de pose, secousses, rapprochement de la vue, barre rapide, guide des objectifs. Les vibrations se coupent dans le Menu.'],
   ]);
+  return { effacerRecherche: (): void => { if (champ.value !== '') { champ.value = ''; filtre(); } } };
 }
