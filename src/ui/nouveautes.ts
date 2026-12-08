@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 111,
+    titre: 'Nouveau boss : la Pompe-vampire',
+    date: '2026-12-08',
+    points: [
+      'Dès la planète 4, assaut 10 : la Pompe-vampire se plante près de ta colonie et aspire ta biomasse, ton fer et ta chitine dans sa cuve de verre. Elle n’attaque rien.',
+      'Épreuve : l’économie sous pression. Abats-la avant que la cuve soit pleine : elle éclate et te rend 75 % de ce qu’elle a pris. Son vol est plafonné et ne peut jamais t’affamer. Haut fait « Cuve percée ».',
+    ],
+  },
+  {
     version: 110,
     titre: 'Fiche d’organe toujours visible',
     date: '2026-12-08',
@@ -52,15 +61,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Dès la planète 2, assaut 8 : le Gyrodyne-faucheur, un appareil à deux rotors qui annonce chaque passe par une ligne rouge au sol, puis mitraille tout ce qui s’y trouve et plane au-dessus du cerveau.',
       'Épreuve : ta première défense antiaérienne. Le préavis, 3 assauts avant, conseille 2 ou 3 aiguillons. Sans défense qui touche l’air, il repart au bout de 150 s, sans défaite. Haut fait « Hélice brisée ».',
-    ],
-  },
-  {
-    version: 105,
-    titre: 'Nouveau boss : le Rouleau-forge',
-    date: '2026-12-08',
-    points: [
-      'Planètes 1 et 2, assaut 5 : le Rouleau-forge, un engin blindé qui écrase parois et organes. Toutes les 17 s, sa soupape s’ouvre dans un sifflet de vapeur et il devient fragile pendant 5 s.',
-      'Épreuve : tiens un second anneau de défense et concentre ton tir à l’ouverture de la soupape. Préavis 3 assauts avant, fiche au Codex et haut fait « Soupape grillée ».',
     ],
   },
 ];
