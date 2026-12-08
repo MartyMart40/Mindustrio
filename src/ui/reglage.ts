@@ -71,11 +71,12 @@ export class TuneSheet {
       return b;
     };
     btn('Arrêt', 'vx-tune-stop', () => this.setRate(0));
-    btn('-', 'vx-tune-step', () => this.step(-0.1));
+    btn('-', 'vx-tune-step', () => this.step(-0.1)).setAttribute('aria-label', 'Réduire le débit');
     this.range = h('input', 'vx-range vx-tune-range', undefined, row);
     this.range.type = 'range'; this.range.min = '0'; this.range.step = '0.1';
+    this.range.setAttribute('aria-label', 'Débit');
     this.range.addEventListener('input', () => this.setRate(Number(this.range.value)));
-    btn('+', 'vx-tune-step', () => this.step(0.1));
+    btn('+', 'vx-tune-step', () => this.step(0.1)).setAttribute('aria-label', 'Augmenter le débit');
     btn('Max', 'vx-tune-max', () => this.setRate(Number(this.range.max)));
     // « Réglage » et « Débit réel » sur une seule ligne
     const info = h('div', 'vx-tune-info', undefined, this.el);

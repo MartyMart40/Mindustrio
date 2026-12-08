@@ -2540,7 +2540,8 @@ export function mount(root: HTMLElement): void {
   // un bouton cliqué ne doit pas garder le clavier (Espace = pause)
   wrap.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest('button');
-    if (b) b.blur();
+    // seulement au pointeur : un clic du clavier (Entrée, détail 0) garde le focus, sinon Tab repart du début
+    if (b && e.detail > 0) b.blur();
   });
 
   // ------------------------------------------------------------ événements de la simulation

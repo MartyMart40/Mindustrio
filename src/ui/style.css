@@ -43,6 +43,8 @@ body { overscroll-behavior: none; }
 .vx-root *, .vx-root *::before, .vx-root *::after { box-sizing: border-box; }
 .vx-root [hidden] { display: none !important; }
 .vx-root button { font: inherit; color: inherit; }
+/* focus au clavier : un anneau net sur tous les fonds sombres */
+.vx-root :focus-visible { outline: 2px solid var(--flesh-hi); outline-offset: 2px; }
 
 .vx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; cursor: default; }
 .vx-canvas[data-tool='tentacule'], .vx-canvas[data-tool='organe'] { cursor: crosshair; }
@@ -204,7 +206,7 @@ body { overscroll-behavior: none; }
 .vx-miss { font-size: calc(11px * var(--ts, 1)); font-weight: 700; color: var(--danger); margin-left: 3px; }
 .vx-miss:empty { display: none; }
 .vx-stage-card .vx-btn-buy { padding: 7px 16px; font-size: calc(13.5px * var(--ts, 1)); min-height: 44px; }
-.vx-stage-card.vx-card-done { opacity: 0.7; }
+.vx-stage-card.vx-card-done { opacity: 0.9; }
 .vx-stage-card.vx-card-done .vx-stage-gains { display: none; }
 
 /* ---------------------------------------------------------------- coin : zoom, recentrer, mini-carte */
@@ -302,8 +304,9 @@ body { overscroll-behavior: none; }
 .vx-btn-buy { padding: 4px 10px; font-size: calc(12px * var(--ts, 1)); margin-left: auto; min-height: 44px; }
 .vx-card-ok { border-left-color: var(--ok); }
 .vx-card-ok .vx-btn-buy { background: #2f4a1a; border-color: var(--ok); }
-.vx-card-done { border-left-color: var(--flesh); opacity: 0.78; }
-.vx-card-lock { opacity: 0.6; }
+.vx-card-done { border-left-color: var(--flesh); opacity: 0.9; }
+.vx-card-lock { border-left-color: var(--edge); }
+.vx-card-lock .vx-card-name { opacity: 0.75; }
 
 .vx-defeat { text-align: left; border-color: #8a3a2c; }
 .vx-defeat-kicker { font-size: calc(11px * var(--ts, 1)); font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--danger); margin-bottom: 4px; }
@@ -481,7 +484,7 @@ body { overscroll-behavior: none; }
 .vx-dom-targets { display: flex; flex-direction: column; gap: 6px; }
 .vx-dom-target { display: flex; align-items: center; gap: 11px; padding: 8px 10px; background: var(--panel-2); border: 1px solid var(--edge-soft); border-left: 3px solid var(--human); border-radius: 8px; }
 .vx-dom-target.vx-fort { border-left-color: #7fdcff; }
-.vx-dom-target.vx-down { border-left-color: var(--ink-faint); opacity: 0.6; }
+.vx-dom-target.vx-down { border-left-color: var(--ink-faint); opacity: 0.9; }
 .vx-dom-mark { width: 13px; height: 13px; transform: rotate(45deg); box-shadow: 0 0 0 2px #0a1420; flex: none; margin: 0 3px; }
 .vx-dom-ttxt { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; font-size: calc(12.5px * var(--ts, 1)); line-height: 1.35; }
 .vx-dom-ttxt b { font-size: calc(14px * var(--ts, 1)); }
@@ -517,7 +520,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-start-list { display: flex; flex-direction: column; gap: 7px; }
 .vx-start-card { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; text-align: left; cursor: pointer; background: var(--panel-2); border: 1px solid var(--edge); border-left: 4px solid var(--ink-faint); border-radius: 9px; font-size: calc(13px * var(--ts, 1)); line-height: 1.35; color: var(--ink-dim); min-height: 62px; }
 .vx-start-card b { font-size: calc(16px * var(--ts, 1)); color: var(--ink); }
-.vx-start-card small { font-size: calc(11px * var(--ts, 1)); color: var(--ink-faint); font-weight: 600; }
+.vx-start-card small { font-size: calc(11px * var(--ts, 1)); color: var(--ink-dim); font-weight: 600; }
 .vx-start-card:hover { background: #331c3a; }
 .vx-start-card.vx-on { border-color: var(--flesh-hi); border-left-color: var(--flesh-hi); background: #4a1c44; box-shadow: 0 0 0 1px var(--flesh-hi); }
 .vx-start-go { margin-top: 14px; }
@@ -955,8 +958,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-confort-btn { min-height: 44px; min-width: 64px; }
 .vx-confort-teinte { display: inline-flex; align-items: center; gap: 6px; }
 .vx-confort-cosm { flex-wrap: wrap; }
-.vx-verrou-note { display: block; font-size: calc(10.5px * var(--ts, 1)); line-height: 1.2; color: var(--ink-faint); font-weight: normal; flex: 1 1 100%; max-width: 150px; white-space: normal; text-align: left; }
-.vx-confort-btn.vx-verrou { opacity: 0.55; filter: grayscale(0.85); cursor: not-allowed; }
+.vx-verrou-note { display: block; font-size: calc(10.5px * var(--ts, 1)); line-height: 1.2; color: var(--ink-dim); font-weight: normal; flex: 1 1 100%; max-width: 150px; white-space: normal; text-align: left; }
+.vx-confort-btn.vx-verrou, .vx-confort-btn.vx-verrou:disabled { opacity: 1; color: var(--ink-dim); filter: grayscale(0.85); border-style: dashed; cursor: not-allowed; }
 .vx-pastille { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.55); box-shadow: 0 0 0 1px rgba(0,0,0,0.5); flex: none; }
 .vx-confort-btn.vx-on { border-color: var(--flesh-hi); background: var(--flesh-deep); color: #fff; }
 .vx-news-pause { margin: 6px 0 0; }
@@ -1312,7 +1315,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-voie-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0 6px; align-items: stretch; }
 .vx-voie-or { align-self: center; font-size: calc(12px * var(--ts, 1)); font-weight: 700; color: var(--ink-faint); text-transform: uppercase; letter-spacing: 0.08em; }
 .vx-voie-pair .vx-card { margin-bottom: 7px; }
-.vx-card-excl { opacity: 0.5; border-left-color: var(--ink-faint); filter: grayscale(0.7); }
+.vx-card-excl { border-left-color: var(--edge); filter: grayscale(0.7); }
+.vx-card-excl .vx-card-name { opacity: 0.7; }
 .vx-card-excl .vx-card-status { color: #ff9a80; }
 .vx-voie-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: calc(11px * var(--ts, 1)); font-weight: 700; background: var(--flesh-deep); color: #fff; }
 @media (max-width: 560px) {
@@ -1446,7 +1450,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-hf-count { margin: 0 0 8px; font: 700 calc(15px * var(--ts, 1))/1.2 var(--display); color: var(--flesh-hi); }
 .vx-hf-item { border-left-color: var(--warn); }
 .vx-hf-item .vx-hint { margin: 2px 0 0; }
-.vx-hf-off { opacity: 0.5; filter: grayscale(0.8); border-left-color: var(--ink-faint); }
+.vx-hf-off { filter: grayscale(0.8); border-left-color: var(--edge); }
+.vx-hf-off .vx-card-name { opacity: 0.7; }
 .vx-hf-on .vx-card-name { color: var(--flesh-hi); }
 
 /* barre de vie de boss : en haut de l'écran, lisible au téléphone */
