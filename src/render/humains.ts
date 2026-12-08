@@ -187,7 +187,7 @@ export function rayonLointain(type: HumanId): number {
 }
 
 // ------------------------------------------------------------------ cache des lutins
-const MAX_SHEETS = 48;
+const MAX_SHEETS = 96;
 const PURGE_AFTER = 180;
 /** images de lutin construites au plus par image d'écran (une planche animée en coûte FASES) */
 const BUILD_MAX = 6;
@@ -228,13 +228,13 @@ export class HumanSprites {
    * complets, sinon silhouette simplifiée). Vrai si canvas, sx et size sont prêts, faux s'il faut dessiner en direct.
    * `image` : -1 pour le lutin d'avant (fixe, sans membres) ; 0 à FASES - 1 pour l'image clé de la planche
    * animée (jambes, rotors, roues), construite d'un coup à la première demande. Si la planche serait trop
-   * grande (types géants en gros plan), seule l'image 0 est gardée.
+   * grande (types géants en gros plan), seule l'image 0 est gardée. `casque` : variante avec casque (voir humainsVie.ts).
    */
-  get(type: HumanId, col: string, d: number, fin: boolean, image = -1): boolean {
+  get(type: HumanId, col: string, d: number, fin: boolean, image = -1, casque = false): boolean {
     if (!lutinServi(d)) return false;
     const dq = Math.round(d * 2) / 2;
     const anim = image >= 0;
-    const key = type + col + dq + (fin ? 'f' : 's') + (this.hiver ? 'h' : '') + (anim ? 'a' : '') + cleStyle();
+    const key = type + col + dq + (fin ? 'f' : 's') + (this.hiver ? 'h' : '') + (anim ? 'a' : '') + (casque ? 'c' : '') + cleStyle();
     let s = this.lutins.get(key);
     if (!s) {
       const half = demiLutin(type);
@@ -247,8 +247,8 @@ export class HumanSprites {
       const g = canvas.getContext('2d')!;
       for (let k = 0; k < frames; k++) {
         g.setTransform(dq, 0, 0, dq, k * size + size / 2, size / 2);
-        if (anim) drawHuman(g, type, 0, 0, 1, 0, tempsImage(type, k), col, fin, this.hiver, k);
-        else drawHuman(g, type, 0, 0, 1, 0, 0, col, fin, this.hiver);
+        if (anim) drawHuman(g, type, 0, 0, 1, 0, tempsImage(type, k), col, fin, this.hiver, k, casque);
+        else drawHuman(g, type, 0, 0, 1, 0, 0, col, fin, this.hiver, -1, casque);
       }
       const fini = habillerLutin(canvas, dq, styleCourant(), col);
       s = { canvas: fini, size, frames, used: 0 };

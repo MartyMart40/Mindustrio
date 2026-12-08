@@ -14,6 +14,8 @@
 import type { Fx, HumanId } from '../sim/types';
 import { CREATURES, HUMANS } from '../content/content';
 import type { CreatureId } from '../sim/types';
+import { DUREE_DOUILLE, ejecteDouilles, lancerDouille } from './humainsVie';
+import type { Douille } from './humainsVie';
 
 const TAU = Math.PI * 2;
 
@@ -216,6 +218,8 @@ export interface Fiche {
   vu: number;
   /** dernière couleur de dessin (pour la chute) */
   col: string;
+  /** points de vie à la dernière image (-1 : inconnus) et instant du dernier coup reçu (flash et recul) */
+  hp: number; touche: number;
 }
 
 export interface Chute {
@@ -228,6 +232,7 @@ export interface Chute {
 }
 
 const CAP_CHUTES = 48;
+const CAP_DOUILLES = 40;
 /** rayon (tuiles) de recherche de l'émetteur d'un effet */
 const R_EMETTEUR = 0.5;
 const R_MORT = 1.2;
@@ -244,14 +249,22 @@ export class Animations {
   private vus = new WeakSet<Fx>();
   /** nombre de chutes actives au dernier passage (pour sauter le dessin à vide) */
   nbChutes = 0;
+  /** douilles éjectées au tir (réserve fixe, jamais réallouée) et nombre d'actives au dernier passage */
+  readonly douilles: Douille[] = [];
+  private teteDouille = 0;
+  private graineDouille = 0;
+  nbDouilles = 0;
 
   constructor() {
+    for (let i = 0; i < CAP_DOUILLES; i++) this.douilles.push({ actif: false, x: 0, y: 0, vx: 0, vy: 0, rot: 0, vrot: 0, t0: 0 });
     for (let i = 0; i < CAP_CHUTES; i++) this.chutes.push({ actif: false, humain: true, type: '', x: 0, y: 0, ang: 0, t0: 0, ta: 0, sens: 1, col: '' });
   }
 
   reset(): void {
     this.fiches.clear();
     for (const c of this.chutes) c.actif = false;
+    for (const d of this.douilles) d.actif = false;
+    this.nbDouilles = 0;
     this.nbChutes = 0; this.tete = 0; this.dernierTic = -1; this.vus = new WeakSet<Fx>();
   }
 
@@ -260,7 +273,7 @@ export class Animations {
     let f = this.fiches.get(id);
     if (f === undefined) {
       if (this.fiches.size > 3000) this.fiches.clear();
-      f = { humain, type, x, y, ang, t, phase: ((id * 2654435761) % 1000003) / 1000003, v: 0, ta: departHorloge(id), tir: -1e9, mord: -1e9, pose: -1e9, sol: 0, vu: 0, col: '' };
+      f = { humain, type, x, y, ang, t, phase: ((id * 2654435761) % 1000003) / 1000003, v: 0, ta: departHorloge(id), tir: -1e9, mord: -1e9, pose: -1e9, sol: 0, vu: 0, col: '', hp: -1, touche: -1e9 };
       this.fiches.set(id, f);
     }
     return f;
@@ -292,7 +305,13 @@ export class Animations {
         case 'tir': case 'flamme': case 'harpon': case 'filet': {
           if (!f.humain) break;
           const id = plusProche(humans, f.x1, f.y1, R_EMETTEUR, f.id);
-          if (id >= 0) { const fi = this.fiches.get(id); if (fi !== undefined) fi.tir = time; }
+          if (id >= 0) {
+            const fi = this.fiches.get(id);
+            if (fi !== undefined) {
+              fi.tir = time;
+              if (f.kind === 'tir' && ejecteDouilles(fi.type as HumanId)) this.ejecter(fi, time);
+            }
+          }
           break;
         }
         case 'morsure': {
@@ -309,6 +328,24 @@ export class Animations {
         default: break;
       }
     }
+  }
+
+  /** Éjecte une douille de l'arme de l'unité (réserve circulaire : la plus ancienne est remplacée). */
+  private ejecter(fi: Fiche, time: number): void {
+    const d = this.douilles[this.teteDouille];
+    this.teteDouille = (this.teteDouille + 1) % CAP_DOUILLES;
+    lancerDouille(d, fi.x, fi.y, fi.ang, ++this.graineDouille * 2654435761 + (fi.x * 131 + fi.y * 71) * 1000 | 0, time);
+  }
+
+  /** Compte les douilles encore en vol ou au sol et libère les finies. */
+  tenirDouilles(time: number): number {
+    let n = 0;
+    for (const d of this.douilles) {
+      if (!d.actif) continue;
+      if (time - d.t0 >= DUREE_DOUILLE || time < d.t0) d.actif = false; else n++;
+    }
+    this.nbDouilles = n;
+    return n;
   }
 
   private mort(f: Fx, time: number, image: number): void {
