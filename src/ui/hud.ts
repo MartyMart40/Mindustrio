@@ -971,7 +971,8 @@ export class Hud {
     this.codexRecherche?.effacerRecherche(); // une recherche en cours cacherait la fiche visée
     const entry = this.codexBody.querySelector(sel) as HTMLElement | null;
     if (!entry) return;
-    this.codexPos = this.codexBody.scrollTop;
+    // deux sauts de suite : « Retour » ramène à l'endroit de la lecture d'origine, pas à la première fiche visée
+    if (this.codexRetour.hidden || this.codexPos < 0) this.codexPos = this.codexBody.scrollTop;
     this.codexRetour.hidden = false;
     const go = (): void => { const d = entry.getBoundingClientRect().top - this.codexBody.getBoundingClientRect().top - 8; this.codexBody.scrollTop = Math.max(0, this.codexBody.scrollTop + d); };
     go();
@@ -1584,7 +1585,14 @@ export class Hud {
     this.codexRetour.type = 'button';
     this.codexRetour.hidden = true;
     this.codexRetour.title = 'Revenir à l’endroit où tu lisais';
-    this.codexRetour.addEventListener('click', () => { if (this.codexPos >= 0) this.codexBody.scrollTop = this.codexPos; this.codexPos = -1; this.codexRetour.hidden = true; });
+    this.codexRetour.addEventListener('click', () => {
+      if (this.codexPos >= 0) this.codexBody.scrollTop = this.codexPos;
+      this.codexPos = -1;
+      // le bouton disparaît : le focus clavier passe au bouton de fermeture au lieu de se perdre dans la page
+      const ferme = this.codexPanel.querySelector<HTMLElement>('.vx-close');
+      this.codexRetour.hidden = true;
+      if (ferme) ferme.focus({ preventScroll: true });
+    });
     const cx = h('button', 'vx-btn vx-close', 'Fermer', ch);
     cx.addEventListener('click', () => this.close());
     this.codexNav = h('div', 'vx-cx-navbar', undefined, this.codexPanel);
