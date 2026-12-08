@@ -179,7 +179,7 @@ const STOCK_SCROLL_MARGIN = 8;
 const STOCK_DRAG_PX = 8;
 const SHORT: Record<string, string> = {
   nodule: 'Nodule', nid: 'Nid', mycelium: 'Mycélium', epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
-  cracheur: 'Cracheur', aiguillon: 'Aiguillon', lanceciel: 'Lance-ciel', meduse: 'Méduse', ouvrieres: 'Ouvrières', pont: 'Pont', matrice: 'Matrice', vortex: 'Vortex', poche: 'Poche', spawner: 'Tapis', bombarde: 'Bombarde', ruche: 'Ruche', perchoir: 'Perchoir', terrier: 'Terrier', cocon_royal: 'Cocon', aerodrome: 'Aérodrome', ruchevol: 'Ruche vol.', vessie: 'Vessie', arbremonde: 'Arbre-monde', arche: 'Arche', abysse: 'Abysse',
+  cracheur: 'Cracheur', aiguillon: 'Aiguillon', lanceciel: 'Lance-ciel', meduse: 'Méduse', ouvrieres: 'Ouvrières', pont: 'Pont', matrice: 'Matrice', vortex: 'Vortex', poche: 'Poche', spawner: 'Tapis', bombarde: 'Bombarde', ruche: 'Ruche', perchoir: 'Perchoir', fanal: 'Fanal', terrier: 'Terrier', cocon_royal: 'Cocon', aerodrome: 'Aérodrome', ruchevol: 'Ruche vol.', vessie: 'Vessie', arbremonde: 'Arbre-monde', arche: 'Arche', abysse: 'Abysse',
 };
 /** Touches des outils, dans l'ordre de la barre : tentacule, organes, retirer. */
 export const TOOL_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];

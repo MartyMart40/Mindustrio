@@ -123,6 +123,8 @@ export type OrganId =
   | 'aerodrome'
   /** nuit : branche creuse où dorment les noctules (voir noctule.ts). */
   | 'perchoir'
+  /** nuit : excroissance bioluminescente qui attire les humains hors de leur chemin (voir fanal.ts). */
+  | 'fanal'
   /** ruche flottante : s'élève une fois mûre et dérive où le joueur la mène (voir ruche.ts). */
   | 'ruchevol'
   /** défense volante : ballon de gaz qui flotte, crache des filaments collants sur les volants humains (voir vessie.ts). */
@@ -232,6 +234,9 @@ export interface Lance { x0: number; y0: number; x1: number; y1: number; t: numb
 /** Fusée éclairante en vol (voir sim/fusee.ts) : part de (x0, y0), éclate en (x, y) ; `t` tics écoulés depuis le tir. */
 export interface Fusee { x0: number; y0: number; x: number; y: number; t: number }
 
+/** Fanal (voir sim/fanal.ts) : `pv` et `depuis` mesurent les dégâts reçus sur une fenêtre ; `calme` : tic jusqu’auquel il est éteint (touché fort) ; `on` : allumé au dernier tic. */
+export interface FanalEtat { pv: number; depuis: number; calme: number; on: boolean }
+
 export interface Organ {
   id: number; type: OrganId;
   x: number; y: number;
@@ -274,6 +279,8 @@ export interface Organ {
   ruche?: Ruche;
   /** Vessie-sentinelle : le ballon en l'air (absent avant le premier tic de l'organe mûr). */
   vessie?: Vessie;
+  /** Fanal : état de la lumière-leurre (absent avant le premier tic de l'organe achevé). */
+  fanal?: FanalEtat;
   /** Zeppelin-forteresse : tic jusqu'auquel l'organe est éclairé par le projecteur (il encaisse davantage de dégâts) ; absent : dans l'ombre. */
   lit?: number;
   /** tic de la pose (droit à l'erreur, voir ANNULATION) ; absent = ancienne sauvegarde, jamais remboursé en entier. */
@@ -713,6 +720,9 @@ export type SimEvent =
   | { type: 'vessieVol'; x: number; y: number; tx: number; ty: number }
   | { type: 'vessieFil'; x: number; y: number; n: number }
   | { type: 'vessieChute'; x: number; y: number }
+  /** Fanal : il s'allume à la tombée de la nuit (x, y), ou s'éteint, touché fort (x, y). */
+  | { type: 'fanalAllume'; x: number; y: number }
+  | { type: 'fanalEteint'; x: number; y: number }
   /** Arche volante : elle s'élève (x, y), part vers (tx, ty), lâche un dard sur (tx, ty), ou s'écrase en (x, y). */
   | { type: 'archeEnvol'; x: number; y: number }
   | { type: 'archeVol'; x: number; y: number; tx: number; ty: number }

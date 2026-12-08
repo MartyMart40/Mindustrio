@@ -14,6 +14,7 @@ import type { EtatNuee } from './nueeMereDessin';
 import { drawMeduseCeleste } from './meduseCeleste';
 import type { EtatCeleste } from './meduseCeleste';
 import { drawNoctule, RAYON_NOCTULE } from './noctuleDessin';
+import { dessinerFanal } from './fanalDessin';
 import type { EtatNoctule } from './noctuleDessin';
 import type { EtatTempete } from './tempeteDessin';
 import type { EtatSerpent } from './serpentDessin';
@@ -62,7 +63,7 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'perchoir', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'ruchevol', 'vessie', 'arbremonde', 'arche', 'abysse', 'lanceciel']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'perchoir', 'fanal', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'ruchevol', 'vessie', 'arbremonde', 'arche', 'abysse', 'lanceciel']);
 
 /**
  * Lance-ciel : `t` est l'angle de visée (radians) ; `kick` < 0 : bulbe qui se contracte (-1 = serré), > 0 : recul.
@@ -515,6 +516,11 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       }
       g.lineCap = 'butt';
       g.lineWidth = 0.055 * u;
+      break;
+    }
+    case 'fanal': {
+      // `kick` > 0 : allumé (intensité de la lueur) ; `kick` < 0 : en recharge ; 0 : éteint (le jour). Voir fanalDessin.ts.
+      dessinerFanal(g, x, y, u, t, col, { allume: kick > 0 ? kick : 0, recharge: kick < 0 });
       break;
     }
     case 'terrier': {

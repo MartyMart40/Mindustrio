@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BROUILLEUR, LANCEFLAMMES, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, ARCHE, ECLIPSE, BOONS, FUSEE, VESSIE, ERUPTION, VOLCAN, TOXIQUE, ESCADRILLE, MEDUSE_CEL, NOCTULE, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, ARCHE, ECLIPSE, BOONS, FANAL, FUSEE, VESSIE, ERUPTION, VOLCAN, TOXIQUE, ESCADRILLE, MEDUSE_CEL, NOCTULE, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -169,6 +169,12 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Avec le Lance-ciel', 'elle fait bien moins de dégâts (' + ORGANS.lanceciel.damage + ' par grappe, de ' + ORGANS.lanceciel.range + ' tuiles) mais elle est mobile et elle ralentit : les volants restent plus longtemps sous le tir de tes lance-ciel']);
     rows.push(['Fragile', VESSIE.hp + ' points de vie en l’air ; les tireurs qui visent l’air (et les drones) l’abattent. Elle éclate alors : ' + VESSIE.crash + ' dégâts en zone aux humains dessous, et la souche au sol est perdue']);
     rows.push(['Limite', VESSIE.cap + ' vessies-sentinelles au plus. Chacune pèse ' + num(VESSIE.upkeep) + ' créature dans l’entretien du cerveau une fois envolée']);
+  }
+  if (d.fanal) {
+    rows.push(['Fanal', 'le jour c’est un bulbe pâle et inerte. La nuit (et pendant une éclipse) il s’allume, vert et doré, et attire tous les humains à moins de ' + FANAL.rayon + ' tuiles : ils lâchent leur cible pour venir le frapper, loin de tes organes fragiles']);
+    rows.push(['Piège', 'pose-le au milieu d’épines, de cracheurs ou près d’un perchoir : les humains attirés y arrivent en ordre dispersé. Les noctules chassent mieux autour d’un fanal allumé (dégâts x' + String(FANAL.noctule).replace('.', ',') + ') et y veillent quand elles n’ont pas de proie']);
+    rows.push(['Recharge', 'touché fort (' + Math.round(FANAL.seuil * 100) + ' % de sa vie perdue en ' + sec(FANAL.fenetre) + '), il s’éteint ' + sec(FANAL.calme) + ' et n’attire plus personne. Il reste solide, mais finit par crever : à toi de le soutenir (ouvrières, nid)']);
+    rows.push(['Limite', FANAL.cap + ' fanaux au plus, reliés au réseau (coupé du réseau, il s’éteint)']);
   }
   if (d.ruchevol) {
     rows.push(['Envol', 'une fois mûre, elle s’élève en ' + sec(RUCHE.lift) + ' sous son ballon de chair et devient mobile. Sélectionne-la, touche « Déplacer » puis un point de la carte : elle y dérive tout droit, par-dessus tout, à ' + String(RUCHE.speed).replace('.', ',') + ' tuile par seconde']);
@@ -646,6 +652,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   facts(ecl, [
     ['Noctules', 'Elles se réveillent et chassent comme la nuit, puis rentrent au perchoir quand le jour revient.'],
     ['Humains', 'Ils allument leurs lumières (bastions, forteresse, phares) et les lance-filets tirent leurs fusées éclairantes.'],
+    ['Fanaux', 'Tes fanaux s’allument aussi : les humains qui passent à moins de ' + FANAL.rayon + ' tuiles viennent les frapper.'],
   ]);
   for (const b of BIOMES) {
     if (!b.regles || !b.regles.nom) continue;

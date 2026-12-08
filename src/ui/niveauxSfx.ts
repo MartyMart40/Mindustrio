@@ -62,6 +62,8 @@ export const MAX_PAR_SON: Readonly<Record<string, number>> = {
   noctuleReveil: 1, noctuleAiles: 1, noctuleEbloui: 2, noctuleEclot: 1,
   // brouilleur : un seul grésillement à la fois
   brouille: 1,
+  // fanaux : une note d'allumage et un souffle d'extinction à la fois (deux fanaux au plus, qui s'allument ensemble au crépuscule)
+  fanalAllume: 1, fanalEteint: 1,
 };
 export const MAX_PAR_SON_DEFAUT = 3;
 

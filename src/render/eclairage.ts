@@ -12,11 +12,11 @@ import type { GenreLumiere, Lumiere, ReglagesEclairage } from './eclairageMath';
 
 /** couleur de la lueur par genre (la colonie suit la teinte choisie, donnée par l'appelant) */
 const LUEUR: Record<Exclude<GenreLumiere, 'cerveau' | 'organe' | 'veine' | 'bibitte'>, string> = {
-  projecteur: '#fff0c0', lampe: '#ffe6a8', feu: '#ff9a3c', explosion: '#ffb060', eclair: '#cfe0ff', humain: '#ffd49a', lave: '#ff6a24',
+  projecteur: '#fff0c0', lampe: '#ffe6a8', feu: '#ff9a3c', explosion: '#ffb060', eclair: '#cfe0ff', humain: '#ffd49a', lave: '#ff6a24', fanal: '#b4ff8c',
 };
 /** part d'opacité de la teinte posée sur la zone percée */
 const TEINTE: Record<GenreLumiere, number> = {
-  cerveau: 0.22, organe: 0.15, veine: 0.14, bibitte: 0.3, projecteur: 0.16, lampe: 0.14, feu: 0.3, explosion: 0.36, eclair: 0.12, humain: 0.14, lave: 0.34,
+  cerveau: 0.22, organe: 0.15, veine: 0.14, bibitte: 0.3, projecteur: 0.16, lampe: 0.14, feu: 0.3, explosion: 0.36, eclair: 0.12, humain: 0.14, lave: 0.34, fanal: 0.3,
 };
 const CONE_DEMI = 0.35;
 

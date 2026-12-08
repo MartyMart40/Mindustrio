@@ -6,7 +6,7 @@
  */
 import { outpostFell } from './sites';
 import { arbreOrgane as arbreOrganeProche, arbreRef, arbreSiege } from './arbre';
-import { BALISTE, FUSEE, LANCEFLAMMES, NOCTULE, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, TOXIQUE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { BALISTE, FANAL, FUSEE, LANCEFLAMMES, NOCTULE, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, TOXIQUE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -37,19 +37,22 @@ import { meduseCelesteTic } from './meduseCeleste';
 import { bonusNoctule, estNuit, lumieres, lumiereSur, noctuleEblouie, noctuleJour, suiviNuit } from './noctule';
 import { eclaireParFusee, tickFusees } from './fusee';
 import type { Lumiere } from './noctule';
+import { fanalProche, tickFanaux } from './fanal';
 import { bonusMarque, lacherBombe, tickEscadrille, tirEsquive } from './escadrille';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
 import { denseOf } from './dense';
 import { lancerChute, tickChutesZep } from './zeppelin';
 import { tickLanceCiel, tickLances } from './lanceCiel';
-import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Outpost, PostureId, TargetRef } from './types';
+import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Organ, Outpost, PostureId, TargetRef } from './types';
 import { TPS, tkey, tkeyX, tkeyY } from './types';
 
 /** rayon de vision des humains (tuiles). */
 const VISION = 7;
 /** tics entre deux recherches de cible d'un humain. */
 const RETARGET = 15;
+/** Fanaux allumés ce tic (rempli par tickCombat, vidé à sa fin). */
+let fanauxTic: Organ[] = [];
 /** sim-07 : une bombarde sans cible (ou sans munitions) se rendort ce nombre de tics ; durée de son effet de tir. */
 /** durée (tics) du câble du harpon à l'écran. */
 const HARPON_FX = 40;
@@ -239,6 +242,10 @@ function bonusIsoleOmbre(g: Human, lum: Lumiere[] | null): number {
   let autres = 0;
   within(hGrid, g.x, g.y, NOCTULE.rayonIsole, (o) => { if (o !== g && isGround(o)) autres++; });
   return bonusNoctule(autres === 0, lum !== null && lum.length > 0 && lumiereSur(lum, g.x, g.y) !== null);
+}
+/** Noctule : bonus de dégâts sur un humain dans le rayon d'un fanal allumé (attiré hors de sa lumière, il est une proie facile). */
+function bonusFanal(g: Human): number {
+  return fanauxTic.length > 0 && fanalProche(fanauxTic, g.x, g.y) !== null ? FANAL.noctule : 1;
 }
 /** Libellule irisée : marque les humains proches pour quelques secondes (toute la meute leur fait plus de dégâts). */
 function marquer(c: Creature): void {
@@ -823,7 +830,8 @@ function tickCreatures(state: GameState): void {
         gx = alarm.x + 0.5 + Math.cos(a) * r * 0.6; gy = alarm.y + 0.5 + Math.sin(a) * r * 0.6; reach = 0.3;
       } else if (def.noctule === true) {
         // noctule sans proie : elle tournoie en essaim autour de son perchoir (ou du cerveau)
-        const ox = home !== undefined ? home.x + 0.5 : bx, oy = home !== undefined ? home.y + 0.5 : by;
+        const veille = fanauxTic.length > 0 ? fanalProche(fanauxTic, c.x, c.y, FANAL.veille) : null; // un fanal allumé : elles veillent autour de lui
+        const ox = veille !== null ? veille.x + 0.5 : home !== undefined ? home.x + 0.5 : bx, oy = veille !== null ? veille.y + 0.5 : home !== undefined ? home.y + 0.5 : by;
         const an = a + state.tick * 0.045, rad = NOCTULE.orbiteMin + ((c.id % 5) / 4) * (NOCTULE.orbite - NOCTULE.orbiteMin);
         gx = ox + Math.cos(an) * rad; gy = oy + Math.sin(an) * rad * 0.7; reach = 0.3;
       } else if (muster !== null) {
@@ -957,7 +965,7 @@ function tickCreatures(state: GameState): void {
       const step = Math.min(spd / TPS, d - reach * 0.9);
       c.x += (dx / d) * step; c.y += (dy / d) * step;
     } else if (c.cooldown <= 0 && (h || op)) {
-      const dmg = def.damage * mult * packMult(c, pack) * (h ? (def.vsHuman ?? 1) * bonusMarque(h) * (def.noctule === true ? bonusIsoleOmbre(h, lum) : 1) : 1);
+      const dmg = def.damage * mult * packMult(c, pack) * (h ? (def.vsHuman ?? 1) * bonusMarque(h) * (def.noctule === true ? bonusIsoleOmbre(h, lum) * bonusFanal(h) : 1) : 1);
       if (h) {
         const avant = h.hp;
         h.hp -= dmg;
@@ -1653,6 +1661,8 @@ function tickHumans(state: GameState): void {
         if (g !== undefined && Math.hypot(g.x + 0.5 - h.x, g.y + 0.5 - h.y) > vision) vision = def.range;
       }
       h.target = role === 'brouilleur' ? null : findTarget(state, h.x, h.y, vision, role === undefined ? T_ALL : targetMode(h, def), humanHitsAir(def), humanHitsAir(def) || def.flying);
+      // Fanal allumé : il détourne les humains à portée de leur cible (le fanal devient leur cible)
+      if (fanauxTic.length > 0 && role !== 'brouilleur') { const fa = fanalProche(fanauxTic, h.x, h.y); if (fa !== null) h.target = { kind: 'organe', id: fa.id }; }
       // Arbre-monde : cible prioritaire des humains qui s'en approchent, et de ceux de l'assaut spécial
       if (state.arbre !== undefined) { const ref = arbreRef(state, h); if (ref !== null) h.target = ref; }
       // chasseur de colosses : une méga-bibitte à portée de vue passe avant tout le reste
@@ -2178,6 +2188,7 @@ export function tickCombat(state: GameState): void {
   for (const c of surfaced(state)) { surf.push(c); if (CREATURES[c.type].bombardier === true) bomberAlive = true; }
   cGrid = buildGrid(surf);
 
+  fanauxTic = tickFanaux(state);
   tickDefense(state);
   tickMeduses(state, allHumans);
   tickRuches(state, allHumans);
@@ -2197,5 +2208,6 @@ export function tickCombat(state: GameState): void {
 
   // rien ne doit survivre au tic hors de l'état
   hGrid = emptyGrid(); cGrid = emptyGrid(); groundHumans = []; allHumans = [];
+  fanauxTic = [];
   siegeMemo = null; inCombatTick = false;
 }

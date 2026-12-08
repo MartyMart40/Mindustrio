@@ -15,6 +15,7 @@ import { assainirChutes } from './zeppelin';
 import { BASE_MODS, CREATURES, DIFFICULTIES, ORGANS, PALIERS_V, SERPENT, WAVES } from '../content/content';
 import { fortressPhaseOf, garrisonMax, seedTargets } from './scale';
 import { assainirVessies } from './vessie';
+import { assainirFanaux } from './fanal';
 import { emptyStock } from './stock';
 import type { Chunk, CreatureId, GameState, ItemId, Segment } from './types';
 import { tkey } from './types';
@@ -250,6 +251,7 @@ export function deserialize(text: string): GameState {
   assainirVessies(state); // vessies-sentinelles : un ballon abîmé est oublié (il se reforme)
   assainirFusees(state); // fusées éclairantes : abîmées écartées, plafond rétabli ; absentes avant la planète 2
   assainirEclipse(state); // éclipse : un état abîmé est oublié, absente avant la planète 3 hors bac à sable
+  assainirFanaux(state); // fanaux : un état de lumière abîmé est oublié (le fanal se recharge) ; une ancienne sauvegarde n'en a pas
   assainirNoctules(state); // noctules : sommeil et éblouissement abîmés écartés ; une ancienne sauvegarde n'en a pas
   // lance-ciel : grappes en vol et visée abîmées sont écartées ; une ancienne sauvegarde n'en a pas
   assainirLances(state);
