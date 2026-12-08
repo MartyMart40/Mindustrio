@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(86);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Éclipse', 'Fusées éclairantes', 'Confort sur téléphone', 'Noctules et Perchoir', 'Ambiances des biomes', 'Vessie-sentinelle']);
+    expect(NOUVEAUTES[0].version).toBe(87);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Récap et accessibilité', 'Éclipse', 'Fusées éclairantes', 'Confort sur téléphone', 'Noctules et Perchoir', 'Ambiances des biomes']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {

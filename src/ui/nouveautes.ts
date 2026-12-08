@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 87,
+    titre: 'Récap et accessibilité',
+    date: '2026-12-08',
+    points: [
+      'Le récapitulatif de planète montre les éclipses, la première nuit des noctules et les fusées, les victimes des noctules, vessies et gaz, et te décerne une mention selon ta façon de jouer (Seigneur de la nuit, Porte-drapeau, Chimiste du marais…).',
+      'Jouable au clavier : le focus reste dans la fenêtre ouverte, Échap la ferme et te ramène où tu étais, et les boutons ont un nom pour les lecteurs d’écran. Textes verrouillés plus lisibles. Corrections : les noctules ne se téléportent plus quand leur perchoir disparaît, le volcan épargne celles qui dorment, et le Kraken sort aussi pendant une éclipse.',
+    ],
+  },
+  {
     version: 86,
     titre: 'Éclipse',
     date: '2026-12-08',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Terres de cendres : ciel orangé, pluie de cendres grises et braises qui montent en zigzag. Banquise : givre sur les bords de l’écran, rafales qui poussent la neige, poudrerie. Marais : brume au ras de l’eau et libellules. Steppe rouge : nappes de poussière dorée et boules d’herbe sèche qui roulent (qualité Moyenne et Haute).',
       'Hauts faits plus lisibles : icône en pastille à côté du titre, les débloqués en doré. Sur téléphone, la Consigne d’une couveuse tient sur un écran, drapeau compris.',
-    ],
-  },
-  {
-    version: 81,
-    titre: 'Vessie-sentinelle',
-    date: '2026-12-08',
-    points: [
-      'Nouvelle construction volante au stade 3, la Vessie-sentinelle (catégorie Défense, trois au plus) : greffée sur un tentacule, elle se gonfle, s’élève et se déplace comme la ruche flottante. Ses filaments collants blessent et ralentissent drones, Croiseur et Zeppelin, et elle repère tous les humains dans un grand rayon.',
-      'Elle complète le Lance-ciel : moins de dégâts, mais mobile, et elle ralentit les volants. Fragile, les tireurs antiaériens peuvent la crever.',
     ],
   },
 ];
