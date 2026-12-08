@@ -141,9 +141,19 @@ export function isCoarse(): boolean {
   try { return typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches; } catch { return false; }
 }
 
-export function defaultPref(key: string, coarse = isCoarse()): string {
+/** Vrai si le système demande moins d'animations (prefers-reduced-motion). */
+export function mouvementReduit(): boolean {
+  try { return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+}
+
+/** Valeurs par défaut quand le système demande moins de mouvement : Effets réduits, sans secousses d'écran. */
+export const DEFAUT_MOUVEMENT_REDUIT: Readonly<Record<string, string>> = { effets: 'reduits', secousses: 'non' };
+
+export function defaultPref(key: string, coarse = isCoarse(), reduit = mouvementReduit()): string {
   const d = PREFS.find((p) => p.key === key);
-  return d ? (coarse ? d.defTouch : d.defMouse) : '';
+  if (!d) return '';
+  if (reduit && DEFAUT_MOUVEMENT_REDUIT[key] !== undefined) return DEFAUT_MOUVEMENT_REDUIT[key];
+  return coarse ? d.defTouch : d.defMouse;
 }
 
 /**

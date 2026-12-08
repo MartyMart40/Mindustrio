@@ -29,6 +29,7 @@ const GARDE_DEFENSE = { attente: 10 };
 import { defenseAdvice } from './defense';
 import type { DefenseAdvice } from './defense';
 import { DominationPanel, StartScreen, planetName, targetList } from './planet';
+import { GardeFocus, marquerDialogue } from './focus';
 import { FondTitre } from './ecranTitre';
 import { conquestStatus } from '../sim/planet';
 import { marchSeconds } from '../sim/path';
@@ -301,6 +302,7 @@ export class Hud {
   private hurtEl!: HTMLElement; private hurtAt = 0;
   private tipEl!: HTMLElement;
   private modal!: HTMLElement;
+  private garde!: GardeFocus; private dernierPanneau: HTMLElement | null = null;
   private evoPanel!: HTMLElement; private evoCards: EvoCard[] = []; private evoStage!: HTMLElement; private voieBoxes: VoieBox[] = [];
   private meteoEl!: HTMLElement; private veilEl!: HTMLElement; private meteoKey = '';
   private menuPanel!: HTMLElement; private menuStatus!: HTMLElement; private menuText!: HTMLTextAreaElement;
@@ -405,7 +407,14 @@ export class Hud {
     // une seule colonne de messages sous les pastilles : la bannière d'assaut d'abord, les notifications ensuite
     this.msgs = h('div', 'vx-msgs', undefined, this.under);
     this.bannerEl = h('div', 'vx-banner', undefined, this.msgs);
+    // annonces aux lecteurs d'écran : la bannière (assaut, éclipse) et les notifications affichées, sans relire les fusions « (x3) »
+    this.bannerEl.setAttribute('role', 'status');
+    this.bannerEl.setAttribute('aria-live', 'polite');
+    this.bannerEl.setAttribute('aria-atomic', 'true');
     this.toasts = h('div', 'vx-toasts', undefined, this.msgs);
+    this.toasts.setAttribute('role', 'log');
+    this.toasts.setAttribute('aria-live', 'polite');
+    this.toasts.setAttribute('aria-relevant', 'additions');
     this.buildIntro();
     this.pausedEl = h('button', 'vx-paused', 'En pause, touche pour reprendre', this.msgs);
     this.pausedEl.addEventListener('click', () => this.act.resume());
@@ -522,6 +531,8 @@ export class Hud {
     const ctr = h('div', 'vx-controls vx-panel', undefined, top);
     this.pauseBtn = h('button', 'vx-btn vx-btn-sq', 'II', ctr);
     this.pauseBtn.title = 'Pause (Espace)';
+    this.pauseBtn.setAttribute('aria-label', 'Pause');
+    this.pauseBtn.setAttribute('aria-keyshortcuts', 'Space');
     this.pauseBtn.addEventListener('click', () => this.act.togglePause());
     this.speedBtn = h('button', 'vx-btn vx-speed-cycle', 'x1', ctr);
     this.speedBtn.title = 'Vitesse du jeu : x0,5, x1, x2, x4 (appui long : retour à x1)';
@@ -876,6 +887,7 @@ export class Hud {
     if (!p) return;
     this.undoTxt.textContent = p.text;
     this.undoSec.textContent = p.secs;
+    this.undoEl.setAttribute('aria-label', p.text + (p.secs ? ' (' + p.secs + ')' : ''));
     this.undoEl.style.bottom = bottom;
   }
 
@@ -1028,6 +1040,7 @@ export class Hud {
     // vue libre : toujours en tête
     this.freeBtn = h('button', 'vx-tool vx-tool-free', undefined, bar);
     this.freeBtn.title = 'Vue libre : glisser déplace la vue, un clic examine (Échap)';
+    this.freeBtn.setAttribute('aria-label', 'Vue libre');
     const fi = h('span', 'vx-icon', undefined, this.freeBtn);
     fi.innerHTML = ICON_HAND;
     fi.style.display = 'flex'; fi.style.alignItems = 'center'; fi.style.justifyContent = 'center';
@@ -1042,7 +1055,10 @@ export class Hud {
       const b = h('button', organ ? 'vx-tool vx-oc' : 'vx-tool', undefined, organ ? tray : bar);
       if (organ) b.addEventListener('click', () => { this.bumpUsage(organ); this.openCat(''); });
       b.title = full + ' : ' + desc + (key ? ' (touche ' + key + ')' : '');
-      if (key) h('span', 'vx-key', key, b);
+      if (key) { h('span', 'vx-key', key, b).setAttribute('aria-hidden', 'true'); b.setAttribute('aria-keyshortcuts', key); }
+      ic.setAttribute('aria-hidden', 'true');
+      // nom net pour un lecteur d'écran : sans la touche ni l'abréviation de la barre étroite
+      if (!organ) b.setAttribute('aria-label', full);
       b.appendChild(ic);
       let chips: Map<ItemId, HTMLElement> | null = null, costEl: HTMLElement | undefined, lockEl: HTMLElement | undefined;
       if (organ) {
@@ -1094,7 +1110,8 @@ export class Hud {
       b.style.order = '2'; // après Vue libre, Tentacule et Retirer
       b.dataset.cat = c.id;
       b.title = c.title;
-      h('span', 'vx-icon vx-cat-ico', c.icon, b);
+      h('span', 'vx-icon vx-cat-ico', c.icon, b).setAttribute('aria-hidden', 'true');
+      b.setAttribute('aria-label', c.name);
       h('span', 'vx-tool-name', c.name, b);
       const csh = TOOL_SHORT[c.name]; if (csh) h('span', 'vx-tool-short', csh, b);
       b.addEventListener('click', () => this.openCat(this.cat === c.id ? '' : c.id));
@@ -1321,6 +1338,7 @@ export class Hud {
 
   private buildModals(): void {
     this.modal = h('div', 'vx-modal', undefined, this.root);
+    this.garde = new GardeFocus(this.modal);
     this.modal.addEventListener('pointerdown', (e) => { if (e.target === this.modal && this.open !== 'defaite') this.close(); });
 
     // ---- évolution
@@ -1562,6 +1580,7 @@ export class Hud {
       h('span', 'vx-audio-label', label, row);
       const range = h('input', 'vx-range', undefined, row);
       range.type = 'range'; range.min = '0'; range.max = '100'; range.step = '5';
+      range.setAttribute('aria-label', 'Volume : ' + label.toLowerCase());
       range.value = String(Math.round(value * 100));
       const num = h('b', undefined, range.value + ' %', row);
       range.addEventListener('input', () => { set(Number(range.value) / 100); num.textContent = range.value + ' %'; });
@@ -1614,6 +1633,7 @@ export class Hud {
     this.menuText = h('textarea', 'vx-text', undefined, this.menuPanel);
     this.menuText.spellcheck = false;
     this.menuText.placeholder = 'Le texte de sauvegarde apparaît ou se colle ici.';
+    this.menuText.setAttribute('aria-label', 'Texte de sauvegarde à exporter ou à importer');
     const io = h('div', 'vx-menu-row', undefined, this.menuPanel);
     const exp = h('button', 'vx-btn', 'Exporter', io);
     exp.addEventListener('click', () => {
@@ -1679,6 +1699,10 @@ export class Hud {
       if (this.act.loadLast()) this.close(true);
       else this.toast('Aucune sauvegarde à recharger.', 'bad');
     });
+    this.defeatChart.setAttribute('role', 'img');
+    this.defeatChart.setAttribute('aria-label', 'Graphique de la partie : biomasse en stock et alerte des humains au fil du temps');
+    // fenêtres : rôle dialog modal et nom donné par leur titre
+    for (const d of Array.from(this.modal.children) as HTMLElement[]) if (d.classList.contains('vx-dialog')) marquerDialogue(d);
   }
 
   private newsEntry(parent: HTMLElement, n: Nouveaute, latest: boolean): void {
@@ -1846,6 +1870,35 @@ export class Hud {
     setClass(this.evoBtn, 'vx-on', this.open === 'evolution');
     setClass(this.prodBtn, 'vx-on', this.open === 'production');
     setClass(this.codexBtn, 'vx-on', this.open === 'codex');
+    this.gererFocus();
+  }
+
+  /** La fenêtre actuellement ouverte, ou null. */
+  private fenetreOuverte(): HTMLElement | null {
+    switch (this.open) {
+      case 'evolution': return this.evoPanel;
+      case 'menu': return this.menuPanel;
+      case 'defaite': return this.defeatPanel;
+      case 'production': return this.prodPanel;
+      case 'domination': return this.domPanel.el;
+      case 'accueil': return this.startScreen.el;
+      case 'codex': return this.codexPanel;
+      case 'nouveautes': return this.newsPanel;
+      case 'hautsfaits': return this.hfPanel;
+      case 'defifin': return this.dfPanel;
+      case 'journal': return this.journalPanel;
+      case 'organes': return this.organesPanel;
+      default: return null;
+    }
+  }
+
+  /** Focus au clavier : entre dans la fenêtre à l'ouverture, revient à l'élément d'origine à la fermeture. */
+  private gererFocus(): void {
+    const el = this.fenetreOuverte();
+    if (!el) { this.dernierPanneau = null; this.garde.sortir(); return; }
+    const changement = el !== this.dernierPanneau;
+    this.dernierPanneau = el;
+    this.garde.entrer(el, changement);
   }
 
   private reduceMotion(): boolean {
@@ -2514,6 +2567,7 @@ export class Hud {
     this.syncRapide(state, tool);
     if (this.modeChips && this.modeCostDef) for (const [id, el] of this.modeChips) setClass(el, 'vx-lack', state.stock[id] < (this.modeCostDef[id] || 0));
     setClass(this.freeBtn, 'vx-on', tool.kind === 'aucun');
+    if (this.freeBtn.getAttribute('aria-pressed') !== String(tool.kind === 'aucun')) this.freeBtn.setAttribute('aria-pressed', String(tool.kind === 'aucun'));
     // outil en main : au téléphone, seules les pastilles utiles restent (voir style.css, ux-07)
     setClass(this.root, 'vx-tooling', tool.kind !== 'aucun');
     // sans outil, la barre rapide occupe le bord du pouce : la colonne de vue se replie alors sous « ... »
@@ -2539,8 +2593,14 @@ export class Hud {
     if (mh !== this.modeH) { this.modeH = mh; this.root.style.setProperty('--modeoff', mh + 'px'); }
     setText(this.alerte, fmt(state.waves.alerte));
     setText(this.pauseBtn, speed === 0 ? '▶' : 'II');
+    if (this.pauseBtn.getAttribute('aria-pressed') !== String(speed === 0)) this.pauseBtn.setAttribute('aria-pressed', String(speed === 0));
     setClass(this.pauseBtn, 'vx-on', speed === 0);
-    if (speed > 0) setText(this.speedBtn, speedLabel(speed));
+    if (speed > 0) {
+      const sl = speedLabel(speed);
+      setText(this.speedBtn, sl);
+      const al = 'Vitesse du jeu : ' + sl;
+      if (this.speedBtn.getAttribute('aria-label') !== al) this.speedBtn.setAttribute('aria-label', al);
+    }
     // vitesse effective différente de la vitesse choisie : mention fixe dans le bandeau d'outil, contour discret au bouton
     const note = rhythmNote(speed, eff);
     setText(this.modeRhythmLong, note);
@@ -2561,6 +2621,7 @@ export class Hud {
     for (const t of this.tools) {
       const on = t.tool.kind === tool.kind && (t.tool.kind !== 'organe' || (tool.kind === 'organe' && tool.organ === t.tool.organ));
       setClass(t.btn, 'vx-on', on);
+      if (t.btn.getAttribute('aria-pressed') !== String(on)) t.btn.setAttribute('aria-pressed', String(on));
       let locked = false, poor = false;
       if (t.organ) {
         locked = state.evo.stage < ORGANS[t.organ].stage;
@@ -2593,6 +2654,8 @@ export class Hud {
       const c = conquestStatus(state);
       const txt = c.conquered ? 'Essaimer' : c.fortressOpen ? 'Forteresse' : c.bastions + '/' + c.bastionsTotal;
       setText(this.domLine, txt);
+      const dl = 'Domination : ' + txt;
+      if (this.domBtn.getAttribute('aria-label') !== dl) this.domBtn.setAttribute('aria-label', dl);
       this.domBtn.dataset.k = c.conquered ? 'ok' : c.fortressOpen ? 'fort' : 'bast';
       setClass(this.domBtn, 'vx-notify', c.conquered);
       const pn = planetName(state) + '. Difficulté ' + state.difficulty + '.';
