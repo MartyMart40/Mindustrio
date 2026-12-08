@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 88,
+    titre: 'Fanal et Brouilleur',
+    date: '2026-12-08',
+    points: [
+      'Nouvel organe de défense au stade 3, le Fanal (deux au plus) : la nuit, sa lueur attire les humains à 9 tuiles, loin de tes organes fragiles, et tes noctules frappent plus fort autour. Trop malmené, il s’éteint 20 secondes.',
+      'Nouvel ennemi dès la planète 5 (assaut 18), le Brouilleur : son antenne brouille tes phéromones, et tes créatures proches oublient drapeaux et postures. Il vient plus souvent si tu poses beaucoup de drapeaux : tue-le pour tout rétablir. Corrigé : le jeu pouvait rester figé si on chargeait une partie pendant la chute du cerveau-mère.',
+    ],
+  },
+  {
     version: 87,
     titre: 'Récap et accessibilité',
     date: '2026-12-08',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Nouvel organe au stade 2, le Perchoir : une branche creuse qui fait éclore jusqu’à six noctules, des chauves-souris organiques fragiles et rapides. Le jour elles dorment suspendues dessous, à l’abri des tirs ; la nuit elles s’envolent en essaim et chassent les humains isolés ou hors de la lumière, puis rentrent à l’aube.',
       'Les projecteurs des bastions, les phares des camions et celui du Zeppelin les éblouissent. Nouvelles ambiances pour le Massif (brume de crête, rapaces, cailloux qui roulent, rafales froides) et la Jungle (rayons de soleil, vapeur, gouttes, nuées d’insectes, oiseaux, champignons luisants la nuit). Portraits du codex mieux cadrés.',
-    ],
-  },
-  {
-    version: 82,
-    titre: 'Ambiances des biomes',
-    date: '2026-12-08',
-    points: [
-      'Terres de cendres : ciel orangé, pluie de cendres grises et braises qui montent en zigzag. Banquise : givre sur les bords de l’écran, rafales qui poussent la neige, poudrerie. Marais : brume au ras de l’eau et libellules. Steppe rouge : nappes de poussière dorée et boules d’herbe sèche qui roulent (qualité Moyenne et Haute).',
-      'Hauts faits plus lisibles : icône en pastille à côté du titre, les débloqués en doré. Sur téléphone, la Consigne d’une couveuse tient sur un écran, drapeau compris.',
     ],
   },
 ];
