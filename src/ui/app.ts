@@ -92,6 +92,8 @@ import type { Glide, PosePref } from './rythme';
 import { CHUNK, NodeKind } from '../sim/types';
 import { applyCommand, createGame, tick } from '../sim/sim';
 import { deserialize, serialize } from '../sim/save';
+import { appliquerEntrees, encoderProgression, degeler, geler, gele, lireEntrees } from './progression';
+import type { Entrees } from './progression';
 import { apercuAnnulation, isBrainTile, planGrowth } from '../sim/tentacles';
 import { canPlaceOrgan } from '../sim/organs';
 import { brainR, brainSize, lashRange, maxRoots, noduleSector, rootCount } from '../render/brain';
@@ -235,6 +237,7 @@ export function mount(root: HTMLElement): void {
   const mem: Record<string, string | null> = {};
   /** Écrit dans le stockage local, avec repli en mémoire. Prévient une seule fois si le navigateur refuse. */
   function store(key: string, text: string): boolean {
+    if (gele()) return false; // import de progression en cours : rien ne doit réécrire par-dessus
     mem[key] = text;
     try { window.localStorage.setItem(key, text); return true; } catch {
       if (!quotaWarned) {
@@ -250,7 +253,7 @@ export function mount(root: HTMLElement): void {
   }
   let onSaved: (() => void) | null = null;
   function writeSave(): boolean {
-    if (!game || game.gameOver || fatal) return false;
+    if (!game || game.gameOver || fatal || gele()) return false;
     let text: string;
     try { saveView(); text = serialize(game); } catch { return false; }
     const kind = kindDe(game);
@@ -940,6 +943,28 @@ export function mount(root: HTMLElement): void {
       const err = loadText(t);
       if (!err) { hautsFaitsMuets = true; hautsFaitsTick = -1e9; clearWaveSaves(); writeSave(); hud.toast('Partie importée : ' + planetName(game) + ', stade ' + (STAGE_NAMES[game.evo.stage] || game.evo.stage) + '.', 'good', undefined, 'import'); }
       return err;
+    },
+    copierProgression: () => {
+      writeSave();
+      let e: Entrees = {};
+      try { e = lireEntrees(window.localStorage); } catch { e = {}; }
+      // stockage bloqué : la partie en mémoire est tout de même copiée
+      const cle = cleDeSauvegarde(game);
+      if (!e[cle] && !game.gameOver && !fatal) { try { saveView(); e = { ...e, [cle]: serialize(game) }; } catch { /* rien de plus à ajouter */ } }
+      return encoderProgression(e);
+    },
+    appliquerProgression: (entrees) => {
+      // une partie contenue dans le texte doit se relire : sinon rien n'est touché
+      for (const k of [SAVE_KEY, DEFI_SAVE_KEY, BAC_SAVE_KEY]) {
+        const t = entrees[k];
+        if (t === undefined) continue;
+        try { const st = deserialize(t); if (!st || !st.brain || !st.segments || !st.stock) throw new Error('vide'); } catch { return 'La partie contenue dans ce texte est abîmée ou d’une version incompatible. Rien n’a été changé.'; }
+      }
+      geler();
+      const err = appliquerEntrees(window.localStorage, entrees);
+      if (err) { degeler(); return err; }
+      try { window.location.reload(); } catch { /* sans rechargement possible, l'utilisateur recharge à la main */ }
+      return null;
     },
     isMuted: () => sfx.muted,
     setMuted: (m) => { sfx.unlock(); sfx.setMuted(m); },
