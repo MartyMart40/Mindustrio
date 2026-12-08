@@ -921,10 +921,13 @@ export class Hud {
   ficheShown(): boolean { return this.fiche.shown; }
 
   /** Ouvre le codex sur l'entrée de cet organe, mise en valeur un instant. */
-  openCodex(id: OrganId): void {
+  openCodex(id: OrganId): void { this.openCodexSel('[data-organ="' + id + '"]'); }
+
+  /** Ouvre le codex sur l'entrée désignée par ce sélecteur (data-organ, data-bestiaire ou data-cx), mise en valeur un instant. */
+  openCodexSel(sel: string): void {
     this.act.closeInspect();
     if (this.open !== 'codex') this.toggle('codex');
-    const entry = this.codexBody.querySelector('[data-organ="' + id + '"]') as HTMLElement | null;
+    const entry = this.codexBody.querySelector(sel) as HTMLElement | null;
     if (!entry) return;
     const go = (): void => { const d = entry.getBoundingClientRect().top - this.codexBody.getBoundingClientRect().top - 8; this.codexBody.scrollTop = Math.max(0, this.codexBody.scrollTop + d); };
     go();
@@ -2085,6 +2088,9 @@ export class Hud {
     }
     this.showToast(text, kind, goto, group, short, action);
   }
+
+  /** Vrai si la notification de ce groupe est à l'écran en ce moment (et non perdue ou encore en file). */
+  toastAffichee(group: string): boolean { const l = this.lastToast.get(group); return !!l && l.el.isConnected && !l.el.classList.contains('vx-out'); }
 
   private liveToasts(): HTMLElement[] { return Array.from(this.toasts.children).filter((c) => !c.classList.contains('vx-out')) as HTMLElement[]; }
 

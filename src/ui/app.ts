@@ -97,6 +97,7 @@ import { canPlaceOrgan } from '../sim/organs';
 import { brainR, brainSize, lashRange, maxRoots, noduleSector, rootCount } from '../render/brain';
 import { Camera } from '../render/camera';
 import { observerRencontres } from './bestiaire';
+import { Bulles, contexteBulle, nouveautesVues } from './bulles';
 import { SessionPhoto, composerPrise, dateDuJour, dessinerChaleur, echelleSortie, etatInitial, heureForcee, unitesChaudes } from './modePhoto';
 import { InterfacePhoto } from './modePhotoUi';
 import { bandeauLignes, boiteEnglobante, cadrer, margePour, nomFichier, preparerEnregistreur, proposer, tuilesColonie } from './photo';
@@ -2610,7 +2611,11 @@ export function mount(root: HTMLElement): void {
         case 'fumerolle':
           sfx.vapeur(Math.hypot(ev.x - cam.x, ev.y - cam.y));
           break;
+        case 'bulleGaz':
+          if (enVueMonde(ev.x, ev.y)) bulles.signaler('nuage');
+          break;
         case 'eclatCristal':
+          if (enVueMonde(ev.x, ev.y)) bulles.signaler('cristaux');
           sfx.eclatCristal(Math.hypot(ev.x - cam.x, ev.y - cam.y));
           break;
         case 'bombeLave': {
@@ -3224,6 +3229,21 @@ export function mount(root: HTMLElement): void {
     pastNuee.style.setProperty('--g', m.pct + '%');
     pastNuee.title = m.raison;
     pastNuee.setAttribute('aria-label', m.label + '. ' + m.raison);
+  }
+
+  // bulles de découverte : une explication la première fois (par joueur), file d'attente, jamais pendant tutoriel, récap ou cinématique
+  const bulles = new Bulles();
+  const enVueMonde = (x: number, y: number): boolean => { const sx = cam.sx(x), sy = cam.sy(y); return sx >= 0 && sx <= cam.w && sy >= 0 && sy <= cam.h; };
+  function pomperBulles(): void {
+    if (game.gameOver) return;
+    const now = performance.now();
+    const vol = bulles.enCours();
+    if (vol !== null && hud.toastAffichee('conseil:bulle-' + vol)) bulles.confirmer(now);
+    const lec = bulles.enLecture();
+    if (lec !== null) bulles.surveiller(now, hud.toastAffichee('conseil:bulle-' + lec));
+    for (const id of nouveautesVues(game, enVueMonde)) bulles.signaler(id);
+    const b = bulles.suivante(now, contexteBulle(game, { recap: recapUi.ouvert, cinematique: cine.busy, panneau: hud.blocking() }));
+    if (b) hud.toast(b.texte, 'info', undefined, 'conseil:bulle-' + b.id, false, 'critique', undefined, { label: 'Codex', run: () => { bulles.lue(); hud.openCodexSel(b.cible); } });
   }
 
   function adviseOnce(id: string, text: string): void {
@@ -4095,6 +4115,8 @@ export function mount(root: HTMLElement): void {
     if (frameNo % 30 === 3) sfx.setAssaut(!game.gameOver && game.waves.phase === 'assaut');
     if (frameNo % 30 === 3) sfx.setTension(game.gameOver ? 0 : game.waves.phase === 'assaut' ? 1 : game.waves.timer < 20 * TPS ? 0.35 : 0);
     if (frameNo % 30 === 2) refreshInsets();
+
+    if (frameNo % 15 === 4 && !cine.busy) { try { pomperBulles(); } catch (e) { console.error(e); } }
 
     // bestiaire : ce qui apparaît à l'écran entre au registre de la carrière (une écriture seulement si c'est nouveau)
     if (frameNo % 30 === 11 && !game.gameOver && !cine.busy) {
