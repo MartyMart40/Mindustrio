@@ -1,5 +1,5 @@
 // Joueur automatique, pour mesurer l'équilibrage :
-//   npx vite-node scripts/bot.ts [graine] [minutes] [--quiet] [--check] [--difficulte=paisible|normal|brutal] [--planete=N] [--sans-siege]
+//   npx vite-node scripts/bot.ts [graine] [minutes] [--quiet] [--check] [--difficulte=paisible|normal|brutal] [--planete=N] [--sans-siege] [--nouveautes] [--mesures]
 // Il joue « correctement » sans plus : il dévore les arbres proches, relie le fer puis l'or,
 // pose digesteurs et glandes sur le tapis, passe les stades, pose ses défenses autour du cerveau et
 // taille les branches mortes. La dernière ligne (RESUME ...) sert aux tableaux de mesures.
@@ -30,7 +30,8 @@ import { meduseCharge } from '../src/sim/meduse';
 import { ouvrieresVivantes } from '../src/sim/ouvrieres';
 import { ancrePlusProche } from '../src/sim/ruche';
 import { racinesArche } from '../src/sim/arche';
-import { ARCHE, BROUILLEUR, MOBILISATION, RUCHE } from '../src/content/content';
+import { ARCHE, BROUILLEUR, FUSEE, MOBILISATION, NOCTULE, RUCHE } from '../src/content/content';
+import { vessieEnVol } from '../src/sim/vessie';
 /** --sans-brouilleur : le Brouilleur ne vient jamais (comparaison d'équilibrage). */
 if (process.argv.includes('--sans-brouilleur')) BROUILLEUR.planete = 1e9;
 /** --x-brouilleur-inerte : il vient mais son brouillage est de rayon nul (isole l'effet du brouillage de celui de la composition des assauts). */
@@ -1034,6 +1035,91 @@ function pilotEpargne(i: number): void {
     if (applyCommand(s, { type: 'epargneLancer' }).ok) epStat.lancee = true;
   }
 }
+/**
+ * --nouveautes (désactivé par défaut : sans l'option, rien ci-dessous ne s'exécute) : le bot se sert des ajouts récents.
+ *  - un Perchoir dès le stade 2 s'il en a les moyens (un second au stade 3 quand le stock est riche) : les noctules chassent la nuit ;
+ *  - une Vessie-sentinelle au stade 3 (une seconde si riche), menée vers le volant humain le plus proche, sinon au front ;
+ *  - pendant les assauts, le drapeau de ralliement sur l'humain à pied le plus menaçant (coût élevé et proche du cerveau), levé quand
+ *    plus aucun humain n'approche ; le Perchoir a son drapeau propre sur l'humain le plus isolé (les noctules doublent leurs dégâts sur lui).
+ * --mesures : ligne NOUVEAUTES en fin de partie (noctules, fusées tirées, humains tués par les noctules), avec ou sans l'option.
+ */
+const nouveautes = process.argv.includes('--nouveautes');
+/** --nv-sans=perchoir,vessie,drapeau : coupe une partie des nouveautés (isoler l'effet de chacune) ; --sans-fusee : les lance-filets ne tirent jamais de fusée (comparaison d'équilibrage). */
+const nvSans = (process.argv.find((x) => x.startsWith('--nv-sans='))?.split('=')[1] ?? '').split(',');
+if (process.argv.includes('--sans-fusee')) FUSEE.planete = 1e9;
+/** --x-fusee=RECHARGE_S:RAYON:MAX : essai d'équilibrage de la fusée éclairante ; --x-noctule=ISOLE:OMBRE : essai sur les multiplicateurs de dégâts des noctules. */
+{
+  const f = process.argv.find((x) => x.startsWith('--x-fusee='))?.split('=')[1]?.split(':').map(Number);
+  if (f !== undefined) { FUSEE.recharge = Math.round(f[0] * TPS); FUSEE.rayon = f[1]; FUSEE.max = f[2]; }
+  const n = process.argv.find((x) => x.startsWith('--x-noctule='))?.split('=')[1]?.split(':').map(Number);
+  if (n !== undefined) { NOCTULE.isole = n[0]; NOCTULE.ombre = n[1]; }
+}
+const mesures = nouveautes || process.argv.includes('--mesures');
+const nouv = { perchoirs: 0, vessies: 0, rallies: 0, leves: 0, drapeauxPerchoir: 0, vessieOrdres: 0, noctulesMax: 0, fusees: 0, tuesNoctules: 0, tuesNoctulesVu: 0, vuHumains: -1 };
+function nouveautesBot(i: number, reserve: Cost): void {
+  const stage = s.evo.stage, bio = s.stock.biomasse, wave = s.waves.number;
+  // --- construction
+  if (i % 60 === 0) {
+    const riche = bio > 1500 && wave >= 8;
+    if (!nvSans.includes('perchoir') && stage >= 2 && count('perchoir') < (stage >= 3 && riche ? 2 : 1) && bio > 400 && canAffordCost(ORGANS.perchoir.cost, reserve) && placeNear('perchoir', 1.2)) nouv.perchoirs++;
+    if (!nvSans.includes('vessie') && stage >= 3 && count('vessie') < (riche ? 2 : 1) && bio > 700 && canAffordCost(ORGANS.vessie.cost, reserve) && placeNear('vessie', 1.2)) nouv.vessies++;
+  }
+  // --- vessies : vers le volant humain le plus proche du cerveau, sinon à une dizaine de tuiles du côté du front
+  if (i % (2 * TPS) === 0) {
+    let fx = 0, fy = 0, fd = Infinity;
+    for (const h of s.humans.values()) {
+      if (h.hp <= 0 || !HUMANS[h.type].flying) continue;
+      const d = Math.hypot(h.x - s.brain.x, h.y - s.brain.y);
+      if (d < fd) { fd = d; fx = h.x; fy = h.y; }
+    }
+    const a = frontDir();
+    const tx = fd < 60 ? fx : s.brain.x + Math.cos(a) * 10, ty = fd < 60 ? fy : s.brain.y + Math.sin(a) * 10;
+    for (const o of s.organs.values()) {
+      if (o.type !== 'vessie' || vessieEnVol(o) === null) continue;
+      for (const k of [1, 0.75, 0.5, 0.25]) {
+        const px = s.brain.x + (tx - s.brain.x) * k, py = s.brain.y + (ty - s.brain.y) * k;
+        if (applyCommand(s, { type: 'vessie', id: o.id, x: Math.floor(px), y: Math.floor(py) }).ok) { nouv.vessieOrdres++; break; }
+      }
+    }
+  }
+  // --- drapeaux : toutes les secondes, pendant les assauts (humains à pied à moins de 45 tuiles du cerveau)
+  if (i % TPS !== 0 || nvSans.includes('drapeau')) return;
+  let best: { x: number; y: number } | null = null, bs = 0, iso: { x: number; y: number } | null = null, isoD = 0, n = 0;
+  const pied: { x: number; y: number }[] = [];
+  for (const h of s.humans.values()) {
+    if (h.hp <= 0 || HUMANS[h.type].flying || HUMANS[h.type].cost <= 0) continue;
+    const d = Math.hypot(h.x - s.brain.x, h.y - s.brain.y);
+    if (d > 45) continue;
+    pied.push(h);
+    n++;
+    const sc = HUMANS[h.type].cost / Math.max(8, d);
+    if (sc > bs) { bs = sc; best = h; }
+  }
+  if (n > 0) {
+    for (const h of pied) {
+      let dmin = Infinity;
+      for (const o of pied) if (o !== h) dmin = Math.min(dmin, Math.hypot(o.x - h.x, o.y - h.y));
+      const d = Math.min(dmin, 30);
+      if (d > isoD) { isoD = d; iso = h; }
+    }
+  }
+  if (best !== null) {
+    const cur = s.ralliement;
+    const bx = Math.floor(best.x), by = Math.floor(best.y);
+    if (cur === undefined || Math.hypot(cur.x - bx, cur.y - by) > 3) { if (applyCommand(s, { type: 'ralliement', pt: { x: bx, y: by } }).ok) nouv.rallies++; }
+    nouv.vuHumains = i;
+  } else if (s.ralliement !== undefined && (nouv.vuHumains < 0 || i - nouv.vuHumains > 5 * TPS)) {
+    if (applyCommand(s, { type: 'ralliement', pt: null }).ok) nouv.leves++;
+  }
+  for (const o of s.organs.values()) {
+    if (o.type !== 'perchoir') continue;
+    if (iso !== null && isoD >= 4) {
+      const ix = Math.floor(iso.x), iy = Math.floor(iso.y);
+      if (o.drapeau === undefined || Math.hypot(o.drapeau.x - ix, o.drapeau.y - iy) > 3) { if (applyCommand(s, { type: 'drapeauCouveuse', id: o.id, pt: { x: ix, y: iy } }).ok) nouv.drapeauxPerchoir++; }
+    } else if (o.drapeau !== undefined && i - nouv.vuHumains > 5 * TPS) applyCommand(s, { type: 'drapeauCouveuse', id: o.id, pt: null });
+  }
+}
+
 function think(i: number): void {
   const min = i / TPS / 60;
   const st = s.stock;
@@ -1255,6 +1341,7 @@ function think(i: number): void {
 
   if (i % 60 === 0) reachSites(net);
   if (i % 60 === 0) setPostures();
+  if (nouveautes) nouveautesBot(i, reserve);
   // (fin de partie : le siège attend, la biomasse va à la merveille)
   if (i % 60 === 0 && !finPartie) siege(net, reserve);
   if (siegeLog && i % (5 * 60 * TPS) === 0) {
@@ -1538,6 +1625,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'assautAnnonce') raids.doctrines[e.doctrine] = (raids.doctrines[e.doctrine] ?? 0) + 1;
     else if (e.type === 'incident') raids.incidents[e.kind] = (raids.incidents[e.kind] ?? 0) + 1;
     else if (e.type === 'convoiPille') raids.pille++;
+    else if (e.type === 'fuseeTir') nouv.fusees++;
     else if (e.type === 'debarquement') { units.drops++; units.dropped += e.n; }
     else if (e.type === 'surgit') ter.surgit++;
     else if (e.type === 'bombe') ter.bombes++;
@@ -1598,6 +1686,12 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'convoiFin' && e.detruit) convoiStats.pilles++;
   }
   if (check && i % 300 === 0) verify(i);
+  if (mesures) {
+    const nt = s.noctuleTues ?? 0;
+    nouv.tuesNoctules += nt >= nouv.tuesNoctulesVu ? nt - nouv.tuesNoctulesVu : nt;
+    nouv.tuesNoctulesVu = nt;
+    if (i % TPS === 0) { let n = 0; for (const c of s.creatures.values()) if (c.type === 'noctule') n++; if (n > nouv.noctulesMax) nouv.noctulesMax = n; }
+  }
   if (s.organs.size > organs) stats.placed += s.organs.size - organs;
   s.events.length = 0;
   if (s.organs.size < organs) stats.organsLost += organs - s.organs.size;
@@ -1656,6 +1750,7 @@ console.log(`UNITES graine ${seed} | ${Object.keys(HUMANS).map((t) => `${t} ${un
 console.log(`DOCTRINES graine ${seed} | ${Object.entries(raids.doctrines).map(([k, v]) => `${k} ${v}`).join(' ')} | incidents ${Object.entries(raids.incidents).map(([k, v]) => `${k} ${v}`).join(' ') || 'aucun'} | convois pillés ${raids.pille}`);
 if (debit) console.log('DEBIT graine ' + seed + ' | ' + debitParStade.map((l, k) => { if (!l.length) return ''; const t = [...l].sort((a, b) => a - b); return 'stade ' + k + ' moy ' + Math.round(l.reduce((a, b) => a + b, 0) / l.length) + ' p90 ' + t[Math.floor(t.length * 0.9)] + ' max ' + t[t.length - 1] + ' (' + l.length + ' min)'; }).filter((x) => x).join(' | '));
 console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives} | voies ${s.evo.done.filter((d) => d.startsWith('voie_')).join(',') || 'aucune'} | créatures perdues ${creaturesLost} | adaptations ${s.adapt?.taken.join(',') || 'aucune'} | pulsions ${s.pulsions?.done ?? 0}/${s.pulsions?.n ?? 0} | convois ${convoiStats.annonces} (camions tués ${convoiStats.tues}, arrivés ${convoiStats.arrives}, pillés ${convoiStats.pilles}) | carrière adaptations ${carriere.adapt} pulsions ${carriere.reussies}/${carriere.tirees} | météores ${s.meteores?.count ?? 0} pluies (fragments reliés ${s.meteores?.relies ?? 0}, pris par les humains ${s.meteores?.voles ?? 0})`);
+if (mesures) console.log(`NOUVEAUTES graine ${seed} | option ${nouveautes ? 'oui' : 'non'} | perchoirs posés ${nouv.perchoirs} vessies posées ${nouv.vessies} | noctules max ${nouv.noctulesMax} | tués par noctules ${nouv.tuesNoctules} | brouilleurs apparus ${units.n.brouilleur ?? 0} | fusées tirées ${nouv.fusees} | drapeaux général ${nouv.rallies} (levés ${nouv.leves}) perchoir ${nouv.drapeauxPerchoir} | ordres vessie ${nouv.vessieOrdres}`);
 if (ouvrieres) console.log(`OUVRIERES nids ${[...s.organs.values()].filter((o) => o.type === 'ouvrieres').length} | ouvrières vivantes ${[...s.organs.values()].reduce((n, o) => n + ouvrieresVivantes(o).length, 0)}`);
 if (terrier) {
   const vivants = (t: string): number => [...s.creatures.values()].filter((c) => c.type === t).length;
