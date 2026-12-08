@@ -135,3 +135,35 @@ export function chanceStridulation(mortsRecentes: number): number {
   if (!(mortsRecentes > 0)) return 1;
   return Math.max(0.15, 1 / (1 + mortsRecentes * 0.5));
 }
+
+// ------------------------------------------------------------------ noctules
+
+/** Ce que l’interface retient d’une noctule d’un passage à l’autre : endormie au perchoir, éblouie. */
+export interface EtatNoctule { perche: boolean; ebloui: boolean }
+
+/** Ce qui vient de changer chez une noctule : elle se réveille (la nuit tombe) ou elle vient d’être éblouie. */
+export type ChangementNoctule = 'reveil' | 'eblouie' | null;
+
+/** Compare deux états successifs : le réveil prime sur l’éblouissement (une noctule endormie n’est jamais éblouie). */
+export function changementNoctule(avant: EtatNoctule, apres: EtatNoctule): ChangementNoctule {
+  if (avant.perche && !apres.perche) return 'reveil';
+  if (!avant.ebloui && apres.ebloui) return 'eblouie';
+  return null;
+}
+
+/** Volume du cri de réveil selon le nombre de noctules qui se réveillent ensemble : un essaim crie plus, sans dépasser 1. */
+export function volumeReveil(n: number): number {
+  if (!(n >= 1)) return 0;
+  return Math.min(1, 0.5 + 0.07 * (Math.min(n, 8) - 1));
+}
+
+/** Nombre maximal de petits cris d’éblouissement par passage (un projecteur qui frappe tout l’essaim ne fait pas un chœur). */
+export const MAX_EBLOUIES_PAR_PASSAGE = 2;
+
+/** Intervalle minimal (ms) entre deux froissements d’ailes. */
+export const ECART_AILES_MS = 2600;
+
+/** Le froissement d’ailes peut-il sonner ? Il faut au moins une noctule éveillée à l’écran. */
+export function peutFroisser(maintenant: number, dernier: number, eveillees: number, ecart = ECART_AILES_MS): boolean {
+  return eveillees > 0 && maintenant - dernier >= ecart;
+}

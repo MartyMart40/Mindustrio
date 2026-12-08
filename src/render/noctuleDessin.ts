@@ -58,12 +58,17 @@ export function drawNoctule(g: Ctx, x: number, y: number, u: number, ang: number
   g.fillStyle = 'rgba(8,4,12,0.26)';
   g.beginPath(); g.ellipse(x + 0.16 * u, y + 0.3 * u, 0.2 * u * (0.7 + 0.3 * k), 0.05 * u, 0, 0, TAU); g.fill();
 
-  // halo Néon derrière les ailes
-  if (neon && detail) {
-    g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.1; g.fillStyle = lueur;
-    g.beginPath(); g.arc(x, y, 0.36 * u, 0, TAU); g.fill();
+  // halo derrière les ailes : Néon en permanence, tous les styles la nuit (une lueur rose très légère, pour la détacher de la colonie)
+  const nuitForte = yeuxLuisent(etat?.nuit);
+  if (detail && !encre && (neon || nuitForte)) {
+    g.globalCompositeOperation = 'lighter'; g.fillStyle = lueur;
+    g.globalAlpha = neon ? 0.1 : 0.07; g.beginPath(); g.arc(x, y, 0.36 * u, 0, TAU); g.fill();
+    if (nuitForte) { g.globalAlpha = neon ? 0.06 : 0.1; g.beginPath(); g.arc(x, y, 0.2 * u, 0, TAU); g.fill(); }
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
   }
+  // liseré clair sous le trait sombre : il ne reste visible que dehors, un contour net sur la colonie sombre
+  const lisere = encre ? 'rgba(255,214,232,0.8)' : neon ? 'rgba(236,214,255,0.75)' : 'rgba(255,200,226,0.62)';
+  const epLisere = (detail ? 0.085 : 0.07) * u;
 
   // ailes : bras (épaule, poignet) puis trois doigts qui s'écartent en éventail, membrane festonnée entre les pointes
   for (const side of [-1, 1] as const) {
@@ -80,6 +85,7 @@ export function drawNoctule(g: Ctx, x: number, y: number, u: number, ang: number
       g.quadraticCurveTo(m3[0], m3[1], T[0], T[1]);
     } else { g.lineTo(F2[0], F2[1]); g.lineTo(F3[0], F3[1]); g.lineTo(T[0], T[1]); }
     g.closePath();
+    g.strokeStyle = lisere; g.lineWidth = epLisere; g.stroke();
     g.fillStyle = membrane; g.fill();
     g.strokeStyle = bord; g.lineWidth = (encre ? 0.045 : 0.03) * u; g.stroke();
     if (detail) {
@@ -97,12 +103,15 @@ export function drawNoctule(g: Ctx, x: number, y: number, u: number, ang: number
   // corps : fourrure sombre ; petit museau et deux grandes oreilles pointues
   const B = P(-0.02, 0);
   g.fillStyle = col; g.strokeStyle = bord; g.lineWidth = (encre ? 0.045 : 0.03) * u;
-  g.beginPath(); g.ellipse(B[0], B[1], 0.115 * u, 0.065 * u, ang, 0, TAU); g.fill(); g.stroke();
+  g.beginPath(); g.ellipse(B[0], B[1], 0.115 * u, 0.065 * u, ang, 0, TAU);
+  g.save(); g.strokeStyle = lisere; g.lineWidth = epLisere; g.stroke(); g.restore();
+  g.fill(); g.stroke();
   g.fillStyle = 'rgba(12,4,18,0.35)';
   g.beginPath(); g.ellipse(B[0] - c * 0.03 * u, B[1] - s * 0.03 * u, 0.06 * u, 0.04 * u, ang, 0, TAU); g.fill();
   for (const side of [-1, 1] as const) {
     const a = P(0.12, side * 0.025), b = P(0.19, side * 0.1), d = P(0.2, side * 0.015);
     g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(d[0], d[1]); g.closePath();
+    g.save(); g.strokeStyle = lisere; g.lineWidth = epLisere; g.stroke(); g.restore();
     g.fillStyle = col; g.fill(); g.stroke();
     if (detail && !encre) {
       const ia = P(0.14, side * 0.03), ib = P(0.18, side * 0.08), id = P(0.19, side * 0.02);
@@ -111,24 +120,27 @@ export function drawNoctule(g: Ctx, x: number, y: number, u: number, ang: number
     }
   }
   const H = P(0.14, 0);
-  g.fillStyle = col; g.beginPath(); g.arc(H[0], H[1], 0.056 * u, 0, TAU); g.fill(); g.stroke();
+  g.beginPath(); g.arc(H[0], H[1], 0.056 * u, 0, TAU);
+  g.save(); g.strokeStyle = lisere; g.lineWidth = epLisere; g.stroke(); g.restore();
+  g.fillStyle = col; g.fill(); g.stroke();
   const N = P(0.2, 0);
   g.fillStyle = bord; g.beginPath(); g.arc(N[0], N[1], 0.014 * u, 0, TAU); g.fill();
 
   // yeux : deux points, qui luisent la nuit (halo net, blanc quand elle est éblouie)
   const luit = yeuxLuisent(etat?.nuit);
-  const oeil = eblou ? '#ffffff' : luit ? '#ff7088' : '#ffd0e0';
+  const oeil = eblou ? '#ffffff' : luit ? '#ff5a78' : '#ffd0e0';
   for (const side of [-1, 1] as const) {
     const E = P(0.165, side * 0.028);
     if (luit && detail) {
-      g.globalCompositeOperation = neon ? 'lighter' : 'source-over';
+      g.globalCompositeOperation = encre ? 'source-over' : 'lighter';
       const force = Math.min(1, (etat?.nuit ?? 0) - 0.2) * (eblou ? 1.6 : 1);
       g.fillStyle = oeil;
-      g.globalAlpha = 0.14 * force; g.beginPath(); g.arc(E[0], E[1], 0.055 * u, 0, TAU); g.fill();
-      g.globalAlpha = 0.28 * force; g.beginPath(); g.arc(E[0], E[1], 0.035 * u, 0, TAU); g.fill();
+      g.globalAlpha = 0.22 * force; g.beginPath(); g.arc(E[0], E[1], 0.085 * u, 0, TAU); g.fill();
+      g.globalAlpha = 0.45 * force; g.beginPath(); g.arc(E[0], E[1], 0.05 * u, 0, TAU); g.fill();
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     }
-    g.fillStyle = oeil; g.beginPath(); g.arc(E[0], E[1], 0.02 * u, 0, TAU); g.fill();
+    g.fillStyle = oeil; g.beginPath(); g.arc(E[0], E[1], luit ? 0.028 * u : 0.02 * u, 0, TAU); g.fill();
+    if (luit) { g.fillStyle = '#fff4f6'; g.beginPath(); g.arc(E[0], E[1], 0.012 * u, 0, TAU); g.fill(); }
   }
   g.restore();
 }

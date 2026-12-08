@@ -15,7 +15,7 @@ const PAR_CATEGORIE: Readonly<Record<Categorie, readonly string[]>> = {
   colonie: ['pousse', 'organe', 'pose', 'retire', 'absorbe', 'jonction', 'cerveau', 'croissance', 'coupe', 'famine', 'adaptation'],
   combat: ['tir', 'tirHumain', 'acide', 'mort', 'dard', 'fwoump', 'flamme', 'bombeChute', 'zepSiffle', 'krakenClaque', 'tempeteEclair'],
   choc: ['explosion', 'bombe', 'bombePloc', 'zepBombe', 'surgit', 'bossPas', 'bossCanon', 'debarque', 'impact'],
-  voix: ['criRampant', 'criVolant', 'stridule', 'nuee', 'ruche', 'libelluleBourdon', 'archeAiles'],
+  voix: ['criRampant', 'criVolant', 'stridule', 'nuee', 'ruche', 'libelluleBourdon', 'archeAiles', 'noctuleReveil', 'noctuleAiles', 'noctuleEbloui', 'noctuleEclot'],
   mega: ['mega', 'serpent', 'rugissement', 'krakenGronde', 'archeEnvol', 'arbre', 'tempeteVent'],
   alerte: ['assaut', 'alerte', 'repousse', 'stade', 'evolution', 'defaite', 'essaim', 'bastion', 'forteresse', 'conquete', 'site', 'avantPoste', 'boss', 'bossChute', 'chute', 'comete'],
   ambiant: [],
