@@ -6,7 +6,7 @@
  * postures et le drapeau de ralliement restent dans combat.ts, comme pour les autres créatures. Aucune part de hasard :
  * l'heure vient de state.tick (même courbe que l'affichage et le Kraken) ou du Bac à sable, les positions de repos du hachage.
  */
-import { NOCTULE as N } from '../content/content';
+import { FUSEE, NOCTULE as N } from '../content/content';
 import { nuitKraken } from './kraken';
 import { hash2 } from './rng';
 import type { Creature, GameState, Human, Organ } from './types';
@@ -23,7 +23,7 @@ export function estNuit(state: GameState): boolean {
 
 /**
  * Les lumières humaines de la nuit : bastions et forteresse (projecteurs), camions de convoi (phares), tache éclairée du
- * projecteur du Zeppelin. De jour, aucune. `humains` : les humains en vie ce tic.
+ * projecteur du Zeppelin, fusées éclairantes allumées. De jour, aucune. `humains` : les humains en vie ce tic.
  */
 export function lumieres(state: GameState, humains: readonly Human[]): Lumiere[] {
   const out: Lumiere[] = [];
@@ -37,6 +37,10 @@ export function lumieres(state: GameState, humains: readonly Human[]): Lumiere[]
     if (h.hp <= 0) continue;
     if (h.type === 'camion') out.push({ x: h.x, y: h.y, r: N.lumiere.camion });
     else if (h.type === 'zeppelin' && h.sx !== undefined && h.sy !== undefined) out.push({ x: h.sx, y: h.sy, r: N.lumiere.zeppelin });
+  }
+  // fusées éclairantes : une fois éclatées, elles éclairent comme un projecteur (voir fusee.ts)
+  if (state.fusees !== undefined) {
+    for (const f of state.fusees) if (f.t >= FUSEE.montee && f.t < FUSEE.montee + FUSEE.eclat) out.push({ x: f.x, y: f.y, r: FUSEE.rayon });
   }
   return out;
 }

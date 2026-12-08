@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, LANCEFLAMMES, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, ARCHE, BOONS, VESSIE, ERUPTION, VOLCAN, TOXIQUE, ESCADRILLE, MEDUSE_CEL, NOCTULE, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, ARCHE, BOONS, FUSEE, VESSIE, ERUPTION, VOLCAN, TOXIQUE, ESCADRILLE, MEDUSE_CEL, NOCTULE, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -442,6 +442,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     rows.push(['Déplacement', (d.flying ? 'vole (les parois ne l’arrêtent pas ; le lance-ciel, l’aiguillon, la méduse-sentinelle, la cracheuse et tes créatures volantes l’atteignent), ' : 'au sol, ') + vitesseTexte(d.speed)]);
     rows.push(['Tire sur les volants', humanHitsAir(d) ? 'oui : arme à distance (portée d’au moins ' + AIR_MIN_RANGE + ' tuiles)' : 'non : il ne voit que ce qui marche']);
     if (d.vsAir !== undefined) rows.push(['Contre les volants', 'dégâts x' + num(d.vsAir) + ' sur les créatures volantes ; son filet les cloue au sol ' + num((d.net ?? 0) / TPS) + ' s (ni mouvement ni tir ; les méga-bibittes y échappent). Il ne vient que si tu as des volants : plus tu en as, plus il est nombreux.']);
+    if (d.fusee === true) rows.push(['Fusée éclairante', 'dès la planète ' + FUSEE.planete + ', la nuit, quand une créature volante passe à moins de ' + FUSEE.detect + ' tuiles, il tire une fusée : elle éclaire ' + FUSEE.rayon + ' tuiles pendant ' + num(FUSEE.eclat / TPS) + ' s en descendant lentement. Les noctules qui y entrent sont éblouies et les humains éclairés ne sont plus dans l’ombre. Recharge ' + num(FUSEE.recharge / TPS) + ' s, ' + FUSEE.max + ' fusées en l’air au plus.']);
     if (d.reveal !== undefined) rows.push(['Flair', 'toute fouisseuse sous terre à moins de ' + num(d.reveal) + ' tuiles est révélée : visible, et touchée par les tirs et les épines. Il ne vient que si tu as des fouisseuses.']);
     if (d.vsMega !== undefined && d.harpon !== undefined) {
       rows.push(['Contre les colosses', 'dégâts x' + num(d.vsMega) + ' sur les méga-bibittes, et son câble de harpon les ralentit de ' + Math.round(d.harpon.slow * 100) + ' % pendant ' + num(d.harpon.ticks / TPS) + ' s. Contre toute autre créature, ses dégâts sont divisés par ' + num(1 / (d.vsLight ?? 1)) + '.']);

@@ -837,6 +837,18 @@ export const NOCTULE = {
 };
 
 /**
+ * FUSÉE ÉCLAIRANTE : contre-mesure humaine aux noctules (voir NOCTULE), tirée par le lance-filets. À partir de la planète `planete`, la nuit
+ * seulement, quand une créature volante éveillée passe à moins de `detect` tuiles de lui, il tire une fusée : elle monte `montee` tics
+ * (de `haut` tuiles), éclate `decalage` tuiles plus loin vers la créature puis éclaire `rayon` tuiles pendant `eclat` tics en descendant
+ * lentement (elle ne tombe que de `chute` de sa hauteur). Dans sa lumière les noctules sont éblouies (comme sous un projecteur) et les
+ * humains ne sont plus « hors lumière ». Recharge de `recharge` tics par tireur, `max` fusées en l'air au plus (toute la planète).
+ */
+export const FUSEE = {
+  planete: 2, detect: 12, montee: Math.round(0.9 * TPS), eclat: 8 * TPS, rayon: 6, haut: 5, chute: 0.45, decalage: 3,
+  recharge: 28 * TPS, max: 3,
+};
+
+/**
  * LANCE-CIEL : une grappe de `epines` épines (OrganDef.damage pour la grappe entière) monte en cloche vers un volant et
  * retombe sur lui. Visée en deux temps : `charge` tics de bulbe qui se contracte (l'organe se tourne, la cible est choisie ici,
  * rechoisie au tir), puis le vol (`volBase` + `volParTuile` par tuile, en tics) pendant lequel la grappe suit sa cible.
@@ -968,6 +980,8 @@ export interface HumanDef {
   vsLight?: number;
   /** riposte : tics de ralentissement d'une méga touchée par le harpon, et part de vitesse retirée. */
   harpon?: { ticks: number; slow: number };
+  /** contre-mesure aux noctules : tire une fusée éclairante la nuit quand un volant approche (voir FUSEE et sim/fusee.ts). */
+  fusee?: boolean;
 }
 export const HUMANS: Record<HumanId, HumanDef> = {
   // BOSS : voir BOSS plus bas (calendrier, canon, bombardement, récompenses)
@@ -1016,7 +1030,7 @@ export const HUMANS: Record<HumanId, HumanDef> = {
   // riposte aux armes du joueur : ils n'apparaissent que si ces armes existent (voir RIPOSTE)
   lancefilets: {
     name: 'Lance-filets', hp: 45, damage: 2, cooldown: 18, range: 6, speed: 1.3, color: '#5fe3a8', flying: false, cost: 3, fromWave: 5, vsStructure: 0.5,
-    role: 'dca', vsAir: 6, net: 2 * TPS, vision: 9,
+    role: 'dca', vsAir: 6, net: 2 * TPS, vision: 9, fusee: true,
     desc: 'Sert de DCA mobile : ses tirs sont très forts contre ce qui vole et ses filets clouent la créature au sol quelques secondes. Presque inoffensif contre le sol. Il arrive quand tes ailes se multiplient.',
   },
   renifleur: {
