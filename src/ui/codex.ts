@@ -171,7 +171,7 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Limite', VESSIE.cap + ' vessies-sentinelles au plus. Chacune pèse ' + num(VESSIE.upkeep) + ' créature dans l’entretien du cerveau une fois envolée']);
   }
   if (d.fanal) {
-    rows.push(['Fanal', 'le jour c’est un bulbe pâle et inerte. La nuit (et pendant une éclipse) il s’allume, vert et doré, et attire tous les humains à moins de ' + FANAL.rayon + ' tuiles : ils lâchent leur cible pour venir le frapper, loin de tes organes fragiles']);
+    rows.push(['Lueur', 'le jour c’est un bulbe pâle et inerte. La nuit (et pendant une éclipse) il s’allume, vert et doré, et attire tous les humains à moins de ' + FANAL.rayon + ' tuiles : ils lâchent leur cible pour venir le frapper, loin de tes organes fragiles']);
     rows.push(['Piège', 'pose-le au milieu d’épines, de cracheurs ou près d’un perchoir : les humains attirés y arrivent en ordre dispersé. Les noctules chassent mieux autour d’un fanal allumé (dégâts x' + String(FANAL.noctule).replace('.', ',') + ') et y veillent quand elles n’ont pas de proie']);
     rows.push(['Recharge', 'touché fort (' + Math.round(FANAL.seuil * 100) + ' % de sa vie perdue en ' + sec(FANAL.fenetre) + '), il s’éteint ' + sec(FANAL.calme) + ' et n’attire plus personne. Il reste solide, mais finit par crever : à toi de le soutenir (ouvrières, nid)']);
     rows.push(['Limite', FANAL.cap + ' fanaux au plus, reliés au réseau (coupé du réseau, il s’éteint)']);
@@ -281,7 +281,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     + 'Sur une branche grise, coupée du cerveau, la jonction la rebranche et elle revit. Entre deux branches vivantes, elle crée un raccourci : les paquets prennent le chemin le plus court. '
     + 'Si la jonction ne raccourcit rien, elle est refusée et la raison s’affiche.');
   rule('Un tentacule coupé isole ce qui est derrière.',
-    'Les segments coupés du cerveau dépérissent (' + TENTACLE.witherPerSec + ' points de vie par seconde) et les organes posés là s’éteignent. Repousse un tentacule pour les relier avant qu’ils meurent.');
+    'Les segments coupés du cerveau dépérissent (' + num(TENTACLE.witherPerSec, 1) + ' points de vie par seconde) et les organes posés là s’éteignent. Repousse un tentacule pour les relier avant qu’ils meurent.');
   rule('Le minerai brut doit être digéré.',
     'Le cerveau le fait seul mais lentement. Un digesteur posé sur le tapis vivant puise le minerai dans le stock et le digère bien plus vite, sans jamais bloquer un tentacule. Touche-le en vue libre pour régler son débit ou choisir ce qu’il digère.');
   rule('Les glandes fusionnent deux matières.',
@@ -648,7 +648,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     ['Chasseur d’étoiles', 'Haut fait : relie ' + METEORES.hautFait + ' fragments célestes.'],
   ]);
   const ecl = entry(me, null, 'Éclipse', 'Très rare, dès la planète ' + ECLIPSE.planete);
-  h('p', 'vx-cx-desc', 'Au plus une par planète, à partir de la planète ' + ECLIPSE.planete + ' : le moment est tiré avec la planète, dans les premières minutes de jeu. Elle est annoncée ' + Math.round(ECLIPSE.annonce / TPS) + ' s avant (badge, journal), puis dure ' + Math.round(ECLIPSE.duree / TPS) + ' s : la lune mord le soleil et la lumière tombe comme la nuit.', ecl);
+  h('p', 'vx-cx-desc', 'Au plus une par planète, à partir de la planète ' + ECLIPSE.planete + ' : le moment est tiré avec la planète, entre la ' + ECLIPSE.cycleMin * 8 + 'e et la ' + ECLIPSE.cycleMax * 8 + 'e minute de jeu. Elle est annoncée ' + Math.round(ECLIPSE.annonce / TPS) + ' s avant (badge, journal), puis dure ' + Math.round(ECLIPSE.duree / TPS) + ' s : la lune mord le soleil et la lumière tombe comme la nuit.', ecl);
   facts(ecl, [
     ['Noctules', 'Elles se réveillent et chassent comme la nuit, puis rentrent au perchoir quand le jour revient.'],
     ['Humains', 'Ils allument leurs lumières (bastions, forteresse, phares) et les lance-filets tirent leurs fusées éclairantes.'],
@@ -689,7 +689,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   const cg = entry(me, dotIcon('#8a76f0'), 'Grappes de cristaux', 'Caverne de cristal : résonance');
   h('p', 'vx-cx-desc', 'De grandes grappes de cristaux poussent sur le sol sombre de la caverne de cristal. Chacune résonne à son rythme, toutes les ' + Math.round(CRISTAL.grappe.periode[0] / TPS) + ' à ' + Math.round(CRISTAL.grappe.periode[1] / TPS) + ' s : pendant ' + sec(CRISTAL.grappe.charge) + ' elle luit de plus en plus fort et un anneau pointillé marque la zone, puis elle libère un éclat sonore.', cg);
   facts(cg, [
-    ['Dégâts', 'Au moment de l’éclat, chaque humain à pied dans un rayon de ' + num(CRISTAL.grappe.rayon) + ' tuiles perd ' + CRISTAL.grappe.humain + ' pv d’un coup. Les volants n’en souffrent pas.'],
+    ['Dégâts', 'Au moment de l’éclat, chaque humain à pied dans un rayon de ' + num(CRISTAL.grappe.rayon) + ' tuiles perd ' + CRISTAL.grappe.humain + ' PV d’un coup. Les volants n’en souffrent pas.'],
     ['Ta colonie', 'Les organes, les tentacules et les créatures ne sentent rien : défends-toi près des grappes, ou attire-y l’assaut.'],
   ]);
   const ec = entry(me, null, 'Colonies humaines', 'À partir de la planète 2');
