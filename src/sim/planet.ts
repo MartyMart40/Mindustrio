@@ -92,6 +92,8 @@ export function swarm(state: GameState, gene: string): CmdResult {
   if (state.megasEclos !== undefined) fresh.megasEclos = [...state.megasEclos]; // le Serpent céleste, une fois débloqué, le reste d'une planète à l'autre
   fresh.events.push({ type: 'essaimage', planet: fresh.planet });
   Object.assign(state, fresh);
+  // projectiles et feux en l'air, nuit suivie : propres à l'ancien monde (Object.assign ne retire pas ce que `fresh` n'a pas), ils ne passent pas à la planète suivante
+  for (const k of ['fusees', 'braises', 'nuitNoctules', 'bombes', 'flaques', 'lances', 'chutesZep'] as const) delete state[k];
   // sim-08 : les champs de l'ancienne planète remis à undefined disparaissent, comme après un rechargement
   for (const k of Object.keys(state) as (keyof GameState)[]) if (state[k] === undefined) delete state[k];
   // les caches de module sont rangés par objet d'état : celui-ci est le même, son monde a changé

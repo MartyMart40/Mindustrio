@@ -119,10 +119,14 @@ export function noctuleJour(state: GameState, c: Creature, vitesse: number): boo
   const p = placeAuPerchoir(o, c.id);
   const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy), step = vitesse / TPS;
   if (c.perche === true) {
-    // endormie : elle ne bouge plus, soigne ses blessures
-    c.x = p.x; c.y = p.y;
-    if (c.hp < c.maxHp) c.hp = Math.min(c.maxHp, c.hp + (c.maxHp * N.soin) / TPS);
-    return true;
+    // son perchoir a disparu pendant qu'elle dormait : elle se réveille et vole vers le plus proche, elle ne s'y téléporte pas
+    if (d > 1) delete c.perche;
+    else {
+      // endormie : elle ne bouge plus, soigne ses blessures
+      c.x = p.x; c.y = p.y;
+      if (c.hp < c.maxHp) c.hp = Math.min(c.maxHp, c.hp + (c.maxHp * N.soin) / TPS);
+      return true;
+    }
   }
   if (d <= step || d <= 0.05) { c.x = p.x; c.y = p.y; c.perche = true; }
   else { c.x += (dx / d) * step; c.y += (dy / d) * step; }
