@@ -340,8 +340,8 @@ export function mount(root: HTMLElement): void {
     } else frameStart();
   }
   /** Cadrage de départ : le cerveau et le bosquet le plus proche tiennent dans l'écran, même sur téléphone. */
-  function refreshInsets(): void {
-    const ins = hud.insets();
+  function refreshInsets(reserveTray = false): void {
+    const ins = hud.insets(reserveTray);
     overlay.safeTop = ins.top; overlay.safeBottom = ins.bottom; overlay.sideW = ins.sideW; overlay.sideBottom = ins.sideBottom; overlay.cornerH = ins.cornerH; overlay.free = ins.free;
   }
   /**
@@ -376,7 +376,7 @@ export function mount(root: HTMLElement): void {
     return nearGrove(1 / Math.max(60, (fr.r - fr.l) / 2 - 10), 1 / Math.max(60, (fr.b - fr.t) / 2 - 4));
   }
   function frameStart(): void {
-    try { refreshInsets(); } catch { /* interface pas encore prête */ }
+    try { refreshInsets(true); } catch { /* interface pas encore prête */ }
     const b = game.brain;
     cam.zoom = 22;
     // la zone que l'interface laisse libre (elle n'est pas centrée : barre d'outils en bas ou sur le côté)

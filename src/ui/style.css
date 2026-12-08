@@ -661,6 +661,9 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 
 /* Assaut et Objectifs à la demande */
 .vx-side.vx-no-wave > .vx-wave, .vx-side.vx-no-obj > .vx-obj { display: none !important; }
+/* mise en page stable : l’interrupteur et la pastille Objectifs passent en tête de la colonne, les pastilles qui apparaissent ensuite (Pulsion, Adaptation, Soucis, Épargne) se posent dessous sans décaler les boutons Voir et Fais-le */
+.vx-side > .vx-obj-tog { order: -2; }
+.vx-side > .vx-obj { order: -1; }
 .vx-tog { font-size: calc(12.5px * var(--ts, 1)); font-weight: 600; color: var(--ink-dim); padding: 4px 10px; }
 .vx-tog.vx-on { color: var(--ink); border-color: var(--accent, #ff8fc7); }
 .vx-tog.vx-alert { color: #ff9a80; border-color: var(--danger); }
@@ -723,6 +726,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-side, .vx-side:has(.vx-unfolded) { flex-direction: row; max-width: 100%; width: 100%; flex-wrap: wrap; position: relative; }
   /* l'objectif garde au moins 220 px : s'il n'a pas la place à la suite des boutons, il passe à la ligne au lieu de s'écraser */
   /* et il reste à droite de la colonne d'outils (124 px) : à la ligne, il ne passe plus sur ses deux premiers boutons */
+  .vx-side > .vx-obj-tog { order: 0; }
   .vx-side > .vx-obj, .vx-side > .vx-obj.vx-unfolded { flex: 0 1 auto; order: 5; margin-left: 124px; min-width: min(220px, 100%); max-width: min(440px, calc(100% - 124px)); flex-wrap: nowrap; }
   .vx-side > .vx-wave, .vx-side > .vx-wave.vx-unfolded { flex: none; max-width: none; }
   .vx-pill { overflow: visible; }

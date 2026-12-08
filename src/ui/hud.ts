@@ -227,6 +227,8 @@ const MAP_KEY = 'voracine.carte';
 /** Durée (ms) pendant laquelle la colonne de vue reste dépliée hors outil, avant de rendre la place à la barre rapide. */
 const CORNER_OPEN_MS = 8000;
 const OBJ_KEY = 'voracine.voirObjectifs';
+/** Hauteur gardée libre au-dessus de la barre d'outils au cadrage de départ : celle du tiroir d'organes ouvert (une rangée de cartes). */
+const TIROIR_RESERVE_PX = 104;
 const PULSION_KEY = 'voracine.pulsionVue';
 /** La fenêtre Nouveautés ne s'ouvre pas dans les N secondes qui précèdent un assaut. */
 const NEWS_BEFORE_ASSAULT_S = 60;
@@ -803,7 +805,7 @@ export class Hud {
   }
 
   /** Hauteur occupée en haut et en bas par l'interface, en pixels. */
-  insets(): { top: number; bottom: number; sideW: number; sideBottom: number; cornerH: number; free: { l: number; t: number; r: number; b: number } } {
+  insets(reserveTray = false): { top: number; bottom: number; sideW: number; sideBottom: number; cornerH: number; free: { l: number; t: number; r: number; b: number } } {
     // en haut : le bandeau seul ; le bloc des pastilles n'occupe que le coin gauche
     const side = this.under.firstElementChild as HTMLElement | null;
     const top = this.head.offsetTop + this.under.offsetTop;
@@ -839,6 +841,8 @@ export class Hud {
     // le compteur du défi du jour, posé au-dessus de la barre du bas : les repères « attaque N cases » ne passent pas dessous
     const df = seen(this.defiEl.hidden ? null : this.defiEl); if (df) fb = Math.min(fb, df.top - rr.top);
     const bb = seen(this.bacEl.hidden ? null : this.bacEl); if (bb) fb = Math.min(fb, bb.top - rr.top);
+    // cadrage de départ : le tiroir d'organes (Récolte, Défense) s'ouvre au-dessus de la barre et couvrirait le cerveau, on lui garde sa place
+    if (reserveTray && (tb || md)) { const bas = tb ? tb.top - rr.top : fb; fb = Math.min(fb, bas - 12 - TIROIR_RESERVE_PX); }
     const co = seen(this.corner); if (co) fr = Math.min(fr, co.left - rr.left);
     const free = { l: fl + 14, t: ft + 14, r: fr - 10, b: fb - 14 };
     return {
