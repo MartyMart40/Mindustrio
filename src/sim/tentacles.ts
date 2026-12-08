@@ -821,6 +821,89 @@ function meshSaved(state: GameState, members: Segment[], gone: Set<number>, cutK
   return saved;
 }
 
+
+// ---------------------------------------------------------------- couverture du tapis (grille de comptage)
+/** Décalages (dx, dy) d'une table de décalages de clé, mémorisés par table. */
+const OFFSET_XY = new WeakMap<number[], { dx: Int32Array; dy: Int32Array; r: number }>();
+function offsetXY(offs: number[]): { dx: Int32Array; dy: Int32Array; r: number } {
+  let e = OFFSET_XY.get(offs);
+  if (e === undefined) {
+    const n = offs.length;
+    const dx = new Int32Array(n), dy = new Int32Array(n);
+    let r = 0;
+    for (let i = 0; i < n; i++) {
+      const x = Math.round(offs[i] / 65536);
+      dx[i] = x; dy[i] = offs[i] - x * 65536;
+      r = Math.max(r, Math.abs(dx[i]), Math.abs(dy[i]));
+    }
+    e = { dx, dy, r };
+    OFFSET_XY.set(offs, e);
+  }
+  return e;
+}
+let coverGrid = new Int32Array(0);
+const COVER_MAX_CELLS = 1 << 23;
+
+/**
+ * Remplit `cover` (nombre de sources qui couvrent chaque tuile : cerveau, Arche, segments reliés) avec la même
+ * table, dans le même ordre d'insertion, que la boucle Map d'origine, mais en comptant dans une grille à plat :
+ * une écriture de Map par tuile distincte au lieu d'une lecture et d'une écriture par tuile et par source.
+ * Renvoie faux (cover intacte) si la boîte englobante est trop grande : l'appelant garde alors la boucle d'origine.
+ */
+function coverDense(state: GameState, cover: Map<number, number>, order: Segment[], brainOffs: number[], arche: { gx: number; gy: number } | null, offs: number[]): boolean {
+  const bo = offsetXY(brainOffs), so = offsetXY(offs), ao = arche !== null ? offsetXY(ARCHE_OFFSETS) : null;
+  const bx = state.brain.x, by = state.brain.y;
+  if (!Number.isInteger(bx) || !Number.isInteger(by)) return false;
+  if (arche !== null && (!Number.isInteger(arche.gx) || !Number.isInteger(arche.gy))) return false;
+  let x0 = bx - bo.r, x1 = bx + bo.r, y0 = by - bo.r, y1 = by + bo.r;
+  if (arche !== null && ao !== null) {
+    x0 = Math.min(x0, arche.gx - ao.r); x1 = Math.max(x1, arche.gx + ao.r);
+    y0 = Math.min(y0, arche.gy - ao.r); y1 = Math.max(y1, arche.gy + ao.r);
+  }
+  const n = order.length;
+  for (let i = 0; i < n; i++) {
+    const s = order[i];
+    if ((s.x | 0) !== s.x || (s.y | 0) !== s.y) return false;
+    if (s.x - so.r < x0) x0 = s.x - so.r;
+    if (s.x + so.r > x1) x1 = s.x + so.r;
+    if (s.y - so.r < y0) y0 = s.y - so.r;
+    if (s.y + so.r > y1) y1 = s.y + so.r;
+  }
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  if (!(w * h <= COVER_MAX_CELLS)) return false;
+  if (coverGrid.length < w * h) coverGrid = new Int32Array(Math.max(w * h, coverGrid.length * 2));
+  const g = coverGrid;
+  const seq: number[] = [];
+  const add = (cx: number, cy: number, e: { dx: Int32Array; dy: Int32Array }): void => {
+    const base = (cx - x0) * h + (cy - y0);
+    for (let j = 0; j < e.dx.length; j++) {
+      const i = base + e.dx[j] * h + e.dy[j];
+      if (g[i]++ === 0) seq.push(i);
+    }
+  };
+  add(bx, by, bo);
+  if (arche !== null && ao !== null) add(arche.gx, arche.gy, ao);
+  // (segments : la boucle chaude, décalages précalculés pour cette hauteur de grille)
+  const m = so.dx.length;
+  const oi = new Int32Array(m);
+  for (let j = 0; j < m; j++) oi[j] = so.dx[j] * h + so.dy[j];
+  for (let k = 0; k < n; k++) {
+    const s = order[k];
+    const base = (s.x - x0) * h + (s.y - y0);
+    for (let j = 0; j < m; j++) {
+      const i = base + oi[j];
+      if (g[i]++ === 0) seq.push(i);
+    }
+  }
+  for (let q = 0; q < seq.length; q++) {
+    const i = seq[q];
+    const cx = Math.floor(i / h);
+    cover.set(tkey(x0 + cx, y0 + (i - cx * h)), g[i]);
+    g[i] = 0;
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------- dérivés
 /**
  * Recalcule tout ce qui est dérivé : Segment.connected, state.tapis,
@@ -872,21 +955,23 @@ export function rebuildDerived(state: GameState): void {
   tapisChanged();
   tapis.clear();
   const cover = new Map<number, number>();
-  const bk = tkey(state.brain.x, state.brain.y);
-  const brainOffsets = BRAIN_OFFSETS[state.evo.stage] ?? BRAIN_OFFSETS[1];
-  for (let j = 0; j < brainOffsets.length; j++) cover.set(bk + brainOffsets[j], 1);
   const arche = archeAncre(state);
-  if (arche !== null) {
-    // l'Arche volante étend son propre tapis vivant sous elle (on y pose des organes comme près du cerveau)
-    const ak = tkey(arche.gx, arche.gy);
-    for (let j = 0; j < ARCHE_OFFSETS.length; j++) { const t = ak + ARCHE_OFFSETS[j]; cover.set(t, (cover.get(t) ?? 0) + 1); }
-  }
   const offs = tapisOffsets(state);
-  for (let i = 0; i < order.length; i++) {
-    const k = tkey(order[i].x, order[i].y);
-    for (let j = 0; j < offs.length; j++) {
-      const t = k + offs[j];
-      cover.set(t, (cover.get(t) ?? 0) + 1);
+  const brainOffsets = BRAIN_OFFSETS[state.evo.stage] ?? BRAIN_OFFSETS[1];
+  if (!coverDense(state, cover, order, brainOffsets, arche, offs)) {
+    const bk = tkey(state.brain.x, state.brain.y);
+    for (let j = 0; j < brainOffsets.length; j++) cover.set(bk + brainOffsets[j], 1);
+    if (arche !== null) {
+      // l'Arche volante étend son propre tapis vivant sous elle (on y pose des organes comme près du cerveau)
+      const ak = tkey(arche.gx, arche.gy);
+      for (let j = 0; j < ARCHE_OFFSETS.length; j++) { const t = ak + ARCHE_OFFSETS[j]; cover.set(t, (cover.get(t) ?? 0) + 1); }
+    }
+    for (let i = 0; i < order.length; i++) {
+      const k = tkey(order[i].x, order[i].y);
+      for (let j = 0; j < offs.length; j++) {
+        const t = k + offs[j];
+        cover.set(t, (cover.get(t) ?? 0) + 1);
+      }
     }
   }
   for (const t of cover.keys()) tapis.add(t);
