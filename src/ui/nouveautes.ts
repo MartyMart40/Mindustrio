@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 80,
+    titre: 'Lance-flammes et hauts faits',
+    date: '2026-12-08',
+    points: [
+      'Nouvel ennemi dès la planète 3 (assaut 14) : le Lance-flammes. Lent et fragile, il crache un cône de feu qui brûle tes créatures au sol et laisse des braises. Son réservoir explose à sa mort et blesse aussi les humains proches. Il vient plus souvent quand ta colonie est très groupée. Il ne touche pas les volants.',
+      'Huit nouveaux hauts faits : Sous la bannière, Un drapeau par nid, Seigneur de la vase, Respire un bon coup, Infirmière des nuées, Colère du ciel, Tir au pigeon et Zen sous les balles. L’écran des hauts faits montre maintenant une icône et la progression des hauts faits chiffrés.',
+    ],
+  },
+  {
     version: 79,
     titre: 'Marais toxique',
     date: '2026-12-08',
@@ -55,16 +64,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Nouvel outil Ralliement (touche V) : plante un drapeau sur la carte, tes créatures en posture Chasse et Assaut s’y rassemblent et attaquent tout ce qui est à moins de 8 tuiles, volantes et mégas compris. Garde et Patrouille des lignes gardent leur rôle, et les blessées se replient toujours. Retouche le drapeau ou « Lever » pour le retirer.',
       'Bruitages rééquilibrés : volumes harmonisés par famille, graves inutiles coupés, plus de saturation quand beaucoup de sons jouent ensemble, et un même son ne se superpose plus à l’infini.',
-    ],
-  },
-  {
-    version: 74,
-    titre: 'Retouches téléphone',
-    date: '2026-12-06',
-    points: [
-      'Carte galactique sur téléphone : les boutons de zoom passent en rangée sous le titre et ne cachent plus les planètes.',
-      'Les annonces de boss ne recouvrent plus la barre d’outils rapide, et l’encart « Pour commencer » ne touche plus l’objectif en paysage.',
-      'Textes du jeu harmonisés avec de vraies apostrophes typographiques.',
     ],
   },
 ];

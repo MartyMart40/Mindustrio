@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(79);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Marais toxique', 'Un drapeau par couveuse', 'Interface repliable', 'Ralliement affiné', 'Drapeau de ralliement', 'Retouches téléphone']);
+    expect(NOUVEAUTES[0].version).toBe(80);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Lance-flammes et hauts faits', 'Marais toxique', 'Un drapeau par couveuse', 'Interface repliable', 'Ralliement affiné', 'Drapeau de ralliement']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
