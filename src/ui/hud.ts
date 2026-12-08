@@ -1396,7 +1396,7 @@ export class Hud {
         const voie = voiesStatiques().find((g) => g.titre.startsWith(def.name + ' : '));
         if (voie) {
           const paire = voie.titre.slice(def.name.length + 3);
-          row('Voie', paire + ' : un seul choix, l’autre se ferme');
+          row('Voie', paire + ', un seul choix (l’autre se ferme)');
           const lien = h('button', 'vx-btn vx-voie-lien', 'Voir le choix : ' + paire, card);
           lien.addEventListener('click', () => {
             const cible = [...this.evoPanel.querySelectorAll<HTMLElement>('.vx-voie-head')].find((e) => (e.textContent || '').startsWith(def.name + ' : '));
