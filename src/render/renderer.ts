@@ -4169,22 +4169,22 @@ export class Renderer {
       if (src) {
         srcId = src.id;
         const ox = src.x + 0.5, oy = src.y + 0.5;
-        if (!inView(ox, oy)) marks.push({ d: -1, x: ox, y: oy, col, r: 12, label: 'assaut ' + cases(ox, oy) + ' cases', wave: true, dirx: 0, diry: 0, hit: true });
+        if (!inView(ox, oy)) marks.push({ d: -1, x: ox, y: oy, col, r: 12, label: 'assaut ' + cases(ox, oy) + ' tuiles', wave: true, dirx: 0, diry: 0, hit: true });
       } else marks.push({ d: -1, x: cam.x, y: cam.y, col, r: 12, label: 'assaut', wave: true, dirx: Math.cos(wv.dir), diry: Math.sin(wv.dir), hit: false });
     }
     // 2. l'attaque en cours hors de la vue, puis l'objectif
-    if (ov.alertAt && !inView(ov.alertAt.x, ov.alertAt.y)) marks.push({ d: 0, x: ov.alertAt.x, y: ov.alertAt.y, col: '#ff6b4a', r: 10, label: 'attaque ' + cases(ov.alertAt.x, ov.alertAt.y) + ' cases', wave: false, dirx: 0, diry: 0, hit: true });
-    if (ov.goal && !inView(ov.goal.x + 0.5, ov.goal.y + 0.5)) marks.push({ d: 0.5, x: ov.goal.x + 0.5, y: ov.goal.y + 0.5, col: '#d6ff6a', r: 9, label: 'objectif ' + cases(ov.goal.x + 0.5, ov.goal.y + 0.5) + ' cases', wave: false, dirx: 0, diry: 0, hit: true });
+    if (ov.alertAt && !inView(ov.alertAt.x, ov.alertAt.y)) marks.push({ d: 0, x: ov.alertAt.x, y: ov.alertAt.y, col: '#ff6b4a', r: 10, label: 'attaque ' + cases(ov.alertAt.x, ov.alertAt.y) + ' tuiles', wave: false, dirx: 0, diry: 0, hit: true });
+    if (ov.goal && !inView(ov.goal.x + 0.5, ov.goal.y + 0.5)) marks.push({ d: 0.5, x: ov.goal.x + 0.5, y: ov.goal.y + 0.5, col: '#d6ff6a', r: 9, label: 'objectif ' + cases(ov.goal.x + 0.5, ov.goal.y + 0.5) + ' tuiles', wave: false, dirx: 0, diry: 0, hit: true });
     // 2 bis. le convoi de ravitaillement annoncé ou en route : son départ, puis son camion de tête
     const cv = ov.hideTargets ? null : convoiVisible(state);
     if (cv !== null) {
       const t = cibleRepere(state, cv);
-      if (t !== null && !inView(t.x, t.y)) marks.push({ d: 0.6, x: t.x, y: t.y, col: couleurTrajet(this.pal.mode), r: 10, label: 'convoi ' + cases(t.x, t.y) + ' cases', wave: false, dirx: 0, diry: 0, hit: true });
+      if (t !== null && !inView(t.x, t.y)) marks.push({ d: 0.6, x: t.x, y: t.y, col: couleurTrajet(this.pal.mode), r: 10, label: 'convoi ' + cases(t.x, t.y) + ' tuiles', wave: false, dirx: 0, diry: 0, hit: true });
     }
     // 2 ter. un fragment céleste hors de la vue : le plus proche de la caméra
     if (!ov.hideTargets && state.meteores !== undefined && state.meteores.frags.length > 0) {
       const f = fragmentLePlusProche(state, cam.x, cam.y);
-      if (f !== null && !inView(f.x + 0.5, f.y + 0.5)) marks.push({ d: 0.7, x: f.x + 0.5, y: f.y + 0.5, col: couleurFragment(f.kind, this.pal.mode), r: 9, label: 'fragment ' + cases(f.x + 0.5, f.y + 0.5) + ' cases', wave: false, dirx: 0, diry: 0, hit: true });
+      if (f !== null && !inView(f.x + 0.5, f.y + 0.5)) marks.push({ d: 0.7, x: f.x + 0.5, y: f.y + 0.5, col: couleurFragment(f.kind, this.pal.mode), r: 9, label: 'fragment ' + cases(f.x + 0.5, f.y + 0.5) + ' tuiles', wave: false, dirx: 0, diry: 0, hit: true });
     }
     // 3. les bastions et la forteresse
     const list: Mark[] = [];
@@ -4195,7 +4195,7 @@ export class Renderer {
       if (inView(ox, oy)) continue;
       const d = Math.hypot(ox - cam.x, oy - cam.y);
       const fort = o.kind === 'forteresse';
-      list.push({ d, x: ox, y: oy, col: fort ? (o.shielded ? '#7fdcff' : '#ff9a3c') : '#5fb0ff', r: fort ? 11 : 9, label: Math.round(d) + ' cases', wave: false, dirx: 0, diry: 0, hit: true });
+      list.push({ d, x: ox, y: oy, col: fort ? (o.shielded ? '#7fdcff' : '#ff9a3c') : '#5fb0ff', r: fort ? 11 : 9, label: Math.round(d) + ' tuiles', wave: false, dirx: 0, diry: 0, hit: true });
     }
     list.sort((a, b) => a.d - b.d);
     for (const m of list) {

@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 84,
+    titre: 'Confort sur téléphone',
+    date: '2026-12-08',
+    points: [
+      'Sur téléphone, les boutons de la barre d’outils sont plus faciles à toucher et la fiche d’un organe n’est plus coupée. En paysage, la flèche de repli, le bandeau d’objectif et les messages ne cachent plus les boutons.',
+      'Les noctules se voient mieux la nuit (liseré clair, yeux plus vifs) et ont leurs cris : réveil de l’essaim, battements d’ailes, éblouissement, éclosion. Difficulté des planètes 4 et 6 lissée, textes relus et affichage un peu plus léger.',
+    ],
+  },
+  {
     version: 83,
     titre: 'Noctules et Perchoir',
     date: '2026-12-08',
@@ -53,16 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Nouveau biome, le Marais toxique (planètes 13 et 26, puis toutes les 13) : la vase ralentit les humains à pied (et un peu tes créatures), des bulles de gaz gonflent puis crèvent en nuages qui rongent les humains sans toucher la colonie, et un brouillard bas raccourcit la portée de leurs tirs. Nouvelle météo, les Miasmes.',
       'Humains plus vivants : tailles et uniformes variés, casques, douilles éjectées, flash et recul quand ils sont touchés (qualité Haute), suspension des camions et poussière derrière les machines lourdes.',
-    ],
-  },
-  {
-    version: 78,
-    titre: 'Un drapeau par couveuse',
-    date: '2026-12-08',
-    points: [
-      'Sur la fiche d’une couveuse ou d’une matrice, Consigne, « Envoyer au drapeau » : garde le drapeau général ou pose un drapeau propre à cette couveuse. Envoie tes frelons d’un côté et tes rampants de l’autre.',
-      'Le drapeau propre est plus petit, à la couleur de la créature qui éclot, et relié à sa couveuse quand tu la sélectionnes. Il disparaît avec elle ; ses créatures reviennent alors au drapeau général.',
-      'Correctif : la vie maximale des organes s’affiche arrondie.',
     ],
   },
 ];
