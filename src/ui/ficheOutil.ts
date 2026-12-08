@@ -12,6 +12,10 @@ import { costChips, costWords, icon } from './widgets';
 
 /** Clé de mémoire (localStorage) : la fiche repliée en barre de titre. */
 export const FICHE_OUTIL_KEY = 'voracine.ficheOutil.replie';
+/** Clé de mémoire : « Détails » déplié dans la fiche courte (portrait, organe en main). */
+export const FICHE_OUTIL_DETAILS_KEY = 'voracine.ficheOutil.details';
+/** Part de la hauteur d'écran que la fiche courte ne dépasse pas. */
+export const FICHE_COURTE_MAX = 0.22;
 /** Délai avant de ranger la fiche quand la souris quitte la carte survolée (le temps d'atteindre la fiche), en ms. */
 export const FICHE_OUTIL_DELAI_MS = 280;
 
@@ -154,6 +158,7 @@ export class FicheOutil {
   private replie: boolean;
   private choisi: OrganId | null = null; private apercu: OrganId | null = null;
   private cle = '';
+  private court = false; private details: boolean; private det: HTMLButtonElement;
 
   constructor(parent: HTMLElement, private cats: (id: OrganId) => string, private ouvrirCodex: (id: OrganId) => void) {
     this.el = h('section', 'vx-fo vx-panel', undefined, parent);
@@ -182,11 +187,18 @@ export class FicheOutil {
     this.cout = h('span', 'vx-fo-cost', undefined, ligneCout);
     this.manqueEl = h('span', 'vx-fo-lack', '', ligneCout);
     this.verrou = h('p', 'vx-fo-lock', '', this.body);
+    this.det = h('button', 'vx-btn vx-fo-det', 'Détails', this.body);
+    this.det.type = 'button';
+    this.det.addEventListener('click', () => this.setDetails(!this.details));
     this.facts = h('dl', 'vx-fo-facts', undefined, this.body);
     let r = false;
     try { r = window.localStorage.getItem(FICHE_OUTIL_KEY) === '1'; } catch { /* stockage indisponible */ }
     this.replie = r;
+    let dt = false;
+    try { dt = window.localStorage.getItem(FICHE_OUTIL_DETAILS_KEY) === '1'; } catch { /* stockage indisponible */ }
+    this.details = dt;
     this.appliquerReplie();
+    this.appliquerDetails();
   }
 
   get shown(): boolean { return !this.el.hidden; }
@@ -197,6 +209,23 @@ export class FicheOutil {
     this.replie = v;
     try { window.localStorage.setItem(FICHE_OUTIL_KEY, v ? '1' : '0'); } catch { /* stockage indisponible */ }
     this.appliquerReplie();
+  }
+  /** Version courte (portrait, organe en main) : les chiffres clés se déplient avec « Détails ». */
+  setCourt(v: boolean): void { this.court = v; this.appliquerDetails(); }
+  isCourt(): boolean { return this.court; }
+  setDetails(v: boolean): void {
+    this.details = v;
+    try { window.localStorage.setItem(FICHE_OUTIL_DETAILS_KEY, v ? '1' : '0'); } catch { /* stockage indisponible */ }
+    this.appliquerDetails();
+  }
+  private appliquerDetails(): void {
+    const masque = this.court && !this.details;
+    if (this.facts.hidden !== masque) this.facts.hidden = masque;
+    if (this.det.hidden !== !this.court) this.det.hidden = !this.court;
+    const t = this.details ? 'Moins' : 'Détails';
+    if (this.det.textContent !== t) this.det.textContent = t;
+    this.det.setAttribute('aria-expanded', String(this.details));
+    setClass(this.el, 'vx-fo-court', this.court);
   }
   private appliquerReplie(): void {
     this.body.hidden = this.replie;

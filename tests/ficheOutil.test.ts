@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { ORGANS, ORGAN_ORDER, STAGE_NAMES } from '../src/content/content';
 import { TPS } from '../src/sim/types';
 import { num } from '../src/ui/dom';
-import { chiffresCles, cibleTouchee, lieuDePose, ligneRole, manque, organesSansRole, retraitDroit, ROLE_ORGANE, texteVerrou } from '../src/ui/ficheOutil';
+import { FICHE_COURTE_MAX, chiffresCles, cibleTouchee, lieuDePose, ligneRole, manque, organesSansRole, retraitDroit, ROLE_ORGANE, texteVerrou } from '../src/ui/ficheOutil';
 
 const tous = (): string[] => {
   const out: string[] = [];
@@ -102,5 +102,8 @@ describe('fiche d’outil', () => {
     const src: string = readFileSync('src/ui/ficheOutil.ts', 'utf8');
     expect(src).toMatch(/FICHE_OUTIL_KEY = 'voracine\./);
     expect(src).toMatch(/aria-live', 'polite'/);
+    expect(src).toMatch(/FICHE_OUTIL_DETAILS_KEY = 'voracine\.ficheOutil\.details'/);
+    expect(FICHE_COURTE_MAX).toBeLessThanOrEqual(0.22);
+    expect(src).toMatch(/vx-fo-det/);
   });
 });

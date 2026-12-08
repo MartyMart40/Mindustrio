@@ -65,7 +65,7 @@ import type { CibleEpargne } from '../sim/types';
 import { ORGAN_CATS, Trouver, soucis, soucisTexte } from './trouver';
 import { LIBELLE_GISEMENT } from './gisements';
 import { CODEX_FLASH_MS, Fiche, TOOL_HOLD_MS } from './fiche';
-import { FICHE_OUTIL_DELAI_MS, FICHE_OUTIL_RESERVE_PX, FicheOutil, ROLE_ORGANE, retraitDroit } from './ficheOutil';
+import { FICHE_OUTIL_DELAI_MS, FICHE_COURTE_MAX, FICHE_OUTIL_RESERVE_PX, FicheOutil, ROLE_ORGANE, retraitDroit } from './ficheOutil';
 import type { FicheModel } from './fiche';
 import { VOIE_IDS, raisonExclue, voiesStatiques, voiesVue } from './voies';
 import { VOILE, meteoBadge } from './regles';
@@ -1125,7 +1125,7 @@ export class Hud {
     const bas = trayOpen ? base + this.tray.offsetHeight + 6 : base + 6;
     const haut = Math.max(0, this.insets().free.t - 14);
     const dispo = rr.height - bas - haut - 8;
-    const cap = window.innerWidth <= 560 ? 0.34 : 0.42;
+    const cap = this.fo.isCourt() ? FICHE_COURTE_MAX : window.innerWidth <= 560 ? 0.34 : 0.42;
     const hmax = Math.min(dispo, rr.height * cap);
     // les boutons de vue et la barre rapide restent libres : la fiche s'arrête avant leur bord gauche
     const h = Math.min(this.fo.el.offsetHeight, Math.max(44, hmax));
@@ -2936,6 +2936,7 @@ export class Hud {
     if (mh !== this.modeH) { this.modeH = mh; this.root.style.setProperty('--modeoff', mh + 'px'); }
     this.placerColonneTiroir();
     this.fo.setChoisi(tool.kind === 'organe' ? tool.organ : null);
+    this.fo.setCourt(window.innerWidth <= 560 && !this.fo.apercuId && tool.kind === 'organe');
     { const rm = (state.evo.mods as { organRange?: number }).organRange;
       this.fo.rafraichir({ stock: state.stock, stade: state.evo.stage, portee: typeof rm === 'number' && rm > 0 ? rm : 1 });
       this.placerFicheOutil(); }

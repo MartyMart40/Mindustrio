@@ -1923,3 +1923,5 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-fo-desc, .vx-fo-facts, .vx-fo-line { font-size: calc(12.5px * var(--ts, 1)); }
   .vx-fo-facts { grid-template-columns: 1fr; gap: 2px; }
 }
+.vx-fo-det { align-self: flex-start; min-height: 36px; padding: 0 12px; font-size: calc(13px * var(--ts, 1)); }
+.vx-fo-det[hidden], .vx-fo-facts[hidden] { display: none; }
