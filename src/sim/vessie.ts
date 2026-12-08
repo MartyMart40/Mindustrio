@@ -81,6 +81,16 @@ export function ecraserVessie(state: GameState, o: Organ): void {
   state.events.push({ type: 'vessieChute', x: v.x, y: v.y });
 }
 
+/** Sauvegarde : un ballon abîmé (valeurs non finies, filaments illisibles) est oublié ; il se reforme au tic suivant si la souche est mûre. */
+export function assainirVessies(state: GameState): void {
+  const fin = (...v: (number | undefined)[]): boolean => v.every((n) => n === undefined || Number.isFinite(n));
+  for (const o of state.organs.values()) {
+    const v = o.vessie as Vessie | undefined | null;
+    if (v === undefined) continue;
+    if (v === null || typeof v !== 'object' || !fin(v.x, v.y, v.hp, v.z, v.cd, v.dt, v.ax, v.ay, v.max, v.tx, v.ty) || !Array.isArray(v.tg) || !v.tg.every((n) => Number.isFinite(n))) delete o.vessie;
+  }
+}
+
 /** Un tic des vessies. `humans` : les humains en vie au début du tic. */
 export function tickVessies(state: GameState, humans: Human[]): void {
   if (state.organs.size === 0) return;

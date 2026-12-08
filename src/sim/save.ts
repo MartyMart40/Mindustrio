@@ -13,6 +13,7 @@ import { ralliementSain } from './ralliement';
 import { assainirChutes } from './zeppelin';
 import { BASE_MODS, CREATURES, DIFFICULTIES, ORGANS, PALIERS_V, SERPENT, WAVES } from '../content/content';
 import { fortressPhaseOf, garrisonMax, seedTargets } from './scale';
+import { assainirVessies } from './vessie';
 import { emptyStock } from './stock';
 import type { Chunk, CreatureId, GameState, ItemId, Segment } from './types';
 import { tkey } from './types';
@@ -244,6 +245,7 @@ export function deserialize(text: string): GameState {
   assainirEscadrille(state);
   assainirBraises(state); // lance-flammes : braises abîmées écartées ; une ancienne sauvegarde n'en a pas
   assainirMeduseCeleste(state);
+  assainirVessies(state); // vessies-sentinelles : un ballon abîmé est oublié (il se reforme)
   assainirFusees(state); // fusées éclairantes : abîmées écartées, plafond rétabli ; absentes avant la planète 2
   assainirEclipse(state); // éclipse : un état abîmé est oublié, absente avant la planète 3 hors bac à sable
   assainirNoctules(state); // noctules : sommeil et éblouissement abîmés écartés ; une ancienne sauvegarde n'en a pas
