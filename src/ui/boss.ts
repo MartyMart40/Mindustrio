@@ -91,7 +91,7 @@ export function aDefenseAerienne(state: GameState): boolean {
 export function bossConseilAerien(state: GameState, boss: HumanId): string | null {
   if (boss === 'zeppelin') {
     if (aDefenseAerienne(state)) return null;
-    return 'Tu n’as aucun moyen de toucher l’air : le Zeppelin-forteresse ne peut être touché que par le ciel. Construis un Aérodrome (libellules irisées) ou des organes anti-aériens : des Lance-ciel (Défense, stade 3), les plus efficaces contre lui, des aiguillons près du cerveau, des méduses-sentinelles, une ruche ailée.';
+    return 'Tu n’as aucun moyen de toucher l’air : le Zeppelin-forteresse ne peut être touché que par le ciel. Construis un Aérodrome (libellules irisées) ou des organes antiaériens : des Lance-ciel (Défense, stade 3), les plus efficaces contre lui, des aiguillons près du cerveau, des méduses-sentinelles, une ruche ailée.';
   }
   if (boss !== 'croiseur' || aDefenseAerienne(state)) return null;
   const stade = state.evo.stage >= ORGANS.meduse.stage;

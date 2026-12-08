@@ -129,18 +129,18 @@ export function siegeAdvice(state: GameState): DefenseAdvice | null {
     case 'siege-route':
       return {
         id: b.id, cible: 'camp', outil: 'tentacule', test: never,
-        text: 'Mène un tentacule à ' + Math.round(SIEGE.camp) + ' cases ' + c.de + ' (encore ' + Math.max(1, Math.round(e.reseau - SIEGE.camp)) + ' cases)',
+        text: 'Mène un tentacule à ' + Math.round(SIEGE.camp) + ' tuiles ' + c.de + ' (encore ' + Math.max(1, Math.round(e.reseau - SIEGE.camp)) + ' tuiles)',
         step: (tool, touch) => (tool.kind === 'tentacule'
-          ? tap(touch) + ' le point marqué, côté cerveau : ses canons tirent à ' + canon + ' cases. Ou bouton Fais-le.'
+          ? tap(touch) + ' le point marqué, côté cerveau : ses canons tirent à ' + canon + ' tuiles. Ou bouton Fais-le.'
           : 'Bouton Voir : le point à viser. Outil Tentacule, puis ' + tap(touch).toLowerCase() + '-le. Ou bouton Fais-le.'),
       };
     case 'siege-bombarde':
       return {
         id: b.id, cible: 'camp', outil: 'bombarde', test: never, poses: b.n,
-        text: 'Pose ' + pl(b.n, 'bombarde', 'bombardes') + ' à ' + feu + ' à ' + tir + ' cases ' + c.de,
+        text: 'Pose ' + pl(b.n, 'bombarde', 'bombardes') + ' à ' + feu + ' à ' + tir + ' tuiles ' + c.de,
         step: (tool, touch) => (holds(tool, 'bombarde')
-          ? tap(touch) + ' le sol rose à ' + feu + ' à ' + tir + ' cases, puis Poser. Plus près, ses canons tirent dessus.'
-          : 'Ouvre Attaque, choisis Bombarde (elle tire à ' + tir + ' cases, sans viser les humains). Ou bouton Fais-le.'),
+          ? tap(touch) + ' le sol rose à ' + feu + ' à ' + tir + ' tuiles, puis Poser. Plus près, ses canons tirent dessus.'
+          : 'Ouvre Attaque, choisis Bombarde (elle tire à ' + tir + ' tuiles, sans viser les humains). Ou bouton Fais-le.'),
       };
     case 'siege-methane':
       return {
@@ -151,7 +151,7 @@ export function siegeAdvice(state: GameState): DefenseAdvice | null {
     case 'siege-epine':
       return {
         id: b.id, cible: 'camp', outil: 'epine', test: never, poses: b.n,
-        text: 'Garde le camp : pose ' + pl(b.n, 'épine', 'épines') + ' à ' + feu + ' à ' + (feu + 4) + ' cases ' + c.de,
+        text: 'Garde le camp : pose ' + pl(b.n, 'épine', 'épines') + ' à ' + feu + ' à ' + (feu + 4) + ' tuiles ' + c.de,
         step: (tool, touch) => (holds(tool, 'epine')
           ? tap(touch) + ' le sol rose du camp, puis Poser. La garnison sort quand tu approches : les épines la retiennent.'
           : 'Ouvre Défense, choisis Épine, ou bouton Fais-le.'),

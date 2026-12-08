@@ -142,7 +142,7 @@ export class DominationPanel {
       ? 'La forteresse est tombée : cette planète est à toi. Il ne reste qu’à essaimer.'
       : c.fortressOpen
         ? 'Tous les bastions sont tombés : le bouclier de la forteresse a cédé. Détruis-la pour conquérir la planète : même camp que pour un bastion, en plus gros.'
-        : 'Détruis les ' + c.bastionsTotal + ' bastions pour faire tomber le bouclier de la forteresse, puis détruis la forteresse. Pousse un tentacule jusqu’à 12 cases d’un bastion, puis pose des bombardes (Attaque), des épines et des couveuses : le conseil de la pastille Objectifs te guide.', b);
+        : 'Détruis les ' + c.bastionsTotal + ' bastions pour faire tomber le bouclier de la forteresse, puis détruis la forteresse. Pousse un tentacule jusqu’à 12 tuiles d’un bastion, puis pose des bombardes (Attaque), des épines et des couveuses : le conseil de la pastille Objectifs te guide.', b);
     const list = h('div', 'vx-dom-targets', undefined, b);
     for (const t of targets) {
       const fort = t.kind === 'forteresse';

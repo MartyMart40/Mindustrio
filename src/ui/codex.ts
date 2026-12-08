@@ -146,7 +146,7 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
   }
   if (d.ouvrieres) {
     rows.push(['Ouvrières', OUVRIERES.count + ' abeilles-fourmis ailées, non combattantes, qui travaillent dans un rayon de ' + OUVRIERES.radius + ' tuiles autour du nid']);
-    rows.push(['Soin', num(OUVRIERES.heal, 1).replace('.', ',') + ' PV par seconde et par ouvrière sur un organe blessé, contre ' + num(OUVRIERES.healCost) + ' de biomasse par PV, tant que le stock reste au-dessus de ' + OUVRIERES.reserve]);
+    rows.push(['Soin', num(OUVRIERES.heal, 1).replace('.', ',') + ' points de vie par seconde et par ouvrière sur un organe blessé, contre ' + num(OUVRIERES.healCost) + ' de biomasse par point de vie, tant que le stock reste au-dessus de ' + OUVRIERES.reserve]);
     rows.push(['Chantier', 'chaque ouvrière pose sa part sur un organe en construction : +' + Math.round(OUVRIERES.build * 100) + ' % de vitesse par ouvrière, sans frais']);
     rows.push(['Coupures', 'après ' + sec(OUVRIERES.seal) + ' de travail sur un tentacule coupé, elles lancent une pousse de ' + OUVRIERES.bridge + ' tuiles au plus qui le reconnecte, au prix normal d’un tentacule, si le segment existe encore']);
     rows.push(['Prudence', 'elles rentrent au nid dès qu’un humain approche à moins de ' + OUVRIERES.danger + ' tuiles d’elles ou de leur tâche, et ne vont jamais réparer en plein combat']);
@@ -165,7 +165,7 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Gonflage', 'greffée sur un tentacule, elle pousse au sol puis, une fois mûre, se gonfle et s’élève en ' + sec(VESSIE.lift) + '. Sélectionne-la, touche « Déplacer » puis un point de la carte : elle y flotte tout droit, à ' + String(VESSIE.speed).replace('.', ',') + ' tuile par seconde']);
     rows.push(['Cordon', 'un cordon vivant la relie à la colonie : le point visé doit se trouver à ' + VESSIE.range + ' tuiles au plus d’un tentacule relié, d’une liane ou d’un organe. Au-delà, elle refuse']);
     rows.push(['Filaments', 'toutes les ' + sec(VESSIE.strike) + ', elle crache des filaments collants sur les ' + VESSIE.targets + ' volants humains les plus proches dans ' + VESSIE.reach + ' tuiles (drones, barges, Croiseur, Zeppelin) : ' + VESSIE.damage + ' dégâts chacun, et ils marchent ' + Math.round((CREATURES.moucheron.sting?.slow ?? 0.4) * 100) + ' % moins vite pendant ' + sec(VESSIE.slow) + '. Elle ne touche jamais ce qui marche']);
-    rows.push(['Repérage', 'elle repère tous les humains à moins de ' + VESSIE.sight + ' tuiles (le jeu n’a pas de brouillard : un chevron vert d’eau les marque à l’écran, un anneau de plus sur les volants)']);
+    rows.push(['Repérage', 'elle repère tous les humains à moins de ' + VESSIE.sight + ' tuiles (pas de brouillard de guerre : un chevron vert d’eau les marque à l’écran, un anneau de plus sur les volants)']);
     rows.push(['Avec le Lance-ciel', 'elle fait bien moins de dégâts (' + ORGANS.lanceciel.damage + ' par grappe, de ' + ORGANS.lanceciel.range + ' tuiles) mais elle est mobile et elle ralentit : les volants restent plus longtemps sous le tir de tes lance-ciel']);
     rows.push(['Fragile', VESSIE.hp + ' points de vie en l’air ; les tireurs qui visent l’air (et les drones) l’abattent. Elle éclate alors : ' + VESSIE.crash + ' dégâts en zone aux humains dessous, et la souche au sol est perdue']);
     rows.push(['Limite', VESSIE.cap + ' vessies-sentinelles au plus. Chacune pèse ' + num(VESSIE.upkeep) + ' créature dans l’entretien du cerveau une fois envolée']);
@@ -174,7 +174,7 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Envol', 'une fois mûre, elle s’élève en ' + sec(RUCHE.lift) + ' sous son ballon de chair et devient mobile. Sélectionne-la, touche « Déplacer » puis un point de la carte : elle y dérive tout droit, par-dessus tout, à ' + String(RUCHE.speed).replace('.', ',') + ' tuile par seconde']);
     rows.push(['Fil de soie', 'elle reste reliée à la colonie : le point visé doit se trouver à ' + RUCHE.range + ' tuiles au plus d’un tentacule relié, d’une liane ou d’un organe. Au-delà, elle refuse']);
     rows.push(['Dards', 'toutes les ' + sec(RUCHE.strike) + ', elle lâche un dard sur l’humain au sol le plus proche dans ' + RUCHE.reach + ' tuiles : ' + RUCHE.damage + ' dégâts en zone de ' + String(RUCHE.splash).replace('.', ',') + ' tuile. Elle ne touche pas les volants']);
-    rows.push(['Vue', 'elle repère les humains à moins de ' + RUCHE.sight + ' tuiles (le jeu n’a pas de brouillard : un repère doré les marque à l’écran)']);
+    rows.push(['Vue', 'elle repère les humains à moins de ' + RUCHE.sight + ' tuiles (pas de brouillard de guerre : un repère doré les marque à l’écran)']);
     rows.push(['Ralliement', 'les frelons de l’Aérodrome qui n’ont pas de cible patrouillent autour de la ruche en l’air la plus proche']);
     rows.push(['Fragile', RUCHE.hp + ' points de vie en l’air ; les tireurs qui visent l’air (et les drones) l’abattent. Elle s’écrase alors : ' + RUCHE.crash + ' dégâts en zone aux humains dessous, et la souche au sol est perdue']);
     rows.push(['Limite', RUCHE.cap + ' ruches flottantes au plus. Chacune pèse ' + num(RUCHE.upkeep) + ' créatures dans l’entretien du cerveau une fois envolée']);
@@ -419,7 +419,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   for (const id of hs) {
     const d = HUMANS[id];
     const e = entryPortrait(hu, fichePour('humain', id), d.name,
-      id === 'mecha' ? 'BOSS, assauts 10, 30, 50...' : id === 'croiseur' ? 'BOSS, assauts 20, 40... (et 15, 35... dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'zeppelin' ? 'BOSS, dès la planète ' + BOSS.zeppelinPlanet + ', assauts 35, 55, 75... (en alternance avec le Croiseur)' : id === 'titan' ? 'Colosse, dès l’assaut 20 et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : d.vsMega !== undefined ? 'Riposte aux méga-bibittes, dès l’assaut ' + d.fromWave : d.role === 'lanceflammes' ? 'Riposte aux masses, dès la planète ' + LANCEFLAMMES.planete + ' et l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
+      id === 'mecha' ? 'BOSS, assauts 10, 30, 50…' : id === 'croiseur' ? 'BOSS, assauts 20, 40… (et 15, 35… dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'zeppelin' ? 'BOSS, dès la planète ' + BOSS.zeppelinPlanet + ', assauts 35, 55, 75… (en alternance avec le Croiseur)' : id === 'titan' ? 'Colosse, dès l’assaut 20 et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : d.vsMega !== undefined ? 'Riposte aux méga-bibittes, dès l’assaut ' + d.fromWave : d.role === 'lanceflammes' ? 'Riposte aux masses, dès la planète ' + LANCEFLAMMES.planete + ' et l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
     const rows: [string, string][] = [];
     if (id === 'camion') {
       // convoi de ravitaillement : pas d'arme, des règles propres
@@ -457,7 +457,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     }
     if (id === 'zeppelin') {
       const Z = BOSS.zeppelin;
-      rows.push(['Seuls les dégâts aériens le touchent', 'lance-ciel (les plus efficaces), aiguillons, méduses-sentinelles, ruche ailée et toutes tes créatures qui touchent l’air (libellule irisée, Porte-nuée, Serpent céleste...). Sans cela, il passe sans mal : construis un Aérodrome ou des organes anti-aériens.']);
+      rows.push(['Seuls les dégâts aériens le touchent', 'lance-ciel (les plus efficaces), aiguillons, méduses-sentinelles, ruche ailée et toutes tes créatures qui touchent l’air (libellule irisée, Porte-nuée, Serpent céleste…). Sans cela, il passe sans mal : construis un Aérodrome ou des organes antiaériens.']);
       rows.push(['Nacelles-canons', '2 (avant l’assaut ' + Z.nacelles3 + '), 3 (avant le ' + Z.nacelles4 + 'e) puis 4. Chacune porte une capacité (tapis de bombes, parachutistes, projecteur, canons) et la perd en tombant. Tant qu’il en reste une, l’enveloppe ne subit que ' + Math.round(Z.fuite * 100) + ' % des dégâts : abats-les d’abord.']);
       rows.push(['Tapis de bombes', Z.bombs + ' bombes en ligne toutes les ' + Math.round(Z.bombEvery / TPS) + ' s ; des ombres rouges au sol l’annoncent ' + num(Z.alert / TPS) + ' s avant. ' + Z.bombDamage + ' dégâts de zone aux organes et tentacules, ' + Z.bombCreature + ' aux créatures.']);
       rows.push(['Parachutistes', 'jusqu’à ' + Z.dropN + ' soldats toutes les ' + Math.round(Z.dropEvery / TPS) + ' s, qui atterrissent à ' + Z.dropMin + ' à ' + Z.dropMax2 + ' tuiles du cerveau, derrière tes défenses.']);
@@ -581,7 +581,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Tentacules', KRAKEN.tentacules + ' tentacules géants jaillissent des rives : tout humain, véhicule ou barge à ' + String(KRAKEN.portee.jour).replace('.', ',') + ' tuiles de son corps est saisi et entraîné sous l’eau (' + KRAKEN.noie + ' dégâts), ' + KRAKEN.simultanes.jour + ' à la fois. Les boss ne sont pas saisis, ils sont fouettés']);
       rows.push(['Bastions', 'les avant-postes, bastions et la forteresse à portée des rives sont fouettés : ' + KRAKEN.fouet + ' dégâts par coup. Un lac qui touche une route ou un bastion rend le Kraken terrifiant']);
       rows.push(['La nuit', 'il remonte : portée de ' + String(KRAKEN.portee.nuit).replace('.', ',') + ' tuiles, ' + KRAKEN.simultanes.nuit + ' prises à la fois, et il fouette aussi les humains ordinaires']);
-      rows.push(['Faiblesse', 'hors de portée des rives il est inutile. Sous l’eau il est intouchable (il regagne ' + num(KRAKEN.soin * 100, 1).replace('.', ',') + ' % de sa vie par seconde) ; il émerge ' + sec(KRAKEN.emerge) + ' pour frapper, et les chasseurs de colosses et les balistes le visent alors comme n’importe quelle méga-bibitte']);
+      rows.push(['Faiblesse', 'hors de portée des rives, il est inutile. Sous l’eau il est intouchable (il regagne ' + num(KRAKEN.soin * 100, 1).replace('.', ',') + ' % de sa vie par seconde) ; il émerge ' + sec(KRAKEN.emerge) + ' pour frapper, et les chasseurs de colosses et les balistes le visent alors comme n’importe quelle méga-bibitte']);
       rows.push(['Haut fait', 'Seigneur des abysses : ' + KRAKEN.hautFait + ' humains entraînés sous l’eau']);
     }
     if (d.hatchTicks) rows.push(['Éclosion lente', 'l’organe attend ' + num(d.hatchTicks / TPS) + ' s avant la suivante']);
@@ -642,24 +642,24 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   const vl = entry(me, dotIcon('#e8531c'), 'Lave', 'Volcan : infranchissable et brûlante');
   h('p', 'vx-cx-desc', 'Des coulées de lave barrent le volcan. Personne ne les traverse : humains, créatures et tentacules les contournent (seul un Pont aérien passe au-dessus). Elles brûlent ce qui les longe, et la nuit elles éclairent toute la région.', vl);
   facts(vl, [
-    ['Brûlure', 'Un humain à pied ou un tentacule sur une tuile voisine de la lave perd ' + num(VOLCAN.brulure.humain) + ' pv (humain) ou ' + num(VOLCAN.brulure.segment) + ' pv (tentacule) toutes les ' + num(VOLCAN.brulure.ecart / TPS) + ' s. Un nid de larves soigne les tentacules.'],
-    ['Chaleur', 'Règle du biome : un organe à moins de ' + VOLCAN.chaleur.rayon + ' tuiles de la lave produit ' + Math.round((VOLCAN.chaleur.prod - 1) * 100) + ' % de plus (mycélium, digesteurs, glandes) mais perd ' + num(VOLCAN.chaleur.pv) + ' pv par seconde.'],
+    ['Brûlure', 'Un humain à pied ou un tentacule sur une tuile voisine de la lave perd ' + num(VOLCAN.brulure.humain) + ' PV (humain) ou ' + num(VOLCAN.brulure.segment) + ' PV (tentacule) toutes les ' + num(VOLCAN.brulure.ecart / TPS) + ' s. Un nid de larves soigne les tentacules.'],
+    ['Chaleur', 'Règle du biome : un organe à moins de ' + VOLCAN.chaleur.rayon + ' tuiles de la lave produit ' + Math.round((VOLCAN.chaleur.prod - 1) * 100) + ' % de plus (mycélium, digesteurs, glandes) mais perd ' + num(VOLCAN.chaleur.pv) + ' PV par seconde.'],
   ]);
   const vf = entry(me, dotIcon('#d8d4d8'), 'Fumerolles', 'Volcan : geysers de vapeur');
   h('p', 'vx-cx-desc', 'Un geyser de vapeur crache à intervalles réguliers, ' + Math.round(VOLCAN.fumerolle.periode[0] / TPS) + ' à ' + Math.round(VOLCAN.fumerolle.periode[1] / TPS) + ' s selon le geyser. Le sol rougeoie et un anneau de danger pulse ' + Math.round(VOLCAN.fumerolle.alerte / TPS) + ' s avant le jet : le temps de s’écarter.', vf);
-  facts(vf, [['Dégâts', 'Le jet blesse légèrement, dans un rayon de ' + num(VOLCAN.fumerolle.rayon) + ' tuiles, les humains (' + VOLCAN.fumerolle.humain + ' pv), les créatures, les tentacules (' + VOLCAN.fumerolle.segment + ' pv) et les organes (' + Math.round(VOLCAN.fumerolle.organe * 100) + ' % de leur vie).']]);
+  facts(vf, [['Dégâts', 'Le jet blesse légèrement, dans un rayon de ' + num(VOLCAN.fumerolle.rayon) + ' tuiles, les humains (' + VOLCAN.fumerolle.humain + ' PV), les créatures, les tentacules (' + VOLCAN.fumerolle.segment + ' PV) et les organes (' + Math.round(VOLCAN.fumerolle.organe * 100) + ' % de leur vie).']]);
   const vObs = entry(me, dotIcon('#3a2858'), 'Champs d’obsidienne', 'Volcan : verre noir');
   h('p', 'vx-cx-desc', 'Des plaques de verre volcanique noir, aux reflets violets, où poussent des gisements de fer et d’or : le volcan est riche en minerai, mais pauvre en arbres (calcinés).', vObs);
   const vb = entry(me, dotIcon('#ff7a2a'), 'Bombes de lave', 'Pendant l’Éruption');
   h('p', 'vx-cx-desc', 'L’Éruption est rare. Pendant ' + Math.round(METEO.eruption.duree / TPS) + ' s, ' + ERUPTION.n.min + ' à ' + ERUPTION.n.max + ' bombes tombent à moins de ' + ERUPTION.zone + ' tuiles du cerveau, chacune annoncée par une ombre rouge ' + num(ERUPTION.ombre / TPS) + ' s avant l’impact.', vb);
-  facts(vb, [['Souffle', 'Rayon de ' + num(ERUPTION.rayon) + ' tuiles : ' + Math.round(ERUPTION.organe * 100) + ' % de la vie des organes, ' + ERUPTION.segment + ' pv aux tentacules, ' + ERUPTION.humain + ' pv aux humains, ' + Math.round(ERUPTION.poste * 100) + ' % de la vie des bastions.']]);
+  facts(vb, [['Souffle', 'Rayon de ' + num(ERUPTION.rayon) + ' tuiles : ' + Math.round(ERUPTION.organe * 100) + ' % de la vie des organes, ' + ERUPTION.segment + ' PV aux tentacules, ' + ERUPTION.humain + ' PV aux humains, ' + Math.round(ERUPTION.poste * 100) + ' % de la vie des bastions.']]);
   // marais toxique : la vase, les bulles de gaz et le brouillard bas
   const tv = entry(me, dotIcon('#5a4e26'), 'Vase', 'Marais toxique : boue qui ralentit');
   h('p', 'vx-cx-desc', 'Des nappes de boue brun-vert couvrent environ ' + Math.round(TOXIQUE.vase.part * 100) + ' % du sol du marais toxique. On s’y enlise : les humains à pied y avancent ' + Math.round((1 - TOXIQUE.vase.humain) * 100) + ' % moins vite, et tes créatures au sol ' + Math.round((1 - TOXIQUE.vase.creature) * 100) + ' % moins vite. Les tentacules et les créatures volantes n’y changent rien.', tv);
   const tg = entry(me, dotIcon('#96be3c'), 'Bulles de gaz', 'Marais toxique : nuages toxiques');
   h('p', 'vx-cx-desc', 'Une bulle posée sur la vase gonfle pendant ' + sec(TOXIQUE.gaz.gonfle) + ' (un anneau pulse à l’endroit du futur nuage), puis éclate, toutes les ' + Math.round(TOXIQUE.gaz.periode[0] / TPS) + ' à ' + Math.round(TOXIQUE.gaz.periode[1] / TPS) + ' s selon la bulle. Le nuage dure ' + sec(TOXIQUE.gaz.nuage) + ' (' + sec(TOXIQUE.gaz.nuageMiasmes) + ' pendant les Miasmes).', tg);
   facts(tg, [
-    ['Dégâts', 'Les humains à pied dans un rayon de ' + num(TOXIQUE.gaz.rayon) + ' tuiles perdent ' + num(TOXIQUE.gaz.humain) + ' pv toutes les ' + sec(TOXIQUE.gaz.ecart) + '. Les volants n’en souffrent pas.'],
+    ['Dégâts', 'Les humains à pied dans un rayon de ' + num(TOXIQUE.gaz.rayon) + ' tuiles perdent ' + num(TOXIQUE.gaz.humain) + ' PV toutes les ' + sec(TOXIQUE.gaz.ecart) + '. Les volants n’en souffrent pas.'],
     ['Ta colonie', 'Les organes, les tentacules et les créatures résistent au gaz : attirer les humains vers un nuage est une bonne idée.'],
   ]);
   const tb = entry(me, dotIcon('#c8d896'), 'Brouillard bas', 'Marais toxique : portée de tir réduite');

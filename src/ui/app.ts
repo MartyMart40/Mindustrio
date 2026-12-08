@@ -625,7 +625,7 @@ export function mount(root: HTMLElement): void {
     cine.swarm({
       depart,
       enchaine: swarmChute,
-      phrase: 'Le cerveau-mère s’arrache du sol...',
+      phrase: 'Le cerveau-mère s’arrache du sol…',
       center: () => ({ x: cam.sx(bc.x + 0.5), y: cam.sy(bc.y + 0.5) }),
       mid: milieu,
       end: fin,
@@ -842,7 +842,7 @@ export function mount(root: HTMLElement): void {
   async function declencherPhoto(): Promise<void> {
     if (!game || fatal || !session.actif) return;
     photoUi.occupe(true);
-    photoUi.dire('Photo en cours...');
+    photoUi.dire('Photo en cours…');
     let image: HTMLCanvasElement | null = null;
     const e = { ...session.etat };
     const echelle = echelleSortie(cam.w, cam.h, window.devicePixelRatio || 1);
@@ -3396,7 +3396,7 @@ export function mount(root: HTMLElement): void {
         if (o.kind === 'forteresse') {
           unit = [{ t: 'Forteresse humaine', cls: 'vx-tip-h' }, { t: hp(o.hp, o.maxHp), cls: 'vx-tip-dim' },
             { t: 'Tire à ' + CONQUEST.fortress.range + ' tuiles, en zone', cls: 'vx-tip-dim' },
-            { t: 'À ' + Math.round(Math.hypot(o.x - game.brain.x, o.y - game.brain.y)) + ' cases du cerveau. Garnisons sorties : ' + (o.sorties || 0) + '. Représailles : cran ' + (game.reprisal || 0), cls: 'vx-tip-dim' },
+            { t: 'À ' + Math.round(Math.hypot(o.x - game.brain.x, o.y - game.brain.y)) + ' tuiles du cerveau. Garnisons sorties : ' + (o.sorties || 0) + '. Représailles : cran ' + (game.reprisal || 0), cls: 'vx-tip-dim' },
             o.shielded ? { t: 'Bouclier actif : détruis d’abord tous les bastions', cls: 'vx-tip-bad' } : { t: 'Bouclier tombé : la détruire conquiert la planète', cls: 'vx-tip-ok' }];
           { const ph = phaseForteresse(o); if (ph) unit.push({ t: PHASE_NOMS[ph].replace(/^./, (c) => c.toUpperCase()), cls: ph === 1 ? 'vx-tip-dim' : 'vx-tip-bad' }); }
           { const gn = garnison(game, o); if (gn) unit.push({ t: gn.reste > 0 ? gn.texte : gn.texte + ' : à court d’hommes', cls: gn.reste > 0 ? 'vx-tip-dim' : 'vx-tip-ok' }); }
@@ -3404,7 +3404,7 @@ export function mount(root: HTMLElement): void {
         } else if (o.kind === 'bastion') {
           unit = [{ t: 'Bastion humain', cls: 'vx-tip-h' }, { t: hp(o.hp, o.maxHp), cls: 'vx-tip-dim' },
             { t: 'Tire à ' + CONQUEST.bastion.range + ' tuiles. Sa garnison sort si tu approches à ' + CONQUEST.bastion.garrisonRange + ' tuiles', cls: 'vx-tip-dim' },
-            { t: 'À ' + Math.round(Math.hypot(o.x - game.brain.x, o.y - game.brain.y)) + ' cases du cerveau. Garnisons sorties : ' + (o.sorties || 0), cls: 'vx-tip-dim' },
+            { t: 'À ' + Math.round(Math.hypot(o.x - game.brain.x, o.y - game.brain.y)) + ' tuiles du cerveau. Garnisons sorties : ' + (o.sorties || 0), cls: 'vx-tip-dim' },
             { t: 'Représailles : cran ' + (game.reprisal || 0) + '. Le détruire renforce les autres', cls: (game.reprisal || 0) > 0 ? 'vx-tip-bad' : 'vx-tip-dim' }];
           { const gn = garnison(game, o); if (gn) unit.splice(2, 0, { t: gn.reste > 0 ? gn.texte : gn.texte + ' : à court d’hommes', cls: gn.reste > 0 ? 'vx-tip-dim' : 'vx-tip-ok' }); }
           overlay.rangeAt = { x: ox, y: oy, r: CONQUEST.bastion.range };

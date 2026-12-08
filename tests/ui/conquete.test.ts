@@ -135,7 +135,7 @@ describe('textes du conseil de siège', () => {
     expect(a.id).toBe('siege-route');
     expect(a.cible).toBe('camp');
     expect(a.outil).toBe('tentacule');
-    expect(a.text).toMatch(/^Mène un tentacule à 12 cases du bastion \d \(encore \d+ cases\)$/);
+    expect(a.text).toMatch(/^Mène un tentacule à 12 tuiles du bastion \d \(encore \d+ tuiles\)$/);
     expect(a.step({ kind: 'aucun' }, true)).toContain('Voir');
     expect(a.step({ kind: 'aucun' }, true)).toContain('Fais-le');
     expect(a.step({ kind: 'tentacule' }, true)).toContain('Touche');
@@ -203,7 +203,7 @@ describe('textes du conseil de siège', () => {
 });
 
 describe('planCamp : le tentacule vers le camp', () => {
-  it('trace un tentacule payable depuis le réseau jusqu’à 12 cases de la cible, sans modifier l’état', () => {
+  it('trace un tentacule payable depuis le réseau jusqu’à 12 tuiles de la cible, sans modifier l’état', () => {
     const s = partie();
     const c = bastion1(s);
     const avant = serialize(s);
