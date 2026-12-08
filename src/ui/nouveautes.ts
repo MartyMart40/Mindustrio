@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 79,
+    titre: 'Marais toxique',
+    date: '2026-12-08',
+    points: [
+      'Nouveau biome, le Marais toxique (planètes 13 et 26, puis toutes les 13) : la vase ralentit les humains à pied (et un peu tes créatures), des bulles de gaz gonflent puis crèvent en nuages qui rongent les humains sans toucher la colonie, et un brouillard bas raccourcit la portée de leurs tirs. Nouvelle météo, les Miasmes.',
+      'Humains plus vivants : tailles et uniformes variés, casques, douilles éjectées, flash et recul quand ils sont touchés (qualité Haute), suspension des camions et poussière derrière les machines lourdes.',
+    ],
+  },
+  {
     version: 78,
     titre: 'Un drapeau par couveuse',
     date: '2026-12-08',
@@ -56,16 +65,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Carte galactique sur téléphone : les boutons de zoom passent en rangée sous le titre et ne cachent plus les planètes.',
       'Les annonces de boss ne recouvrent plus la barre d’outils rapide, et l’encart « Pour commencer » ne touche plus l’objectif en paysage.',
       'Textes du jeu harmonisés avec de vraies apostrophes typographiques.',
-    ],
-  },
-  {
-    version: 73,
-    titre: 'Bibittes plus vivantes',
-    date: '2026-12-06',
-    points: [
-      'Les bibittes rapides s’étirent dans le sens de leur course et s’écrasent un instant quand elles mordent (qualité Moyenne et Haute).',
-      'L’herbe se couche au passage des créatures et des humains, puis se redresse doucement.',
-      'Codex sur téléphone : le bouton Sommaire est de nouveau centré.',
     ],
   },
 ];
