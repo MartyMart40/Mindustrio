@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 83,
+    titre: 'Noctules et Perchoir',
+    date: '2026-12-08',
+    points: [
+      'Nouvel organe au stade 2, le Perchoir : une branche creuse qui fait éclore jusqu’à six noctules, des chauves-souris organiques fragiles et rapides. Le jour elles dorment suspendues dessous, à l’abri des tirs ; la nuit elles s’envolent en essaim et chassent les humains isolés ou hors de la lumière, puis rentrent à l’aube.',
+      'Les projecteurs des bastions, les phares des camions et celui du Zeppelin les éblouissent. Nouvelles ambiances pour le Massif (brume de crête, rapaces, cailloux qui roulent, rafales froides) et la Jungle (rayons de soleil, vapeur, gouttes, nuées d’insectes, oiseaux, champignons luisants la nuit). Portraits du codex mieux cadrés.',
+    ],
+  },
+  {
     version: 82,
     titre: 'Ambiances des biomes',
     date: '2026-12-08',
@@ -54,15 +63,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Sur la fiche d’une couveuse ou d’une matrice, Consigne, « Envoyer au drapeau » : garde le drapeau général ou pose un drapeau propre à cette couveuse. Envoie tes frelons d’un côté et tes rampants de l’autre.',
       'Le drapeau propre est plus petit, à la couleur de la créature qui éclot, et relié à sa couveuse quand tu la sélectionnes. Il disparaît avec elle ; ses créatures reviennent alors au drapeau général.',
       'Correctif : la vie maximale des organes s’affiche arrondie.',
-    ],
-  },
-  {
-    version: 77,
-    titre: 'Interface repliable',
-    date: '2026-12-07',
-    points: [
-      'Nouvelle flèche au bord gauche de l’écran (ou touche I) : elle replie la barre du haut, les pastilles, les boutons de zoom et la mini-carte pour voir la carte presque en plein écran. La barre de construction et ses tiroirs restent là. Recliquer la flèche remet tout.',
-      'Les alertes importantes (assaut, boss, famine, défaite) s’affichent quand même. Le choix est retenu, et se règle aussi dans le Menu.',
     ],
   },
 ];
