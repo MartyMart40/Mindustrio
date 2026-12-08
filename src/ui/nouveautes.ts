@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 81,
+    titre: 'Vessie-sentinelle',
+    date: '2026-12-08',
+    points: [
+      'Nouvelle construction volante au stade 3, la Vessie-sentinelle (catégorie Défense, trois au plus) : greffée sur un tentacule, elle se gonfle, s’élève et se déplace comme la ruche flottante. Ses filaments collants blessent et ralentissent drones, Croiseur et Zeppelin, et elle repère tous les humains dans un grand rayon.',
+      'Elle complète le Lance-ciel : moins de dégâts, mais mobile, et elle ralentit les volants. Fragile, les tireurs antiaériens peuvent la crever.',
+    ],
+  },
+  {
     version: 80,
     titre: 'Lance-flammes et hauts faits',
     date: '2026-12-08',
@@ -55,15 +64,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Drapeau de ralliement testé en vraies parties : une forteresse tombe en moins d’une minute et demie quand tu y rallies ta colonie. Les créatures ralliées ne poursuivent plus leurs proies à l’autre bout de la carte : elles restent à moins de 20 tuiles du drapeau.',
       'Les veilleurs et fouisseuses, qui ne vont jamais aux sièges, ignorent désormais le drapeau. Les bastions et forteresses dont le bord touche le cercle sont bien attaqués.',
       'Attention : un drapeau loin du cerveau dégarnit sa défense. Lève-le pour rappeler tes créatures.',
-    ],
-  },
-  {
-    version: 75,
-    titre: 'Drapeau de ralliement',
-    date: '2026-12-06',
-    points: [
-      'Nouvel outil Ralliement (touche V) : plante un drapeau sur la carte, tes créatures en posture Chasse et Assaut s’y rassemblent et attaquent tout ce qui est à moins de 8 tuiles, volantes et mégas compris. Garde et Patrouille des lignes gardent leur rôle, et les blessées se replient toujours. Retouche le drapeau ou « Lever » pour le retirer.',
-      'Bruitages rééquilibrés : volumes harmonisés par famille, graves inutiles coupés, plus de saturation quand beaucoup de sons jouent ensemble, et un même son ne se superpose plus à l’infini.',
     ],
   },
 ];
