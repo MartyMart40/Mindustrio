@@ -1683,3 +1683,31 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-cx-epargne { min-height: 44px; }
   .vx-toast-btn { border: 1px solid var(--edge-soft); border-radius: 10px; margin-left: 6px; }
 }
+
+/* ---------------------------------------------------------------- daltonisme : second indice que la couleur
+   Les pastilles de matière ont chacune leur forme, les états d'alerte un signe, les barres bas un motif rayé. */
+.vx-dot[data-item] { width: 11px; height: 11px; border-radius: 0; }
+.vx-cost .vx-dot[data-item] { width: 9px; height: 9px; }
+.vx-dot[data-item='biomasse'] { border-radius: 50%; }
+.vx-dot[data-item='fer'] { border-radius: 2px; }
+.vx-dot[data-item='or'] { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.vx-dot[data-item='methane'] { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.vx-dot[data-item='chitine'] { clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0 50%); }
+.vx-dot[data-item='neurogel'] { clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+.vx-dot[data-item='ichor'] { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.vx-dot[data-item='minerai_fer'] { clip-path: polygon(35% 0, 65% 0, 65% 35%, 100% 35%, 100% 65%, 65% 65%, 65% 100%, 35% 100%, 35% 65%, 0 65%, 0 35%, 35% 35%); }
+.vx-dot[data-item='minerai_or'] { clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%); }
+/* barres de vie basses : rayures en plus du rouge */
+.vx-hp.vx-low .vx-bar i, .vx-fiche-hp.vx-low .vx-fiche-bar i { background: repeating-linear-gradient(45deg, var(--danger) 0 4px, #2a0c08 4px 6px); }
+/* manque de matière : souligné en plus du rouge */
+.vx-cost.vx-lack b { text-decoration: underline; text-decoration-style: wavy; text-underline-offset: 2px; }
+/* journal : un signe par niveau (rond : info, losange : combat, triangle : critique) */
+.vx-j-entry::before { content: '\25CF'; flex: none; color: var(--ok); font-size: 0.8em; }
+.vx-j-combat::before { content: '\25C6'; color: #ff9a3c; }
+.vx-j-critique::before { content: '\25B2'; color: var(--danger); }
+/* pastille du journal en rouge, notifications d'échec : point d'exclamation */
+.vx-bell.vx-red .vx-bell-n::before { content: '! '; font-weight: 800; }
+.vx-toast-bad:not(.vx-toast-short)::before { content: '!'; flex: none; align-self: center; width: 16px; height: 16px; margin-right: 6px; border-radius: 50%; background: var(--danger); color: #1a0804; font-weight: 800; font-size: 12px; line-height: 16px; text-align: center; }
+/* pastilles de conquête : forme selon l'état (losange : humain, carré : fort, rond : maîtrisé) */
+.vx-dompill[data-k='fort'] .vx-dom-ico { transform: none; border-radius: 1px; }
+.vx-dompill[data-k='ok'] .vx-dom-ico { transform: none; border-radius: 50%; }

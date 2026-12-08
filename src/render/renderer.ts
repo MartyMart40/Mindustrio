@@ -2173,7 +2173,7 @@ export class Renderer {
     }
     if (hurt.length) {
       // barres de vie des segments abîmés : quatre tracés en tout, quel que soit leur nombre
-      const bg = new Path2D(), hi = new Path2D(), mid = new Path2D(), low = new Path2D();
+      const bg = new Path2D(), hi = new Path2D(), mid = new Path2D(), low = new Path2D(), tk = new Path2D();
       const few = hurt.length < 3 * 400 && !this.lowDetail;
       for (let i = 0; i < hurt.length; i += 3) {
         const f = hurt[i + 2];
@@ -2181,11 +2181,13 @@ export class Renderer {
         const X = hurt[i] - 0.35, Y = hurt[i + 1] - 0.42;
         bg.rect(X - 0.03, Y - 0.03, 0.76, 0.16);
         (f > 0.5 ? hi : f > 0.25 ? mid : low).rect(X, Y, 0.7 * Math.max(0, f), 0.1);
+        tk.rect(X + 0.35 - 0.01, Y, 0.02, 0.1); tk.rect(X + 0.175 - 0.01, Y, 0.02, 0.1);
       }
       g.fillStyle = 'rgba(8,4,8,0.85)'; g.fill(bg);
       g.fillStyle = this.pal.barre.bon; g.fill(hi);
       g.fillStyle = this.pal.barre.moyen; g.fill(mid);
       g.fillStyle = this.pal.barre.bas; g.fill(low);
+      g.fillStyle = 'rgba(8,4,8,0.9)'; g.fill(tk);
     }
   }
 
@@ -2862,6 +2864,12 @@ export class Renderer {
     const pb = this.pal.barre;
     g.fillStyle = human ? pb.ennemi : f > 0.5 ? pb.bon : f > 0.25 ? pb.moyen : pb.bas;
     g.fillRect(x - w / 2, y, w * f, 0.1);
+    if (!human) {
+      // repères aux seuils de couleur (moitié, quart) : l'état se lit sans distinguer les teintes
+      g.fillStyle = 'rgba(8,4,8,0.9)';
+      g.fillRect(x - w / 2 + w * 0.5 - 0.012, y, 0.024, 0.1);
+      g.fillRect(x - w / 2 + w * 0.25 - 0.012, y, 0.024, 0.1);
+    }
   }
 
   // ------------------------------------------------------------ unités
