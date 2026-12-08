@@ -457,7 +457,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     const f = ADN.familles[fid];
     const e = entry(adn, dotIcon(ITEMS.adn.color), f.nom, 'Dès le stade ' + STAGE_NAMES[f.stade]);
     h('p', 'vx-cx-desc', 'Organes visés : ' + ciblesFamilleAdn(fid) + '.', e);
-    const rows: [string, string][] = f.rangs.map((r, i): [string, string] => ['Rang ' + (i + 1), texteRangAdn(r) + ' (' + Math.ceil(ADN.cout * Math.pow(ADN.croissance, i) - 1e-9) + ' ADN)']);
+    const rows: [string, string][] = f.rangs.map((r, i): [string, string] => ['Rang ' + (i + 1), texteRangAdn(r, fid) + ' (' + Math.ceil(ADN.cout * Math.pow(ADN.croissance, i) - 1e-9) + ' ADN)']);
     facts(e, rows);
   }
 
