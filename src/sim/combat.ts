@@ -38,6 +38,7 @@ import { bonusNoctule, estNuit, lumieres, lumiereSur, noctuleEblouie, noctuleJou
 import { eclaireParFusee, tickFusees } from './fusee';
 import type { Lumiere } from './noctule';
 import { fanalProche, tickFanaux } from './fanal';
+import { eclipseEnCours } from './eclipse';
 import { bonusMarque, lacherBombe, tickEscadrille, tirEsquive } from './escadrille';
 import { canAfford, deliver, gain, pay } from './stock';
 import { damageSegment } from './tentacles';
@@ -2110,6 +2111,8 @@ function cleanup(state: GameState): void {
     state.humans.delete(h.id);
     state.stats.humansKilled++;
     if (fanauxTic.length > 0 && fanalProche(fanauxTic, h.x, h.y) !== null) state.fanalTues = (state.fanalTues ?? 0) + 1; // haut fait : tué près d’un fanal allumé (compteur seul)
+    if (eclipseEnCours(state)) state.eclipseTues = (state.eclipseTues ?? 0) + 1; // haut fait : tombé pendant une éclipse (compteur seul)
+    if (h.type === 'brouilleur') state.brouilleursAbattus = (state.brouilleursAbattus ?? 0) + 1; // haut fait : brouilleur abattu (compteur seul)
     if (h.type === 'lancefilets' && eclaireParFusee(state, h.x, h.y)) state.tireursEteints = (state.tireursEteints ?? 0) + 1; // haut fait : abattu sous une fusée
     fx(state, 'mort', h.x, h.y, h.x, h.y, 12, true, h.type);
     if (h.type === 'lanceflammes') {

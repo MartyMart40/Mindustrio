@@ -67,6 +67,7 @@ export function tickCristal(state: GameState): void {
       const dx = h.x - px, dy = h.y - py;
       if (dx * dx + dy * dy > R2) continue;
       h.hp -= C.humain;
+      if (h.hp <= 0) state.cristalTues = (state.cristalTues ?? 0) + 1; // haut fait : tué par l'éclat (compteur seul)
     }
   }
 }

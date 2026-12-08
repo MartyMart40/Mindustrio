@@ -28,7 +28,7 @@ const ICONES: Record<string, string> = {
   'seigneur-des-abysses': '≋', 'escadrille': '➤', 'creatures-30': '❃',
   'sous-la-banniere': '⚑', 'un-drapeau-par-nid': '⚑', 'seigneur-de-la-vase': '≈', 'respire-un-bon-coup': '☁', 'infirmiere-des-nuees': '✚',
   'colere-du-ciel': 'ϟ', 'tir-au-pigeon': '↟', 'zen-sous-les-balles': '◧',
-  'chasse-de-nuit': '☾', 'ombre-mortelle': '◗', 'aube-au-complet': '☀', 'grande-nichee': '❂', 'derniere-lueur': '✧', 'pluie-de-filaments': '⌇', 'piege-a-lumiere': '❉',
+  'chasse-de-nuit': '☾', 'ombre-mortelle': '◗', 'aube-au-complet': '☀', 'grande-nichee': '❂', 'derniere-lueur': '✧', 'pluie-de-filaments': '⌇', 'piege-a-lumiere': '❉', 'soleil-noir': '●', 'eclat-fatal': '◈', 'fin-du-brouillage': '⌁',
 };
 /** Icône d'un haut fait (par défaut une étoile). */
 export const iconeHautFait = (id: string): string => ICONES[id] ?? '✦';
@@ -99,6 +99,9 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'derniere-lueur', nom: 'Dernière lueur', description: 'Abats ' + NEUFS.tireursEteints + ' lance-filets pendant qu’une fusée éclairante brûle au-dessus d’eux.', test: (s) => (s.tireursEteints ?? 0) >= NEUFS.tireursEteints, progres: (s) => compteur(s.tireursEteints, NEUFS.tireursEteints) },
   { id: 'pluie-de-filaments', nom: 'Pluie de filaments', description: 'Abats ' + NEUFS.vessieAbattus + ' volants humains avec les filaments de tes Vessies-sentinelles.', test: (s) => (s.vessieAbattus ?? 0) >= NEUFS.vessieAbattus, progres: (s) => compteur(s.vessieAbattus, NEUFS.vessieAbattus) },
   { id: 'piege-a-lumiere', nom: 'Piège à lumière', description: 'Tue ' + NEUFS.fanalTues + ' humains attirés par la lueur d’un Fanal allumé.', test: (s) => (s.fanalTues ?? 0) >= NEUFS.fanalTues, progres: (s) => compteur(s.fanalTues, NEUFS.fanalTues) },
+  { id: 'soleil-noir', nom: 'Soleil noir', description: 'Tue ' + NEUFS.eclipseTues + ' humains pendant les éclipses.', test: (s) => (s.eclipseTues ?? 0) >= NEUFS.eclipseTues, progres: (s) => compteur(s.eclipseTues, NEUFS.eclipseTues) },
+  { id: 'eclat-fatal', nom: 'Éclat fatal', description: 'Tue ' + NEUFS.cristalTues + ' humains avec l’éclat des grappes de la Caverne de cristal.', test: (s) => (s.cristalTues ?? 0) >= NEUFS.cristalTues, progres: (s) => compteur(s.cristalTues, NEUFS.cristalTues) },
+  { id: 'fin-du-brouillage', nom: 'Fin du brouillage', description: 'Abats ' + NEUFS.brouilleursAbattus + ' Brouilleurs.', test: (s) => (s.brouilleursAbattus ?? 0) >= NEUFS.brouilleursAbattus, progres: (s) => compteur(s.brouilleursAbattus, NEUFS.brouilleursAbattus) },
   { id: 'creatures-30', nom: 'Grouillement', description: 'Réunis ' + BASE.creatures + ' créatures en vie.', test: (s) => s.creatures.size >= BASE.creatures, progres: (s) => compteur(s.creatures.size, BASE.creatures) },
 ];
 
