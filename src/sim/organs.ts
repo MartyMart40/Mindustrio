@@ -9,7 +9,7 @@ import { besoinEpargne, epargneNee, epargneOrganePose, epargneLaisse, epargneVis
 import { overdriveOn } from './evolution';
 import { denseOf } from './dense';
 import { arbreAbattu, arbreChocEclosion, arbrePose } from './arbre';
-import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, RUCHE, STAGE_NAMES, VESSIE } from '../content/content';
+import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, FANAL, ORGANS, RUCHE, STAGE_NAMES, VESSIE } from '../content/content';
 import { spawnCreature } from './combat';
 import { rand } from './rng';
 import { hatchOf } from './orders';
@@ -49,6 +49,11 @@ export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: nu
     let n = 0;
     for (const o of state.organs.values()) if (o.type === organ) n++;
     if (n >= RUCHE.cap) return { ok: false, reason: `${RUCHE.cap} ruches flottantes au plus.` };
+  }
+  if (def.fanal === true) {
+    let n = 0;
+    for (const o of state.organs.values()) if (o.type === organ) n++;
+    if (n >= FANAL.cap) return { ok: false, reason: `${FANAL.cap} fanaux au plus.` };
   }
   if (def.vessie === true) {
     let n = 0;

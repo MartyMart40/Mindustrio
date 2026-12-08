@@ -553,6 +553,19 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       N('bandpass', 2400 * r, 1200, 0.08, 0.08 * vol, 0, 1.2);
       T('sine', 3200 * r, 2100 * r, 0.25, 0.03 * vol, 0.04, 0.01);
       break;
+    case 'fanalAllume':
+      // le fanal s'allume : deux notes claires et rondes qui montent comme une lueur qui gonfle, un souffle humide au départ
+      T('sine', 520 * r, 780 * r, 0.5, 0.07 * vol, 0, 0.06);
+      T('sine', 1040 * r, 1560 * r, 0.42, 0.035 * vol, 0.05, 0.06);
+      T('triangle', 780 * r, 1170 * r, 0.3, 0.02 * vol, 0.12, 0.05);
+      N('lowpass', 900, 400, 0.12, 0.03 * vol, 0, 1);
+      break;
+    case 'fanalEteint':
+      // le fanal s'éteint, touché fort : la lueur retombe d'un trait et se tait, un petit claquement mouillé
+      T('sine', 700 * r, 190 * r, 0.32, 0.08 * vol, 0, 0.004);
+      T('triangle', 420 * r, 120 * r, 0.26, 0.03 * vol, 0.02, 0.004);
+      N('lowpass', 1200, 200, 0.16, 0.05 * vol, 0, 1);
+      break;
     case 'dard':
       // dard : sifflement fin qui plonge, petit claquement à l'impact
       T('sine', 1900 * r, 520 * r, 0.16, 0.07 * vol);

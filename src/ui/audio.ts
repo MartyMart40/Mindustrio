@@ -48,6 +48,8 @@ export type SfxName =
   | 'flamme'
   // fusée éclairante humaine : sifflement qui monte au tir, « pop » sec à l'éclatement
   | 'fuseeSiffle' | 'fuseePop'
+  // fanal (lumière-leurre de la colonie) : note claire qui monte quand il s'allume, souffle qui retombe quand il s'éteint
+  | 'fanalAllume' | 'fanalEteint'
   // interface : panneau qui s'ouvre ou se ferme, outil pris en main, validation
   | 'uiOuvre' | 'uiFerme' | 'uiOutil' | 'uiValide';
 
@@ -74,7 +76,7 @@ const GAP: Record<SfxName, number> = {
   krakenGronde: 3500, krakenClaque: 220, tempeteEclair: 420, tempeteVent: 1800,
   archeAiles: 2200, archeEnvol: 6000,
   zepSiffle: 1200, zepBombe: 90,
-  fwoump: 130, flamme: 240, fuseeSiffle: 900, fuseePop: 900,
+  fwoump: 130, flamme: 240, fuseeSiffle: 900, fuseePop: 900, fanalAllume: 1400, fanalEteint: 1400,
   comete: 3000, eclipse: 8000,
   uiOuvre: 90, uiFerme: 90, uiOutil: 70, uiValide: 150,
 };

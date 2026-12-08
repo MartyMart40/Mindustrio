@@ -199,6 +199,8 @@ export interface OrganDef {
   abysse?: true;
   /** Perchoir : branche creuse sous laquelle les noctules dorment le jour, à l'abri (voir NOCTULE et noctule.ts). */
   perchoir?: true;
+  /** Fanal : lumière-leurre bioluminescente qui attire les humains la nuit (voir FANAL et fanal.ts). `cap` au plus par colonie. */
+  fanal?: true;
 }
 
 /** Réserve de biomasse que le cocon royal laisse toujours au stock (en plus de BROOD_RESERVE) : il ne vide pas le cerveau. */
@@ -548,6 +550,12 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     spawn: 'noctule', spawnTicks: 11 * TPS, spawnCost: { biomasse: 32, chitine: 1 }, brood: 6, spawns: ['noctule'],
     perchoir: true,
   },
+  // nuit : le Fanal, lumière-leurre qui détourne les humains vers un piège
+  fanal: {
+    name: 'Fanal', desc: 'Une excroissance bioluminescente, posée sur le tapis. Le jour c’est un bulbe pâle et inerte. La nuit elle s’allume et attire les humains à moins de 9 tuiles : ils se détournent de leur cible pour venir la prendre pour cible, loin de tes organes fragiles et en plein dans tes épines et tes noctules (les noctules chassent mieux autour d’elle). Solide mais pas éternelle ; touchée fort, elle s’éteint 20 secondes pour se recharger, et ne les attire plus. 2 au plus.',
+    cost: { biomasse: 160, chitine: 50, methane: 12 }, hp: 420, color: '#9fe0a8', stage: 3, place: 'tapis', buildTicks: 6 * TPS,
+    fanal: true,
+  },
   // terriers : créatures qui passent sous terre ou qui explosent
   terrier: {
     name: 'Terrier', desc: 'Fait éclore des fouisseuses, qui creusent sous les obstacles et surgissent sur les artilleurs, ou des bombes vivantes qui explosent sur les groupes. La bombe met longtemps à éclore.',
@@ -596,7 +604,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     abysse: true,
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'perchoir', 'terrier', 'cocon_royal', 'aerodrome', 'ruchevol', 'vessie', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'arche', 'abysse', 'lanceciel', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'perchoir', 'fanal', 'terrier', 'cocon_royal', 'aerodrome', 'ruchevol', 'vessie', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'arche', 'abysse', 'lanceciel', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**
@@ -835,6 +843,16 @@ export const NOCTULE = {
   lumiere: { bastion: 6.5, forteresse: 8.5, camion: 4.5, zeppelin: 5.7 },
   ebloui: Math.round(1.6 * TPS), fuite: 1.4,
 };
+
+/**
+ * FANAL (organe de défense du stade 3, `cap` au plus). La nuit seulement (estNuit, éclipse comprise), un fanal achevé, relié et rechargé
+ * s'allume : tout humain à `rayon` tuiles ou moins qui retrouve sa cible (toutes les RETARGET tics) la remplace par le fanal et vient le frapper.
+ * Il est solide (voir ORGANS.fanal) mais finit par crever. Touché fort, c'est-à-dire privé de `seuil` de sa vie maximale en `fenetre` tics, il
+ * s'éteint `calme` tics (recharge) : plus d'attraction, plus de lueur. Le jour il est inerte. Les noctules chassent mieux autour d'un fanal
+ * allumé : x`noctule` de dégâts sur les humains à moins de `rayon` tuiles de lui, et sans proie elles veillent autour de lui
+ * (jusqu'à `veille` tuiles de leur perchoir). `lueur` : rayon (tuiles) de la lumière ajoutée à l'éclairage de nuit.
+ */
+export const FANAL = { cap: 2, rayon: 9, calme: 20 * TPS, fenetre: 4 * TPS, seuil: 0.12, noctule: 1.3, veille: 22, lueur: 5.5 };
 
 /**
  * FUSÉE ÉCLAIRANTE : contre-mesure humaine aux noctules (voir NOCTULE), tirée par le lance-filets. À partir de la planète `planete`, la nuit

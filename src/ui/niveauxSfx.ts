@@ -60,6 +60,8 @@ export const MAX_PAR_SON: Readonly<Record<string, number>> = {
   tempeteVent: 1, ruche: 1, comete: 1, eclipse: 1, chute: 1, impact: 1, debarque: 1, zepSiffle: 2, libelluleBourdon: 2,
   // noctules : un seul cri de réveil et un seul froissement à la fois, deux petits cris d’éblouissement, une éclosion
   noctuleReveil: 1, noctuleAiles: 1, noctuleEbloui: 2, noctuleEclot: 1,
+  // fanaux : une note d'allumage et un souffle d'extinction à la fois (deux fanaux au plus, qui s'allument ensemble au crépuscule)
+  fanalAllume: 1, fanalEteint: 1,
 };
 export const MAX_PAR_SON_DEFAUT = 3;
 

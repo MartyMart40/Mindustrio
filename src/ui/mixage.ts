@@ -68,6 +68,9 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   // fusée éclairante : sifflement fin et pop sec, rares (plafond de fusées en l'air), discrets sous les alertes
   fuseeSiffle: 0.6,
   fuseePop: 0.7,
+  // fanal : note claire et douce à l'allumage, souffle discret à l'extinction, rares et sous les alertes
+  fanalAllume: 0.7,
+  fanalEteint: 0.6,
   // l'Arbre-monde dressé : rare et solennel, il domine les bruitages
   arbre: 1.8,
   // chute du cerveau-mère au lancement : sifflement et choc grave, sous le niveau de l'alerte d'assaut

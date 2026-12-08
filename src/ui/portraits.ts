@@ -15,6 +15,7 @@ import { demiLutin } from '../render/humains';
 import { surcoucheZeppelin } from '../render/zeppelinDessin';
 import { portraitArche } from '../render/arche';
 import { portraitVessie } from '../render/vessie';
+import { dessinerFanal } from '../render/fanalDessin';
 import { BOSS } from '../content/content';
 import type { Human } from '../sim/types';
 import { habillerLutin } from '../render/styleLutin';
@@ -288,6 +289,13 @@ export function dessinerSujet(g: Ctx, f: FicheBestiaire, c: CtxPortrait): void {
   if (id === 'arche' && typeof document !== 'undefined') { portraitArche(g, cx, cy, c.w / ENVERGURE_ARCHE, t, c.fige, col, c.mode, c.dpr); return; }
   // la Vessie-sentinelle : le ballon en vol, filaments pendus, pas la souche de son chantier
   if (id === 'vessie' && typeof document !== 'undefined') { portraitVessie(g, cx, cy, Math.min(c.h / 5, c.w / 2.3), t, c.fige, col, c.mode, c.dpr); return; }
+  // le Fanal : à gauche allumé (vert et doré, la nuit), à droite le même bulbe pâle et éteint (le jour), un peu agrandis pour que la lueur tienne dans le cadre
+  if (id === 'fanal') {
+    const uf = u * 1.15, tf = c.fige ? 0 : t * 0.7;
+    dessinerFanal(g, cx - uf * 0.62, cy, uf, tf, col, { allume: 1, detail: !c.fige, seed: 1 });
+    dessinerFanal(g, cx + uf * 0.62, cy, uf, 0, col, { allume: 0, detail: !c.fige });
+    return;
+  }
   drawOrgan(g, id, cx, cy, u, t * 0.7, col);
 }
 

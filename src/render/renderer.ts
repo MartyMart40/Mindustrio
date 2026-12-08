@@ -70,6 +70,8 @@ import { dessinerArche, dessinerViseeArche, hauteurArche } from './arche';
 import type { ViseArche } from './arche';
 import { filamentsActifs, phaseSoin } from '../sim/meduseCeleste';
 import { estEblouie } from '../sim/noctule';
+import { dessinerFanal } from './fanalDessin';
+import { FANAL } from '../content/content';
 import { drawFusee, intensiteFusee, posEclat } from './fuseeDessin';
 import { fuseeAllumee, hauteurFusee, positionFusee } from '../sim/fusee';
 import { dessinerRuches, dessinerViseeRuche, hauteurEnvol } from './ruche';
@@ -235,7 +237,7 @@ const ORGAN_CAT: Record<string, string> = {
   nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, spawner: CAT_COL.recolte, vortex: CAT_COL.recolte, pont: CAT_COL.recolte, poche: CAT_COL.digestion,
   digesteur: CAT_COL.digestion, glande: CAT_COL.digestion,
   epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, lanceciel: CAT_COL.defense, meduse: CAT_COL.defense, ouvrieres: CAT_COL.defense, nid: CAT_COL.defense,
-  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, perchoir: CAT_COL.attaque, terrier: CAT_COL.attaque, cocon_royal: CAT_COL.attaque, aerodrome: CAT_COL.attaque, ruchevol: CAT_COL.attaque, vessie: CAT_COL.defense,
+  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, perchoir: CAT_COL.attaque, fanal: CAT_COL.defense, terrier: CAT_COL.attaque, cocon_royal: CAT_COL.attaque, aerodrome: CAT_COL.attaque, ruchevol: CAT_COL.attaque, vessie: CAT_COL.defense,
 };
 /** onde du réseau : vitesse (tuiles par seconde) et épaisseur de la fenêtre (tuiles de réseau) */
 const PULSE_SPEED = 9;
@@ -794,6 +796,12 @@ export class Renderer {
       const hy = r.y - hauteurEnvol(r.z);
       t.ajouter('organe', sx(r.x), sy(hy - 0.4), 4.2 * z, 0.85, 0, 0, o.id + 0.5);
       t.ajouter('bibitte', sx(r.x), sy(hy + 0.3), 2.4 * z, 0.7, 0, 0, o.id + 0.9);
+    }
+    // fanaux allumés : lueur verte et dorée qui pulse, au ras du sol (ils attirent les humains : on les voit de loin)
+    for (const o of state.organs.values()) {
+      if (o.type !== 'fanal' || o.fanal?.on !== true || o.x < x0 - 8 || o.x > x1 + 8 || o.y < y0 - 8 || o.y > y1 + 8) continue;
+      const pul = ctt === 0 ? 0.9 : 0.9 + 0.1 * Math.sin(ctt * 2.4 + o.id * 1.9);
+      t.ajouter('fanal', sx(o.x + 0.5), sy(o.y + 0.5), FANAL.lueur * z, pul, 0, 0, o.id + 0.35);
     }
     // vessies-sentinelles : lueur douce du gaz, qui suit sa position en l'air
     for (const o of state.organs.values()) {
@@ -2562,6 +2570,10 @@ export class Renderer {
         if (lk !== 0) {
           g.fillStyle = SHADOW; g.beginPath(); g.ellipse(x + 0.06, y + 0.08, 0.42, 0.36, 0, 0, TAU); g.fill();
           drawOrgan(g, o.type, x, y, 1, tAng, def.color, lk);
+        } else if (o.type === 'fanal') {
+          // fanal : bulbe pâle le jour, lueur verte et dorée qui pulse la nuit, bulbe terne pendant la recharge ; dessiné en direct (deux au plus)
+          const allume = o.fanal?.on === true, recharge = o.fanal !== undefined && evoTick < o.fanal.calme;
+          dessinerFanal(g, x, y, sc, this.calm || this.reduced ? 0 : time, def.color, { allume: allume ? 1 : 0, recharge, detail: !this.lowDetail && this.qualPref !== 'basse', seed: o.id });
         } else if (o.type === 'bombarde' && kick > 0) {
           // recul du canon : dessiné en direct pendant les quatre tics qui suivent le tir
           drawOrgan(g, o.type, x, y, 1, tk + o.id, def.color, kick);

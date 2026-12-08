@@ -9,11 +9,11 @@
 
 export type GenreLumiere =
   | 'cerveau' | 'organe' | 'veine' | 'bibitte'
-  | 'projecteur' | 'lampe' | 'feu' | 'explosion' | 'eclair' | 'humain' | 'lave';
+  | 'projecteur' | 'lampe' | 'feu' | 'explosion' | 'eclair' | 'humain' | 'lave' | 'fanal';
 
 /** Priorité de chaque genre (plus grand = gardé en premier quand le plafond coupe). */
 export const PRIORITE: Record<GenreLumiere, number> = {
-  eclair: 9, explosion: 8, cerveau: 7, projecteur: 6, feu: 6, humain: 5, lampe: 4, organe: 3, lave: 2, veine: 1, bibitte: 1,
+  eclair: 9, explosion: 8, cerveau: 7, projecteur: 6, feu: 6, humain: 5, fanal: 5, lampe: 4, organe: 3, lave: 2, veine: 1, bibitte: 1,
 };
 
 /** Niveau d'éclairage : 0 aucun (comportement d'avant), 1 lumières principales à basse résolution, 2 tout. */

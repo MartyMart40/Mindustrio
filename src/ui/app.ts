@@ -80,6 +80,7 @@ import { barreKraken, conseilKraken, conseilKrakenEclos, conseilStadeKraken, gra
 import { commandeToucher, conseilRalliement, ligneRalliement, messagePose, MESSAGE_LEVE } from './ralliementUi';
 import { barreRuche, conseilRuche, conseilStadeRuche, libelleRuche, lignesRuche } from './rucheUi';
 import { planVessie } from '../sim/vessie';
+import { conseilFanal, conseilStadeFanal, lignesFanal } from './fanalUi';
 import { barreVessie, conseilStadeVessie, conseilVessie, libelleVessie, lignesVessie } from './vessieUi';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, prefereCerveau, proposalText } from './pousse';
 import type { Proposition } from './pousse';
@@ -2589,6 +2590,7 @@ export function mount(root: HTMLElement): void {
           if (ev.stage === 3) { const cm = conseilStade3(methaneBudget(game, 'stade4')); if (cm) adviseOnce('conseil-methane-s4', cm); }
           { const cr = conseilStadeRuche(ev.stage); if (cr !== null) adviseOnce('conseil-ruche-stade', cr); }
           { const cv = conseilStadeVessie(ev.stage); if (cv !== null) adviseOnce('conseil-vessie-stade', cv); }
+          { const cf = conseilStadeFanal(ev.stage); if (cf !== null) adviseOnce('conseil-fanal-stade', cf); }
           { const ca = conseilStadeArche(ev.stage); if (ca !== null) adviseOnce('conseil-arche-stade', ca); }
           { const ck = conseilStadeKraken(ev.stage); if (ck !== null && grandLacRelie(game) !== null) adviseOnce('conseil-kraken', conseilKraken()); }
           break;
@@ -2712,6 +2714,16 @@ export function mount(root: HTMLElement): void {
           const sxv = cam.sx(ev.x), syv = cam.sy(ev.y);
           const vue = sxv >= 0 && sxv <= cam.w && syv >= 0 && syv <= cam.h;
           sfx.play(ev.type === 'fuseeTir' ? 'fuseeSiffle' : 'fuseePop', vue ? 1 : 0.25, Math.max(-1, Math.min(1, (sxv / Math.max(1, cam.w)) * 2 - 1)));
+          break;
+        }
+        case 'fanalAllume':
+        case 'fanalEteint': {
+          // la lueur qui monte ou qui retombe : plus discrète hors de la vue, placée selon la position du fanal à l'écran
+          const sxv = cam.sx(ev.x), syv = cam.sy(ev.y);
+          const vue = sxv >= 0 && sxv <= cam.w && syv >= 0 && syv <= cam.h;
+          sfx.play(ev.type, vue ? 1 : 0.2, Math.max(-1, Math.min(1, (sxv / Math.max(1, cam.w)) * 2 - 1)));
+          if (ev.type === 'fanalAllume') adviseOnce('conseil-fanal', conseilFanal());
+          if (ev.type === 'fanalEteint') hud.toast('Un fanal s’éteint, touché fort : il se recharge.', 'bad', { x: ev.x, y: ev.y }, 'fanal');
           break;
         }
         case 'bombeImpact': {
@@ -3540,6 +3552,8 @@ export function mount(root: HTMLElement): void {
         for (const l of lignesRuche(organ)) lines.push(l);
       } else if (od.vessie) {
         for (const l of lignesVessie(organ)) lines.push(l);
+      } else if (od.fanal) {
+        for (const l of lignesFanal(game, organ)) lines.push(l);
       } else if (od.abysse) {
         for (const l of lignesAbysse(game, organ)) lines.push(l);
       } else if (organ.type === 'cocon_royal') {
