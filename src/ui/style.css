@@ -1676,3 +1676,10 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-side > .vx-obj { max-height: max(112px, calc(100vh - var(--sat, 0px) - var(--sab, 0px) - 411px)); max-height: max(112px, calc(100dvh - var(--sat, 0px) - var(--sab, 0px) - 411px)); overflow-y: auto; overscroll-behavior: contain; }
   .vx-obj > .vx-obj-go { margin: 0 4px 0 0; padding: 2px 8px; min-width: 0; min-height: 40px; font-size: calc(12px * var(--ts, 1)); }
 }
+
+/* téléphone : le bandeau Bac à sable, le bouton Épargner du Codex et le bouton d'une bulle de découverte restent faciles à toucher */
+@media (pointer: coarse) {
+  .vx-bac-bandeau { min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; }
+  .vx-cx-epargne { min-height: 44px; }
+  .vx-toast-btn { border: 1px solid var(--edge-soft); border-radius: 10px; margin-left: 6px; }
+}
