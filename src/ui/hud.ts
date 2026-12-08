@@ -1552,7 +1552,7 @@ export class Hud {
     mf.addEventListener('click', () => { this.close(); void this.toggleFullscreen(); });
     const mph = h('button', 'vx-btn', 'Photo de la colonie', nav);
     mph.addEventListener('click', () => {
-      this.status('Photo en cours...');
+      this.status('Photo en cours…');
       this.act.photo().then((m) => this.status(m), () => this.status('Photo impossible.'));
     });
     const mmp = h('button', 'vx-btn', 'Mode photo', nav);
@@ -2760,7 +2760,7 @@ export class Hud {
     try { march = previewWave(state).etaSeconds || marchSeconds(state, HUMANS.soldat.speed, false); } catch { march = 0; }
     if (!march) march = dist / HUMANS.soldat.speed;
     const total = (w.phase === 'assaut' ? 0 : w.timer / TPS) + march;
-    return 'Part ' + name + ', à ' + dist + ' cases, arrivée dans environ ' + Math.max(1, Math.round(total / 60)) + ' min. ';
+    return 'Part ' + name + ', à ' + dist + ' tuiles, arrivée dans environ ' + Math.max(1, Math.round(total / 60)) + ' min. ';
   }
 
   private updateOverdrive(state: GameState): void {

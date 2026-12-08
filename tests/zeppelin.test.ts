@@ -425,12 +425,12 @@ describe('zeppelin : interface', () => {
     spawnHuman(t, 'croiseur', 30, 0);
     expect(bossBarre(t)!.nacelles).toEqual([]);
   });
-  it('sans moyen de toucher l\'air, un conseil clair : Aérodrome ou organes anti-aériens', () => {
+  it('sans moyen de toucher l\'air, un conseil clair : Aérodrome ou organes antiaériens', () => {
     const s = base();
     expect(aDefenseAerienne(s)).toBe(false);
     const c = bossConseilAerien(s, 'zeppelin')!;
     expect(c).toContain('Aérodrome');
-    expect(c).toContain('anti-aériens');
+    expect(c).toContain('antiaériens');
     organe(s, 'aiguillon', s.brain.x + 3, s.brain.y);
     expect(bossConseilAerien(s, 'zeppelin')).toBeNull();
     // une libellule irisée (qui touche l'air) suffit aussi
