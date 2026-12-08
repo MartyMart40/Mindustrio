@@ -76,6 +76,32 @@ export function premierePhrase(t: string): string {
   return m ? m[0] : t;
 }
 
+/**
+ * Annonce d'arrivée sur une nouvelle planète : règle du biome et caractère de la colonie, avec leur effet en une phrase.
+ * `court` pour la notification, `long` pour le journal. Null si la planète n'a ni règle ni caractère.
+ */
+export function annonceArrivee(state: GameState): { court: string; long: string } | null {
+  const rb = reglesDuBiome(state);
+  const tr = caractereActuel(state);
+  let nomBiome = '';
+  try { nomBiome = biomeOf(state.planet || 1).name; } catch { nomBiome = ''; }
+  const court: string[] = [];
+  const long: string[] = [];
+  if (rb.nom) {
+    const l0 = rb.lignes.find((l) => !l.startsWith('Météo'));
+    const effet = l0 ? ' ' + l0 : '';
+    court.push((nomBiome ? nomBiome + ' : ' : '') + rb.nom + '.' + effet);
+    long.push('Règle du biome, ' + (nomBiome ? nomBiome + ' : ' : '') + rb.nom + '.' + effet);
+  }
+  if (tr) {
+    const effet = premierePhrase(tr.desc);
+    court.push('Colonie : ' + tr.nom + '. Détails au Journal.');
+    long.push('Colonie humaine : ' + tr.nom + '. ' + effet);
+  }
+  if (!court.length) return null;
+  return { court: court.join(' '), long: long.join(' ') };
+}
+
 /** Une ligne par caractère possible (codex). */
 export const caracteresTexte = (cs: CaractereDef[]): [string, string][] => cs.map((c): [string, string] => [c.name, c.desc]);
 
