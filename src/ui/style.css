@@ -46,7 +46,13 @@ body { overscroll-behavior: none; }
 /* focus au clavier : un anneau net sur tous les fonds sombres */
 .vx-root :focus-visible { outline: 2px solid var(--flesh-hi); outline-offset: 2px; }
 
-.vx-curseur { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 3px solid var(--flesh-hi); border-radius: 6px; box-shadow: 0 0 0 2px #1a0b10, inset 0 0 0 2px #1a0b10; pointer-events: none; z-index: 6; }
+.vx-curseur { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 4px solid var(--flesh-hi); border-radius: 7px; background: rgba(255, 190, 210, 0.14); box-shadow: 0 0 0 2px #1a0b10, 0 0 14px 4px rgba(255, 150, 185, 0.65), inset 0 0 0 2px #1a0b10; pointer-events: none; z-index: 6; animation: vx-curseur-pulse 1.3s ease-in-out infinite; }
+@keyframes vx-curseur-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px #1a0b10, 0 0 10px 3px rgba(255, 150, 185, 0.5), inset 0 0 0 2px #1a0b10; }
+  50% { box-shadow: 0 0 0 2px #1a0b10, 0 0 20px 7px rgba(255, 150, 185, 0.85), inset 0 0 0 2px #1a0b10; }
+}
+.vx-curseur.vx-calme { animation: none; }
+@media (prefers-reduced-motion: reduce) { .vx-curseur { animation: none; } }
 .vx-curseur[hidden] { display: none; }
 .vx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; cursor: default; }
 .vx-canvas[data-tool='tentacule'], .vx-canvas[data-tool='organe'] { cursor: crosshair; }

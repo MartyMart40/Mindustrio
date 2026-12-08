@@ -32,6 +32,7 @@ import { conseilNeurogel } from './neurogel';
 import type { DefenseAdvice } from './defense';
 import { DominationPanel, StartScreen, planetName, targetList } from './planet';
 import { CONSEILS_REVUS, INTRO_KEY } from './conseils';
+import { entreeClavier, texteClavier } from './entree';
 import { GardeFocus, marquerDialogue, toucheFermeEncart } from './focus';
 import { FondTitre } from './ecranTitre';
 import { conquestStatus } from '../sim/planet';
@@ -182,6 +183,8 @@ export interface HudActions {
   carteGalactique(): void;
 }
 
+/** Les fenêtres ouvertes par la rangée de boutons du Menu, dans l'ordre de ces boutons : Échap les referme et revient au Menu. */
+export const FENETRES_DU_MENU: readonly string[] = ['production', 'codex', 'nouveautes', 'hautsfaits'];
 export type PanelId = 'evolution' | 'menu' | 'production' | 'codex' | 'domination' | 'accueil' | 'nouveautes' | 'journal' | 'organes' | 'hautsfaits' | 'defifin';
 
 export interface TipLine { t: string; cls?: string }
@@ -345,7 +348,7 @@ export class Hud {
   private codexRecherche: { effacerRecherche(): void } | null = null; private codexRetour!: HTMLButtonElement; private codexPos = -1;
   readonly meter = new Meter();
   readonly history = new History();
-  private domPanel!: DominationPanel; private startScreen!: StartScreen; private fondTitre!: FondTitre; private confortHead!: HTMLElement; private backToStart = false; private savedEl!: HTMLElement; private savedTimer = 0; private defeatDefi!: HTMLElement; private defeatCauses!: HTMLElement; private defeatRetry!: HTMLButtonElement; private defeatSeed: { d: Difficulty; seed: number } = { d: 'normal', seed: 1 }; private domBtn!: HTMLButtonElement; private domLine!: HTMLElement;
+  private domPanel!: DominationPanel; private startScreen!: StartScreen; private fondTitre!: FondTitre; private confortHead!: HTMLElement; private backToStart = false; private depuisMenu: HTMLElement | null = null; private savedEl!: HTMLElement; private savedTimer = 0; private defeatDefi!: HTMLElement; private defeatCauses!: HTMLElement; private defeatRetry!: HTMLButtonElement; private defeatSeed: { d: Difficulty; seed: number } = { d: 'normal', seed: 1 }; private domBtn!: HTMLButtonElement; private domLine!: HTMLElement;
   private warpEl!: HTMLElement; private menuPlanet!: HTMLElement; private firstStart = false;
   private defeatWave!: HTMLButtonElement; private defeatChart!: HTMLCanvasElement; private defeatRecord!: HTMLElement;
   /** dernier taux net de biomasse par seconde (revenu récent moins métabolisme) */
@@ -793,7 +796,7 @@ export class Hud {
     const li = (b: string, t: string): void => { const x = h('li', undefined, undefined, ul); h('b', undefined, b, x); h('span', undefined, t, x); };
     li('Suis la consigne en jaune', ' du cadre Objectifs : elle dit quoi faire, pas à pas.');
     li('Glisse', isCoarse() ? ' pour déplacer la vue, pince deux doigts pour zoomer.' : ' pour déplacer la vue, molette pour zoomer.');
-    li(isCoarse() ? 'Touche une cible' : 'Clique une cible', ' : ça pose ou pousse tout de suite. Annuler reste offert 20 s.');
+    li(isCoarse() ? 'Touche une cible' : 'Clique une cible', (isCoarse() ? '' : ' (ou touche K, puis Entrée)') + ' : ça pose ou pousse tout de suite. Annuler reste offert 20 s.');
     h('p', 'vx-intro-pause', 'Le jeu est en pause.', el);
     const ok = h('button', 'vx-btn vx-btn-evo', 'Compris', el);
     ok.addEventListener('click', () => this.dismissIntro());
@@ -807,7 +810,21 @@ export class Hud {
   dismissIntroKey(key: string): boolean {
     if (!this.introEl || this.open === 'accueil' || !toucheFermeEncart(key) || this.root.querySelector('.vc-chute')) return false;
     this.dismissIntro();
+    this.focusDepart();
     return true;
+  }
+
+  /** Après l'encart fermé au clavier : le focus va sur le premier outil (le Tentacule, premier geste du guide), à la levée de la touche pour qu'elle n'active pas le bouton. */
+  private focusDepart(): void {
+    const aller = (): void => {
+      const a = document.activeElement;
+      if (a && a !== document.body && a !== this.root) return;
+      const b = (this.tools.find((t) => t.tool.kind === 'tentacule') ?? this.tools[0])?.btn;
+      if (b && b.isConnected && this.open === 'aucun' && b.offsetParent !== null) b.focus({ preventScroll: true });
+    };
+    const fin = (): void => { document.removeEventListener('keyup', fin, true); window.setTimeout(aller, 0); };
+    document.addEventListener('keyup', fin, true);
+    window.setTimeout(() => document.removeEventListener('keyup', fin, true), 3000);
   }
 
   /** Une jonction de tentacules vient d'aboutir (pour l'objectif guidé). */
@@ -1989,6 +2006,8 @@ export class Hud {
     if (this.open === 'defaite') return;
     if (this.open === which) { this.close(); return; }
     if (this.open === 'accueil' && this.firstStart) return;
+    // une fenêtre ouverte depuis le Menu y revient à la fermeture (Échap compris), le focus sur le bouton qui l'a ouverte
+    this.depuisMenu = this.open === 'menu' && FENETRES_DU_MENU.includes(which) ? this.boutonDuMenu(which) : null;
     this.open = which;
     this.act.closeInspect();
     if (which === 'domination') this.domPanel.opened();
@@ -2072,6 +2091,13 @@ export class Hud {
     }
     if (this.backToStart && this.open !== 'accueil' && !force) { this.backToStart = false; this.open = 'accueil'; this.applyOpen(); return true; }
     this.backToStart = false;
+    if (this.depuisMenu && !force && FENETRES_DU_MENU.includes(this.open)) {
+      const b = this.depuisMenu; this.depuisMenu = null;
+      this.open = 'menu'; this.applyOpen();
+      if (b.isConnected) b.focus({ preventScroll: true });
+      return true;
+    }
+    this.depuisMenu = null;
     if (this.open === 'accueil' && this.firstStart && !force) return false;
     if (this.open === 'defaite' && !force) return false;
     this.open = 'aucun';
@@ -2117,6 +2143,12 @@ export class Hud {
   }
 
   /** Focus au clavier : entre dans la fenêtre à l'ouverture, revient à l'élément d'origine à la fermeture. */
+  /** Le bouton du Menu qui ouvre cette fenêtre. */
+  private boutonDuMenu(which: PanelId): HTMLElement | null {
+    const i = FENETRES_DU_MENU.indexOf(which);
+    return this.menuPanel.querySelectorAll<HTMLElement>('.vx-menu-nav > button')[i] ?? null;
+  }
+
   private gererFocus(): void {
     const el = this.fenetreOuverte();
     if (!el) { this.dernierPanneau = null; this.garde.sortir(); return; }
@@ -3233,7 +3265,7 @@ export class Hud {
       // à la souris, ou au doigt en pose directe, un clic agit tout de suite : pas de bouton Poser ou Pousser à chercher
       let direct = !touch;
       try { direct = !touch || modeDoigt(getPref('doigt')) === 'direct'; } catch { direct = !touch; }
-      step = texteDirect(step, direct);
+      step = texteClavier(texteDirect(step, direct), !touch && entreeClavier());
     }
     this.texteAvecOutil(this.objStep, step);
     setClass(this.objPanel, 'vx-has-step', step !== '');

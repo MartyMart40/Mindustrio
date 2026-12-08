@@ -88,6 +88,7 @@ import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, prefereCerveau, pro
 import type { Proposition } from './pousse';
 import { stalePointerIds } from './pointeurs';
 import { toucheSeuleFermeEncart } from './focus';
+import { suivreEntree } from './entree';
 import { ASSAULT_MAX_SPEED, SPEEDS, effectiveSpeed, glideAt, nextSpeed, shakeScale } from './rythme';
 import type { Glide, PosePref } from './rythme';
 import { CHUNK, NodeKind } from '../sim/types';
@@ -2304,12 +2305,15 @@ export function mount(root: HTMLElement): void {
   curseurEl.hidden = true; curseurEl.setAttribute('aria-hidden', 'true');
   const curseurPx = (c: Pt): { x: number; y: number } => ({ x: cam.sx(c.x + 0.5), y: cam.sy(c.y + 0.5) });
   /** Place le repère sur la tuile visée et fait suivre la « souris » du jeu (fantôme, infobulle, aperçu). */
+  /** Mouvement réduit : réglage du système ou réglage d'effets du jeu. */
+  const mouvementReduit = (): boolean => reducedMotion() || getPref('effets') === 'reduits';
   function curseurSync(): void {
     if (!curseur) { curseurEl.hidden = true; return; }
     const p = curseurPx(curseur);
     mouse = p;
-    const z = cam.zoom;
+    const z = Math.max(cam.zoom, 26); // jamais plus petit qu'un doigt de repère : bien visible même très dézoomé
     curseurEl.hidden = false;
+    curseurEl.classList.toggle('vx-calme', mouvementReduit());
     curseurEl.style.width = curseurEl.style.height = z + 'px';
     curseurEl.style.transform = 'translate(' + (p.x - z / 2) + 'px,' + (p.y - z / 2) + 'px)';
   }
@@ -2332,6 +2336,7 @@ export function mount(root: HTMLElement): void {
     if (ex || ey) { cancelGlide(); cam.x += ex / cam.zoom; cam.y += ey / cam.zoom; }
     curseurSync();
   }
+  suivreEntree();
   canvas.addEventListener('pointerdown', (e) => {
     if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
     if (!game) return;
