@@ -419,7 +419,7 @@ export function mount(root: HTMLElement): void {
    * d'une sauvegarde). Purement visuelle : l'état du jeu est déjà celui de la partie neuve (tic 0), seule la simulation
    * attend la fin de l'image (`chutant`), sans toucher à la vitesse. Se lance aussi en Effets réduits, en version calme.
    */
-  function chuteCerveau(): void {
+  function chuteCerveau(passee = false): void {
     if (!jouerChute({ nouvellePartie: true, preference: getPref('chute') })) return;
     let eauProche = false;
     const b = game.brain;
@@ -444,6 +444,7 @@ export function mount(root: HTMLElement): void {
       k: (brainR(game) + 0.5) / 1.5,
       biome: bi.id, palette: bi.palette, eauProche, humains,
       forme: formeCerveau(game.evo.stage, 1), mode, graine: game.seed,
+      passee,
       son: (nom) => sfx.play(nom),
       end: () => { chutant = false; },
     });
@@ -626,7 +627,7 @@ export function mount(root: HTMLElement): void {
       const gd = GENES.find((x) => x.id === gene);
       return { title: planetName(game).replace(', ', ' : '), sub: bi.desc, gene: gd ? 'Gène : ' + gd.name : '', palette: bi.palette, water: bi.water, planet: game.planet || 1 };
     };
-    const fin = (): void => { try { const an = game && !game.gameOver ? annonceArrivee(game) : null; if (an) hud.toast(an.court, 'info', undefined, 'planete:regles', false, undefined, an.long); } catch { /* l’annonce reste facultative */ } if (speed === 0 && game && !game.gameOver) setSpeed(lastSpeed || 1); if (swarmChute && arrive && game && !game.gameOver) chuteCerveau(); };
+    const fin = (passee = false): void => { try { const an = game && !game.gameOver ? annonceArrivee(game) : null; if (an) hud.toast(an.court, 'info', undefined, 'planete:regles', false, undefined, an.long); } catch { /* l’annonce reste facultative */ } if (speed === 0 && game && !game.gameOver) setSpeed(lastSpeed || 1); if (swarmChute && arrive && game && !game.gameOver) chuteCerveau(passee); };
     if (jouerVoyage(getPref('chute'))) {
       // carte galactique : la comète de spores file de la planète conquise à la suivante, puis la chute prend la suite
       carte.voyage({
