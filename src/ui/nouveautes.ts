@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 97,
+    titre: 'Clavier et biomasse exacte',
+    date: '2026-12-08',
+    points: [
+      'La biomasse de la barre du haut compte ce que prennent les glandes : elle passe en rouge quand ta réserve baisse, et son infobulle détaille revenu, métabolisme, glandes et constructions.',
+      'Clavier : aucune touche n’agit plus derrière une fenêtre ouverte (Menu, Codex, carte de la galaxie, Nouveautés), Échap ferme toujours la fenêtre du dessus, et l’aide liste tous les raccourcis, dont F, ?, Ctrl+Z et Maj.',
+    ],
+  },
+  {
     version: 96,
     titre: 'Production et Évolution plus claires',
     date: '2026-12-08',
@@ -57,15 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Trois assauts avant le premier Mécha-goliath d’une planète, un avertissement te dit de viser le stade 4 et de garder des créatures en réserve.',
       'Le Perchoir pond enfin une noctule toutes les 16 s, comme annoncé, et le Codex suit les vraies valeurs des nouveautés de nuit.',
       'Les sauvegardes abîmées ou anciennes ne font plus planter la partie, les boutons tactiles sont plus grands et les sons en rafale ne s’empilent plus.',
-    ],
-  },
-  {
-    version: 91,
-    titre: 'Bulles de découverte',
-    date: '2026-12-08',
-    points: [
-      'La première fois que tu croises une nouveauté (Brouilleur, fusée, éclipse, noctules, lance-flammes, nuage toxique, cristaux, Fanal), une courte bulle l’explique, avec un bouton vers sa fiche du Codex. Une seule fois par nouveauté, jamais pendant le tutoriel.',
-      'Menu, section Confort : « Revoir les conseils » les fait réapparaître. Au clavier, un seul Échap ferme le Menu, et Espace active le bouton choisi dans une fenêtre.',
     ],
   },
 ];
