@@ -250,9 +250,9 @@ type ToastEl = HTMLDivElement & { _goto?: { x: number; y: number }; _t1?: number
 
 interface EvoCard {
   def: EvolutionDef; root: HTMLElement; name: HTMLElement; costBox: HTMLElement; status: HTMLElement;
-  btn: HTMLButtonElement; costKey: string; meth: HTMLElement;
+  btn: HTMLButtonElement; costKey: string; meth: HTMLElement; lien?: HTMLButtonElement;
 }
-interface VoieBox { voie: string; head: HTMLElement; note: HTMLElement }
+interface VoieBox { voie: string; head: HTMLElement; note: HTMLElement; box: HTMLElement; tag: HTMLElement; stade: number }
 
 interface ToolBtn { tool: Tool; btn: HTMLButtonElement; note: HTMLElement; chips: Map<ItemId, HTMLElement> | null; organ: OrganId | null; name: string; desc: string; cost: Cost | null; costEl?: HTMLElement; lockEl?: HTMLElement }
 
@@ -316,6 +316,7 @@ export class Hud {
   private modal!: HTMLElement;
   private garde!: GardeFocus; private dernierPanneau: HTMLElement | null = null;
   private evoPanel!: HTMLElement; private evoCards: EvoCard[] = []; private evoStage!: HTMLElement; private voieBoxes: VoieBox[] = [];
+  private evoNow!: HTMLElement; private evoNowKey = ''; private voieArme: { id: string; timer: number } | null = null;
   private meteoEl!: HTMLElement; private veilEl!: HTMLElement; private meteoKey = '';
   private menuPanel!: HTMLElement; private menuStatus!: HTMLElement; private menuText!: HTMLTextAreaElement;
   private confirmBox!: HTMLElement;
@@ -1380,8 +1381,13 @@ export class Hud {
     this.evoStage = h('span', 'vx-evo-stage', '', eh);
     const ex = h('button', 'vx-btn vx-close', 'Fermer', eh);
     ex.addEventListener('click', () => this.close());
+    // « Maintenant » : un choix exclusif ouvert et ce qui est achetable, en haut, avec un lien vers la section Voies
+    this.evoNow = h('div', 'vx-evo-now', undefined, this.evoPanel);
+    this.evoNow.hidden = true;
+    this.evoNow.setAttribute('role', 'status');
     const mkCard = (parent: HTMLElement, def: EvolutionDef, big: boolean): void => {
       const card = h('div', big ? 'vx-card vx-stage-card' : 'vx-card', undefined, parent);
+      let lienCarte: HTMLButtonElement | undefined;
       const name = h('div', 'vx-card-name', def.name, card);
       h('div', 'vx-card-desc', def.desc, card);
       if (big && def.toStage) {
@@ -1407,23 +1413,33 @@ export class Hud {
           const paire = voie.titre.slice(def.name.length + 3);
           row('Voie', paire + ', un seul choix (l’autre se ferme)');
           const lien = h('button', 'vx-btn vx-voie-lien', 'Voir le choix : ' + paire, card);
-          lien.addEventListener('click', () => {
-            const cible = [...this.evoPanel.querySelectorAll<HTMLElement>('.vx-voie-head')].find((e) => (e.textContent || '').startsWith(def.name + ' : '));
-            if (cible) cible.scrollIntoView({ block: 'start', behavior: 'smooth' });
-          });
+          lien.type = 'button';
+          lien.addEventListener('click', () => this.allerAuChoix(voie.voie));
+          lienCarte = lien;
         }
       }
       const meth = h('div', 'vx-card-meth', undefined, card);
       meth.hidden = true;
       const foot = h('div', 'vx-card-foot', undefined, card);
+      if (VOIE_IDS.has(def.id)) {
+        const autre = (def.excludes || []).map((x) => EVOLUTIONS.find((e) => e.id === x)?.name || x).join(', ');
+        const conf = h('p', 'vx-card-confirm', 'Irréversible : choisir ' + def.name + ' ferme ' + autre + ' sur cette planète. Appuie sur Confirmer pour valider.', card);
+        conf.hidden = true;
+      }
       const costBox = h('span', 'vx-card-cost', undefined, foot);
       const status = h('span', 'vx-card-status', '', foot);
       const btn = h('button', 'vx-btn vx-btn-buy', def.toStage ? 'Évoluer' : 'Muter', foot);
       btn.addEventListener('click', () => {
+        // une voie est irréversible : un premier appui arme le bouton, le second confirme (clavier compris)
+        if (VOIE_IDS.has(def.id) && !btn.disabled) {
+          if (!this.voieArme || this.voieArme.id !== def.id) { this.armerVoie(def.id, btn); return; }
+          this.desarmerVoie();
+        }
         const r = this.act.buy(def.id);
         if (!r.ok) this.toast(r.reason || 'Évolution impossible.', 'bad');
       });
-      this.evoCards.push({ def, root: card, name, costBox, status, btn, costKey: '', meth });
+      btn.addEventListener('blur', () => { if (this.voieArme && this.voieArme.id === def.id) this.desarmerVoie(); });
+      this.evoCards.push({ def, root: card, name, costBox, status, btn, costKey: '', meth, lien: lienCarte });
     };
     // la progression principale : les stades, en grand
     const stages = EVOLUTIONS.filter((e) => e.toStage).sort((a, b) => (a.toStage || 0) - (b.toStage || 0));
@@ -1439,11 +1455,15 @@ export class Hud {
       if (groups.length) {
         h('h3', 'vx-stages-title vx-voies-title', 'Voies : un choix par stade', this.evoPanel);
         h('p', 'vx-hint', 'À chaque stade, deux voies s’excluent : choisis-en une seule. L’autre se ferme sur cette planète. Les voies ne se transmettent pas à l’essaimage.', this.evoPanel);
+        const wrap = h('div', 'vx-voies', undefined, this.evoPanel);
         for (const g of groups) {
-          const box = h('section', 'vx-voie', undefined, this.evoPanel);
+          const box = h('section', 'vx-voie', undefined, wrap);
+          box.setAttribute('aria-label', g.titre);
           const head = h('div', 'vx-voie-head', g.titre, box);
+          head.tabIndex = -1;
+          const tag = h('span', 'vx-voie-etat', '', head);
           const note = h('p', 'vx-voie-note', 'Un seul choix. Il ferme l’autre voie sur cette planète.', box);
-          this.voieBoxes.push({ voie: g.voie, head, note });
+          this.voieBoxes.push({ voie: g.voie, head, note, box, tag, stade: g.stade });
           const pair = h('div', 'vx-voie-pair', undefined, box);
           g.ids.forEach((id, i) => {
             if (i > 0) h('span', 'vx-voie-or', 'ou', pair);
@@ -3147,6 +3167,61 @@ export class Hud {
     if (reste) el.appendChild(document.createTextNode(reste));
   }
 
+  /** Arme le bouton d'une voie : le prochain appui confirme (un choix exclusif ne se défait pas). */
+  private armerVoie(id: string, btn: HTMLButtonElement): void {
+    this.desarmerVoie();
+    btn.textContent = 'Confirmer';
+    btn.classList.add('vx-armed');
+    const conf = btn.closest('.vx-card')?.querySelector<HTMLElement>('.vx-card-confirm');
+    if (conf) conf.hidden = false;
+    this.voieArme = { id, timer: window.setTimeout(() => this.desarmerVoie(), 7000) };
+  }
+
+  private desarmerVoie(): void {
+    const a = this.voieArme;
+    if (!a) return;
+    window.clearTimeout(a.timer);
+    this.voieArme = null;
+    const c = this.evoCards.find((x) => x.def.id === a.id);
+    if (!c) return;
+    c.btn.textContent = c.def.toStage ? 'Évoluer' : 'Muter';
+    c.btn.classList.remove('vx-armed');
+    const conf = c.root.querySelector<HTMLElement>('.vx-card-confirm');
+    if (conf) conf.hidden = true;
+  }
+
+  /** Fait défiler jusqu'à la paire de voies demandée et y place le focus clavier (sans le voler au toucher). */
+  private allerAuChoix(voie: string): void {
+    const bx = this.voieBoxes.find((x) => x.voie === voie);
+    if (!bx) return;
+    try { bx.head.scrollIntoView({ block: 'start', behavior: this.reduceMotion() ? 'auto' : 'smooth' }); } catch { bx.head.scrollIntoView(); }
+    try { bx.head.focus({ preventScroll: true }); } catch { /* rien */ }
+  }
+
+  /** Bandeau « Maintenant » : le choix exclusif ouvert, puis ce qui est achetable. Ne reconstruit le DOM que si le texte change. */
+  private updateEvoNow(state: GameState, vue: ReturnType<typeof voiesVue>, achetables: EvoCard[]): void {
+    const ouverts = vue.filter((g) => g.stade <= state.evo.stage && !g.choisie && g.options.every((o) => o.etat === 'libre'));
+    const key = ouverts.map((g) => g.voie).join(',') + '|' + achetables.map((c) => c.def.id).join(',');
+    if (key === this.evoNowKey) return;
+    this.evoNowKey = key;
+    const el = this.evoNow;
+    el.textContent = '';
+    el.hidden = ouverts.length === 0 && achetables.length === 0;
+    if (el.hidden) return;
+    h('b', 'vx-now-title', 'Maintenant', el);
+    for (const g of ouverts) {
+      const row = h('div', 'vx-now-row vx-now-choix', undefined, el);
+      h('span', undefined, 'Choix exclusif à faire : ' + g.options.map((o) => o.name).join(' ou ') + ' (un seul).', row);
+      const go = h('button', 'vx-btn vx-now-go', 'Aller au choix', row);
+      go.type = 'button';
+      go.addEventListener('click', () => this.allerAuChoix(g.voie));
+    }
+    const stades = achetables.filter((c) => c.def.toStage);
+    const autres = achetables.filter((c) => !c.def.toStage && !VOIE_IDS.has(c.def.id));
+    if (stades.length) h('div', 'vx-now-row', 'Tu peux évoluer : ' + stades.map((c) => c.def.name).join(', ') + '.', el);
+    if (autres.length) h('div', 'vx-now-row', autres.length + (autres.length > 1 ? ' mutations achetables' : ' mutation achetable') + ' : ' + autres.slice(0, 4).map((c) => c.def.name).join(', ') + (autres.length > 4 ? ', …' : '') + '.', el);
+  }
+
   private updateEvolution(state: GameState): void {
     { const R = brainR(state); setText(this.evoStage, 'Stade ' + state.evo.stage + ', ' + (STAGE_NAMES[state.evo.stage] || '') + '. Cerveau ' + (2 * R + 1) + ' x ' + (2 * R + 1) + ', racines ' + this.prodRoots); }
     const voieEtat = new Map<string, string>();
@@ -3154,8 +3229,23 @@ export class Hud {
     for (const g of vue) {
       for (const o of g.options) voieEtat.set(o.id, o.etat);
       const bx = this.voieBoxes.find((x) => x.voie === g.voie);
-      if (bx) setText(bx.note, g.note);
+      if (bx) {
+        setText(bx.note, g.choisie ? g.note : state.evo.stage >= g.stade ? 'Un seul choix, à faire maintenant. Il ferme l’autre voie sur cette planète.' : 'Un seul choix, ouvert au stade ' + g.stade + ' (' + (STAGE_NAMES[g.stade] || '') + '). Il fermera l’autre voie sur cette planète.');
+        const etat = g.choisie ? 'fait' : state.evo.stage >= g.stade ? 'ouvert' : 'futur';
+        setText(bx.tag, etat === 'fait' ? 'Choix fait : ' + g.choisie : etat === 'ouvert' ? 'À choisir' : 'Stade ' + g.stade + ' requis');
+        if (bx.box.dataset.etat !== etat) {
+          bx.box.dataset.etat = etat;
+          bx.box.style.order = etat === 'ouvert' ? '0' : etat === 'futur' ? '1' : '2';
+        }
+      }
+      // le lien de la carte de stade dit où en est le choix
+      const stadeCarte = this.evoCards.find((c) => c.def.toStage === g.stade);
+      if (stadeCarte && stadeCarte.lien) {
+        const paire = g.options.map((o) => o.name).join(' ou ');
+        setText(stadeCarte.lien, g.choisie ? 'Voie prise : ' + g.choisie : state.evo.stage >= g.stade ? 'Choisir : ' + paire : 'Voir le choix : ' + paire);
+      }
     }
+    const achetables: EvoCard[] = [];
     for (const c of this.evoCards) {
       const def = c.def;
       const lvl = state.evo.levels[def.id] || 0;
@@ -3187,11 +3277,11 @@ export class Hud {
           if (!n) continue;
           const l = state.stock[id] < n;
           if (chips[i]) setClass(chips[i], 'vx-lack', l && !stageLow);
-          if (def.toStage && chips[i]) {
-            // pour un stade : combien il manque de chaque matière
+          if (chips[i]) {
+            // combien il manque de chaque matière
             let sm = chips[i].querySelector<HTMLElement>('small');
             if (!sm) sm = h('small', 'vx-miss', undefined, chips[i]);
-            setText(sm, l ? 'manque ' + fmt(Math.ceil(n - state.stock[id])) : '');
+            setText(sm, l && (!stageLow || !!def.toStage) ? 'manque ' + fmt(Math.ceil(n - state.stock[id])) : '');
           }
           if (l) lack = true;
           i++;
@@ -3204,7 +3294,7 @@ export class Hud {
         else if (reqMiss.length) {
           const names = reqMiss.map((id) => EVOLUTIONS.find((e) => e.id === id)?.name || id);
           st = 'Requiert : ' + names.join(', '); cls = 'vx-st-lock';
-        } else if (lack) { st = 'Trop cher'; cls = 'vx-st-poor'; }
+        } else if (lack) { st = 'Trop cher : voir ce qui manque'; cls = 'vx-st-poor'; }
         else { st = r.reason || 'Indisponible'; cls = 'vx-st-lock'; }
       }
       {
@@ -3229,7 +3319,10 @@ export class Hud {
       setClass(c.root, 'vx-card-excl', closed);
       if (c.btn.hidden !== done) c.btn.hidden = done;
       if (c.btn.disabled !== !can) c.btn.disabled = !can;
+      if (can && !done) achetables.push(c);
+      if (!can && this.voieArme && this.voieArme.id === def.id) this.desarmerVoie();
     }
+    this.updateEvoNow(state, vue, achetables);
   }
 
   /** Badge météo du bandeau et voile de rendu : ne touche au DOM que si l'état change. */

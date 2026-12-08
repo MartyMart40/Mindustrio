@@ -1739,3 +1739,26 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-side > .vx-obj, .vx-side > .vx-wave, .vx-side > .vx-epargne { flex: 1 1 100%; }
   .vx-side > .vx-obj-tog { flex: 0 0 auto; }
 }
+
+/* Évolution : bandeau « Maintenant », voies triées par état, confirmation d’un choix irréversible */
+.vx-evo-now { margin: 10px 0 12px; padding: 9px 11px; border: 1px solid var(--ok); border-left-width: 4px; border-radius: 9px; background: rgba(143, 209, 79, 0.09); font-size: calc(13px * var(--ts, 1)); line-height: 1.4; }
+.vx-evo-now[hidden] { display: none; }
+.vx-now-title { display: block; margin-bottom: 3px; color: var(--ok); text-transform: uppercase; letter-spacing: 0.06em; font-size: calc(11.5px * var(--ts, 1)); }
+.vx-now-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 2px 0; }
+.vx-now-choix { color: var(--flesh-hi); font-weight: 700; }
+.vx-now-go { min-height: 36px; background: #2f4a1a; border-color: var(--ok); }
+.vx-voies { display: flex; flex-direction: column; }
+.vx-voie[data-etat="ouvert"] { border-color: var(--ok); border-width: 2px; background: rgba(143, 209, 79, 0.08); }
+.vx-voie[data-etat="fait"] { opacity: 0.85; }
+.vx-voie[data-etat="futur"] { opacity: 0.92; }
+.vx-voie-head:focus-visible { outline: 2px solid var(--flesh-hi); outline-offset: 2px; border-radius: 4px; }
+.vx-voie-etat { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 9px; font-size: calc(11px * var(--ts, 1)); font-weight: 700; background: var(--panel-2); color: var(--ink-dim); border: 1px solid var(--edge-soft); }
+.vx-voie[data-etat="ouvert"] .vx-voie-etat { background: #2f4a1a; color: var(--ok); border-color: var(--ok); }
+.vx-voie[data-etat="fait"] .vx-voie-etat { color: var(--flesh-hi); }
+.vx-card-confirm { margin: 7px 0 0; padding: 6px 8px; border-radius: 6px; border-left: 3px solid var(--warn); background: rgba(0, 0, 0, 0.25); font-size: calc(12px * var(--ts, 1)); line-height: 1.35; color: var(--warn); }
+.vx-card-confirm[hidden] { display: none; }
+.vx-btn-buy.vx-armed { background: #6a3a0c; border-color: var(--warn); color: #fff; }
+.vx-stage-card.vx-card-done .vx-card-desc { display: none; }
+.vx-stage-card.vx-card-done .vx-card-name { font-size: calc(16px * var(--ts, 1)); }
+.vx-stage-card .vx-voie-lien { margin-bottom: 6px; }
+.vx-stage-card.vx-card-done .vx-card-foot { margin-top: 2px; }
