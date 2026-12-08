@@ -879,7 +879,7 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'camion';
+  role?: 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'camion';
   /** boss : rare, annoncé à l'avance, barre de vie en haut de l'écran, grosse récompense à sa chute. */
   boss?: boolean;
   /** rayon de recherche de cible (tuiles), 7 par défaut. */
@@ -962,6 +962,12 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     name: 'Chasseur de colosses', hp: 170, damage: 6, cooldown: 60, range: 8, speed: 0.7, color: '#d98a3a', flying: false, cost: 8, fromWave: 6, vsStructure: 0.3,
     role: 'harponneur', vision: 14, vsMega: 5, vsLight: 0.25, harpon: { ticks: 4 * TPS, slow: 0.5 },
     desc: 'Chasseur à pied, lent, armé d’un lance-harpon : ses tirs font cinq fois plus de dégâts aux méga-bibittes et son câble les ralentit de moitié quatre secondes. Presque inoffensif contre tout le reste. Il arrive quand tu alignes des colosses.',
+  },
+  // contre les grosses masses de créatures : cône de flammes au sol, voir LANCEFLAMMES et sim/lanceFlammes.ts
+  lanceflammes: {
+    name: 'Lance-flammes', hp: 85, damage: 5, cooldown: 8, range: 2.8, speed: 0.75, color: '#ff7a2a', flying: false, cost: 7, fromWave: 14, vsStructure: 0.6,
+    role: 'lanceflammes', vision: 8, splash: 2.2,
+    desc: 'Fantassin lourd en combinaison ignifugée, lent, à courte portée. Son cône de flammes brûle toutes les créatures au sol devant lui et enflamme le terrain un instant. Il ne touche pas les volants. Fragile si on l’atteint, son réservoir dorsal explose à sa mort et blesse tout autour, humains compris. Il vient à partir de la planète 3, plus nombreux quand tes créatures sont groupées.',
   },
   // convoi de ravitaillement : jamais tiré dans un assaut (voir CONVOI et sim/convoi.ts)
   camion: {
@@ -1072,6 +1078,27 @@ export const AIR_MIN_RANGE = 3;
 export function humanHitsAir(d: HumanDef): boolean {
   return d.range >= AIR_MIN_RANGE && d.role !== 'artilleur' && d.role !== 'mecha';
 }
+
+/**
+ * Lance-flammes (humain) : arme anti-masse. `cone` : portée (tuiles) et demi-angle (radians) du cône, mesurés depuis le tireur
+ * vers sa cible ; chaque salve (HumanDef.cooldown) fait `damage` (HumanDef) fois `creature` à toute créature AU SOL du cône (jamais
+ * les volants), moins `bord` de ses dégâts au bout de la portée. `braise` : la salve enflamme le terrain au centre du cône
+ * (rayon, durée en tics, dégâts par seconde aux créatures au sol, nombre maximal de braises, distance de fusion avec une braise voisine).
+ * `reservoir` : à sa mort, explosion de rayon `rayon` ; dégâts aux créatures au sol, aux humains proches (lance-flammes voisins
+ * compris : réaction en chaîne), et part de `structures` aux organes et segments. `planete` : planète à partir de laquelle il vient ;
+ * `groupe` : cellule (tuiles) et seuil de la concentration de créatures au sol qui accroît son poids de tirage (`poids` par créature
+ * au-delà du seuil, plafonné à `plafond`).
+ */
+export const LANCEFLAMMES = {
+  cone: { portee: 3.6, demi: 0.5 },
+  creature: 1.1, bord: 0.4,
+  braise: { rayon: 1.1, ticks: 3 * TPS, dps: 7, max: 40, fusion: 0.9 },
+  reservoir: { rayon: 2.4, creatures: 60, humains: 70, structures: 25 },
+  planete: 3,
+  groupe: { cellule: 8, seuil: 8, poids: 0.12, plafond: 3 },
+  /** poids de tirage de base. */
+  poids: 1.4,
+};
 
 /** sim-01 : réglages des tactiques humaines. */
 export const TACTICS = {

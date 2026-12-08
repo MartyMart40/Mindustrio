@@ -19,7 +19,7 @@ const TAU = Math.PI * 2;
 
 export type FormeHumain =
   | 'fantassin' | 'coureur' | 'lanceFlammes' | 'quadrirotor' | 'marcheur'
-  | 'sapeur' | 'mortier' | 'colosse' | 'aeronef' | 'lanceur' | 'chien' | 'harponneur'
+  | 'sapeur' | 'mortier' | 'colosse' | 'aeronef' | 'lanceur' | 'chien' | 'harponneur' | 'ignifuge'
   // boss : marcheur géant (Mécha-goliath), énorme volant (Croiseur aérien)
   | 'goliath' | 'croiseur' | 'zeppelin'
   // convoi de ravitaillement : camion blindé
@@ -35,7 +35,7 @@ export interface ReglagesMarche {
 /** Silhouette de chaque type : choisit forme de lutin et gabarit. */
 const FORMES: Record<HumanId, FormeHumain> = {
   soldat: 'fantassin', eclaireur: 'coureur', incinerateur: 'lanceFlammes', drone: 'quadrirotor',
-  marcheur: 'marcheur', sapeur: 'sapeur', artilleur: 'mortier', titan: 'colosse', barge: 'aeronef', lancefilets: 'lanceur', renifleur: 'chien', chasseur: 'harponneur',
+  marcheur: 'marcheur', sapeur: 'sapeur', artilleur: 'mortier', titan: 'colosse', barge: 'aeronef', lancefilets: 'lanceur', renifleur: 'chien', chasseur: 'harponneur', lanceflammes: 'ignifuge',
   mecha: 'goliath', croiseur: 'croiseur', zeppelin: 'zeppelin', camion: 'camion',
 };
 export function formeHumain(type: HumanId): FormeHumain { return FORMES[type]; }
@@ -43,7 +43,7 @@ export function formeHumain(type: HumanId): FormeHumain { return FORMES[type]; }
 /** Rayon (en tuiles) du corps : sert au socle, à l'ombre et au repère de danger. */
 const RAYONS: Record<FormeHumain, number> = {
   fantassin: 0.44, coureur: 0.38, lanceFlammes: 0.5, quadrirotor: 0.5, marcheur: 0.85,
-  sapeur: 0.46, mortier: 0.56, colosse: 1.6, aeronef: 0.85, lanceur: 0.5, chien: 0.4, harponneur: 0.52,
+  sapeur: 0.46, mortier: 0.56, colosse: 1.6, aeronef: 0.85, lanceur: 0.5, chien: 0.4, harponneur: 0.52, ignifuge: 0.52,
   goliath: 3.4, croiseur: 3.8, zeppelin: 3.6, camion: 0.62,
 };
 export function rayonHumain(type: HumanId): number { return RAYONS[FORMES[type]]; }
@@ -60,7 +60,7 @@ export function demiLutin(type: HumanId): number {
 
 /** Les types qui menacent le plus les organes : boss, titan, artilleur, incinérateur. */
 export function estDangereux(type: HumanId): boolean {
-  return estBoss(type) || type === 'titan' || type === 'artilleur' || type === 'incinerateur';
+  return estBoss(type) || type === 'titan' || type === 'artilleur' || type === 'incinerateur' || type === 'lanceflammes';
 }
 
 /** Les boss : Mécha-goliath, Croiseur aérien et Zeppelin-forteresse. */
@@ -135,6 +135,7 @@ export function balancementMarche(type: HumanId, r: ReglagesMarche): Balancement
     case 'chien': b = { rot: 0.1, bob: 0.03, freq: 15 }; break;
     case 'lanceur': b = { rot: 0.06, bob: 0.02, freq: 8 }; break;
     case 'harponneur': b = { rot: 0.03, bob: 0.015, freq: 5 }; break;
+    case 'ignifuge': b = { rot: 0.035, bob: 0.012, freq: 6 }; break;
     case 'camion': b = { rot: 0.01, bob: 0.012, freq: 14 }; break;
     default: b = { rot: 0.1, bob: 0.025, freq: 11 };
   }
@@ -170,6 +171,7 @@ export function contourLointain(type: HumanId): number[] {
     case 'aeronef': return [1.2, 0, 0.3, 0.9, -0.9, 0.7, -0.9, -0.7, 0.3, -0.9];
     case 'lanceur': return [1.2, 0.8, 0.3, 0.3, -0.8, 0.8, -0.8, -0.8, 0.3, -0.3, 1.2, -0.8];
     case 'harponneur': return [1.3, 0.12, 0.4, 0.5, -0.8, 0.7, -0.8, -0.7, 0.4, -0.5, 1.3, -0.12];
+    case 'ignifuge': return [1.25, 0.1, 0.5, 0.55, -0.55, 0.95, -1, 0.5, -1, -0.5, -0.55, -0.95, 0.5, -0.55, 1.25, -0.1];
     case 'chien': return [1.3, 0, 0.3, 0.45, -0.7, 0.3, -1.1, 0, -0.7, -0.3, 0.3, -0.45];
     case 'camion': return [1.1, 0.45, 1.1, -0.45, -1, -0.55, -1, 0.55];
     default: return [1.1, 0, -0.8, 0.8, -0.4, 0, -0.8, -0.8];

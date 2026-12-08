@@ -361,6 +361,8 @@ export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   | 'lancefilets' | 'renifleur'
   // riposte aux méga-bibittes : chasseur de colosses (lance-harpon)
   | 'chasseur'
+  // anti-masse : cône de flammes au sol, réservoir qui explose (voir LANCEFLAMMES)
+  | 'lanceflammes'
   // BOSS : marcheur géant et énorme volant
   | 'mecha' | 'croiseur' | 'zeppelin'
   // convoi de ravitaillement : camion blindé (jamais tiré dans un assaut, voir convoi.ts)
@@ -984,6 +986,8 @@ export interface GameState {
   /** escadrille : bombes d'acide en vol et flaques au sol (absent : aucune ; voir sim/escadrille.ts). */
   bombes?: Bombe[];
   flaques?: Flaque[];
+  /** lance-flammes : terrain qui brûle (absent : aucun ; voir sim/lanceFlammes.ts). */
+  braises?: Flaque[];
   /** lance-ciel : grappes d'épines en vol (absent : aucune ; voir sim/lanceCiel.ts). */
   lances?: Lance[];
   /** ruche flottante : plus grande distance (tuiles) franchie depuis une souche, pour le haut fait « Ciel peuplé ». */

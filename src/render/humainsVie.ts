@@ -27,7 +27,7 @@ export interface Variante {
 }
 export const VARIANTE_NEUTRE: Variante = { echelle: 1, teinte: 0, casque: false };
 
-const FANTASSINS: ReadonlySet<HumanId> = new Set<HumanId>(['soldat', 'eclaireur', 'incinerateur', 'sapeur', 'artilleur', 'lancefilets', 'chasseur']);
+const FANTASSINS: ReadonlySet<HumanId> = new Set<HumanId>(['soldat', 'eclaireur', 'incinerateur', 'sapeur', 'artilleur', 'lancefilets', 'chasseur', 'lanceflammes']);
 /** types dont la tête a la place d'un casque dans le dessin */
 const A_CASQUE: ReadonlySet<HumanId> = new Set<HumanId>(['soldat', 'eclaireur', 'sapeur']);
 

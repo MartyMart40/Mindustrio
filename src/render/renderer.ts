@@ -891,7 +891,13 @@ export class Renderer {
     let nTir = 0;
     for (const f of state.fx) {
       const max = this.fxMax.get(f) ?? Math.max(1, f.ttl), a = Math.max(0, Math.min(1, f.ttl / max));
-      if (f.kind === 'flamme' && f.humain) {
+      if (f.kind === 'flamme' && f.humain && f.id === 'lanceflammes' && f.x1 !== f.x2) {
+        // cône du lance-flammes : un grand halo au milieu, un autre au bout, un foyer à la buse (sa lueur vacille avec le feu)
+        const vac = this.calm || this.reduced ? 1 : 0.88 + 0.12 * Math.sin(time * 27 + f.x1 * 3);
+        const L = Math.hypot(f.x2 - f.x1, f.y2 - f.y1);
+        t.ajouter('feu', sx(f.x1 + (f.x2 - f.x1) * 0.35), sy(f.y1 + (f.y2 - f.y1) * 0.35), (2.2 + L * 0.5) * z, 0.95 * vac, 0, 0, f.x1 + f.y1);
+        t.ajouter('feu', sx(f.x1 + (f.x2 - f.x1) * 0.75), sy(f.y1 + (f.y2 - f.y1) * 0.75), (2.6 + L * 0.55) * z, 0.9 * vac, 0, 0, f.x2 + f.y2);
+      } else if (f.kind === 'flamme' && f.humain) {
         t.ajouter('feu', sx((f.x1 + f.x2) / 2), sy((f.y1 + f.y2) / 2), 3.4 * z, 0.9, 0, 0, f.x1 + f.y1);
         t.ajouter('feu', sx(f.x2), sy(f.y2), 2.2 * z, 0.8, 0, 0, f.x2 + f.y2);
       } else if (f.kind === 'tir') {
@@ -903,6 +909,13 @@ export class Renderer {
           nTir++;
           t.ajouter(f.humain ? 'feu' : 'bibitte', sx(f.x2), sy(f.y2), Math.max(1.5 * z, 12), 0.7 * a, 0, 0, f.x2 * 3.1 + f.y2);
         }
+      }
+    }
+    // lance-flammes : le terrain qui brûle éclaire encore un peu
+    if (state.braises !== undefined) {
+      for (const b of state.braises) {
+        if (b.x < x0 - 4 || b.x > x1 + 4 || b.y < y0 - 4 || b.y > y1 + 4) continue;
+        t.ajouter('feu', sx(b.x), sy(b.y), (b.r + 1.6) * z, 0.75 * Math.min(1, b.ttl / 30), 0, 0, b.x * 3.1 + b.y);
       }
     }
     // pluie de météores : lueur froide des fragments (qui scintille), feu du météore en chute, éclat de l'impact
@@ -2876,6 +2889,7 @@ export class Renderer {
     }
     this.drawHunts(state, x0, y0, x1, y1);
     if (state.flaques !== undefined) this.dessinerFlaques(state, x0, y0, x1, y1, time);
+    if (state.braises !== undefined) this.dessinerBraises(state, x0, y0, x1, y1, time);
     if (this.zoomNow < 15 || (this.lowDetail && state.humans.size + state.creatures.size > 120 && this.zoomNow < 26)) { this.drawUnitsFar(state, x0, y0, x1, y1, ov, time); return; }
     const niv = this.niveauAnim = niveauAnimation(this.qualPref, this.lowDetail, this.calm || this.reduced);
     const animVar = niv !== 'ancien', animMarche = marcheAnimee(niv), animActions = actionsAnimees(niv), A = this.anim;
@@ -3400,6 +3414,7 @@ export class Renderer {
         case 'flamme': {
           const dx = f.x2 - f.x1, dy = f.y2 - f.y1;
           if (dx * dx + dy * dy < 0.01) { this.drawFireball(f.x1, f.y1, a); break; }
+          if (f.id === 'lanceflammes') { this.drawCone(f, a, time); break; }
           for (let i = 1; i <= 5; i++) {
             const k = i / 5;
             const wob = Math.sin(f.ttl * 2.1 + i * 1.7) * 0.12;
@@ -3604,6 +3619,65 @@ export class Renderer {
       g.beginPath(); g.arc(f.x2, f.y2, 0.5 + k * 1.4, 0, TAU); g.stroke();
       g.globalAlpha = 1;
     }
+  }
+
+  /**
+   * Cône de flammes du lance-flammes : trois nappes qui s'emboîtent (rouge, orange, jaune) et des langues qui filent vers
+   * le bout, en s'élargissant. Fixe en Effets réduits (même forme, sans vacillement) ; moins de langues en qualité Basse.
+   */
+  private drawCone(f: Fx, a: number, time: number): void {
+    const g = this.g;
+    const dx = f.x2 - f.x1, dy = f.y2 - f.y1, L = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
+    const t = this.calm || this.reduced ? 0 : time;
+    const cx = Math.cos(ang), cy = Math.sin(ang);
+    const fl = 1 + 0.08 * Math.sin(t * 31 + f.x1 * 3);
+    g.save();
+    g.translate(f.x1, f.y1); g.rotate(ang);
+    const nappes: [string, number, number, number][] = [['#e8502a', 0.5, 1.0, 0.5], ['#ff9a3c', 0.36, 0.86, 0.62], ['#ffe08a', 0.2, 0.6, 0.75]];
+    for (const [col, demi, long, al] of nappes) {
+      const l = L * long * fl, w = l * Math.tan(demi);
+      g.globalAlpha = al * Math.min(1, a * 3 + 0.4);
+      g.fillStyle = col;
+      g.beginPath(); g.moveTo(0.35, 0); g.quadraticCurveTo(l * 0.5, -w * 0.9, l, -w * 0.25); g.quadraticCurveTo(l * 1.06, 0, l, w * 0.25); g.quadraticCurveTo(l * 0.5, w * 0.9, 0.35, 0); g.fill();
+    }
+    g.restore();
+    // langues : petites flammes qui filent le long du cône
+    const n = this.lowDetail ? 4 : 9;
+    for (let i = 0; i < n; i++) {
+      const ph = (t * 5.5 + i / n + f.x1 * 0.37) % 1, k = this.calm || this.reduced ? (i + 0.5) / n : ph;
+      const off = Math.sin(t * 17 + i * 2.3) * 0.5 * k * L * 0.5;
+      const px = f.x1 + cx * (0.4 + k * L * 0.95) - cy * off, py = f.y1 + cy * (0.4 + k * L * 0.95) + cx * off;
+      g.globalAlpha = Math.min(1, a * 3 + 0.3) * (1 - k * 0.6);
+      g.fillStyle = k < 0.35 ? '#fff0b8' : k < 0.7 ? '#ffb040' : '#e8502a';
+      g.beginPath(); g.arc(px, py, 0.1 + k * 0.28, 0, TAU); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+
+  /** Terrain enflammé par les lance-flammes : tache noircie et langues de feu qui vacillent, fondu en fin de vie. Fixe en Effets réduits. */
+  private dessinerBraises(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number): void {
+    const bs = state.braises;
+    if (bs === undefined) return;
+    const g = this.g, t = this.calm || this.reduced ? 0 : time;
+    for (let i = 0; i < bs.length; i++) {
+      const b = bs[i];
+      if (b.x < x0 - b.r - 1 || b.x > x1 + b.r + 1 || b.y < y0 - b.r - 1 || b.y > y1 + b.r + 1) continue;
+      const k = Math.min(1, b.ttl / 30, (b.max - b.ttl + 4) / 4);
+      g.globalAlpha = 0.5 * k; g.fillStyle = '#1a0f08';
+      g.beginPath(); g.arc(b.x, b.y, b.r * 0.95, 0, TAU); g.fill();
+      if (this.zoomNow < 15) { g.globalAlpha = 0.6 * k; g.fillStyle = '#ff7a2a'; g.beginPath(); g.arc(b.x, b.y, b.r * 0.6, 0, TAU); g.fill(); continue; }
+      const n = this.lowDetail ? 3 : 6;
+      for (let j = 0; j < n; j++) {
+        const a = j * 2.399 + b.x * 1.3, r0 = b.r * (0.25 + 0.55 * ((j * 0.37 + b.y) % 1));
+        const px = b.x + Math.cos(a) * r0, py = b.y + Math.sin(a) * r0;
+        const h = 0.16 + 0.1 * Math.sin(t * 13 + j * 1.9 + b.x * 2);
+        g.globalAlpha = 0.85 * k; g.fillStyle = '#e8502a';
+        g.beginPath(); g.ellipse(px, py - h * 0.4, 0.11, h * 1.1, 0, 0, TAU); g.fill();
+        g.fillStyle = '#ffb040';
+        g.beginPath(); g.ellipse(px, py - h * 0.3, 0.07, h * 0.75, 0, 0, TAU); g.fill();
+      }
+    }
+    g.globalAlpha = 1;
   }
 
   /** Boule de feu du sapeur : noyau blanc, couronne orange, anneau de choc qui s'élargit. */

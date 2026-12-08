@@ -1,4 +1,5 @@
 import { assainirEscadrille } from './escadrille';
+import { assainirBraises } from './lanceFlammes';
 import { assainirMeduseCeleste } from './meduseCeleste';
 import { assainirLances } from './lanceCiel';
 import { krakenSain } from './kraken';
@@ -232,6 +233,7 @@ export function deserialize(text: string): GameState {
   if (state.krakenNoyes !== undefined && !(Number.isFinite(state.krakenNoyes) && state.krakenNoyes >= 0)) delete state.krakenNoyes;
   // escadrille : bombes en vol, flaques, recharge et marques abîmées sont écartées ; une ancienne sauvegarde n'en a pas
   assainirEscadrille(state);
+  assainirBraises(state); // lance-flammes : braises abîmées écartées ; une ancienne sauvegarde n'en a pas
   assainirMeduseCeleste(state);
   // lance-ciel : grappes en vol et visée abîmées sont écartées ; une ancienne sauvegarde n'en a pas
   assainirLances(state);

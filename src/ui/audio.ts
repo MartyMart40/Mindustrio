@@ -40,6 +40,8 @@ export type SfxName =
   | 'zepSiffle' | 'zepBombe'
   // lance-ciel : « fwoump » grave et sec du tir d'une grappe d'épines
   | 'fwoump'
+  // lance-flammes humain : souffle de flamme qui rugit et crépite
+  | 'flamme'
   // interface : panneau qui s'ouvre ou se ferme, outil pris en main, validation
   | 'uiOuvre' | 'uiFerme' | 'uiOutil' | 'uiValide';
 
@@ -65,7 +67,7 @@ const GAP: Record<SfxName, number> = {
   krakenGronde: 3500, krakenClaque: 220, tempeteEclair: 420, tempeteVent: 1800,
   archeAiles: 2200, archeEnvol: 6000,
   zepSiffle: 1200, zepBombe: 90,
-  fwoump: 130,
+  fwoump: 130, flamme: 240,
   comete: 3000,
   uiOuvre: 90, uiFerme: 90, uiOutil: 70, uiValide: 150,
 };
