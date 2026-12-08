@@ -8,6 +8,7 @@
 import './recap.css';
 import { h } from './dom';
 import { boucleTab } from './focus';
+import { montrerZoneCopie, partagerDepuisClic } from './partage';
 import type { Style } from '../render/style';
 import { compterAssauts, court, courbe, frise, resumeCourbeTexte, graduationsTemps, releveProche, resumeTexte, tempsCourt } from './recapPlanete';
 import type { Journal, LigneFrise, Recap } from './recapPlanete';
@@ -27,8 +28,6 @@ export interface DonneesRecap {
 export interface ActionsRecap {
   /** lance le voyage vers la planète suivante */
   continuer(): void;
-  /** copie le résumé ; rend le message à afficher */
-  partager(texte: string): Promise<string>;
 }
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -256,10 +255,14 @@ export class EcranRecap {
     const etat = h('span', 'vr-etat', undefined, pied);
     etat.setAttribute('role', 'status');
     const b1 = h('button', 'vx-btn vr-partager', 'Partager', pied);
-    b1.title = 'Copie un résumé en texte';
+    b1.title = 'Partage ou copie un résumé en texte';
     b1.addEventListener('click', () => {
       b1.disabled = true;
-      act.partager(resumeTexte(r)).then((m) => { etat.textContent = m; }, () => { etat.textContent = 'Copie impossible.'; }).then(() => { b1.disabled = false; });
+      const texte = resumeTexte(r);
+      partagerDepuisClic('Voracine : ' + r.titre, texte).then((x) => {
+        etat.textContent = x.message;
+        if (x.issue === 'zone') montrerZoneCopie(corps, men, texte, 'vr-copie');
+      }, () => { etat.textContent = 'Partage impossible.'; }).then(() => { b1.disabled = false; });
     });
     const b2 = h('button', 'vx-btn vr-continuer', 'Continuer', pied);
     b2.title = 'Vers la planète ' + (r.planete + 1);

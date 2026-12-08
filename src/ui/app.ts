@@ -542,21 +542,6 @@ export function mount(root: HTMLElement): void {
     if (url) ecrirePhoto({ id: idJournal(game.seed, game.planet || 1), url });
     return url;
   }
-  function copierTexte(texte: string): Promise<string> {
-    const secours = (): string => {
-      const ta = document.createElement('textarea');
-      ta.value = texte; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select();
-      let ok = false;
-      try { ok = document.execCommand('copy'); } catch { ok = false; }
-      ta.remove();
-      return ok ? 'Résumé copié dans le presse-papiers.' : 'Copie impossible sur cet appareil.';
-    };
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(texte).then(() => 'Résumé copié dans le presse-papiers.', secours);
-    } catch { /* on tente l'ancienne méthode */ }
-    return Promise.resolve(secours());
-  }
   /** Essaimage : d'abord le récapitulatif « Planète N conquise », puis (Continuer) le voyage vers la planète suivante. */
   function swarm(gene: string): CmdResult {
     let chk: CmdResult;
@@ -582,7 +567,6 @@ export function mount(root: HTMLElement): void {
         reduit: getPref('effets') === 'reduits' || reducedMotion(), couleur: couleurColonie(style),
       }, {
         continuer: () => { const r = essaimerVraiment(gene); if (!r.ok) { hud.toast(r.reason || 'Essaimage impossible.', 'bad'); if (speed === 0 && game && !game.gameOver) setSpeed(lastSpeed || 1); } },
-        partager: copierTexte,
       });
       return { ok: true };
     } catch (e) {
