@@ -42,7 +42,7 @@ export interface PaletteCouleurs {
 /** Matières en teintes sûres, distinctes aussi par la clarté. */
 const MATIERES_DALTONIEN: Record<string, string> = {
   biomasse: '#34d1a0', minerai_fer: '#d55e00', minerai_or: '#e69f00', fer: '#d8dee6', or: '#f0e442',
-  methane: '#56b4e9', ichor: '#cc79a7', chitine: '#f2d7b0', neurogel: '#3a8dde',
+  methane: '#56b4e9', ichor: '#cc79a7', chitine: '#f2d7b0', neurogel: '#3a8dde', adn: '#fbb040',
 };
 /** Amis : bleus, du plus sombre (colosse) au plus clair (cracheuse). */
 const AMIS_DALTONIEN: Record<string, string> = {

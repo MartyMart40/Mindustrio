@@ -33,7 +33,7 @@ export const SAVE_VERSION = 2;
 // ---------------------------------------------------------------- segments compacts
 /** Champs d'un segment, dans l'ordre du format compact (connected et organ sont dérivés). */
 const SEG_FIELDS = 13;
-const ITEM_CODES: ItemId[] = ['biomasse', 'minerai_fer', 'minerai_or', 'fer', 'or', 'methane', 'ichor', 'chitine', 'neurogel'];
+const ITEM_CODES: ItemId[] = ['biomasse', 'minerai_fer', 'minerai_or', 'fer', 'or', 'methane', 'ichor', 'chitine', 'neurogel', 'adn'];
 /** parent voisin codé par sa direction (-2..-5), -1 = le cerveau, sinon la clé brute. */
 const PARENT_DIRS = [1, 0, -1, 0, 0, 1, 0, -1];
 
@@ -205,6 +205,9 @@ export function deserialize(text: string): GameState {
   state.paliers = Array.isArray(raw.paliers) ? raw.paliers : [];
   state.calmBonus = Number.isFinite(raw.calmBonus) ? raw.calmBonus : 1;
   if (!Array.isArray(raw.sites)) { state.sites = []; seedSites(state); }
+  // ADN : la relique « Poche d'ichor » est devenue « Gène fossile » (même place dans l'ordre des bienfaits)
+  state.boons = (state.boons ?? []).map((b: string) => (b === 'b_ichor' ? 'b_adn' : b));
+  for (const site of state.sites ?? []) if (site.boon === 'b_ichor') site.boon = 'b_adn';
   state.career = {
     planets: 0, waves: 0, humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0, ticks: 0,
     ...(raw.career !== null && typeof raw.career === 'object' ? raw.career : {}),

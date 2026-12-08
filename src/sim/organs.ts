@@ -7,6 +7,7 @@ import { BOSS, CREATURES, CREATURE_RULES, ECONOMY, KRAKEN, MEGA_RESERVE, OVERDRI
 import { defiMult } from './defi';
 import { besoinEpargne, epargneNee, epargneOrganePose, epargneLaisse, epargneVise, glandeLaisse, mobilisationMycelium, mobilisationUsine, reserveEpargne } from './epargne';
 import { overdriveOn } from './evolution';
+import { adnEffet } from './adn';
 import { denseOf } from './dense';
 import { arbreAbattu, arbreChocEclosion, arbrePose } from './arbre';
 import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, FANAL, ORGANS, RUCHE, STAGE_NAMES, VESSIE } from '../content/content';
@@ -98,7 +99,7 @@ export function placeOrgan(state: GameState, organ: OrganId, x: number, y: numbe
   const def = ORGANS[organ];
   if (!bac && !pay(state, def.cost)) return { ok: false, reason: 'Ressources insuffisantes.' };
   // sim-03 : les parois suivent aussi wallHp (Citadelle), comme dans rescaleHp
-  const maxHp = def.hp * state.evo.mods.organHp * (def.blocks ? state.evo.mods.wallHp ?? 1 : 1) * defiMult(state, 'organHp');
+  const maxHp = def.hp * state.evo.mods.organHp * (def.blocks ? state.evo.mods.wallHp ?? 1 : 1) * (1 + adnEffet(state.evo.mods, organ).pv) * defiMult(state, 'organHp');
   const o: Organ = {
     id: state.nextId++, type: organ, x, y,
     hp: maxHp, maxHp, connected: true, cooldown: 0, building: bac ? 0 : def.buildTicks, born: state.tick,

@@ -18,8 +18,9 @@ export const ITEMS: Record<ItemId, { name: string; color: string; desc: string }
   ichor:       { name: 'Ichor',          color: '#ff4fd8', desc: "Matière rare que ta race traque d’un monde à l’autre." },
   chitine:     { name: 'Chitine',        color: '#e8c9a0', desc: 'Fer et biomasse fusionnés par une glande. Armure des organes lourds.' },
   neurogel:    { name: 'Neurogel',       color: '#7aa8ff', desc: 'Or et méthane fusionnés par une glande. Nourrit les organes pensants.' },
+  adn:         { name: 'ADN fossile',    color: '#ffb454', desc: 'Matière rare, gardée par les humains et enfouie dans leurs sites. Se dépense en rangs pour les familles d’organes (panneau Évolution, catégorie ADN) et voyage d’une planète à l’autre.' },
 };
-export const ITEM_ORDER: ItemId[] = ['biomasse', 'fer', 'or', 'methane', 'chitine', 'neurogel', 'ichor', 'minerai_fer', 'minerai_or'];
+export const ITEM_ORDER: ItemId[] = ['biomasse', 'fer', 'or', 'methane', 'chitine', 'neurogel', 'ichor', 'adn', 'minerai_fer', 'minerai_or'];
 
 /**
  * Recettes des glandes de synthèse. Une glande se pose sur le tapis vivant et puise ses
@@ -1278,12 +1279,12 @@ export const BOSS = {
   },
   /** récompense à la chute (ressources rares). */
   reward: <Record<BossId, Cost>>{
-    moissonneuse: { or: 200, chitine: 200, methane: 150, neurogel: 100 } as Cost,
-    gyrodyne: { or: 200, chitine: 250, methane: 200, neurogel: 150 } as Cost,
-    rouleau: { or: 120, chitine: 120, neurogel: 60 } as Cost,
-    mecha: { or: 400, chitine: 300, methane: 300, neurogel: 200, ichor: 40 } as Cost,
-    croiseur: { or: 300, chitine: 400, methane: 400, neurogel: 300, ichor: 40 } as Cost,
-    zeppelin: { or: 500, chitine: 500, methane: 500, neurogel: 400, ichor: 60, fer: 300 } as Cost,
+    moissonneuse: { or: 200, chitine: 200, methane: 150, neurogel: 100, adn: 6 } as Cost,
+    gyrodyne: { or: 200, chitine: 250, methane: 200, neurogel: 150, adn: 5 } as Cost,
+    rouleau: { or: 120, chitine: 120, neurogel: 60, adn: 4 } as Cost,
+    mecha: { or: 400, chitine: 300, methane: 300, neurogel: 200, ichor: 40, adn: 6 } as Cost,
+    croiseur: { or: 300, chitine: 400, methane: 400, neurogel: 300, ichor: 40, adn: 8 } as Cost,
+    zeppelin: { or: 500, chitine: 500, methane: 500, neurogel: 400, ichor: 60, fer: 300, adn: 12 } as Cost,
   },
 };
 
@@ -1432,10 +1433,10 @@ export const CONVOI = {
   /** renfort d'un site par camion arrivé, `max` camions au plus par site : part de sa vie rendue, part de vie max ajoutée, réserve de garnison. */
   renfort: { heal: 0.04, maxHp: 0.02, reserve: 2, max: 8 },
   /** butin de chaque camion détruit, et chance d'y trouver du neurogel en plus. */
-  loot: { or: 30, chitine: 25, methane: 20 } as Cost,
+  loot: { or: 30, chitine: 25, methane: 20, adn: 1 } as Cost,
   neurogel: { chance: 0.35, n: 12 },
   /** bonus d'un convoi entièrement détruit (tous les camions). */
-  bonus: { or: 120, chitine: 60, neurogel: 25 } as Cost,
+  bonus: { or: 120, chitine: 60, neurogel: 25, adn: 3 } as Cost,
   /** les créatures en posture Chasse sans cible, à moins de rally tuiles d'un camion en route, le rejoignent. */
   rally: 70,
 };
@@ -1538,6 +1539,7 @@ export const BASE_MODS: Mods = {
   thorns: 0, tapisRadius: 0, leech: 0, deathBurst: 0, slow: 0,
   fungus: 1, hatch: 1, hatchCost: 1, fireRate: 1, wallHp: 1, corpse: 1, corpseReach: 1, stealth: 1, nidHeal: 1, calm: 1,
   venom: 0, plates: 0, wingSpeed: 0, netShort: 0, packBonus: 0,
+  adnEpine: 0, adnAiguillon: 0, adnAcide: 0, adnFouet: 0, adnParoi: 0,
 };
 
 export interface EvolutionDef {
@@ -1560,9 +1562,96 @@ export interface EvolutionDef {
   voie?: string;
   /** sim-03 : ids des évolutions incompatibles (l'une ou l'autre). */
   excludes?: string[];
+  /** ADN : famille d'organes dont cette évolution est le rang (voir ADN). Répétable à rangs, rangée dans la catégorie ADN du panneau. */
+  famille?: FamilleAdnId;
+  /** ADN : les niveaux passent PLEINS à l'essaimage (et se réveillent dès le stade requis), au lieu de la moitié au stade Cortex. */
+  plein?: boolean;
 }
 
 export const STAGE_NAMES = ['', 'Larve', 'Racine', 'Ganglion', 'Cortex'];
+
+// ------------------------------------------------------------ ADN : rangs par famille d'organes
+export type FamilleAdnId = 'epine' | 'aiguillon' | 'acide' | 'fouet' | 'paroi';
+/**
+ * Un rang de famille. degats, cadence, pv : part ajoutée (0,3 = +30 %), cumulée d'un rang à l'autre ; portee : tuiles ajoutées.
+ * `prevu` : l'effet nouveau de ce rang (étape suivante) ; en attendant, le rang donne le bonus chiffré simple écrit ici.
+ */
+export interface RangAdn { degats?: number; cadence?: number; portee?: number; pv?: number; prevu?: string }
+export interface FamilleAdnDef {
+  nom: string;
+  /** organes de la famille : seuls eux reçoivent les bonus (voir adnEffet dans sim/adn.ts). */
+  organes: OrganId[];
+  /** compteur de Mods qui porte le rang courant. */
+  mod: 'adnEpine' | 'adnAiguillon' | 'adnAcide' | 'adnFouet' | 'adnParoi';
+  /** stade requis. */
+  stade: number;
+  rangs: RangAdn[];
+}
+export const ADN = {
+  /** coût du premier rang (en ADN) et croissance par rang : 4, 6, 9, 14, 21. */
+  cout: 4, croissance: 1.5,
+  /** part de foule en plus par rang d'ADN acquis (adaptBudget : les humains s'adaptent aussi à ton ADN). */
+  parRang: 0.02,
+  familles: <Record<FamilleAdnId, FamilleAdnDef>>{
+    epine: { nom: 'Dards', organes: ['epine'], mod: 'adnEpine', stade: 1, rangs: [
+      { degats: 0.30 },
+      { cadence: 0.20, portee: 1 },
+      { degats: 0.15, prevu: 'le tir perforant' },
+      { degats: 0.35, pv: 0.25 },
+      { degats: 0.15, cadence: 0.20, portee: 1, prevu: 'la perforation de quatre humains' },
+    ] },
+    aiguillon: { nom: 'Dards du ciel', organes: ['aiguillon', 'lanceciel'], mod: 'adnAiguillon', stade: 2, rangs: [
+      { degats: 0.30 },
+      { cadence: 0.20, portee: 1 },
+      { degats: 0.15, prevu: 'la grappe qui touche d’autres volants' },
+      { degats: 0.35, pv: 0.25 },
+      { degats: 0.15, cadence: 0.20, prevu: 'la grappe de quatre volants' },
+    ] },
+    acide: { nom: 'Acides', organes: ['cracheur', 'bombarde'], mod: 'adnAcide', stade: 3, rangs: [
+      { degats: 0.30 },
+      { cadence: 0.20 },
+      { degats: 0.15, prevu: 'la zone d’acide élargie' },
+      { degats: 0.35 },
+      { degats: 0.15, cadence: 0.20, prevu: 'la zone d’acide très élargie' },
+    ] },
+    fouet: { nom: 'Fouets', organes: ['nodule'], mod: 'adnFouet', stade: 1, rangs: [
+      { degats: 0.30 },
+      { cadence: 0.20 },
+      { degats: 0.15, prevu: 'le fouet en arc' },
+      { degats: 0.35 },
+      { degats: 0.15, cadence: 0.20, prevu: 'le fouet en arc élargi' },
+    ] },
+    paroi: { nom: 'Carapaces', organes: ['paroi'], mod: 'adnParoi', stade: 2, rangs: [
+      { pv: 0.25 },
+      { pv: 0.25 },
+      { pv: 0.15, prevu: 'les ronces de paroi' },
+      { pv: 0.25 },
+      { pv: 0.15, prevu: 'les ronces de paroi renforcées' },
+    ] },
+  },
+};
+export const FAMILLES_ADN = Object.keys(ADN.familles) as FamilleAdnId[];
+
+const pct = (x: number): string => '+' + Math.round(x * 100) + ' %';
+/** Texte d'un rang, calculé depuis les données : « +30 % de dégâts, +20 % de cadence, +1 tuile de portée ». */
+export function texteRangAdn(r: RangAdn): string {
+  const p: string[] = [];
+  if (r.degats) p.push(pct(r.degats) + ' de dégâts');
+  if (r.cadence) p.push(pct(r.cadence) + ' de cadence');
+  if (r.portee) p.push('+' + r.portee + (r.portee > 1 ? ' tuiles' : ' tuile') + ' de portée');
+  if (r.pv) p.push(pct(r.pv) + ' de vie');
+  return p.join(', ') + (r.prevu ? ' (bonus provisoire en attendant ' + r.prevu + ')' : '');
+}
+/** Cible d'une famille en clair (le fouet du cerveau suit les Fouets). */
+export function ciblesFamilleAdn(id: FamilleAdnId): string {
+  const f = ADN.familles[id];
+  const noms = f.organes.map((o) => ORGANS[o].name.toLowerCase());
+  return id === 'fouet' ? 'nodules et fouet du cerveau' : noms.join(' et ');
+}
+/** Description d'une famille : la liste de ses rangs. */
+function descFamilleAdn(id: FamilleAdnId): string {
+  return 'Famille : ' + ciblesFamilleAdn(id) + '. ' + ADN.familles[id].rangs.map((r, i) => 'Rang ' + (i + 1) + ' : ' + texteRangAdn(r) + '.').join(' ');
+}
 
 export const EVOLUTIONS: EvolutionDef[] = [
   // --- stades : il faut avoir TROUVÉ et consommé la bonne matière pour passer au suivant
@@ -1658,6 +1747,13 @@ export const EVOLUTIONS: EvolutionDef[] = [
     cost: { neurogel: 40, methane: 60, ichor: 1 }, mods: { flowSpeed: 0.1, absorbRate: 0.1 }, desc: "+10 % de débit et d’absorption par niveau." },
   { id: 'm_meute', branch: 'creatures', name: 'Mutation : meute', stage: 4, repeatable: true, costGrowth: 1.6,
     cost: { biomasse: 400, neurogel: 30, ichor: 2 }, mods: { creatureHp: 0.1, creatureDamage: 0.1 }, desc: '+10 % aux créatures par niveau.' },
+
+  // --- ADN : un rang par achat, cinq rangs par famille (voir ADN) ; les rangs restent d'une planète à l'autre
+  ...FAMILLES_ADN.map((id): EvolutionDef => ({
+    id: 'adn_' + id, branch: 'defense', name: ADN.familles[id].nom, stage: ADN.familles[id].stade, repeatable: true, maxLevel: 5,
+    costGrowth: ADN.croissance, cost: { adn: ADN.cout }, mods: { [ADN.familles[id].mod]: 1 }, famille: id, plein: true,
+    desc: descFamilleAdn(id),
+  })),
 ];
 
 // ------------------------------------------------------------ difficulté
@@ -1985,7 +2081,7 @@ export const CONQUEST = {
     /** patrouille vers le cerveau, à intervalle régulier, une fois le premier bastion détruit (et dès patrolFromWave). */
     patrol: 3, patrolTicks: 240 * TPS, patrolFromWave: 5,
     /** butin : les humains y gardent l'ichor qu'ils ont extrait (trois bastions paient l'essentiel du stade Cortex). */
-    loot: { fer: 200, or: 100, chitine: 60, ichor: 20 } as Cost,
+    loot: { fer: 200, or: 100, chitine: 60, ichor: 20, adn: 3 } as Cost,
   },
   fortress: {
     hp: 16000, range: 11, damage: 22, cooldown: 26, shots: 1, splash: 2,
@@ -1993,7 +2089,7 @@ export const CONQUEST = {
     patrol: 6, patrolTicks: 150 * TPS, patrolFromWave: 6,
     /** une garnison sur titanEvery sort avec un titan. */
     titanEvery: 4,
-    loot: { fer: 500, or: 300, chitine: 200, neurogel: 100, ichor: 20 } as Cost,
+    loot: { fer: 500, or: 300, chitine: 200, neurogel: 100, ichor: 20, adn: 8 } as Cost,
   },
   /** par bastion détruit : vie et dégâts des bastions restants et de la forteresse, budget des assauts, durée du répit. */
   reprisal: { hp: 0.15, damage: 0.2, budget: 0.12, calm: 0.96 },
@@ -2061,7 +2157,7 @@ export const SITE_RULES = {
   /** cocon : la capture s'arrête si le stock de biomasse tombe sous ce seuil. */
   coconFloor: 100,
   /** antenne : vie, butin, allongement du répit. */
-  antenne: { hp: 1400, level: 2, loot: { fer: 150, or: 80 } as Cost, calm: 1.2 },
+  antenne: { hp: 1400, level: 2, loot: { fer: 150, or: 80, adn: 3 } as Cost, calm: 1.2 },
   /** progression perdue par seconde quand le lien est coupé (en tics). */
   decay: TPS / 2,
 };
@@ -2078,7 +2174,7 @@ export const BOONS: Record<string, BoonDef> = {
   b_carapace: { name: 'Carapace fossile', desc: 'Organes et tentacules ont 25 % de vie en plus.', mods: { organHp: 0.25 } },
   b_ponte: { name: 'Ponte ancienne', desc: '+25 % de créatures par organe qui en couve (5 au lieu de 4 par couveuse), et les créatures font 20 % de dégâts en plus.', mods: { brood: 0.25, creatureDamage: 0.2 } },
   b_digestion: { name: 'Estomac fossile', desc: 'Digesteurs et glandes travaillent 50 % plus vite.', mods: { plantRate: 0.5 } },
-  b_ichor: { name: "Poche d’ichor", desc: '+12 ichor tout de suite.', gain: { ichor: 12 } },
+  b_adn: { name: 'Gène fossile', desc: '+8 ADN fossile tout de suite.', gain: { adn: 8 } },
 };
 export const BOON_ORDER = Object.keys(BOONS);
 
@@ -2102,11 +2198,11 @@ export const PALIERS: PalierDef[] = [
   { id: 'p_tues250', name: 'Fléau', desc: 'Tuer 250 humains.', stat: 'humansKilled', want: 250, reward: { chitine: 60 } },
   { id: 'p_stade3', name: 'Ganglion', desc: 'Atteindre le stade Ganglion.', stat: 'stage', want: 3, reward: { biomasse: 300 } },
   { id: 'p_bastion1', name: 'Brèche', desc: 'Détruire un bastion.', stat: 'bastions', want: 1, reward: { chitine: 100 } },
-  { id: 'p_site4', name: 'Maître des lieux', desc: 'Capturer 4 sites de la carte.', stat: 'sitesCaptured', want: 4, reward: { ichor: 8 } },
+  { id: 'p_site4', name: 'Maître des lieux', desc: 'Capturer 4 sites de la carte.', stat: 'sitesCaptured', want: 4, reward: { ichor: 8, adn: 2 } },
   { id: 'p_assaut15', name: 'Endurant', desc: 'Survivre à 15 assauts.', stat: 'wavesSurvived', want: 15, reward: { or: 150 } },
-  { id: 'p_bastion3', name: 'Siège mené', desc: 'Détruire 3 bastions.', stat: 'bastions', want: 3, reward: { neurogel: 40 } },
-  { id: 'p_tues1000', name: 'Extermination', desc: 'Tuer 1000 humains.', stat: 'humansKilled', want: 1000, reward: { ichor: 10 } },
-  { id: 'p_assaut30', name: 'Inébranlable', desc: 'Survivre à 30 assauts.', stat: 'wavesSurvived', want: 30, reward: { neurogel: 80 } },
+  { id: 'p_bastion3', name: 'Siège mené', desc: 'Détruire 3 bastions.', stat: 'bastions', want: 3, reward: { neurogel: 40, adn: 3 } },
+  { id: 'p_tues1000', name: 'Extermination', desc: 'Tuer 1000 humains.', stat: 'humansKilled', want: 1000, reward: { ichor: 10, adn: 3 } },
+  { id: 'p_assaut30', name: 'Inébranlable', desc: 'Survivre à 30 assauts.', stat: 'wavesSurvived', want: 30, reward: { neurogel: 80, adn: 3 } },
   // contenu-01 : milieu et fin de partie (v: 2). Aucune récompense en biomasse.
   { id: 'p_pousse1500', v: 2, name: 'Toile vivante', desc: 'Faire pousser 1500 tuiles de tentacule.', stat: 'segmentsGrown', want: 1500, reward: { fer: 200 } },
   { id: 'p_evo12', v: 2, name: 'Lignée riche', desc: 'Acquérir 12 évolutions.', stat: 'evolutions', want: 12, reward: { or: 120 } },
@@ -2116,8 +2212,8 @@ export const PALIERS: PalierDef[] = [
   { id: 'p_adapt3', v: 2, name: 'Chair changeante', desc: 'Prendre 3 adaptations.', stat: 'adaptations', want: 3, reward: { neurogel: 40 } },
   { id: 'p_puls3', v: 2, name: 'Instinct sûr', desc: 'Assouvir 3 pulsions.', stat: 'pulsions', want: 3, reward: { chitine: 100 } },
   { id: 'p_poste12', v: 2, name: 'Terre brûlée', desc: 'Détruire 12 avant-postes.', stat: 'outpostsDestroyed', want: 12, reward: { chitine: 150 } },
-  { id: 'p_assaut20', v: 2, name: 'Vétéran', desc: 'Survivre à 20 assauts.', stat: 'wavesSurvived', want: 20, reward: { chitine: 150 } },
-  { id: 'p_stade4', v: 2, name: 'Cortex', desc: 'Atteindre le stade Cortex.', stat: 'stage', want: 4, reward: { ichor: 4 } },
+  { id: 'p_assaut20', v: 2, name: 'Vétéran', desc: 'Survivre à 20 assauts.', stat: 'wavesSurvived', want: 20, reward: { chitine: 150, adn: 2 } },
+  { id: 'p_stade4', v: 2, name: 'Cortex', desc: 'Atteindre le stade Cortex.', stat: 'stage', want: 4, reward: { ichor: 4, adn: 2 } },
   { id: 'p_ichor30', v: 2, name: 'Sang des mondes', desc: "Absorber 30 ichor avec tes tentacules.", stat: 'absorbed.ichor', want: 30, reward: { neurogel: 60 } },
   { id: 'p_puls7', v: 2, name: 'Sans relâche', desc: 'Assouvir 7 pulsions.', stat: 'pulsions', want: 7, reward: { ichor: 4 } },
 ];
@@ -2169,9 +2265,9 @@ export const PULSIONS: PulsionDef[] = [
   { id: 'u_fer',     name: 'Soif de fer',        desc: 'Absorber 375 minerai de fer.', stat: 'absorbed.minerai_fer', want: 375, ticks: 6 * 60 * TPS, minStage: 2, maxStage: 3, reward: { or: 30 } },
   { id: 'u_sang',    name: 'Soif de sang',       desc: 'Tuer 38 humains.',          stat: 'humansKilled', want: 38, ticks: 6 * 60 * TPS, minStage: 2, maxStage: 3, reward: { chitine: 30 } },
   { id: 'u_chitine', name: 'Envie de carapace',  desc: 'Fabriquer 150 chitine.',    stat: 'produced.chitine', want: 150, ticks: 6 * 60 * TPS, minStage: 2, maxStage: 3, reward: { or: 40 } },
-  { id: 'u_site',    name: 'Appel des reliques', desc: 'Capturer un site de la carte.', stat: 'sitesCaptured', want: 1, ticks: 8 * 60 * TPS, minStage: 2, reward: { ichor: 2 } },
+  { id: 'u_site',    name: 'Appel des reliques', desc: 'Capturer un site de la carte.', stat: 'sitesCaptured', want: 1, ticks: 8 * 60 * TPS, minStage: 2, reward: { ichor: 2, adn: 1 } },
   { id: 'u_poste',   name: 'Rage de conquête',   desc: 'Détruire un avant-poste.',  stat: 'outpostsDestroyed', want: 1, ticks: 8 * 60 * TPS, minStage: 3, reward: { neurogel: 15 } },
   { id: 'u_gel',     name: 'Fièvre nerveuse',    desc: 'Fabriquer 120 neurogel.',   stat: 'produced.neurogel', want: 120, ticks: 6 * 60 * TPS, minStage: 3, reward: { ichor: 1 } },
   { id: 'u_methane', name: 'Souffle chaud',      desc: 'Absorber 200 méthane.',     stat: 'absorbed.methane', want: 200, ticks: 6 * 60 * TPS, minStage: 3, reward: { chitine: 40 } },
-  { id: 'u_carnage', name: 'Frénésie',           desc: 'Tuer 80 humains.',          stat: 'humansKilled', want: 80, ticks: 6 * 60 * TPS, minStage: 4, reward: { ichor: 2 } },
+  { id: 'u_carnage', name: 'Frénésie',           desc: 'Tuer 80 humains.',          stat: 'humansKilled', want: 80, ticks: 6 * 60 * TPS, minStage: 4, reward: { ichor: 2, adn: 1 } },
 ];

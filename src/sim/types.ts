@@ -25,7 +25,9 @@ export interface Pt { x: number; y: number }
 export type ItemId =
   | 'biomasse' | 'minerai_fer' | 'minerai_or' | 'fer' | 'or' | 'methane' | 'ichor'
   /** matières composées, fabriquées par une glande de synthèse. */
-  | 'chitine' | 'neurogel';
+  | 'chitine' | 'neurogel'
+  /** ADN fossile : matière rare gagnée sur les humains et les sites, dépensée en rangs d'organes (voir ADN dans content.ts). */
+  | 'adn';
 export type Stock = Record<ItemId, number>;
 export type Cost = Partial<Record<ItemId, number>>;
 
@@ -665,6 +667,12 @@ export interface Mods {
   wingSpeed: number;     // vitesse de plus des créatures volantes
   netShort: number;      // part de la durée des filets des lance-filets retirée (0.2 = 20 % plus courts)
   packBonus: number;     // dégâts en plus par autre créature qui attaque la même cible (0.02 = +2 %)
+  // ---- ADN : rang (0 à 5) de chaque famille d'organes, additif, base 0 (voir ADN et rangAdn dans content.ts)
+  adnEpine: number;      // Dards (épine)
+  adnAiguillon: number;  // Dards du ciel (aiguillon, lance-ciel)
+  adnAcide: number;      // Acides (cracheur, bombarde)
+  adnFouet: number;      // Fouets (nodule, fouet du cerveau)
+  adnParoi: number;      // Carapaces (paroi)
   // ---- fin sim-03
 }
 

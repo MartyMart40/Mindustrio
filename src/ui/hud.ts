@@ -12,6 +12,7 @@ import type { CategorieEvoId } from './categoriesEvo';
 import { NodeKind, TPS } from '../sim/types';
 import type { CmdResult, Cost, CreatureId, Difficulty, GameState, HumanId, ItemId, OrganId, PostureId } from '../sim/types';
 import { canEvolve, evolutionCost, methaneBudget } from '../sim/evolution';
+import { rangsAdn } from '../sim/adn';
 import { ligneMethane } from './methane';
 import type { LigneMethane } from './methane';
 import { previewWave } from '../sim/waves';
@@ -2823,7 +2824,7 @@ export class Hud {
     // stock
     for (const id of ITEM_ORDER) {
       const v = state.stock[id];
-      if (!this.seen.has(id) && (id === 'biomasse' || v >= 1 || state.stats.absorbed[id] > 0)) this.seen.add(id);
+      if (!this.seen.has(id) && (id === 'biomasse' || v >= 1 || state.stats.absorbed[id] > 0 || (id === 'adn' && rangsAdn(state.evo.mods) > 0))) this.seen.add(id); // l'ADN n'apparaît qu'une fois obtenu
       const els = this.stockEls.get(id);
       if (!els) continue;
       const show = this.seen.has(id);
