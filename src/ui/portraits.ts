@@ -14,6 +14,7 @@ import { cadenceVol, imageDePhase, marcheAnimee, niveauAnimation, tempsImage } f
 import { demiLutin } from '../render/humains';
 import { surcoucheZeppelin } from '../render/zeppelinDessin';
 import { portraitArche } from '../render/arche';
+import { portraitVessie } from '../render/vessie';
 import { BOSS } from '../content/content';
 import type { Human } from '../sim/types';
 import { habillerLutin } from '../render/styleLutin';
@@ -275,6 +276,8 @@ export function dessinerSujet(g: Ctx, f: FicheBestiaire, c: CtxPortrait): void {
   const col = couleurAmi(c.pal, id, ORGANS[id].color);
   // l'Arche volante : la vraie île ailée en vol, pas l'icône de son chantier (ses lutins demandent un vrai canevas)
   if (id === 'arche' && typeof document !== 'undefined') { portraitArche(g, cx, cy, c.w / ENVERGURE_ARCHE, t, c.fige, col, c.mode, c.dpr); return; }
+  // la Vessie-sentinelle : le ballon en vol, filaments pendus, pas la souche de son chantier
+  if (id === 'vessie' && typeof document !== 'undefined') { portraitVessie(g, cx, cy, Math.min(c.h / 3.4, c.w / 2.3), t, c.fige, col, c.mode, c.dpr); return; }
   drawOrgan(g, id, cx, cy, u, t * 0.7, col);
 }
 

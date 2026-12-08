@@ -300,7 +300,7 @@ export interface ViseRuche { id: number; to: { x: number; y: number } | null; ok
 /** Trajectoire directe vers la tuile visée (vert si elle peut y aller, rouge sinon) ; la portée se lit dans le refus. */
 export function dessinerViseeRuche(g: Ctx, state: GameState, v: ViseRuche, time: number, calm: boolean): void {
   const o = state.organs.get(v.id);
-  const r = o?.ruche;
+  const r = o?.ruche ?? o?.vessie;
   if (o === undefined || r === undefined || v.to === null) return;
   const t = calm ? 0 : time;
   const col = v.ok ? 'rgba(150,255,170,0.95)' : 'rgba(255,110,90,0.95)';

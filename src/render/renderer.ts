@@ -70,6 +70,7 @@ import type { ViseArche } from './arche';
 import { filamentsActifs, phaseSoin } from '../sim/meduseCeleste';
 import { dessinerRuches, dessinerViseeRuche, hauteurEnvol } from './ruche';
 import type { ViseRuche } from './ruche';
+import { dessinerVessies, hauteurVessie } from './vessie';
 import { hatchOf } from '../sim/orders';
 import { dessinerRalliement, dessinerDrapeauPropre } from './drapeau';
 import type { OptionsDrapeau } from './drapeau';
@@ -229,7 +230,7 @@ const ORGAN_CAT: Record<string, string> = {
   nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, spawner: CAT_COL.recolte, vortex: CAT_COL.recolte, pont: CAT_COL.recolte, poche: CAT_COL.digestion,
   digesteur: CAT_COL.digestion, glande: CAT_COL.digestion,
   epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, lanceciel: CAT_COL.defense, meduse: CAT_COL.defense, ouvrieres: CAT_COL.defense, nid: CAT_COL.defense,
-  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, terrier: CAT_COL.attaque, cocon_royal: CAT_COL.attaque, aerodrome: CAT_COL.attaque, ruchevol: CAT_COL.attaque,
+  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, terrier: CAT_COL.attaque, cocon_royal: CAT_COL.attaque, aerodrome: CAT_COL.attaque, ruchevol: CAT_COL.attaque, vessie: CAT_COL.defense,
 };
 /** onde du réseau : vitesse (tuiles par seconde) et épaisseur de la fenêtre (tuiles de réseau) */
 const PULSE_SPEED = 9;
@@ -677,7 +678,7 @@ export class Renderer {
     if (!sk.has('seg')) { dessinerPontAerien(g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); this.drawFlow(state, x0, y0, x1, y1, time, lod); }
     if (ov.visePont) dessinerVisee(g, state, ov.visePont, time, this.calm || this.reduced);
     this.drawTraces(state);
-    if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); dessinerMeduses(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerOuvrieres(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerRuches(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal, dpr }); dessinerArche(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal, dpr }); }
+    if (!sk.has('unit')) { drawSites(this.g, state, x0, y0, x1, y1, time, z, this.lowDetail); this.drawUnits(state, x0, y0, x1, y1, time, ov); dessinerMeduses(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerOuvrieres(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal }); dessinerRuches(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal, dpr }); dessinerVessies(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, bas: this.lowDetail, pal: this.pal, dpr }); dessinerArche(this.g, state, x0, y0, x1, y1, time, z, { calm: this.calm || this.reduced, pal: this.pal, dpr }); }
     // drapeau de ralliement : posé, puis aperçu translucide sous le doigt quand l'outil est en main
     if (state.ralliement !== undefined || ov.viseRalliement) {
       const od: OptionsDrapeau = { calm: this.calm || this.reduced, lowDetail: this.lowDetail, zoom: z, time, alpha: 1 };
@@ -776,6 +777,13 @@ export class Renderer {
       const hy = r.y - hauteurEnvol(r.z);
       t.ajouter('organe', sx(r.x), sy(hy - 0.4), 4.2 * z, 0.85, 0, 0, o.id + 0.5);
       t.ajouter('bibitte', sx(r.x), sy(hy + 0.3), 2.4 * z, 0.7, 0, 0, o.id + 0.9);
+    }
+    // vessies-sentinelles : lueur douce du gaz, qui suit sa position en l'air
+    for (const o of state.organs.values()) {
+      const v = o.vessie;
+      if (v === undefined || v.x < x0 - 4 || v.x > x1 + 4 || v.y < y0 - 6 || v.y > y1 + 4) continue;
+      const hy = v.y - hauteurVessie(v.z) - 0.8;
+      t.ajouter('bibitte', sx(v.x), sy(hy), 3.2 * z, 0.75, 0, 0, o.id + 0.6);
     }
     // l'Arche volante : lueur de la corolle et du ventre de l'île, qui suit sa position en l'air (chantier : plus faible, au sol)
     const arc = state.arche;
@@ -2523,7 +2531,7 @@ export class Renderer {
             const px = Math.round(ta * x + te - S / 2), py = Math.round(ta * y + tf - S / 2);
             g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, (px - te) / ta, (py - tf) / ta, S / ta, S / ta);
           }
-        } else drawOrgan(g, o.type, x, y, sc, tAng, def.color, (o.type === 'pont' && o.pont !== undefined) || (o.type === 'ruchevol' && o.ruche !== undefined) ? 1 : 0); // pont, ruche : kick = ballon parti
+        } else drawOrgan(g, o.type, x, y, sc, tAng, def.color, (o.type === 'pont' && o.pont !== undefined) || (o.type === 'ruchevol' && o.ruche !== undefined) || (o.type === 'vessie' && o.vessie !== undefined) ? 1 : 0); // pont, ruche : kick = ballon parti
       }
       if (def.maxRate && o.building <= 0) {
         // voyant d'état des organes de traitement : vert actif, orange ralenti, gris à l'arrêt, rouge coupé

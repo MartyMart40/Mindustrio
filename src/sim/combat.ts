@@ -21,6 +21,7 @@ import { tickMeduses } from './meduse';
 import { drapeauPropre, RAYON_RALLIEMENT, RAYON_POURSUITE, RAYON_CONTACT, rayonOutpostRalliement } from './ralliement';
 import { drapeauProche } from './ralliement';
 import { ruchePatrouille, tickRuches } from './ruche';
+import { tickVessies } from './vessie';
 import { tickArche } from './arche';
 import { explosionReservoir, salve, tickBraises } from './lanceFlammes';
 import type { Visiteur } from './lanceFlammes';
@@ -2136,6 +2137,7 @@ export function tickCombat(state: GameState): void {
   tickDefense(state);
   tickMeduses(state, allHumans);
   tickRuches(state, allHumans);
+  tickVessies(state, allHumans);
   tickArche(state, allHumans);
   tickOuvrieres(state, allHumans);
   tickCreatures(state);

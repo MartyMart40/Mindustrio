@@ -123,6 +123,8 @@ export type OrganId =
   | 'aerodrome'
   /** ruche flottante : s'élève une fois mûre et dérive où le joueur la mène (voir ruche.ts). */
   | 'ruchevol'
+  /** défense volante : ballon de gaz qui flotte, crache des filaments collants sur les volants humains (voir vessie.ts). */
+  | 'vessie'
   /** défense antiaérienne à longue portée : grappes d'épines en cloche (voir lanceCiel.ts). */
   | 'lanceciel'
   /** défense volante : nid qui garde une méduse flottante, ne touche que l'air. */
@@ -167,6 +169,23 @@ export interface Ruche {
   /** dernier dard : lieu d'impact et tics restants (rendu) */
   dx: number; dy: number; dt: number;
   /** point d'attache du fil de soie : l'élément relié le plus proche (recalculé de temps en temps) */
+  ax: number; ay: number;
+  /** distance maximale (tuiles) atteinte depuis la souche */
+  max: number;
+}
+
+/** Vessie-sentinelle en l'air (voir VESSIE et sim/vessie.ts) : position, hauteur d'envol, destination, vie, filaments. */
+export interface Vessie {
+  x: number; y: number; hp: number;
+  /** envol de 0 (au sol) à 1 (en l'air, mobile) */
+  z: number;
+  /** destination (tuile), absente si elle stationne */
+  tx?: number; ty?: number;
+  /** tics avant la prochaine salve de filaments */
+  cd: number;
+  /** dernière salve : ids des volants collés et tics restants (rendu) */
+  tg: number[]; dt: number;
+  /** point d'attache du cordon : l'élément relié le plus proche (recalculé de temps en temps) */
   ax: number; ay: number;
   /** distance maximale (tuiles) atteinte depuis la souche */
   max: number;
@@ -248,6 +267,8 @@ export interface Organ {
   pont?: PontVol;
   /** ruche flottante : la ruche en l'air (absente avant le premier tic de l'organe mûr). */
   ruche?: Ruche;
+  /** Vessie-sentinelle : le ballon en l'air (absent avant le premier tic de l'organe mûr). */
+  vessie?: Vessie;
   /** Zeppelin-forteresse : tic jusqu'auquel l'organe est éclairé par le projecteur (il encaisse davantage de dégâts) ; absent : dans l'ombre. */
   lit?: number;
   /** tic de la pose (droit à l'erreur, voir ANNULATION) ; absent = ancienne sauvegarde, jamais remboursé en entier. */
@@ -665,6 +686,11 @@ export type SimEvent =
   | { type: 'rucheVol'; x: number; y: number; tx: number; ty: number }
   | { type: 'rucheDard'; x: number; y: number; tx: number; ty: number }
   | { type: 'rucheChute'; x: number; y: number }
+  /** Vessie-sentinelle : elle s'élève (x, y), part vers (tx, ty), crache des filaments sur n volants depuis (x, y), ou éclate en (x, y). */
+  | { type: 'vessieEnvol'; x: number; y: number }
+  | { type: 'vessieVol'; x: number; y: number; tx: number; ty: number }
+  | { type: 'vessieFil'; x: number; y: number; n: number }
+  | { type: 'vessieChute'; x: number; y: number }
   /** Arche volante : elle s'élève (x, y), part vers (tx, ty), lâche un dard sur (tx, ty), ou s'écrase en (x, y). */
   | { type: 'archeEnvol'; x: number; y: number }
   | { type: 'archeVol'; x: number; y: number; tx: number; ty: number }
@@ -1041,6 +1067,8 @@ export type Command =
   | { type: 'pont'; id: number; x: number; y: number }
   /** ruche flottante : l'organe `id` dérive vers la tuile (x, y). */
   | { type: 'ruche'; id: number; x: number; y: number }
+  /** Vessie-sentinelle : l'organe `id` dérive vers la tuile (x, y). */
+  | { type: 'vessie'; id: number; x: number; y: number }
   /** Arche volante : elle dérive vers la tuile (x, y). */
   | { type: 'arche'; x: number; y: number }
   /** Kraken des lacs : l'envoyer vers le lac de la tuile d'eau (x, y). */

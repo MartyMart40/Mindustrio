@@ -77,6 +77,8 @@ import { annonceNueeMere, conseilNueeMere, pastilleNueeMere } from './nueeMereUi
 import { barreKraken, conseilKraken, conseilKrakenEclos, conseilStadeKraken, grandLacRelie, libelleKraken, lignesAbysse } from './krakenUi';
 import { commandeToucher, conseilRalliement, ligneRalliement, messagePose, MESSAGE_LEVE } from './ralliementUi';
 import { barreRuche, conseilRuche, conseilStadeRuche, libelleRuche, lignesRuche } from './rucheUi';
+import { planVessie } from '../sim/vessie';
+import { barreVessie, conseilStadeVessie, conseilVessie, libelleVessie, lignesVessie } from './vessieUi';
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, prefereCerveau, proposalText } from './pousse';
 import type { Proposition } from './pousse';
 import { stalePointerIds } from './pointeurs';
@@ -1319,6 +1321,15 @@ export function mount(root: HTMLElement): void {
       rucheVise = o.id; rucheCible = null;
       return;
     }
+    if (o && !game.gameOver && o.type === 'vessie') {
+      // « Déplacer » : même bouton de fiche, la visée est celle de la vessie-sentinelle (partagée avec la ruche)
+      if (libelleVessie(o) === undefined) return;
+      closeInspect();
+      selectTool({ kind: 'aucun' });
+      clearPending();
+      rucheVise = o.id; rucheCible = null;
+      return;
+    }
     if (!o || game.gameOver || libellePont(o) === undefined) return;
     closeInspect();
     selectTool({ kind: 'aucun' });
@@ -1342,10 +1353,12 @@ export function mount(root: HTMLElement): void {
     }
   }
   /** Un toucher en visée de ruche : le point devient la cible ; retoucher une cible valide lance la dérive. */
+  /** Plan d'un déplacement en l'air : la visée sert à la ruche flottante comme à la vessie-sentinelle. */
+  const planVol = (id: number, x: number, y: number): CmdResult => game.organs.get(id)?.type === 'vessie' ? planVessie(game, id, x, y) : planRuche(game, id, x, y);
   function actRuche(t: Pt): void {
     const o = game.organs.get(rucheVise);
-    if (!o || o.ruche === undefined) { rucheVise = 0; rucheCible = null; return; }
-    if (rucheCible && rucheCible.x === t.x && rucheCible.y === t.y && planRuche(game, rucheVise, t.x, t.y).ok) { confirmRuche(); return; }
+    if (!o || (o.ruche === undefined && o.vessie === undefined)) { rucheVise = 0; rucheCible = null; return; }
+    if (rucheCible && rucheCible.x === t.x && rucheCible.y === t.y && planVol(rucheVise, t.x, t.y).ok) { confirmRuche(); return; }
     rucheCible = { x: t.x, y: t.y };
   }
   /** Un toucher en visée de l'Arche : le point devient la cible ; retoucher une cible valide lance la dérive. */
@@ -1419,7 +1432,7 @@ export function mount(root: HTMLElement): void {
   }
   function confirmRuche(): void {
     if (!rucheVise || !rucheCible || game.gameOver) return;
-    const r = command({ type: 'ruche', id: rucheVise, x: rucheCible.x, y: rucheCible.y });
+    const r = command({ type: game.organs.get(rucheVise)?.type === 'vessie' ? 'vessie' : 'ruche', id: rucheVise, x: rucheCible.x, y: rucheCible.y });
     if (r.ok) {
       rucheVise = 0; rucheCible = null;
       sfx.play('organe');
@@ -1987,7 +2000,7 @@ export function mount(root: HTMLElement): void {
         subject: 'o' + o.id, organ: o.type, title: def.name, hp: { cur: Math.ceil(o.hp), max: Math.ceil(o.maxHp) }, status: sp.status,
         desc: def.desc, more, next: nextLabel(ids, o.id), tune: tunable(o.type), codex: true, remove: true,
         annulable: ficheFraiche(o.id), orders: consigneModel(o, consignesAuxAutres(game.organs, o.id).length, game),
-        same: true, copier: copierLabel(o.id), pont: libelleKraken(game, o) ?? libelleCyclone(game, o) ?? libelleRuche(o) ?? libellePont(o),
+        same: true, copier: copierLabel(o.id), pont: libelleKraken(game, o) ?? libelleCyclone(game, o) ?? libelleRuche(o) ?? libelleVessie(o) ?? libellePont(o),
       };
     }
     const k = tkey(s.tx, s.ty);
@@ -2536,6 +2549,7 @@ export function mount(root: HTMLElement): void {
           hud.toast('Le cerveau-mère atteint le stade ' + (STAGE_NAMES[ev.stage] || ev.stage) + '.', 'good', undefined, 'stade');
           if (ev.stage === 3) { const cm = conseilStade3(methaneBudget(game, 'stade4')); if (cm) adviseOnce('conseil-methane-s4', cm); }
           { const cr = conseilStadeRuche(ev.stage); if (cr !== null) adviseOnce('conseil-ruche-stade', cr); }
+          { const cv = conseilStadeVessie(ev.stage); if (cv !== null) adviseOnce('conseil-vessie-stade', cv); }
           { const ca = conseilStadeArche(ev.stage); if (ca !== null) adviseOnce('conseil-arche-stade', ca); }
           { const ck = conseilStadeKraken(ev.stage); if (ck !== null && grandLacRelie(game) !== null) adviseOnce('conseil-kraken', conseilKraken()); }
           break;
@@ -2612,6 +2626,25 @@ export function mount(root: HTMLElement): void {
           break;
         case 'rucheVol':
           hud.toast('La ruche dérive vers sa destination.', 'good', { x: ev.tx, y: ev.ty }, 'ruche');
+          break;
+        case 'vessieEnvol':
+          sfx.play('organe');
+          hud.toast('Ta vessie-sentinelle se gonfle et s’élève.', 'good', { x: ev.x, y: ev.y }, 'vessie');
+          adviseOnce('conseil-vessie', conseilVessie());
+          break;
+        case 'vessieVol':
+          hud.toast('La vessie flotte vers sa destination.', 'good', { x: ev.tx, y: ev.ty }, 'vessie');
+          break;
+        case 'vessieFil': {
+          // les filaments s'entendent (à peine hors de la vue), plus ou moins à gauche ou à droite selon leur place à l'écran
+          const sxv = cam.sx(ev.x), syv = cam.sy(ev.y);
+          const vue = sxv >= 0 && sxv <= cam.w && syv >= 0 && syv <= cam.h;
+          sfx.play('dard', vue ? 0.7 : 0.15, Math.max(-1, Math.min(1, (sxv / Math.max(1, cam.w)) * 2 - 1)));
+          break;
+        }
+        case 'vessieChute':
+          sfx.play('explosion', 0.7);
+          hud.toast('La vessie-sentinelle éclate !', 'bad', { x: ev.x, y: ev.y }, 'vessie');
           break;
         case 'rucheDard': {
           // le dard s'entend (à peine hors de la vue), plus ou moins à gauche ou à droite selon sa place à l'écran
@@ -3445,6 +3478,8 @@ export function mount(root: HTMLElement): void {
         for (const l of lignesPont(game, organ)) lines.push(l);
       } else if (od.ruchevol) {
         for (const l of lignesRuche(organ)) lines.push(l);
+      } else if (od.vessie) {
+        for (const l of lignesVessie(organ)) lines.push(l);
       } else if (od.abysse) {
         for (const l of lignesAbysse(game, organ)) lines.push(l);
       } else if (organ.type === 'cocon_royal') {
@@ -3704,7 +3739,7 @@ export function mount(root: HTMLElement): void {
     overlay.viseDrapeau = drapeauVise ? { id: drapeauVise, to: overlay.hover } : null;
     if (rucheVise) {
       const ro = game.organs.get(rucheVise);
-      if (game.gameOver || !ro || ro.ruche === undefined || tool.kind !== 'aucun') { rucheVise = 0; rucheCible = null; }
+      if (game.gameOver || !ro || (ro.ruche === undefined && ro.vessie === undefined) || tool.kind !== 'aucun') { rucheVise = 0; rucheCible = null; }
     }
     if (archeVise && (game.gameOver || tool.kind !== 'aucun' || archeAncre(game) === null)) { archeVise = false; archeCible = null; }
     {
@@ -3726,7 +3761,7 @@ export function mount(root: HTMLElement): void {
     overlay.viseRalliement = tool.kind === 'ralliement' && !game.gameOver ? overlay.hover : null;
     {
       const rto = rucheVise ? (rucheCible ?? overlay.hover) : null;
-      overlay.viseRuche = rucheVise ? { id: rucheVise, to: rto, ok: rto !== null && planRuche(game, rucheVise, rto.x, rto.y).ok } : null;
+      overlay.viseRuche = rucheVise ? { id: rucheVise, to: rto, ok: rto !== null && planVol(rucheVise, rto.x, rto.y).ok } : null;
     }
     {
       const to = pontVise ? (pontCible ?? overlay.hover) : null;
@@ -3832,7 +3867,7 @@ export function mount(root: HTMLElement): void {
         }
         else if (pontVise) { bar = barrePont(game, pontVise, pontCible); onOk = confirmPont; onNo = clearPending; }
         else if (drapeauVise) { bar = { text: 'Touche un point de la carte pour y planter le drapeau de cette couveuse.', ok: true, action: 'Annuler' }; onOk = clearPending; onNo = clearPending; }
-        else if (rucheVise) { bar = barreRuche(game, rucheVise, rucheCible); onOk = confirmRuche; onNo = clearPending; }
+        else if (rucheVise) { bar = game.organs.get(rucheVise)?.type === 'vessie' ? barreVessie(game, rucheVise, rucheCible) : barreRuche(game, rucheVise, rucheCible); onOk = confirmRuche; onNo = clearPending; }
         else if (archeVise) { bar = barreArche(game, archeCible); onOk = confirmArche; onNo = clearPending; }
         else if (krakenVise) { bar = barreKraken(game, krakenCible); onOk = confirmKraken; onNo = clearPending; }
         else if (cycloneVise) { bar = barreCyclone(game, cycloneCible); onOk = confirmCyclone; onNo = clearPending; }

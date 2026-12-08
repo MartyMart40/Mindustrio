@@ -54,7 +54,7 @@ export function ancrePlusProche(state: GameState, x: number, y: number): { x: nu
     if (d2 < best) { best = d2; ax = s.x + 0.5; ay = s.y + 0.5; }
   }
   for (const o of state.organs.values()) {
-    if (!o.connected || o.building > 0 || o.type === 'ruchevol') continue;
+    if (!o.connected || o.building > 0 || o.type === 'ruchevol' || o.type === 'vessie') continue;
     const dx = o.x + 0.5 - x, dy = o.y + 0.5 - y, d2 = dx * dx + dy * dy;
     if (d2 < best) { best = d2; ax = o.x + 0.5; ay = o.y + 0.5; }
   }

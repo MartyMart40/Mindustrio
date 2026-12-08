@@ -32,6 +32,9 @@ export const GROUPES: DefGroupe[] = [
 /** Les organes-merveilles du stade 4 qui ont leur vignette. */
 export const MERVEILLES: OrganId[] = ['arbremonde', 'arche', 'abysse'];
 
+/** Les organes qui flottent dans le ciel et ont leur vignette, rangés avec les volants. */
+export const ORGANES_VOLANTS: OrganId[] = ['vessie'];
+
 /** Machines (roues, chenilles, rotors, jambes mécaniques) : groupe Véhicules. */
 const VEHICULES = new Set<HumanId>(['marcheur', 'titan', 'drone', 'barge', 'camion']);
 
@@ -62,7 +65,7 @@ export function milieuCreature(id: CreatureId): Milieu {
 
 export function milieuHumain(id: HumanId): Milieu { return HUMANS[id].flying === true ? 'ciel' : 'herbe'; }
 
-export function milieuOrgane(id: OrganId): Milieu { return id === 'arche' ? 'ciel' : id === 'abysse' ? 'eau' : 'tapis'; }
+export function milieuOrgane(id: OrganId): Milieu { return id === 'arche' || id === 'vessie' ? 'ciel' : id === 'abysse' ? 'eau' : 'tapis'; }
 
 export const cleCreature = (id: string): string => 'c:' + id;
 export const cleHumain = (id: string): string => 'h:' + id;
@@ -80,6 +83,10 @@ export function listeBestiaire(): FicheBestiaire[] {
   for (const id of MERVEILLES) {
     if (!(id in ORGANS)) continue;
     out.push({ cle: cleOrgane(id), type: 'organe', id, nom: ORGANS[id].name, groupe: 'merveilles', milieu: milieuOrgane(id) });
+  }
+  for (const id of ORGANES_VOLANTS) {
+    if (!(id in ORGANS)) continue;
+    out.push({ cle: cleOrgane(id), type: 'organe', id, nom: ORGANS[id].name, groupe: 'volants', milieu: milieuOrgane(id) });
   }
   const rang = (g: GroupeId): number => GROUPES.findIndex((x) => x.id === g);
   return out.map((f, i) => ({ f, i })).sort((a, b) => rang(a.f.groupe) - rang(b.f.groupe) || a.i - b.i).map((x) => x.f);
@@ -173,7 +180,7 @@ export function observerRencontres(
   const neufs = new Set<string>();
   for (const c of etat.creatures.values()) if (c.hp > 0 && dedans(c) && !reg.a(cleCreature(c.type))) neufs.add(cleCreature(c.type));
   for (const hu of etat.humans.values()) if (hu.hp > 0 && dedans(hu) && !reg.a(cleHumain(hu.type))) neufs.add(cleHumain(hu.type));
-  for (const o of etat.organs.values()) if (dedans(o) && (MERVEILLES as string[]).includes(o.type) && !reg.a(cleOrgane(o.type))) neufs.add(cleOrgane(o.type));
+  for (const o of etat.organs.values()) if (dedans(o) && ((MERVEILLES as string[]).includes(o.type) || (ORGANES_VOLANTS as string[]).includes(o.type)) && !reg.a(cleOrgane(o.type))) neufs.add(cleOrgane(o.type));
   if (neufs.size === 0) return [];
   reg.noterTous(neufs);
   return Array.from(neufs);
@@ -184,7 +191,7 @@ export function fichePour(type: TypeFiche, id: string): FicheBestiaire {
   if (type === 'creature') { const i = id as CreatureId; return { cle: cleCreature(id), type, id, nom: CREATURES[i].name, groupe: groupeCreature(i), milieu: milieuCreature(i) }; }
   if (type === 'humain') { const i = id as HumanId; return { cle: cleHumain(id), type, id, nom: HUMANS[i].name, groupe: groupeHumain(i), milieu: milieuHumain(i) }; }
   const o = id as OrganId;
-  return { cle: cleOrgane(id), type, id, nom: ORGANS[o].name, groupe: 'merveilles', milieu: milieuOrgane(o) };
+  return { cle: cleOrgane(id), type, id, nom: ORGANS[o].name, groupe: ORGANES_VOLANTS.includes(o) ? 'volants' : 'merveilles', milieu: milieuOrgane(o) };
 }
 
 /** Nom écrit sous une vignette : le vrai nom une fois rencontré, sinon « ??? ». */
