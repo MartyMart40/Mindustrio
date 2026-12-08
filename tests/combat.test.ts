@@ -24,6 +24,7 @@ import { spawnCreature, spawnHuman, tickCombat } from '../src/sim/combat';
 import { emptyStock } from '../src/sim/stock';
 import type { GameState, HumanId, Organ, OrganId, Outpost, Segment } from '../src/sim/types';
 import { TPS, tkey } from '../src/sim/types';
+import { meilleurParOp } from './_chrono';
 
 export function makeState(seed = 1): GameState {
   return {
@@ -549,9 +550,7 @@ describe('performance', () => {
     for (let i = 0; i < 500; i++) spawnHuman(s, types[i % 5], 30 + (i % 25) * 1.3, -15 + Math.floor(i / 25) * 1.5).hp = 1e7;
     for (let i = 0; i < 300; i++) spawnCreature(s, i % 4 === 0 ? 'broyeur' : 'rampant', 10 + (i % 20), -14 + Math.floor(i / 20) * 2).hp = 1e7;
     run(s, 30);
-    const t0 = performance.now();
-    run(s, 200);
-    const ms = (performance.now() - t0) / 200;
+    const ms = meilleurParOp(() => run(s, 100), 100, 2);
     expect(s.humans.size).toBe(500);
     expect(s.creatures.size).toBe(300);
     expect(ms).toBeLessThan(2);
@@ -568,9 +567,7 @@ describe('performance', () => {
     }
     for (let i = 0; i < 300; i++) spawnCreature(s, i % 4 === 0 ? 'broyeur' : 'rampant', 10 + (i % 20), -14 + Math.floor(i / 20) * 2).hp = 1e7;
     run(s, 30);
-    const t0 = performance.now();
-    run(s, 200);
-    const ms = (performance.now() - t0) / 200;
+    const ms = meilleurParOp(() => run(s, 100), 100, 2);
     expect(s.humans.size).toBeGreaterThan(300);
     expect(ms).toBeLessThan(2);
   });

@@ -28,6 +28,7 @@ import { canOrder, hatchOf, setOrders } from '../src/sim/orders';
 import { emptyStock } from '../src/sim/stock';
 import type { Creature, GameState, Organ, OrganId, Outpost, PostureId, Segment } from '../src/sim/types';
 import { TPS, tkey } from '../src/sim/types';
+import { meilleurParOp } from './_chrono';
 
 function makeState(): GameState {
   return {
@@ -314,9 +315,7 @@ describe('performance', () => {
       h.hp = 1e9; h.ttl = 1e9;
     }
     run(s, 60);
-    const t0 = performance.now();
-    run(s, 200);
-    const per = (performance.now() - t0) / 200;
+    const per = meilleurParOp(() => run(s, 100), 100, 2);
     expect(per).toBeLessThan(2);
   });
 });

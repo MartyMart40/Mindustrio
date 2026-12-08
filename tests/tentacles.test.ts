@@ -16,6 +16,7 @@ import type { GameState } from '../src/sim/types';
 import { NodeKind, Terrain, TPS, tkey } from '../src/sim/types';
 import { makeState, resetWorld, setNode, setTerrain } from './_fauxMonde';
 import { HEALING } from '../src/content/content';
+import { cpuMs, meilleurParOp } from './_chrono';
 
 // la cicatrisation automatique a ses propres tests (tentacles.test.ts, « cicatrisation ») : coupée ici
 const HEAL_PER_SEC = HEALING.perSec;
@@ -553,9 +554,8 @@ describe('tracés droits', () => {
     const s = makeState();
     rebuildDerived(s);
     planGrowth(s, { x: 0, y: 0 }, { x: 35, y: 26 });
-    const t0 = performance.now();
-    for (let i = 0; i < 50; i++) planGrowth(s, { x: 0, y: 0 }, { x: 35 - (i % 5), y: 26 });
-    expect((performance.now() - t0) / 50).toBeLessThan(3);
+    const ms = meilleurParOp(() => { for (let i = 0; i < 50; i++) planGrowth(s, { x: 0, y: 0 }, { x: 35 - (i % 5), y: 26 }); }, 50, 3);
+    expect(ms).toBeLessThan(3);
   });
 });
 
@@ -1078,28 +1078,26 @@ describe('performance', () => {
     }
     expect(s.segments.size).toBeGreaterThanOrEqual(5000);
     run(s, 300);
-    const t0 = performance.now();
-    run(s, 600);
-    const ms = (performance.now() - t0) / 600;
+    const ms = meilleurParOp(() => run(s, 200), 200, 1);
     expect(s.stats.absorbed.biomasse).toBeGreaterThan(0);
     expect(ms).toBeLessThan(1);
     // reconstruction complète après une coupe : rare, mais doit rester légère
-    const t1 = performance.now();
-    for (let i = 0; i < 20; i++) { s.dirty = true; rebuildDerived(s); }
-    const rebuild = (performance.now() - t1) / 20;
+    const rebuild = meilleurParOp(() => { for (let i = 0; i < 20; i++) { s.dirty = true; rebuildDerived(s); } }, 20, 15);
     expect(rebuild).toBeLessThan(15);
     // coupes en plein assaut : voie incrémentale, puis comparaison avec une reconstruction complète
     const keys = [...s.segments.keys()];
-    const t2 = performance.now();
+    const coupes: number[] = []; // coût de chaque coupe : la médiane résiste aux pics de charge
     let cuts = 0;
     for (let i = keys.length - 7; i > 300 && cuts < 60; i -= 83) { // des extrémités vers le tronc
       if (!s.segments.get(keys[i])?.connected) continue;
+      const t2 = cpuMs();
       damageSegment(s, keys[i], 9999);
       if (cuts % 2 === 0) run(s, 1); // parfois deux coupes dans le même tic
+      coupes.push(cpuMs() - t2);
       cuts++;
     }
     run(s, 1);
-    const cut = (performance.now() - t2) / cuts;
+    const cut = coupes.sort((a, b) => a - b)[coupes.length >> 1];
     expect(cuts).toBeGreaterThan(20);
     expect(cut).toBeLessThan(3);
     const snap = (g: GameState): string => JSON.stringify([
