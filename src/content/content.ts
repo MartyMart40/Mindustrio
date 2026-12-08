@@ -1507,6 +1507,12 @@ export const DIFFICULTIES: Record<Difficulty, { name: string; desc: string; enem
 };
 /** Chaque planète après la première ajoute cette part à la force des humains, au budget des assauts et à la richesse du sol. */
 export const PLANET_STEP = { enemy: 0.15, budget: 0.2, richness: 0.25 };
+/**
+ * Correction du budget des assauts, planète par planète (multiplicateur sur l'échelle linéaire ci-dessus), posée
+ * d'après les mesures du bot (12 graines, 60 min, scripts/bot.ts --planete=N) : sans elle la courbe de défaites
+ * était 8 % (planète 2), 33 %, 33 %, 50 %, 92 % : un plateau en 4 et une marche en 6. Les planètes 1 à 3 et 5 gardent l'échelle linéaire.
+ */
+export const PLANET_BUDGET_AJUST: Record<number, number> = { 4: 1.06, 6: 0.92 };
 
 // ------------------------------------------------------------ gènes
 /**

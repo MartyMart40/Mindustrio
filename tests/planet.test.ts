@@ -1,7 +1,7 @@
 // Planètes, difficulté, gènes, biomes, essaimage : sur le vrai monde.
 import { planetTrait } from '../src/sim/scale';
 import { describe, expect, it } from 'vitest';
-import { BASE_MODS, BIOMES, BIOMES_BOUCLE, BRAIN, CONQUEST, DIFFICULTIES, GENES, HUMANS, SWARM, WAVES, biomeOf } from '../src/content/content';
+import { BASE_MODS, BIOMES, BIOMES_BOUCLE, BRAIN, CONQUEST, DIFFICULTIES, GENES, HUMANS, PLANET_STEP, SWARM, WAVES, biomeOf } from '../src/content/content';
 import { spawnCreature } from '../src/sim/combat';
 import { nodeAt, terrainAt } from '../src/sim/world';
 import type { Outpost } from '../src/sim/types';
@@ -92,6 +92,13 @@ describe('difficulté et échelle', () => {
     const calme = createGame(1, { difficulty: 'paisible' });
     expect(planetScale(brutal).enemy).toBe(DIFFICULTIES.brutal.enemy);
     expect(planetScale(calme).budget).toBe(DIFFICULTIES.paisible.budget);
+  });
+  it('le budget des assauts croît à chaque planète (4 et 6 corrigées d’après les mesures du bot), les planètes 1 à 3 et 5 gardent l’échelle linéaire', () => {
+    const budget = (n: number): number => planetScale(createGame(1, { planet: n })).budget;
+    for (let n = 1; n < 8; n++) expect(budget(n + 1)).toBeGreaterThan(budget(n));
+    for (const n of [1, 2, 3, 5]) expect(budget(n)).toBe(1 + PLANET_STEP.budget * (n - 1));
+    expect(budget(4)).toBeCloseTo((1 + PLANET_STEP.budget * 3) * 1.06, 10);
+    expect(budget(6)).toBeCloseTo((1 + PLANET_STEP.budget * 5) * 0.92, 10);
   });
   it('agit réellement : vie des humains, taille des assauts, durée du répit', () => {
     const normal = createGame(3), brutal = createGame(3, { difficulty: 'brutal' }), calme = createGame(3, { difficulty: 'paisible' }), p3 = createGame(3, { planet: 3 });

@@ -2,7 +2,7 @@
  * Échelle d'une planète : difficulté choisie × numéro de planète. Fichier léger (aucune
  * dépendance vers les autres systèmes) pour que combat.ts et waves.ts puissent le lire.
  */
-import { CARACTERES, CONQUEST, DIFFICULTIES, PLANET_STEP, biomeOf } from '../content/content';
+import { CARACTERES, CONQUEST, DIFFICULTIES, PLANET_BUDGET_AJUST, PLANET_STEP, biomeOf } from '../content/content';
 import type { BiomeRules, CaractereDef } from '../content/content';
 import { reglesDefi } from './defi';
 import { hash2 } from './rng';
@@ -19,7 +19,7 @@ export function planetScale(state: GameState): { enemy: number; budget: number; 
   const n = Math.max(1, state.planet ?? 1) - 1;
   return {
     enemy: d.enemy * (1 + PLANET_STEP.enemy * n),
-    budget: d.budget * (1 + PLANET_STEP.budget * n),
+    budget: d.budget * (1 + PLANET_STEP.budget * n) * (PLANET_BUDGET_AJUST[n + 1] ?? 1),
     richness: planetRichness(state.planet ?? 1),
   };
 }
