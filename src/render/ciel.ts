@@ -8,7 +8,10 @@ import { normMode } from './couleurs';
 import type { GameState, MeteoId } from '../sim/types';
 import type { Camera } from './camera';
 import { BRULURE_S, ECLAIR_S, ETINCELLES, TRACE_CAP, alphaOrage, brulure, eclatEclair, etincelle, flashEcran, traceEclair } from './orageMath';
-import { CIEL_CAP, alphaNuit, forceMeteo, nombreFlocons, nombreParticules, teinteCycle } from './cielMath';
+import { CIEL_CAP, alphaNuit, avecEclipse, forceMeteo, nombreFlocons, nombreParticules, teinteCycle } from './cielMath';
+import { dessinerEclipse } from './eclipseDessin';
+import { styleCourant } from './style';
+import { forceEclipse } from '../sim/eclipse';
 import type { TeinteCycle } from './cielMath';
 import { biomeOf } from '../content/content';
 import { rafaleVent } from './ambianceBiomeMath';
@@ -38,6 +41,8 @@ export class Ciel {
   reduced = false;
   /** niveau de particules (0 normal, 1 réduit, 2 minimal) */
   level: 0 | 1 | 2 = 0;
+  /** qualité Basse : l'éclipse du coin du ciel se dessine en aplats */
+  lowDetail = false;
   /** dernier éclair vu (clé) et instant où il a été vu pour la première fois (horloge de dessin, secondes) */
   private eclairCle = -1;
   private eclairVu = 0;
@@ -201,7 +206,8 @@ export class Ciel {
     const wt = state.weather;
     const kind = wt !== undefined ? wt.kind : undefined;
     const m = kind !== undefined ? forceMeteo(state.tick, wt, METEO[kind].duree, METEO_WARN) : null;
-    const cyc = this.cycleForce ?? (this.jourNuit ? teinteCycle(state.tick) : null);
+    const fe = forceEclipse(state);
+    const cyc = avecEclipse(this.cycleForce ?? (this.jourNuit ? teinteCycle(state.tick) : null), fe.ombre);
     const doux = this.calm || this.reduced;
     const aNuit = cyc !== null ? Math.min(0.85, alphaNuit(cyc.nuit, doux) * this.echelleNuit) : 0;
     const meteoOn = m !== null && kind !== undefined && (m.force > 0 || m.avant > 0);
@@ -218,7 +224,8 @@ export class Ciel {
     const nFlocons = !this.reduced && biomeId === 'banquise' ? nombreFlocons(this.level, this.calm) : 0;
     // volcan : une cendre fine tombe et des braises montent en permanence (même réglage que la neige)
     const nCendres = !this.reduced && biomeId === 'volcan' ? nombreFlocons(this.level, this.calm) : 0;
-    if (!meteoOn && nFlocons === 0 && nCendres === 0 && (dom ? !lueurOn : aNuit < 0.004)) { this.lastT = -1; return; }
+    const eclOn = fe.couv > 0.004;
+    if (!meteoOn && nFlocons === 0 && nCendres === 0 && !eclOn && (dom ? !lueurOn : aNuit < 0.004)) { this.lastT = -1; return; }
     const dt = this.lastT < 0 ? 0 : Math.min(0.1, Math.max(0, time - this.lastT));
     this.lastT = time;
     g.save();
@@ -288,6 +295,7 @@ export class Ciel {
         }
       }
     }
+    if (eclOn) dessinerEclipse(g, w, h, fe.couv, time, { style: styleCourant(), contraste: normMode(getPref('couleurs')) === 'contraste', lowDetail: this.lowDetail, calm: doux });
     g.restore();
     g.globalAlpha = 1;
   }

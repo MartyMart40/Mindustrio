@@ -2,6 +2,7 @@
  * Ciel : courbes pures (sans canvas) de la météo visible et du cycle jour et nuit.
  * Ciel (ciel.ts) les dessine ; les tests vérifient ces fonctions.
  */
+import { ECLIPSE } from '../content/content';
 import type { MeteoId } from '../sim/types';
 
 /** Durée du fondu d'entrée et de sortie d'un épisode, en tics (3 s à 30 tics par seconde). */
@@ -55,6 +56,15 @@ export function teinteCycle(tick: number, periode = PERIODE_JOUR): TeinteCycle {
   const c = 0.5 - 0.5 * Math.cos(p * 2 * Math.PI);
   const n = Math.max(0, Math.min(1, 1.5 * c - 0.25));
   return { nuit: n, chaud: 1 - Math.abs(2 * n - 1) };
+}
+
+/**
+ * Cycle de l'affichage pendant une éclipse : la nuit monte jusqu'à ECLIPSE.profondeur selon `ombre` (0 à 1, voir forceEclipse), sans
+ * jamais éclaircir la nuit déjà là ; la chaleur du crépuscule s'éteint. Sans éclipse (`ombre` nul) ou sans cycle (null), rend `cyc` tel quel.
+ */
+export function avecEclipse(cyc: TeinteCycle | null, ombre: number): TeinteCycle | null {
+  if (cyc === null || !(ombre > 0)) return cyc;
+  return { nuit: Math.max(cyc.nuit, ECLIPSE.profondeur * Math.min(1, ombre)), chaud: cyc.chaud * (1 - Math.min(1, ombre)) };
 }
 
 /** Heure du jour imposée à l'affichage (mode photo) : jamais écrite dans la simulation. */

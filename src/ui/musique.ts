@@ -10,7 +10,7 @@ import { assautPermis, avanceBoss, coupureOrage, etatBossInitial, facteurAssaut,
 import { CoucheBoss } from './musiqueBoss';
 import { CouchesMusique } from './musiqueCouches';
 import {
-  avanceMeteores, avanceNiveau, coupImpact, etatMeteoresInitial, fanfareMega, forceCristal, megasVivantes, niveauMegas, niveauxMeteores,
+  avanceMeteores, avanceNiveau, coupImpact, etatMeteoresInitial, fanfareMega, noteEclipse, forceCristal, megasVivantes, niveauMegas, niveauxMeteores,
   notesDeLaMesure, profilStyleMusique, type EntreeMeteores, type EtatMeteores, type MegaId, type ProfilStyleMusique,
 } from './musiqueMegas';
 import { avanceIntensite, cibleIntensite, niveauCouche, rythmeAssaut, SEUIL_COUCHE, type CoupCouche } from './musiqueAssaut';
@@ -436,6 +436,13 @@ export class Musique {
     this.fanfareJusqua = now + 6;
     this.assureCouches();
     this.couches?.jouerDes(fanfareMega(creature as MegaId, this.col.racine), now + 0.05, this.beat);
+  }
+
+  /** Début d'une éclipse : une seule note grave et douce (sans effet si la musique est à l'arrêt). */
+  eclipse(): void {
+    if (!this.timer || !this.ctx || this.ctx.state !== 'running') return;
+    this.assureCouches();
+    this.couches?.jouerDes(noteEclipse(this.col.racine), this.ctx.currentTime + 0.1, this.beat);
   }
 
   /** Pluie de météores : phase lue dans l'état du jeu (null : aucune pluie) et secondes avant le début. */

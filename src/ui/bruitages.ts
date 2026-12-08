@@ -17,7 +17,7 @@ const PAR_CATEGORIE: Readonly<Record<Categorie, readonly string[]>> = {
   choc: ['explosion', 'bombe', 'bombePloc', 'zepBombe', 'surgit', 'bossPas', 'bossCanon', 'debarque', 'impact'],
   voix: ['criRampant', 'criVolant', 'stridule', 'nuee', 'ruche', 'libelluleBourdon', 'archeAiles', 'noctuleReveil', 'noctuleAiles', 'noctuleEbloui', 'noctuleEclot'],
   mega: ['mega', 'serpent', 'rugissement', 'krakenGronde', 'archeEnvol', 'arbre', 'tempeteVent'],
-  alerte: ['assaut', 'alerte', 'repousse', 'stade', 'evolution', 'defaite', 'essaim', 'bastion', 'forteresse', 'conquete', 'site', 'avantPoste', 'boss', 'bossChute', 'chute', 'comete'],
+  alerte: ['assaut', 'alerte', 'repousse', 'stade', 'evolution', 'defaite', 'essaim', 'bastion', 'forteresse', 'conquete', 'site', 'avantPoste', 'boss', 'bossChute', 'chute', 'comete', 'eclipse'],
   ambiant: [],
 };
 

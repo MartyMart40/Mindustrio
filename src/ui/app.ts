@@ -28,7 +28,8 @@ import { methaneBudget } from '../sim/evolution';
 import { conseilStade3 } from './methane';
 import { getPref, setPref } from './confort';
 import { GardeFluidite } from './gardeFluidite';
-import { cycleForce, forceMeteo, teinteCycle } from '../render/cielMath';
+import { avecEclipse, cycleForce, forceMeteo, teinteCycle } from '../render/cielMath';
+import { forceEclipse } from '../sim/eclipse';
 import { normStyle, paramsStyle } from '../render/style';
 import { niveauBourgeon } from '../render/bourgeon';
 import { qualiteEvo } from '../render/evolutionVisuelle';
@@ -127,6 +128,7 @@ import { costWords, neg } from './widgets';
 import { CONSEIL_CONVOI, GROUPE_CONVOI, aDesBibittesDAttaque, convoiAnnonceJournal, convoiAnnonceTexte, convoiArriveTexte, convoiBilan, convoiCamionTexte } from './convoi';
 import { cibleRepere } from '../render/convoi';
 import { cibleVoir, fragmentLePlusProche } from '../render/meteores';
+import { CONSEIL_ECLIPSE, ECLIPSE_DEBUT_TEXTE, ECLIPSE_FIN_TEXTE, GROUPE_ECLIPSE, eclipseAnnonceJournal, eclipseAnnonceTexte } from './eclipseUi';
 import { CONSEIL_METEORES, FRAGMENT_PRIS_TEXTE, GROUPE_METEORES, fragmentRelieTexte, impactTexte, meteoresAnnonceJournal, meteoresAnnonceTexte, meteoresFinTexte } from './meteores';
 import type { TipLine, Tool } from './hud';
 
@@ -821,7 +823,7 @@ export function mount(root: HTMLElement): void {
   });
   /** Défi « Nuit éternelle » : la nuit imposée à l'affichage (null sinon, ou si le joueur a coupé le cycle jour-nuit). */
   /** force de la nuit pour l'ambiance sonore : l'heure imposée du bac à sable, sinon le cycle */
-  const nuitSon = (): number => (game.bac?.heure !== undefined ? (game.bac.heure === 'nuit' ? 1 : 0) : teinteCycle(game.tick).nuit);
+  const nuitSon = (): number => avecEclipse({ nuit: game.bac?.heure !== undefined ? (game.bac.heure === 'nuit' ? 1 : 0) : teinteCycle(game.tick).nuit, chaud: 0 }, forceEclipse(game).ombre)?.nuit ?? 0;
   function cycleDefi(): ReturnType<typeof cycleForce> | null {
     if (game && game.bac?.heure !== undefined) return cycleForce(game.bac.heure); // bac à sable : heure choisie
     return game && game.defi !== undefined && modDe(game).nuit === true && getPref('jourNuit') !== 'non' ? cycleForce('nuit') : null;
@@ -1048,7 +1050,7 @@ export function mount(root: HTMLElement): void {
   let voileMeteoA = -1;
   function majVoileMeteo(): void {
     if (!game) return;
-    const cyc = ciel.cycleForce ?? (ciel.jourNuit ? teinteCycle(game.tick) : null);
+    const cyc = avecEclipse(ciel.cycleForce ?? (ciel.jourNuit ? teinteCycle(game.tick) : null), forceEclipse(game).ombre);
     const a = Math.round(attenuationVoile(cyc !== null ? cyc.nuit : 0) * 50) / 50;
     if (a === voileMeteoA) return;
     voileMeteoA = a;
@@ -1074,6 +1076,7 @@ export function mount(root: HTMLElement): void {
     juice.setLowDetail(qs.lowDetail);
     juice.setParticleLevel(fx.particleLevel);
     ciel.calm = fx.calm;
+    ciel.lowDetail = qs.lowDetail;
     ciel.level = fx.particleLevel;
     ciel.jourNuit = getPref('jourNuit') !== 'non';
     ambCiel.jourNuit = ciel.jourNuit;
@@ -1456,6 +1459,7 @@ export function mount(root: HTMLElement): void {
     if (!r.ok) return false;
     if (a.k === 'heure' && !session.actif) { const cy = cycleDefi(); renderer.forceCycle = cy; ciel.cycleForce = cy; }
     if (a.k === 'meteores') hud.toast('Une pluie de météores approche.', 'info', undefined, 'bac');
+    else if (a.k === 'eclipse') hud.toast('Une éclipse approche.', 'info', undefined, 'bac');
     else if (a.k === 'assaut') hud.toast('L’assaut part.', 'info', undefined, 'bac');
     else if (a.k === 'meteo') hud.toast(METEO[a.id].name + ' : l’épisode commence.', 'info', undefined, 'bac');
     else if (a.k === 'ressources') hud.toast('+10 000 de chaque matière.', 'good', undefined, 'bac');
@@ -2962,6 +2966,19 @@ export function mount(root: HTMLElement): void {
           break;
         case 'meteoresFin':
           hud.toast(meteoresFinTexte(ev), 'info', undefined, GROUPE_METEORES + ':fin');
+          break;
+        case 'eclipseAnnonce':
+          hud.toast(eclipseAnnonceTexte(), 'info', undefined, GROUPE_ECLIPSE + ':annonce', false, 'critique', eclipseAnnonceJournal(ev.n));
+          sfx.play('alerte');
+          break;
+        case 'eclipseDebut':
+          hud.toast(ECLIPSE_DEBUT_TEXTE, 'bad', undefined, GROUPE_ECLIPSE + ':debut');
+          sfx.play('eclipse');
+          sfx.eclipseNote();
+          adviseOnce('eclipse-conseil', CONSEIL_ECLIPSE);
+          break;
+        case 'eclipseFin':
+          hud.toast(ECLIPSE_FIN_TEXTE, 'info', undefined, GROUPE_ECLIPSE + ':fin');
           break;
         case 'bossArrive':
           hud.banner(bossArrivee(ev.boss), true);

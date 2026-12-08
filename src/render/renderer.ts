@@ -2,7 +2,8 @@
  * Rendu du monde sur le canvas principal. Lecture seule de l'état.
  */
 import { ANIMALS, ARBRE, BOSS, BRAIN, CREATURES, CREATURE_RULES, FUSEE, HUMANS, ITEMS, ITEM_ORDER, METEO, METEO_WARN, ORGANS, TENTACLE, biomeOf } from '../content/content';
-import { forceMeteo, teinteCycle } from './cielMath';
+import { avecEclipse, forceMeteo, teinteCycle } from './cielMath';
+import { forceEclipse } from '../sim/eclipse';
 import type { TeinteCycle } from './cielMath';
 import { CHUNK, NodeKind, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CmdResult, Creature, CreatureId, Fx, GameState, HumanId, GrowthPlan, Human, ItemId, Organ, OrganId, Pt, Segment } from '../sim/types';
@@ -370,7 +371,8 @@ export class Renderer {
   cacherBibittes = false;
   private vueCachee: { src: GameState; h: boolean; b: boolean; p: GameState } | null = null;
   private nuitDe(state: GameState): number {
-    return this.forceCycle ? this.forceCycle.nuit : this.jourNuit ? teinteCycle(state.tick).nuit : 0;
+    const c = avecEclipse(this.forceCycle ?? (this.jourNuit ? teinteCycle(state.tick) : null), forceEclipse(state).ombre);
+    return c !== null ? c.nuit : 0;
   }
   /** Vue de l'état sans les humains ou sans les bibittes (le même objet tant que rien ne change, pour les caches). */
   private sansUnites(state: GameState): GameState {
@@ -428,7 +430,7 @@ export class Renderer {
     const storm = wt !== undefined && wt.kind === 'poussiere';
     const f = storm ? forceMeteo(state.tick, wt, METEO.poussiere.duree, METEO_WARN).force : 0;
     this.ambiance.draw(this.g, this.chunks, state, x0, y0, x1, y1, time, {
-      biome: biomeOf(state.planet || 1).id, nuit: this.forceCycle ? this.forceCycle.nuit : teinteCycle(state.tick).nuit, vent: forceVent(storm, f),
+      biome: biomeOf(state.planet || 1).id, nuit: this.nuitDe(state), vent: forceVent(storm, f),
       bx: state.brain.x + 0.5, by: state.brain.y + 0.5, br: this.br, zoom: z, foulee: this.foulee,
     });
   }

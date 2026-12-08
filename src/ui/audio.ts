@@ -34,6 +34,8 @@ export type SfxName =
   | 'libelluleBourdon' | 'bombeChute' | 'bombePloc'
   // carte galactique : souffle de la comète de spores entre deux planètes
   | 'comete'
+  // éclipse : grondement très grave et lent, quand le jour s'éteint
+  | 'eclipse'
   // Kraken des lacs : grondement sous-marin (éveil, remontée) et claquement de tentacule (saisie, fouet)
   | 'krakenGronde' | 'krakenClaque' | 'tempeteEclair' | 'tempeteVent'
   // Arche volante : battement d'ailes grave et lent, souffle de l'envol
@@ -73,7 +75,7 @@ const GAP: Record<SfxName, number> = {
   archeAiles: 2200, archeEnvol: 6000,
   zepSiffle: 1200, zepBombe: 90,
   fwoump: 130, flamme: 240, fuseeSiffle: 900, fuseePop: 900,
-  comete: 3000,
+  comete: 3000, eclipse: 8000,
   uiOuvre: 90, uiFerme: 90, uiOutil: 70, uiValide: 150,
 };
 /** sons qui passent même quand toutes les voix sont prises */
@@ -305,6 +307,11 @@ export class Sfx {
   /** fanfare brève à l'éclosion d'une méga */
   fanfareMega(creature: string): void {
     try { this.music?.fanfare(creature); } catch { /* rien */ }
+  }
+
+  /** éclipse : une note grave et discrète de la musique, quand le jour s'éteint */
+  eclipseNote(): void {
+    try { this.music?.eclipse(); } catch { /* rien */ }
   }
 
   /** Pluie de météores : phase de l'état du jeu (null : aucune) et secondes avant le début de la pluie */

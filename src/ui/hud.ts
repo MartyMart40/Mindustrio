@@ -3084,8 +3084,8 @@ export class Hud {
       this.meteoEl.className = 'vx-meteo vx-' + b.etat;
       this.meteoEl.setAttribute('aria-label', b.title);
     }
-    const veil = b && b.etat === 'actif' && b.kind !== 'meteores';
-    if (veil && b && b.kind !== 'meteores') this.veilEl.style.background = VOILE[b.kind];
+    const veil = b && b.etat === 'actif' && b.kind !== 'meteores' && b.kind !== 'eclipse';
+    if (veil && b && b.kind !== 'meteores' && b.kind !== 'eclipse') this.veilEl.style.background = VOILE[b.kind];
     setClass(this.veilEl, 'vx-on', !!veil);
   }
 
