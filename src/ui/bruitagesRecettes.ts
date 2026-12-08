@@ -541,6 +541,13 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       T('sawtooth', 70 * r, 55 * r, 0.26, 0.03 * vol, 0, 0.04);
       C('highpass', 3800, 2800, 0.24, 0.03 * vol, 0.04, 1, 1.6);
       break;
+    case 'brouille':
+      // brouilleur : grésillement discret d'antenne (parasites filtrés qui crépitent), bourdonnement électrique ténu et petit glissando aigu
+      C('highpass', 3200, 2400, 0.5, 0.05 * vol, 0, 1.2, 2.2);
+      N('bandpass', 1500 * r, 2300 * r, 0.45, 0.035 * vol, 0.02, 2.5, 0.08);
+      T('square', 118 * r, 112 * r, 0.42, 0.012 * vol, 0, 0.06);
+      T('sine', 2600 * r, 3400 * r, 0.16, 0.012 * vol, 0.12, 0.03);
+      break;
     case 'fuseeSiffle':
       // fusée éclairante qui part : sifflement fin qui monte, un souffle de poudre qui crépite
       T('sine', 900 * r, 2600 * r, 0.7, 0.06 * vol, 0, 0.03);

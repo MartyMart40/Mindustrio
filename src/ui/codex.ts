@@ -3,7 +3,7 @@
  * Si un chiffre change dans les données, l'aide suit toute seule.
  */
 import {
-  AIR_MIN_RANGE, LANCEFLAMMES, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
+  AIR_MIN_RANGE, BROUILLEUR, LANCEFLAMMES, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
   ARBRE, ARCHE, ECLIPSE, BOONS, FUSEE, VESSIE, ERUPTION, VOLCAN, TOXIQUE, ESCADRILLE, MEDUSE_CEL, NOCTULE, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
@@ -419,7 +419,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   for (const id of hs) {
     const d = HUMANS[id];
     const e = entryPortrait(hu, fichePour('humain', id), d.name,
-      id === 'mecha' ? 'BOSS, assauts 10, 30, 50…' : id === 'croiseur' ? 'BOSS, assauts 20, 40… (et 15, 35… dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'zeppelin' ? 'BOSS, dès la planète ' + BOSS.zeppelinPlanet + ', assauts 35, 55, 75… (en alternance avec le Croiseur)' : id === 'titan' ? 'Colosse, dès l’assaut 20 et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : d.vsMega !== undefined ? 'Riposte aux méga-bibittes, dès l’assaut ' + d.fromWave : d.role === 'lanceflammes' ? 'Riposte aux masses, dès la planète ' + LANCEFLAMMES.planete + ' et l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
+      id === 'mecha' ? 'BOSS, assauts 10, 30, 50…' : id === 'croiseur' ? 'BOSS, assauts 20, 40… (et 15, 35… dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'zeppelin' ? 'BOSS, dès la planète ' + BOSS.zeppelinPlanet + ', assauts 35, 55, 75… (en alternance avec le Croiseur)' : id === 'titan' ? 'Colosse, dès l’assaut 20 et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : d.vsMega !== undefined ? 'Riposte aux méga-bibittes, dès l’assaut ' + d.fromWave : d.role === 'lanceflammes' ? 'Riposte aux masses, dès la planète ' + LANCEFLAMMES.planete + ' et l’assaut ' + d.fromWave : d.role === 'brouilleur' ? 'Brouillage, dès la planète ' + BROUILLEUR.planete + ' et l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
     const rows: [string, string][] = [];
     if (id === 'camion') {
       // convoi de ravitaillement : pas d'arme, des règles propres
@@ -438,7 +438,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     // Croiseur et Zeppelin n'ont pas d'arme de corps (dégâts et portée à 0) : leurs bombes et largages sont détaillés plus bas
     if (d.damage > 0) rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + num(d.range) + ' tuiles'
       + (d.vsStructure !== 1 ? ', dégâts x' + num(d.vsStructure) + ' contre tentacules et organes' : '')]);
-    else rows.push(['Attaque', d.role === 'zeppelin' ? 'aucun tir direct : tapis de bombes, parachutistes, projecteur et canons des nacelles (voir plus bas)' : 'aucun tir direct : il largue ' + BOSS.croiseur.dropN + ' soldats toutes les ' + sec(BOSS.croiseur.dropEvery) + ' (' + BOSS.croiseur.dropMax + ' largages au plus) et bombarde une ligne de ' + BOSS.croiseur.bombs + ' bombes toutes les ' + sec(BOSS.croiseur.bombEvery) + ' (' + BOSS.croiseur.bombDamage + ' dégâts de zone chacune)']);
+    else rows.push(['Attaque', d.role === 'brouilleur' ? 'aucune arme : il ne blesse personne, son antenne brouille seulement les phéromones (voir plus bas)' : d.role === 'zeppelin' ? 'aucun tir direct : tapis de bombes, parachutistes, projecteur et canons des nacelles (voir plus bas)' : 'aucun tir direct : il largue ' + BOSS.croiseur.dropN + ' soldats toutes les ' + sec(BOSS.croiseur.dropEvery) + ' (' + BOSS.croiseur.dropMax + ' largages au plus) et bombarde une ligne de ' + BOSS.croiseur.bombs + ' bombes toutes les ' + sec(BOSS.croiseur.bombEvery) + ' (' + BOSS.croiseur.bombDamage + ' dégâts de zone chacune)']);
     rows.push(['Déplacement', (d.flying ? 'vole (les parois ne l’arrêtent pas ; le lance-ciel, l’aiguillon, la méduse-sentinelle, la cracheuse et tes créatures volantes l’atteignent), ' : 'au sol, ') + vitesseTexte(d.speed)]);
     rows.push(['Tire sur les volants', humanHitsAir(d) ? 'oui : arme à distance (portée d’au moins ' + AIR_MIN_RANGE + ' tuiles)' : 'non : il ne voit que ce qui marche']);
     if (d.vsAir !== undefined) rows.push(['Contre les volants', 'dégâts x' + num(d.vsAir) + ' sur les créatures volantes ; son filet les cloue au sol ' + num((d.net ?? 0) / TPS) + ' s (ni mouvement ni tir ; les méga-bibittes y échappent). Il ne vient que si tu as des volants : plus tu en as, plus il est nombreux.']);
@@ -448,6 +448,13 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Contre les colosses', 'dégâts x' + num(d.vsMega) + ' sur les méga-bibittes, et son câble de harpon les ralentit de ' + Math.round(d.harpon.slow * 100) + ' % pendant ' + num(d.harpon.ticks / TPS) + ' s. Contre toute autre créature, ses dégâts sont divisés par ' + num(1 / (d.vsLight ?? 1)) + '.']);
       rows.push(['Il vient si tu as des méga-bibittes', 'plus tu en as en vie, plus il est nombreux (jusqu’à ' + RIPOSTE.chasseur.cap + ' par assaut), et un Arbre-monde achevé en attire davantage. Sans méga-bibitte, il ne vient jamais.']);
       rows.push(['Baliste lourde', 'dès qu’une méga-bibitte vit, chaque bastion et la forteresse arment une baliste (une fois pour toutes) : un trait de ' + BALISTE.damage + ' dégâts toutes les ' + Math.round(BALISTE.cooldown / TPS) + ' s sur la méga la plus proche, portée ' + BALISTE.range + ' tuiles.']);
+    }
+    if (d.role === 'brouilleur') {
+      const B = BROUILLEUR;
+      rows.push(['Brouillage de phéromones', 'toute créature à moins de ' + B.rayon + ' tuiles de lui ignore le drapeau de ralliement et sa posture (Garde, Patrouille, Assaut) : elle attaque simplement l’humain le plus proche. Un signe en spirale la marque.']);
+      rows.push(['Drapeaux de couveuse coupés', 'dans la zone, les couveuses ne guident plus leurs créatures vers leur drapeau, ni le général ni le leur. Hors de la zone, tout fonctionne comme d’habitude.']);
+      rows.push(['Fragile et en retrait', d.hp + ' points de vie, aucune arme. Il se tient à ' + B.retrait + ' tuiles derrière l’humain à pied le plus avancé : il faut percer la ligne ou le prendre de loin. Une fois tombé, tout redevient normal sur-le-champ.']);
+      rows.push(['Il vient si tu poses des drapeaux', 'à partir de la planète ' + B.planete + ' et de l’assaut ' + d.fromWave + ' ; plus tu as de drapeaux posés (le général et ceux des couveuses), plus il est probable dans un assaut.']);
     }
     if (d.role === 'lanceflammes') {
       const L = LANCEFLAMMES;

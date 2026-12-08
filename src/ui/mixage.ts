@@ -65,6 +65,8 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   fwoump: 0.7,
   // lance-flammes humain : souffle continu, fréquent, discret sous les alertes
   flamme: 0.6,
+  // brouilleur : grésillement ténu, loin sous les alertes
+  brouille: 0.45,
   // fusée éclairante : sifflement fin et pop sec, rares (plafond de fusées en l'air), discrets sous les alertes
   fuseeSiffle: 0.6,
   fuseePop: 0.7,
@@ -79,7 +81,7 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
 export const SONS_ALERTE: readonly string[] = ['assaut', 'alerte', 'repousse', 'stade', 'conquete', 'mega', 'serpent', 'krakenGronde', 'boss', 'bossChute', 'arbre'];
 
 /** Bruitages fréquents (tir, absorption, mort, pose...), jamais plus forts que les alertes. */
-export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'bossPas', 'bossCanon', 'ui', 'tonnerre', 'tempeteEclair', 'criRampant', 'criVolant', 'rugissement', 'stridule', 'archeAiles', 'ruche', 'dard', 'libelluleBourdon', 'noctuleReveil', 'noctuleAiles', 'noctuleEbloui', 'noctuleEclot', 'bombeChute', 'bombePloc', 'zepSiffle', 'zepBombe', 'fwoump', 'flamme', 'fuseeSiffle', 'fuseePop', 'krakenClaque'];
+export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'bossPas', 'bossCanon', 'ui', 'tonnerre', 'tempeteEclair', 'criRampant', 'criVolant', 'rugissement', 'stridule', 'archeAiles', 'ruche', 'dard', 'libelluleBourdon', 'noctuleReveil', 'noctuleAiles', 'noctuleEbloui', 'noctuleEclot', 'bombeChute', 'bombePloc', 'zepSiffle', 'zepBombe', 'fwoump', 'flamme', 'brouille', 'fuseeSiffle', 'fuseePop', 'krakenClaque'];
 
 /** Facteur de gain d'un bruitage, borné entre 0 et 4 (un nom inconnu vaut 1). */
 export function echelleSfx(nom: string): number {

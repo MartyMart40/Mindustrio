@@ -47,6 +47,11 @@ export function bossBac(): ('mecha' | 'croiseur' | 'zeppelin')[] {
   return (Object.keys(HUMANS) as (keyof typeof HUMANS)[]).filter((id) => HUMANS[id].boss === true) as ('mecha' | 'croiseur' | 'zeppelin')[];
 }
 
+/** Les humains rares qu'on peut poser à la main, hors boss (ceux dont la définition porte `bac`). */
+export function humainsBac(): ('brouilleur')[] {
+  return (Object.keys(HUMANS) as (keyof typeof HUMANS)[]).filter((id) => HUMANS[id].bac === true && HUMANS[id].boss !== true) as ('brouilleur')[];
+}
+
 /** Vérifie sans rien changer si `id` peut apparaître en (x, y). Sert à la fois à l'ordre et à la visée de l'interface. */
 export function planCreatureBac(state: GameState, id: CreatureId, x: number, y: number): CmdResult {
   const def = CREATURES[id];
@@ -116,7 +121,7 @@ export function actionBac(state: GameState, act: BacAct): CmdResult {
     case 'creature':
       return apparaitre(state, act.id, act.x, act.y);
     case 'boss': {
-      if (HUMANS[act.id]?.boss !== true) return refus('Ce n’est pas un boss.');
+      if (HUMANS[act.id]?.boss !== true && HUMANS[act.id]?.bac !== true) return refus('Ce n’est pas un boss.');
       spawnHuman(state, act.id, Math.floor(act.x) + 0.5, Math.floor(act.y) + 0.5);
       return { ok: true };
     }

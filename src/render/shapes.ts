@@ -1883,7 +1883,7 @@ function parka(g: Ctx, x: number, y: number, u: number, ang: number): void {
 /** Jambes et bras des fantassins : demi-écartement latéral du pied, amplitude du pas, rayon du pied, amplitude des bras. */
 const PIEDS: Partial<Record<HumanId, [number, number, number, number]>> = {
   soldat: [0.2, 0.16, 0.075, 0.1], eclaireur: [0.15, 0.22, 0.06, 0.12], incinerateur: [0.27, 0.13, 0.085, 0.08],
-  sapeur: [0.26, 0.14, 0.08, 0.09], artilleur: [0.27, 0.12, 0.08, 0.07], lancefilets: [0.27, 0.14, 0.08, 0.09], chasseur: [0.3, 0.13, 0.085, 0.09], lanceflammes: [0.28, 0.1, 0.09, 0.06],
+  sapeur: [0.26, 0.14, 0.08, 0.09], artilleur: [0.27, 0.12, 0.08, 0.07], lancefilets: [0.27, 0.14, 0.08, 0.09], chasseur: [0.3, 0.13, 0.085, 0.09], lanceflammes: [0.28, 0.1, 0.09, 0.06], brouilleur: [0.2, 0.12, 0.07, 0.07],
 };
 /** Balancier des quatre images clés : milieu, pied gauche en avant, milieu, pied droit en avant. */
 const BALANCIER = [0, 1, 0, -1];
@@ -2274,6 +2274,45 @@ function drawHumanBase(g: Ctx, type: HumanId, x: number, y: number, u: number, a
       poly(g, x, y, [0.7 + 0.14 * fl, 0, 0.7, 0.06, 0.7, -0.06], u, ang); g.fill();
       g.fillStyle = '#ff6a1a';
       poly(g, x, y, [0.7 + 0.07 * fl, 0, 0.7, 0.035, 0.7, -0.035], u, ang); g.fill();
+      break;
+    }
+    case 'brouilleur': {
+      // technicien à antenne : gilet clair, casque à écouteurs, boîtier émetteur sur le dos, antenne parabolique à pointe qui pulse
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+      g.lineJoin = 'round';
+      g.fillStyle = '#c9ced6';
+      poly(g, x, y, [0.26, 0.2, -0.14, 0.24, -0.18, 0, -0.14, -0.24, 0.26, -0.2], u, ang); g.fill(); g.stroke();
+      g.fillStyle = col;
+      poly(g, x, y, [0.16, 0.2, 0.04, 0.23, 0.04, 0.13, 0.16, 0.12], u, ang); g.fill();
+      poly(g, x, y, [0.16, -0.2, 0.04, -0.23, 0.04, -0.13, 0.16, -0.12], u, ang); g.fill();
+      // boîtier émetteur dorsal
+      g.fillStyle = '#3a3f4c';
+      poly(g, x, y, [-0.1, 0.15, -0.34, 0.15, -0.34, -0.15, -0.1, -0.15], u, ang); g.fill(); g.stroke();
+      // antenne vue du dessus : une parabole à trois rayons, sa pointe pulse
+      const [ax, ay] = P(-0.36, 0);
+      g.fillStyle = '#e6e9f0';
+      disc(g, ax, ay, 0.2 * u); g.fill(); g.stroke();
+      g.strokeStyle = col; g.lineWidth = 0.04 * u;
+      g.beginPath();
+      for (let k = 0; k < 3; k++) { const a = ang + k * (TAU / 3) + 0.5; g.moveTo(ax, ay); g.lineTo(ax + Math.cos(a) * 0.18 * u, ay + Math.sin(a) * 0.18 * u); }
+      g.stroke();
+      g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
+      const pulse = fin ? 0.5 + 0.5 * Math.sin(t * 8) : 0.7;
+      g.fillStyle = `rgba(255,255,255,${(0.55 + 0.45 * pulse).toFixed(2)})`;
+      disc(g, ax, ay, 0.06 * u); g.fill();
+      if (fin) {
+        // deux arcs d'ondes derrière l'antenne
+        g.strokeStyle = col; g.lineWidth = 0.035 * u; g.lineCap = 'round';
+        for (const r of [0.3, 0.42]) { g.beginPath(); g.arc(ax, ay, r * u, ang + Math.PI - 0.55, ang + Math.PI + 0.55); g.stroke(); }
+        g.lineCap = 'butt'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
+      }
+      // tête : casque gris, deux écouteurs de la couleur de l'unité
+      const [hx, hy] = P(0.1, 0);
+      g.fillStyle = '#8d949e';
+      disc(g, hx, hy, 0.13 * u); g.fill(); g.stroke();
+      g.fillStyle = col;
+      for (const side of [-1, 1]) { const [ex, ey] = P(0.1, side * 0.15); disc(g, ex, ey, 0.06 * u); g.fill(); }
       break;
     }
     case 'renifleur': {

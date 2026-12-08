@@ -6,6 +6,7 @@ import { ARCHE, METEO, METEO_WARN, ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITE
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CibleEpargne, CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, OrganId, PostureId, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
+import { zonesBrouillage } from '../sim/brouilleur';
 import { planetName, targetList } from './planet';
 import { BAC_SAVE_KEY, DEFI_SAVE_KEY, SAVE_PRINCIPALE_KEY, cleDeSauvegarde, derniersJours, ecrireHistorique, enregistrerScore, lireHistorique } from './defiJour';
 import type { InfoDefiAccueil, PartieKind, ResultatDefi } from './defiJour';
@@ -4008,6 +4009,12 @@ export function mount(root: HTMLElement): void {
         }
         // un volant humain paraît et rien ne touche l'air : le conseil du lance-ciel (une fois)
         if (game.humans.size > 0 && !game.gameOver) { const cv = conseilVolantHumain(game); if (cv !== null) adviseOnce('conseil-lanceciel', cv); }
+        // brouilleur à l'écran : grésillement discret de l'antenne, placé là où elle se trouve (une voix à la fois, voir GAP)
+        if (game.humans.size > 0) for (const bz of zonesBrouillage(game.humans.values())) {
+          if (bz.x < cadre.x0 - 6 || bz.x > cadre.x1 + 6 || bz.y < cadre.y0 - 6 || bz.y > cadre.y1 + 6) continue;
+          sfx.playMonde('brouille', bz.x, bz.y);
+          break;
+        }
         // Arche volante à l'écran : battement d'ailes grave et lent, plus fort au centre (une fois par battement, voir GAP)
         if (game.arche !== undefined && game.arche.z > 0) {
           const sxv = cam.sx(game.arche.x), syv = cam.sy(game.arche.y);

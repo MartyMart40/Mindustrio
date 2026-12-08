@@ -13,7 +13,7 @@ export const CATEGORIES: readonly Categorie[] = ['interface', 'colonie', 'combat
 const PAR_CATEGORIE: Readonly<Record<Categorie, readonly string[]>> = {
   interface: ['ui', 'uiOuvre', 'uiFerme', 'uiOutil', 'uiValide', 'refus', 'conseil', 'gain'],
   colonie: ['pousse', 'organe', 'pose', 'retire', 'absorbe', 'jonction', 'cerveau', 'croissance', 'coupe', 'famine', 'adaptation'],
-  combat: ['tir', 'tirHumain', 'acide', 'mort', 'dard', 'fwoump', 'flamme', 'fuseeSiffle', 'fuseePop', 'bombeChute', 'zepSiffle', 'krakenClaque', 'tempeteEclair'],
+  combat: ['tir', 'tirHumain', 'acide', 'mort', 'dard', 'fwoump', 'flamme', 'brouille', 'fuseeSiffle', 'fuseePop', 'bombeChute', 'zepSiffle', 'krakenClaque', 'tempeteEclair'],
   choc: ['explosion', 'bombe', 'bombePloc', 'zepBombe', 'surgit', 'bossPas', 'bossCanon', 'debarque', 'impact'],
   voix: ['criRampant', 'criVolant', 'stridule', 'nuee', 'ruche', 'libelluleBourdon', 'archeAiles', 'noctuleReveil', 'noctuleAiles', 'noctuleEbloui', 'noctuleEclot'],
   mega: ['mega', 'serpent', 'rugissement', 'krakenGronde', 'archeEnvol', 'arbre', 'tempeteVent'],

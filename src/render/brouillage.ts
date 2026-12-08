@@ -1,0 +1,89 @@
+/**
+ * Brouillage de phéromones à l'écran : ondes discrètes autour du Brouilleur (cercle pointillé au bord réel de la zone, anneaux qui
+ * s'élargissent) et petit signe (spirale) au-dessus des créatures brouillées. Dessin seulement : rien ici ne touche la simulation.
+ * Styles : Classique (traits violets), Néon (lueur magenta ajoutée), Encre (traits d'encre sépia). Qualité Basse : bord pointillé
+ * seul, signe réduit à un anneau. Effets réduits : tout reste figé.
+ */
+import { BROUILLEUR } from '../content/content';
+import type { Style } from './style';
+
+type Ctx = CanvasRenderingContext2D;
+const TAU = Math.PI * 2;
+
+export interface OptionsBrouillage {
+  style: Style;
+  /** Effets réduits : rien ne bouge. */
+  calme: boolean;
+  /** Qualité Basse : dessin minimal. */
+  simple: boolean;
+  /** Zoom courant (pixels par tuile) : garde des traits lisibles de loin. */
+  zoom: number;
+}
+
+interface Coul { trait: string; ombre: string; lueur: boolean }
+const COUL: Record<Style, Coul> = {
+  classique: { trait: '190,150,255', ombre: '40,20,70', lueur: false },
+  neon: { trait: '240,100,255', ombre: '10,2,30', lueur: true },
+  encre: { trait: '58,44,30', ombre: '241,229,196', lueur: false },
+};
+
+/** Nombre d'anneaux qui s'élargissent depuis l'antenne. */
+const ANNEAUX = 3;
+/** Durée (s) d'un anneau, du centre au bord de la zone. */
+const PERIODE = 3.2;
+
+/**
+ * Ondes du brouilleur centré en (x, y), de rayon BROUILLEUR.rayon. Un cercle pointillé marque le bord exact de la zone ; trois
+ * anneaux s'en vont de l'antenne vers ce bord en s'effaçant (immobiles, un seul alpha, en Effets réduits).
+ */
+export function dessinerOndes(g: Ctx, x: number, y: number, time: number, o: OptionsBrouillage): void {
+  const c = COUL[o.style], R = BROUILLEUR.rayon;
+  const lw = Math.max(0.03, 1.2 / o.zoom);
+  g.save();
+  if (c.lueur && !o.simple) g.globalCompositeOperation = 'lighter';
+  g.lineWidth = lw;
+  // bord de la zone
+  g.strokeStyle = `rgba(${c.trait},${o.style === 'neon' ? 0.34 : 0.3})`;
+  g.setLineDash([0.35, 0.3]);
+  if (!o.calme && !o.simple) g.lineDashOffset = -time * 0.25;
+  g.beginPath(); g.arc(x, y, R, 0, TAU); g.stroke();
+  g.setLineDash([]);
+  if (!o.simple) {
+    for (let k = 0; k < ANNEAUX; k++) {
+      // figé : trois anneaux à des rayons fixes ; animé : chacun part du centre et s'efface en arrivant au bord
+      const p = o.calme ? (k + 1) / (ANNEAUX + 1) : ((time / PERIODE) + k / ANNEAUX) % 1;
+      const a = o.calme ? 0.14 : 0.3 * (1 - p) * Math.min(1, p * 6);
+      if (a < 0.01) continue;
+      g.strokeStyle = `rgba(${c.trait},${a.toFixed(3)})`;
+      g.beginPath(); g.arc(x, y, 0.5 + (R - 0.5) * p, 0, TAU); g.stroke();
+    }
+  }
+  g.restore();
+}
+
+/**
+ * Signe d'une créature brouillée : petite spirale au-dessus d'elle (anneau simple en qualité Basse), cernée d'un liseré de contraste.
+ * `haut` : hauteur (tuiles) au-dessus du centre de la créature ; `seed` : décale la rotation d'une créature à l'autre.
+ */
+export function dessinerSigne(g: Ctx, x: number, y: number, haut: number, time: number, seed: number, o: OptionsBrouillage): void {
+  const c = COUL[o.style];
+  const cy = y - haut;
+  g.save();
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  if (o.simple) {
+    g.lineWidth = 0.05; g.strokeStyle = `rgba(${c.trait},0.9)`;
+    g.beginPath(); g.arc(x, cy, 0.1, 0, TAU); g.stroke();
+    g.restore();
+    return;
+  }
+  const rot = o.calme ? 0 : time * 3 + seed;
+  const pts: number[] = [];
+  for (let i = 0; i <= 14; i++) {
+    const th = (i / 14) * TAU * 1.5, r = 0.025 + 0.13 * (i / 14);
+    pts.push(x + Math.cos(th + rot) * r, cy + Math.sin(th + rot) * r);
+  }
+  const trace = (): void => { g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.stroke(); };
+  g.strokeStyle = `rgba(${c.ombre},0.7)`; g.lineWidth = 0.1; trace();
+  g.strokeStyle = `rgba(${c.trait},1)`; g.lineWidth = 0.05; trace();
+  g.restore();
+}
