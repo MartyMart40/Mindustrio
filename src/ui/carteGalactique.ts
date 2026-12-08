@@ -80,8 +80,10 @@ export class CarteGalactique {
   private ptrs = new Map<number, { x: number; y: number }>();
   private geste = { x0: 0, y0: 0, t0: 0, bouge: false, dist: 0 };
   private onKey = (e: KeyboardEvent): void => {
-    if (e.key !== 'Escape' || !this.layer || this.enVoyage) return;
+    if (!this.layer) return;
+    // la carte est une fenêtre modale : le jeu derrière ne reçoit aucune touche (Tab et Entrée gardent leur effet par défaut)
     e.stopPropagation();
+    if (e.key !== 'Escape' || this.enVoyage) return;
     if (this.fiche) this.fermerFiche(); else this.fermer();
   };
 
