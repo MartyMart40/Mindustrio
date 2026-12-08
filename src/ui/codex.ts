@@ -107,7 +107,7 @@ function entryPortrait(parent: HTMLElement, fiche: FicheBestiaire, name: string,
 
 function facts(parent: HTMLElement, rows: [string, string][]): void {
   const dl = h('dl', 'vx-cx-facts', undefined, parent);
-  for (const [k, v] of rows) { h('dt', undefined, k, dl); h('dd', undefined, v, dl); }
+  for (const [k, v] of rows) { h('dt', undefined, k, dl); h('dd', undefined, v.replace(/ %/g, '\u00a0%'), dl); }
 }
 
 function dotIcon(color: string): HTMLElement {
