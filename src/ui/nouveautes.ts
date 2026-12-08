@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 86,
+    titre: 'Éclipse',
+    date: '2026-12-08',
+    points: [
+      'Dès la planète 3, une éclipse peut survenir une fois par planète : annoncée 30 secondes avant, elle plonge le jour dans la nuit pendant une minute. Tes noctules se réveillent pour chasser, et les humains allument leurs lumières et tirent leurs fusées.',
+      'Six nouveaux hauts faits de la nuit : Chasse de nuit, Ombre mortelle, Aube au complet, Grande nichée, Dernière lueur et Pluie de filaments. Au début d’une partie, l’objectif prend l’outil d’un toucher, le bandeau du tentacule est plus simple et le bouton Voir garde le cerveau à l’écran.',
+    ],
+  },
+  {
     version: 85,
     titre: 'Fusées éclairantes',
     date: '2026-12-08',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Nouvelle construction volante au stade 3, la Vessie-sentinelle (catégorie Défense, trois au plus) : greffée sur un tentacule, elle se gonfle, s’élève et se déplace comme la ruche flottante. Ses filaments collants blessent et ralentissent drones, Croiseur et Zeppelin, et elle repère tous les humains dans un grand rayon.',
       'Elle complète le Lance-ciel : moins de dégâts, mais mobile, et elle ralentit les volants. Fragile, les tireurs antiaériens peuvent la crever.',
-    ],
-  },
-  {
-    version: 80,
-    titre: 'Lance-flammes et hauts faits',
-    date: '2026-12-08',
-    points: [
-      'Nouvel ennemi dès la planète 3 (assaut 14) : le Lance-flammes. Lent et fragile, il crache un cône de feu qui brûle tes créatures au sol et laisse des braises. Son réservoir explose à sa mort et blesse aussi les humains proches. Il vient plus souvent quand ta colonie est très groupée. Il ne touche pas les volants.',
-      'Huit nouveaux hauts faits : Sous la bannière, Un drapeau par nid, Seigneur de la vase, Respire un bon coup, Infirmière des nuées, Colère du ciel, Tir au pigeon et Zen sous les balles. L’écran des hauts faits montre maintenant une icône et la progression des hauts faits chiffrés.',
     ],
   },
 ];
