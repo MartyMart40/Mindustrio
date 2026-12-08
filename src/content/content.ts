@@ -1007,7 +1007,7 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'camion';
+  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'camion';
   /** bac à sable : peut être posé à la main (les boss le sont toujours). */
   bac?: boolean;
   /** boss : rare, annoncé à l'avance, barre de vie en haut de l'écran, grosse récompense à sa chute. */
@@ -1043,6 +1043,11 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     name: 'Mécha-goliath', hp: 30000, damage: 38, cooldown: 7, range: 3.4, speed: 0.38, color: '#2c4aa0', flying: false, cost: 0, fromWave: 10, vsStructure: 1.6,
     role: 'mecha', boss: true, vision: 17, splash: 2,
     desc: 'Boss : marcheur géant, lent comme une montagne. Son canon lourd détruit un organe par tir, de très loin. De près, son lance-flammes brûle tentacules et créatures. Le premier vient à l’assaut qui suit ton arrivée au stade 4 (au plus tard à l’assaut 30), puis il revient tous les 20 assauts à partir du 30e, annoncé à l’avance.',
+  },
+  rouleau: {
+    name: 'Rouleau-forge', hp: 8500, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#d98a2b', flying: false, cost: 0, fromWave: 5, vsStructure: 1,
+    role: 'rouleau', boss: true, vision: 6,
+    desc: 'Boss d’épreuve : engin de chantier géant, lent, qui ne tire pas mais écrase parois, tentacules, organes et créatures sous ses rouleaux. Pendant la chauffe il est blindé (cheminée noire) ; toutes les 17 s sa soupape s’ouvre : il s’arrête, siffle et une vapeur blanche s’échappe, alors il encaisse bien plus. Enseigne la défense en deux anneaux et la concentration du tir.',
   },
   croiseur: {
     name: 'Croiseur aérien', hp: 22000, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#4a5878', flying: true, cost: 0, fromWave: 15, vsStructure: 1,
@@ -1203,8 +1208,26 @@ export const BOSS = {
     /** assaut forcé par le bot (--x-zeppelin) : 0 = aucun. */
     force: 0,
   },
+  /**
+   * Rouleau-forge (boss d'épreuve, au sol, sans arme à distance). Cycle de `chauffe + soupape` tics : pendant la chauffe il avance,
+   * écrase et ne subit que `blinde` des dégâts ; pendant la soupape il s'arrête (plus d'écrasement) et subit `ouvert` fois les dégâts.
+   * Écrasement : toutes les `ecrase` tics, `degats` aux organes et tentacules dans `rayon` tuiles, `creatures` aux créatures au sol, `cerveau` au cerveau au contact.
+   */
+  rouleau: {
+    chauffe: 12 * TPS, soupape: 5 * TPS, blinde: 0.25, ouvert: 1.5,
+    ecrase: 24, rayon: 1.5, degats: 16, creatures: 30, cerveau: 30,
+    /** le cycle ne tourne que quand il est à moins de cette distance (tuiles) du cerveau : la soupape ne s'ouvre pas en route. */
+    cycleDist: 26,
+    /** assaut ordinaire d'escorte : part du budget normal. */
+    escorte: 0.7,
+    /** planètes (1 et jusqu'à celle-ci) et assaut où il vient. */
+    planeteMax: 2, assaut: 5,
+    /** assaut forcé par le bot (--x-rouleau) : 0 = aucun. */
+    force: 0,
+  },
   /** récompense à la chute (ressources rares). */
   reward: <Record<BossId, Cost>>{
+    rouleau: { or: 120, chitine: 120, neurogel: 60 } as Cost,
     mecha: { or: 400, chitine: 300, methane: 300, neurogel: 200, ichor: 40 } as Cost,
     croiseur: { or: 300, chitine: 400, methane: 400, neurogel: 300, ichor: 40 } as Cost,
     zeppelin: { or: 500, chitine: 500, methane: 500, neurogel: 400, ichor: 60, fer: 300 } as Cost,

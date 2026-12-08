@@ -74,11 +74,11 @@ export function bossPlanete(n: number): BossAttendu[] {
   const vus: BossAttendu[] = [{ id: 'mecha', nom: HUMANS.mecha.name, assaut: MECHA_ASSAUT_MIN, stade: MECHA_STADE }];
   for (let a = 1; a <= 80 && vus.length < 3; a++) {
     const b = bossOf(Math.max(1, n), a);
-    if (b !== 'croiseur' && b !== 'zeppelin') continue;
+    if (b !== 'croiseur' && b !== 'zeppelin' && b !== 'rouleau') continue;
     if (vus.some((v) => v.id === b)) continue;
     vus.push({ id: b, nom: HUMANS[b].name, assaut: a });
   }
-  return vus;
+  return vus.sort((a, b) => a.assaut - b.assaut);
 }
 
 /**

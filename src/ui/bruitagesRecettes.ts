@@ -520,6 +520,14 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       T('triangle', 1500 * r, 280 * r, 0.6, 0.04 * vol, 0.03);
       N('highpass', 4200, 2200, 0.5, 0.03 * vol, 0.05);
       break;
+    case 'rouleauSifflet':
+      // sifflet de la soupape : une note aiguë qui monte et se tient 1,6 s, sa quinte, et un long jet de vapeur qui s'étire
+      T('sine', 1500 * r, 2100 * r, 1.6, 0.11 * vol, 0, 0.05);
+      T('triangle', 2250 * r, 3150 * r, 1.5, 0.05 * vol, 0.03, 0.05);
+      T('sine', 760 * r, 1050 * r, 1.4, 0.05 * vol, 0.02, 0.05);
+      N('highpass', 3800, 2400, 1.7, 0.09 * vol, 0, 1.2, 0.06);
+      N('bandpass', 1800, 1200, 1.2, 0.04 * vol, 0.1, 0.8);
+      break;
     case 'zepSiffle':
       // sifflement des bombes qui se détachent : deux notes pures qui plongent, 1,4 s, et un souffle fin qui s'éteint
       T('sine', 2700 * r, 520 * r, 1.4, 0.08 * vol);

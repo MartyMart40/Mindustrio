@@ -2,7 +2,7 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
-import { ARCHE, METEO, METEO_WARN, ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, estBoss, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { ARCHE, METEO, METEO_WARN, ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, BOSS, estBoss, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CibleEpargne, CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, Organ, OrganId, PostureId, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
@@ -3088,6 +3088,11 @@ export function mount(root: HTMLElement): void {
           break;
         case 'bossPas':
           if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 45) sfx.play('bossPas');
+          break;
+        case 'rouleauSoupape':
+          // la soupape siffle : il s'arrête et encaisse davantage, c'est le moment de frapper
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 60) sfx.play('rouleauSifflet');
+          adviseOnce('rouleau-soupape', 'La soupape du Rouleau-forge est ouverte (vapeur blanche, sifflet) : il s’arrête et subit ' + Math.round(BOSS.rouleau.ouvert * 100) + ' % des dégâts pendant ' + Math.round(BOSS.rouleau.soupape / TPS) + ' s. Frappe maintenant, avec tout ce que tu as.');
           break;
         case 'zepAlerte':
           // les bombes se détachent : sifflement, et une alerte au journal la première fois

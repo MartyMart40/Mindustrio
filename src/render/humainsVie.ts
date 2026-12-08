@@ -146,6 +146,7 @@ export function echellePoussiere(type: HumanId): number {
     case 'marcheur': return 1.3;
     case 'titan': return 2;
     case 'mecha': return 3.2;
+    case 'rouleau': return 2.6;
     default: return 0;
   }
 }

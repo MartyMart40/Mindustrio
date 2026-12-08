@@ -319,6 +319,15 @@ export class Juice {
         if (this.vis(ev.x, ev.y, 14)) this.shake(2.6);
         break;
       }
+      case 'rouleauSoupape': {
+        // soupape du Rouleau-forge : anneaux blancs du sifflet, gerbe de vapeur, un tremblement bref (rien en Effets réduits)
+        this.ring(ev.x, ev.y, 0.6, 7, 1.2, C_EAU, 0.3, true);
+        this.ring(ev.x, ev.y, 0.4, 4.5, 0.8, C_TEXTE, 0.2, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 26, 0.8, 3.4, 1.4, 0.2, C_TEXTE, C_EAU, -0.6);
+        if (this.vis(ev.x, ev.y, 10)) this.shake(1.6);
+        break;
+      }
       case 'bossCanon': {
         // coup de canon : flamme à la bouche, onde et gerbe d'éclats sur l'organe détruit
         this.ring(ev.tx, ev.ty, 0.3, 2.4, 0.5, C_ORANGE, 0.22, true);

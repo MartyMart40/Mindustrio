@@ -54,7 +54,11 @@ describe('annonce du prochain boss', () => {
   it('trouve l\'assaut de boss suivant, avant ou pendant l\'assaut', () => {
     const s = partie();
     s.waves.number = 3; s.waves.phase = 'calme';
+    expect(bossProchain(s)).toEqual({ boss: 'rouleau', assaut: 5 });
+    expect(bossProchain(s, false, true)).toEqual({ boss: 'croiseur', assaut: 20 });
+    s.waves.number = 5; s.waves.phase = 'assaut';
     expect(bossProchain(s)).toEqual({ boss: 'croiseur', assaut: 20 });
+    s.waves.phase = 'calme';
     s.waves.number = 10;
     expect(bossProchain(s)).toEqual({ boss: 'croiseur', assaut: 20 });
     s.waves.phase = 'assaut';

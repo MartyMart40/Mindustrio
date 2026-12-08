@@ -111,6 +111,8 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
       h.hp0 = hp;
       h.cd2 = Z.dropFirst; h.cd3 = Z.bombFirst; h.cdp = 0; h.cdn = Z.gunEvery;
       h.sx = x; h.sy = y;
+    } else if (type === 'rouleau') {
+      h.cd2 = BOSS.rouleau.chauffe; h.cd3 = 0; h.cdp = BOSS.rouleau.ecrase; h.hp0 = hp;
     } else {
       h.cd2 = type === 'mecha' ? BOSS.mecha.cannonFirst : BOSS.croiseur.dropEvery;
       h.cd3 = type === 'mecha' ? BOSS.mecha.stepEvery : BOSS.croiseur.bombFirst;
@@ -1425,6 +1427,65 @@ function zeppelinAbsorbe(state: GameState, h: Human): void {
   h.hp0 = h.hp;
 }
 
+/** Rouleau-forge : vrai pendant la soupape ouverte (il est arrêté et vulnérable). */
+export function rouleauOuvert(h: Human): boolean { return h.cd3 === 1; }
+
+/**
+ * Module les dégâts reçus depuis le dernier passage : blindé (chauffe), il n'en garde que BOSS.rouleau.blinde ; soupape ouverte, il en subit
+ * BOSS.rouleau.ouvert fois. Même méthode que le Zeppelin : la différence de vie sert de mesure, car les dégâts viennent d'un peu partout.
+ */
+function rouleauAbsorbe(h: Human): void {
+  const R = BOSS.rouleau;
+  const prev = h.hp0 ?? h.hp;
+  const perte = prev - h.hp;
+  if (perte > 0) h.hp = Math.min(h.maxHp, prev - perte * (rouleauOuvert(h) ? R.ouvert : R.blinde));
+  h.hp0 = h.hp;
+}
+
+/**
+ * Rouleau-forge : engin de chantier qui avance vers le cerveau et écrase tout sous ses rouleaux (organes, parois, tentacules, créatures
+ * au sol), sans jamais tirer. Cycle chauffe (blindé, il avance) puis soupape (il s'arrête, ne subit plus l'écrasement mais encaisse davantage).
+ * Le cycle ne tourne qu'à moins de BOSS.rouleau.cycleDist tuiles du cerveau.
+ */
+function rouleauStep(state: GameState, h: Human, def: HumanDef, enemy: number, occ: Map<number, Mobile>, footSpeed: number): void {
+  const R = BOSS.rouleau;
+  rouleauAbsorbe(h);
+  const b = state.brain, br = b.r ?? 1;
+  const bx = b.x + 0.5, by = b.y + 0.5;
+  const dB = Math.hypot(bx - h.x, by - h.y);
+  if (dB < R.cycleDist && --(h.cd2 as number) <= 0) {
+    h.cd3 = rouleauOuvert(h) ? 0 : 1;
+    h.cd2 = rouleauOuvert(h) ? R.soupape : R.chauffe;
+    if (rouleauOuvert(h)) { state.events.push({ type: 'rouleauSoupape', x: h.x, y: h.y }); fx(state, 'mort', h.x, h.y, h.x, h.y, 10, true, 'rouleau'); }
+  }
+  if (rouleauOuvert(h)) { separate(occ, h, h.id, state, true); return; } // arrêté : la soupape siffle, rien n'est écrasé
+  // en marche : le champ de distance le mène au cerveau ; une paroi qui barre le passage est écrasée sur place
+  const touche = dB <= br + 0.6 + R.rayon;
+  if (!touche) {
+    let speed = def.speed / TPS * footSpeed;
+    if (h.slow !== undefined) speed *= 1 - STING.slow;
+    if (h.gel !== undefined) speed *= TEMPETE.gel.vitesse;
+    let tx = bx, ty = by;
+    if (nextStep(state, h.x, h.y)) { tx = stepX; ty = stepY; }
+    const dx = tx - h.x, dy = ty - h.y, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > 1e-6) {
+      const step = Math.min(speed, d);
+      const nx = h.x + (dx / d) * step, ny = h.y + (dy / d) * step;
+      if (blockerAt(state, nx, ny, h.x, h.y) === 0 && (solid(state, nx, ny) || !solid(state, h.x, h.y))) { h.x = nx; h.y = ny; }
+    }
+  }
+  separate(occ, h, h.id, state, true);
+  // écrasement périodique de tout ce qui est sous les rouleaux
+  if (--(h.cdp as number) <= 0) {
+    h.cdp = R.ecrase;
+    blastStructures(state, h.x, h.y, R.rayon, R.degats, 0, false); // (pas de facteur de planète : la planète renforce déjà sa vie)
+    const fd = R.creatures * enemy;
+    within(cGrid, h.x, h.y, R.rayon, (c) => { if (onGround(c)) c.hp -= fd; });
+    if (touche) damageBrain(state, R.cerveau * enemy);
+    state.events.push({ type: 'bossPas', x: h.x, y: h.y });
+  }
+}
+
 /** Un organe du joueur tiré au hasard (rng.ts) parmi ceux qui sont finis, ou null. */
 function organeAuHasard(state: GameState): { x: number; y: number; id: number } | null {
   let n = 0;
@@ -1638,6 +1699,7 @@ function tickHumans(state: GameState): void {
       if (role === 'barge') { bargeStep(state, h, def); continue; }
       if (role === 'croiseur') { croiseurStep(state, h, def, enemy); continue; }
       if (role === 'zeppelin') { zeppelinStep(state, h, def, enemy); continue; }
+      if (role === 'rouleau') { rouleauStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'mecha') mechaCannon(state, h);
       if (role === 'sapeur' && sapperBlast(state, h, def, enemy)) continue;
       if (role === 'artilleur' && artilleryPinned(state, h, def)) { separate(occ, h, h.id, state, true); continue; }
@@ -2106,6 +2168,7 @@ function nearTapis(state: GameState, x: number, y: number): boolean {
 
 function cleanup(state: GameState): void {
   for (const h of state.humans.values()) {
+    if (h.type === 'rouleau' && h.hp <= 0) rouleauAbsorbe(h); // les dégâts de ce tic passent d'abord par le blindage (ou la soupape)
     if (h.type === 'zeppelin' && h.hp <= 0) zeppelinAbsorbe(state, h); // les dégâts de ce tic vont d'abord aux nacelles
     if (h.hp > 0) continue;
     state.humans.delete(h.id);

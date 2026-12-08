@@ -20,6 +20,7 @@ import type { EtatNoctule } from './noctuleDessin';
 import type { EtatTempete } from './tempeteDessin';
 import type { EtatSerpent } from './serpentDessin';
 import { dessinerZeppelin } from './zeppelinDessin';
+import { dessinerRouleau } from './rouleauDessin';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -2484,6 +2485,7 @@ function drawHumanBase(g: Ctx, type: HumanId, x: number, y: number, u: number, a
       break;
     }
     case 'zeppelin': dessinerZeppelin(g, x, y, u, ang, t, col, fin); break;
+    case 'rouleau': dessinerRouleau(g, x, y, u, ang, t, col, fin); break;
     case 'croiseur': {
       // Croiseur aérien : coque allongée blindée, ailes en flèche, soutes à bombes lumineuses, quatre tuyères, tourelles
       const c = Math.cos(ang), s = Math.sin(ang);
