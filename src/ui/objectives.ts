@@ -12,7 +12,9 @@ import { texteCibles } from './marques';
 /** « 40 de biomasse et 10 de fer ». */
 /** « 40 de biomasse », « 700 d’or » (élision devant une voyelle). */
 const quant = (n: number, id: ItemId): string => { const nom = ITEMS[id].name.toLowerCase(); return n + (/^[aeiouyéèh]/.test(nom) ? ' d’' : ' de ') + nom; };
-const words = (cost: Cost): string => ITEM_ORDER.filter((id) => cost[id]).map((id) => quant(cost[id] as number, id)).join(' et ');
+/** « a et b », « a, b et c » */
+const enumere = (parts: string[]): string => (parts.length > 2 ? parts.slice(0, -1).join(', ') + ' et ' + parts[parts.length - 1] : parts.join(' et '));
+const words = (cost: Cost): string => enumere(ITEM_ORDER.filter((id) => cost[id]).map((id) => quant(cost[id] as number, id)));
 
 export interface Objective {
   id: string;
@@ -251,7 +253,7 @@ export function nextStep(o: Objective, s: GameState, tool: HeldTool, touch: bool
       const def = EVOLUTIONS.find((e) => e.toStage === (o.id === 'racine' ? 2 : o.id === 'ganglion' ? 3 : 4));
       const miss = def ? ITEM_ORDER.filter((id) => (def.cost[id] || 0) > s.stock[id]) : [];
       if (!def || !miss.length) return 'Ouvre Évolution et choisis Évoluer : le cerveau grandit.';
-      return 'Il manque ' + miss.map((id) => quant(Math.ceil((def.cost[id] || 0) - s.stock[id]), id)).join(' et ')
+      return 'Il manque ' + enumere(miss.map((id) => quant(Math.ceil((def.cost[id] || 0) - s.stock[id]), id)))
         + (miss.includes('fer') ? '. Le cerveau digère le minerai peu à peu.' : '.');
     }
     case 'def-epines': {
