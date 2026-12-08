@@ -168,7 +168,7 @@ describe('préavis du premier boss', () => {
     for (const p of [1, 5, 7]) expect(premierBoss(p)).toEqual({ boss: 'mecha', assaut: 11 });
   });
   it('préavis seulement dans les assauts qui précèdent le premier Mécha, et tant qu’il n’est pas venu', () => {
-    expect(preavisBoss(5, 3, 7)).toBeNull();
+    expect(preavisBoss(5, 3, 7)?.id).toBe('boss-preavis:gyrodyne:5'); // (le préavis du Gyrodyne-faucheur, assaut 8)
     expect(preavisBoss(5, 3, 8)).not.toBeNull();
     expect(preavisBoss(5, 3, 10)).not.toBeNull();
     expect(preavisBoss(5, 3, 11)).toBeNull();

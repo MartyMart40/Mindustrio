@@ -72,9 +72,9 @@ export interface BossAttendu { id: BossId; nom: string; assaut: number; stade?: 
 export function bossPlanete(n: number): BossAttendu[] {
   // le Mécha-goliath vient dès l'assaut qui suit le dixième, une fois le stade 4 atteint (la simulation en décide en cours de partie)
   const vus: BossAttendu[] = [{ id: 'mecha', nom: HUMANS.mecha.name, assaut: MECHA_ASSAUT_MIN, stade: MECHA_STADE }];
-  for (let a = 1; a <= 80 && vus.length < 3; a++) {
+  for (let a = 1; a <= 80 && vus.length < 4; a++) {
     const b = bossOf(Math.max(1, n), a);
-    if (b !== 'croiseur' && b !== 'zeppelin' && b !== 'rouleau') continue;
+    if (b !== 'croiseur' && b !== 'zeppelin' && b !== 'rouleau' && b !== 'gyrodyne') continue;
     if (vus.some((v) => v.id === b)) continue;
     vus.push({ id: b, nom: HUMANS[b].name, assaut: a });
   }

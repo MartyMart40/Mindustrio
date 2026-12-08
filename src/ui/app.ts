@@ -3009,7 +3009,7 @@ export function mount(root: HTMLElement): void {
           if (ev.boss !== undefined) {
             hud.toast('BOSS annoncé : ' + HUMANS[ev.boss].name + ', assaut ' + ev.number, 'bad', undefined, 'boss:annonce', false, undefined, bossAnnonce(ev.boss, ev.number));
             adviseOnce('boss-' + ev.boss, bossConseil(ev.boss));
-            { const dca = bossConseilAerien(game, ev.boss); if (dca !== null) adviseOnce('boss-dca', dca); }
+            { const dca = bossConseilAerien(game, ev.boss); if (dca !== null) adviseOnce(ev.boss === 'gyrodyne' ? 'boss-dca-gyrodyne' : 'boss-dca', dca); }
             sfx.play('alerte');
           }
           break;
@@ -3077,7 +3077,7 @@ export function mount(root: HTMLElement): void {
           hud.toast('Boss en jeu : ' + HUMANS[ev.boss].name, 'bad', { x: ev.x, y: ev.y }, 'boss');
           overlay.alertAt = { x: ev.x, y: ev.y, until: now + 9000 };
           sfx.play('boss');
-          sfx.setBoss(true, ev.boss === 'zeppelin' ? 'zeppelin' : 'marche');
+          sfx.setBoss(true, ev.boss === 'zeppelin' || ev.boss === 'gyrodyne' ? 'zeppelin' : 'marche');
           break;
         case 'bossTombe':
           hud.banner(HUMANS[ev.boss].name + ' terrassé !', true);
@@ -3093,6 +3093,21 @@ export function mount(root: HTMLElement): void {
           // la soupape siffle : il s'arrête et encaisse davantage, c'est le moment de frapper
           if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 60) sfx.play('rouleauSifflet');
           adviseOnce('rouleau-soupape', 'La soupape du Rouleau-forge est ouverte (vapeur blanche, sifflet) : il s’arrête et subit ' + Math.round(BOSS.rouleau.ouvert * 100) + ' % des dégâts pendant ' + Math.round(BOSS.rouleau.soupape / TPS) + ' s. Frappe maintenant, avec tout ce que tu as.');
+          break;
+        case 'gyroAlerte':
+          // ligne rouge au sol : la passe de mitraillage part dans deux secondes
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 70) sfx.play('gyroAlerte');
+          adviseOnce('gyrodyne-alerte', 'Une ligne rouge au sol : le Gyrodyne-faucheur va mitrailler tout ce qui s’y trouve dans deux secondes. Éloigne tes créatures, et laisse tes aiguillons et lance-ciel le toucher quand il plane au-dessus du cerveau.');
+          break;
+        case 'gyroPasse':
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 60) sfx.play('gyroRafale');
+          break;
+        case 'gyroRage':
+          hud.toast('Le Gyrodyne-faucheur fume : il est presque à terre, mais il accélère ses passes.', 'good', { x: ev.x, y: ev.y }, 'boss-rage');
+          break;
+        case 'bossRepart':
+          hud.banner(HUMANS[ev.boss].name + ' repart', false);
+          hud.toast(HUMANS[ev.boss].name + ' s’éloigne, sans avoir été abattu : pas de butin. Une défense antiaérienne plus solide aurait pu le terrasser.', 'info', { x: ev.x, y: ev.y }, 'boss');
           break;
         case 'zepAlerte':
           // les bombes se détachent : sifflement, et une alerte au journal la première fois
@@ -4181,7 +4196,11 @@ export function mount(root: HTMLElement): void {
       // un boss en jeu (aussi après un chargement de sauvegarde) ; la chute passe par l'événement bossTombe
       let boss = false, zep = false;
       if (!game.gameOver) for (const h of game.humans.values()) if (h.hp > 0 && HUMANS[h.type].boss === true) { boss = true; if (h.type === 'zeppelin') zep = true; }
-      sfx.setBoss(boss, zep ? 'zeppelin' : 'marche');
+      let gyro: number | null = null;
+      if (boss) for (const h of game.humans.values()) if (h.hp > 0 && h.type === 'gyrodyne') { const d = Math.hypot(h.x - cam.x, h.y - cam.y); if (gyro === null || d < gyro) gyro = d; }
+      // le battement des rotors s'entend de loin, plus fort à l'approche
+      if (gyro !== null && gyro < 80) sfx.play('gyroRotor', Math.max(0.25, 1 - gyro / 80));
+      sfx.setBoss(boss, zep || gyro !== null ? 'zeppelin' : 'marche');
       // moteurs du Zeppelin : ils ronflent de plus en plus fort à son approche
       let dz: number | null = null;
       if (zep) for (const h of game.humans.values()) if (h.hp > 0 && h.type === 'zeppelin') { const d = Math.hypot(h.x - cam.x, h.y - cam.y); if (dz === null || d < dz) dz = d; }

@@ -1007,7 +1007,7 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'camion';
+  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'camion';
   /** bac à sable : peut être posé à la main (les boss le sont toujours). */
   bac?: boolean;
   /** boss : rare, annoncé à l'avance, barre de vie en haut de l'écran, grosse récompense à sa chute. */
@@ -1048,6 +1048,11 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     name: 'Rouleau-forge', hp: 8500, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#d98a2b', flying: false, cost: 0, fromWave: 5, vsStructure: 1,
     role: 'rouleau', boss: true, vision: 6,
     desc: 'Boss d’épreuve : engin de chantier géant, lent, qui ne tire pas mais écrase parois, tentacules, organes et créatures sous ses rouleaux. Pendant la chauffe il est blindé (cheminée noire) ; toutes les 17 s sa soupape s’ouvre : il s’arrête, siffle et une vapeur blanche s’échappe, alors il encaisse bien plus. Enseigne la défense en deux anneaux et la concentration du tir.',
+  },
+  gyrodyne: {
+    name: 'Gyrodyne-faucheur', hp: 9000, damage: 0, cooldown: 30, range: 0, speed: 1.8, color: '#5b6b46', flying: true, cost: 0, fromWave: 8, vsStructure: 1,
+    role: 'gyrodyne', boss: true,
+    desc: 'Boss d’épreuve : hélicoptère d’attaque à deux rotors, le premier boss volant. Il vole vite et ne se pose jamais : il fauche en passes de mitraillage (ligne rouge au sol deux secondes avant) les tentacules, organes et créatures sous sa trajectoire, puis plane au-dessus du cerveau, puis s’éloigne hors de portée. Seule ta défense antiaérienne (aiguillons, lance-ciel, méduses, créatures volantes) peut l’atteindre. Sans elle, il finit par repartir de lui-même après avoir fait des dégâts. Répétition avant le Croiseur aérien.',
   },
   croiseur: {
     name: 'Croiseur aérien', hp: 22000, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#4a5878', flying: true, cost: 0, fromWave: 15, vsStructure: 1,
@@ -1225,8 +1230,29 @@ export const BOSS = {
     /** assaut forcé par le bot (--x-rouleau) : 0 = aucun. */
     force: 0,
   },
+  /**
+   * Gyrodyne-faucheur (boss d'épreuve volant, antiaérien doux). Il enchaîne : approche d'une ligne de mitraillage, alerte (ligne rouge, `alerte` tics),
+   * passe (`longueur` tuiles à `passeV` tuiles par seconde, `degats` toutes les `tic` tics dans `rayon` tuiles : structures, `creatures` aux créatures
+   * au sol, `cerveau` au cerveau), stationnaire au-dessus du cerveau (`stationne` tics, à portée des aiguillons), retrait hors de portée (`retrait` tics).
+   * Sous `rage` de sa vie : fumigènes et cycle raccourci (`vite`). Il repart de lui-même après `tenue` tics passés à moins de `engage` tuiles du cerveau.
+   */
+  gyrodyne: {
+    alerte: 2 * TPS, longueur: 14, passeV: 3.4, tic: 4, rayon: 1.0, degats: 12, creatures: 18, cerveau: 10,
+    stationne: 6 * TPS, retrait: 5 * TPS, horsPortee: 15,
+    rage: 0.3, vite: 0.7,
+    /** blindage composite : il ne perd jamais plus de `plafond` de sa vie maximale par seconde (le surplus est dissipé), avec une réserve de `banque` secondes de ce flux pour les coups isolés (grappe de lance-ciel). Un combat dure donc au moins 1 / plafond secondes de tir. */
+    plafond: 0.02, banque: 3,
+    engage: 30, tenue: 150 * TPS,
+    /** assaut ordinaire d'escorte : part du budget normal. */
+    escorte: 0.7,
+    /** à partir de cette planète, et assaut où il vient. */
+    planeteMin: 2, assaut: 8,
+    /** assaut forcé par le bot (--x-gyrodyne) : 0 = aucun. */
+    force: 0,
+  },
   /** récompense à la chute (ressources rares). */
   reward: <Record<BossId, Cost>>{
+    gyrodyne: { or: 200, chitine: 250, methane: 200, neurogel: 150 } as Cost,
     rouleau: { or: 120, chitine: 120, neurogel: 60 } as Cost,
     mecha: { or: 400, chitine: 300, methane: 300, neurogel: 200, ichor: 40 } as Cost,
     croiseur: { or: 300, chitine: 400, methane: 400, neurogel: 300, ichor: 40 } as Cost,

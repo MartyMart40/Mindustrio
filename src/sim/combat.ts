@@ -113,6 +113,9 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
       h.sx = x; h.sy = y;
     } else if (type === 'rouleau') {
       h.cd2 = BOSS.rouleau.chauffe; h.cd3 = 0; h.cdp = BOSS.rouleau.ecrase; h.hp0 = hp;
+    } else if (type === 'gyrodyne') {
+      h.cd2 = 0; h.cd3 = 0; h.cdp = 0; h.cdn = BOSS.gyrodyne.tenue; h.drops = 0; h.hp0 = hp; h.sx = hp * BOSS.gyrodyne.plafond * BOSS.gyrodyne.banque;
+      gyroLigne(state, h);
     } else {
       h.cd2 = type === 'mecha' ? BOSS.mecha.cannonFirst : BOSS.croiseur.dropEvery;
       h.cd3 = type === 'mecha' ? BOSS.mecha.stepEvery : BOSS.croiseur.bombFirst;
@@ -1386,6 +1389,114 @@ function croiseurStep(state: GameState, h: Human, def: HumanDef, enemy: number):
   }
 }
 
+/**
+ * Gyrodyne-faucheur : ligne de la prochaine passe de mitraillage, centrée près du cerveau (à moins de 3 tuiles de côté), sans aucun hasard :
+ * le cap tourne de 137 degrés à chaque passe, le décalage dépend du numéro de passe et de l'identifiant. Écrit dans (bx, by, ba) : départ et cap.
+ */
+function gyroLigne(state: GameState, h: Human): void {
+  const G = BOSS.gyrodyne;
+  const k = h.drops ?? 0;
+  const a = (((k * 137 + h.id * 53) % 360) * Math.PI) / 180;
+  const off = (((k * 3 + h.id) % 5) - 2) * 1.5;
+  const cx = state.brain.x + 0.5 - Math.sin(a) * off, cy = state.brain.y + 0.5 + Math.cos(a) * off;
+  h.ba = a; h.bx = cx - Math.cos(a) * G.longueur / 2; h.by = cy - Math.sin(a) * G.longueur / 2;
+}
+
+/**
+ * Gyrodyne-faucheur, blindage composite : la perte de vie depuis le dernier passage est plafonnée par une réserve qui se remplit de
+ * maxHp * BOSS.gyrodyne.plafond par seconde (au plus `banque` secondes de ce flux) ; le surplus est dissipé. Même méthode que le Zeppelin et le Rouleau :
+ * les dégâts viennent d'un peu partout (aiguillons, lance-ciel, méduses, créatures), la différence de vie sert de mesure.
+ */
+function gyroAbsorbe(h: Human): void {
+  const G = BOSS.gyrodyne;
+  const prev = h.hp0 ?? h.hp;
+  const flux = h.maxHp * G.plafond / TPS;
+  const banque = Math.min(h.maxHp * G.plafond * G.banque, (h.sx ?? 0) + flux);
+  const perte = prev - h.hp;
+  if (perte > 0) {
+    const pris = Math.min(perte, banque);
+    h.hp = prev - pris;
+    h.sx = banque - pris;
+  } else h.sx = banque;
+  h.hp0 = h.hp;
+}
+
+/**
+ * Gyrodyne-faucheur : hélicoptère d'attaque, toujours en l'air (seules les défenses antiaériennes l'atteignent). Cycle : approche du départ de sa ligne (0),
+ * alerte de 2 s (1, ligne rouge au sol), passe de mitraillage qui fauche structures et créatures au sol sous sa trajectoire (2), stationnaire au-dessus du
+ * cerveau (3, à portée des aiguillons), retrait hors de portée (4), et on recommence sur une autre ligne. Sous BOSS.gyrodyne.rage de sa vie : fumigènes et
+ * cycle plus court. Après BOSS.gyrodyne.tenue tics passés près du cerveau, il repart de lui-même (5), sans butin : un joueur sans défense aérienne ne perd pas
+ * pour autant, il subit seulement des dégâts.
+ */
+function gyrodyneStep(state: GameState, h: Human, def: HumanDef, enemy: number): void {
+  const G = BOSS.gyrodyne;
+  gyroAbsorbe(h);
+  const b = state.brain, br = b.r ?? 1;
+  const bx = b.x + 0.5, by = b.y + 0.5;
+  const dB = Math.hypot(bx - h.x, by - h.y);
+  const rage = h.hp < G.rage * h.maxHp;
+  if (rage && h.al === undefined) { h.al = 1; state.events.push({ type: 'gyroRage', x: h.x, y: h.y }); }
+  const k = rage ? G.vite : 1;
+  let speed = def.speed / TPS * (rage ? 1.25 : 1);
+  if (h.slow !== undefined) speed *= 1 - STING.slow;
+  if (h.gel !== undefined) speed *= TEMPETE.gel.vitesse;
+  /** vole vers (tx, ty) ; rend la distance restante. */
+  const vers = (tx: number, ty: number, sp: number): number => {
+    const dx = tx - h.x, dy = ty - h.y, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > 1e-6) { const st = Math.min(sp, d); h.x += (dx / d) * st; h.y += (dy / d) * st; }
+    return Math.max(0, d - sp);
+  };
+  const phase = h.cd3 ?? 0;
+  // temps de combat : il ne compte qu'à moins de BOSS.gyrodyne.engage tuiles du cerveau ; écoulé, il repart
+  if (phase !== 5 && dB < G.engage && (h.cdn = (h.cdn ?? G.tenue) - 1) <= 0) {
+    h.cd3 = 5;
+    state.events.push({ type: 'bossRepart', boss: h.type, x: h.x, y: h.y });
+    return;
+  }
+  const hx = h.bx as number, hy = h.by as number, ha = h.ba as number;
+  if (phase === 0) {
+    if (vers(hx, hy, speed) < 0.3) {
+      h.cd3 = 1; h.cd2 = Math.round(G.alerte * k);
+      state.events.push({ type: 'gyroAlerte', x: hx, y: hy, tx: hx + Math.cos(ha) * G.longueur, ty: hy + Math.sin(ha) * G.longueur });
+    }
+  } else if (phase === 1) {
+    vers(hx, hy, speed);
+    if (--(h.cd2 as number) <= 0) {
+      h.cd3 = 2; h.cdp = 0;
+      h.cd2 = Math.ceil(G.longueur / (G.passeV / TPS));
+      state.events.push({ type: 'gyroPasse', x: h.x, y: h.y });
+    }
+  } else if (phase === 2) {
+    h.x += Math.cos(ha) * G.passeV / TPS; h.y += Math.sin(ha) * G.passeV / TPS;
+    if (--(h.cdp as number) <= 0) {
+      h.cdp = G.tic;
+      blastStructures(state, h.x, h.y, G.rayon, G.degats, 0, false);
+      const cd = G.creatures * enemy;
+      within(cGrid, h.x, h.y, G.rayon, (c) => { if (onGround(c)) c.hp -= cd; });
+      if (Math.hypot(bx - h.x, by - h.y) <= br + 0.8) damageBrain(state, G.cerveau * enemy);
+      fx(state, 'tir', h.x, h.y, h.x + Math.cos(ha) * 2.2, h.y + Math.sin(ha) * 2.2, 5, true, h.type);
+    }
+    if (--(h.cd2 as number) <= 0) {
+      h.cd3 = 3; h.cd2 = Math.round(G.stationne * k);
+      h.drops = (h.drops ?? 0) + 1;
+      gyroLigne(state, h);
+    }
+  } else if (phase === 3) {
+    vers(bx, by, speed);
+    if (--(h.cd2 as number) <= 0) { h.cd3 = 4; h.cd2 = Math.round(G.retrait * k); }
+  } else if (phase === 4) {
+    // retrait : il s'éloigne du côté d'où il reviendra, hors de portée des aiguillons
+    const ex = (h.bx as number) - bx, ey = (h.by as number) - by, el = Math.max(1e-6, Math.hypot(ex, ey));
+    vers(bx + (ex / el) * G.horsPortee, by + (ey / el) * G.horsPortee, speed);
+    if (--(h.cd2 as number) <= 0) h.cd3 = 0;
+  } else {
+    // départ : cap droit loin du cerveau, puis il disparaît (ni mort ni butin)
+    const ex = h.x - bx, ey = h.y - by, el = Math.max(1e-6, Math.hypot(ex, ey));
+    h.x += (ex / el) * speed * 1.5; h.y += (ey / el) * speed * 1.5;
+    if (el > G.engage + 25) { state.humans.delete(h.id); fx(state, 'mort', h.x, h.y, h.x, h.y, 8, true); }
+  }
+}
+
 /** Capacité c (0 bombes, 1 parachutistes, 2 projecteur, 3 canons) du Zeppelin : tenue par la nacelle c modulo leur nombre ; vivante tant que celle-ci l'est. */
 export function zeppelinCapacite(h: { nac?: number[] }, c: number): boolean {
   const nac = h.nac;
@@ -1699,6 +1810,7 @@ function tickHumans(state: GameState): void {
       if (role === 'barge') { bargeStep(state, h, def); continue; }
       if (role === 'croiseur') { croiseurStep(state, h, def, enemy); continue; }
       if (role === 'zeppelin') { zeppelinStep(state, h, def, enemy); continue; }
+      if (role === 'gyrodyne') { gyrodyneStep(state, h, def, enemy); continue; }
       if (role === 'rouleau') { rouleauStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'mecha') mechaCannon(state, h);
       if (role === 'sapeur' && sapperBlast(state, h, def, enemy)) continue;
@@ -2168,6 +2280,7 @@ function nearTapis(state: GameState, x: number, y: number): boolean {
 
 function cleanup(state: GameState): void {
   for (const h of state.humans.values()) {
+    if (h.type === 'gyrodyne' && h.hp <= 0) gyroAbsorbe(h); // le blindage dissipe d'abord le surplus de ce tic
     if (h.type === 'rouleau' && h.hp <= 0) rouleauAbsorbe(h); // les dégâts de ce tic passent d'abord par le blindage (ou la soupape)
     if (h.type === 'zeppelin' && h.hp <= 0) zeppelinAbsorbe(state, h); // les dégâts de ce tic vont d'abord aux nacelles
     if (h.hp > 0) continue;

@@ -528,6 +528,21 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       N('highpass', 3800, 2400, 1.7, 0.09 * vol, 0, 1.2, 0.06);
       N('bandpass', 1800, 1200, 1.2, 0.04 * vol, 0.1, 0.8);
       break;
+    case 'gyroAlerte':
+      // klaxon d'alerte de passe : trois notes carrées qui montent, nettes, de quoi se retourner
+      for (let k = 0; k < 3; k++) { T('square', 640 * r * (1 + k * 0.12), 640 * r * (1 + k * 0.12), 0.16, 0.05 * vol, k * 0.22, 0.004); T('triangle', 320 * r * (1 + k * 0.12), 320 * r * (1 + k * 0.12), 0.16, 0.05 * vol, k * 0.22, 0.004); }
+      break;
+    case 'gyroRafale':
+      // mitraillage : six claquements secs et rapprochés, un grondement de culasse dessous
+      for (let k = 0; k < 6; k++) { N('highpass', 2300, 1500, 0.035, 0.07 * vol, k * 0.055, 1, 0.002); T('square', 150 * r, 80 * r, 0.04, 0.03 * vol, k * 0.055, 0.002); }
+      N('lowpass', 420, 200, 0.4, 0.05 * vol, 0, 1, 0.02);
+      break;
+    case 'gyroRotor':
+      // battement des rotors : coups graves et sourds qui se suivent, un ronflement de turbine par-dessus
+      for (let k = 0; k < 6; k++) N('lowpass', 300, 180, 0.09, 0.09 * vol, k * 0.1, 1, 0.01);
+      T('triangle', 82 * r, 74 * r, 0.7, 0.05 * vol, 0, 0.05);
+      N('bandpass', 900, 700, 0.7, 0.02 * vol, 0, 2, 0.1);
+      break;
     case 'zepSiffle':
       // sifflement des bombes qui se détachent : deux notes pures qui plongent, 1,4 s, et un souffle fin qui s'éteint
       T('sine', 2700 * r, 520 * r, 1.4, 0.08 * vol);

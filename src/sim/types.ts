@@ -409,7 +409,7 @@ export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   // convoi de ravitaillement : camion blindé (jamais tiré dans un assaut, voir convoi.ts)
   | 'camion';
 /** Identifiants des boss humains (ceux dont HUMANS[id].boss est vrai : voir `estBoss` dans content.ts). Ajouter un boss : l'ajouter ici. */
-export type BossId = 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau';
+export type BossId = 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne';
 export interface Human {
   id: number; type: HumanId; x: number; y: number;
   hp: number; maxHp: number; cooldown: number;
@@ -450,6 +450,7 @@ export interface Human {
   /** boss : minuteries du canon (mécha) ou des largages (croiseur), des pas (mécha) ou des bombes (croiseur). */
   cd2?: number; cd3?: number;
   /** Rouleau-forge : cd2 = tics restants de la phase, cd3 = 0 chauffe (blindé) ou 1 soupape ouverte ; cdp = tics avant le prochain écrasement ; hp0 = vie au tic précédent. */
+  /** Gyrodyne-faucheur : cd2 = tics restants de la phase, cd3 = phase (0 approche, 1 alerte, 2 passe, 3 stationnaire, 4 retrait, 5 départ), cdn = tics de combat restants avant qu'il reparte, drops = passes faites, (bx, by, ba) = départ et cap de la passe prévue, cdp = tics avant le prochain tir de la passe, hp0 = vie au tic précédent, sx = réserve du blindage composite (PV de dégâts encore encaissables), al = 1 sous le seuil de rage. */
   /** croiseur : largages déjà faits ; bombes restant à lâcher dans la passe en cours. */
   drops?: number; bombs?: number;
   /** croiseur : départ et cap de la passe de bombardement en cours. */
@@ -769,6 +770,11 @@ export type SimEvent =
   | { type: 'bossPas'; x: number; y: number }
   /** Rouleau-forge : la soupape s'ouvre (sifflet, vapeur) ; il s'arrête et encaisse davantage. */
   | { type: 'rouleauSoupape'; x: number; y: number }
+  /** Gyrodyne-faucheur : alerte d'une passe de mitraillage (ligne de (x,y) à (tx,ty), 2 s avant), passe lancée, boss qui repart de lui-même (temps écoulé), fumigènes (sous 30 % de vie). */
+  | { type: 'gyroAlerte'; x: number; y: number; tx: number; ty: number }
+  | { type: 'gyroPasse'; x: number; y: number }
+  | { type: 'bossRepart'; boss: HumanId; x: number; y: number }
+  | { type: 'gyroRage'; x: number; y: number }
   | { type: 'bossCanon'; x: number; y: number; tx: number; ty: number }
   | { type: 'bossBombe'; x: number; y: number; r: number }
   | { type: 'bossTombe'; boss: HumanId; x: number; y: number; reward: Cost }

@@ -59,6 +59,10 @@ const sansAdaptations = process.argv.includes('--sans-adaptations');
 { const k = process.argv.find((a) => a.startsWith('--x-boss='))?.split('=')[1]; if (k !== undefined) BOSS.every = Number(k); if (process.argv.includes('--sans-boss')) BOSS.every = 1e9; }
 /** --x-rouleau[=N] : force le Rouleau-forge à l'assaut N (5 par défaut), sur n'importe quelle planète ; à lire avec --journal-boss (BOSSJ : vie, organes perdus, durée du combat). */
 { const a = process.argv.find((x) => x === '--x-rouleau' || x.startsWith('--x-rouleau=')); if (a !== undefined) BOSS.rouleau.force = a.includes('=') ? Number(a.split('=')[1]) : 5; }
+/** --x-gyrodyne[=N] : force le Gyrodyne-faucheur à l'assaut N (8 par défaut), sur n'importe quelle planète ; à lire avec --journal-boss (journal « boss gyrodyne tombé » ou « reparti » : durée du combat à moins de 30 tuiles, organes perdus). */
+{ const a = process.argv.find((x) => x === '--x-gyrodyne' || x.startsWith('--x-gyrodyne=')); if (a !== undefined) BOSS.gyrodyne.force = a.includes('=') ? Number(a.split('=')[1]) : 8; }
+/** --x-sans-dca : supprime à chaque tic toute défense antiaérienne (organes qui touchent l'air, méduses, ruche, créatures volantes) : le Gyrodyne-faucheur doit alors repartir de lui-même (journal « reparti »). */
+const sansDca = process.argv.includes('--x-sans-dca');
 /** --x-zeppelin[=N] : force le Zeppelin-forteresse à l'assaut N (12 par défaut), sur n'importe quelle planète et à n'importe quel stade ; à lire avec --x-escadrille, --x-portenuee (volants) ou seul (défenses antiaériennes du bot). */
 { const a = process.argv.find((x) => x === '--x-zeppelin' || x.startsWith('--x-zeppelin=')); if (a !== undefined) BOSS.zeppelin.force = a.includes('=') ? Number(a.split('=')[1]) : 12; }
 /** --x-sans-priorite : coupe la priorité des matières rares sur les tentacules (comparaison). */
@@ -1598,6 +1602,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   let corpses = 0;
   const humansBefore = b0 ? new Map([...s.humans].map(([id, h]) => [id, { type: h.type, x: h.x, y: h.y, ttl: h.ttl }])) : null;
   tick(s);
+  if (sansDca) { for (const o of [...s.organs.values()]) if (ORGANS[o.type].hitsAir || ORGANS[o.type].sentinelle || o.type === 'ruche') { s.organs.delete(o.id); s.organAt.delete(tkey(o.x, o.y)); } for (const c of [...s.creatures.values()]) if (CREATURES[c.type].hitsAir === true) s.creatures.delete(c.id); }
   if (rucheVol && i % TPS === 0) piloterRuche();
   if (archeBot && i % TPS === 0) piloterArche(i);
   if (i % TPS === 0 && (ailes || reine || portenuee || serpent || reineTempeteBot || nueeMereBot)) suiviMegas(i);
@@ -1680,13 +1685,14 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'adaptPrise') { journal.push(`P${s.planet} adaptation ${e.id} ${now(i)}`); carriere.adapt++; }
     else if (e.type === 'pulsion' && e.etat !== 'debut') { journal.push(`P${s.planet} pulsion ${e.id} ${e.etat === 'reussie' ? 'ok' : 'ratée'} ${now(i)}`); if (e.etat === 'reussie') carriere.reussies++; }
     else if (e.type === 'pulsion') carriere.tirees++;
-    else if (e.type === 'bossArrive') { if (e.boss === 'zeppelin' && lcStats.arrive < 0) lcStats.arrive = s.tick; journal.push(`P${s.planet} boss ${e.boss} arrive ${now(i)} (assaut ${s.waves.number})`); bossMemo.set(e.id, { tick: s.tick, organs: stats.organsLost, cuts: stats.cuts, cree: creaturesLost, canon: bossShots }); }
+    else if (e.type === 'bossArrive') { if (e.boss === 'zeppelin' && lcStats.arrive < 0) lcStats.arrive = s.tick; journal.push(`P${s.planet} boss ${e.boss} arrive ${now(i)} (assaut ${s.waves.number}${e.boss === 'gyrodyne' ? `, aiguillons ${count('aiguillon')}, lance-ciel ${count('lanceciel')}, méduses ${count('meduse')}, créatures antiaériennes ${[...s.creatures.values()].filter((c) => CREATURES[c.type].hitsAir === true).map((c) => c.type).sort().join('+') || 'aucune'}` : ''})`); bossMemo.set(e.id, { tick: s.tick, organs: stats.organsLost, cuts: stats.cuts, cree: creaturesLost, canon: bossShots }); }
     else if (e.type === 'bossCanon') bossShots++;
     else if (e.type === 'zepNacelle') { zepNac++; journal.push(`P${s.planet} zeppelin nacelle ${e.i} tombée ${now(i)}`); }
     else if (e.type === 'zepAlerte') zepAlertes++;
     else if (e.type === 'zepParachutes') zepParas++;
     else if (e.type === 'zepImpact') { zepImpacts++; journal.push(`P${s.planet} zeppelin écrasé ${now(i)}`); }
     else if (e.type === 'bossTombe') { if (e.boss === 'zeppelin' && lcStats.tombe < 0) lcStats.tombe = s.tick; const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}, cerveau ${Math.round(s.brain.hp)}${m.near !== undefined ? `, combat à moins de 30 tuiles ${Math.round((s.tick - m.near.tick) / TPS)} s (organes perdus ${stats.organsLost - m.near.organs})` : ''}${e.boss === 'zeppelin' ? `, nacelles tombées ${zepNac}, tapis de bombes ${zepAlertes}, parachutages ${zepParas}` : ''}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
+    else if (e.type === 'bossRepart') { const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} reparti ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, cerveau ${Math.round(s.brain.hp)}${m.near !== undefined ? `, combat à moins de 30 tuiles ${Math.round((s.tick - m.near.tick) / TPS)} s (organes perdus ${stats.organsLost - m.near.organs})` : ''})` : '')); }
     else if (e.type === 'arbreAssaut') { journal.push(`P${s.planet} arbre posé ${now(i)}`); arb.assauts++; }
     else if (e.type === 'arbreAcheve') { journal.push(`P${s.planet} arbre achevé ${now(i)}`); arb.acheves++; fin.arbre = true; }
     else if (e.type === 'arbreAbattu') { journal.push(`P${s.planet} arbre abattu ${now(i)}${e.fini ? '' : ' (chantier)'}`); arb.abattus++; if (e.fini) arb.achevesFinis++; }
