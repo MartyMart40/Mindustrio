@@ -83,7 +83,7 @@ export function paramsStyle(s: Style): ParamsStyle { return PARAMS[s]; }
 const ENNEMIS_NEON: Record<string, string> = {
   soldat: '#1ee6ff', eclaireur: '#7af2ff', drone: '#3ad0ff', barge: '#9ff6ff', lancefilets: '#58e8ff', renifleur: '#12c8f0',
   incinerateur: '#ff3a2a', marcheur: '#ff4a30', sapeur: '#ff6a40', artilleur: '#ff5a38', titan: '#ff2a1e', chasseur: '#ff7a3a', lanceflammes: '#ff4a1a', brouilleur: '#e24bff',
-  mecha: '#ff3a20', croiseur: '#ff4a2e', zeppelin: '#ff6a3a', rouleau: '#ff8a1e', gyrodyne: '#ff5a2a', camion: '#ff5030',
+  mecha: '#ff3a20', croiseur: '#ff4a2e', zeppelin: '#ff6a3a', rouleau: '#ff8a1e', moissonneuse: '#ff6a14', gyrodyne: '#ff5a2a', camion: '#ff5030',
 };
 
 /** Aplat d'encre d'une couleur #rrggbb. */

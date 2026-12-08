@@ -409,7 +409,7 @@ export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   // convoi de ravitaillement : camion blindé (jamais tiré dans un assaut, voir convoi.ts)
   | 'camion';
 /** Identifiants des boss humains (ceux dont HUMANS[id].boss est vrai : voir `estBoss` dans content.ts). Ajouter un boss : l'ajouter ici. */
-export type BossId = 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne';
+export type BossId = 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse';
 export interface Human {
   id: number; type: HumanId; x: number; y: number;
   hp: number; maxHp: number; cooldown: number;
@@ -450,6 +450,7 @@ export interface Human {
   /** boss : minuteries du canon (mécha) ou des largages (croiseur), des pas (mécha) ou des bombes (croiseur). */
   cd2?: number; cd3?: number;
   /** Rouleau-forge : cd2 = tics restants de la phase, cd3 = 0 chauffe (blindé) ou 1 soupape ouverte ; cdp = tics avant le prochain écrasement ; hp0 = vie au tic précédent. */
+  /** Moissonneuse-trancheuse : cd3 = phase (0 en chasse, 2 scie surchauffée, 3 départ), cd2 = tics de surchauffe restants, cdp = tics avant la prochaine coupe, cdn = tics de combat restants, goal = clé du segment visé (-1 : aucun), (bx, by) = sa position (affichage du trait rouge), drops = coupes dans la fenêtre en cours, bombs = coupes dans la série, sx = tic du début de la fenêtre, sy = meilleure distance à la branche visée, st = tics de détour par le champ de distance (0 : droit chemin). */
   /** Gyrodyne-faucheur : cd2 = tics restants de la phase, cd3 = phase (0 approche, 1 alerte, 2 passe, 3 stationnaire, 4 retrait, 5 départ), cdn = tics de combat restants avant qu'il reparte, drops = passes faites, (bx, by, ba) = départ et cap de la passe prévue, cdp = tics avant le prochain tir de la passe, hp0 = vie au tic précédent, sx = réserve du blindage composite (PV de dégâts encore encaissables), al = 1 sous le seuil de rage. */
   /** croiseur : largages déjà faits ; bombes restant à lâcher dans la passe en cours. */
   drops?: number; bombs?: number;
@@ -461,6 +462,8 @@ export interface Human {
   al?: number; cdp?: number; cdn?: number;
   /** Zeppelin : centre du cône du projecteur et organe suivi. */
   sx?: number; sy?: number; st?: number;
+  /** Moissonneuse-trancheuse : réserve de dégâts que son blindage encaisse encore (voir BOSS.moissonneuse.plafond). */
+  bq?: number;
   /** parachutiste : tics restants de descente (il ne fait rien tant qu'il n'a pas atterri). */
   par?: number;
   /** méduse : tics restants de brûlure (filaments), le plus long l'emporte ; absent ou 0 : ne brûle pas. */
@@ -775,6 +778,10 @@ export type SimEvent =
   | { type: 'gyroPasse'; x: number; y: number }
   | { type: 'bossRepart'; boss: HumanId; x: number; y: number }
   | { type: 'gyroRage'; x: number; y: number }
+  /** Moissonneuse-trancheuse : cible choisie (gerbe au pied de la branche visée), coupe de la scie (gerbe de sève), surchauffe de la scie. */
+  | { type: 'moissonVise'; x: number; y: number; tx: number; ty: number }
+  | { type: 'moissonCoupe'; x: number; y: number }
+  | { type: 'moissonSurchauffe'; x: number; y: number }
   | { type: 'bossCanon'; x: number; y: number; tx: number; ty: number }
   | { type: 'bossBombe'; x: number; y: number; r: number }
   | { type: 'bossTombe'; boss: HumanId; x: number; y: number; reward: Cost }

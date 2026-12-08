@@ -4,7 +4,8 @@
  */
 import { BOSS, estBoss, CREATURES, HUMANS, ITEMS, MEDUSE, ORGANS } from '../content/content';
 import { bossDe, bossOf, MECHA_ASSAUT_MIN, MECHA_STADE } from '../sim/waves';
-import type { Cost, GameState, HumanId } from '../sim/types';
+import { branchesFragiles } from '../sim/tentacles';
+import type { Cost, GameState, HumanId, Pt } from '../sim/types';
 
 /** Vrai pour un type de boss. */
 export function estBossType(id: HumanId): boolean { return estBoss(id); }
@@ -29,6 +30,14 @@ export interface BossBarre {
 /** Gyrodyne-faucheur : mot affiché dans la barre selon sa phase (0 approche, 1 alerte, 2 passe, 3 stationnaire, 4 retrait, 5 départ). */
 const ETAT_GYRODYNE = ['approche', 'passe annoncée', 'mitraille', 'plane sur le cerveau', 'hors de portée', 'repart'];
 
+/** Moissonneuse-trancheuse : mot affiché dans la barre selon son état (cd3 : 0 en chasse, 2 scie surchauffée, 3 départ ; goal : branche visée). */
+function etatMoissonneuse(h: { cd3?: number; goal?: number; drops?: number }): string {
+  if (h.cd3 === 2) return 'scie surchauffée';
+  if (h.cd3 === 3) return 'repart';
+  if ((h.drops ?? 0) >= BOSS.moissonneuse.coupesMinute) return 'scie bloquée';
+  return h.goal !== undefined && h.goal >= 0 ? 'vise une branche' : 'cherche une branche';
+}
+
 /** Boss à afficher dans la barre d'en haut : le plus costaud des boss vivants, ou null. Pur. */
 export function bossBarre(state: GameState): BossBarre | null {
   let best: { type: HumanId; hp: number; maxHp: number; nac?: number[]; etat: string } | null = null;
@@ -36,7 +45,7 @@ export function bossBarre(state: GameState): BossBarre | null {
   for (const h of state.humans.values()) {
     if (h.hp <= 0 || !estBossType(h.type)) continue;
     n++;
-    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac, etat: h.type === 'rouleau' ? (h.cd3 === 1 ? 'soupape ouverte' : 'blindé') : h.type === 'gyrodyne' ? ETAT_GYRODYNE[h.cd3 ?? 0] ?? '' : '' };
+    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac, etat: h.type === 'rouleau' ? (h.cd3 === 1 ? 'soupape ouverte' : 'blindé') : h.type === 'gyrodyne' ? ETAT_GYRODYNE[h.cd3 ?? 0] ?? '' : h.type === 'moissonneuse' ? etatMoissonneuse(h) : '' };
   }
   if (best === null) return null;
   const frac = Math.max(0, Math.min(1, best.maxHp > 0 ? best.hp / best.maxHp : 0));
@@ -47,14 +56,14 @@ export function bossBarre(state: GameState): BossBarre | null {
 /**
  * Prochain assaut de boss à partir de l'assaut courant (inclus s'il est en calme), ou null s'il n'y en a pas dans les 40 prochains.
  * Le boss de l'assaut annoncé est celui décidé par la simulation ; les suivants sont prévus d'après le stade actuel. `sansMecha` :
- * saute le Mécha-goliath ; `sansRouleau` : saute les boss d'épreuve (Rouleau-forge, Gyrodyne-faucheur). Pur.
+ * saute le Mécha-goliath ; `sansRouleau` : saute les boss d'épreuve (Rouleau-forge, Gyrodyne-faucheur, Moissonneuse-trancheuse). Pur.
  */
 export function bossProchain(state: GameState, sansMecha = false, sansRouleau = false): { boss: HumanId; assaut: number } | null {
   const w = state.waves;
   const from = w.phase === 'assaut' ? w.number + 1 : w.number;
   for (let n = from; n < from + 40; n++) {
     const b = bossDe(state, n);
-    if (b !== null && !(sansMecha && b === 'mecha') && !(sansRouleau && (b === 'rouleau' || b === 'gyrodyne'))) return { boss: b, assaut: n };
+    if (b !== null && !(sansMecha && b === 'mecha') && !(sansRouleau && (b === 'rouleau' || b === 'gyrodyne' || b === 'moissonneuse'))) return { boss: b, assaut: n };
   }
   return null;
 }
@@ -82,6 +91,11 @@ export function preavisBoss(planet: number, stade: number, numero: number, mecha
   if (R.force === 0 && bossOf(planet, R.assaut) === 'rouleau' && numero < R.assaut && numero >= R.assaut - PREAVIS_BOSS_ASSAUTS) {
     return { id: 'boss-preavis:rouleau:' + planet, texte: 'Un ' + HUMANS.rouleau.name + ' accompagnera l’assaut ' + R.assaut + ' : prépare une seconde ligne de parois derrière la première, et garde des créatures en réserve pour sa soupape.' };
   }
+  // Moissonneuse-trancheuse : l'épreuve du réseau, trois assauts avant ; pendant ces assauts les branches fragiles sont marquées en orange sur la carte
+  const M = BOSS.moissonneuse;
+  if (M.force === 0 && M.assauts[planet] !== undefined && bossOf(planet, M.assauts[planet]) === 'moissonneuse' && numero < M.assauts[planet] && numero >= M.assauts[planet] - PREAVIS_BOSS_ASSAUTS) {
+    return { id: 'boss-preavis:moissonneuse:' + planet, texte: 'Une ' + HUMANS.moissonneuse.name + ' tranchera ton réseau à l’assaut ' + M.assauts[planet] + ' : boucle ton réseau. Une branche unique qui nourrit beaucoup d’organes est sa cible : double-la par un second tentacule qui la touche d’un autre côté, et pose des défenses le long des branches. Les branches fragiles sont marquées en orange.' };
+  }
   // Gyrodyne-faucheur : première épreuve antiaérienne, trois assauts avant, avec la parade à poser
   const G = BOSS.gyrodyne;
   if (G.force === 0 && bossOf(planet, G.assaut) === 'gyrodyne' && numero < G.assaut && numero >= G.assaut - PREAVIS_BOSS_ASSAUTS) {
@@ -99,6 +113,7 @@ export function preavisBoss(planet: number, stade: number, numero: number, mecha
 
 /** Phrase d'annonce d'un boss, pour le panneau Assaut et la notification. */
 export function bossAnnonce(boss: HumanId, assaut: number): string {
+  if (boss === 'moissonneuse') return 'Assaut ' + assaut + ' : la Moissonneuse-trancheuse approche. Épreuve : ton réseau de tentacules. Elle tranche les branches sans second chemin (trait rouge sur sa cible) : boucle ton réseau et défends tes branches.';
   if (boss === 'gyrodyne') return 'Assaut ' + assaut + ' : le Gyrodyne-faucheur approche. Épreuve : ta première défense antiaérienne. Il fauche en passes (ligne rouge au sol), seuls aiguillons et lance-ciel l’atteignent.';
   if (boss === 'rouleau') return 'Assaut ' + assaut + ' : le Rouleau-forge approche. Épreuve : tiens un second anneau de défense, et concentre tout ton tir quand sa soupape s’ouvre.';
   if (boss === 'zeppelin') return 'Assaut ' + assaut + ' : le Zeppelin-forteresse approche. Tapis de bombes, parachutistes et projecteur : seul le ciel peut l’atteindre. Détruis d’abord ses nacelles.';
@@ -108,6 +123,7 @@ export function bossAnnonce(boss: HumanId, assaut: number): string {
 
 /** Résumé d'un boss pour la ligne d'état du panneau Assaut. */
 export function bossResume(boss: HumanId): string {
+  if (boss === 'moissonneuse') return 'la Moissonneuse-trancheuse mène la charge : elle vise et tranche tes branches les plus fragiles (trait rouge au sol). Un second chemin les sauve.';
   if (boss === 'gyrodyne') return 'le Gyrodyne-faucheur mène la charge : passes de mitraillage sur une ligne rouge, puis il plane sur le cerveau. Seule ta défense antiaérienne le touche.';
   if (boss === 'rouleau') return 'le Rouleau-forge mène la charge : il écrase tout sur sa route, blindé, sauf quand sa soupape siffle.';
   if (boss === 'zeppelin') return 'le Zeppelin-forteresse mène la charge : bombes en tapis, parachutistes, projecteur. Seuls les tirs aériens le touchent.';
@@ -118,6 +134,7 @@ export function bossResume(boss: HumanId): string {
 
 /** Conseil court d'affrontement, affiché une fois. */
 export function bossConseil(boss: HumanId): string {
+  if (boss === 'moissonneuse') return 'La Moissonneuse-trancheuse ne tire pas et ne touche ni au cerveau ni aux organes : elle choisit la branche qui nourrit le plus d’organes sans second chemin, marche droit dessus (trait rouge pulsé au sol, anneau rouge sur la branche) et la tranche. Au plus ' + BOSS.moissonneuse.coupesMinute + ' coupes par minute ; toutes les ' + BOSS.moissonneuse.serie + ' coupes sa scie surchauffe ' + Math.round(BOSS.moissonneuse.surchauffe / 30) + ' s (vapeur blanche) : elle s’arrête et subit ' + Math.round(BOSS.moissonneuse.ouvert * 100) + ' % des dégâts, frappe alors. Contre-jeu : boucle ton réseau (un second tentacule qui touche la branche la sauve), place des défenses le long des branches, et laisse la cicatrisation recoller les coupes : elle rebranche les plaies calmes quand la Moissonneuse est partie.';
   if (boss === 'gyrodyne') return 'Le Gyrodyne-faucheur vole : les parois ne l’arrêtent pas, seuls l’aiguillon, le lance-ciel, la méduse-sentinelle et tes créatures volantes le touchent. Une ligne rouge au sol annonce chaque passe de mitraillage, ' + Math.round(BOSS.gyrodyne.alerte / 30) + ' s avant : il fauche tout ce qui s’y trouve. Entre deux passes il plane ' + Math.round(BOSS.gyrodyne.stationne / 30) + ' s au-dessus du cerveau, à portée de tes aiguillons : c’est là qu’il encaisse. Sans défense aérienne, il repart de lui-même au bout de ' + Math.round(BOSS.gyrodyne.tenue / 30) + ' s.';
   if (boss === 'rouleau') return 'Le Rouleau-forge ne tire pas : il écrase parois, organes et tentacules sous ses rouleaux. Blindé et fumant, il ne subit que ' + Math.round(BOSS.rouleau.blinde * 100) + ' % des dégâts ; toutes les ' + Math.round((BOSS.rouleau.chauffe + BOSS.rouleau.soupape) / 30) + ' s, sa soupape s’ouvre pendant ' + Math.round(BOSS.rouleau.soupape / 30) + ' s (vapeur blanche et sifflet) : il s’arrête et subit ' + Math.round(BOSS.rouleau.ouvert * 100) + ' %. Tiens deux anneaux de défense, et lance tes créatures et ton tir à ce moment.';
   if (boss === 'zeppelin') return 'Le Zeppelin-forteresse vole au-dessus de tout et ne subit presque rien tant qu’une de ses nacelles-canons tient : détruis d’abord les nacelles (chacune lui retire une capacité), puis perce l’enveloppe. Des ombres rouges au sol annoncent les bombes, 1,5 s avant : écarte tes créatures. Ce qu’éclaire son projecteur encaisse plus : abats les parachutistes.';
@@ -159,6 +176,7 @@ export function bossConseilAerien(state: GameState, boss: HumanId): string | nul
 
 /** Alerte à l'arrivée du boss. */
 export function bossArrivee(boss: HumanId): string {
+  if (boss === 'moissonneuse') return 'La Moissonneuse-trancheuse avance !';
   if (boss === 'rouleau') return 'Le Rouleau-forge avance !';
   if (boss === 'gyrodyne') return 'Le Gyrodyne-faucheur est sur nous !';
   return boss === 'mecha' ? 'Le Mécha-goliath entre en jeu !' : boss === 'zeppelin' ? 'Le Zeppelin-forteresse est au-dessus de nous !' : 'Le Croiseur aérien est sur nous !';
@@ -177,4 +195,25 @@ export function recompenseTexte(cost: Cost): string {
 /** Message de victoire à la chute d'un boss. */
 export function bossChute(boss: HumanId, reward: Cost): string {
   return HUMANS[boss].name + ' terrassé ! Butin : ' + recompenseTexte(reward) + '.';
+}
+
+/**
+ * Conseil conditionnel du boss Moissonneuse-trancheuse : le réseau n'a aucun second chemin sur sa branche la plus chargée (la plus grave n'est pas redondante
+ * et nourrit au moins 3 organes). Null sinon, ou pour un autre boss. Pur.
+ */
+export function bossConseilReseau(state: GameState, boss: HumanId): string | null {
+  if (boss !== 'moissonneuse') return null;
+  const f = branchesFragiles(state, null, 1, BOSS.moissonneuse.distMin);
+  if (f.length === 0 || f[0].redondante || f[0].organes < 3) return null;
+  return 'Ton réseau n’a aucun second chemin : la branche en (' + f[0].x + ', ' + f[0].y + ') nourrit ' + f[0].organes + ' organes et la Moissonneuse-trancheuse la visera. Fais toucher un second tentacule à cette branche, pour que la coupe ne laisse rien orphelin.';
+}
+
+/**
+ * Indice du préavis de la Moissonneuse-trancheuse : les branches fragiles du réseau (un sous-arbre sans second chemin qui nourrit au moins un organe), les plus
+ * graves d'abord, au plus `max`. Vide hors préavis (aucune Moissonneuse dans les PREAVIS_BOSS_ASSAUTS prochains assauts). Pur.
+ */
+export function branchesFragilesIndice(state: GameState, max = 8): Pt[] {
+  const p = bossProchain(state);
+  if (p === null || p.boss !== 'moissonneuse' || p.assaut - state.waves.number > PREAVIS_BOSS_ASSAUTS) return [];
+  return branchesFragiles(state, null, max * 3, BOSS.moissonneuse.distMin, max * 3).filter((f) => !f.redondante && f.organes >= 1).slice(0, max).map((f) => ({ x: f.x, y: f.y }));
 }

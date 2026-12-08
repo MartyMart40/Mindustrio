@@ -13,6 +13,7 @@ import type { ModeCouleurs } from './couleurs';
 import { drawHuman } from './shapes';
 import { ZEP_DEMI } from './zeppelinDessin';
 import { ROULEAU_DEMI } from './rouleauDessin';
+import { MOISSON_DEMI } from './moissonneuseDessin';
 import { GYRO_DEMI } from './gyrodyneDessin';
 import { FASES, tempsImage } from './animations';
 import { habillerLutin } from './styleLutin';
@@ -24,7 +25,7 @@ export type FormeHumain =
   | 'fantassin' | 'coureur' | 'lanceFlammes' | 'quadrirotor' | 'marcheur'
   | 'sapeur' | 'mortier' | 'colosse' | 'aeronef' | 'lanceur' | 'chien' | 'harponneur' | 'ignifuge' | 'antenne'
   // boss : marcheur géant (Mécha-goliath), énorme volant (Croiseur aérien)
-  | 'goliath' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne'
+  | 'goliath' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse'
   // convoi de ravitaillement : camion blindé
   | 'camion';
 
@@ -39,7 +40,7 @@ export interface ReglagesMarche {
 const FORMES: Record<HumanId, FormeHumain> = {
   soldat: 'fantassin', eclaireur: 'coureur', incinerateur: 'lanceFlammes', drone: 'quadrirotor',
   marcheur: 'marcheur', sapeur: 'sapeur', artilleur: 'mortier', titan: 'colosse', barge: 'aeronef', lancefilets: 'lanceur', renifleur: 'chien', chasseur: 'harponneur', lanceflammes: 'ignifuge', brouilleur: 'antenne',
-  mecha: 'goliath', croiseur: 'croiseur', zeppelin: 'zeppelin', rouleau: 'rouleau', gyrodyne: 'gyrodyne', camion: 'camion',
+  mecha: 'goliath', croiseur: 'croiseur', zeppelin: 'zeppelin', rouleau: 'rouleau', gyrodyne: 'gyrodyne', moissonneuse: 'moissonneuse', camion: 'camion',
 };
 export function formeHumain(type: HumanId): FormeHumain { return FORMES[type]; }
 
@@ -47,7 +48,7 @@ export function formeHumain(type: HumanId): FormeHumain { return FORMES[type]; }
 const RAYONS: Record<FormeHumain, number> = {
   fantassin: 0.44, coureur: 0.38, lanceFlammes: 0.5, quadrirotor: 0.5, marcheur: 0.85,
   sapeur: 0.46, mortier: 0.56, colosse: 1.6, aeronef: 0.85, lanceur: 0.5, chien: 0.4, harponneur: 0.52, ignifuge: 0.52, antenne: 0.48,
-  goliath: 3.4, croiseur: 3.8, zeppelin: 3.6, rouleau: 2.6, gyrodyne: 2.4, camion: 0.62,
+  goliath: 3.4, croiseur: 3.8, zeppelin: 3.6, rouleau: 2.6, gyrodyne: 2.4, moissonneuse: 2.5, camion: 0.62,
 };
 export function rayonHumain(type: HumanId): number { return RAYONS[FORMES[type]]; }
 
@@ -58,6 +59,7 @@ export function demiLutin(type: HumanId): number {
   if (f === 'croiseur') return 6.2;
   if (f === 'zeppelin') return ZEP_DEMI;
   if (f === 'rouleau') return ROULEAU_DEMI;
+  if (f === 'moissonneuse') return MOISSON_DEMI;
   if (f === 'gyrodyne') return GYRO_DEMI;
   if (f === 'camion') return 1.0;
   if (f === 'antenne') return 0.95;
@@ -131,6 +133,7 @@ export function balancementMarche(type: HumanId, r: ReglagesMarche): Balancement
     case 'croiseur': b = { rot: 0, bob: 0.05, freq: 1.4 }; break;
     case 'zeppelin': b = { rot: 0.004, bob: 0.07, freq: 0.9 }; break;
     case 'rouleau': b = { rot: 0.003, bob: 0.02, freq: 2.4 }; break;
+    case 'moissonneuse': b = { rot: 0.004, bob: 0.025, freq: 2.8 }; break;
     case 'gyrodyne': b = { rot: 0.004, bob: 0.05, freq: 2.6 }; break;
     case 'colosse': b = { rot: 0.012, bob: 0.015, freq: 5 }; break;
     case 'marcheur': b = { rot: 0.035, bob: 0.03, freq: 7 }; break;
@@ -182,6 +185,7 @@ function contourBrut(type: HumanId): number[] {
     case 'croiseur': return [1.4, 0, 0.5, 0.55, -0.4, 1, -1, 0.6, -1, -0.6, -0.4, -1, 0.5, -0.55];
     case 'zeppelin': return [1.9, 0, 1.4, 0.5, 0.4, 0.62, -0.8, 0.62, -1.1, 1.0, -1.35, 1.0, -1.15, 0.2, -1.15, -0.2, -1.35, -1.0, -1.1, -1.0, -0.8, -0.62, 0.4, -0.62, 1.4, -0.5];
     case 'gyrodyne': return [2.5, 0, 0.6, 1.05, -1.9, 0.5, -4.4, 0.95, -4.4, -0.95, -1.9, -0.5, 0.6, -1.05];
+    case 'moissonneuse': return [3.9, 0, 3.4, 1.4, 1.5, 1.6, -2.7, 1.7, -2.7, -1.7, 1.5, -1.6, 3.4, -1.4];
     case 'rouleau': return [1.45, 0.9, 1.45, -0.9, 0.2, -1, -1.45, -0.9, -1.45, 0.9, 0.2, 1];
     case 'colosse': return [1.6, 0.55, 0.6, 0.55, 0.6, 1, -0.8, 1, -1, 0.5, -1, -0.5, -0.8, -1, 0.6, -1, 0.6, -0.55, 1.6, -0.55];
     case 'aeronef': return [1.2, 0, 0.3, 0.9, -0.9, 0.7, -0.9, -0.7, 0.3, -0.9];
@@ -202,6 +206,7 @@ export function rayonLointain(type: HumanId): number {
   if (f === 'croiseur') return 3.6;
   if (f === 'zeppelin') return 3.4;
   if (f === 'rouleau') return 2.3;
+  if (f === 'moissonneuse') return 2.4;
   if (f === 'gyrodyne') return 2.6;
   if (f === 'camion') return 0.62;
   return f === 'colosse' ? 1.5 : f === 'marcheur' || f === 'aeronef' ? 0.7 : f === 'mortier' ? 0.5 : f === 'coureur' ? 0.32 : 0.38;

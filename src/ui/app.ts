@@ -134,7 +134,7 @@ import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
 import { suiviAssautVide, suivreAssautReplie } from './replie';
 import { Hud, nodeLabel } from './hud';
 import { TOOL_KEYS, TOUCHES_ACTIONS, TOUCHES_PANNEAUX, TOUCHES_VUE, directionCurseur } from './raccourcis';
-import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien } from './boss';
+import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien, bossConseilReseau, branchesFragilesIndice } from './boss';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
 import { CONSEIL_CONVOI, GROUPE_CONVOI, aDesBibittesDAttaque, convoiAnnonceJournal, convoiAnnonceTexte, convoiArriveTexte, convoiBilan, convoiCamionTexte } from './convoi';
@@ -3009,6 +3009,7 @@ export function mount(root: HTMLElement): void {
           if (ev.boss !== undefined) {
             hud.toast('BOSS annoncé : ' + HUMANS[ev.boss].name + ', assaut ' + ev.number, 'bad', undefined, 'boss:annonce', false, undefined, bossAnnonce(ev.boss, ev.number));
             adviseOnce('boss-' + ev.boss, bossConseil(ev.boss));
+            { const rs = bossConseilReseau(game, ev.boss); if (rs !== null) adviseOnce('boss-reseau', rs); }
             { const dca = bossConseilAerien(game, ev.boss); if (dca !== null) adviseOnce(ev.boss === 'gyrodyne' ? 'boss-dca-gyrodyne' : 'boss-dca', dca); }
             sfx.play('alerte');
           }
@@ -3093,6 +3094,17 @@ export function mount(root: HTMLElement): void {
           // la soupape siffle : il s'arrête et encaisse davantage, c'est le moment de frapper
           if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 60) sfx.play('rouleauSifflet');
           adviseOnce('rouleau-soupape', 'La soupape du Rouleau-forge est ouverte (vapeur blanche, sifflet) : il s’arrête et subit ' + Math.round(BOSS.rouleau.ouvert * 100) + ' % des dégâts pendant ' + Math.round(BOSS.rouleau.soupape / TPS) + ' s. Frappe maintenant, avec tout ce que tu as.');
+          break;
+        case 'moissonVise':
+          // la Moissonneuse a choisi sa branche : trait rouge au sol, anneau rouge à son pied
+          adviseOnce('moissonneuse-vise', 'Un trait rouge relie la Moissonneuse-trancheuse à la branche qu’elle va trancher. Fais toucher un second tentacule à cette branche (une boucle la sauve), ou défends-la avec tes créatures et tes organes.');
+          break;
+        case 'moissonCoupe':
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 70) sfx.play('moissonCoupe');
+          break;
+        case 'moissonSurchauffe':
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 60) sfx.play('moissonSurchauffe');
+          adviseOnce('moissonneuse-surchauffe', 'La scie de la Moissonneuse-trancheuse surchauffe (vapeur blanche) : elle s’arrête et subit ' + Math.round(BOSS.moissonneuse.ouvert * 100) + ' % des dégâts pendant ' + Math.round(BOSS.moissonneuse.surchauffe / TPS) + ' s. Frappe maintenant, avec tout ce que tu as.');
           break;
         case 'gyroAlerte':
           // ligne rouge au sol : la passe de mitraillage part dans deux secondes
@@ -3980,6 +3992,8 @@ export function mount(root: HTMLElement): void {
       : null;
     // le guide attend un organe d'usine et le joueur le tient : les meilleurs emplacements, en fantômes et anneaux
     overlay.marques = null;
+    // préavis de la Moissonneuse-trancheuse : les branches fragiles du réseau (sans second chemin), recalculées deux fois par seconde de jeu au plus
+    if (frameNo % 15 === 7) overlay.fragiles = game.gameOver || cine.busy ? null : (() => { const f = branchesFragilesIndice(game); return f.length > 0 ? f : null; })();
     {
       const mq = marquesDuGuide(game, hud.guideId, tool, !!(geste || colle || ghost || proposal || removal));
       if (mq) {
@@ -4196,6 +4210,10 @@ export function mount(root: HTMLElement): void {
       // un boss en jeu (aussi après un chargement de sauvegarde) ; la chute passe par l'événement bossTombe
       let boss = false, zep = false;
       if (!game.gameOver) for (const h of game.humans.values()) if (h.hp > 0 && HUMANS[h.type].boss === true) { boss = true; if (h.type === 'zeppelin') zep = true; }
+      let scie: number | null = null;
+      if (boss) for (const h of game.humans.values()) if (h.hp > 0 && h.type === 'moissonneuse' && h.cd3 !== 2) { const d = Math.hypot(h.x - cam.x, h.y - cam.y); if (scie === null || d < scie) scie = d; }
+      // la scie ronfle de loin, plus fort à l'approche
+      if (scie !== null && scie < 70) sfx.play('moissonScie', Math.max(0.25, 1 - scie / 70));
       let gyro: number | null = null;
       if (boss) for (const h of game.humans.values()) if (h.hp > 0 && h.type === 'gyrodyne') { const d = Math.hypot(h.x - cam.x, h.y - cam.y); if (gyro === null || d < gyro) gyro = d; }
       // le battement des rotors s'entend de loin, plus fort à l'approche

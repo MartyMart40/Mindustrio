@@ -652,6 +652,70 @@ function cutSegment(state: GameState, key: number, seg: Segment): void {
   state.dirty = true;
 }
 
+/** Un point faible du réseau : un segment dont la coupe priverait du cerveau tout un sous-arbre (voir branchesFragiles). */
+export interface BrancheFragile {
+  key: number; x: number; y: number;
+  /** organes finis, reliés, nourris par ce sous-arbre (ceux du segment compris). */
+  organes: number;
+  /** segments du sous-arbre, le segment compris. */
+  segments: number;
+  /** vrai si un maillage (un autre tentacule voisin) garde une partie du sous-arbre reliée : la coupe est moins grave. */
+  redondante: boolean;
+  /** note de gravité (plus haut : plus attirant pour la Moissonneuse-trancheuse). */
+  score: number;
+}
+
+/**
+ * Points faibles du réseau, du plus grave au moins grave : pour chaque segment relié (hors lianes aériennes et à plus de `distMin` tuiles du cerveau),
+ * le nombre d'organes et de segments qu'une coupe laisserait sans lien. Les `verif` meilleures branches sont vérifiées contre le maillage (une branche
+ * doublée par un autre tentacule est dite redondante et perd la plupart de sa note). `de` : position de l'observateur (la note baisse avec la distance), ou null.
+ * Déterministe : parcours dans l'ordre du cache, égalités départagées par la clé. Pur sur l'état de jeu (ne le modifie pas, hors reconstruction du cache).
+ */
+export function branchesFragiles(state: GameState, de: Pt | null, max: number, distMin = 0, verif = 8): BrancheFragile[] {
+  const cache = freshCache(state);
+  const { order, index } = cache;
+  const n = order.length;
+  if (n === 0) return [];
+  const organes = new Int32Array(n), taille = new Int32Array(n);
+  const r = TENTACLE.tapisRadius;
+  for (const o of state.organs.values()) {
+    if (o.building !== 0 || !o.connected) continue;
+    let i = index.get(tkey(o.x, o.y));
+    if (i === undefined) {
+      let bd = Infinity;
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const j = index.get(tkey(o.x + dx, o.y + dy));
+        const d = dx * dx + dy * dy;
+        if (j !== undefined && d < bd) { bd = d; i = j; }
+      }
+    }
+    if (i !== undefined) organes[i]++;
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    taille[i]++;
+    const p = order[i].parent;
+    const pi = p === -1 ? undefined : index.get(p);
+    if (pi !== undefined) { taille[pi] += taille[i]; organes[pi] += organes[i]; }
+  }
+  const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
+  const out: BrancheFragile[] = [];
+  for (let i = 0; i < n; i++) {
+    const s = order[i];
+    if (s.aerien === true || s.ancre === true) continue;
+    if (distMin > 0 && Math.hypot(s.x + 0.5 - bx, s.y + 0.5 - by) < distMin) continue;
+    const brut = organes[i] * 10 + taille[i];
+    const dist = de === null ? 0 : Math.hypot(s.x + 0.5 - de.x, s.y + 0.5 - de.y);
+    out.push({ key: tkey(s.x, s.y), x: s.x, y: s.y, organes: organes[i], segments: taille[i], redondante: false, score: brut / (1 + dist / 25) });
+  }
+  out.sort((a, b) => b.score - a.score || a.key - b.key);
+  const m = Math.min(verif, out.length);
+  for (let i = 0; i < m; i++) {
+    if (out[i].segments > 1 && cutMeshed(state, cache, out[i].key)) { out[i].redondante = true; out[i].score *= 0.15; }
+  }
+  out.sort((a, b) => b.score - a.score || a.key - b.key);
+  return out.length > max ? out.slice(0, max) : out;
+}
+
 /** Retire du cache et du tapis les segments notés par damageSegment. */
 function applyCuts(state: GameState, cache: Cache): void {
   tapisChanged();
