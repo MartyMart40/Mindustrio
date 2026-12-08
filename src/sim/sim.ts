@@ -120,7 +120,7 @@ export function tick(state: GameState): void {
   tickCristal(state); // caverne de cristal : éclat des grappes qui résonnent (sort tout de suite ailleurs)
   tickDefi(state); // défi du jour : score figé à 20 minutes
   if (state.bac !== undefined) tickBac(state); // bac à sable : ressources illimitées
-  if (state.legacy !== undefined && state.tick % TPS === 0) awakenLegacy(state); // sim-08 : par sûreté
+  if ((state.legacy !== undefined || state.legacyLevels !== undefined) && state.tick % TPS === 0) awakenLegacy(state); // sim-08 : par sûreté
   for (let i = state.fx.length - 1; i >= 0; i--) if (--state.fx[i].ttl <= 0) state.fx.splice(i, 1);
   refreshDerived(state); // une coupe tardive du tic ne laisse pas un dérivé périmé aux commandes et à l'interface
   if (state.brain.hp <= 0 && !state.gameOver) {

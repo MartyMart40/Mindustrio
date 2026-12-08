@@ -1,5 +1,5 @@
 // Joueur automatique, pour mesurer l'équilibrage :
-//   npx vite-node scripts/bot.ts [graine] [minutes] [--quiet] [--check] [--difficulte=paisible|normal|brutal] [--planete=N] [--sans-siege] [--nouveautes] [--mesures]
+//   npx vite-node scripts/bot.ts [graine] [minutes] [--quiet] [--check] [--difficulte=paisible|normal|brutal] [--planete=N] [--sans-siege] [--nouveautes] [--mesures] [--sans-adn] [--x-adn=N]
 // Il joue « correctement » sans plus : il dévore les arbres proches, relie le fer puis l'or,
 // pose digesteurs et glandes sur le tapis, passe les stades, pose ses défenses autour du cerveau et
 // taille les branches mortes. La dernière ligne (RESUME ...) sert aux tableaux de mesures.
@@ -244,6 +244,9 @@ function suivreConseil(): void {
 }
 const carriere = { adapt: 0, tirees: 0, reussies: 0 };
 const s = createGame(seed, { difficulty, planet: planet0, genes: genes0 });
+/** ADN : --sans-adn : le bot n'achète aucun rang ; --x-adn=N : N ADN fossile donnés au départ (à la première planète seulement). */
+const sansAdn = process.argv.includes('--sans-adn');
+{ const k = process.argv.find((a) => a.startsWith('--x-adn='))?.split('=')[1]; if (k !== undefined) s.stock.adn += Number(k); }
 /** sim-03 : dans chaque paire de voies exclusives, le bot prend l'option d'index seed % 2 (les graines couvrent les deux côtés). */
 const VOIE_PICK = ((seed % 2) + 2) % 2;
 function voieWanted(id: string): boolean {
@@ -953,6 +956,16 @@ function evolveStep(reserve: Cost, saving: boolean): void {
     const o = adaptOffer(s.seed, s.planet, s.adapt!.taken.length);
     if (o) applyCommand(s, { type: 'adapter', id: o[VOIE_PICK] });
   }
+  // ADN : le rang le moins avancé parmi les familles achetables (ex aequo : l'ordre du contenu), sans toucher aux autres réserves
+  if (!sansAdn) {
+    let pick: string | null = null, low = 99;
+    for (const e of EVOLUTIONS) {
+      if (e.famille === undefined || !canEvolve(s, e.id).ok) continue;
+      const lv = s.evo.levels[e.id] ?? 0;
+      if (lv < low) { low = lv; pick = e.id; }
+    }
+    if (pick !== null) applyCommand(s, { type: 'evoluer', id: pick });
+  }
   const next = NEXT_STAGE[s.evo.stage];
   if (next && canEvolve(s, next).ok) {
     // pas en plein assaut, et sans vider la réserve de biomasse qui paie la défense
@@ -967,7 +980,7 @@ function evolveStep(reserve: Cost, saving: boolean): void {
   if (saving) return;
   reserve = { ...reserve, biomasse: 150 };
   for (const e of EVOLUTIONS) {
-    if (e.toStage !== undefined || e.id === 'm_offrande' || (e.id.startsWith('cb_') && !bibittes) || !voieWanted(e.id) || !canEvolve(s, e.id).ok) continue;
+    if (e.toStage !== undefined || e.famille !== undefined || e.id === 'm_offrande' || (e.id.startsWith('cb_') && !bibittes) || !voieWanted(e.id) || !canEvolve(s, e.id).ok) continue;
     if (!canAffordCost(evolutionCost(s, e.id), reserve)) continue;
     applyCommand(s, { type: 'evoluer', id: e.id });
     return;
@@ -1588,6 +1601,12 @@ let bossShots = 0;
 /** Zeppelin : nacelles tombées, tapis de bombes annoncés, parachutages, impacts d'épave (compteurs de la partie, pour le journal). */
 let zepNac = 0, zepAlertes = 0, zepParas = 0, zepImpacts = 0;
 const raids = { doctrines: {} as Record<string, number>, incidents: {} as Record<string, number>, pille: 0 };
+/** Étape 0 (ADN) : humains apparus par assaut (VAGUES), temps par tic (PERF), ADN gagné par planète (ADN). */
+const vag = new Map<string, number>();
+const perfTicks: number[] = [];
+const adnGain = new Map<number, number>();
+let adnPrev = s.stock.adn, adnPlanet = s.planet;
+let adnPremier = -1;
 const units = { planet: 0, maxId: 0, nextId: 0, n: {} as Record<string, number>, explosions: 0, drops: 0, dropped: 0 };
 /** --epuise=MIN : à la minute MIN, tous les arbres des morceaux chargés disparaissent (cas d'économie faible). */
 const epuise = Number(process.argv.find((a) => a.startsWith('--epuise='))?.split('=')[1] ?? -1);
@@ -1612,7 +1631,10 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   const b0 = bilan ? { abs: s.stats.absorbed.biomasse, eaten: s.stats.animalsEaten, grown: s.stats.segmentsGrown, chit: s.stats.produced.chitine, killed: s.stats.humansKilled, cre: s.creatures.size, org: s.organs.size, planet: s.planet, post: s.stats.outpostsDestroyed } : null;
   let corpses = 0;
   const humansBefore = b0 ? new Map([...s.humans].map(([id, h]) => [id, { type: h.type, x: h.x, y: h.y, ttl: h.ttl }])) : null;
+  const t0 = performance.now();
   tick(s);
+  perfTicks.push(performance.now() - t0);
+  if (s.planet !== adnPlanet) { adnPlanet = s.planet; adnPrev = s.stock.adn; } else if (s.stock.adn > adnPrev) adnGain.set(s.planet, (adnGain.get(s.planet) ?? 0) + s.stock.adn - adnPrev);
   if (sansDca) { for (const o of [...s.organs.values()]) if (ORGANS[o.type].hitsAir || ORGANS[o.type].sentinelle || o.type === 'ruche') { s.organs.delete(o.id); s.organAt.delete(tkey(o.x, o.y)); } for (const c of [...s.creatures.values()]) if (CREATURES[c.type].hitsAir === true) s.creatures.delete(c.id); }
   if (rucheVol && i % TPS === 0) piloterRuche();
   if (archeBot && i % TPS === 0) piloterArche(i);
@@ -1657,7 +1679,11 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   if (s.nextId !== units.nextId) {
     units.nextId = s.nextId;
     let top = units.maxId;
-    for (const h of s.humans.values()) if (h.id > units.maxId) { units.n[h.type] = (units.n[h.type] ?? 0) + 1; if (h.id > top) top = h.id; }
+    for (const h of s.humans.values()) if (h.id > units.maxId) {
+      units.n[h.type] = (units.n[h.type] ?? 0) + 1; if (h.id > top) top = h.id;
+      const vk = s.waves.phase === 'assaut' ? 'P' + s.planet + 'a' + s.waves.number : 'P' + s.planet + 'hors';
+      vag.set(vk, (vag.get(vk) ?? 0) + 1);
+    }
     units.maxId = top;
   }
   for (const e of s.events) {
@@ -1759,6 +1785,8 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   if (s.organs.size < organs) stats.organsLost += organs - s.organs.size;
   if (s.brain.famine && i % TPS === 0) stats.famine++;
   if (i % 30 === 0) think(i);
+  adnPrev = s.stock.adn;
+  if (adnPremier < 0 && i % TPS === 0 && s.planet === planet0 && Object.keys(s.evo.levels).some((k) => k.startsWith('adn_'))) adnPremier = i / TPS / 60;
   if (traceFrom >= 0 && i >= traceFrom * 60 * TPS && i % (10 * TPS) === 0) {
     const t = siegeTarget();
     if (t) {
@@ -1809,6 +1837,19 @@ const f1 = (n: number): string => (n > 0 ? n.toFixed(1) : '-');
 if (!quiet) console.log(s.gameOver ? `DÉFAITE à ${(s.tick / TPS / 60).toFixed(1)} min, assaut ${s.waves.number}` : `survécu ${minutes} min, assaut ${s.waves.number}`);
 console.log(`JOURNAL graine ${seed} | ${journal.join(' | ')}`);
 console.log(`UNITES graine ${seed} | ${Object.keys(HUMANS).map((t) => `${t} ${units.n[t] ?? 0}`).join(' ')} | explosions ${units.explosions} | débarquements ${units.drops} (${units.dropped} humains)`);
+console.log(`VAGUES graine ${seed} | humains par assaut : ${[...vag].map(([k, v]) => `${k} ${v}`).join(' ') || 'aucun'}`);
+{
+  const stat = (a: number[]): { moy: number; p95: number; max: number } => {
+    if (a.length === 0) return { moy: 0, p95: 0, max: 0 };
+    const t = Float64Array.from(a).sort();
+    return { moy: a.reduce((x, y) => x + y, 0) / a.length, p95: t[Math.floor(t.length * 0.95)], max: t[t.length - 1] };
+  };
+  const tout = stat(perfTicks), fin = stat(perfTicks.slice(Math.floor(perfTicks.length * 2 / 3)));
+  const f3 = (n: number): string => n.toFixed(3);
+  console.log(`PERF graine ${seed} | par tic (ms) : moy ${f3(tout.moy)} p95 ${f3(tout.p95)} max ${f3(tout.max)} | dernier tiers : moy ${f3(fin.moy)} p95 ${f3(fin.p95)} max ${f3(fin.max)}`);
+  const rangs = Object.keys(s.evo.levels).filter((k) => k.startsWith('adn_')).map((k) => `${k.slice(4)} ${s.evo.levels[k]}`).join(' ') || 'aucun';
+  console.log(`ADN graine ${seed} | gagné par planète : ${[...adnGain].map(([p, v]) => `P${p} ${v}`).join(' ') || 'aucun'} | premier rang ${adnPremier < 0 ? 'jamais' : adnPremier.toFixed(1) + ' min'} | en stock ${s.stock.adn} | rangs (planète ${s.planet}) : ${rangs}`);
+}
 console.log(`DOCTRINES graine ${seed} | ${Object.entries(raids.doctrines).map(([k, v]) => `${k} ${v}`).join(' ')} | incidents ${Object.entries(raids.incidents).map(([k, v]) => `${k} ${v}`).join(' ') || 'aucun'} | convois pillés ${raids.pille}`);
 if (debit) console.log('DEBIT graine ' + seed + ' | ' + debitParStade.map((l, k) => { if (!l.length) return ''; const t = [...l].sort((a, b) => a - b); return 'stade ' + k + ' moy ' + Math.round(l.reduce((a, b) => a + b, 0) / l.length) + ' p90 ' + t[Math.floor(t.length * 0.9)] + ' max ' + t[t.length - 1] + ' (' + l.length + ' min)'; }).filter((x) => x).join(' | '));
 console.log(`RESUME graine ${seed} | planète ${s.planet} | survie ${((s.career.ticks + s.tick) / TPS / 60).toFixed(1)} min${s.gameOver ? ' (défaite)' : ''} | stade ${s.evo.stage} | stade2 ${f1(stats.stageAt[2])} stade3 ${f1(stats.stageAt[3])} stade4 ${f1(stats.stageAt[4])} | assaut ${s.waves.number} | bio moy ${(stats.bioSum / stats.samples) | 0} max ${stats.bioMax | 0} | entretien moy ${(stats.upkeepSum / stats.samples).toFixed(1)}/s | cerveau min ${stats.minBrain | 0} | évolutions ${s.evo.done.length} | tués ${s.stats.humansKilled} | coupes ${stats.cuts} organes perdus ${stats.organsLost} | famine ${stats.famine} s | sites ${(s.sites ?? []).filter((x) => x.done).length}/${(s.sites ?? []).length} (captures ${siteCaptures}) | paliers ${(s.paliers ?? []).length} | surrégimes ${stats.overdrives} | voies ${s.evo.done.filter((d) => d.startsWith('voie_')).join(',') || 'aucune'} | créatures perdues ${creaturesLost} | adaptations ${s.adapt?.taken.join(',') || 'aucune'} | pulsions ${s.pulsions?.done ?? 0}/${s.pulsions?.n ?? 0} | convois ${convoiStats.annonces} (camions tués ${convoiStats.tues}, arrivés ${convoiStats.arrives}, pillés ${convoiStats.pilles}) | carrière adaptations ${carriere.adapt} pulsions ${carriere.reussies}/${carriere.tirees} | météores ${s.meteores?.count ?? 0} pluies (fragments reliés ${s.meteores?.relies ?? 0}, pris par les humains ${s.meteores?.voles ?? 0})`);

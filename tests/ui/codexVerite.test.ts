@@ -358,7 +358,7 @@ describe('Valeurs de contenu citées en toutes lettres dans les textes des donn�
       expect(Math.round(((BOONS[id].mods as Record<string, number>)[mod]) * 100) + ' %', id).toBe(part);
     }
     expect(BOONS.b_nerf.mods?.roots).toBe(1);
-    expect(BOONS.b_ichor.desc).toContain(String(BOONS.b_ichor.gain?.ichor));
+    expect(BOONS.b_adn.desc).toContain(String(BOONS.b_adn.gain?.adn));
   });
 
   it('évolutions : les pourcentages de la description sont ceux des effets', () => {

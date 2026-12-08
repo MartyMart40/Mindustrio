@@ -28,7 +28,7 @@ export const BAC_STADES = 4;
 /** Clé de la sauvegarde du bac à sable (jamais celle de la partie principale ni du défi). */
 export const BAC_SAVE_KEY = 'voracine.bac.sauvegarde.v1';
 
-const ITEMS: ItemId[] = ['biomasse', 'minerai_fer', 'minerai_or', 'fer', 'or', 'methane', 'ichor', 'chitine', 'neurogel'];
+const ITEMS: ItemId[] = ['biomasse', 'minerai_fer', 'minerai_or', 'fer', 'or', 'methane', 'ichor', 'chitine', 'neurogel', 'adn'];
 
 /** Une partie de bac à sable ? */
 export const estBac = (state: { bac?: unknown }): boolean => state.bac !== undefined;

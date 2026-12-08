@@ -240,7 +240,9 @@ describe('héritage', () => {
     expect(ev).toEqual(['pousse_rapide', 'sucs_gastriques']);
     expect(s.events.filter((e) => e.type === 'evolution').length).toBe(2);
     // rien n'a été payé : le stock de départ est intact
-    expect(s.stock).toEqual(createGame(s.seed, { planet: 2 }).stock);
+    // (l'ADN non dépensé, lui, voyage : ici 1 000 000, donné par rich)
+    expect(s.stock.adn).toBe(1e6);
+    expect({ ...s.stock, adn: 0 }).toEqual(createGame(s.seed, { planet: 2 }).stock);
   });
 
   it('une évolution de stade 2 attend le stade 2, les voies ne sont pas héritées, les répétables repartent à moitié au Cortex', () => {

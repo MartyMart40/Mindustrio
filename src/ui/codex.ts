@@ -5,6 +5,7 @@
 import { lignesAide } from './raccourcis';
 import {
   AIR_MIN_RANGE, BROUILLEUR, LANCEFLAMMES, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
+  ADN, FAMILLES_ADN, PALIERS, PULSIONS, ciblesFamilleAdn, texteRangAdn,
   ANNULATION, ARBRE, ARCHE, ECLIPSE, BOONS, FANAL, FUSEE, VESSIE, ERUPTION, VOLCAN, TOXIQUE, CRISTAL, ESCADRILLE, MEDUSE_CEL, NOCTULE, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
@@ -93,6 +94,11 @@ function sources(id: ItemId): string[] {
   for (const o of ORGAN_ORDER) { const yl = (ORGANS[o] as { yield?: number }).yield; if (id === 'biomasse' && yl) out.push(ORGANS[o].name + ' : +' + num(yl) + ' par seconde, tant qu’il est relié'); }
   if (OUTPOST.loot[id]) out.push('Butin d’un avant-poste humain détruit (' + OUTPOST.loot[id] + ')');
   if (SITE_RULES.antenne.loot[id]) out.push('Butin d’une antenne humaine détruite (' + SITE_RULES.antenne.loot[id] + ')');
+  if (id === 'adn') {
+    out.push('Bastion détruit (' + CONQUEST.bastion.loot.adn + ' chacun), forteresse détruite (' + CONQUEST.fortress.loot.adn + ')');
+    out.push('Paliers : ' + PALIERS.filter((q) => q.reward.adn).map((q) => q.name + ' (' + q.reward.adn + ')').join(', '));
+    out.push('Pulsions : ' + PULSIONS.filter((q) => q.reward.adn).map((q) => q.name + ' (' + q.reward.adn + ')').join(', '));
+  }
   if (CONVOI.loot[id]) out.push('Butin d’un camion de convoi détruit (' + CONVOI.loot[id] + ')');
   if (id === 'neurogel') out.push('Parfois ' + CONVOI.neurogel.n + ' sur un camion de convoi détruit');
   if (CONVOI.bonus[id]) out.push('Convoi entièrement détruit (' + CONVOI.bonus[id] + ')');
@@ -444,6 +450,17 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     facts(e, rows);
   }
 
+  // ------------------------------------------------------------ ADN : familles d'organes (rangs calculés depuis ADN et EVOLUTIONS)
+  const adn = section(body, nav, body, 'ADN : familles d’organes');
+  h('p', 'vx-cx-desc', 'L’ADN fossile s’achète en rangs, de 1 à 5, pour cinq familles d’organes (panneau Évolution, catégorie ADN). Chaque rang est permanent : il reste d’une planète à l’autre, comme l’ADN non dépensé. En échange, les humains s’adaptent : ' + Math.round(ADN.parRang * 100) + ' % de foule en plus par rang acquis.', adn);
+  for (const fid of FAMILLES_ADN) {
+    const f = ADN.familles[fid];
+    const e = entry(adn, dotIcon(ITEMS.adn.color), f.nom, 'Dès le stade ' + STAGE_NAMES[f.stade]);
+    h('p', 'vx-cx-desc', 'Organes visés : ' + ciblesFamilleAdn(fid) + '.', e);
+    const rows: [string, string][] = f.rangs.map((r, i): [string, string] => ['Rang ' + (i + 1), texteRangAdn(r) + ' (' + Math.ceil(ADN.cout * Math.pow(ADN.croissance, i) - 1e-9) + ' ADN)']);
+    facts(e, rows);
+  }
+
   // ------------------------------------------------------------ organes
   const org = section(body, nav, body, 'Organes');
   for (const id of ORGAN_ORDER) {
@@ -502,7 +519,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     const organs = ORGAN_ORDER.filter((o) => ORGANS[o].stage === n).map((o) => low(ORGANS[o].name));
     if (n === 1) organs.unshift('tentacule');
     if (organs.length) rows.push(['Organes', organs.join(', ')]);
-    const evos = EVOLUTIONS.filter((x) => x.stage === n && !x.toStage).map((x) => x.name + ' (' + low(x.desc.replace(/\.$/, '')) + ')');
+    const evos = EVOLUTIONS.filter((x) => x.stage === n && !x.toStage).map((x) => x.name + ' (' + (x.famille !== undefined ? 'famille d’organes, rangs d’ADN : voir la section ADN' : low(x.desc.replace(/\.$/, ''))) + ')');
     if (evos.length) rows.push(['Évolutions', evos.join(' ; ')]);
     facts(e, rows);
   }
