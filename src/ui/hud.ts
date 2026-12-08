@@ -64,6 +64,8 @@ import { VOILE, meteoBadge } from './regles';
 import { nombreEspaces, resteDefi, scoreDe, texteDePartage } from '../sim/defi';
 import type { InfoDefiAccueil, ResultatDefi } from './defiJour';
 import { bossBarre, bossProchain, bossResume } from './boss';
+import { decoderProgression } from './progression';
+import type { Entrees } from './progression';
 
 export type Tool =
   | { kind: 'aucun' }
@@ -104,6 +106,10 @@ export interface HudActions {
   exportText(): string;
   /** renvoie un message d'erreur, ou null si le chargement a réussi */
   importText(text: string): string | null;
+  /** texte de toute la progression (partie en cours, carrière, hauts faits, réglages) pour changer d’appareil */
+  copierProgression(): string;
+  /** remplace toute la progression locale puis recharge la page ; renvoie un message d’erreur si rien n’a pu être fait */
+  appliquerProgression(entrees: Entrees): string | null;
   isMuted(): boolean;
   setMuted(m: boolean): void;
   togglePause(): void;
@@ -313,6 +319,8 @@ export class Hud {
   private meteoEl!: HTMLElement; private veilEl!: HTMLElement; private meteoKey = '';
   private menuPanel!: HTMLElement; private menuStatus!: HTMLElement; private menuText!: HTMLTextAreaElement;
   private confirmBox!: HTMLElement;
+  private progBox!: HTMLElement; private progText!: HTMLTextAreaElement; private progEntrees: Entrees | null = null;
+  private progNon!: HTMLButtonElement; private progMsg!: HTMLElement;
   private defeatPanel!: HTMLElement; private defeatStats!: HTMLElement; private defeatReload!: HTMLButtonElement;
   private errorEl!: HTMLElement;
   private head!: HTMLElement; private under!: HTMLElement;
@@ -1705,6 +1713,68 @@ export class Hud {
       const err = this.act.importText(t);
       if (err) this.status(err); else { this.status('Partie importée.'); this.close(); }
     });
+    h('h3', undefined, 'Garder ma progression', this.menuPanel);
+    h('p', 'vx-hint', 'Pour changer d’appareil ou de navigateur : copie ta progression ici, puis colle-la là-bas. Elle réunit ta partie en cours, ta carrière, tes hauts faits, tes réglages et ton bestiaire.', this.menuPanel);
+    this.progText = h('textarea', 'vx-text', undefined, this.menuPanel);
+    this.progText.spellcheck = false;
+    this.progText.placeholder = 'Ta progression apparaît ici après « Copier ma progression », ou colle-la ici.';
+    this.progText.setAttribute('aria-label', 'Texte de progression à copier ou à coller');
+    const pr = h('div', 'vx-menu-row', undefined, this.menuPanel);
+    const pcopy = h('button', 'vx-btn', 'Copier ma progression', pr);
+    pcopy.addEventListener('click', () => {
+      this.progBox.hidden = true;
+      let text = '';
+      try { text = this.act.copierProgression(); } catch { text = ''; }
+      if (!text) { this.status('Copie impossible : ta progression n’a pas pu être lue.'); return; }
+      this.progText.value = text;
+      const repli = (): void => {
+        this.progText.focus(); this.progText.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch { ok = false; }
+        this.status(ok ? 'Progression copiée dans le presse-papiers.' : 'Texte sélectionné : copie-le avec Ctrl+C, puis colle-le sur l’autre appareil.');
+      };
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => this.status('Progression copiée dans le presse-papiers.'), repli);
+        else repli();
+      } catch { repli(); }
+    });
+    const pcolle = h('button', 'vx-btn', 'Coller une progression', pr);
+    const verifier = (t: string): void => {
+      const r = decoderProgression(t);
+      if (!r.ok) { this.progBox.hidden = true; this.progEntrees = null; this.status(r.raison); return; }
+      this.progEntrees = r.entrees;
+      const n = Object.keys(r.entrees).length;
+      this.progMsg.textContent = 'Remplacer toute ta progression actuelle (partie, carrière, hauts faits, réglages) par celle de ce texte (' + n + ' élément' + (n > 1 ? 's' : '') + ') ? Cette action est définitive, et la page se rechargera.';
+      this.progBox.hidden = false;
+      this.status('');
+      this.progNon.focus();
+    };
+    pcolle.addEventListener('click', () => {
+      const t = this.progText.value.trim();
+      if (t) { verifier(t); return; }
+      // zone vide : on tente le presse-papiers, sinon on invite à coller dans la zone
+      const invite = (): void => { this.progText.focus(); this.status('Colle ta progression dans la zone ci-dessus, puis choisis de nouveau « Coller une progression ».'); };
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          navigator.clipboard.readText().then((x) => { if (x && x.trim()) { this.progText.value = x; verifier(x); } else invite(); }, invite);
+        } else invite();
+      } catch { invite(); }
+    });
+    this.progBox = h('div', 'vx-confirm', undefined, this.menuPanel);
+    this.progBox.hidden = true;
+    this.progBox.setAttribute('role', 'alertdialog');
+    this.progBox.setAttribute('aria-label', 'Confirmer le remplacement de la progression');
+    this.progMsg = h('p', undefined, '', this.progBox);
+    const pcr = h('div', 'vx-menu-row', undefined, this.progBox);
+    const poui = h('button', 'vx-btn vx-btn-danger', 'Oui, remplacer ma progression', pcr);
+    poui.addEventListener('click', () => {
+      const e = this.progEntrees;
+      if (!e) { this.progBox.hidden = true; return; }
+      const err = this.act.appliquerProgression(e);
+      if (err) { this.progBox.hidden = true; this.status(err); } else this.status('Progression importée. Rechargement...');
+    });
+    this.progNon = h('button', 'vx-btn', 'Annuler', pcr);
+    this.progNon.addEventListener('click', () => { this.progBox.hidden = true; this.progEntrees = null; pcolle.focus(); });
     this.menuStatus = h('div', 'vx-menu-status', '', this.menuPanel);
     h('h3', 'vx-hide-narrow', 'Touches', this.menuPanel);
     const keys = h('dl', 'vx-keys vx-hide-narrow', undefined, this.menuPanel);
@@ -1832,7 +1902,7 @@ export class Hud {
     }
     this.prodCountKey = '';
     if (which === 'organes' && this.lastState) this.trouver.update(this.lastState);
-    this.confirmBox.hidden = true;
+    this.confirmBox.hidden = true; this.progBox.hidden = true; this.progEntrees = null;
     this.status('');
     this.applyOpen();
   }
