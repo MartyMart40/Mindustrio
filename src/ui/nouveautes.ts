@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 82,
+    titre: 'Ambiances des biomes',
+    date: '2026-12-08',
+    points: [
+      'Terres de cendres : ciel orangé, pluie de cendres grises et braises qui montent en zigzag. Banquise : givre sur les bords de l’écran, rafales qui poussent la neige, poudrerie. Marais : brume au ras de l’eau et libellules. Steppe rouge : nappes de poussière dorée et boules d’herbe sèche qui roulent (qualité Moyenne et Haute).',
+      'Hauts faits plus lisibles : icône en pastille à côté du titre, les débloqués en doré. Sur téléphone, la Consigne d’une couveuse tient sur un écran, drapeau compris.',
+    ],
+  },
+  {
     version: 81,
     titre: 'Vessie-sentinelle',
     date: '2026-12-08',
@@ -54,16 +63,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Nouvelle flèche au bord gauche de l’écran (ou touche I) : elle replie la barre du haut, les pastilles, les boutons de zoom et la mini-carte pour voir la carte presque en plein écran. La barre de construction et ses tiroirs restent là. Recliquer la flèche remet tout.',
       'Les alertes importantes (assaut, boss, famine, défaite) s’affichent quand même. Le choix est retenu, et se règle aussi dans le Menu.',
-    ],
-  },
-  {
-    version: 76,
-    titre: 'Ralliement affiné',
-    date: '2026-12-07',
-    points: [
-      'Drapeau de ralliement testé en vraies parties : une forteresse tombe en moins d’une minute et demie quand tu y rallies ta colonie. Les créatures ralliées ne poursuivent plus leurs proies à l’autre bout de la carte : elles restent à moins de 20 tuiles du drapeau.',
-      'Les veilleurs et fouisseuses, qui ne vont jamais aux sièges, ignorent désormais le drapeau. Les bastions et forteresses dont le bord touche le cercle sont bien attaqués.',
-      'Attention : un drapeau loin du cerveau dégarnit sa défense. Lève-le pour rappeler tes créatures.',
     ],
   },
 ];
