@@ -435,6 +435,8 @@ body { overscroll-behavior: none; }
   .vx-defeat { padding-top: 16px; }
   .vx-prod-row { grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr); gap: 4px; padding: 7px 8px; font-size: calc(13px * var(--tsm, 1)); }
   .vx-prod-row > * { min-width: 0; overflow-wrap: anywhere; }
+  /* sur téléphone le bouton du verdict suffit : pas un bouton de 44 px par ligne */
+  .vx-prod-row .vx-prod-go { display: none; }
   .vx-prod-head { letter-spacing: 0.02em; font-size: calc(11px * var(--tsm, 1)); }
   .vx-cx-facts { grid-template-columns: 1fr; gap: 0; }
   .vx-cx-facts dd { margin-bottom: 4px; }
@@ -653,7 +655,19 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-tune-real.vx-ok { color: var(--ok); }
 .vx-tune-real.vx-slow { color: var(--warn); }
 .vx-tune-all { min-height: 40px; align-self: flex-start; }
-.vx-prod-row[data-org]:not([data-org=''])::after { content: attr(data-org); grid-column: 1 / -1; font-size: calc(11.5px * var(--ts, 1)); color: var(--ink-faint); text-align: left; margin-top: -4px; }
+.vx-prod-why { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: calc(12px * var(--ts, 1)); color: var(--ink-dim); text-align: left; margin-top: -3px; }
+.vx-prod-why[hidden] { display: none; }
+.vx-prod-go { min-height: 32px; padding: 3px 10px; font-size: calc(12px * var(--ts, 1)); }
+.vx-prod-go[hidden] { display: none; }
+.vx-prod-head { order: -1; }
+.vx-prod-row.vx-prod-alerte { background: rgba(255, 90, 70, 0.10); box-shadow: inset 3px 0 0 var(--danger); }
+.vx-prod-rate.vx-neg { color: var(--danger); }
+.vx-prod-row.vx-prod-vide > b { color: var(--danger); }
+.vx-prod-alert { margin: 0 0 10px; padding: 9px 12px; border: 1px solid var(--edge-soft); border-radius: 8px; background: var(--panel-2); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.vx-prod-alert p { margin: 0; flex: 1 1 220px; font-size: calc(13.5px * var(--ts, 1)); line-height: 1.4; color: var(--ink); }
+.vx-prod-alert.vx-bad { border-color: var(--danger); background: rgba(255, 90, 70, 0.12); }
+.vx-prod-alert .vx-btn[hidden] { display: none; }
+.vx-prod-arret { color: var(--danger); }
 .vx-prod-trow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 6px; background: var(--panel-2); border: 1px solid var(--edge-soft); border-radius: 8px; }
 .vx-prod-trow > div { flex: 1 1 auto; display: flex; flex-direction: column; font-size: calc(12.5px * var(--ts, 1)); color: var(--ink-dim); }
 .vx-prod-trow b { font-size: calc(14px * var(--ts, 1)); color: var(--ink); }
@@ -1413,7 +1427,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 
 /* finitions tactiles : toute cible des panneaux fait 44 px au moins (le HUD serré de la vue paysage garde ses 38 à 40 px) */
 @media (pointer: coarse) {
-  .vx-btn-buy, .vx-stage-card .vx-btn-buy, .vx-tune-all, .vx-dom-target .vx-btn, .vx-prod-trow .vx-btn, .vx-cx-nav, .vx-news-btn, .vx-audio-block .vx-audio-btn, .vx-menu-row .vx-btn, .vx-menu .vx-btn, .vx-intro .vx-btn, .vx-news-pop .vx-btn { min-height: 44px; }
+  .vx-btn-buy, .vx-stage-card .vx-btn-buy, .vx-tune-all, .vx-dom-target .vx-btn, .vx-prod-trow .vx-btn, .vx-prod-go, .vx-prod-alert .vx-btn, .vx-cx-nav, .vx-news-btn, .vx-audio-block .vx-audio-btn, .vx-menu-row .vx-btn, .vx-menu .vx-btn, .vx-intro .vx-btn, .vx-news-pop .vx-btn { min-height: 44px; }
   .vx-range { height: 44px; }
   .vx-btn-sq { min-width: 44px; }
 }

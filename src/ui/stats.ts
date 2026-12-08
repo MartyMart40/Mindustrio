@@ -10,11 +10,13 @@ import { uiState } from './objectives';
 const STEP = 10;            // tics entre deux relevés
 const KEEP = 70 * TPS;      // historique conservé
 
-interface Sample { tick: number; cum: number[] }
+interface Sample { tick: number; cum: number[]; net: number[] }
 
 export class Meter {
   private samples: Sample[] = [];
   private cum: number[] = ITEM_ORDER.map(() => 0);
+  /** variation signée du stock depuis le début (revenus moins dépenses de toute nature) */
+  private netCum: number[] = ITEM_ORDER.map(() => 0);
   private prevAbs: number[] | null = null;
   private prevStock: number[] = [];
   private lastTick = -1;
@@ -23,6 +25,7 @@ export class Meter {
   reset(): void {
     this.samples.length = 0;
     this.cum = ITEM_ORDER.map(() => 0);
+    this.netCum = ITEM_ORDER.map(() => 0);
     this.prevAbs = null;
     this.lastTick = -1;
   }
@@ -38,16 +41,26 @@ export class Meter {
         // revenu = ce qui a été absorbé, ou à défaut ce qui est apparu dans le stock (digestion, butin)
         const gain = Math.max(abs[i] - this.prevAbs[i], stock[i] - this.prevStock[i], 0);
         this.cum[i] += gain;
+        this.netCum[i] += stock[i] - this.prevStock[i];
       }
     }
     this.prevAbs = abs; this.prevStock = stock;
     this.lastTick = state.tick;
-    this.samples.push({ tick: state.tick, cum: this.cum.slice() });
+    this.samples.push({ tick: state.tick, cum: this.cum.slice(), net: this.netCum.slice() });
     while (this.samples.length > 2 && state.tick - this.samples[0].tick > KEEP) this.samples.shift();
   }
 
   /** Revenu moyen par seconde de jeu sur les dernières `seconds` secondes. */
   rate(id: ItemId, seconds: number): number {
+    return this.slope(id, seconds, 'cum');
+  }
+
+  /** Solde moyen par seconde de jeu : variation réelle du stock (revenus moins toutes les dépenses), négatif quand il baisse. */
+  net(id: ItemId, seconds: number): number {
+    return this.slope(id, seconds, 'net');
+  }
+
+  private slope(id: ItemId, seconds: number, field: 'cum' | 'net'): number {
     const n = this.samples.length;
     if (n < 2) return 0;
     const i = ITEM_ORDER.indexOf(id);
@@ -58,7 +71,7 @@ export class Meter {
     const old = this.samples[k];
     const span = now.tick - old.tick;
     if (span <= 0) return 0;
-    return ((now.cum[i] - old.cum[i]) / span) * TPS;
+    return ((now[field][i] - old[field][i]) / span) * TPS;
   }
 }
 
