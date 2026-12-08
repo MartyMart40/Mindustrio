@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 114,
+    titre: 'ADN : effets de foule',
+    date: '2026-12-08',
+    points: [
+      'Rangs 3 et 5 de l’ADN : l’épine tire à travers 2 puis 4 humains alignés, l’aiguillon touche 3 puis 5 volants, la flaque du cracheur s’élargit, le fouet frappe en arc 4 puis 6 humains, et la paroi pique ceux qui la frappent.',
+      'Chaque effet se voit : trait doré qui traverse la file, éclats cyan vers les volants, flaque cernée d’un anneau.',
+    ],
+  },
+  {
     version: 113,
     titre: 'Nouveau boss : la Régie-antenne',
     date: '2026-12-08',
@@ -53,14 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Dès la planète 3, assaut 6 : la Tour-phare balaie ta colonie d’un grand projecteur. Les organes pris dans le faisceau deviennent fragiles et l’escorte frappe plus fort dans la lumière.',
       'Épreuve : éteins la lumière. Toutes les 12 s, sa lanterne surchauffe et s’expose : tire dessus. La nuit, un Fanal allumé capte le faisceau. Elle ne touche jamais le cerveau.',
-    ],
-  },
-  {
-    version: 108,
-    titre: 'Il était une fois',
-    date: '2026-12-08',
-    points: [
-      'Une petite histoire ouvre chaque nouvelle partie, à faire défiler avec « Suivant » (Échap pour la passer). Lis-la jusqu’au bout.',
     ],
   },
 ];

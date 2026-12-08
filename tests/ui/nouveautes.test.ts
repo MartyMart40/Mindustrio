@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(113);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Nouveau boss : la Régie-antenne', 'L’ADN', 'Nouveau boss : la Pompe-vampire', 'Fiche d’organe toujours visible', 'Nouveau boss : la Tour-phare', 'Il était une fois']);
+    expect(NOUVEAUTES[0].version).toBe(114);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['ADN : effets de foule', 'Nouveau boss : la Régie-antenne', 'L’ADN', 'Nouveau boss : la Pompe-vampire', 'Fiche d’organe toujours visible', 'Nouveau boss : la Tour-phare']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
