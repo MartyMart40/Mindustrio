@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ATTAQUE_MIN, COUPE_GRAVE_HZ, LimiteurParSon, MAX_PAR_SON, MAX_PAR_SON_DEFAUT, PLANCHER, SEUIL_ECRETAGE,
+  ATTAQUE_MIN, AntiRafale, COUPE_GRAVE_HZ, LimiteurParSon, MAX_PAR_SON, MAX_PAR_SON_DEFAUT, PLANCHER, REGLES_RAFALE, REGLE_RAFALE_DEFAUT, SEUIL_ECRETAGE,
   courbeEcretage, ecreteDoux, enveloppeSfx, maxParSon,
 } from '../../src/ui/niveauxSfx';
 import { ECHELLE_SFX, SONS_ALERTE, SONS_FREQUENTS, echelleSfx } from '../../src/ui/mixage';
@@ -122,5 +122,53 @@ describe('niveaux relatifs des familles', () => {
   it('la chute du boss ne dépasse plus celle des alertes les plus fortes (marge avant écrêtage)', () => {
     expect(echelleSfx('bossChute')).toBeLessThanOrEqual(echelleSfx('alerte'));
     expect(echelleSfx('boss')).toBeLessThanOrEqual(echelleSfx('alerte'));
+  });
+});
+
+describe('anti-rafale des sons d’ambiance directs', () => {
+  it('refuse un départ trop proche du précédent, puis l’accepte une fois l’écart passé', () => {
+    const a = new AntiRafale();
+    expect(a.permet('vapeur', 1000)).toBe(true);
+    expect(a.permet('vapeur', 1000 + REGLES_RAFALE.vapeur.ecartMs - 1)).toBe(false);
+    expect(a.permet('vapeur', 1000 + REGLES_RAFALE.vapeur.ecartMs)).toBe(true);
+  });
+  it('plafonne une rafale dans la fenêtre puis se libère quand elle glisse', () => {
+    const r = REGLES_RAFALE.tonnerre;
+    const a = new AntiRafale();
+    let ok = 0;
+    for (let t = 0; t < 2000; t += 100) if (a.permet('tonnerre', t)) ok++;
+    expect(ok).toBe(r.max);
+    expect(a.permet('tonnerre', 2100)).toBe(false);
+    expect(a.permet('tonnerre', r.fenetreMs * 3)).toBe(true);
+  });
+  it('sur une longue simulation, jamais plus de max départs dans une fenêtre glissante', () => {
+    const r = REGLES_RAFALE.eclatCristal;
+    const a = new AntiRafale();
+    const acceptes: number[] = [];
+    for (let t = 0; t < 60000; t += 16) if (a.permet('eclatCristal', t)) acceptes.push(t);
+    for (const t0 of acceptes) {
+      expect(acceptes.filter((x) => x >= t0 && x < t0 + r.fenetreMs).length).toBeLessThanOrEqual(r.max);
+    }
+    expect(acceptes.length).toBeGreaterThan(10);
+  });
+  it('chaque nom a son propre compte et reset remet tout à zéro', () => {
+    const a = new AntiRafale();
+    expect(a.permet('vapeur', 0)).toBe(true);
+    expect(a.permet('bombeLave', 0)).toBe(true);
+    expect(a.permet('vapeur', 1)).toBe(false);
+    a.reset();
+    expect(a.permet('vapeur', 1)).toBe(true);
+  });
+  it('une horloge qui recule ne plante pas et ne bloque pas', () => {
+    const a = new AntiRafale();
+    expect(a.permet('vapeur', 5000)).toBe(true);
+    expect(a.permet('vapeur', 100)).toBe(true);
+  });
+  it('les règles sont cohérentes', () => {
+    for (const r of [...Object.values(REGLES_RAFALE), REGLE_RAFALE_DEFAUT]) {
+      expect(r.max).toBeGreaterThanOrEqual(1);
+      expect(r.ecartMs).toBeGreaterThan(0);
+      expect(r.fenetreMs).toBeGreaterThanOrEqual(r.ecartMs);
+    }
   });
 });
