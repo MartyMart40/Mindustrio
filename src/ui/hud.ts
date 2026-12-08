@@ -2991,9 +2991,9 @@ export class Hud {
       const tl = tool.kind === 'organe' ? { kind: 'organe', organ: tool.organ } : { kind: tool.kind };
       if (this.advice && ob.id === this.advice.id) step = this.advice.step(tl, touch);
       else try { step = nextStep(ob, state, tool.kind === 'organe' ? { kind: 'organe', organ: tool.organ } : { kind: tool.kind }, touch) || ''; } catch { step = ''; }
-      // au doigt en pose directe, un toucher agit tout de suite : pas de bouton Poser ou Pousser à chercher
-      let direct = false;
-      try { direct = touch && modeDoigt(getPref('doigt')) === 'direct'; } catch { direct = false; }
+      // à la souris, ou au doigt en pose directe, un clic agit tout de suite : pas de bouton Poser ou Pousser à chercher
+      let direct = !touch;
+      try { direct = !touch || modeDoigt(getPref('doigt')) === 'direct'; } catch { direct = !touch; }
       step = texteDirect(step, direct);
     }
     this.texteAvecOutil(this.objStep, step);
