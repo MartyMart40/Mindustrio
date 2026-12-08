@@ -19,7 +19,7 @@ import { brainR, brainSize } from '../render/brain';
 import { getAmbianceVolume, getMusicVolume, getVibrations, peutVibrer, setAmbianceVolume, setMusicVolume, setVibrations } from './audio';
 import { buildCodex, organFacts } from './codex';
 import { etatSurregime } from './siege';
-import { currentIndex, evaluate, markDone, nextStep, objectiveList, texteDirect, tutorialActive } from './objectives';
+import { currentIndex, evaluate, markDone, nextStep, objectiveList, texteDirect, tutorialActive, uiState } from './objectives';
 import { OBJECTIFS_SIEGE, siegeAdvice } from './conquete';
 import type { Objective } from './objectives';
 import { economieAdvice } from './economie';
@@ -3013,7 +3013,9 @@ export class Hud {
       try { toggleHidden = getComputedStyle(this.objTog).display === 'none'; } catch { toggleHidden = false; }
       // sur la première planète, le guide reste affiché jusqu'au stade Ganglion : après le tutoriel, le stade suivant demande encore de l'or et de la chitine à chercher
       const premiere = (state.planet || 1) <= 1 && state.evo.stage < 3;
-      const auto = (tutorialActive(state) || premiere || toggleHidden || !!this.advice) && !state.gameOver;
+      // sur une nouvelle planète (2 et plus), il s'affiche jusqu'au premier objectif validé : les objectifs repartent de zéro
+      const nouvelle = (state.planet || 1) > 1 && uiState(state).done.length === 0;
+      const auto = (tutorialActive(state) || premiere || nouvelle || toggleHidden || !!this.advice) && !state.gameOver;
       if (auto !== this.objShown) this.applyObjShown(auto);
     }
     const ob = this.objShown && !state.gameOver ? this.objective : null;
