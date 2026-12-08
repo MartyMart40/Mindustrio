@@ -189,6 +189,8 @@ export interface OrganDef {
   merveille?: true;
   /** ruche flottante : une fois mûre, elle s'élève et dérive où le joueur la mène (voir RUCHE). */
   ruchevol?: true;
+  /** Vessie-sentinelle : ballon de gaz défensif qui flotte et crache des filaments sur les volants humains (voir VESSIE et vessie.ts). */
+  vessie?: true;
   /** Arche volante : merveille unique, chantier au sol puis île de chair qui plane et sert d'ancre mobile (voir ARCHE et arche.ts). */
   arche?: true;
   /** Lance-ciel : organe antiaérien à longue portée, grappes d'épines en cloche (voir LANCECIEL et lanceCiel.ts). */
@@ -323,6 +325,24 @@ export const RUCHE = {
   crash: 60, crashR: 1.8, upkeep: 2, hautFait: 20,
   /** tics pendant lesquels un dard reste visible (rendu) */
   dardTics: 14,
+};
+
+/**
+ * Vessie-sentinelle : l'organe 'vessie' (greffé sur un tentacule) devient, une fois mûr, un ballon de gaz translucide qui flotte au-dessus
+ * de la colonie. Elle s'élève en `lift` tics, puis le joueur la mène (commande 'vessie') comme la ruche flottante, à `speed` tuiles par
+ * seconde et à `range` tuiles au plus d'un élément relié (un cordon la rattache à lui). Défense antiaérienne : toutes les `strike` tics,
+ * elle crache des filaments collants sur les `targets` volants humains les plus proches à moins de `reach` tuiles : `damage` points chacun et
+ * ralentissement (STING.slow) pendant `slow` tics ; elle ne touche jamais ce qui marche. Elle repère tous les humains à moins de `sight`
+ * tuiles (le jeu n'a pas de brouillard : le rendu les marque). Ceux qui touchent l'air l'abattent à `hitShare` de leur cadence dans `hitReach`
+ * tuiles : elle éclate alors, souffle `crash` points en zone de `crashR` tuiles au sol, et la souche est perdue. `cap` au plus, `upkeep`
+ * créatures dans l'entretien du cerveau. `filTics` : durée d'affichage des filaments tendus (rendu).
+ */
+export const VESSIE = {
+  cap: 3, range: 20, speed: 0.9, lift: 5 * TPS, hp: 380,
+  strike: 28, reach: 10, damage: 11, targets: 2, slow: 3 * TPS, sight: 22,
+  hitReach: 7, hitShare: 0.5, hitEvery: 5,
+  crash: 25, crashR: 1.6, upkeep: 1,
+  filTics: 16,
 };
 
 /**
@@ -537,6 +557,11 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     cost: { biomasse: 700, chitine: 260, or: 140 }, hp: 800, color: '#e8a23a', stage: 4, place: 'tapis', buildTicks: 12 * TPS,
     spawn: 'frelon', spawnTicks: 18 * TPS, spawnCost: { biomasse: 150, chitine: 10, methane: 6 }, brood: 8, spawns: ['frelon', 'irisee', 'scarabee', 'portenuee', 'meduseceleste'],
   },
+  vessie: {
+    name: 'Vessie-sentinelle', desc: "Un organe-ballon gonflé de gaz, relié au réseau par un cordon. Greffée sur un tentacule, elle pousse au sol puis, une fois mûre, s’élève et flotte au-dessus de la colonie : sélectionne-la, touche « Déplacer » puis un point de la carte (20 tuiles au plus d’un tentacule ou d’un organe relié). Défense antiaérienne : elle crache des filaments collants sur les volants humains (drones, barges, Croiseur, Zeppelin) qui les ralentissent et les blessent, mais ne touche jamais ce qui marche. Elle repère aussi les humains dans un grand rayon. Moins de dégâts que le Lance-ciel, mais mobile et elle ralentit. Les tireurs antiaériens l’abattent : elle éclate. Trois au plus.",
+    cost: { biomasse: 480, chitine: 180, methane: 60 }, hp: 380, color: '#8fe3d2', stage: 3, place: 'ligne', buildTicks: 9 * TPS,
+    vessie: true,
+  },
   ruchevol: {
     name: 'Ruche flottante', desc: "Une ruche vivante suspendue sous un ballon de chair translucide. Greffée sur un tentacule, elle pousse au sol puis, une fois mûre, s’élève et devient mobile : sélectionne-la, touche « Déplacer » puis un point de la carte, et elle y dérive lentement par-dessus tout, reliée à la colonie par un fil de soie (25 tuiles au plus du tentacule ou de l’organe le plus proche). Là où elle flotte, elle lâche des dards sur les humains en dessous, repère ceux qui approchent, et sert de point de ralliement aux frelons de l’Aérodrome. Les tireurs antiaériens et les drones la visent : abattue, elle s’écrase. Deux au plus.",
     cost: { biomasse: 900, chitine: 320, or: 160 }, hp: 500, color: '#f0c85a', stage: 3, place: 'ligne', buildTicks: 14 * TPS,
@@ -562,7 +587,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     abysse: true,
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'ruchevol', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'arche', 'abysse', 'lanceciel', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'ruchevol', 'vessie', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'arche', 'abysse', 'lanceciel', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**

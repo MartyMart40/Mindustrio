@@ -19,6 +19,7 @@ import { weatherMult } from './weather';
 import { tickMeduses } from './meduse';
 import { drapeauPropre, RAYON_RALLIEMENT, RAYON_POURSUITE, RAYON_CONTACT, rayonOutpostRalliement } from './ralliement';
 import { ruchePatrouille, tickRuches } from './ruche';
+import { tickVessies } from './vessie';
 import { tickArche } from './arche';
 import { convoyArrived, convoyDied, nearestTruck } from './convoi';
 import { escouadeTick } from './meteores';
@@ -2110,6 +2111,7 @@ export function tickCombat(state: GameState): void {
   tickDefense(state);
   tickMeduses(state, allHumans);
   tickRuches(state, allHumans);
+  tickVessies(state, allHumans);
   tickArche(state, allHumans);
   tickOuvrieres(state, allHumans);
   tickCreatures(state);

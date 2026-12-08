@@ -9,7 +9,7 @@ import { besoinEpargne, epargneNee, epargneOrganePose, epargneLaisse, epargneVis
 import { overdriveOn } from './evolution';
 import { denseOf } from './dense';
 import { arbreAbattu, arbreChocEclosion, arbrePose } from './arbre';
-import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, RUCHE, STAGE_NAMES } from '../content/content';
+import { DIGESTS, GLAND_RESERVE, RECIPES, MYCELIUM_SPACING, BROOD_RESERVE, NID_BRIDGE, NID_REPAIR_PER_SEC, NID_RESERVE, DIGEST, NODES, NODULE_MAX_ORES, NODULE_MAX_TREES, NODULE_STOCK_CAP, ORGAN_WITHER_PER_SEC, NODULE_MIN_HOP, NODULE_RESERVE, NODULE_SPEND_SHARE, NODULE_RETRACT_TICKS, NODULE_RETRY_TICKS, ORGANS, RUCHE, STAGE_NAMES, VESSIE } from '../content/content';
 import { spawnCreature } from './combat';
 import { rand } from './rng';
 import { hatchOf } from './orders';
@@ -19,6 +19,7 @@ import { invalidatePath } from './path';
 import { biomeRules } from './scale';
 import { canAfford, deliver, pay } from './stock';
 import { ecraserRuche } from './ruche';
+import { ecraserVessie } from './vessie';
 import { estNoyauArche, noterArcheLoin } from './arche';
 import { addScar, isBrainTile, planGrowth, retractSegment, startGrowth } from './tentacles';
 import type { CmdResult, CreatureId, GameState, ItemId, Organ, OrganId, Segment } from './types';
@@ -48,6 +49,11 @@ export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: nu
     let n = 0;
     for (const o of state.organs.values()) if (o.type === organ) n++;
     if (n >= RUCHE.cap) return { ok: false, reason: `${RUCHE.cap} ruches flottantes au plus.` };
+  }
+  if (def.vessie === true) {
+    let n = 0;
+    for (const o of state.organs.values()) if (o.type === organ) n++;
+    if (n >= VESSIE.cap) return { ok: false, reason: `${VESSIE.cap} vessies-sentinelles au plus.` };
   }
 
   const k = tkey(x, y);
@@ -113,6 +119,7 @@ export function placeOrgan(state: GameState, organ: OrganId, x: number, y: numbe
 export function removeOrgan(state: GameState, o: Organ): void {
   state.organs.delete(o.id);
   if (o.ruche !== undefined) ecraserRuche(state, o); // la ruche flottante tombe avec sa souche
+  if (o.vessie !== undefined) ecraserVessie(state, o); // la vessie éclate avec sa souche
   if (ORGANS[o.type].blocks) invalidatePath(state);
   const k = tkey(o.x, o.y);
   if (state.organAt.get(k) === o.id) denseOf(state.organAt).drop(k);
@@ -132,7 +139,7 @@ export function damageOrgan(state: GameState, id: number, dmg: number): void {
   o.hp -= dmg;
   if (o.hp <= 0) {
     // détruit par les humains : un nid pourra le refaire pousser (sauf une merveille, trop chère pour un geste automatique)
-    if (ORGANS[o.type].merveille !== true && ORGANS[o.type].ruchevol !== true && ORGANS[o.type].abysse !== true && ORGANS[o.type].arche !== true) addScar(state, o);
+    if (ORGANS[o.type].merveille !== true && ORGANS[o.type].ruchevol !== true && ORGANS[o.type].vessie !== true && ORGANS[o.type].abysse !== true && ORGANS[o.type].arche !== true) addScar(state, o);
     removeOrgan(state, o);
     if (o.type === 'arbremonde') arbreAbattu(state, o);
     // poche de réserve crevée : une part du stock se répand (sim-04)

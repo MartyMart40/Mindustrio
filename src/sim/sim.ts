@@ -15,6 +15,7 @@ import { cancelGrowth, rebuildDerived, refreshDerived, removeAt, startGrowth, ti
 import { placeOrgan, tickOrgans, tuneOrgan } from './organs';
 import { lancerPont, tickPont } from './pont';
 import { deplacerRuche } from './ruche';
+import { deplacerVessie } from './vessie';
 import { deplacerArche } from './arche';
 import { ordonnerKraken } from './kraken';
 import { lancerCyclone } from './tempete';
@@ -139,6 +140,7 @@ export function applyCommand(state: GameState, cmd: Command): CmdResult {
     case 'drapeauCouveuse': return setDrapeauCouveuse(state, cmd.id, cmd.pt);
     case 'pont': return lancerPont(state, cmd.id, cmd.x, cmd.y);
     case 'ruche': return deplacerRuche(state, cmd.id, cmd.x, cmd.y);
+    case 'vessie': return deplacerVessie(state, cmd.id, cmd.x, cmd.y);
     case 'arche': return deplacerArche(state, cmd.x, cmd.y);
     case 'kraken': return ordonnerKraken(state, cmd.x, cmd.y);
     case 'cyclone': return lancerCyclone(state, cmd.x, cmd.y);

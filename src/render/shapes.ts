@@ -60,7 +60,7 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'ruchevol', 'arbremonde', 'arche', 'abysse', 'lanceciel']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'ruchevol', 'vessie', 'arbremonde', 'arche', 'abysse', 'lanceciel']);
 
 /**
  * Lance-ciel : `t` est l'angle de visée (radians) ; `kick` < 0 : bulbe qui se contracte (-1 = serré), > 0 : recul.
@@ -658,6 +658,32 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
         const bat = t === 0 ? 0 : Math.sin(t * 2.2);
         g.fillStyle = ra(255, 244, 190, 0.5 + bat * 0.1);
         disc(g, x - 0.04 * u, y - 0.06 * u, 0.07 * u); g.fill();
+      }
+      break;
+    }
+    case 'vessie': {
+      // souche de la vessie-sentinelle : coupelle sombre cerclée de chair, d'où se gonfle une petite vessie translucide qui respire ;
+      // `kick` > 0 : la vessie s'est envolée (elle est dessinée en l'air par vessie.ts), il ne reste que la coupelle et le départ du cordon
+      g.fillStyle = '#1f1426';
+      disc(g, x, y + 0.04 * u, 0.42 * u); g.fill(); g.stroke();
+      g.strokeStyle = tc('#c2457f'); g.lineWidth = 0.055 * u;
+      disc(g, x, y + 0.04 * u, 0.34 * u); g.stroke();
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.05 * u;
+      if (kick > 0) {
+        g.fillStyle = tc('#c2457f');
+        g.beginPath(); g.ellipse(x, y + 0.04 * u, 0.1 * u, 0.075 * u, 0, 0, TAU); g.fill(); g.stroke();
+      } else {
+        const bat = t === 0 ? 0 : Math.sin(t * 1.7);
+        const rx = (0.2 + bat * 0.012) * u, ry = (0.24 - bat * 0.01) * u;
+        g.fillStyle = ra(190, 245, 232, 0.6);
+        g.beginPath(); g.ellipse(x, y - 0.03 * u, rx, ry, 0, 0, TAU); g.fill(); g.stroke();
+        g.fillStyle = col; g.globalAlpha = 0.35;
+        g.beginPath(); g.ellipse(x, y - 0.02 * u, rx * 0.8, ry * 0.8, 0, 0, TAU); g.fill();
+        g.globalAlpha = 1;
+        g.strokeStyle = tc('rgba(194,69,127,0.7)'); g.lineWidth = 0.025 * u;
+        for (const k of [-1, 0, 1]) { g.beginPath(); g.moveTo(x, y + 0.2 * u); g.quadraticCurveTo(x + k * 0.2 * u, y, x + k * 0.1 * u, y - 0.2 * u); g.stroke(); }
+        g.fillStyle = ra(255, 255, 255, 0.7);
+        disc(g, x - 0.07 * u, y - 0.12 * u, 0.03 * u); g.fill();
       }
       break;
     }

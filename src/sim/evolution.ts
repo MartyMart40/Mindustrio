@@ -11,6 +11,7 @@ import { meduseCharge } from './meduse';
 import { ouvriereCharge } from './ouvrieres';
 import { pontCharge } from './pont';
 import { rucheCharge } from './ruche';
+import { vessieCharge } from './vessie';
 import { growBrain, rebuildDerived } from './tentacles';
 import type { CmdResult, Cost, GameState, ItemId, Mods } from './types';
 import { TPS } from './types';
@@ -308,7 +309,7 @@ export function tickBrain(state: GameState): void {
   // métabolisme : une fois par seconde
   if (state.tick % TPS === 0) {
     const u = BRAIN.upkeep;
-    const cost = (state.segments.size * u.perSegment + state.organs.size * u.perOrgan + (creatureLoad(state) + meduseCharge(state) + ouvriereCharge(state) + pontCharge(state) + rucheCharge(state)) * u.perCreature)
+    const cost = (state.segments.size * u.perSegment + state.organs.size * u.perOrgan + (creatureLoad(state) + meduseCharge(state) + ouvriereCharge(state) + pontCharge(state) + rucheCharge(state) + vessieCharge(state)) * u.perCreature)
       * state.evo.mods.upkeep * arbreChocEntretien(state) * jeuneEpargne(state) - arbreRabais(state); // Arbre-monde : aura (rabais) et choc de sa chute ; jeûne de l'épargne
     brain.upkeep = cost;
     if (state.stock.biomasse < BRAIN.forage.below) state.stock.biomasse += BRAIN.forage.perSec;

@@ -79,7 +79,7 @@ export function aDefenseAerienne(state: GameState): boolean {
   for (const o of state.organs.values()) {
     if (!o.connected || o.building > 0) continue;
     const d = ORGANS[o.type];
-    if (d.hitsAir || d.sentinelle || o.type === 'ruche') return true;
+    if (d.hitsAir || d.sentinelle || d.vessie === true || o.type === 'ruche') return true;
   }
   return false;
 }

@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, MEDUSE_CEL, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, ARCHE, BOONS, VESSIE, ERUPTION, VOLCAN, ESCADRILLE, MEDUSE_CEL, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -160,6 +160,15 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Fragile', PONT.hp + ' points de vie par segment : les volants humains et les tireurs qui visent l’air la coupent, les fantassins au corps à corps ne la voient pas. Coupée, la partie au-delà dépérit : relance le ballon, il ne repaie que les tuiles manquantes']);
     rows.push(['Un obstacle à la fois', 'pas de franchissement de la carte entière. Les Racines noyées (eau) et l’Acide lithophage (roche) laissent au contraire passer tous tes tentacules, mais coûtent bien plus cher']);
     rows.push(['Entretien', 'un ballon en vol pèse ' + num(PONT.upkeep) + ' créature dans l’entretien du cerveau ; la liane compte comme des segments']);
+  }
+  if (d.vessie) {
+    rows.push(['Gonflage', 'greffée sur un tentacule, elle pousse au sol puis, une fois mûre, se gonfle et s’élève en ' + sec(VESSIE.lift) + '. Sélectionne-la, touche « Déplacer » puis un point de la carte : elle y flotte tout droit, à ' + String(VESSIE.speed).replace('.', ',') + ' tuile par seconde']);
+    rows.push(['Cordon', 'un cordon vivant la relie à la colonie : le point visé doit se trouver à ' + VESSIE.range + ' tuiles au plus d’un tentacule relié, d’une liane ou d’un organe. Au-delà, elle refuse']);
+    rows.push(['Filaments', 'toutes les ' + sec(VESSIE.strike) + ', elle crache des filaments collants sur les ' + VESSIE.targets + ' volants humains les plus proches dans ' + VESSIE.reach + ' tuiles (drones, barges, Croiseur, Zeppelin) : ' + VESSIE.damage + ' dégâts chacun, et ils marchent ' + Math.round((CREATURES.moucheron.sting?.slow ?? 0.4) * 100) + ' % moins vite pendant ' + sec(VESSIE.slow) + '. Elle ne touche jamais ce qui marche']);
+    rows.push(['Repérage', 'elle repère tous les humains à moins de ' + VESSIE.sight + ' tuiles (le jeu n’a pas de brouillard : un chevron vert d’eau les marque à l’écran, un anneau de plus sur les volants)']);
+    rows.push(['Avec le Lance-ciel', 'elle fait bien moins de dégâts (' + ORGANS.lanceciel.damage + ' par grappe, de ' + ORGANS.lanceciel.range + ' tuiles) mais elle est mobile et elle ralentit : les volants restent plus longtemps sous le tir de tes lance-ciel']);
+    rows.push(['Fragile', VESSIE.hp + ' points de vie en l’air ; les tireurs qui visent l’air (et les drones) l’abattent. Elle éclate alors : ' + VESSIE.crash + ' dégâts en zone aux humains dessous, et la souche au sol est perdue']);
+    rows.push(['Limite', VESSIE.cap + ' vessies-sentinelles au plus. Chacune pèse ' + num(VESSIE.upkeep) + ' créature dans l’entretien du cerveau une fois envolée']);
   }
   if (d.ruchevol) {
     rows.push(['Envol', 'une fois mûre, elle s’élève en ' + sec(RUCHE.lift) + ' sous son ballon de chair et devient mobile. Sélectionne-la, touche « Déplacer » puis un point de la carte : elle y dérive tout droit, par-dessus tout, à ' + String(RUCHE.speed).replace('.', ',') + ' tuile par seconde']);
