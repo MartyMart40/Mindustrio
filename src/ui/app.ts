@@ -606,7 +606,9 @@ export function mount(root: HTMLElement): void {
       try {
         const r = command({ type: 'essaimer', gene } as Command, true);
         if (!r.ok) { hud.toast(r.reason || 'Essaimage impossible.', 'bad'); return null; }
-        game.events.length = 0;
+        // les événements de la création de la planète sont jetés, sauf l'héritage réveillé : il garde son message à l'arrivée
+        const herites = game.events.filter((e) => e.type === 'heritage').map((e) => (e as { id: string }).id);
+        game.events.splice(0, game.events.length, ...game.events.filter((e) => e.type === 'heritage' || (e.type === 'evolution' && herites.includes(e.id))));
         (game as { ui?: unknown }).ui = {}; // nouvelle planète : objectifs, historique et vue repartent de zéro
         clearWaveSaves();
         suiviRecap.effacer(game.bac !== undefined ? 'bac' : game.defi !== undefined ? 'defi' : 'principale'); // le journal de la planète quittée s'efface
@@ -626,7 +628,7 @@ export function mount(root: HTMLElement): void {
       carte.voyage({
         de: game.planet || 1,
         enchaine: swarmChute,
-        phrase: 'L’essaim quitte ' + (depart ? depart.nom : 'la planète') + '...',
+        phrase: 'L’essaim quitte ' + (depart ? depart.nom.replace(/^Planète/, 'la planète') : 'la planète') + '...',
         mid: () => { const r = milieu(); return r ? { titre: r.title, sub: premierePhrase(r.sub), gene: r.gene } : null; },
         end: fin,
       });
