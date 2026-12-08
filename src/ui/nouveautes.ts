@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 109,
+    titre: 'Nouveau boss : la Tour-phare',
+    date: '2026-12-08',
+    points: [
+      'Dès la planète 3, assaut 6 : la Tour-phare balaie ta colonie d’un grand projecteur. Les organes pris dans le faisceau deviennent fragiles et l’escorte frappe plus fort dans la lumière.',
+      'Épreuve : éteins la lumière. Toutes les 12 s, sa lanterne surchauffe et s’expose : tire dessus. La nuit, un Fanal allumé capte le faisceau. Elle ne touche jamais le cerveau.',
+    ],
+  },
+  {
     version: 108,
     titre: 'Il était une fois',
     date: '2026-12-08',
@@ -52,15 +61,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'L’assaut 10 est maintenant un assaut ordinaire. Le premier Mécha-goliath vient à l’assaut qui suit ton arrivée au stade 4 (au plus tard à l’assaut 30), avec une escorte plus nombreuse.',
       'Le boss d’un assaut est décidé à l’annonce : le préavis, l’annonce et l’assaut disent toujours la même chose, même si tu changes de stade pendant le compte à rebours.',
-    ],
-  },
-  {
-    version: 103,
-    titre: 'Évolutions en catégories',
-    date: '2026-12-08',
-    points: [
-      'Le panneau Évolution range les évolutions en 7 catégories repliables (Stades, Voies, Cerveau et économie, Croissance et réseau, Défense, Créatures, Mutations sans fin), avec « acquises / total » et le nombre d’achats possibles.',
-      'Chaque carte de stade liste tous les organes qu’il débloque, calculés depuis le jeu.',
     ],
   },
 ];
