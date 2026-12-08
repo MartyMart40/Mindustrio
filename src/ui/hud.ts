@@ -716,9 +716,31 @@ export class Hud {
     const btn = (html: string, title: string, fn: () => void): HTMLButtonElement => {
       const b = h('button', 'vx-btn', undefined, cam);
       b.innerHTML = html; b.title = title; b.setAttribute('aria-label', title);
-      b.addEventListener('click', fn);
+      // au doigt, un appui long dit à quoi sert le bouton (sans agir) : libellé court à gauche de la colonne
+      let tipTimer = 0, tipShown = false;
+      const tipOff = (): void => { window.clearTimeout(tipTimer); tip.hidden = true; };
+      b.addEventListener('pointerdown', (e) => {
+        if (e.pointerType !== 'touch') return;
+        tipShown = false;
+        window.clearTimeout(tipTimer);
+        tipTimer = window.setTimeout(() => {
+          tipShown = true;
+          tip.textContent = title.replace(/ \([A-Z]\)$/, '');
+          const r = b.getBoundingClientRect(), root = this.root.getBoundingClientRect();
+          tip.hidden = false;
+          tip.style.top = r.top - root.top + r.height / 2 + 'px';
+          tip.style.right = root.right - r.left + 6 + 'px';
+          window.setTimeout(tipOff, 1800);
+        }, 450);
+      });
+      for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => window.clearTimeout(tipTimer));
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+      b.addEventListener('click', (e) => { if (tipShown) { tipShown = false; e.preventDefault(); e.stopPropagation(); return; } fn(); });
       return b;
     };
+    const tip = h('div', 'vx-cam-tip', undefined, this.root);
+    tip.hidden = true;
+    tip.setAttribute('aria-hidden', 'true');
     btn('+', 'Zoomer', () => this.act.zoom(1.35)).classList.add('vx-cam-x');
     btn('<span style="margin-top:-3px">-</span>', 'Dézoomer', () => this.act.zoom(1 / 1.35)).classList.add('vx-cam-x');
     btn(ICON_TARGET, 'Recentrer sur le cerveau (C)', () => this.act.recenter());

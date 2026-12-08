@@ -49,7 +49,7 @@ import { posChute } from '../sim/zeppelin';
 import { VARIANTE_NEUTRE, couleurDouille, couleurVariante, courbeTouche, avanceDouille, opaciteDouille, echellePoussiere, reagitAuxCoups, reculTouche, suspensionCamion, varianteHumain } from './humainsVie';
 import type { Suspension } from './humainsVie';
 import { HumanSprites, estBoss, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
-import { couleurAmi, couleurEnnemi, couleurMatiere, couleurVenin, normMode, paletteCouleurs } from './couleurs';
+import { couleurAmi, couleurEnnemi, couleurMatiere, couleurVenin, eclaircir, normMode, paletteCouleurs } from './couleurs';
 import type { PaletteCouleurs } from './couleurs';
 import { getPref } from '../ui/confort';
 import { echelleCanvasCourante } from '../ui/texte';
@@ -1095,9 +1095,12 @@ export class Renderer {
         g.fillText(l.text, x, y + 0.5);
       } else {
         g.font = '700 ' + 10 * ts + 'px Figtree, system-ui, sans-serif';
-        g.fillStyle = 'rgba(10,20,32,0.85)';
-        g.fillRect(x - l.w / 2, y - 8 * ts, l.w, 16 * ts);
-        g.fillStyle = l.col;
+        // fond presque opaque, liseré et texte à la teinte éclaircie : lisible sur sol sombre ou nuit (Contraste élevé : blanc)
+        const clair = this.pal.mode === 'contraste' ? '#ffffff' : eclaircir(l.col, 0.5);
+        g.fillStyle = 'rgba(10,20,32,0.94)';
+        this.rrect(x - l.w / 2, y - 8 * ts, l.w, 16 * ts, 4 * ts); g.fill();
+        g.strokeStyle = this.pal.mode === 'contraste' ? '#ffffff' : l.col; g.lineWidth = 1.2; g.stroke();
+        g.fillStyle = clair;
         g.fillText(l.text, x, y + 0.5);
       }
     }
