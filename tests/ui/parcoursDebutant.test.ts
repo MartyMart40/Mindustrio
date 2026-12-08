@@ -5,7 +5,7 @@ import { tkey, tkeyX, tkeyY } from '../../src/sim/types';
 import { pointSurTapis } from '../../src/ui/guideCible';
 import { createGame } from '../../src/sim/sim';
 import { gisementsVoulus } from '../../src/ui/gisements';
-import { manqueBiomasse, manqueOrgane, nextStep, nomCategorie, objectiveList, texteDirect } from '../../src/ui/objectives';
+import { currentIndex, manqueBiomasse, manqueOrgane, nextStep, nomCategorie, objectiveList, texteDirect } from '../../src/ui/objectives';
 
 const TIRET = new RegExp(String.fromCharCode(8212) + '|' + String.fromCharCode(8211));
 
@@ -162,5 +162,19 @@ describe('stades Ganglion et Cortex : le guide dit quoi faire', () => {
     s.stock.or = 700; s.stock.chitine = 600;
     expect(nextStep(o, s, { kind: 'aucun' }, true)).toMatch(/^Ouvre Évolution et choisis Évoluer/);
     expect(nextStep(objectiveList(s).find((x) => x.id === 'cortex')!, s, { kind: 'aucun' }, true)).toMatch(/^Il manque /);
+  });
+});
+
+describe('ordre des premiers objectifs', () => {
+  it('l’épine passe avant le fer : le premier assaut arrive à 3 minutes', () => {
+    const ids = objectiveList(createGame(7)).map((o) => o.id);
+    expect(ids.indexOf('epine')).toBeGreaterThan(ids.indexOf('nodule-travaille'));
+    expect(ids.indexOf('epine')).toBeLessThan(ids.indexOf('fer'));
+    expect(objectiveList(createGame(7)).find((o) => o.id === 'epine')!.text).toMatch(/Assaut/);
+  });
+  it('« Dévore un animal » dépend du hasard : le guide ne s’y arrête jamais', () => {
+    const list = objectiveList(createGame(7));
+    const done = list.map((o) => ['arbre', 'nodule', 'nodule-travaille', 'epine'].includes(o.id));
+    expect(list[currentIndex(list, done)].id).toBe('fer');
   });
 });

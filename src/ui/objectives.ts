@@ -22,7 +22,7 @@ export interface Objective {
   base?: boolean;
   /** jalon : quand il est accompli, tout ce qui le précède est tenu pour accompli (devenu sans objet) */
   jalon?: boolean;
-  /** jamais l'objectif courant du guide : il reste dans la liste, mais ne bloque pas la suite (la jonction demande un geste avancé) */
+  /** jamais l'objectif courant du guide : il reste dans la liste, mais ne bloque pas la suite (la jonction demande un geste avancé, l'animal un hasard) */
   sauter?: boolean;
   /** facultatif : un objectif qui dépend d'un hasard ou d'un geste avancé ; dès qu'un objectif plus loin est accompli, il est tenu pour accompli (le guide ne reste pas bloqué dessus) */
   facultatif?: boolean;
@@ -85,12 +85,12 @@ const ALL: Objective[] = [
     { id: 'nodule', base: true, cible: 'arbre', outil: 'nodule' as OrganId, text: 'Pose un nodule sur ce tentacule, au milieu des arbres', test: (s: GameState) => countOrgan(s, 'nodule') > 0 },
     { id: 'nodule-travaille', base: true, text: 'Regarde le nodule étendre ses branches et absorber son secteur', test: (s: GameState) => { for (const g of s.segments.values()) if ((g as { auto?: boolean }).auto && g.rooted) return true; return false; } },
   ] as Objective[] : []),
-  { id: 'animal', base: true, facultatif: true, text: 'Dévore un animal : il suffit qu’il passe près d’un tentacule', test: (s) => s.stats.animalsEaten > 0 },
+  { id: 'epine', base: true, cible: 'route', outil: 'epine', text: 'Les humains attaquent bientôt (compteur Assaut) : pose une épine sur le tapis vivant', test: (s) => hasOrgan(s, 'epine') },
+  { id: 'animal', base: true, facultatif: true, sauter: true, text: 'Dévore un animal : il suffit qu’il passe près d’un tentacule', test: (s) => s.stats.animalsEaten > 0 },
   { id: 'fer', cible: 'fer', outil: 'tentacule', text: 'Amène un tentacule jusqu’à un gisement de fer', test: iron },
   ...(hasNodule ? [
     { id: 'nodule-fer', base: true, facultatif: true, cible: 'fer', outil: 'nodule' as OrganId, text: 'Pose un second nodule près du fer : il reliera tout le gisement', test: (s: GameState) => countOrgan(s, 'nodule') >= 2 && iron(s) },
   ] as Objective[] : []),
-  { id: 'epine', base: true, cible: 'route', outil: 'epine', text: 'Pose une épine sur le tapis vivant', test: (s) => hasOrgan(s, 'epine') },
   { id: 'racine', jalon: true, outil: 'evolution', text: 'Atteins le stade Racine (panneau Évolution)', test: (s) => s.evo.stage >= 2 },
   { id: 'assaut1', text: 'Survis au premier assaut', test: (s) => survived(s, 1) },
   { id: 'def-epines', base: true, cible: 'route', outil: 'epine', text: 'Pose trois épines du côté de l’assaut : bouton Sur la route', test: (s) => countOrgan(s, 'epine') >= 3 },
