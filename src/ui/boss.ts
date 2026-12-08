@@ -50,6 +50,29 @@ export function bossProchain(state: GameState): { boss: HumanId; assaut: number 
   return null;
 }
 
+/** Nombre d'assauts avant le premier boss à partir duquel le préavis est donné. */
+export const PREAVIS_BOSS_ASSAUTS = 3;
+
+/** Premier assaut de boss d'une planète (calendrier de la simulation, lu sans rien modifier), ou null. Pur. */
+export function premierBoss(planet: number): { boss: HumanId; assaut: number } | null {
+  for (let n = 1; n <= 60; n++) {
+    const b = bossOf(planet, n);
+    if (b !== null) return { boss: b, assaut: n };
+  }
+  return null;
+}
+
+/**
+ * Préavis du premier boss d'une planète : texte à montrer une seule fois (identifiant `id`), ou null.
+ * Donné quand l'assaut annoncé `numero` est l'un des PREAVIS_BOSS_ASSAUTS derniers avant le boss. Pur.
+ */
+export function preavisBoss(planet: number, stade: number, numero: number): { id: string; texte: string } | null {
+  const p = premierBoss(planet);
+  if (p === null || numero >= p.assaut || numero < p.assaut - PREAVIS_BOSS_ASSAUTS) return null;
+  const visee = stade < 4 ? 'vise le stade 4 et garde des créatures en réserve' : 'garde des créatures en réserve';
+  return { id: 'boss-preavis:' + planet, texte: 'Un ' + HUMANS[p.boss].name + ' accompagnera l’assaut ' + p.assaut + ' : ' + visee + '.' };
+}
+
 /** Phrase d'annonce d'un boss, pour le panneau Assaut et la notification. */
 export function bossAnnonce(boss: HumanId, assaut: number): string {
   if (boss === 'zeppelin') return 'Assaut ' + assaut + ' : le Zeppelin-forteresse approche. Tapis de bombes, parachutistes et projecteur : seul le ciel peut l’atteindre. Détruis d’abord ses nacelles.';

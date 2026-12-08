@@ -129,7 +129,7 @@ import { reglagesEau } from '../render/eau';
 import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
 import { suiviAssautVide, suivreAssautReplie } from './replie';
 import { Hud, TOOL_KEYS, nodeLabel } from './hud';
-import { bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien } from './boss';
+import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien } from './boss';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
 import { CONSEIL_CONVOI, GROUPE_CONVOI, aDesBibittesDAttaque, convoiAnnonceJournal, convoiAnnonceTexte, convoiArriveTexte, convoiBilan, convoiCamionTexte } from './convoi';
@@ -2945,6 +2945,8 @@ export function mount(root: HTMLElement): void {
           hud.toast('Un bastion arme une baliste lourde contre tes colosses.', 'bad', { x: ev.x, y: ev.y }, 'riposte');
           break;
         case 'assautAnnonce':
+          // préavis du premier boss de la planète, quelques assauts avant : une seule fois
+          { const pv = preavisBoss(game.planet || 1, game.evo.stage, ev.number); if (pv !== null && !uiState(game).done.includes(pv.id)) { markDone(game, pv.id); hud.toast(pv.texte, 'bad', undefined, 'boss:preavis', false, undefined, pv.texte); } }
           // un boss est annoncé à l'avance : alerte spéciale, et le conseil d'affrontement la première fois
           if (ev.boss !== undefined) {
             hud.toast('BOSS annoncé : ' + HUMANS[ev.boss].name + ', assaut ' + ev.number, 'bad', undefined, 'boss:annonce', false, undefined, bossAnnonce(ev.boss, ev.number));

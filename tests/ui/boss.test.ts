@@ -3,7 +3,7 @@ import { BOSS, HUMANS } from '../../src/content/content';
 import { createGame } from '../../src/sim/sim';
 import { spawnHuman } from '../../src/sim/combat';
 import type { GameState, HumanId } from '../../src/sim/types';
-import { bossAnnonce, bossArrivee, bossBarre, bossChute, bossConseil, bossProchain, estBossType, recompenseTexte } from '../../src/ui/boss';
+import { bossAnnonce, bossArrivee, bossBarre, bossChute, bossConseil, bossProchain, premierBoss, preavisBoss, estBossType, recompenseTexte } from '../../src/ui/boss';
 import { HAUTS_FAITS } from '../../src/ui/hautsFaits';
 import { estBoss, formeHumain, rayonHumain, reperDanger, demiLutin } from '../../src/render/humains';
 import { MODES_COULEURS, couleurEnnemi, paletteCouleurs } from '../../src/render/couleurs';
@@ -144,5 +144,33 @@ describe('sons des boss', () => {
     expect(echelleSfx('bossChute')).toBeGreaterThan(1);
     expect(echelleSfx('bossPas')).toBeLessThanOrEqual(1);
     expect(echelleSfx('bossCanon')).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('préavis du premier boss', () => {
+  it('le premier boss est lu dans le calendrier de la planète', () => {
+    for (const p of [1, 5, 7]) expect(premierBoss(p)).toEqual({ boss: 'mecha', assaut: 10 });
+  });
+  it('préavis seulement dans les assauts qui précèdent le boss', () => {
+    expect(preavisBoss(5, 3, 6)).toBeNull();
+    expect(preavisBoss(5, 3, 7)).not.toBeNull();
+    expect(preavisBoss(5, 3, 9)).not.toBeNull();
+    expect(preavisBoss(5, 3, 10)).toBeNull();
+    expect(preavisBoss(5, 3, 11)).toBeNull();
+  });
+  it('texte : stade 4 et réserve au stade 3, réserve seule ensuite, identifiant par planète', () => {
+    const a = preavisBoss(6, 3, 8)!;
+    expect(a.texte).toBe('Un Mécha-goliath accompagnera l’assaut 10 : vise le stade 4 et garde des créatures en réserve.');
+    expect(a.id).toBe('boss-preavis:6');
+    expect(preavisBoss(6, 4, 8)!.texte).toBe('Un Mécha-goliath accompagnera l’assaut 10 : garde des créatures en réserve.');
+    expect(preavisBoss(7, 3, 8)!.id).not.toBe(a.id);
+    expect(a.texte).not.toMatch(TIRET);
+    expect(a.texte).not.toContain('case');
+  });
+  it('l’indicateur d’assaut suivant signale le boss', () => {
+    const s = partie();
+    s.waves.phase = 'calme';
+    s.waves.number = 10;
+    expect(bossProchain(s)).toEqual({ boss: 'mecha', assaut: 10 });
   });
 });
