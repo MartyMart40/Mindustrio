@@ -1,7 +1,7 @@
 /** Panneau Production : solde par matière, diagnostic « pourquoi mon fer tombe à 0 ? », tri. */
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../src/sim/sim';
-import { analyserProd, bilanOrganes, debitSigne, nomPartie, pireLigne } from '../../src/ui/bilanProd';
+import { analyserProd, bilanOrganes, debitSigne, infobulleBiomasse, nomPartie, pireLigne, soldeBiomasse, texteSolde } from '../../src/ui/bilanProd';
 import { Meter } from '../../src/ui/stats';
 import type { GameState, ItemId, Organ, OrganId } from '../../src/sim/types';
 
@@ -120,5 +120,49 @@ describe('Meter.net : variation réelle du stock', () => {
     for (let i = 0; i < 200; i++) { s.tick = i * 10; s.stock.fer = Math.max(0, 400 - i * 2); m.sample(s); }
     expect(m.net('fer', 30)).toBeLessThan(-1);
     expect(m.rate('fer', 30)).toBe(0);
+  });
+});
+
+describe('solde de biomasse de la barre du haut', () => {
+  function monde(): GameState {
+    const s = createGame(9);
+    s.organs.clear();
+    s.brain.upkeep = 0.5;
+    put(s, 'glande', { recipe: 0, actual: 1 });
+    return s;
+  }
+  it('retranche les glandes : revenu positif mais solde négatif', () => {
+    const s = monde();
+    const b = soldeBiomasse(s, mesure({ biomasse: -1 }, { biomasse: 2 }));
+    expect(b.revenu).toBe(2);
+    expect(b.metabolisme).toBe(0.5);
+    expect(b.glandes).toBeGreaterThan(0.5);
+    expect(b.net).toBeCloseTo(2 - 0.5 - b.glandes, 5);
+    expect(b.net).toBeLessThan(0);
+    expect(texteSolde(b.net).startsWith('-')).toBe(true);
+  });
+  it('les constructions sont l’écart entre le solde réel et le calcul', () => {
+    const s = monde();
+    const sans = soldeBiomasse(s, mesure({ biomasse: 0 }, { biomasse: 0 }));
+    const b = soldeBiomasse(s, mesure({ biomasse: -3 - sans.glandes - 0.5 }, { biomasse: 0 }));
+    expect(b.constructions).toBeCloseTo(-3, 5);
+    expect(infobulleBiomasse(b)).toContain('Constructions');
+    expect(infobulleBiomasse(b)).toContain('la réserve baisse');
+    expect(infobulleBiomasse(b)).not.toMatch(NO_DASH);
+  });
+  it('une glande à l’arrêt (réserve ou matière manquante) ne compte pas', () => {
+    const s = monde(); s.organs.clear();
+    put(s, 'glande', { recipe: 0, actual: 0, idle: 'reserve' });
+    put(s, 'glande', { recipe: 0, actual: 0, idle: 'stock' });
+    const b = soldeBiomasse(s, mesure({}, { biomasse: 1 }));
+    expect(b.glandes).toBe(0);
+    expect(b.net).toBeCloseTo(0.5, 5);
+  });
+  it('sans glande, le solde reste revenu moins métabolisme', () => {
+    const s = monde(); s.organs.clear();
+    const b = soldeBiomasse(s, mesure({}, { biomasse: 1.5 }));
+    expect(b.glandes).toBe(0);
+    expect(b.net).toBeCloseTo(1, 5);
+    expect(texteSolde(b.net)).toBe('+1/s');
   });
 });
