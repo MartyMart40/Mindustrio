@@ -3,7 +3,7 @@
  * Les tests sont purs et ne font que lire l'état. La mémoire vit dans localStorage,
  * à part de la sauvegarde de la partie : un haut fait débloqué le reste.
  */
-import { ARCHE, ESCADRILLE, HAUTS_FAITS_NEUFS as NEUFS, KRAKEN, METEORES, NUEEMERE, RUCHE, TEMPETE, biomeOf } from '../content/content';
+import { ARCHE, ESCADRILLE, HAUTS_FAITS_BASE as BASE, HAUTS_FAITS_NEUFS as NEUFS, KRAKEN, METEORES, NUEEMERE, RUCHE, TEMPETE, biomeOf } from '../content/content';
 import { escadrilleComplete } from '../sim/escadrille';
 import { conquestStatus } from '../sim/planet';
 import { TPS } from '../sim/types';
@@ -33,6 +33,7 @@ const ICONES: Record<string, string> = {
 /** Icône d'un haut fait (par défaut une étoile). */
 export const iconeHautFait = (id: string): string => ICONES[id] ?? '✦';
 
+const fmt = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, '\u202f');
 const compteur = (val: number | undefined, max: number): { val: number; max: number } => ({ val: Math.min(max, Math.floor(val ?? 0)), max });
 const couveusesDrapeau = (s: GameState): number => { let n = 0; for (const o of s.organs.values()) if (o.drapeau !== undefined) n++; return n; };
 const maraisConquis = (s: GameState): boolean => biomeOf(s.planet || 1).id === 'toxique' && conquete(s).conquered;
@@ -57,25 +58,25 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'premiere-epine', nom: 'Hérissé', description: 'Pose ta première épine.', test: (s) => countOrgan(s, 'epine') > 0 },
   { id: 'stade-racine', nom: 'Les pieds dans la terre', description: 'Atteins le stade Racine.', test: (s) => s.evo.stage >= 2 },
   { id: 'mutation', nom: 'Ça mute', description: 'Acquiers une mutation sans fin.', test: (s) => Object.keys(s.evo.levels).some((k) => (s.evo.levels[k] || 0) > 0) },
-  { id: 'biomasse-10000', nom: 'Gros appétit', description: 'Absorbe 10 000 de biomasse en tout.', test: (s) => s.stats.absorbed.biomasse >= 10000 },
-  { id: 'glandes-20', nom: 'Usine vivante', description: 'Fais pousser 20 glandes en même temps.', test: (s) => countOrgan(s, 'glande') >= 20 },
-  { id: 'animaux-50', nom: 'Fin gourmet', description: 'Dévore 50 animaux.', test: (s) => s.stats.animalsEaten >= 50, progres: (s) => compteur(s.stats.animalsEaten, 50) },
-  { id: 'assaut-5', nom: 'Tenir bon', description: 'Survis à l’assaut 5.', test: (s) => survecu(s, 5) },
-  { id: 'assaut-10', nom: 'Titan terrassé', description: 'Survis à l’assaut 10.', test: (s) => survecu(s, 10) },
+  { id: 'biomasse-10000', nom: 'Gros appétit', description: 'Absorbe ' + fmt(BASE.biomasse) + ' de biomasse en tout.', test: (s) => s.stats.absorbed.biomasse >= BASE.biomasse, progres: (s) => compteur(s.stats.absorbed.biomasse, BASE.biomasse) },
+  { id: 'glandes-20', nom: 'Usine vivante', description: 'Fais pousser ' + BASE.glandes + ' glandes en même temps.', test: (s) => countOrgan(s, 'glande') >= BASE.glandes, progres: (s) => compteur(countOrgan(s, 'glande'), BASE.glandes) },
+  { id: 'animaux-50', nom: 'Fin gourmet', description: 'Dévore ' + BASE.animaux + ' animaux.', test: (s) => s.stats.animalsEaten >= BASE.animaux, progres: (s) => compteur(s.stats.animalsEaten, BASE.animaux) },
+  { id: 'assaut-5', nom: 'Tenir bon', description: 'Survis à l’assaut ' + BASE.assautMoyen + '.', test: (s) => survecu(s, BASE.assautMoyen) },
+  { id: 'assaut-10', nom: 'Titan terrassé', description: 'Survis à l’assaut ' + BASE.assautGrand + '.', test: (s) => survecu(s, BASE.assautGrand) },
   { id: 'boss-mecha', nom: 'Goliath à terre', description: 'Terrasse un Mécha-goliath.', test: (s) => (s.bossSlain ?? []).includes('mecha') },
   { id: 'boss-croiseur', nom: 'Ciel dégagé', description: 'Abats un Croiseur aérien.', test: (s) => (s.bossSlain ?? []).includes('croiseur') },
   { id: 'boss-zeppelin', nom: 'Ciel dégagé, pour de bon', description: 'Abats un Zeppelin-forteresse.', test: (s) => (s.bossSlain ?? []).includes('zeppelin') },
-  { id: 'humains-500', nom: 'Moissonneur', description: 'Tue 500 humains.', test: (s) => s.stats.humansKilled >= 500, progres: (s) => compteur(s.stats.humansKilled, 500) },
+  { id: 'humains-500', nom: 'Moissonneur', description: 'Tue ' + BASE.humains + ' humains.', test: (s) => s.stats.humansKilled >= BASE.humains, progres: (s) => compteur(s.stats.humansKilled, BASE.humains) },
   { id: 'avant-poste', nom: 'Premier sang', description: 'Détruis un avant-poste humain.', test: (s) => s.stats.outpostsDestroyed > 0 },
-  { id: 'ganglion-vite', nom: 'Éclair', description: 'Atteins le stade Ganglion avant 15 minutes de jeu.', test: (s) => s.evo.stage >= 3 && s.tick / TPS < 15 * 60 },
+  { id: 'ganglion-vite', nom: 'Éclair', description: 'Atteins le stade Ganglion avant ' + BASE.ganglionMinutes + ' minutes de jeu.', test: (s) => s.evo.stage >= 3 && s.tick / TPS < BASE.ganglionMinutes * 60 },
   { id: 'stade-cortex', nom: 'Esprit supérieur', description: 'Atteins le stade Cortex.', test: (s) => s.evo.stage >= 4 },
   { id: 'premier-bastion', nom: 'Brèche', description: 'Détruis ton premier bastion.', test: (s) => conquete(s).bastions >= 1 || (s.planet || 1) > 1 },
   { id: 'planete-conquise', nom: 'Un monde à toi', description: 'Conquiers une planète.', test: (s) => conquete(s).conquered || (s.planet || 1) > 1 },
-  { id: 'segments-1000', nom: 'Toile immense', description: 'Étends ton réseau à 1000 segments.', test: (s) => s.segments.size >= 1000 },
-  { id: 'organes-50', nom: 'Corps complet', description: 'Fais vivre 50 organes en même temps.', test: (s) => s.organs.size >= 50 },
+  { id: 'segments-1000', nom: 'Toile immense', description: 'Étends ton réseau à ' + BASE.segments + ' segments.', test: (s) => s.segments.size >= BASE.segments, progres: (s) => compteur(s.segments.size, BASE.segments) },
+  { id: 'organes-50', nom: 'Corps complet', description: 'Fais vivre ' + BASE.organes + ' organes en même temps.', test: (s) => s.organs.size >= BASE.organes, progres: (s) => compteur(s.organs.size, BASE.organes) },
   { id: 'arbre-monde', nom: 'Arbre-monde dressé', description: 'Achève l’Arbre-monde, la merveille du stade 4.', test: (s) => (s.arbre?.acheves ?? 0) > 0 },
   { id: 'pillard', nom: 'Pillard', description: 'Détruis tous les camions d’un convoi de ravitaillement.', test: (s) => (s.convoi?.pillages ?? 0) > 0 },
-  { id: 'chasseur-etoiles', nom: 'Chasseur d’étoiles', description: 'Relie 5 fragments célestes tombés d’une pluie de météores.', test: (s) => (s.meteores?.relies ?? 0) >= METEORES.hautFait },
+  { id: 'chasseur-etoiles', nom: 'Chasseur d’étoiles', description: 'Relie ' + METEORES.hautFait + ' fragments célestes tombés d’une pluie de météores.', test: (s) => (s.meteores?.relies ?? 0) >= METEORES.hautFait },
   { id: 'ciel-peuple', nom: 'Ciel peuplé', description: 'Déplace une ruche flottante à plus de ' + RUCHE.hautFait + ' tuiles de sa souche.', test: (s) => (s.rucheLoin ?? 0) > RUCHE.hautFait },
   { id: 'arche-des-cieux', nom: 'Arche des cieux', description: 'Pose un organe à plus de ' + ARCHE.hautFait + ' tuiles du cerveau grâce à l’Arche volante.', test: (s) => (s.archeLoin ?? 0) > ARCHE.hautFait },
   { id: 'dragon-des-cieux', nom: 'Dragon des cieux', description: 'Fais éclore le Serpent céleste, la méga-bibitte ultime.', test: (s) => (s.megasEclos ?? []).includes('serpent') },
@@ -98,7 +99,7 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'derniere-lueur', nom: 'Dernière lueur', description: 'Abats ' + NEUFS.tireursEteints + ' lance-filets pendant qu’une fusée éclairante brûle au-dessus d’eux.', test: (s) => (s.tireursEteints ?? 0) >= NEUFS.tireursEteints, progres: (s) => compteur(s.tireursEteints, NEUFS.tireursEteints) },
   { id: 'pluie-de-filaments', nom: 'Pluie de filaments', description: 'Abats ' + NEUFS.vessieAbattus + ' volants humains avec les filaments de tes Vessies-sentinelles.', test: (s) => (s.vessieAbattus ?? 0) >= NEUFS.vessieAbattus, progres: (s) => compteur(s.vessieAbattus, NEUFS.vessieAbattus) },
   { id: 'piege-a-lumiere', nom: 'Piège à lumière', description: 'Tue ' + NEUFS.fanalTues + ' humains attirés par la lueur d’un Fanal allumé.', test: (s) => (s.fanalTues ?? 0) >= NEUFS.fanalTues, progres: (s) => compteur(s.fanalTues, NEUFS.fanalTues) },
-  { id: 'creatures-30', nom: 'Grouillement', description: 'Réunis 30 créatures en vie.', test: (s) => s.creatures.size >= 30 },
+  { id: 'creatures-30', nom: 'Grouillement', description: 'Réunis ' + BASE.creatures + ' créatures en vie.', test: (s) => s.creatures.size >= BASE.creatures, progres: (s) => compteur(s.creatures.size, BASE.creatures) },
 ];
 
 // ---------------------------------------------------------------- mémoire
