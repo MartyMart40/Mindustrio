@@ -80,20 +80,21 @@ describe('carte galactique : disposition en spirale', () => {
 });
 
 describe('carte galactique : biome et boss par planète', () => {
-  it('le biome suit celui du jeu (banquise n % 7, volcan n % 11)', () => {
+  it('le biome suit celui du jeu (banquise n % 7, volcan n % 11, marais toxique n % 13)', () => {
     for (let n = 1; n <= NB_PLANETES; n++) expect(biomePlanete(n)).toBe(biomeOf(n).id);
     for (const n of [7, 14, 21, 28]) expect(biomePlanete(n)).toBe('banquise');
     for (const n of [11, 22, 33]) expect(biomePlanete(n)).toBe('volcan');
+    for (const n of [13, 26]) expect(biomePlanete(n)).toBe('toxique');
     expect(biomePlanete(1)).toBe('prairie');
     expect(biomePlanete(2)).toBe('marais');
     expect(biomePlanete(3)).toBe('steppe');
     expect(biomePlanete(6)).toBe('cendres');
   });
 
-  it('les huit biomes sont tous sur la carte', () => {
+  it('les neuf biomes sont tous sur la carte', () => {
     const vus = new Set<string>();
     for (let n = 1; n <= NB_PLANETES; n++) vus.add(biomePlanete(n));
-    expect(vus.size).toBe(8);
+    expect(vus.size).toBe(9);
   });
 
   it('boss attendus : Mécha à l\'assaut 10 partout, Croiseur plus tôt dès la planète 3, Zeppelin dès la planète 4', () => {

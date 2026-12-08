@@ -12,12 +12,12 @@ import { CIEL_CAP, alphaNuit, forceMeteo, nombreFlocons, nombreParticules, teint
 import type { TeinteCycle } from './cielMath';
 import { biomeOf } from '../content/content';
 
-const VOILE: Record<MeteoId, string> = { poussiere: '#c8903c', cendres: '#3a3438', crue: '#4a78a8', orage: '#1c2640', blizzard: '#e6f0fa', eruption: '#b0300e' };
-const VOILE_ALPHA: Record<MeteoId, number> = { poussiere: 0.26, cendres: 0.3, crue: 0.14, orage: 0, blizzard: 0.4, eruption: 0.2 };
+const VOILE: Record<MeteoId, string> = { poussiere: '#c8903c', cendres: '#3a3438', crue: '#4a78a8', orage: '#1c2640', blizzard: '#e6f0fa', eruption: '#b0300e', miasmes: '#7c9a3a' };
+const VOILE_ALPHA: Record<MeteoId, number> = { poussiere: 0.26, cendres: 0.3, crue: 0.14, orage: 0, blizzard: 0.4, eruption: 0.2, miasmes: 0.24 };
 /** couleurs des voiles de nuit et de l'aube (aussi utilisées par les calques HTML) */
 export const VOILE_NUIT = '#0b1233';
 export const VOILE_CHAUD = '#ff9a50';
-const TRAIT: Record<MeteoId, string> = { poussiere: '#e6c078', cendres: '#b8b0b0', crue: '#bfdcf5', orage: '#cfe0f8', blizzard: '#ffffff', eruption: '#ffb060' };
+const TRAIT: Record<MeteoId, string> = { poussiere: '#e6c078', cendres: '#b8b0b0', crue: '#bfdcf5', orage: '#cfe0f8', blizzard: '#ffffff', eruption: '#ffb060', miasmes: '#c4e27c' };
 /** teintes des voiles HTML de l'orage : ciel d'orage sombre, flash bleu pâle */
 export const VOILE_ORAGE = '#141c33';
 export const VOILE_FLASH = '#dbe8ff';
@@ -398,6 +398,18 @@ export class Ciel {
         g.moveTo(px[i], py[i]);
         g.lineTo(px[i] - 26 * v[i] - 14, py[i] + 1.5);
       }
+    } else if (kind === 'miasmes') {
+      // spores et gouttelettes de brume qui montent lentement en dérivant (petits points pâles, pas de traits)
+      g.fillStyle = TRAIT.miasmes;
+      for (let i = 0; i < n; i++) {
+        py[i] -= (10 + 14 * v[i]) * dt;
+        px[i] += Math.sin(time * 0.6 + ph[i]) * 12 * dt;
+        if (py[i] < -6) py[i] += h + 12;
+        if (px[i] > w) px[i] -= w; else if (px[i] < 0) px[i] += w;
+        const s = 1.6 + 2 * v[i];
+        g.fillRect(px[i], py[i], s, s);
+      }
+      return;
     } else {
       g.lineWidth = 1;
       for (let i = 0; i < n; i++) {

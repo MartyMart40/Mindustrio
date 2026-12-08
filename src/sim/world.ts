@@ -6,7 +6,7 @@
  * garanties de départ (bosquets, fer, or...) d'une courte liste calculée par graine.
  * Rien ne dépend de l'ordre dans lequel les morceaux sont générés.
  */
-import { ANIMALS, BIOMES, CONQUEST, NODE_MIN_DIST, OUTPOST, VOLCAN, biomeOf } from '../content/content';
+import { ANIMALS, BIOMES, CONQUEST, NODE_MIN_DIST, OUTPOST, TOXIQUE, VOLCAN, biomeOf } from '../content/content';
 import type { Biome } from '../content/content';
 import { biomeRules, planetRichness, rawTargets, traitOf } from './scale';
 import type { PlanetTarget } from './scale';
@@ -154,6 +154,63 @@ export function glaceAt(seed: number, planet: number, x: number, y: number): boo
   if (biomeOf(planet).regles?.glace !== true) return false;
   if (x * x + y * y < 576) return false;
   return 0.7 * vnoise(mix(seed, 71), x, y, 10) + 0.3 * vnoise(mix(seed, 72), x, y, 4) > 0.585;
+}
+
+/**
+ * Vase du marais toxique : vrai sur une tuile (de sol) couverte de vase, où les humains à pied et les créatures au sol
+ * s'enlisent (voir combat.ts). PUR (graine + planète), faux partout hors marais toxique et près du point de chute.
+ */
+export function vaseAt(seed: number, planet: number, x: number, y: number): boolean {
+  if (biomeOf(planet).regles?.vase !== true) return false;
+  if (x * x + y * y < 576) return false;
+  return 0.7 * vnoise(mix(seed, 111), x, y, 9) + 0.3 * vnoise(mix(seed, 112), x, y, 4) > 0.575;
+}
+
+/**
+ * Épaisseur du brouillard bas en (x, y), de 0 (clair) à 1 (le plus épais) : un champ lisse et fixe propre à la graine,
+ * plus dense sur la vase. PUR, 0 hors marais toxique. Le rendu peint les mêmes nappes.
+ */
+export function brumeAt(seed: number, planet: number, x: number, y: number): number {
+  if (biomeOf(planet).regles?.brouillard !== true) return 0;
+  const E = TOXIQUE.brume.echelle;
+  const n = 0.65 * vnoise(mix(seed, 121), x, y, E) + 0.35 * vnoise(mix(seed, 122), x, y, E / 2.5);
+  const k = (n - 0.42) / 0.3;
+  return k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k);
+}
+
+/** Une bulle de gaz : tuile, période (tics) et décalage de sa phase (voir etatBulle dans toxique.ts). */
+export interface BulleGaz { x: number; y: number; periode: number; decalage: number }
+const SANS_BULLE: BulleGaz[] = [];
+const bullesMemo = new Map<string, BulleGaz[]>();
+
+/**
+ * Bulles de gaz d'un morceau : une cellule de TOXIQUE.gaz.cellule tuiles en porte une avec la probabilité proba, sur de la vase
+ * de sol naturel (ni eau ni roche), jamais près du point de chute. PUR (graine + planète + morceau), mémorisé.
+ */
+export function bullesDuMorceau(seed: number, planet: number, cx: number, cy: number): readonly BulleGaz[] {
+  if (biomeOf(planet).regles?.vase !== true) return SANS_BULLE;
+  const key = seed + ':' + planet + ':' + cx + ',' + cy;
+  const memo = bullesMemo.get(key);
+  if (memo !== undefined) return memo;
+  const G = TOXIQUE.gaz, C = G.cellule, n = CHUNK / C;
+  const out: BulleGaz[] = [];
+  const saved = BIO;
+  BIO = biomeOf(planet);
+  for (let gy = cy * n; gy < cy * n + n; gy++) {
+    for (let gx = cx * n; gx < cx * n + n; gx++) {
+      if (hash2(mix(seed, 125), gx, gy) >= G.proba) continue;
+      const x = gx * C + 3 + Math.floor(hash2(mix(seed, 126), gx, gy) * (C - 6));
+      const y = gy * C + 3 + Math.floor(hash2(mix(seed, 127), gx, gy) * (C - 6));
+      if (x * x + y * y < G.distMin * G.distMin) continue;
+      if (baseTerrain(seed, x, y) !== Terrain.Sol || !vaseAt(seed, planet, x, y)) continue;
+      const periode = G.periode[0] + Math.floor(hash2(mix(seed, 128), gx, gy) * (G.periode[1] - G.periode[0]));
+      out.push({ x, y, periode, decalage: Math.floor(hash2(mix(seed, 129), gx, gy) * periode) });
+    }
+  }
+  BIO = saved;
+  if (bullesMemo.size > 600) bullesMemo.clear();
+  bullesMemo.set(key, out);
+  return out;
 }
 
 // ------------------------------------------------------------ grille de terrain et sites de conquête
@@ -502,6 +559,15 @@ export function generateChunk(seed: number, cx: number, cy: number, planet = 1):
   if (volcan) {
     for (const f of fumerollesDuMorceau(seed, planet, cx, cy)) {
       const i = (f.y - y0) * CHUNK + (f.x - x0);
+      terrain[i] = Terrain.Sol; nodeKind[i] = NodeKind.Aucun; nodeAmount[i] = 0;
+    }
+    BIO = biomeOf(planet); RICH = planetRichness(planet);
+  }
+
+  // 5b. marais toxique : le sol d'une bulle de gaz est nu (ni arbre ni gisement)
+  if (BIO.regles?.vase === true) {
+    for (const b of bullesDuMorceau(seed, planet, cx, cy)) {
+      const i = (b.y - y0) * CHUNK + (b.x - x0);
       terrain[i] = Terrain.Sol; nodeKind[i] = NodeKind.Aucun; nodeAmount[i] = 0;
     }
     BIO = biomeOf(planet); RICH = planetRichness(planet);

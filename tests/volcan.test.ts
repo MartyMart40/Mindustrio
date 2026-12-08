@@ -44,6 +44,7 @@ describe('volcan : place dans la campagne', () => {
     for (let n = 1; n <= 160; n++) {
       if (n % 7 === 0) expect(biomeOf(n).id).toBe('banquise');
       else if (n % 11 === 0) expect(biomeOf(n).id).toBe('volcan');
+      else if (n % 13 === 0) expect(biomeOf(n).id).toBe('toxique');
       else expect(biomeOf(n).id).toBe(avant[(n - 1) % 6]);
     }
     expect(biomeOf(77).id).toBe('banquise');

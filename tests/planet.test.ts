@@ -39,7 +39,7 @@ describe('contenu', () => {
     }
     expect(biomeOf(1)).toBe(BIOMES[0]);
     expect(biomeOf(2)).toBe(BIOMES[1]);
-    expect(biomeOf(BIOMES_BOUCLE + 1 + 6)).toBe(BIOMES[0]); // planète 13 : la prairie revient
+    expect(biomeOf(BIOMES_BOUCLE + 1 + 12)).toBe(BIOMES[0]); // planète 19 : la prairie revient (la 13 est le marais toxique)
     expect(Object.keys(DIFFICULTIES)).toEqual(['paisible', 'normal', 'brutal']);
     expect(DIFFICULTIES.normal).toMatchObject({ enemy: 1, budget: 1, calm: 1 });
   });
@@ -72,7 +72,7 @@ describe('biomes et génération', () => {
     expect(sum(id('jungle')).trees).toBeGreaterThan(prairie.trees * 1.5);
     expect(sum(id('steppe')).trees).toBeLessThan(prairie.trees * 0.6);
     // même biome une boucle plus loin : même terrain, sol plus riche
-    const again = sum(13);
+    const again = sum(19);
     expect(Math.abs(again.water - prairie.water)).toBeLessThan(prairie.water * 0.02); // (les sites de conquête dégagent un peu plus de sol)
     expect(again.ore).toBeGreaterThan(prairie.ore * 1.5);
   });

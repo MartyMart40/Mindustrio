@@ -72,12 +72,12 @@ function crete(x: number, y: number, z: number, seed: number): number {
 /** atmosphère de chaque biome (r, g, b) */
 const ATMO: Record<string, [number, number, number]> = {
   prairie: [120, 180, 255], marais: [120, 210, 160], steppe: [255, 170, 120], massif: [160, 180, 255],
-  jungle: [120, 255, 170], cendres: [190, 150, 170], banquise: [200, 240, 255], volcan: [255, 100, 40],
+  jungle: [120, 255, 170], cendres: [190, 150, 170], banquise: [200, 240, 255], volcan: [255, 100, 40], toxique: [170, 205, 90],
 };
 /** couleur de lueur en Néon */
 const NEON: Record<string, [number, number, number]> = {
   prairie: [80, 255, 140], marais: [40, 230, 190], steppe: [255, 150, 60], massif: [130, 150, 255],
-  jungle: [60, 255, 90], cendres: [220, 120, 255], banquise: [120, 240, 255], volcan: [255, 80, 30],
+  jungle: [60, 255, 90], cendres: [220, 120, 255], banquise: [120, 240, 255], volcan: [255, 80, 30], toxique: [150, 255, 60],
 };
 
 /** sortie du calcul de sol : couleur éclairée, lumière propre (lave, braises), trait d'encre, eau */
@@ -86,7 +86,7 @@ const S = { r: 0, g: 0, b: 0, er: 0, eg: 0, eb: 0, trait: 0, eau: 0, cote: 0 };
 function mel(r: number, g: number, b: number, k: number): void { S.r += (r - S.r) * k; S.g += (g - S.g) * k; S.b += (b - S.b) * k; }
 
 /** niveau de la mer (ou de la lave) de chaque biome, sur le bruit de relief */
-const MER: Record<string, number> = { prairie: 0.47, marais: 0.54, steppe: 0.3, massif: 0.36, jungle: 0.4, cendres: 0.34, banquise: 0.33, volcan: 0.37 };
+const MER: Record<string, number> = { prairie: 0.47, marais: 0.54, steppe: 0.3, massif: 0.36, jungle: 0.4, cendres: 0.34, banquise: 0.33, volcan: 0.37, toxique: 0.52 };
 
 /** Sol de la planète au point (x, y, z) de la sphère unité (déjà tournée), pour le biome donné. */
 function sol(biome: string, x: number, y: number, z: number, seed: number): void {
@@ -102,6 +102,13 @@ function sol(biome: string, x: number, y: number, z: number, seed: number): void
     case 'marais': {
       const d = c01((n1 - t) * 5);
       S.r = 50 + 20 * n2; S.g = 122 + 40 * n2 - 30 * d; S.b = 96 - 20 * d;
+      break;
+    }
+    case 'toxique': {
+      // terres olive et vaseuses, plaques de vase brune et mousse jaunâtre
+      const d = c01((n1 - t) * 4);
+      S.r = 70 + 34 * n2 - 10 * d; S.g = 96 + 40 * n2 - 18 * d; S.b = 44 + 16 * n2;
+      if (n2 > 0.55) mel(112, 92, 52, lisse((n2 - 0.55) * 5) * 0.7);
       break;
     }
     case 'steppe': {
@@ -163,6 +170,11 @@ function sol(biome: string, x: number, y: number, z: number, seed: number): void
     const d = c01((t - n1) * 6);
     let r = 46 - 22 * d, g = 112 - 44 * d, b = 170 - 40 * d, er = 0, eg = 0, eb = 0;
     if (biome === 'marais') { r = 52 - 22 * d; g = 96 - 34 * d; b = 66 - 22 * d; }
+    else if (biome === 'toxique') {
+      // eau verte stagnante, luisante par endroits
+      const lu = 0.5 + 0.5 * vn(x * 8 + ox, y * 8, z * 8, seed + 23);
+      r = 74 - 26 * d; g = 126 - 34 * d; b = 38 - 14 * d; er = 30 * lu * lu; eg = 70 * lu * lu; eb = 6 * lu;
+    }
     else if (biome === 'steppe') { r = 50; g = 110; b = 128; }
     else if (biome === 'massif') { r = 40; g = 84; b = 150; }
     else if (biome === 'jungle') { r = 24; g = 110 - 30 * d; b = 118 - 26 * d; }
@@ -185,6 +197,10 @@ function sol(biome: string, x: number, y: number, z: number, seed: number): void
   } else if (biome === 'marais') {
     const br = fbm(x * 2.4, y * 6 + 40, z * 2.4, seed + 3);
     if (br > 0.55) mel(190, 220, 200, c01((br - 0.55) * 3) * 0.45);
+  } else if (biome === 'toxique') {
+    // brumes basses jaune-vert
+    const br = fbm(x * 2.2, y * 5 + 60, z * 2.2, seed + 5);
+    if (br > 0.5) mel(196, 214, 120, c01((br - 0.5) * 3) * 0.5);
   } else if (biome === 'jungle') {
     const nu = fbm(x * 2.2 + 30, y * 3.4, z * 2.2 + n2 * 1.5, seed + 8);
     if (nu > 0.56) mel(236, 250, 240, c01((nu - 0.56) * 4) * 0.6);

@@ -107,6 +107,11 @@ const ANIMES_BIOME: Record<string, Regle[]> = {
     { terrain: LAVE, kind: 'braise', p: 0.1 }, { terrain: LAVE, kind: 'fumee', p: 0.06 },
     { terrain: SOL, kind: 'braise', p: 0.012 }, { terrain: SOL, kind: 'fumee', p: 0.004 },
   ],
+  // marais toxique : eau croupie qui bulle, lucioles (de nuit) entre les roseaux, bulles qui montent de la vase
+  toxique: [
+    { terrain: EAU, kind: 'scintille', p: 0.05 }, { terrain: EAU, kind: 'onde', p: 0.12, rive: true }, { terrain: EAU, kind: 'bulle', p: 0.09 },
+    { terrain: SOL, kind: 'herbe', p: 0.05 }, { terrain: SOL, kind: 'luciole', p: 0.04 }, { terrain: SOL, kind: 'bulle', p: 0.015 },
+  ],
   // banquise : éclats de givre qui scintillent sur la neige, rien dans les crevasses
   banquise: [
     { terrain: SOL, kind: 'scintille', p: 0.05 },
@@ -136,6 +141,7 @@ export function detailFixe(biome: string, terrain: number, h: number): Fixe | nu
     return null;
   }
   if (biome === 'marais' && terrain === EAU) return h < 0.05 ? 'nenuphar' : null;
+  if (biome === 'toxique' && terrain === EAU) return h < 0.075 ? 'nenuphar' : null;
   return null;
 }
 
@@ -147,7 +153,7 @@ export function detailFixe(biome: string, terrain: number, h: number): Fixe | nu
  * Retourne le nombre de détails ajoutés.
  */
 export function ajouterFixes(chunks: ChunkCache, state: GameState, cx: number, cy: number, biome: string, a: Path2D, b: Path2D, c: Path2D): number {
-  if (biome !== 'massif' && biome !== 'marais') return 0;
+  if (biome !== 'massif' && biome !== 'marais' && biome !== 'toxique') return 0;
   const ch = chunks.chunk(state, cx, cy);
   const ox = cx * CHUNK, oy = cy * CHUNK;
   let n = 0;
@@ -185,6 +191,9 @@ export function remplirFixes(g: CanvasRenderingContext2D, biome: string, a: Path
   if (biome === 'massif') {
     g.globalAlpha = 0.5; g.fillStyle = '#9cae6a'; g.fill(a);
     g.globalAlpha = 0.28; g.fillStyle = '#e4eaf4'; g.fill(b);
+  } else if (biome === 'toxique') {
+    g.globalAlpha = 0.6; g.fillStyle = '#8aa23a'; g.fill(c);
+    g.globalAlpha = 0.65; g.fillStyle = '#e8e08a'; g.fill(b);
   } else {
     g.globalAlpha = 0.55; g.fillStyle = '#4d8a4a'; g.fill(c);
     g.globalAlpha = 0.6; g.fillStyle = '#e8b8cc'; g.fill(b);

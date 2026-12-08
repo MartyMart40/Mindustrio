@@ -80,6 +80,7 @@ import { Lave, varianteLave, ZOOM_LAVE } from './lave';
 import { ageEclat, dessinerVolcan, positionBombe, progresChuteBombe, progresOmbreBombe } from './volcan';
 import { fumerollesDuMorceau } from '../sim/world';
 import { etatFumerolle } from '../sim/volcan';
+import { dessinerToxique } from './toxique';
 import { ageFlash, couleurFragment, dessinerMeteores, fragmentLePlusProche, opaciteFragment, pluieVisible, positionMeteore, progresChute } from './meteores';
 import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
@@ -306,6 +307,8 @@ export class Renderer {
   /** volcan : calque animé de la lave (voir lave.ts) et lumières de nuit des coulées */
   private lave = new Lave();
   private volcan = false;
+  /** marais toxique : brouillard bas et bulles de gaz (voir toxique.ts) */
+  private toxique = false;
   private lumLave: number[] = [];
   setEau(r: ReglagesEau): void {
     this.eau.reglages = r;
@@ -580,7 +583,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.volcan = biomeOf(planet || 1).id === 'volcan'; this.lave.reset(); this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.foulee.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.escSprites.reset(); this.anim.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
+  reset(seed: number, planet = 1): void { this.volcan = biomeOf(planet || 1).id === 'volcan'; this.toxique = biomeOf(planet || 1).id === 'toxique'; this.lave.reset(); this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.foulee.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.escSprites.reset(); this.anim.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     if (this.cacherHumains || this.cacherBibittes) state = this.sansUnites(state);
@@ -712,6 +715,7 @@ export class Renderer {
     if (ov.viseCyclone) dessinerViseeCyclone(g, state, ov.viseCyclone, time, this.calm || this.reduced);
     this.drawFx(state, x0, y0, x1, y1, time);
     if (this.volcan) dessinerVolcan(g, state, x0, y0, x1, y1, time, z, { calme: this.calm || this.reduced, lowDetail: this.lowDetail, mode: this.pal.mode, neon: styleCourant() === 'neon' });
+    if (this.toxique) dessinerToxique(g, state, x0, y0, x1, y1, time, z, { calme: this.calm || this.reduced, lowDetail: this.lowDetail, mode: this.pal.mode, style: styleCourant() });
     if (pluieVisible(state)) dessinerMeteores(g, state, x0, y0, x1, y1, time, z, { calme: this.calm || this.reduced, lowDetail: this.lowDetail, mode: this.pal.mode });
     this.drawAlarm(state, x0, y0, x1, y1, time);
     if (ov.focus) this.drawFocus(state, x0, y0, x1, y1, time, ov);

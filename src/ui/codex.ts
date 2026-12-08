@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, MEDUSE_CEL, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, TOXIQUE, ESCADRILLE, MEDUSE_CEL, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -630,6 +630,17 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   const vb = entry(me, dotIcon('#ff7a2a'), 'Bombes de lave', 'Pendant l’Éruption');
   h('p', 'vx-cx-desc', 'L’Éruption est rare. Pendant ' + Math.round(METEO.eruption.duree / TPS) + ' s, ' + ERUPTION.n.min + ' à ' + ERUPTION.n.max + ' bombes tombent à moins de ' + ERUPTION.zone + ' tuiles du cerveau, chacune annoncée par une ombre rouge ' + num(ERUPTION.ombre / TPS) + ' s avant l’impact.', vb);
   facts(vb, [['Souffle', 'Rayon de ' + num(ERUPTION.rayon) + ' tuiles : ' + Math.round(ERUPTION.organe * 100) + ' % de la vie des organes, ' + ERUPTION.segment + ' pv aux tentacules, ' + ERUPTION.humain + ' pv aux humains, ' + Math.round(ERUPTION.poste * 100) + ' % de la vie des bastions.']]);
+  // marais toxique : la vase, les bulles de gaz et le brouillard bas
+  const tv = entry(me, dotIcon('#5a4e26'), 'Vase', 'Marais toxique : boue qui ralentit');
+  h('p', 'vx-cx-desc', 'Des nappes de boue brun-vert couvrent environ ' + Math.round(TOXIQUE.vase.part * 100) + ' % du sol du marais toxique. On s’y enlise : les humains à pied y avancent ' + Math.round((1 - TOXIQUE.vase.humain) * 100) + ' % moins vite, et tes créatures au sol ' + Math.round((1 - TOXIQUE.vase.creature) * 100) + ' % moins vite. Les tentacules et les créatures volantes n’y changent rien.', tv);
+  const tg = entry(me, dotIcon('#96be3c'), 'Bulles de gaz', 'Marais toxique : nuages toxiques');
+  h('p', 'vx-cx-desc', 'Une bulle posée sur la vase gonfle pendant ' + sec(TOXIQUE.gaz.gonfle) + ' (un anneau pulse à l’endroit du futur nuage), puis éclate, toutes les ' + Math.round(TOXIQUE.gaz.periode[0] / TPS) + ' à ' + Math.round(TOXIQUE.gaz.periode[1] / TPS) + ' s selon la bulle. Le nuage dure ' + sec(TOXIQUE.gaz.nuage) + ' (' + sec(TOXIQUE.gaz.nuageMiasmes) + ' pendant les Miasmes).', tg);
+  facts(tg, [
+    ['Dégâts', 'Les humains à pied dans un rayon de ' + num(TOXIQUE.gaz.rayon) + ' tuiles perdent ' + num(TOXIQUE.gaz.humain) + ' pv toutes les ' + sec(TOXIQUE.gaz.ecart) + '. Les volants n’en souffrent pas.'],
+    ['Ta colonie', 'Les organes, les tentacules et les créatures résistent au gaz : attirer les humains vers un nuage est une bonne idée.'],
+  ]);
+  const tb = entry(me, dotIcon('#c8d896'), 'Brouillard bas', 'Marais toxique : portée de tir réduite');
+  h('p', 'vx-cx-desc', 'Des nappes de brouillard flottent sur le marais. Un humain à pied qui s’y tient voit sa portée de tir baisser jusqu’à ' + Math.round(TOXIQUE.brume.reduc * 100) + ' % au plus épais : il doit s’approcher davantage, et tes défenses le touchent avant qu’il ne tire. Les nappes ne bougent pas : on peut les repérer et y attirer l’assaut.', tb);
   const ec = entry(me, null, 'Colonies humaines', 'À partir de la planète 2');
   facts(ec, CARACTERES.map((c): [string, string] => [c.name, c.desc]));
   const eg = entry(me, null, 'Gènes qui changent une règle', 'Un par essaimage, gardés pour toujours');
