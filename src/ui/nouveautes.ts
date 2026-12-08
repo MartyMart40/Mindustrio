@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 101,
+    titre: 'Conseil neurogel et fluidité',
+    date: '2026-12-08',
+    points: [
+      'Au stade 3, un conseil estime quand le neurogel suffira pour le stade 4, prévient si le Mécha-goliath arrive avant, et dit combien de glandes passer sur le neurogel.',
+      'Fluidité : quand l’affichage peine (en x8 surtout), la qualité baisse d’un coup plus franc, ce qui supprime l’essentiel des saccades.',
+      'Partager une graine ou une progression marche aussi sans presse-papiers, et le bouton Retour du Codex garde le clavier au bon endroit.',
+    ],
+  },
+  {
     version: 100,
     titre: 'Cinématiques à passer',
     date: '2026-12-08',
@@ -56,16 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Production : une phrase en tête dit quelle matière baisse, pourquoi et qui la consomme, avec un bouton vers l’organe en cause. Soldes réels par seconde, matières à sec en premier.',
       'Évolution : un bandeau « Maintenant » montre ce qui est achetable et les choix de Voie ouverts, et une Voie se confirme en deux temps, car l’autre se ferme.',
       'Téléphone : l’interface prend moins de place en portrait, les noctules gardent leur silhouette de chauve-souris en vue éloignée, et la zone du Brouilleur se voit la nuit.',
-    ],
-  },
-  {
-    version: 95,
-    titre: 'Garder ma progression',
-    date: '2026-12-08',
-    points: [
-      'Menu, « Garder ma progression » : copie toute ta progression (partie, carrière, hauts faits, réglages) en un texte, puis colle-le sur un autre appareil ou navigateur. Un texte abîmé est refusé sans rien toucher.',
-      'À l’arrivée sur une planète, la règle du biome, la colonie humaine et l’héritage réveillé sont annoncés, et le guide des objectifs s’affiche jusqu’au premier objectif réussi.',
-      'Moins de bruit : messages semblables regroupés, au plus 3 à la fois, pastilles de gauche regroupées et badge du Journal limité aux entrées importantes.',
     ],
   },
 ];
