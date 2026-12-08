@@ -1355,6 +1355,24 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-ord-btn { font-size: calc(12.5px * var(--ts, 1)); padding: 2px 4px; }
 }
 
+/* téléphone en portrait : le panneau Consigne tient sans défilement (en-tête replié, boutons serrés en grille, seul « Retour » reste en bas) */
+@media (max-width: 599px) {
+  .vx-fiche.vx-fiche-ordopen { max-height: 72%; }
+  .vx-fiche-ordopen .vx-fiche-head { display: none; }
+  .vx-fiche-ordopen .vx-fiche-acts .vx-fiche-btn:not(.vx-on) { display: none; }
+  .vx-fiche.vx-fiche-ordopen .vx-fiche-btn { min-height: 40px; padding: 2px 10px; }
+  .vx-fiche-ord { gap: 3px; }
+  .vx-ord-label { font-size: calc(10px * var(--ts, 1)); letter-spacing: 0.06em; }
+  .vx-fiche-ord .vx-ord-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .vx-fiche-ord .vx-ord-row.vx-ord-post { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .vx-fiche-ord .vx-ord-row:has(> .vx-ord-btn:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vx-fiche-ord .vx-ord-btn { min-height: 38px; padding: 2px 3px; font-size: calc(12px * var(--ts, 1)); }
+  .vx-fiche-ord .vx-ord-btn b { font-size: calc(12.5px * var(--ts, 1)); }
+  .vx-fiche-ord .vx-ord-btn small { font-size: calc(10px * var(--ts, 1)); }
+  .vx-ord-desc { font-size: calc(11.5px * var(--ts, 1)); line-height: 1.25; margin: 0; }
+  .vx-fiche-ord .vx-ord-all, .vx-fiche-ord .vx-ord-epargne { min-height: 38px; margin-top: 2px; }
+}
+
 /* météo : badge du HUD et voile de rendu très léger */
 .vx-meteo { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 10px; font-size: calc(12px * var(--ts, 1)); font-weight: 700; white-space: nowrap; color: var(--ink); background: rgba(138, 79, 192, 0.25); border: 1px solid var(--edge); }
 .vx-meteo[hidden] { display: none; }
@@ -1600,8 +1618,14 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-top, .vx-side, .vx-corner, .vx-toast, .vx-saved, .vx-defi-compteur, .vx-intro, .vx-replie-btn i, .vx-replie-btn i::after { transition: none; }
 }
 .vx-fxcalm .vx-top, .vx-fxcalm .vx-side, .vx-fxcalm .vx-corner, .vx-fxcalm .vx-toast, .vx-fxcalm .vx-saved, .vx-fxcalm .vx-defi-compteur, .vx-fxcalm .vx-intro, .vx-fxcalm .vx-replie-btn i, .vx-fxcalm .vx-replie-btn i::after { transition: none; }
-.vx-hf-icone { display: inline-block; width: 1.4em; margin-right: 6px; text-align: center; color: var(--warn); font-size: calc(16px * var(--ts, 1)); }
+.vx-hf-top { display: flex; align-items: center; justify-content: flex-start; gap: 10px; margin-bottom: 4px; }
+.vx-hf-top .vx-card-name { flex: 1 1 auto; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.vx-hf-top .vx-news-date { flex: none; margin-left: auto; }
+.vx-hf-icone { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2.2em; height: 2.2em; border-radius: 50%; font-size: calc(17px * var(--ts, 1)); line-height: 1; color: var(--ink-faint); background: rgba(255, 255, 255, 0.06); border: 2px solid var(--ink-faint); }
+.vx-hf-on { background: linear-gradient(90deg, rgba(240, 180, 60, 0.16), var(--panel-2) 70%); border-color: var(--warn); border-left-width: 4px; }
+.vx-hf-on .vx-hf-icone { color: #2a1a00; background: var(--warn); border-color: #ffe08a; box-shadow: 0 0 8px rgba(240, 180, 60, 0.55); }
 .vx-hf-off .vx-hf-icone { color: var(--ink-faint); }
+.vx-hf-off .vx-hint { margin-top: 0; }
 .vx-hf-bar { height: 6px; margin: 6px 0 2px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
 .vx-hf-bar > i { display: block; height: 100%; background: var(--warn); }
 .vx-hf-num { color: var(--ink-faint); }

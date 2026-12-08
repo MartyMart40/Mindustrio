@@ -1704,7 +1704,7 @@ export class Hud {
     for (const f of HAUTS_FAITS) {
       const date = mem[f.id];
       const card = h('section', 'vx-card vx-hf-item' + (date ? ' vx-hf-on' : ' vx-hf-off'), undefined, this.hfBody);
-      const top = h('div', 'vx-news-top', undefined, card);
+      const top = h('div', 'vx-hf-top', undefined, card);
       h('span', 'vx-hf-icone', iconeHautFait(f.id), top).setAttribute('aria-hidden', 'true');
       h('span', 'vx-card-name', f.nom, top);
       if (date) h('small', 'vx-news-date', dateFr(date), top);
