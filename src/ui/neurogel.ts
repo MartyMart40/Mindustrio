@@ -89,7 +89,7 @@ export function conseilNeurogel(state: GameState, ctx: NeurogelCtx = {}): Defens
   }
   // jamais de neurogel fabriqué : l'objectif « Produis du neurogel » le demande déjà, le conseil n'en rajoute pas
   if (eta === Infinity && !((state.stats.produced.neurogel || 0) > 0)) return null;
-  const boss = bossProchain(state, state.evo.stage < MECHA_STADE); // le Mécha-goliath ne vient qu'une fois le stade 4 atteint : il ne devance jamais ce stade
+  const boss = bossProchain(state, state.evo.stage < MECHA_STADE, true); // le Mécha-goliath ne vient qu'une fois le stade 4 atteint : il ne devance jamais ce stade ; le Rouleau-forge est une épreuve douce, sans rapport avec le neurogel
   const avantBoss = boss === null ? Infinity : secondesAvantAssaut(state, boss.assaut);
   const bossAvant = boss !== null && eta > avantBoss;
   if (eta < NEUROGEL.attenteMin * 60 && !bossAvant) return null;

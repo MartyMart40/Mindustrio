@@ -6,6 +6,7 @@
  * on ne fait que lire le contenu (biomes, météo, boss).
  */
 import { BOSS, HUMANS, METEO, biomeOf } from '../content/content';
+import type { BossId } from '../sim/types';
 import { bossOf, MECHA_ASSAUT_MIN, MECHA_STADE } from '../sim/waves';
 import { regleLignes } from './regles';
 import { TAP_DELAI } from './sequenceMonde';
@@ -59,7 +60,7 @@ export function rayonPlanete(n: number): number {
 
 // ------------------------------------------------------------------ biome, boss, état
 
-export type BossId = 'mecha' | 'croiseur' | 'zeppelin';
+export type { BossId };
 
 /** Identifiant du biome de la planète n. */
 export function biomePlanete(n: number): string { return biomeOf(Math.max(1, n)).id; }
@@ -73,11 +74,11 @@ export function bossPlanete(n: number): BossAttendu[] {
   const vus: BossAttendu[] = [{ id: 'mecha', nom: HUMANS.mecha.name, assaut: MECHA_ASSAUT_MIN, stade: MECHA_STADE }];
   for (let a = 1; a <= 80 && vus.length < 3; a++) {
     const b = bossOf(Math.max(1, n), a);
-    if (b !== 'croiseur' && b !== 'zeppelin') continue;
+    if (b !== 'croiseur' && b !== 'zeppelin' && b !== 'rouleau') continue;
     if (vus.some((v) => v.id === b)) continue;
     vus.push({ id: b, nom: HUMANS[b].name, assaut: a });
   }
-  return vus;
+  return vus.sort((a, b) => a.assaut - b.assaut);
 }
 
 /**

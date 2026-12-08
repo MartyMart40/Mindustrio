@@ -64,6 +64,7 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'assaut-5', nom: 'Tenir bon', description: 'Survis à l’assaut ' + BASE.assautMoyen + '.', test: (s) => survecu(s, BASE.assautMoyen) },
   { id: 'assaut-10', nom: 'Titan terrassé', description: 'Survis à l’assaut ' + BASE.assautGrand + '.', test: (s) => survecu(s, BASE.assautGrand) },
   { id: 'boss-mecha', nom: 'Goliath à terre', description: 'Terrasse un Mécha-goliath.', test: (s) => (s.bossSlain ?? []).includes('mecha') },
+  { id: 'boss-rouleau', nom: 'Soupape grillée', description: 'Abats un Rouleau-forge.', test: (s) => (s.bossSlain ?? []).includes('rouleau') },
   { id: 'boss-croiseur', nom: 'Ciel dégagé', description: 'Abats un Croiseur aérien.', test: (s) => (s.bossSlain ?? []).includes('croiseur') },
   { id: 'boss-zeppelin', nom: 'Ciel dégagé, pour de bon', description: 'Abats un Zeppelin-forteresse.', test: (s) => (s.bossSlain ?? []).includes('zeppelin') },
   { id: 'humains-500', nom: 'Moissonneur', description: 'Tue ' + BASE.humains + ' humains.', test: (s) => s.stats.humansKilled >= BASE.humains, progres: (s) => compteur(s.stats.humansKilled, BASE.humains) },

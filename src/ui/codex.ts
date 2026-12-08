@@ -11,7 +11,7 @@ import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
 import { bossOf, MECHA_STADE } from '../sim/waves';
 import { planetTrait } from '../sim/scale';
-import type { AnimalId, CibleEpargne, Cost, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
+import type { AnimalId, BossId, CibleEpargne, Cost, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
 import { brainSize } from '../render/brain';
 import { drawSiteIcon } from '../render/sites';
 import { h } from './dom';
@@ -513,7 +513,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   for (const id of hs) {
     const d = HUMANS[id];
     const e = entryPortrait(hu, fichePour('humain', id), d.name,
-      id === 'mecha' ? 'BOSS, le premier à l’assaut qui suit l’arrivée au stade ' + MECHA_STADE + ', puis aux assauts ' + assautsTexte('mecha', 1, 2) + '…' : id === 'croiseur' ? 'BOSS, assauts ' + assautsTexte('croiseur', 1, 2) + '… (et ' + assautsBoss('croiseur', BOSS.croiseurPlanet, 8).filter((a) => !assautsBoss('croiseur', 1, 8).includes(a)).slice(0, 2).join(', ') + '… dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'zeppelin' ? 'BOSS, dès la planète ' + BOSS.zeppelinPlanet + ', assauts ' + assautsTexte('zeppelin', BOSS.zeppelinPlanet, 3) + '… (en alternance avec le Croiseur)' : id === 'titan' ? 'Colosse, dès l’assaut ' + 2 * BOSS.every + ' et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : d.vsMega !== undefined ? 'Riposte aux méga-bibittes, dès l’assaut ' + d.fromWave : d.role === 'lanceflammes' ? 'Riposte aux masses, dès la planète ' + LANCEFLAMMES.planete + ' et l’assaut ' + d.fromWave : d.role === 'brouilleur' ? 'Brouillage, dès la planète ' + BROUILLEUR.planete + ' et l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
+      id === 'rouleau' ? 'BOSS d’épreuve, planètes 1 à ' + BOSS.rouleau.planeteMax + ', assaut ' + BOSS.rouleau.assaut : id === 'mecha' ? 'BOSS, le premier à l’assaut qui suit l’arrivée au stade ' + MECHA_STADE + ', puis aux assauts ' + assautsTexte('mecha', 1, 2) + '…' : id === 'croiseur' ? 'BOSS, assauts ' + assautsTexte('croiseur', 1, 2) + '… (et ' + assautsBoss('croiseur', BOSS.croiseurPlanet, 8).filter((a) => !assautsBoss('croiseur', 1, 8).includes(a)).slice(0, 2).join(', ') + '… dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'zeppelin' ? 'BOSS, dès la planète ' + BOSS.zeppelinPlanet + ', assauts ' + assautsTexte('zeppelin', BOSS.zeppelinPlanet, 3) + '… (en alternance avec le Croiseur)' : id === 'titan' ? 'Colosse, dès l’assaut ' + 2 * BOSS.every + ' et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : d.vsMega !== undefined ? 'Riposte aux méga-bibittes, dès l’assaut ' + d.fromWave : d.role === 'lanceflammes' ? 'Riposte aux masses, dès la planète ' + LANCEFLAMMES.planete + ' et l’assaut ' + d.fromWave : d.role === 'brouilleur' ? 'Brouillage, dès la planète ' + BROUILLEUR.planete + ' et l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
     const rows: [string, string][] = [];
     if (id === 'camion') {
       // convoi de ravitaillement : pas d'arme, des règles propres
@@ -532,7 +532,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     // Croiseur et Zeppelin n'ont pas d'arme de corps (dégâts et portée à 0) : leurs bombes et largages sont détaillés plus bas
     if (d.damage > 0) rows.push(['Attaque', d.damage + ' dégâts toutes les ' + sec(d.cooldown) + ', portée ' + num(d.range) + ' tuiles'
       + (d.vsStructure !== 1 ? ', dégâts x' + num(d.vsStructure) + ' contre tentacules et organes' : '')]);
-    else rows.push(['Attaque', d.role === 'brouilleur' ? 'aucune arme : il ne blesse personne, son antenne brouille seulement les phéromones (voir plus bas)' : d.role === 'zeppelin' ? 'aucun tir direct : tapis de bombes, parachutistes, projecteur et canons des nacelles (voir plus bas)' : 'aucun tir direct : il largue ' + BOSS.croiseur.dropN + ' soldats toutes les ' + sec(BOSS.croiseur.dropEvery) + ' (' + BOSS.croiseur.dropMax + ' largages au plus) et bombarde une ligne de ' + BOSS.croiseur.bombs + ' bombes toutes les ' + sec(BOSS.croiseur.bombEvery) + ' (' + BOSS.croiseur.bombDamage + ' dégâts de zone chacune)']);
+    else rows.push(['Attaque', d.role === 'brouilleur' ? 'aucune arme : il ne blesse personne, son antenne brouille seulement les phéromones (voir plus bas)' : d.role === 'rouleau' ? 'aucun tir : il écrase, ' + BOSS.rouleau.degats + ' dégâts toutes les ' + sec(BOSS.rouleau.ecrase) + ' aux organes, parois et tentacules sous ses rouleaux (rayon ' + num(BOSS.rouleau.rayon) + ' tuiles), ' + BOSS.rouleau.creatures + ' aux créatures au sol, ' + BOSS.rouleau.cerveau + ' au cerveau au contact' : d.role === 'zeppelin' ? 'aucun tir direct : tapis de bombes, parachutistes, projecteur et canons des nacelles (voir plus bas)' : 'aucun tir direct : il largue ' + BOSS.croiseur.dropN + ' soldats toutes les ' + sec(BOSS.croiseur.dropEvery) + ' (' + BOSS.croiseur.dropMax + ' largages au plus) et bombarde une ligne de ' + BOSS.croiseur.bombs + ' bombes toutes les ' + sec(BOSS.croiseur.bombEvery) + ' (' + BOSS.croiseur.bombDamage + ' dégâts de zone chacune)']);
     rows.push(['Déplacement', (d.flying ? 'vole (les parois ne l’arrêtent pas ; ' + listNames(organesAntiAir(), 9) + ' et les créatures qui touchent l’air l’atteignent), ' : 'au sol, ') + vitesseTexte(d.speed)]);
     rows.push(['Tire sur les volants', humanHitsAir(d) ? 'oui : arme à distance (portée d’au moins ' + AIR_MIN_RANGE + ' tuiles)' : 'non : il ne voit que ce qui marche']);
     if (d.vsAir !== undefined) rows.push(['Contre les volants', 'dégâts x' + num(d.vsAir) + ' sur les créatures volantes ; son filet les cloue au sol ' + num((d.net ?? 0) / TPS) + ' s (ni mouvement ni tir ; les méga-bibittes y échappent). Il ne vient que si tu as des volants : plus tu en as, plus il est nombreux.']);
@@ -557,6 +557,11 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Réservoir', 'à sa mort, le réservoir dorsal explose sur ' + num(L.reservoir.rayon) + ' tuiles : ' + L.reservoir.creatures + ' dégâts aux créatures au sol, ' + L.reservoir.humains + ' aux humains proches (d’autres lance-flammes compris), un peu aux structures. Abats-le de loin, ou loin de ses camarades.']);
       rows.push(['Il vient quand tu masses tes créatures', 'à partir de la planète ' + L.planete + ' et de l’assaut ' + d.fromWave + ' ; plus tes créatures au sol sont serrées les unes contre les autres, plus il est probable dans un assaut. Éparpille-les ou frappe-le de loin.']);
     }
+    if (id === 'rouleau') {
+      const R = BOSS.rouleau;
+      rows.push(['Cycle', 'tous les ' + Math.round((R.chauffe + R.soupape) / TPS) + ' s : ' + Math.round(R.chauffe / TPS) + ' s de chauffe (blindé : il ne subit que ' + Math.round(R.blinde * 100) + ' % des dégâts, fumée noire, il avance et écrase), puis ' + Math.round(R.soupape / TPS) + ' s de soupape ouverte (il s’arrête, siffle, vapeur blanche, il subit ' + Math.round(R.ouvert * 100) + ' % des dégâts et n’écrase plus). Le cycle ne tourne qu’à moins de ' + R.cycleDist + ' tuiles du cerveau.']);
+      rows.push(['Contre-jeu', 'garde une seconde ligne de parois et d’organes derrière la première, qu’il écrase en premier, et concentre tes créatures et tes tirs pendant la soupape.']);
+    }
     if (id === 'zeppelin') {
       const Z = BOSS.zeppelin;
       rows.push(['Seuls les dégâts aériens le touchent', 'lance-ciel (les plus efficaces), aiguillons, méduses-sentinelles, ruche ailée et toutes tes créatures qui touchent l’air (libellule irisée, Porte-nuée, Serpent céleste…). Sans cela, il passe sans mal : construis un Aérodrome ou des organes antiaériens.']);
@@ -567,7 +572,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Chute', 'à sa mort il s’embrase et s’écrase lentement en diagonale, puis laisse ' + Z.debris + ' tas de ferraille (gisements de fer) autour du point d’impact.']);
     }
     if (d.desc) rows.push(['Tactique', d.desc]);
-    if (d.boss) rows.push(['Récompense', costWords(BOSS.reward[id as 'mecha' | 'croiseur' | 'zeppelin']) + ', versés à sa chute, et un haut fait']);
+    if (d.boss) rows.push(['Récompense', costWords(BOSS.reward[id as BossId]) + ', versés à sa chute, et un haut fait']);
     facts(e, rows);
   }
   const eo = entry(hu, null, 'Avant-poste', 'Structure fixe');

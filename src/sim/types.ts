@@ -404,10 +404,12 @@ export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   | 'lanceflammes'
   // brouillage de phéromones : coupe drapeaux et postures autour de lui (voir BROUILLEUR)
   | 'brouilleur'
-  // BOSS : marcheur géant et énorme volant
-  | 'mecha' | 'croiseur' | 'zeppelin'
+  // BOSS : voir BossId
+  | BossId
   // convoi de ravitaillement : camion blindé (jamais tiré dans un assaut, voir convoi.ts)
   | 'camion';
+/** Identifiants des boss humains (ceux dont HUMANS[id].boss est vrai : voir `estBoss` dans content.ts). Ajouter un boss : l'ajouter ici. */
+export type BossId = 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau';
 export interface Human {
   id: number; type: HumanId; x: number; y: number;
   hp: number; maxHp: number; cooldown: number;
@@ -447,6 +449,7 @@ export interface Human {
   slow?: number;
   /** boss : minuteries du canon (mécha) ou des largages (croiseur), des pas (mécha) ou des bombes (croiseur). */
   cd2?: number; cd3?: number;
+  /** Rouleau-forge : cd2 = tics restants de la phase, cd3 = 0 chauffe (blindé) ou 1 soupape ouverte ; cdp = tics avant le prochain écrasement ; hp0 = vie au tic précédent. */
   /** croiseur : largages déjà faits ; bombes restant à lâcher dans la passe en cours. */
   drops?: number; bombs?: number;
   /** croiseur : départ et cap de la passe de bombardement en cours. */
@@ -764,6 +767,8 @@ export type SimEvent =
   /** boss : arrivée (id de l'humain), pas du mécha (tremblement), tir du canon (de (x,y) vers (tx,ty)), passe de bombes (ligne), chute (récompense versée). */
   | { type: 'bossArrive'; boss: HumanId; id: number; x: number; y: number }
   | { type: 'bossPas'; x: number; y: number }
+  /** Rouleau-forge : la soupape s'ouvre (sifflet, vapeur) ; il s'arrête et encaisse davantage. */
+  | { type: 'rouleauSoupape'; x: number; y: number }
   | { type: 'bossCanon'; x: number; y: number; tx: number; ty: number }
   | { type: 'bossBombe'; x: number; y: number; r: number }
   | { type: 'bossTombe'; boss: HumanId; x: number; y: number; reward: Cost }

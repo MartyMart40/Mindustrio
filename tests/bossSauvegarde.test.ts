@@ -23,7 +23,7 @@ describe('calendrier des boss', () => {
   it('Mécha aux assauts 30, 50 ; Croiseur aux assauts 20, 40 ; rien entre (stade inconnu)', () => {
     for (const n of [30, 50, 70]) expect(bossOf(1, n), 'assaut ' + n).toBe('mecha');
     for (const n of [20, 40, 60]) expect(bossOf(1, n), 'assaut ' + n).toBe('croiseur');
-    for (let n = 1; n <= 10; n++) expect(bossOf(1, n), 'assaut ' + n).toBeNull();
+    for (let n = 1; n <= 10; n++) expect(bossOf(1, n), 'assaut ' + n).toBe(n === 5 ? 'rouleau' : null); // (le Rouleau-forge, boss d'épreuve des planètes 1 et 2)
     for (const n of [11, 12, 15, 19, 21, 25, 35, 39]) expect(bossOf(1, n), 'assaut ' + n).toBeNull();
   });
   it('l\'assaut 10 est ordinaire, même au stade 4 ou plus', () => {
@@ -171,9 +171,9 @@ describe('sauvegarde et déterminisme', () => {
     expect(t.waves.mechaDone).toBe(true);
     expect(serialize(t)).toBe(serialize(s));
     // un assaut ordinaire décidé sans boss : null survit aussi
-    const u = avantAssaut(5);
+    const u = avantAssaut(6);
     u.waves.timer = 5 * TPS;
-    for (let i = 0; i < 2 * TPS && u.waves.drawnFor !== 5; i++) tick(u);
+    for (let i = 0; i < 2 * TPS && u.waves.drawnFor !== 6; i++) tick(u);
     expect(deserialize(serialize(u)).waves.boss).toBeNull();
     expect(deserialize(serialize(u)).waves.mechaDone).toBe(false);
     // ancienne sauvegarde : pas de champ mechaDone

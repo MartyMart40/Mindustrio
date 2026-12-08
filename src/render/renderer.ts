@@ -45,6 +45,7 @@ import { etirable, facteursEtirement, negligeable } from './etirement';
 import type { Etirement } from './etirement';
 import { ChampFoulee } from './herbeFoulee';
 import { alerteBombes, embrasementChute, faisceauZeppelin, ombreChute, parachute, surcoucheZeppelin, ZEP_L, ZEP_W, capChute } from './zeppelinDessin';
+import { surcoucheRouleau } from './rouleauDessin';
 import { posChute } from '../sim/zeppelin';
 import { VARIANTE_NEUTRE, couleurDouille, couleurVariante, courbeTouche, avanceDouille, opaciteDouille, echellePoussiere, reagitAuxCoups, reculTouche, suspensionCamion, varianteHumain } from './humainsVie';
 import type { Suspension } from './humainsVie';
@@ -2863,7 +2864,7 @@ export class Renderer {
   /** Contraste élevé : anneau clair sous un ennemi pour le détacher du terrain. */
   private anneauEnnemi(x: number, y: number, type: string): void {
     const g = this.g;
-    const r = type === 'mecha' ? 3.4 : type === 'croiseur' ? 3.8 : type === 'zeppelin' ? 3.6 : type === 'titan' ? 1.6 : type === 'marcheur' || type === 'barge' ? 0.85 : 0.5;
+    const r = estBoss(type as HumanId) ? rayonHumain(type as HumanId) : type === 'titan' ? 1.6 : type === 'marcheur' || type === 'barge' ? 0.85 : 0.5;
     g.strokeStyle = this.pal.contourEnnemi!; g.lineWidth = this.pal.largeurEnnemi;
     g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
   }
@@ -3114,7 +3115,7 @@ export class Renderer {
         continue;
       }
       ombre.moveTo(x + 0.07 + r * 0.8, y + 0.1); ombre.ellipse(x + 0.07, y + 0.1, r * 0.8, r * 0.62, 0, 0, TAU);
-      if (h.type === 'titan' || h.type === 'mecha') continue;
+      if (h.type === 'titan' || estBoss(h.type)) continue;
       const rs = h.type === 'marcheur' ? 0.82 : 0.44;
       socle.moveTo(x + rs, y + 0.04); socle.ellipse(x, y + 0.04, rs, rs * 0.86, 0, 0, TAU);
     }
@@ -3208,6 +3209,7 @@ export class Renderer {
       else drawHuman(g, h.type, x, y + pose.dy, vr.echelle, ha[i] + pose.rot, time, col, !this.lowDetail, this.neige, -1, vr.casque);
       if (h.type === 'brouilleur') dessinerBalise(g, x + rx, y + pose.dy + ry, ha[i] + pose.rot, vr.echelle, time, col, this.calm || this.reduced || this.lowDetail, styleCourant());
       if (h.type === 'zeppelin') surcoucheZeppelin(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail, col);
+      if (h.type === 'rouleau') surcoucheRouleau(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.par !== undefined) parachute(g, x, y + ry, Math.min(1, 1 - h.par / BOSS.zeppelin.descent + 0.3), col);
       if (tirAge < 0.08) this.eclairBouche(h.type, x + rx, y + pose.dy + ry, ha[i] + pose.rot, courbeEclair(tirAge));
       if (estBoss(h.type)) this.bar(x, y - rayonHumain(h.type) - 0.7, 6, h.hp / h.maxHp, true);

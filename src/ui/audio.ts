@@ -43,6 +43,8 @@ export type SfxName =
   | 'archeAiles' | 'archeEnvol'
   // Zeppelin-forteresse : sifflement des bombes qui annoncent le tapis, détonation sourde d'une bombe
   | 'zepSiffle' | 'zepBombe'
+  // Rouleau-forge : sifflet de la soupape qui s'ouvre
+  | 'rouleauSifflet'
   // lance-ciel : « fwoump » grave et sec du tir d'une grappe d'épines
   | 'fwoump'
   // lance-flammes humain : souffle de flamme qui rugit et crépite
@@ -78,7 +80,7 @@ const GAP: Record<SfxName, number> = {
   noctuleReveil: 3500, noctuleAiles: 1600, noctuleEbloui: 320, noctuleEclot: 700,
   krakenGronde: 3500, krakenClaque: 220, tempeteEclair: 420, tempeteVent: 1800,
   archeAiles: 2200, archeEnvol: 6000,
-  zepSiffle: 1200, zepBombe: 90,
+  zepSiffle: 1200, zepBombe: 90, rouleauSifflet: 3000,
   fwoump: 130, flamme: 240, brouille: 1800, fuseeSiffle: 900, fuseePop: 900, fanalAllume: 1400, fanalEteint: 1400,
   comete: 3000, eclipse: 8000,
   uiOuvre: 90, uiFerme: 90, uiOutil: 70, uiValide: 150,

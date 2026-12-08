@@ -19,7 +19,7 @@ import { nodeAt } from './world';
 const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur', 'eclaireur', 'sapeur', 'artilleur', 'barge', 'lancefilets', 'renifleur', 'chasseur', 'lanceflammes', 'brouilleur'];
 /** poids de tirage de base de chaque type. */
 const BASE_WEIGHT: Record<HumanId, number> = {
-  soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0, mecha: 0, croiseur: 0, zeppelin: 0,
+  soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0, mecha: 0, croiseur: 0, zeppelin: 0, rouleau: 0,
   eclaireur: 2, sapeur: 1.2, artilleur: 0.8, barge: 0.5,
   // riposte : nuls de base, ils ne sont tirés que si le joueur a des volants ou des fouisseuses (voir weights)
   lancefilets: 0, renifleur: 0, chasseur: 0, camion: 0,
@@ -58,6 +58,9 @@ export const MECHA_ASSAUT_MIN = BOSS.every + 1;
  */
 export function bossOf(planet: number, n: number, stade?: number, mechaDone = false): HumanId | null {
   if (n === BOSS.every) return null;
+  // Rouleau-forge : le boss d'épreuve des planètes 1 et 2 (jamais le même assaut qu'un autre boss : 5 n'est pas un multiple de 10, ni 15 mod 20)
+  const R = BOSS.rouleau;
+  if (R.force > 0 ? n === R.force : planet <= R.planeteMax && n === R.assaut) return 'rouleau';
   if (!mechaDone && stade !== undefined && stade >= MECHA_STADE && n > BOSS.every && n % BOSS.every !== 0) return 'mecha';
   const zep = BOSS.zeppelin.force > 0 && n === BOSS.zeppelin.force
     || planet >= BOSS.zeppelinPlanet && n >= 35 && n % 20 === 15;
@@ -96,6 +99,7 @@ function budgetFor(n: number, alerte: number, boss: HumanId | null): number {
   // les premiers assauts sont adoucis : la colonie met du temps à prendre la menace au sérieux
   const ramp = Math.min(1, WAVES.rampStart + WAVES.rampPerWave * n);
   const b = (WAVES.budgetBase + WAVES.budgetPerWave * n + alerte * WAVES.budgetPerAlerte) * ramp;
+  if (boss === 'rouleau') return Math.floor(b * BOSS.rouleau.escorte); // épreuve : assaut ordinaire, escorte réduite
   return Math.floor(boss !== null && (boss === 'mecha' || n % BOSS.every === 0) ? b * 2 : b); // (l'assaut 10 n'a plus de boss : il n'est pas doublé)
 }
 

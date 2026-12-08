@@ -3515,7 +3515,7 @@ export class Hud {
       return;
     }
     if (this.bossEl.hidden) this.bossEl.hidden = false;
-    const key = b.type + ':' + b.pct + ':' + b.autres + ':' + b.nacelles.map((v) => Math.ceil(v * 4)).join('');
+    const key = b.type + ':' + b.etat + ':' + b.pct + ':' + b.autres + ':' + b.nacelles.map((v) => Math.ceil(v * 4)).join('');
     if (key === this.bossKey) return;
     this.bossKey = key;
     if (this.bossNac.hidden !== (b.nacelles.length === 0)) this.bossNac.hidden = b.nacelles.length === 0;
@@ -3533,12 +3533,14 @@ export class Hud {
         ? vivantes + ' nacelle' + (vivantes > 1 ? 's' : '') + '-canon encore en état : l’enveloppe est protégée. Chaque nacelle détruite lui retire une capacité (bombes, parachutistes, projecteur, canons).'
         : 'Toutes les nacelles sont tombées : l’enveloppe est à nu.';
     }
-    setText(this.bossName, b.nom + (b.autres > 0 ? ' +' + b.autres : ''));
+    setText(this.bossName, b.nom + (b.etat !== '' ? ' (' + b.etat + ')' : '') + (b.autres > 0 ? ' +' + b.autres : ''));
     setText(this.bossPct, b.pct + ' %');
     this.bossFill.style.width = (b.frac * 100).toFixed(1) + '%';
     setClass(this.bossEl, 'vx-critique', b.critique);
     setClass(this.bossEl, 'vx-croiseur', b.type === 'croiseur');
     setClass(this.bossEl, 'vx-zeppelin', b.type === 'zeppelin');
+    setClass(this.bossEl, 'vx-rouleau', b.type === 'rouleau');
+    setClass(this.bossEl, 'vx-soupape', b.etat === 'soupape ouverte');
     setClass(this.bossEl, 'vx-protege', b.nacelles.some((v) => v > 0));
     this.bossEl.setAttribute('aria-valuenow', String(b.pct));
     this.bossEl.setAttribute('aria-label', b.nom + ', ' + b.pct + ' % de vie');

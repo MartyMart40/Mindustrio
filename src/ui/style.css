@@ -1538,6 +1538,11 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-boss { display: flex; align-items: center; gap: 8px; align-self: center; width: min(100%, 460px); box-sizing: border-box; padding: 5px 10px; border-radius: 10px; background: rgba(40, 10, 8, 0.94); border: 2px solid #ff7a3c; color: #fff1e0; box-shadow: 0 0 22px rgba(255, 90, 40, 0.45); pointer-events: none; animation: vx-boss-in 0.5s ease-out; }
 .vx-boss[hidden] { display: none; }
 .vx-boss.vx-croiseur { border-color: #ffcf4a; box-shadow: 0 0 22px rgba(255, 207, 74, 0.4); }
+.vx-boss.vx-rouleau { border-color: #e0a04a; box-shadow: 0 0 22px rgba(224, 160, 74, 0.4); }
+.vx-boss.vx-rouleau .vx-boss-bar i { background: linear-gradient(180deg, #f4c27a, #b86a1c); }
+.vx-boss.vx-rouleau.vx-soupape { border-color: #ffffff; box-shadow: 0 0 26px rgba(255, 255, 255, 0.75); animation: vx-soupape-pulse 0.5s ease-in-out infinite alternate; }
+.vx-boss.vx-rouleau.vx-soupape .vx-boss-bar i { background: linear-gradient(180deg, #ffffff, #ff6a4a); }
+@keyframes vx-soupape-pulse { from { box-shadow: 0 0 14px rgba(255, 255, 255, 0.5); } to { box-shadow: 0 0 34px rgba(255, 120, 90, 0.9); } }
 .vx-boss.vx-zeppelin { border-color: #d8c38a; box-shadow: 0 0 22px rgba(216, 195, 138, 0.4); }
 .vx-boss.vx-zeppelin .vx-boss-bar i { background: linear-gradient(180deg, #f0e2b0, #a88c4c); }
 .vx-boss.vx-zeppelin.vx-protege .vx-boss-bar { border-color: #8fb8ff; box-shadow: inset 0 0 0 1px rgba(143, 184, 255, 0.55); }

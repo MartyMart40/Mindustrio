@@ -15,7 +15,7 @@ import { garrisonMax } from '../src/sim/scale';
 import { assaultRoute } from '../src/sim/path';
 import { ECONOMY, MILIEU, OVERDRIVE, PULSIONS } from '../src/content/content';
 import { adaptOffer, adaptPending } from '../src/sim/milieu';
-import { BOSS, BRAIN, CONQUEST, CORPSE_BIOMASS, CREATURES, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
+import { BOSS, estBoss, BRAIN, CONQUEST, CORPSE_BIOMASS, CREATURES, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
 import type { CreatureId, PostureId } from '../src/sim/types';
 import { economieAdvice } from '../src/ui/economie';
 import { planUsine } from '../src/sim/auto';
@@ -57,6 +57,8 @@ if (process.argv.includes('--x-pal')) MILIEU.paliers2 = false;
 const sansAdaptations = process.argv.includes('--sans-adaptations');
 /** --x-boss=N : un assaut de boss tous les N assauts au lieu de 10 (essai d'équilibrage des boss) ; --sans-boss : aucun boss. */
 { const k = process.argv.find((a) => a.startsWith('--x-boss='))?.split('=')[1]; if (k !== undefined) BOSS.every = Number(k); if (process.argv.includes('--sans-boss')) BOSS.every = 1e9; }
+/** --x-rouleau[=N] : force le Rouleau-forge à l'assaut N (5 par défaut), sur n'importe quelle planète ; à lire avec --journal-boss (BOSSJ : vie, organes perdus, durée du combat). */
+{ const a = process.argv.find((x) => x === '--x-rouleau' || x.startsWith('--x-rouleau=')); if (a !== undefined) BOSS.rouleau.force = a.includes('=') ? Number(a.split('=')[1]) : 5; }
 /** --x-zeppelin[=N] : force le Zeppelin-forteresse à l'assaut N (12 par défaut), sur n'importe quelle planète et à n'importe quel stade ; à lire avec --x-escadrille, --x-portenuee (volants) ou seul (défenses antiaériennes du bot). */
 { const a = process.argv.find((x) => x === '--x-zeppelin' || x.startsWith('--x-zeppelin=')); if (a !== undefined) BOSS.zeppelin.force = a.includes('=') ? Number(a.split('=')[1]) : 12; }
 /** --x-sans-priorite : coupe la priorité des matières rares sur les tentacules (comparaison). */
@@ -1566,7 +1568,7 @@ function courbeLine(i: number): void {
 }
 /** sim-01 : compte des unités humaines apparues (voir la ligne UNITES). */
 /** sim-02 : doctrines annoncées et incidents survenus (ligne DOCTRINES). */
-const bossMemo = new Map<number, { tick: number; organs: number; cuts: number; cree: number; canon: number }>();
+const bossMemo = new Map<number, { tick: number; organs: number; cuts: number; cree: number; canon: number; near?: { tick: number; organs: number } }>();
 let bossShots = 0;
 /** Zeppelin : nacelles tombées, tapis de bombes annoncés, parachutages, impacts d'épave (compteurs de la partie, pour le journal). */
 let zepNac = 0, zepAlertes = 0, zepParas = 0, zepImpacts = 0;
@@ -1684,7 +1686,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'zepAlerte') zepAlertes++;
     else if (e.type === 'zepParachutes') zepParas++;
     else if (e.type === 'zepImpact') { zepImpacts++; journal.push(`P${s.planet} zeppelin écrasé ${now(i)}`); }
-    else if (e.type === 'bossTombe') { if (e.boss === 'zeppelin' && lcStats.tombe < 0) lcStats.tombe = s.tick; const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}, cerveau ${Math.round(s.brain.hp)}${e.boss === 'zeppelin' ? `, nacelles tombées ${zepNac}, tapis de bombes ${zepAlertes}, parachutages ${zepParas}` : ''}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
+    else if (e.type === 'bossTombe') { if (e.boss === 'zeppelin' && lcStats.tombe < 0) lcStats.tombe = s.tick; const m = [...bossMemo.values()].pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}, cerveau ${Math.round(s.brain.hp)}${m.near !== undefined ? `, combat à moins de 30 tuiles ${Math.round((s.tick - m.near.tick) / TPS)} s (organes perdus ${stats.organsLost - m.near.organs})` : ''}${e.boss === 'zeppelin' ? `, nacelles tombées ${zepNac}, tapis de bombes ${zepAlertes}, parachutages ${zepParas}` : ''}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
     else if (e.type === 'arbreAssaut') { journal.push(`P${s.planet} arbre posé ${now(i)}`); arb.assauts++; }
     else if (e.type === 'arbreAcheve') { journal.push(`P${s.planet} arbre achevé ${now(i)}`); arb.acheves++; fin.arbre = true; }
     else if (e.type === 'arbreAbattu') { journal.push(`P${s.planet} arbre abattu ${now(i)}${e.fini ? '' : ' (chantier)'}`); arb.abattus++; if (e.fini) arb.achevesFinis++; }
@@ -1707,9 +1709,11 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'convoiArrive') convoiStats.arrives++;
     else if (e.type === 'convoiFin' && e.detruit) convoiStats.pilles++;
   }
+  // journal-boss : l'instant où le boss passe à moins de 30 tuiles du cerveau (début du vrai combat, la marche d'approche ne compte pas)
+  if (journalBoss && bossMemo.size > 0) for (const h of s.humans.values()) { const m = bossMemo.get(h.id); if (m !== undefined && m.near === undefined && h.hp > 0 && Math.hypot(h.x - s.brain.x, h.y - s.brain.y) < 30) m.near = { tick: s.tick, organs: stats.organsLost }; }
   if (journalBoss && i % (15 * TPS) === 0) {
     for (const h of s.humans.values()) {
-      if (h.type !== 'mecha' && h.type !== 'croiseur' && h.type !== 'zeppelin') continue;
+      if (!estBoss(h.type)) continue;
       let cre = 0, hum = 0, def = 0;
       for (const c of s.creatures.values()) if (c.hp > 0) cre++;
       for (const o of s.humans.values()) if (Math.hypot(o.x - h.x, o.y - h.y) < 25) hum++;
