@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 104,
+    titre: 'Le Mécha-goliath vient plus tard',
+    date: '2026-12-08',
+    points: [
+      'L’assaut 10 est maintenant un assaut ordinaire. Le premier Mécha-goliath vient à l’assaut qui suit ton arrivée au stade 4 (au plus tard à l’assaut 30), avec une escorte plus nombreuse.',
+      'Le boss d’un assaut est décidé à l’annonce : le préavis, l’annonce et l’assaut disent toujours la même chose, même si tu changes de stade pendant le compte à rebours.',
+    ],
+  },
+  {
     version: 103,
     titre: 'Évolutions en catégories',
     date: '2026-12-08',
@@ -56,16 +65,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Réglages : chaque bouton annonce son état aux lecteurs d’écran, le contraste élevé suit celui du système au premier lancement, et le bouton plein écran dit quand il le quittera.',
       'Hauts faits : seuils liés aux vraies valeurs du jeu, et barres de progression pour Gros appétit, Usine vivante, Toile immense, Corps complet et Grouillement.',
       'Téléphone : la barre du haut ne saute plus quand une météo s’annonce, l’étiquette d’assaut se lit sur sol sombre, et un appui long nomme les boutons de vue.',
-    ],
-  },
-  {
-    version: 98,
-    titre: 'Recherche dans le Codex',
-    date: '2026-12-08',
-    points: [
-      'Codex : un champ « Chercher une fiche » trouve une fiche par son nom, sans se soucier des accents, et un bouton Retour ramène où tu étais après un saut vers une fiche.',
-      'Après une défaite, un conseil t’oriente (nodules en cas de famine, sinon Défense). Le compteur du défi rappelle la règle du jour, et le bac à sable n’affiche plus les objectifs ni le tutoriel.',
-      'Nombres écrits à la française partout (« 1,5 s », « 2 500 »), sans valeur aberrante à l’écran.',
     ],
   },
 ];
