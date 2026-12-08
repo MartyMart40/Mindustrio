@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(97);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Clavier et biomasse exacte', 'Production et Évolution plus claires', 'Garder ma progression', 'Guide du milieu de partie', 'Daltonisme et tutoriel', 'Préavis du Mécha']);
+    expect(NOUVEAUTES[0].version).toBe(98);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Recherche dans le Codex', 'Clavier et biomasse exacte', 'Production et Évolution plus claires', 'Garder ma progression', 'Guide du milieu de partie', 'Daltonisme et tutoriel']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {

@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 98,
+    titre: 'Recherche dans le Codex',
+    date: '2026-12-08',
+    points: [
+      'Codex : un champ « Chercher une fiche » trouve une fiche par son nom, sans se soucier des accents, et un bouton Retour ramène où tu étais après un saut vers une fiche.',
+      'Après une défaite, un conseil t’oriente (nodules en cas de famine, sinon Défense). Le compteur du défi rappelle la règle du jour, et le bac à sable n’affiche plus les objectifs ni le tutoriel.',
+      'Nombres écrits à la française partout (« 1,5 s », « 2 500 »), sans valeur aberrante à l’écran.',
+    ],
+  },
+  {
     version: 97,
     titre: 'Clavier et biomasse exacte',
     date: '2026-12-08',
@@ -56,16 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Chaque matière a sa forme (rond, carré, losange…), les barres de vie ont des repères à la moitié et au quart, et le journal un signe par niveau : plus besoin de distinguer les couleurs. Le mode Daltonisme est plus lisible en protanopie.',
       'Tutoriel plus clair : à la souris, un clic pose directement, le « sol rose » devient le tapis vivant, et la Pulsion est expliquée à sa première apparition.',
-    ],
-  },
-  {
-    version: 92,
-    titre: 'Préavis du Mécha',
-    date: '2026-12-08',
-    points: [
-      'Trois assauts avant le premier Mécha-goliath d’une planète, un avertissement te dit de viser le stade 4 et de garder des créatures en réserve.',
-      'Le Perchoir pond enfin une noctule toutes les 16 s, comme annoncé, et le Codex suit les vraies valeurs des nouveautés de nuit.',
-      'Les sauvegardes abîmées ou anciennes ne font plus planter la partie, les boutons tactiles sont plus grands et les sons en rafale ne s’empilent plus.',
     ],
   },
 ];
