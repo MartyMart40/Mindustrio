@@ -9,10 +9,11 @@
  */
 import './galaxie.css';
 import { h } from './dom';
+import { creerBoutonPasser, toucheAcceptee } from './passer';
 import type { ModeCouleurs } from '../render/couleurs';
 import type { Style } from '../render/style';
 import {
-  apresTapVoyage, bornerVue, cadrageInitial, chronoVoyage, fichePlanete, fonduFinal, marqueDepart, nombrePlanetes, opaciteCarte, planeteSous,
+  apresPasserVoyage, apresTapVoyage, bornerVue, cadrageInitial, chronoVoyage, fichePlanete, fonduFinal, marqueDepart, nombrePlanetes, opaciteCarte, planeteSous,
   positionPlanete, progresComete, rayonPlanete, vueVoyage, zoomEntier, zoomerAutour,
 } from './galaxie';
 import type { Records, Vue } from './galaxie';
@@ -51,8 +52,8 @@ export interface VoyageOpts {
   phrase: string;
   /** change de monde, écran couvert. Null si l'essaimage a échoué (déjà annoncé). */
   mid(): ArriveeVoyage | null;
-  /** fin de séquence, réussie ou non */
-  end(): void;
+  /** fin de séquence, réussie ou non ; `passee` : le joueur l'a passée (Échap, Espace, Entrée ou « Passer »), la suite peut l'être aussi */
+  end(passee?: boolean): void;
 }
 
 export class CarteGalactique {
@@ -78,6 +79,7 @@ export class CarteGalactique {
   private voile = 0;
   private fiche: HTMLElement | null = null;
   private enVoyage = false;
+  private passerVoyage: (() => void) | null = null;
   private frameVoyage: ((now: number) => boolean) | null = null;
   private ptrs = new Map<number, { x: number; y: number }>();
   private geste = { x0: 0, y0: 0, t0: 0, bouge: false, dist: 0 };
@@ -85,7 +87,9 @@ export class CarteGalactique {
     if (!this.layer) return;
     // la carte est une fenêtre modale : le jeu derrière ne reçoit aucune touche (Tab et Entrée gardent leur effet par défaut)
     e.stopPropagation();
-    if (e.key !== 'Escape' || this.enVoyage) return;
+    // pendant le voyage, Échap, Espace et Entrée le passent (une seule fois par appui)
+    if (this.enVoyage) { if (this.passerVoyage && toucheAcceptee(e)) { e.preventDefault(); this.passerVoyage(); } return; }
+    if (e.key !== 'Escape') return;
     if (this.fiche) this.fermerFiche(); else this.fermer();
   };
 
@@ -130,7 +134,7 @@ export class CarteGalactique {
     // le focus revient là où il était (bouton du Menu ou de l'accueil), s'il existe encore à l'écran
     if (avant && avant.isConnected && !avant.closest('[hidden]')) avant.focus({ preventScroll: true });
     this.ptrs.clear();
-    this.enVoyage = false; this.frameVoyage = null;
+    this.enVoyage = false; this.frameVoyage = null; this.passerVoyage = null;
   }
 
   private mesurer(): boolean {
@@ -378,18 +382,27 @@ export class CarteGalactique {
     let fini = false, midFait = false, arriveeFaite = false, souffle = false, skip = depart, opa = -1, texteVu = '';
     const t0 = performance.now();
     const clock = (now: number): number => (fige ? depart : (now - t0) / 1000 + skip);
+    let passee = false;
     const finir = (): void => {
       if (fini) return;
       fini = true;
       this.enVoyage = false; this.frameVoyage = null;
       // la suite (chute du cerveau) se monte avant qu'on retire la carte : pas d'éclair du jeu entre les deux
-      try { o.end(); } finally { this.demonter(); }
+      try { o.end(passee); } finally { this.demonter(); }
     };
-    layer.addEventListener('pointerdown', () => {
+    layer.addEventListener('pointerdown', (e) => {
+      if ((e.target as HTMLElement).closest('.passer-btn')) return;
       const now = performance.now();
       const nt = apresTapVoyage(clock(now), c);
       if (nt !== null) skip += nt - clock(now);
     });
+    const passer = (): void => {
+      const now = performance.now();
+      const nt = apresPasserVoyage(clock(now), c);
+      if (nt !== null) { skip += nt - clock(now); passee = true; passerBtn.remove(); this.passerVoyage = null; }
+    };
+    const passerBtn = creerBoutonPasser(layer, passer);
+    this.passerVoyage = passer;
     try { this.hooks.nappe(true); } catch { /* rien */ }
     this.frameVoyage = (now: number): boolean => {
       if (fini) return false;

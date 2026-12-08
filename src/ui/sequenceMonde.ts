@@ -56,6 +56,17 @@ export function apresTap(t: number, c: Chrono): number | null {
   return null;
 }
 
+/**
+ * Temps de la séquence après « Passer » (Échap, Espace, Entrée ou bouton) à l'instant t : null si c'est trop tôt
+ * ou si l'ouverture est déjà en cours ; sinon l'ouverture sur le jeu. Le changement de monde (`mid`) n'est jamais
+ * sauté : la boucle d'animation le fait toujours, une seule fois, dès que l'horloge l'a dépassé.
+ */
+export function apresPasser(t: number, c: Chrono): number | null {
+  if (t < TAP_DELAI) return null;
+  if (t < c.iris) return c.iris;
+  return null;
+}
+
 /** Opacité du texte d'arrivée (fondu d'entrée, puis de sortie à l'ouverture). */
 export function opaciteArrivee(t: number, c: Chrono): number {
   return borne((t - c.arrivee) / 0.5) * (1 - borne((t - c.iris + 0.1) / 0.4));

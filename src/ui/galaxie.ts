@@ -317,6 +317,16 @@ export function apresTapVoyage(t: number, c: ChronoVoyage): number | null {
   return null;
 }
 
+/**
+ * Temps de la séquence après « Passer » (Échap, Espace, Entrée ou bouton) : null si c'est trop tôt ou si le fondu final
+ * est déjà lancé ; sinon le zoom final. Le changement de monde (`mid`) n'est jamais sauté, la boucle le fait toujours.
+ */
+export function apresPasserVoyage(t: number, c: ChronoVoyage): number | null {
+  if (t < TAP_DELAI) return null;
+  if (t < c.zoom) return c.zoom;
+  return null;
+}
+
 /** Avancement de la comète entre les deux planètes (0 à 1), départ et arrivée en douceur. */
 export function progresComete(t: number, c: ChronoVoyage): number {
   return lisse((t - c.depart) / Math.max(0.001, c.arrivee - c.depart));

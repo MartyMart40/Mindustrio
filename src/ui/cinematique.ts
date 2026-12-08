@@ -7,7 +7,8 @@ import './cinematique.css';
 import { fmt, fmtDuration, h } from './dom';
 import type { Bilan, BilanLigne } from './bilan';
 import { teinterRgba } from '../render/teintes';
-import { apresTap, chrono, contamination, opaciteArrivee } from './sequenceMonde';
+import { TAP_DELAI, apresPasser, apresTap, chrono, contamination, opaciteArrivee } from './sequenceMonde';
+import { creerBoutonPasser, garderJusquAuRelachement, toucheAcceptee } from './passer';
 import { RappelFinChute, apresTapChute, chronoChute } from './chute';
 import { creerScene } from './chuteDessin';
 import type { ParamsChute } from './chuteDessin';
@@ -34,8 +35,12 @@ export interface SwarmOpts {
  * Tant qu'une cinématique est à l'écran (`actif`), le jeu ne reçoit aucune touche (comme pendant le récapitulatif de planète) : l'écouteur,
  * posé en capture, arrête la propagation. La touche garde son effet par défaut (Tab, Entrée sur un bouton). Renvoie la fonction qui le retire.
  */
-export function bloquerClavier(cible: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>, actif: () => boolean): () => void {
-  const onKey = (e: Event): void => { if (actif()) e.stopPropagation(); };
+export function bloquerClavier(cible: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>, actif: () => boolean, surTouche?: (e: KeyboardEvent) => void): () => void {
+  const onKey = (e: Event): void => {
+    if (!actif()) return;
+    e.stopPropagation();
+    if (surTouche && e.type === 'keydown') surTouche(e as KeyboardEvent);
+  };
   cible.addEventListener('keydown', onKey, { capture: true });
   cible.addEventListener('keyup', onKey, { capture: true });
   return () => { cible.removeEventListener('keydown', onKey, { capture: true }); cible.removeEventListener('keyup', onKey, { capture: true }); };
@@ -43,6 +48,8 @@ export function bloquerClavier(cible: Pick<EventTarget, 'addEventListener' | 're
 
 /** Chute du cerveau-mère au lancement d'une partie neuve (voir chute.ts et chuteDessin.ts). */
 export interface ChuteOpts extends Omit<ParamsChute, 'chrono' | 'leger'> {
+  /** la séquence précédente a été passée par le joueur : celle-ci l'est aussi (image d'ouverture directement, sans le son de la chute ni de l'impact) */
+  passee?: boolean;
   /** bruitages : 'chute' au départ, 'impact' au choc (pas en Effets réduits) */
   son(nom: 'chute' | 'impact'): void;
   /** fin de séquence (réussie ou sautée) : le jeu reprend son cours */
@@ -152,6 +159,10 @@ export class Cinematique {
   private rafId = 0;
   private grayed = false;
   private onTap: (() => void) | null = null;
+  /** saute la séquence en cours (touches Échap, Espace, Entrée et bouton « Passer ») ; null quand il n’y a rien à passer */
+  private onPasser: (() => void) | null = null;
+  /** instant de montage du calque, pour la garde contre un geste accidentel */
+  private tMonte = 0;
   private chuteFin = new RappelFinChute();
   /** retire le filtre de touches posé par mount() (voir bloquerClavier) */
   private debloquerClavier: () => void = () => {};
@@ -182,14 +193,35 @@ export class Cinematique {
   private mount(cls: string): HTMLElement {
     this.cancel();
     this.started++;
-    this.debloquerClavier = bloquerClavier(window, () => this.layer !== null);
+    this.tMonte = performance.now();
+    this.debloquerClavier = bloquerClavier(window, () => this.layer !== null, (e) => this.toucheSaut(e));
     const layer = h('div', 'vc-layer ' + cls, undefined, this.root);
     const stop = (e: Event): void => { e.stopPropagation(); if (e.cancelable && !(e.target as HTMLElement).closest('button')) e.preventDefault(); };
     for (const t of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'touchstart', 'touchmove', 'contextmenu', 'wheel']) layer.addEventListener(t, stop, { passive: false });
-    layer.addEventListener('pointerdown', () => { if (this.onTap) this.onTap(); });
+    layer.addEventListener('pointerdown', (e) => { if ((e.target as HTMLElement).closest('.passer-btn')) return; if (this.onTap) this.onTap(); });
     this.layer = layer;
     return layer;
   }
+  /** Échap, Espace ou Entrée : passe la séquence (jamais sur un bouton de choix, qui garde son effet, ni en répétition automatique) */
+  private toucheSaut(e: KeyboardEvent): void {
+    if (!this.onPasser || !toucheAcceptee(e)) return;
+    const t = e.target as HTMLElement | null;
+    if (e.key !== 'Escape' && t && t.closest && t.closest('.vc-btn')) return;
+    e.preventDefault();
+    this.onPasser();
+  }
+  /** Pose le bouton « Passer » et arme la séquence : `saut` est appelé par le bouton et par les touches. */
+  private armerPasser(layer: HTMLElement, saut: () => void): HTMLButtonElement {
+    this.onPasser = saut;
+    return creerBoutonPasser(layer, saut);
+  }
+  /** retire le bouton et les touches de saut (la suite n’est plus à passer) */
+  private desarmerPasser(b: HTMLButtonElement | null): void {
+    this.onPasser = null;
+    if (b) b.remove();
+  }
+  /** un geste trop tôt après le montage (le doigt qui vient de déclencher la séquence) est ignoré */
+  private tropTot(): boolean { return performance.now() - this.tMonte < TAP_DELAI * 1000; }
   private canvas(force = false): { g: CanvasRenderingContext2D; w: number; h: number; sync(): void } | null {
     if (!this.layer || (reduced() && !force)) return null;
     const c = h('canvas', 'vc-cv', undefined, this.layer);
@@ -214,6 +246,7 @@ export class Cinematique {
     this.upd.clear();
     if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = 0; }
     this.onTap = null;
+    this.onPasser = null;
     this.debloquerClavier();
     this.debloquerClavier = () => {};
     this.dropCanvas();
@@ -236,6 +269,7 @@ export class Cinematique {
     if (!layer) { if (then) then(); return; }
     layer.classList.add('vc-out');
     this.onTap = null;
+    this.onPasser = null;
     this.after(520, () => { this.end(); if (then) then(); });
   }
   private title(parent: HTMLElement, text: string, quiet: boolean): HTMLElement {
@@ -279,8 +313,12 @@ export class Cinematique {
     const cv = this.canvas();
     if (cv) this.runConquestFx(cv);
 
-    let showing = false;
+    let showing = false, tout = false;
+    let passerBtn: HTMLButtonElement | null = null;
     const showAll = (): void => {
+      tout = true;
+      this.onTap = null;
+      this.desarmerPasser(passerBtn);
       for (const r of rowEls) { r.el.classList.add('vc-on'); r.val.textContent = r.l.v; }
       for (const m of medalEls) m.classList.add('vc-on');
       actions.classList.add('vc-on');
@@ -290,7 +328,6 @@ export class Cinematique {
     const reveal = (): void => {
       if (showing) return;
       showing = true;
-      this.onTap = null;
       sub.classList.add('vc-on');
       layer.classList.add('vc-report');
       if (quiet) { showAll(); return; }
@@ -299,6 +336,7 @@ export class Cinematique {
         if (r.l.n === undefined) return;
         const t0 = performance.now();
         this.run((now) => {
+          if (tout) return false;
           const p = clamp01((now - t0) / 600);
           r.val.textContent = p >= 1 ? r.l.v : this.fmtLine(r.l, r.l.n! * easeOut(p));
           return p < 1;
@@ -306,10 +344,12 @@ export class Cinematique {
       }, this.reportTimers));
       const t = rowEls.length * 120 + 500;
       medalEls.forEach((m, i) => this.after(t + i * 220, () => m.classList.add('vc-on'), this.reportTimers));
-      this.after(t + medalEls.length * 220, () => actions.classList.add('vc-on'), this.reportTimers);
+      this.after(t + medalEls.length * 220, () => { tout = true; this.onTap = null; this.desarmerPasser(passerBtn); actions.classList.add('vc-on'); }, this.reportTimers);
     };
     // un toucher pendant les 1,6 premières secondes : tout est affiché d'un coup
-    this.onTap = () => { for (const id of this.reportTimers) clearTimeout(id); this.reportTimers.clear(); showing = true; this.onTap = null; showAll(); };
+    const sauter = (): void => { if (this.tropTot()) return; for (const id of this.reportTimers) clearTimeout(id); this.reportTimers.clear(); showing = true; showAll(); };
+    this.onTap = sauter;
+    passerBtn = this.armerPasser(layer, sauter);
     this.after(quiet ? 700 : 1600, reveal);
   }
 
@@ -382,6 +422,11 @@ export class Cinematique {
       const nt = apresTap(clock(now), c);
       if (nt !== null) skip += nt - clock(now);
     };
+    const passerBtn = this.armerPasser(layer, () => {
+      const now = performance.now();
+      const nt = apresPasser(clock(now), c);
+      if (nt !== null) { skip += nt - clock(now); this.desarmerPasser(passerBtn); }
+    });
 
     // planète quittée : sprite et calque de contamination, créés une fois
     const small = this.hooks.lowDetail() || (cv ? Math.min(cv.w, cv.h) < 520 : false);
@@ -542,22 +587,30 @@ export class Cinematique {
     if (!cv) { finish(); return; }
     const scene = creerScene({ ...o, chrono: c, leger: this.hooks.lowDetail() || Math.min(cv.w, cv.h) < 420 });
     const t0 = performance.now();
-    let skip = 0, sautee = false, choc = false, passant = false;
+    let skip = o.passee ? c.ouvre : 0, sautee = !!o.passee, choc = false, passant = false, retenu = false;
     const clock = (now: number): number => (now - t0) / 1000 + skip;
-    this.onTap = () => {
+    // un seul saut : l'écran reste capteur tant que le doigt qui l'a donné est posé, pour ne rien poser sur le jeu dessous
+    const saute = (auToucher: boolean): void => {
       const now = performance.now();
       const nt = apresTapChute(clock(now), c);
       if (nt === null) return;
       if (clock(now) < c.impact) sautee = true;
       skip += nt - clock(now);
+      this.desarmerPasser(passerBtn);
+      if (auToucher && !retenu) {
+        retenu = true;
+        garderJusquAuRelachement(() => { retenu = false; if (passant && this.layer === layer) layer.style.pointerEvents = 'none'; });
+      }
     };
-    if (!o.reduit) o.son('chute');
+    this.onTap = () => saute(true);
+    const passerBtn: HTMLButtonElement = this.armerPasser(layer, () => saute(false));
+    if (!o.reduit && !o.passee) o.son('chute');
     const frame = (now: number): boolean => {
       if (done) return false;
       const t = clock(now);
       if (t >= c.fin) { finish(); return false; }
       if (!choc && t >= c.impact) { choc = true; if (!o.reduit && !sautee) o.son('impact'); }
-      if (!passant && t >= c.ouvre) { passant = true; this.onTap = null; layer.style.pointerEvents = 'none'; }
+      if (!passant && t >= c.ouvre) { passant = true; this.onTap = null; this.desarmerPasser(passerBtn); if (!retenu) layer.style.pointerEvents = 'none'; }
       cv.sync();
       scene.dessiner(cv.g, cv.w, cv.h, t);
       return true;
@@ -587,7 +640,9 @@ export class Cinematique {
       this.grayed = g; // le filtre reste derrière le panneau, retiré au prochain chargement
       done();
     };
-    this.onTap = finish;
+    const sauter = (): void => { if (this.tropTot()) return; this.desarmerPasser(passerBtn); finish(); };
+    this.onTap = sauter;
+    const passerBtn: HTMLButtonElement = this.armerPasser(layer, sauter);
     this.after(300, () => phrase.classList.add('vc-on'));
     const cv = this.canvas();
     if (cv) {
