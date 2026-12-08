@@ -149,6 +149,7 @@ export function echellePoussiere(type: HumanId): number {
     case 'rouleau': return 2.6;
     case 'moissonneuse': return 2.2;
     case 'phare': return 2;
+    case 'pompe': return 2.2;
     default: return 0;
   }
 }

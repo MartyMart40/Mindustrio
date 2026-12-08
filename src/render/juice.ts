@@ -369,6 +369,48 @@ export class Juice {
         this.ring(ev.tx, ev.ty, 0.3, 3, 0.7, C_BIO, 0.2, true);
         break;
       }
+      case 'pompePlante': {
+        // la Pompe-vampire se plante : onde de choc verte, gerbe de terre, un tremblement bref (rien en Effets réduits)
+        this.ring(ev.x, ev.y, 0.6, 7, 1.0, C_BIO, 0.3, true);
+        this.ring(ev.x, ev.y, 0.4, 4, 0.8, C_TERRE, 0.22, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 24, 0.8, 3.6, 1.0, 0.16, C_TERRE, C_TERRE2, 3);
+        if (this.vis(ev.x, ev.y, 14)) this.shake(3);
+        break;
+      }
+      case 'pompeAspire': {
+        // une aspiration : un anneau vert se resserre sur le cerveau, la quantité prise s'affiche en rouge-vert au-dessus de lui, quelques gouttes à la cuve
+        this.ring(ev.tx, ev.ty, 2.6, 1.2, 0.7, C_BIO, 0.2, false);
+        let k = 0;
+        for (const id of Object.keys(ev.pris) as (keyof typeof ITEMS)[]) {
+          const v = ev.pris[id] ?? 0;
+          if (v >= 1 && this.vis(ev.tx, ev.ty, 8) && k < 3) { this.text(ev.tx, ev.ty - 1.6, '-' + Math.round(v) + ' ' + ITEMS[id].name.toLowerCase(), colorIndex(ITEMS[id].color), -k * 13, 1.4); k++; }
+        }
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 5, 0.5, 1.8, 0.7, 0.1, C_BIO, C_PALE, -0.4);
+        break;
+      }
+      case 'pompePleine': {
+        // cuve pleine : les vannes claquent, vapeur blanche
+        this.ring(ev.x, ev.y, 0.6, 5, 0.9, C_EAU, 0.26, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 16, 0.6, 2.4, 1.2, 0.17, C_TEXTE, C_EAU, -0.5);
+        break;
+      }
+      case 'pompeRend': {
+        // la cuve éclate : une grande gerbe verte et la matière rendue s'affiche
+        this.ring(ev.x, ev.y, 0.8, 9, 1.2, C_BIO, 0.34, true);
+        let k = 0;
+        for (const id of Object.keys(ev.rendu) as (keyof typeof ITEMS)[]) {
+          const v = ev.rendu[id] ?? 0;
+          if (v >= 1 && this.vis(ev.x, ev.y, 10) && k < 4) { this.text(ev.x, ev.y - 1.2, '+' + Math.round(v) + ' ' + ITEMS[id].name.toLowerCase(), colorIndex(ITEMS[id].color), -k * 13, 1.8); k++; }
+        }
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 44, 1.2, 6.5, 1.2, 0.18, C_BIO, C_PALE, 3);
+        this.burst(ev.x, ev.y, 14, 1, 4, 1, 0.14, C_DEBRIS, C_SOMBRE, 4);
+        if (this.vis(ev.x, ev.y, 14)) this.shake(3);
+        break;
+      }
       case 'phareTir': {
         // canon-lampe : petite onde rouge sur l'organe éclairé (pas de tremblement)
         this.ring(ev.tx, ev.ty, 0.3, 1.8, 0.4, C_ROUGE, 0.2, true);

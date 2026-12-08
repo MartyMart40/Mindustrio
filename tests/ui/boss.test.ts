@@ -169,22 +169,23 @@ describe('sons des boss', () => {
 
 describe('préavis du premier boss', () => {
   it('le premier boss possible est le Mécha, à l’assaut qui suit le dixième', () => {
-    for (const p of [1, 5, 7]) expect(premierBoss(p)).toEqual({ boss: 'mecha', assaut: 11 });
+    for (const p of [1, 2, 3]) expect(premierBoss(p)).toEqual({ boss: 'mecha', assaut: 11 });
+    for (const p of [4, 5, 7]) expect(premierBoss(p)).toEqual({ boss: 'mecha', assaut: 12 }); // (la Pompe-vampire tient l'assaut 10 : le Mécha attend l'assaut 12)
   });
   it('préavis seulement dans les assauts qui précèdent le premier Mécha, et tant qu’il n’est pas venu', () => {
     expect(preavisBoss(5, 3, 7)?.id).toBe('boss-preavis:gyrodyne:5'); // (le préavis du Gyrodyne-faucheur, assaut 8)
     expect(preavisBoss(5, 3, 8)).not.toBeNull();
-    expect(preavisBoss(5, 3, 10)).not.toBeNull();
-    expect(preavisBoss(5, 3, 11)).toBeNull();
+    expect(preavisBoss(5, 3, 11)).not.toBeNull();
     expect(preavisBoss(5, 3, 12)).toBeNull();
-    expect(preavisBoss(5, 4, 9, true)).toBeNull();
+    expect(preavisBoss(3, 3, 11)).toBeNull();
+    expect(preavisBoss(3, 4, 9, true)).toBeNull();
   });
   it('texte : attendre le stade 4 au stade 3, assaut 11 au stade 4, identifiant par planète', () => {
-    const a = preavisBoss(6, 3, 8)!;
+    const a = preavisBoss(3, 3, 8)!;
     expect(a.texte).toBe('Un Mécha-goliath viendra à l’assaut qui suivra ton arrivée au stade 4 : vise le stade 4 et garde des créatures en réserve.');
-    expect(a.id).toBe('boss-preavis:6');
-    expect(preavisBoss(6, 4, 8)!.texte).toBe('Un Mécha-goliath accompagnera l’assaut 11 : garde des créatures en réserve.');
-    expect(preavisBoss(7, 3, 8)!.id).not.toBe(a.id);
+    expect(a.id).toBe('boss-preavis:3');
+    expect(preavisBoss(3, 4, 8)!.texte).toBe('Un Mécha-goliath accompagnera l’assaut 11 : garde des créatures en réserve.');
+    expect(preavisBoss(2, 3, 8)!.id).not.toBe(a.id);
     expect(a.texte).not.toMatch(TIRET);
     expect(a.texte).not.toContain('case');
   });

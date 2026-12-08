@@ -55,7 +55,8 @@ describe('calendrier des boss', () => {
     expect(bossOf(BOSS.croiseurPlanet - 1, 15)).toBe('moissonneuse'); // (la planète 2 a la Moissonneuse-trancheuse à l'assaut 15)
     for (const n of [15, 35, 55]) expect(bossOf(BOSS.croiseurPlanet, n), 'assaut ' + n).toBe('croiseur');
     expect(bossOf(BOSS.croiseurPlanet, 25)).toBeNull();
-    expect(bossOf(5, 10)).toBeNull();
+    expect(bossOf(3, 10)).toBeNull(); // (l'assaut 10 est ordinaire avant la planète 4)
+    expect(bossOf(5, 10)).toBe('pompe');
   });
 });
 

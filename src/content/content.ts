@@ -1007,7 +1007,7 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'camion';
+  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'pompe' | 'camion';
   /** bac à sable : peut être posé à la main (les boss le sont toujours). */
   bac?: boolean;
   /** boss : rare, annoncé à l'avance, barre de vie en haut de l'écran, grosse récompense à sa chute. */
@@ -1063,6 +1063,11 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     name: 'Tour-phare', hp: 14000, damage: 0, cooldown: 30, range: 0, speed: 0.6, color: '#e6dca8', flying: false, cost: 0, fromWave: 6, vsStructure: 1,
     role: 'phare', boss: true, vision: 6,
     desc: 'Boss d’épreuve : tour roulante à grande lanterne, dont le faisceau balaie ta colonie. Ce qu’il éclaire est révélé et fragilisé (les organes encaissent davantage) et son canon-lampe y tire ; les humains de l’escorte frappent plus fort dans la lumière, et les noctules éblouies fuient. Contre-jeu : la nuit, un Fanal allumé détourne son faisceau et l’arrête ; toutes les 21 s la lanterne surchauffe, la lumière s’éteint et la lanterne s’expose : tire dessus. Tant qu’elle tient, la tour ne subit presque rien ; sans elle, plus de lumière du tout. Elle ne touche jamais au cerveau.',
+  },
+  pompe: {
+    name: 'Pompe-vampire', hp: 16000, damage: 0, cooldown: 30, range: 0, speed: 0.6, color: '#7e8f4a', flying: false, cost: 0, fromWave: 10, vsStructure: 1,
+    role: 'pompe', boss: true, vision: 6,
+    desc: 'Boss d’épreuve : camion-citerne géant sur chenilles. Il roule jusqu’à 14 tuiles du cerveau, se plante dans le sol et aspire ton stock par des tuyaux : biomasse, fer et chitine coulent vers sa cuve de verre (jauge verte sous sa barre de vie), au plus un quart de ce que tu avais, jamais assez pour te laisser mourir de faim. Il ne tire pas. Abats-le avant que la cuve soit pleine pour récupérer une bonne part du liquide volé ; sinon il repart avec. Enseigne à dépenser ses réserves avant l’assaut et à tenir un revenu solide.',
   },
   croiseur: {
     name: 'Croiseur aérien', hp: 22000, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#4a5878', flying: true, cost: 0, fromWave: 15, vsStructure: 1,
@@ -1303,8 +1308,28 @@ export const BOSS = {
     /** assaut forcé par le bot (--x-phare) : 0 = aucun. */
     force: 0,
   },
+  /**
+   * Pompe-vampire (boss d'épreuve de l'économie, au sol, sans arme). Elle roule (vite en route : `transit` fois au-delà de `transitDist` tuiles du cerveau) jusqu'à
+   * `plante` tuiles du cerveau et s'y plante (immobile). Elle aspire alors, une fois par seconde, `taux` de la réserve de départ de chaque matière de `matieres`
+   * (la réserve est mesurée à la plantation) vers sa cuve, sans jamais dépasser `plafond` de cette réserve par matière ni `plafondAbs` unités, et sans jamais
+   * laisser la biomasse sous `plancherBio` : elle ne cause donc jamais de famine fatale. Cuve pleine (ou après `aspire` tics), elle ferme ses vannes (`fermeture` tics) puis repart avec.
+   * Détruite avant, elle rend `rendu` de ce que contient sa cuve. Blindage (`blindage` de sa vie maximale par seconde, réserve de `banque` secondes) : un combat
+   * dure au moins 1 / blindage secondes de tir. Elle repart d'elle-même après `tenue` tics passés à moins de `engage` tuiles du cerveau, comme les autres boss d'épreuve.
+   */
+  pompe: {
+    plante: 14, transit: 4, transitDist: 45,
+    matieres: <ItemId[]>['biomasse', 'fer', 'chitine'], taux: 0.005, plafond: 0.25, plafondAbs: 2500, plancherBio: 120, rendu: 0.75, aspire: 80 * TPS, fermeture: 6 * TPS,
+    murs: 40, blindage: 0.011, banque: 3, engage: 30, tenue: 150 * TPS,
+    /** assaut ordinaire d'escorte : part du budget normal. */
+    escorte: 0.2,
+    /** à partir de cette planète, et assaut où elle vient (l'assaut 10, jusqu'ici ordinaire ; le Mécha anticipé ne vient jamais à côté). */
+    planeteMin: 4, assaut: 10,
+    /** assaut forcé par le bot (--x-pompe) : 0 = aucun. */
+    force: 0,
+  },
   /** récompense à la chute (ressources rares). */
   reward: <Record<BossId, Cost>>{
+    pompe: { or: 300, chitine: 300, neurogel: 200 } as Cost,
     phare: { or: 250, chitine: 250, methane: 200, neurogel: 200, ichor: 20 } as Cost,
     moissonneuse: { or: 200, chitine: 200, methane: 150, neurogel: 100 } as Cost,
     gyrodyne: { or: 200, chitine: 250, methane: 200, neurogel: 150 } as Cost,

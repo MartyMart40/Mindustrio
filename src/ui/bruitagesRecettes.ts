@@ -547,6 +547,25 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       T('sawtooth', 600 * r, 160 * r, 1.0, 0.04 * vol, 0, 0.03);
       N('bandpass', 1500, 900, 1.0, 0.04 * vol, 0.1, 0.8);
       break;
+    case 'pompePlante':
+      // la pompe se plante : un coup sourd de masse dans le sol, un grincement de vérins, puis le sifflement d'une vanne qui s'ouvre
+      T('sine', 90 * r, 38 * r, 0.7, 0.12 * vol, 0, 0.004);
+      N('lowpass', 500, 200, 0.5, 0.08 * vol, 0, 0.6, 0.004);
+      T('sawtooth', 180 * r, 130 * r, 0.7, 0.04 * vol, 0.15, 0.05);
+      N('highpass', 3200, 1800, 0.9, 0.05 * vol, 0.6, 1.0, 0.1);
+      break;
+    case 'pompeAspire':
+      // aspiration : un gargouillis liquide qui monte, un ronflement de moteur de pompe
+      T('sawtooth', 70 * r, 90 * r, 0.5, 0.035 * vol, 0, 0.05);
+      T('sine', 180 * r, 420 * r, 0.45, 0.05 * vol, 0, 0.03);
+      N('bandpass', 700, 1300, 0.5, 0.05 * vol, 0.05, 1.5, 0.05);
+      break;
+    case 'pompeRend':
+      // la cuve éclate : fracas de verre, grande gerbe d'eau qui retombe
+      for (let k = 0; k < 5; k++) N('highpass', 3800 - k * 300, 2400, 0.05, 0.06 * vol, k * 0.03, 1.4, 0.002);
+      N('lowpass', 1800, 300, 0.9, 0.09 * vol, 0.04, 0.6, 0.01);
+      T('sine', 120 * r, 50 * r, 0.5, 0.08 * vol, 0.03, 0.01);
+      break;
     case 'phareBourdon':
       // le projecteur qui ronronne : un bourdonnement de transformateur, une note aiguë de lampe à arc qui vacille
       T('sawtooth', 100 * r, 100 * r, 0.9, 0.04 * vol, 0, 0.1);

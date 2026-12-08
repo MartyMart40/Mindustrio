@@ -19,7 +19,7 @@ import { nodeAt } from './world';
 const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur', 'eclaireur', 'sapeur', 'artilleur', 'barge', 'lancefilets', 'renifleur', 'chasseur', 'lanceflammes', 'brouilleur'];
 /** poids de tirage de base de chaque type. */
 const BASE_WEIGHT: Record<HumanId, number> = {
-  soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0, mecha: 0, croiseur: 0, zeppelin: 0, rouleau: 0, gyrodyne: 0, moissonneuse: 0, phare: 0,
+  soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0, mecha: 0, croiseur: 0, zeppelin: 0, rouleau: 0, gyrodyne: 0, moissonneuse: 0, phare: 0, pompe: 0,
   eclaireur: 2, sapeur: 1.2, artilleur: 0.8, barge: 0.5,
   // riposte : nuls de base, ils ne sont tirés que si le joueur a des volants ou des fouisseuses (voir weights)
   lancefilets: 0, renifleur: 0, chasseur: 0, camion: 0,
@@ -57,7 +57,8 @@ export const MECHA_ASSAUT_MIN = BOSS.every + 1;
  * `stade` : stade d'évolution de la colonie (absent : on ignore la condition de stade, pour les annonces lointaines). Pur.
  */
 export function bossOf(planet: number, n: number, stade?: number, mechaDone = false): HumanId | null {
-  if (n === BOSS.every) return null;
+  // l'assaut 10 reste ordinaire, sauf la Pompe-vampire (dès la planète 4) ou un boss forcé par le bot
+  if (n === BOSS.every) return pompeAt(planet, n);
   const fixe = bossFixe(planet, n);
   if (fixe !== null) return fixe;
   // Mécha anticipé : jamais juste avant ni juste après un autre boss du calendrier (pas deux boss de suite : Croiseur 15 ou 20, Moissonneuse, Zeppelin...) ; il attend alors l'assaut suivant
@@ -67,12 +68,28 @@ export function bossOf(planet: number, n: number, stade?: number, mechaDone = fa
 
 /** Vrai si l'assaut juste avant ou juste après n porte un boss du calendrier (hors Mécha anticipé). */
 function bossVoisin(planet: number, n: number): boolean {
-  for (const m of [n - 1, n + 1]) if (m >= 1 && m !== BOSS.every && (bossFixe(planet, m) !== null || bossTardif(planet, m, undefined) !== null)) return true;
+  for (const m of [n - 1, n + 1]) {
+    if (m < 1) continue;
+    if (m === BOSS.every) { if (pompeAt(planet, m) !== null) return true; continue; } // l'assaut 10 n'a que la Pompe-vampire
+    if (bossFixe(planet, m) !== null || bossTardif(planet, m, undefined) !== null) return true;
+  }
   return false;
+}
+
+/**
+ * Pompe-vampire : l'épreuve de l'économie, dès la planète 4, à l'assaut 10 (le seul boss de l'assaut 10, qui est sinon ordinaire). Les boss du calendrier voisins
+ * sont à deux assauts ou plus (Tour-phare 6, Gyrodyne 8, puis Croiseur 15) ; le Mécha anticipé évite les assauts 9 et 11 (voir bossVoisin). Forcée par le bot : à l'assaut demandé. Pur.
+ */
+function pompeAt(planet: number, n: number): HumanId | null {
+  const P = BOSS.pompe;
+  if (P.force > 0) return n === P.force ? 'pompe' : null;
+  return planet >= P.planeteMin && n === P.assaut ? 'pompe' : null;
 }
 
 /** Boss d'épreuve du calendrier (Rouleau-forge, Gyrodyne-faucheur, Tour-phare, Moissonneuse-trancheuse), prioritaires sur le Mécha anticipé ; null sinon. */
 function bossFixe(planet: number, n: number): HumanId | null {
+  // Pompe-vampire (bot : assaut forcé) : elle prend l'assaut demandé avant tout autre
+  if (BOSS.pompe.force > 0 && n === BOSS.pompe.force) return 'pompe';
   // Tour-phare forcée par le bot : elle prend l'assaut demandé avant tout autre
   const T = BOSS.phare;
   if (T.force > 0 && n === T.force) return 'phare';
@@ -133,6 +150,7 @@ function budgetFor(n: number, alerte: number, boss: HumanId | null): number {
   if (boss === 'rouleau') return Math.floor(b * BOSS.rouleau.escorte);
   if (boss === 'moissonneuse') return Math.floor(b * BOSS.moissonneuse.escorte);
   if (boss === 'phare') return Math.floor(b * BOSS.phare.escorte);
+  if (boss === 'pompe') return Math.floor(b * BOSS.pompe.escorte); // l'assaut 10 n'est pas doublé : escorte réduite
   if (boss === 'gyrodyne') return Math.floor(b * BOSS.gyrodyne.escorte); // épreuve : assaut ordinaire, escorte réduite
   return Math.floor(boss !== null && (boss === 'mecha' || n % BOSS.every === 0) ? b * 2 : b); // (l'assaut 10 n'a plus de boss : il n'est pas doublé)
 }

@@ -135,7 +135,7 @@ import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
 import { suiviAssautVide, suivreAssautReplie } from './replie';
 import { Hud, nodeLabel } from './hud';
 import { TOOL_KEYS, TOUCHES_ACTIONS, TOUCHES_PANNEAUX, TOUCHES_VUE, directionCurseur } from './raccourcis';
-import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien, bossConseilReseau, bossConseilNuit, branchesFragilesIndice } from './boss';
+import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien, bossConseilReseau, bossConseilNuit, bossConseilStock, branchesFragilesIndice, recompenseTexte } from './boss';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
 import { CONSEIL_CONVOI, GROUPE_CONVOI, aDesBibittesDAttaque, convoiAnnonceJournal, convoiAnnonceTexte, convoiArriveTexte, convoiBilan, convoiCamionTexte } from './convoi';
@@ -3012,6 +3012,7 @@ export function mount(root: HTMLElement): void {
             adviseOnce('boss-' + ev.boss, bossConseil(ev.boss));
             { const rs = bossConseilReseau(game, ev.boss); if (rs !== null) adviseOnce('boss-reseau', rs); }
             { const nu = bossConseilNuit(game, ev.boss); if (nu !== null) adviseOnce('boss-nuit', nu); }
+            { const st = bossConseilStock(game, ev.boss); if (st !== null) adviseOnce('boss-stock', st); }
             { const dca = bossConseilAerien(game, ev.boss); if (dca !== null) adviseOnce(ev.boss === 'gyrodyne' ? 'boss-dca-gyrodyne' : 'boss-dca', dca); }
             sfx.play('alerte');
           }
@@ -3132,8 +3133,27 @@ export function mount(root: HTMLElement): void {
         case 'gyroRage':
           hud.toast('Le Gyrodyne-faucheur fume : il est presque à terre, mais il accélère ses passes.', 'good', { x: ev.x, y: ev.y }, 'boss-rage');
           break;
+        case 'pompePlante':
+          // la Pompe-vampire se plante : le sol tremble, les tuyaux plongent et la cuve s'ouvre
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 90) sfx.play('pompePlante');
+          adviseOnce('pompe-plante', 'La Pompe-vampire s’est plantée près de ton cerveau : un tuyau vert l’y relie et sa cuve de verre va se remplir de ton stock. Plus tu l’abats vite, moins elle prend, et ' + Math.round(BOSS.pompe.rendu * 100) + ' % de sa cuve te revient à sa chute.');
+          break;
+        case 'pompeAspire':
+          if (Math.hypot(ev.tx - cam.x, ev.ty - cam.y) < 60) sfx.play('pompeAspire');
+          adviseOnce('pompe-aspire', 'La Pompe-vampire aspire ton stock (les chiffres au-dessus du cerveau). Elle ne prend jamais plus de ' + Math.round(BOSS.pompe.plafond * 100) + ' % de ce que tu avais, ni ta dernière biomasse : la jauge verte sous sa barre montre sa cuve. Détruis-la avant qu’elle soit pleine.');
+          break;
+        case 'pompePleine':
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 80) sfx.play('rouleauSifflet');
+          hud.toast('La cuve de la Pompe-vampire est pleine : elle ferme ses vannes et va repartir avec. Abats-la encore pour récupérer ce qu’elle a pris.', 'bad', { x: ev.x, y: ev.y }, 'pompe-pleine');
+          break;
+        case 'pompeRend':
+          // la cuve éclate : une bonne part du stock volé revient
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 90) sfx.play('pompeRend');
+          { const t = recompenseTexte(ev.rendu); if (t !== '') hud.toast('La cuve de la Pompe-vampire éclate : ' + t + ' te reviennent.', 'good', { x: ev.x, y: ev.y }, 'pompe-rend'); }
+          break;
         case 'bossRepart':
           hud.banner(HUMANS[ev.boss].name + ' repart', false);
+          if (ev.boss === 'pompe') { hud.toast('La Pompe-vampire repart avec sa cuve : ce qu’elle a aspiré est perdu. Plus de défense autour du cerveau l’aurait abattue à temps.', 'info', { x: ev.x, y: ev.y }, 'boss'); break; }
           hud.toast(HUMANS[ev.boss].name + ' s’éloigne, sans avoir été abattu : pas de butin. Une défense antiaérienne plus solide aurait pu le terrasser.', 'info', { x: ev.x, y: ev.y }, 'boss');
           break;
         case 'zepAlerte':
