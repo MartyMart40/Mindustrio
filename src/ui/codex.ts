@@ -3,7 +3,7 @@
  * Si un chiffre change dans les données, l'aide suit toute seule.
  */
 import {
-  AIR_MIN_RANGE, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
+  AIR_MIN_RANGE, LANCEFLAMMES, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
   ARBRE, ARCHE, BOONS, ERUPTION, VOLCAN, ESCADRILLE, MEDUSE_CEL, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
@@ -410,7 +410,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   for (const id of hs) {
     const d = HUMANS[id];
     const e = entryPortrait(hu, fichePour('humain', id), d.name,
-      id === 'mecha' ? 'BOSS, assauts 10, 30, 50...' : id === 'croiseur' ? 'BOSS, assauts 20, 40... (et 15, 35... dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'zeppelin' ? 'BOSS, dès la planète ' + BOSS.zeppelinPlanet + ', assauts 35, 55, 75... (en alternance avec le Croiseur)' : id === 'titan' ? 'Colosse, dès l’assaut 20 et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : d.vsMega !== undefined ? 'Riposte aux méga-bibittes, dès l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
+      id === 'mecha' ? 'BOSS, assauts 10, 30, 50...' : id === 'croiseur' ? 'BOSS, assauts 20, 40... (et 15, 35... dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'zeppelin' ? 'BOSS, dès la planète ' + BOSS.zeppelinPlanet + ', assauts 35, 55, 75... (en alternance avec le Croiseur)' : id === 'titan' ? 'Colosse, dès l’assaut 20 et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : d.vsMega !== undefined ? 'Riposte aux méga-bibittes, dès l’assaut ' + d.fromWave : d.role === 'lanceflammes' ? 'Riposte aux masses, dès la planète ' + LANCEFLAMMES.planete + ' et l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
     const rows: [string, string][] = [];
     if (id === 'camion') {
       // convoi de ravitaillement : pas d'arme, des règles propres
@@ -438,6 +438,13 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Contre les colosses', 'dégâts x' + num(d.vsMega) + ' sur les méga-bibittes, et son câble de harpon les ralentit de ' + Math.round(d.harpon.slow * 100) + ' % pendant ' + num(d.harpon.ticks / TPS) + ' s. Contre toute autre créature, ses dégâts sont divisés par ' + num(1 / (d.vsLight ?? 1)) + '.']);
       rows.push(['Il vient si tu as des méga-bibittes', 'plus tu en as en vie, plus il est nombreux (jusqu’à ' + RIPOSTE.chasseur.cap + ' par assaut), et un Arbre-monde achevé en attire davantage. Sans méga-bibitte, il ne vient jamais.']);
       rows.push(['Baliste lourde', 'dès qu’une méga-bibitte vit, chaque bastion et la forteresse arment une baliste (une fois pour toutes) : un trait de ' + BALISTE.damage + ' dégâts toutes les ' + Math.round(BALISTE.cooldown / TPS) + ' s sur la méga la plus proche, portée ' + BALISTE.range + ' tuiles.']);
+    }
+    if (d.role === 'lanceflammes') {
+      const L = LANCEFLAMMES;
+      rows.push(['Cône de flammes', 'toute créature au sol dans un cône de ' + num(L.cone.portee) + ' tuiles devant lui subit ' + num(d.damage * L.creature) + ' dégâts par salve (un peu moins au bout), toutes les ' + sec(d.cooldown) + '. Les volants ne sont jamais touchés.']);
+      rows.push(['Terrain en feu', 'chaque salve enflamme le sol un instant : ' + num(L.braise.dps) + ' dégâts par seconde aux créatures au sol qui y restent, ' + num(L.braise.ticks / TPS) + ' s.']);
+      rows.push(['Réservoir', 'à sa mort, le réservoir dorsal explose sur ' + num(L.reservoir.rayon) + ' tuiles : ' + L.reservoir.creatures + ' dégâts aux créatures au sol, ' + L.reservoir.humains + ' aux humains proches (d’autres lance-flammes compris), un peu aux structures. Abats-le de loin, ou loin de ses camarades.']);
+      rows.push(['Il vient quand tu masses tes créatures', 'à partir de la planète ' + L.planete + ' et de l’assaut ' + d.fromWave + ' ; plus tes créatures au sol sont serrées les unes contre les autres, plus il est probable dans un assaut. Éparpille-les ou frappe-le de loin.']);
     }
     if (id === 'zeppelin') {
       const Z = BOSS.zeppelin;

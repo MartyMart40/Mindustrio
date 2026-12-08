@@ -498,6 +498,13 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       N('lowpass', 800, 150, 0.1, 0.16 * vol, 0, 1);
       N('bandpass', 2800 * r, 1700, 0.07, 0.05 * vol, 0.03, 2);
       break;
+    case 'flamme':
+      // lance-flammes : souffle qui rugit (bruit filtré qui monte puis retombe), grondement de gaz et crépitement d'étincelles
+      N('bandpass', 700 * r, 1500, 0.3, 0.12 * vol, 0, 1.2, 0.05);
+      N('lowpass', 420, 220, 0.3, 0.1 * vol, 0, 1, 0.04);
+      T('sawtooth', 70 * r, 55 * r, 0.26, 0.03 * vol, 0, 0.04);
+      C('highpass', 3800, 2800, 0.24, 0.03 * vol, 0.04, 1, 1.6);
+      break;
     case 'dard':
       // dard : sifflement fin qui plonge, petit claquement à l'impact
       T('sine', 1900 * r, 520 * r, 0.16, 0.07 * vol);

@@ -55,7 +55,7 @@ export function actionsAnimees(n: NiveauAnim): boolean { return n === 'complet';
 export type ModeAnim = 'pied' | 'pattes' | 'roues' | 'vol';
 
 const MODES: Record<HumanId, ModeAnim> = {
-  soldat: 'pied', eclaireur: 'pied', incinerateur: 'pied', sapeur: 'pied', artilleur: 'pied', lancefilets: 'pied', chasseur: 'pied',
+  soldat: 'pied', eclaireur: 'pied', incinerateur: 'pied', sapeur: 'pied', artilleur: 'pied', lancefilets: 'pied', chasseur: 'pied', lanceflammes: 'pied',
   renifleur: 'pattes', marcheur: 'pattes', titan: 'pattes', mecha: 'pattes',
   camion: 'roues',
   drone: 'vol', barge: 'vol', croiseur: 'vol', zeppelin: 'vol',
@@ -64,7 +64,7 @@ export function modeAnim(type: HumanId): ModeAnim { return MODES[type]; }
 
 /** Longueur (tuiles) d'un cycle complet de marche : la cadence suit la vitesse réelle, pas l'horloge. */
 const FOULEE: Record<HumanId, number> = {
-  soldat: 0.8, eclaireur: 1.3, incinerateur: 0.7, sapeur: 0.75, artilleur: 0.7, lancefilets: 0.75, chasseur: 0.75,
+  soldat: 0.8, eclaireur: 1.3, incinerateur: 0.7, sapeur: 0.75, artilleur: 0.7, lancefilets: 0.75, chasseur: 0.75, lanceflammes: 0.6,
   renifleur: 1.0, marcheur: 1.4, titan: 2.2, mecha: 2.6,
   camion: 0.14,
   drone: 0, barge: 0, croiseur: 0, zeppelin: 0,
@@ -192,7 +192,7 @@ const BOUCHE: Partial<Record<HumanId, [number, number]>> = {
 };
 export function boucheHumain(type: HumanId): [number, number] | null { return BOUCHE[type] ?? null; }
 /** Recul (tuiles) de chaque type au tir ; les lourds reculent plus. */
-const RECUL: Partial<Record<HumanId, number>> = { soldat: 0.05, eclaireur: 0.03, incinerateur: 0.02, drone: 0.03, marcheur: 0.08, titan: 0.12, mecha: 0.22, artilleur: 0.12, lancefilets: 0.07, chasseur: 0.09 };
+const RECUL: Partial<Record<HumanId, number>> = { soldat: 0.05, eclaireur: 0.03, incinerateur: 0.02, drone: 0.03, marcheur: 0.08, titan: 0.12, mecha: 0.22, artilleur: 0.12, lancefilets: 0.07, chasseur: 0.09, lanceflammes: 0.04 };
 export function reculHumain(type: HumanId): number { return RECUL[type] ?? 0; }
 
 // ------------------------------------------------------------------ fiches par unité

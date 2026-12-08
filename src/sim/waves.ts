@@ -1,9 +1,10 @@
 /**
  * ASSAUTS : niveau d'alerte, minuterie, direction annoncée, composition, apparition.
  */
-import { BOSS, CONQUEST, CREATURES, DIFFICULTIES, creatureLoad, creatureWeight, DOCTRINES, DOCTRINE_ORDER, HUMANS, ORGANS, RIPOSTE, WAVES } from '../content/content';
+import { BOSS, CONQUEST, LANCEFLAMMES, CREATURES, DIFFICULTIES, creatureLoad, creatureWeight, DOCTRINES, DOCTRINE_ORDER, HUMANS, ORGANS, RIPOSTE, WAVES } from '../content/content';
 import { defiMult } from './defi';
 import { adaptBudget } from './milieu';
+import { concentration } from './lanceFlammes';
 import { planetScale, reprisalLevel, traitOf } from './scale';
 import { spawnHuman } from './combat';
 import { marchSeconds } from './path';
@@ -14,13 +15,15 @@ import { NodeKind, TPS } from './types';
 import { nodeAt } from './world';
 
 /** types du tirage ordinaire : le titan n'en fait jamais partie. */
-const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur', 'eclaireur', 'sapeur', 'artilleur', 'barge', 'lancefilets', 'renifleur', 'chasseur'];
+const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur', 'eclaireur', 'sapeur', 'artilleur', 'barge', 'lancefilets', 'renifleur', 'chasseur', 'lanceflammes'];
 /** poids de tirage de base de chaque type. */
 const BASE_WEIGHT: Record<HumanId, number> = {
   soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0, mecha: 0, croiseur: 0, zeppelin: 0,
   eclaireur: 2, sapeur: 1.2, artilleur: 0.8, barge: 0.5,
   // riposte : nuls de base, ils ne sont tirés que si le joueur a des volants ou des fouisseuses (voir weights)
   lancefilets: 0, renifleur: 0, chasseur: 0, camion: 0,
+  // anti-masse : nul avant la planète LANCEFLAMMES.planete (voir weights)
+  lanceflammes: 0,
 };
 /** tics entre deux recalculs de l'alerte. */
 const ALERTE_EVERY = 30;
@@ -133,6 +136,8 @@ function weights(state: GameState, budget: number, doctrine: DoctrineId): Record
   w.renifleur = Math.min(RIPOSTE.renifleur.max, RIPOSTE.renifleur.perUnit * diggers);
   // chasseurs de colosses : nuls sans méga ; l'Arbre-monde achevé les attire aussi
   if (megas > 0) w.chasseur = Math.min(RIPOSTE.chasseur.max, RIPOSTE.chasseur.perMega * megas + (arbreAchevee(state) ? RIPOSTE.chasseur.arbre : 0));
+  // lance-flammes : dès la planète LANCEFLAMMES.planete seulement, plus probable quand les créatures sont groupées
+  if (state.planet >= LANCEFLAMMES.planete) w.lanceflammes = LANCEFLAMMES.poids + concentration(state);
   // doctrine annoncée : multiplicateurs par type (les types absents de la table sont ignorés)
   const mix = DOCTRINES[doctrine].mix;
   for (const t in mix) if (t in w) w[t as HumanId] *= mix[t as HumanId] ?? 1;
@@ -148,7 +153,7 @@ function compose(state: GameState, n: number, alerte: number, rnd: () => number,
   const w = weights(state, budget, doctrine);
   const early = traitOf(state)?.fromWave ?? {};
   // (un type de riposte au poids nul est absent du tirage : sans volants ni fouisseuses, rien ne change)
-  const avail = TYPES.filter((t) => Math.min(HUMANS[t].fromWave, early[t] ?? Infinity) <= n && (w[t] > 0 || HUMANS[t].vsAir === undefined && HUMANS[t].reveal === undefined && HUMANS[t].vsMega === undefined));
+  const avail = TYPES.filter((t) => (t !== 'lanceflammes' || state.planet >= LANCEFLAMMES.planete) && Math.min(HUMANS[t].fromWave, early[t] ?? Infinity) <= n && (w[t] > 0 || HUMANS[t].vsAir === undefined && HUMANS[t].reveal === undefined && HUMANS[t].vsMega === undefined));
   const queue: HumanId[] = [];
   // chasseurs de colosses : leur nombre par assaut suit les méga-bibittes vivantes (et l'Arbre-monde achevé)
   let chasseurs = 0;

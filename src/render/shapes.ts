@@ -1799,7 +1799,7 @@ function parka(g: Ctx, x: number, y: number, u: number, ang: number): void {
 /** Jambes et bras des fantassins : demi-écartement latéral du pied, amplitude du pas, rayon du pied, amplitude des bras. */
 const PIEDS: Partial<Record<HumanId, [number, number, number, number]>> = {
   soldat: [0.2, 0.16, 0.075, 0.1], eclaireur: [0.15, 0.22, 0.06, 0.12], incinerateur: [0.27, 0.13, 0.085, 0.08],
-  sapeur: [0.26, 0.14, 0.08, 0.09], artilleur: [0.27, 0.12, 0.08, 0.07], lancefilets: [0.27, 0.14, 0.08, 0.09], chasseur: [0.3, 0.13, 0.085, 0.09],
+  sapeur: [0.26, 0.14, 0.08, 0.09], artilleur: [0.27, 0.12, 0.08, 0.07], lancefilets: [0.27, 0.14, 0.08, 0.09], chasseur: [0.3, 0.13, 0.085, 0.09], lanceflammes: [0.28, 0.1, 0.09, 0.06],
 };
 /** Balancier des quatre images clés : milieu, pied gauche en avant, milieu, pied droit en avant. */
 const BALANCIER = [0, 1, 0, -1];
@@ -2138,6 +2138,58 @@ function drawHumanBase(g: Ctx, type: HumanId, x: number, y: number, u: number, a
       g.fillStyle = '#eaf6ff';
       const [hx, hy] = P(0.08, 0.08);
       disc(g, hx, hy, 0.07 * u); g.fill();
+      break;
+    }
+    case 'lanceflammes': {
+      // fantassin lourd en combinaison ignifugée argentée, deux bonbonnes de carburant sur le dos, tuyau, long chalumeau à flamme pilote
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
+      g.lineJoin = 'round';
+      // combinaison : épaules larges, bande de la couleur de l'unité sur les bras
+      g.fillStyle = '#b9bfc8';
+      poly(g, x, y, [0.3, 0.27, -0.16, 0.32, -0.2, 0, -0.16, -0.32, 0.3, -0.27], u, ang); g.fill(); g.stroke();
+      g.fillStyle = col;
+      poly(g, x, y, [0.2, 0.27, 0.06, 0.3, 0.06, 0.2, 0.2, 0.19], u, ang); g.fill();
+      poly(g, x, y, [0.2, -0.27, 0.06, -0.3, 0.06, -0.2, 0.2, -0.19], u, ang); g.fill();
+      // deux bonbonnes dorsales rouges, à bague jaune
+      for (const side of [-1, 1]) {
+        const [bx, by] = P(-0.3, side * 0.15);
+        g.fillStyle = '#c7381f'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
+        g.beginPath(); g.ellipse(bx, by, 0.24 * u, 0.15 * u, ang, 0, TAU); g.fill(); g.stroke();
+        if (fin) {
+          g.strokeStyle = '#ffd23c'; g.lineWidth = 0.05 * u;
+          const [rx, ry] = P(-0.3, side * 0.15);
+          g.beginPath(); g.ellipse(rx, ry, 0.09 * u, 0.15 * u, ang, 0, TAU); g.stroke();
+          g.fillStyle = 'rgba(255,255,255,0.4)';
+          const [hx, hy] = P(-0.22, side * 0.1);
+          disc(g, hx, hy, 0.035 * u); g.fill();
+        }
+      }
+      g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
+      // tête : casque ignifugé à visière sombre
+      const [hx, hy] = P(0.12, 0);
+      g.fillStyle = '#8d949e';
+      disc(g, hx, hy, 0.15 * u); g.fill(); g.stroke();
+      g.fillStyle = '#26323f';
+      const [vx, vy] = P(0.2, 0);
+      g.beginPath(); g.ellipse(vx, vy, 0.05 * u, 0.1 * u, ang, 0, TAU); g.fill();
+      // tuyau du réservoir au chalumeau
+      if (fin) {
+        const [ta, tb] = P(-0.12, 0.12), [tc2, td] = P(0.34, 0.12);
+        g.strokeStyle = '#2a2f38'; g.lineWidth = 0.06 * u; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(ta, tb); g.lineTo(tc2, td); g.stroke();
+        g.lineCap = 'butt'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
+      }
+      // chalumeau : long canon gris, bague orange, flamme pilote vacillante
+      g.fillStyle = '#6a7380';
+      poly(g, x, y, [0.7, 0.065, 0.24, 0.1, 0.24, -0.04, 0.7, -0.065], u, ang); g.fill(); g.stroke();
+      g.fillStyle = col;
+      poly(g, x, y, [0.7, 0.07, 0.58, 0.075, 0.58, -0.07, 0.7, -0.07], u, ang); g.fill();
+      g.fillStyle = '#ffd23c';
+      const fl = 1 + 0.25 * Math.sin(t * 22);
+      poly(g, x, y, [0.7 + 0.14 * fl, 0, 0.7, 0.06, 0.7, -0.06], u, ang); g.fill();
+      g.fillStyle = '#ff6a1a';
+      poly(g, x, y, [0.7 + 0.07 * fl, 0, 0.7, 0.035, 0.7, -0.035], u, ang); g.fill();
       break;
     }
     case 'renifleur': {

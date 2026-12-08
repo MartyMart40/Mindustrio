@@ -6,7 +6,7 @@
  */
 import { outpostFell } from './sites';
 import { arbreOrgane as arbreOrganeProche, arbreRef, arbreSiege } from './arbre';
-import { BALISTE, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { BALISTE, LANCEFLAMMES, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -20,6 +20,8 @@ import { tickMeduses } from './meduse';
 import { drapeauPropre, RAYON_RALLIEMENT, RAYON_POURSUITE, RAYON_CONTACT, rayonOutpostRalliement } from './ralliement';
 import { ruchePatrouille, tickRuches } from './ruche';
 import { tickArche } from './arche';
+import { explosionReservoir, salve, tickBraises } from './lanceFlammes';
+import type { Visiteur } from './lanceFlammes';
 import { convoyArrived, convoyDied, nearestTruck } from './convoi';
 import { escouadeTick } from './meteores';
 import { tickOuvrieres } from './ouvrieres';
@@ -260,6 +262,10 @@ function fx(state: GameState, kind: Fx['kind'], x1: number, y1: number, x2: numb
   if (id === undefined) state.fx.push({ kind, x1, y1, x2, y2, ttl, humain });
   else state.fx.push({ kind, x1, y1, x2, y2, ttl, humain, id });
 }
+
+/** Parcours des grilles du tic, fournis au lance-flammes (voir lanceFlammes.ts). */
+const voisinsCreatures: Visiteur<Creature> = (x, y, r, fn) => within(cGrid, x, y, r, fn);
+const voisinsHumains: Visiteur<Human> = (x, y, r, fn) => within(hGrid, x, y, r, fn);
 
 /** Écarte légèrement une unité de celle qui occupe déjà sa demi-tuile. */
 function separate(occ: Map<number, Mobile>, u: Mobile, id: number, state: GameState, ground: boolean): void {
@@ -1635,7 +1641,12 @@ function tickHumans(state: GameState): void {
         // banquise : sur la glace, il glisse et tire à côté (le tir part, mais ne touche rien)
         if (verglas && !def.flying && glaceAt(state.seed, state.planet, Math.floor(h.x), Math.floor(h.y))
           && hash2(h.id * 7 + 3, state.tick, 91) < GLACE.rate) {
-          fx(state, h.type === 'incinerateur' || role === 'mecha' ? 'flamme' : 'tir', h.x, h.y, gx + (hash2(h.id, state.tick, 92) - 0.5) * 3, gy + (hash2(h.id, state.tick, 93) - 0.5) * 3, 6, true);
+          fx(state, h.type === 'incinerateur' || role === 'mecha' || role === 'lanceflammes' ? 'flamme' : 'tir', h.x, h.y, gx + (hash2(h.id, state.tick, 92) - 0.5) * 3, gy + (hash2(h.id, state.tick, 93) - 0.5) * 3, 6, true);
+        } else if (role === 'lanceflammes') {
+          // cône de flammes : toutes les créatures au sol devant lui brûlent, le terrain s'enflamme ; une structure visée souffre peu
+          const bout = salve(state, h, enemy, gx, gy, voisinsCreatures);
+          fx(state, 'flamme', h.x, h.y, bout.x, bout.y, def.cooldown, true, 'lanceflammes');
+          if (h.target.kind === 'segment' || h.target.kind === 'organe') strike(state, h.target, def.damage * enemy, def.vsStructure);
         } else if (role === 'artilleur') {
           // obus lent : pleins dégâts à l'organe visé, un éclat aux organes et segments voisins
           fx(state, 'tir', h.x, h.y, gx, gy, TACTICS.artilleur.fxTtl, true, 'artilleur');
@@ -2039,6 +2050,13 @@ function cleanup(state: GameState): void {
     state.humans.delete(h.id);
     state.stats.humansKilled++;
     fx(state, 'mort', h.x, h.y, h.x, h.y, 12, true, h.type);
+    if (h.type === 'lanceflammes') {
+      // le réservoir dorsal explose : petite zone, créatures au sol, humains proches et un peu de structures
+      const r = explosionReservoir(h, voisinsCreatures, voisinsHumains);
+      blastStructures(state, h.x, h.y, r, LANCEFLAMMES.reservoir.structures, 0, false);
+      fx(state, 'flamme', h.x, h.y, h.x, h.y, 16, true);
+      state.events.push({ type: 'explosion', x: h.x, y: h.y });
+    }
     if (HUMANS[h.type].boss === true) {
       // un boss tombé : grosse récompense en matières rares, versée tout de suite
       const reward = BOSS.reward[h.type as 'mecha' | 'croiseur' | 'zeppelin'];
@@ -2115,6 +2133,7 @@ export function tickCombat(state: GameState): void {
   tickCreatures(state);
   if (state.bombes !== undefined || state.flaques !== undefined) tickEscadrille(state, allHumans, state.evo.mods.creatureDamage + state.evo.mods.venom);
   if (state.lances !== undefined) tickLances(state, allHumans);
+  if (state.braises !== undefined) tickBraises(state, voisinsCreatures, planetScale(state).enemy);
   tickHumans(state);
   tickOutposts(state);
   cleanup(state);

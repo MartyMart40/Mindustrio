@@ -3228,6 +3228,7 @@ export function mount(root: HTMLElement): void {
       // ce qui se passe hors de la vue s'entend à peine
       const vol = f.x2 >= x0 && f.x2 <= x1 && f.y2 >= y0 && f.y2 <= y1 ? 1 : 0.22;
       if (f.kind === 'tir') sfx.playMonde(f.humain ? 'tirHumain' : 'tir', f.x2, f.y2);
+      else if (f.kind === 'flamme' && f.humain && f.id === 'lanceflammes' && f.x1 !== f.x2) sfx.playMonde('flamme', f.x1, f.y1);
       else if (f.kind === 'acide') sfx.playMonde('acide', f.x2, f.y2);
       else if (f.kind === 'mort') { sfx.playMonde('mort', f.x2, f.y2); if (!f.humain) voixBibittes.mort(sfx, f.id, vol === 1, performance.now(), Math.random()); }
     }
