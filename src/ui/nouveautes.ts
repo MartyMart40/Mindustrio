@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 85,
+    titre: 'Fusées éclairantes',
+    date: '2026-12-08',
+    points: [
+      'Dès la planète 2, la nuit, le Lance-filets tire une fusée éclairante quand tes volants approchent : elle éclaire une zone pendant 8 secondes, éblouit les noctules et protège les humains dans sa lumière.',
+      'Début de partie plus clair : un grand bouton « Commencer à jouer », l’épine demandée avant le premier assaut, un accueil plus court et seulement les organes utiles au stade Larve. Les lichens du Massif ondulent au vent, et la brume du marais toxique coûte beaucoup moins à dessiner.',
+    ],
+  },
+  {
     version: 84,
     titre: 'Confort sur téléphone',
     date: '2026-12-08',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Nouvel ennemi dès la planète 3 (assaut 14) : le Lance-flammes. Lent et fragile, il crache un cône de feu qui brûle tes créatures au sol et laisse des braises. Son réservoir explose à sa mort et blesse aussi les humains proches. Il vient plus souvent quand ta colonie est très groupée. Il ne touche pas les volants.',
       'Huit nouveaux hauts faits : Sous la bannière, Un drapeau par nid, Seigneur de la vase, Respire un bon coup, Infirmière des nuées, Colère du ciel, Tir au pigeon et Zen sous les balles. L’écran des hauts faits montre maintenant une icône et la progression des hauts faits chiffrés.',
-    ],
-  },
-  {
-    version: 79,
-    titre: 'Marais toxique',
-    date: '2026-12-08',
-    points: [
-      'Nouveau biome, le Marais toxique (planètes 13 et 26, puis toutes les 13) : la vase ralentit les humains à pied (et un peu tes créatures), des bulles de gaz gonflent puis crèvent en nuages qui rongent les humains sans toucher la colonie, et un brouillard bas raccourcit la portée de leurs tirs. Nouvelle météo, les Miasmes.',
-      'Humains plus vivants : tailles et uniformes variés, casques, douilles éjectées, flash et recul quand ils sont touchés (qualité Haute), suspension des camions et poussière derrière les machines lourdes.',
     ],
   },
 ];
