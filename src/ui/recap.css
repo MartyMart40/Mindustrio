@@ -77,6 +77,11 @@
 .vr-faits .vr-note { margin-top: 0; }
 .vr-encre .vr-faits li { border-radius: 3px; background: none; border-width: 1.5px; }
 
+.vr-mention { margin: 16px 0 6px; padding: 10px 14px 11px; border-radius: 9px; background: var(--vr-fond2); border-left: 4px solid var(--vr-a); }
+.vr-mention b { display: block; font: 700 17px/1.2 var(--font); color: var(--vr-a); }
+.vr-mention span { display: block; margin-top: 3px; font-size: 13px; color: var(--vr-doux); }
+.vr-encre .vr-mention { border-radius: 3px; border: 1px solid rgba(42, 30, 20, 0.35); border-left-width: 4px; }
+.vr-contraste .vr-mention { border: 2px solid var(--vr-bord); border-left-width: 6px; }
 .vr-temps { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--vr-grille); }
 .vr-zone { position: relative; touch-action: pan-y; }
 .vr-zone svg { display: block; overflow: visible; }
@@ -116,6 +121,7 @@
 .vr-f-nb { fill: #14090f; font: 700 10.5px var(--font); pointer-events: none; }
 .vr-encre .vr-f-nb { fill: #f6efd8; }
 .vr-f-stade { --vr-m: var(--vr-stade); } .vr-f-assaut { --vr-m: var(--vr-assaut); } .vr-f-bastion { --vr-m: var(--vr-bastion); } .vr-f-boss { --vr-m: var(--vr-boss); }
+.vr-f-eclipse { --vr-m: #9aa4b8; } .vr-f-nuit { --vr-m: #7d6bd6; } .vr-f-fusee { --vr-m: #ffb347; }
 .vr-f-meteores { --vr-m: var(--vr-meteores); } .vr-f-eruption { --vr-m: var(--vr-eruption); } .vr-f-eclosion { --vr-m: var(--vr-eclosion); }
 .vr-neon .vr-f-marque { filter: drop-shadow(0 0 4px var(--vr-m)); }
 .vr-viseur { position: absolute; top: 0; bottom: 0; left: 0; width: 1px; background: var(--vr-axe); opacity: 0; pointer-events: none; }

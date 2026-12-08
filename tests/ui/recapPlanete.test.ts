@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_EVENEMENTS, MAX_RELEVES, PAS_INITIAL, RECAP_KEY, Suivi, assainir, bandePhoto, comparerRecord, construireRecap, courbe, court, ecrirePhoto,
-  evenementDe, frise, graduationsTemps, idJournal, journalVide, lireJournal, lirePhoto, noter, plafond, relever, releveProche, resumeTexte, tempsCourt, tronquer,
+  chiffresExtras, choisirMention, evenementDe, frise, graduationsTemps, idJournal, journalVide, lireJournal, lirePhoto, noter, plafond, relever, releveProche, resumeTexte, tempsCourt, tronquer,
 } from '../../src/ui/recapPlanete';
 import type { Evt, Releve } from '../../src/ui/recapPlanete';
 import { cadrageInitial, estPortrait, limitesZoom, positionPlanete, rayonCarte, rayonPlanete, zoomEntier } from '../../src/ui/galaxie';
@@ -323,8 +323,9 @@ describe('récapitulatif et résumé en texte', () => {
     expect(l).toContain('Durée : 43 min 12 s');
     expect(l).toContain('Humains tués : 1 234');
     expect(l).toContain('Hauts faits : Goliath à terre, Brèche');
-    expect(l[l.length - 1]).toContain('Nouveau record');
-    expect(l.length).toBe(11);
+    expect(l[l.length - 2]).toContain('Nouveau record');
+    expect(l.length).toBe(12);
+    expect(l[l.length - 1]).toContain('Mention : ');
     expect(/[–—]/.test(t)).toBe(false);
   });
 
@@ -386,5 +387,53 @@ describe('carte galactique : cadrage initial en portrait', () => {
       const sx = w / 2 + (b.x - v.x) * v.z;
       expect(sx).toBeGreaterThan(0); expect(sx).toBeLessThan(w);
     }
+  });
+});
+
+describe('nouveautés : frise, chiffres et mention', () => {
+  const nom = (g: string, id: string): string => g + ':' + id;
+  it('éclipse et fusées entrent dans la frise, la nuit des noctules est notée une fois', () => {
+    expect(evenementDe({ type: 'eclipseDebut' }, 5, nom)).toEqual({ t: 5, k: 'eclipse' });
+    expect(evenementDe({ type: 'fuseeTir' }, 6, nom)).toEqual({ t: 6, k: 'fusee' });
+    expect(evenementDe({ type: 'fuseePop' }, 6, nom)).toBeNull();
+    const j = journalVide('1:1');
+    expect(noter(j, { t: 10, k: 'fusee' })).toBe(true);
+    expect(noter(j, { t: 20, k: 'fusee' })).toBe(false);
+    expect(noter(j, { t: 40, k: 'fusee' })).toBe(true);
+    const st = new Suivi(null);
+    const rel = { sorte: 'principale' as const, graine: 1, planete: 1, t: 50, biomasse: 0, tues: 0 };
+    st.evenementUnique(rel, { t: 50, k: 'nuit' });
+    st.evenementUnique(rel, { t: 900, k: 'nuit' });
+    expect(st.journal(rel).evts.filter((e) => e.k === 'nuit').length).toBe(1);
+    const l = frise([{ t: 10, k: 'eclipse' }, { t: 60, k: 'nuit' }, { t: 100, k: 'fusee' }], 200, 400);
+    expect(l.map((x) => x.titre)).toEqual(['Éclipses', 'Noctules', 'Fusées']);
+    expect(l[1].marques[0].texte).toContain('Première nuit des noctules');
+  });
+  it('un journal relu garde les nouveaux genres', () => {
+    const j = journalVide('1:1');
+    noter(j, { t: 10, k: 'eclipse' }); noter(j, { t: 30, k: 'nuit' });
+    expect(assainir(JSON.parse(JSON.stringify(j)))?.evts.map((e) => e.k)).toEqual(['eclipse', 'nuit']);
+  });
+  it('une ligne de chiffres seulement si la valeur est non nulle', () => {
+    expect(chiffresExtras(undefined)).toEqual([]);
+    expect(chiffresExtras({ noctuleTues: 0, gazTues: 0 })).toEqual([]);
+    expect(chiffresExtras({ noctuleTues: 1500, noctuleEclos: 12, vessieAbattus: 3, tireursEteints: 2, ralliementChutes: 4, gazTues: 9 })).toEqual([
+      { k: 'Tués par les noctules', v: '1 500' }, { k: 'Noctules écloses', v: '12' }, { k: 'Volants abattus par les vessies', v: '3' },
+      { k: 'Lance-filets éteints sous leur fusée', v: '2' }, { k: 'Chutes au drapeau', v: '4' }, { k: 'Tués par le gaz', v: '9' },
+    ]);
+    const r = construireRecap({ planete: 1, biome: '', tics: 6000, tps: 10, assauts: 2, tues: 0, bastions: 3, bastionsTotal: 3, biomasse: 10, journal: journalVide('1:1'), extras: { gazTues: 5 } });
+    expect(r.chiffres.at(-1)).toEqual({ k: 'Tués par le gaz', v: '5' });
+    expect(r.chiffres.length).toBe(9);
+  });
+  it('la mention est déterministe et suit le style de jeu', () => {
+    expect(choisirMention({ noctuleTues: 25 }).titre).toBe('Seigneur de la nuit');
+    expect(choisirMention({ noctuleTues: 25, gazTues: 300 }).titre).toBe('Chimiste du marais');
+    expect(choisirMention({ ralliementChutes: 3 }).titre).toBe('Porte-drapeau');
+    expect(choisirMention({ noctuleTues: 19 }, 50).titre).toBe('Jardinier discret');
+    expect(choisirMention(undefined, 300).titre).toBe('Colon efficace');
+    expect(choisirMention(undefined, 5000).titre).toBe('Moissonneur');
+    const e = { noctuleTues: 30, vessieAbattus: 12 };
+    expect(choisirMention(e, 10)).toEqual(choisirMention({ ...e }, 10));
+    for (const m of [choisirMention({ noctuleTues: 40 }), choisirMention({ tireursEteints: 9 }), choisirMention(undefined, 0)]) expect(/[–—]/.test(m.titre + m.texte)).toBe(false);
   });
 });

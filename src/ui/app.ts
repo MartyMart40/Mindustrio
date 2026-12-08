@@ -6,6 +6,7 @@ import { ARCHE, METEO, METEO_WARN, ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITE
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CibleEpargne, CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, OrganId, PostureId, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
+import { estNuit } from '../sim/noctule';
 import { planetName, targetList } from './planet';
 import { BAC_SAVE_KEY, DEFI_SAVE_KEY, SAVE_PRINCIPALE_KEY, cleDeSauvegarde, derniersJours, ecrireHistorique, enregistrerScore, lireHistorique } from './defiJour';
 import type { InfoDefiAccueil, PartieKind, ResultatDefi } from './defiJour';
@@ -561,6 +562,7 @@ export function mount(root: HTMLElement): void {
       const recap = construireRecap({
         planete, biome, tics: game.tick, tps: TPS, assauts: Math.max(0, (game.waves.number || 1) - 1), tues: game.stats.humansKilled || 0,
         bastions: cs.bastions, bastionsTotal: cs.bastionsTotal, biomasse: game.stats.absorbed.biomasse || 0, journal, record: lireRecords()[String(planete)],
+        extras: { noctuleTues: game.noctuleTues, noctuleEclos: game.noctuleEclos, vessieAbattus: game.vessieAbattus, tireursEteints: game.tireursEteints, ralliementChutes: game.ralliementChutes, gazTues: game.gazTues },
       });
       const style = normStyle(getPref('style'));
       hud.close();
@@ -3748,7 +3750,13 @@ export function mount(root: HTMLElement): void {
     // un outil vient d'être pris : le bandeau d'outil apparaît et peut couvrir la cible de l'objectif, on la remet à l'écran
     if (tool.kind !== vuOutil) { vuOutil = tool.kind; verifBut = tool.kind === 'aucun' ? 0 : now + 350; }
     if (verifBut && now >= verifBut) { verifBut = 0; if (goal && !down) { try { voirBut(true); } catch { /* cadrage impossible */ } } }
-    if (frameNo % 30 === 11 && !game.gameOver && !swarming) { try { suiviRecap.suivre(releveRecap()); } catch { /* journal indisponible */ } }
+    if (frameNo % 30 === 11 && !game.gameOver && !swarming) {
+      try {
+        suiviRecap.suivre(releveRecap());
+        // première nuit où des noctules veillent (la simulation n'en fait pas un événement)
+        if (estNuit(game)) { let n = false; for (const c of game.creatures.values()) if (c.type === 'noctule') { n = true; break; } if (n) suiviRecap.evenementUnique(releveRecap(), { t: game.tick / TPS, k: 'nuit' }); }
+      } catch { /* journal indisponible */ }
+    }
     if (frameNo % 6 === 2 && !game.gameOver) {
       // dégâts et pertes depuis le dernier passage : éclats sur la carte, messages, voile rouge
       const sc = losses.scan(game);

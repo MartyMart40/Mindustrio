@@ -18,7 +18,7 @@ export const MAX_RELEVES = 180;
 /** Nombre d'événements gardés au plus. */
 export const MAX_EVENEMENTS = 140;
 
-export type GenreEvt = 'stade' | 'assaut' | 'bastion' | 'boss' | 'meteores' | 'eruption' | 'eclosion';
+export type GenreEvt = 'stade' | 'assaut' | 'bastion' | 'boss' | 'meteores' | 'eruption' | 'eclosion' | 'eclipse' | 'nuit' | 'fusee';
 
 export interface Evt {
   /** seconde de jeu */
@@ -100,9 +100,9 @@ export function relever(j: Journal, t: number, biomasse: number, tues: number, f
 // ------------------------------------------------------------------ événements
 
 /** Délai (secondes de jeu) sous lequel deux événements du même genre n'en font qu'un (bombes de lave, impacts...). */
-const ANTI_REBOND: Partial<Record<GenreEvt, number>> = { eruption: 60, meteores: 30 };
+const ANTI_REBOND: Partial<Record<GenreEvt, number>> = { eruption: 60, meteores: 30, fusee: 25, eclipse: 30 };
 /** Les genres qu'on sacrifie en premier quand le journal est plein. */
-const SACRIFICE: GenreEvt[] = ['assaut', 'eruption', 'meteores'];
+const SACRIFICE: GenreEvt[] = ['fusee', 'assaut', 'eruption', 'meteores'];
 
 /** Note un événement marquant. Faux s'il est ignoré (doublon proche). Le journal reste borné. */
 export function noter(j: Journal, e: Evt): boolean {
@@ -142,6 +142,8 @@ export function evenementDe(brut: { type: string }, t: number, nom: (genre: 'sta
     case 'meteoresDebut': return { t, k: 'meteores' };
     case 'bombeLave': return { t, k: 'eruption' };
     case 'meteo': return ev.kind === 'eruption' && ev.phase === 'debut' ? { t, k: 'eruption' } : null;
+    case 'eclipseDebut': return { t, k: 'eclipse' };
+    case 'fuseeTir': return { t, k: 'fusee' };
     case 'megaEclot': return { t, k: 'eclosion', nom: nom('creature', ev.creature ?? '') };
     default: return null;
   }
@@ -153,7 +155,7 @@ function stockageDefaut(): Stockage | null {
   try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
 }
 
-const GENRES: GenreEvt[] = ['stade', 'assaut', 'bastion', 'boss', 'meteores', 'eruption', 'eclosion'];
+const GENRES: GenreEvt[] = ['stade', 'assaut', 'bastion', 'boss', 'meteores', 'eruption', 'eclosion', 'eclipse', 'nuit', 'fusee'];
 const nombre = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /** Relit un journal (objet déjà décodé) : tout ce qui est douteux est écarté, les bornes sont rétablies. */
@@ -255,6 +257,13 @@ export class Suivi {
     const j = this.journal(r);
     if (j.pts.length >= 3 && r.t < j.pts[j.pts.length - 3]) tronquer(j, r.t);
     if (noter(j, e)) this.sale = true;
+  }
+
+  /** Note un événement de genre donné une seule fois par planète (ex. la première nuit des noctules). */
+  evenementUnique(r: Releve, e: Evt): void {
+    const j = this.journal(r);
+    if (j.evts.some((o) => o.k === e.k)) return;
+    this.evenement(r, e);
   }
 
   organesPerdus(r: Releve, n: number): void { if (n > 0) { this.journal(r).organes += n; this.sale = true; } }
@@ -361,6 +370,18 @@ export interface EntreeRecap {
   journal: Journal;
   /** record de la planète dans le registre, tel qu'il est maintenant */
   record?: RecordPlanete;
+  /** compteurs de la simulation (absents : zéro) ; seuls les non nuls donnent une ligne */
+  extras?: Extras;
+}
+
+/** Compteurs de la planète tenus par la simulation (state.noctuleTues, etc.), lus tels quels. */
+export interface Extras {
+  noctuleTues?: number;
+  noctuleEclos?: number;
+  vessieAbattus?: number;
+  tireursEteints?: number;
+  ralliementChutes?: number;
+  gazTues?: number;
 }
 
 export interface Chiffre { k: string; v: string }
@@ -375,9 +396,61 @@ export interface Recap {
   chiffres: Chiffre[];
   faits: string[];
   record: Comparaison;
+  /** petite mention humoristique selon le style de jeu */
+  mention: Mention;
 }
 
 const milliers = (n: number): string => String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+
+const entier = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+
+/** Lignes de chiffres des nouveautés : seulement celles dont la valeur n'est pas nulle, dans un ordre fixe. */
+export function chiffresExtras(x: Extras | undefined): Chiffre[] {
+  const e = x || {};
+  const defs: [string, number][] = [
+    ['Tués par les noctules', entier(e.noctuleTues)],
+    ['Noctules écloses', entier(e.noctuleEclos)],
+    ['Volants abattus par les vessies', entier(e.vessieAbattus)],
+    ['Lance-filets éteints sous leur fusée', entier(e.tireursEteints)],
+    ['Chutes au drapeau', entier(e.ralliementChutes)],
+    ['Tués par le gaz', entier(e.gazTues)],
+  ];
+  return defs.filter(([, n]) => n > 0).map(([k, n]) => ({ k, v: milliers(n) }));
+}
+
+export interface Mention { titre: string; texte: string }
+
+/** Les styles de jeu reconnus : le style au score le plus haut (valeur sur seuil, au moins 1) l'emporte. */
+const MENTIONS: { seuil: number; valeur: (e: Extras) => number; titre: string; texte: string }[] = [
+  { seuil: 20, valeur: (e) => entier(e.noctuleTues), titre: 'Seigneur de la nuit', texte: 'Les noctules ont fait le plus gros du travail : les humains ont appris à craindre le noir.' },
+  { seuil: 20, valeur: (e) => entier(e.noctuleEclos), titre: 'Gardien du Perchoir', texte: 'Tant de noctules écloses que le plafond du Perchoir s’en plaignait.' },
+  { seuil: 5, valeur: (e) => entier(e.tireursEteints), titre: 'Souffleur de bougies', texte: 'Tu éteins les lance-filets au moment où leur fusée les éclaire : un peu de lumière, beaucoup de regret.' },
+  { seuil: 10, valeur: (e) => entier(e.vessieAbattus), titre: 'Maître des nuages', texte: 'Les vessies ont fait pleuvoir des volants : le ciel te doit une fière chandelle.' },
+  { seuil: 30, valeur: (e) => entier(e.gazTues), titre: 'Chimiste du marais', texte: 'Ça sentait mauvais, ça a très bien marché.' },
+  { seuil: 3, valeur: (e) => entier(e.ralliementChutes), titre: 'Porte-drapeau', texte: 'Là où ton drapeau flottait, les bastions tombaient comme des quilles.' },
+];
+
+/** Mention par défaut, selon la violence de la planète (humains tués). */
+function mentionDefaut(tues: number): Mention {
+  if (tues >= 1000) return { titre: 'Moissonneur', texte: 'Plus de mille humains tués : la planète te garde un souvenir mitigé.' };
+  if (tues >= 200) return { titre: 'Colon efficace', texte: 'Ni tendre ni gratuit : une conquête menée avec méthode.' };
+  return { titre: 'Jardinier discret', texte: 'Une conquête tout en retenue, presque en jardinage.' };
+}
+
+/**
+ * Mention humoristique de fin de récapitulatif, choisie sans hasard à partir des chiffres : le style de jeu au
+ * score le plus fort l'emporte, l'ordre de la liste départage les égalités. Aucun style marqué : une mention
+ * selon le nombre d'humains tués.
+ */
+export function choisirMention(x: Extras | undefined, tues = 0): Mention {
+  const e = x || {};
+  let best: (typeof MENTIONS)[number] | null = null, bs = 1;
+  for (const m of MENTIONS) {
+    const sc = m.valeur(e) / m.seuil;
+    if (sc >= 1 && (best === null || sc > bs)) { best = m; bs = sc; }
+  }
+  return best ? { titre: best.titre, texte: best.texte } : mentionDefaut(tues);
+}
 
 export function construireRecap(e: EntreeRecap): Recap {
   const j = e.journal;
@@ -394,6 +467,7 @@ export function construireRecap(e: EntreeRecap): Recap {
     { k: 'Organes perdus', v: milliers(j.organes) },
     { k: 'Mégas écloses', v: milliers(megas) },
     { k: 'Boss abattus', v: milliers(boss) },
+    ...chiffresExtras(e.extras),
   ];
   return {
     planete: e.planete,
@@ -402,6 +476,7 @@ export function construireRecap(e: EntreeRecap): Recap {
     duree, dureeTotale, chiffres,
     faits: j.faits.slice(),
     record: comparerRecord(ticsConquete, j.conquete ? j.conquete.avant : undefined, e.record, e.tps),
+    mention: choisirMention(e.extras, e.tues),
   };
 }
 
@@ -411,6 +486,7 @@ export function resumeTexte(r: Recap): string {
   for (const c of r.chiffres) l.push(c.k + ' : ' + c.v);
   if (r.faits.length) l.push('Hauts faits : ' + r.faits.join(', '));
   l.push(r.record.titre + '. ' + r.record.detail);
+  l.push('Mention : ' + r.mention.titre + '. ' + r.mention.texte);
   return l.join('\n');
 }
 
@@ -492,8 +568,8 @@ export interface Marque {
 }
 export interface LigneFrise { k: GenreEvt; titre: string; total: number; marques: Marque[] }
 
-const TITRES: Record<GenreEvt, string> = { stade: 'Stades', assaut: 'Assauts', bastion: 'Bastions', boss: 'Boss', meteores: 'Météores', eruption: 'Éruptions', eclosion: 'Éclosions' };
-const ORDRE: GenreEvt[] = ['stade', 'assaut', 'bastion', 'boss', 'meteores', 'eruption', 'eclosion'];
+const TITRES: Record<GenreEvt, string> = { stade: 'Stades', assaut: 'Assauts', bastion: 'Bastions', boss: 'Boss', meteores: 'Météores', eruption: 'Éruptions', eclosion: 'Éclosions', eclipse: 'Éclipses', nuit: 'Noctules', fusee: 'Fusées' };
+const ORDRE: GenreEvt[] = ['stade', 'assaut', 'bastion', 'boss', 'meteores', 'eruption', 'eclosion', 'eclipse', 'nuit', 'fusee'];
 
 const minutes = (s: number): string => { const m = Math.floor(s / 60), r = Math.floor(s % 60); return m + ' min ' + String(r).padStart(2, '0'); };
 
@@ -506,6 +582,9 @@ function texteEvt(e: Evt): string {
     case 'meteores': return 'Pluie de météores';
     case 'eruption': return 'Éruption';
     case 'eclosion': return 'Éclosion : ' + (e.nom || 'méga-bibitte');
+    case 'eclipse': return 'Éclipse';
+    case 'nuit': return 'Première nuit des noctules';
+    case 'fusee': return 'Fusée éclairante';
   }
 }
 
@@ -514,7 +593,7 @@ function texteGroupe(g: Evt[]): string {
   const a = g[0], b = g[g.length - 1];
   const quand = minutes(a.t) + ' à ' + minutes(b.t) + ' : ';
   if (a.k === 'assaut' && a.n !== undefined && b.n !== undefined) return quand + 'assauts ' + a.n + ' à ' + b.n;
-  if (a.k === 'boss' || a.k === 'eclosion' || a.k === 'stade') return quand + g.map(texteEvt).join(', ');
+  if (a.k === 'boss' || a.k === 'eclosion' || a.k === 'stade' || a.k === 'nuit') return quand + g.map(texteEvt).join(', ');
   return quand + g.length + ' ' + TITRES[a.k].toLowerCase();
 }
 

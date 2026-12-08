@@ -242,6 +242,11 @@ export class EcranRecap {
     zone.addEventListener('pointerdown', viser);
     zone.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') cacher(); });
 
+    // ---- mention de fin
+    const men = h('div', 'vr-mention', undefined, corps);
+    h('b', undefined, r.mention.titre, men);
+    h('span', undefined, r.mention.texte, men);
+
     // ---- pied : partager, continuer
     const pied = h('footer', 'vr-pied', undefined, panneau);
     const etat = h('span', 'vr-etat', undefined, pied);
