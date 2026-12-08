@@ -63,6 +63,11 @@ export const DECORS: Record<BiomeId, Decor> = {
     a: { type: 'lowpass', freq: 240, q: 1.1, lfo: 0.06, prof: 0.45, glisse: 0.25, niveau: 1.1 },
     b: { type: 'bandpass', freq: 520, q: 7, lfo: 0.9, prof: 1, glisse: 0.5, niveau: 0.42 },
   },
+  // caverne de cristal : grand silence creux, gouttes d'eau lointaines, résonance cristalline aiguë qui tinte
+  cristal: {
+    a: { type: 'lowpass', freq: 180, q: 1.6, lfo: 0.05, prof: 0.4, glisse: 0.2, niveau: 1.0 },
+    b: { type: 'bandpass', freq: 2600, q: 14, lfo: 0.35, prof: 1, glisse: 0.15, niveau: 0.22 },
+  },
   // vent glacé qui siffle sur la neige, souffle long et aigu
   banquise: {
     a: { type: 'bandpass', freq: 640, q: 0.8, lfo: 0.06, prof: 0.7, glisse: 0.45, niveau: 1.1 },

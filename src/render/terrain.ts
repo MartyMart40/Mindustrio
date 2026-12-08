@@ -5,9 +5,10 @@
  */
 import { CHUNK, ckey, NodeKind, tkey, Terrain } from '../sim/types';
 import type { Chunk, GameState } from '../sim/types';
-import { bullesDuMorceau, fumerollesDuMorceau, generateChunk, glaceAt, obsidienneAt, vaseAt } from '../sim/world';
+import { bullesDuMorceau, fumerollesDuMorceau, generateChunk, glaceAt, grappesDuMorceau, obsidienneAt, vaseAt } from '../sim/world';
 import { biomeOf } from '../content/content';
 import { biomeStyle } from './palette';
+import { cristauxDeLaGrappe } from './cristal';
 import { ajouterFixes, remplirFixes } from './ambiance';
 import { semerBords, semerSol } from './eau';
 import type { BiomeStyle, DetailKind, TreeShape } from './palette';
@@ -224,6 +225,18 @@ function drawDetail(g: CanvasRenderingContext2D, kind: DetailKind, x: number, y:
       g.strokeStyle = 'rgba(30,12,6,0.25)'; g.beginPath(); g.moveTo(x - 5, y + 1.6); g.quadraticCurveTo(x - 1, y - 1, x + 2, y + 1.6); g.stroke();
       break;
     }
+    case 'shard': {
+      // éclats de cristal posés sur le sol : trois petites pointes claires, une ombre bleue
+      g.fillStyle = 'rgba(8,6,24,0.3)'; g.fillRect(x - 3, y + 2, 7, 1.2);
+      g.fillStyle = hh > 0.5 ? 'rgba(150,132,255,0.8)' : 'rgba(120,200,255,0.75)';
+      g.beginPath();
+      g.moveTo(x - 2.6, y + 2); g.lineTo(x - 1.6, y - 2.4 - hh * 2); g.lineTo(x - 0.4, y + 2);
+      g.moveTo(x - 0.2, y + 2); g.lineTo(x + 1.2, y - 3.6 - hh * 2); g.lineTo(x + 2.4, y + 2);
+      g.moveTo(x + 2, y + 2); g.lineTo(x + 3, y - 1.2); g.lineTo(x + 3.9, y + 2);
+      g.fill();
+      g.fillStyle = 'rgba(236,230,255,0.7)'; g.fillRect(x - 1.8, y - 1.4 - hh * 2, 0.7, 2.6); g.fillRect(x + 1, y - 2.4 - hh * 2, 0.7, 3.2);
+      break;
+    }
     case 'scum': {
       // film d'algues vertes sur l'eau croupie : une plaque irrégulière, quelques grosses bulles claires
       g.fillStyle = 'rgba(150,176,52,0.3)';
@@ -381,6 +394,8 @@ export class ChunkCache {
       this.solCss = css(voilerRgb(this.styleId, mix(this.solA, this.solB, 0.5)));
       this.treeDark = css(couleurArbre(this.styleId, scale(arbre, 0.66), 0.66)); this.treeMid = css(couleurArbre(this.styleId, scale(arbre, 0.9), 0.9)); this.treeLight = css(couleurArbre(this.styleId, mix(arbre, [235, 245, 190], 0.28), 1.2));
       // volcan : arbres calcinés, charbon et cœur de braise
+      // caverne de cristal : champignons violets aux reflets bleu pâle
+      if (this.treeShape === 'fungus') this.treeLight = css(couleurArbre(this.styleId, [150, 226, 255], 1.2));
       if (this.treeShape === 'charred') {
         this.treeDark = css(couleurArbre(this.styleId, [18, 12, 12], 0.5)); this.treeMid = css(couleurArbre(this.styleId, [70, 54, 50], 0.9)); this.treeLight = css(couleurArbre(this.styleId, [236, 110, 44], 1.4));
       }
@@ -556,6 +571,8 @@ export class ChunkCache {
     // 5. roche
     if (hasRock) this.drawRock(g, ox, oy, gt);
     if (this.biomeId === 'volcan') this.drawCrateres(g, cx, cy);
+    // 5a. caverne de cristal : grappes de grands cristaux (leur lueur et leur résonance sont animées, voir cristal.ts)
+    if (this.biomeId === 'cristal') this.drawGrappes(g, cx, cy);
     // 5b. détails fixes du biome (lichens et cailloux du massif, nénuphars du marais), cuits dans la texture
     {
       const bi = biomeOf(this.planet).id;
@@ -1010,6 +1027,40 @@ export class ChunkCache {
       const x = (b.x - ox + 0.5) * TP, y = (b.y - oy + 0.5) * TP;
       g.fillStyle = 'rgba(40,36,14,0.55)'; g.beginPath(); g.ellipse(x, y + 1, 0.42 * TP, 0.3 * TP, 0, 0, TAU); g.fill();
       g.fillStyle = 'rgba(120,128,50,0.5)'; g.beginPath(); g.ellipse(x, y, 0.3 * TP, 0.2 * TP, 0, 0, TAU); g.fill();
+    }
+  }
+
+  /**
+   * Grappes de cristaux de la caverne : une ombre bleue au sol, une lueur au pied, puis les cristaux du fond vers l'avant
+   * (facette gauche claire, facette droite sombre, arête vive, pointe blanche). Cuit dans la texture. Qualité Basse :
+   * trois cristaux, sans reflets.
+   */
+  private drawGrappes(g: CanvasRenderingContext2D, cx: number, cy: number): void {
+    const ox = cx * CHUNK, oy = cy * CHUNK;
+    for (const gr of grappesDuMorceau(this.seed, this.planet, cx, cy)) {
+      const x = (gr.x - ox + 0.5) * TP, y = (gr.y - oy + 0.5) * TP;
+      g.fillStyle = 'rgba(10,6,30,0.42)'; g.beginPath(); g.ellipse(x + 2, y + 2.5, 0.95 * TP, 0.45 * TP, 0, 0, TAU); g.fill();
+      if (this.jolie) {
+        const lueur = g.createRadialGradient(x, y, 0, x, y, 1.4 * TP);
+        lueur.addColorStop(0, 'rgba(120,100,255,0.34)'); lueur.addColorStop(1, 'rgba(120,100,255,0)');
+        g.fillStyle = lueur; g.beginPath(); g.arc(x, y, 1.4 * TP, 0, TAU); g.fill();
+      }
+      for (const c of cristauxDeLaGrappe(gr.graine, this.jolie ? 5 : 3)) {
+        const bx = x + c.dx * TP, by = y + c.dy * TP, w = c.w * TP, h = c.h * TP, l = c.lean * TP;
+        const ax = bx + l, ay = by - h;
+        g.fillStyle = '#7a66e6';
+        g.beginPath(); g.moveTo(bx - w, by); g.lineTo(bx - w * 0.9 + l, by - h * 0.72); g.lineTo(ax, ay); g.lineTo(bx, by); g.closePath(); g.fill();
+        g.fillStyle = '#42339a';
+        g.beginPath(); g.moveTo(bx, by); g.lineTo(ax, ay); g.lineTo(bx + w * 0.9 + l, by - h * 0.72); g.lineTo(bx + w, by); g.closePath(); g.fill();
+        if (this.jolie) {
+          g.fillStyle = 'rgba(190,176,255,0.55)';
+          g.beginPath(); g.moveTo(bx - w * 0.62, by - h * 0.12); g.lineTo(bx - w * 0.55 + l * 0.9, by - h * 0.66); g.lineTo(ax - w * 0.1, ay + h * 0.1); g.lineTo(bx - w * 0.2, by - h * 0.1); g.closePath(); g.fill();
+          g.fillStyle = 'rgba(238,232,255,0.9)';
+          g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax - w * 0.32, ay + h * 0.2); g.lineTo(ax + w * 0.32, ay + h * 0.2); g.closePath(); g.fill();
+          g.strokeStyle = 'rgba(16,10,46,0.55)'; g.lineWidth = 0.8;
+          g.beginPath(); g.moveTo(bx - w, by); g.lineTo(bx - w * 0.9 + l, by - h * 0.72); g.lineTo(ax, ay); g.lineTo(bx + w * 0.9 + l, by - h * 0.72); g.lineTo(bx + w, by); g.stroke();
+        }
+      }
     }
   }
 

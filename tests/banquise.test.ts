@@ -27,6 +27,7 @@ describe('banquise : place dans la campagne', () => {
       if (n % 7 === 0) expect(biomeOf(n).id).toBe('banquise');
       else if (n % 11 === 0) expect(biomeOf(n).id).toBe('volcan');
       else if (n % 13 === 0) expect(biomeOf(n).id).toBe('toxique');
+      else if (n % 17 === 0) expect(biomeOf(n).id).toBe('cristal');
       else expect(biomeOf(n).id).toBe(avant[(n - 1) % 6]);
     }
     expect(BIOMES[BIOMES_BOUCLE].id).toBe('banquise');

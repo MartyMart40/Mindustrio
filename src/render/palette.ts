@@ -10,10 +10,10 @@ export type RGB = [number, number, number];
 export type DetailKind =
   | 'tuft' | 'flower' | 'pebble' | 'crack' | 'glowcrack' | 'puddle' | 'reed' | 'moss' | 'scree'
   | 'snow' | 'leaf' | 'fern' | 'mushroom' | 'ash' | 'ember' | 'dust' | 'scar' | 'drytuft'
-  | 'ripple' | 'mud' | 'strata' | 'litter' | 'scum';
+  | 'ripple' | 'mud' | 'strata' | 'litter' | 'scum' | 'shard';
 
 /** Silhouette des arbres d'un biome. */
-export type TreeShape = 'round' | 'conifer' | 'acacia' | 'canopy' | 'mangrove' | 'dead' | 'charred' | 'swamp';
+export type TreeShape = 'round' | 'conifer' | 'acacia' | 'canopy' | 'mangrove' | 'dead' | 'charred' | 'swamp' | 'fungus';
 
 export interface DetailRule {
   kind: DetailKind;
@@ -112,6 +112,16 @@ const STYLES: Record<string, BiomeStyle> = {
       { kind: 'puddle', p: 0.04, clump: true },
       { kind: 'moss', p: 0.08, clump: true },
       { kind: 'mud', p: 0.07, clump: true },
+    ],
+  },
+  // caverne de cristal : sol sombre violacé, éclats de cristal, cailloux noirs, quelques flaques, champignons géants
+  cristal: {
+    accent: [58, 54, 110], accentAmt: 0.5, tone: [44, 40, 78], foam: [150, 170, 255], haze: [70, 50, 140, 0.16], tree: 'fungus',
+    details: [
+      { kind: 'shard', p: 0.07, clump: true },
+      { kind: 'pebble', p: 0.07, clump: true },
+      { kind: 'crack', p: 0.05, clump: true },
+      { kind: 'puddle', p: 0.03, clump: true },
     ],
   },
   // banquise : neige blanche, ombres bleutées, éclats de glace

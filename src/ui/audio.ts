@@ -456,6 +456,18 @@ export class Sfx {
     } catch { /* rien */ }
   }
 
+  /** Éclat d'une grappe de cristal à `dist` tuiles de la caméra : un tintement clair et une résonance qui s'éteint (rien au-delà de 40 tuiles). */
+  eclatCristal(dist: number): void {
+    try {
+      if (this.muted || this.suspended || !this.ctx || !this.out || ambVol <= 0.01) return;
+      if (this.ctx.state !== 'running' || this.voices >= MAX_COUCHES - 4 || dist > 40) return;
+      const v = 0.09 * ambVol * Math.max(0.1, 1 - dist / 40);
+      this.tone('sine', 1320, 1180, 0.9, v);
+      this.tone('sine', 1980, 1760, 0.7, v * 0.6, 0.02);
+      this.tone('triangle', 2640, 2400, 0.5, v * 0.3, 0.04);
+    } catch { /* rien */ }
+  }
+
   /** Impact d'une bombe de lave à `dist` tuiles de la caméra : un choc grave et un éclaboussement de roche. */
   bombeLave(dist: number): void {
     try {

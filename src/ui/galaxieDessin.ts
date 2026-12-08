@@ -72,12 +72,12 @@ function crete(x: number, y: number, z: number, seed: number): number {
 /** atmosphère de chaque biome (r, g, b) */
 const ATMO: Record<string, [number, number, number]> = {
   prairie: [120, 180, 255], marais: [120, 210, 160], steppe: [255, 170, 120], massif: [160, 180, 255],
-  jungle: [120, 255, 170], cendres: [190, 150, 170], banquise: [200, 240, 255], volcan: [255, 100, 40], toxique: [170, 205, 90],
+  jungle: [120, 255, 170], cendres: [190, 150, 170], banquise: [200, 240, 255], volcan: [255, 100, 40], toxique: [170, 205, 90], cristal: [140, 120, 255],
 };
 /** couleur de lueur en Néon */
 const NEON: Record<string, [number, number, number]> = {
   prairie: [80, 255, 140], marais: [40, 230, 190], steppe: [255, 150, 60], massif: [130, 150, 255],
-  jungle: [60, 255, 90], cendres: [220, 120, 255], banquise: [120, 240, 255], volcan: [255, 80, 30], toxique: [150, 255, 60],
+  jungle: [60, 255, 90], cendres: [220, 120, 255], banquise: [120, 240, 255], volcan: [255, 80, 30], toxique: [150, 255, 60], cristal: [170, 100, 255],
 };
 
 /** sortie du calcul de sol : couleur éclairée, lumière propre (lave, braises), trait d'encre, eau */
@@ -86,7 +86,7 @@ const S = { r: 0, g: 0, b: 0, er: 0, eg: 0, eb: 0, trait: 0, eau: 0, cote: 0 };
 function mel(r: number, g: number, b: number, k: number): void { S.r += (r - S.r) * k; S.g += (g - S.g) * k; S.b += (b - S.b) * k; }
 
 /** niveau de la mer (ou de la lave) de chaque biome, sur le bruit de relief */
-const MER: Record<string, number> = { prairie: 0.47, marais: 0.54, steppe: 0.3, massif: 0.36, jungle: 0.4, cendres: 0.34, banquise: 0.33, volcan: 0.37, toxique: 0.52 };
+const MER: Record<string, number> = { prairie: 0.47, marais: 0.54, steppe: 0.3, massif: 0.36, jungle: 0.4, cendres: 0.34, banquise: 0.33, volcan: 0.37, toxique: 0.52, cristal: 0.4 };
 
 /** Sol de la planète au point (x, y, z) de la sphère unité (déjà tournée), pour le biome donné. */
 function sol(biome: string, x: number, y: number, z: number, seed: number): void {
@@ -109,6 +109,13 @@ function sol(biome: string, x: number, y: number, z: number, seed: number): void
       const d = c01((n1 - t) * 4);
       S.r = 70 + 34 * n2 - 10 * d; S.g = 96 + 40 * n2 - 18 * d; S.b = 44 + 16 * n2;
       if (n2 > 0.55) mel(112, 92, 52, lisse((n2 - 0.55) * 5) * 0.7);
+      break;
+    }
+    case 'cristal': {
+      // roche sombre violacée, veines de cristal clair le long des crêtes (elles luisent un peu)
+      const cr = crete(x * 3.4 + ox, y * 3.4, z * 3.4, seed + 7);
+      S.r = 40 + 32 * n2; S.g = 34 + 28 * n2; S.b = 84 + 54 * n2;
+      if (cr > 0.72) { const d = lisse((cr - 0.72) * 5); mel(176, 156, 255, d); S.er = 46 * d; S.eg = 30 * d; S.eb = 130 * d; S.trait = d * 0.7; }
       break;
     }
     case 'steppe': {
@@ -175,6 +182,7 @@ function sol(biome: string, x: number, y: number, z: number, seed: number): void
       const lu = 0.5 + 0.5 * vn(x * 8 + ox, y * 8, z * 8, seed + 23);
       r = 74 - 26 * d; g = 126 - 34 * d; b = 38 - 14 * d; er = 30 * lu * lu; eg = 70 * lu * lu; eb = 6 * lu;
     }
+    else if (biome === 'cristal') { r = 18 - 8 * d; g = 36 - 14 * d; b = 92 - 30 * d; }
     else if (biome === 'steppe') { r = 50; g = 110; b = 128; }
     else if (biome === 'massif') { r = 40; g = 84; b = 150; }
     else if (biome === 'jungle') { r = 24; g = 110 - 30 * d; b = 118 - 26 * d; }

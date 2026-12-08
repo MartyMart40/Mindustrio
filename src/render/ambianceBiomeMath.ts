@@ -6,6 +6,7 @@
  *  - Marais : brume au ras de l'eau, libellules le jour ;
  *  - Steppe rouge : nappes de poussière poussées par le vent, boules d'herbe sèche qui roulent ;
  *  - Massif : brume accrochée aux crêtes, rapaces qui planent (avec leur ombre), éboulis, rafales froides, étoiles nettes la nuit ;
+ *  - Caverne de cristal : voile violet souterrain, poussière de cristal qui scintille et lueurs qui pulsent ;
  *  - Jungle : gouttes et éclaboussures, rayons obliques, nuées d'insectes, oiseaux colorés, vapeur chaude, champignons
  *    bioluminescents et lucioles renforcées la nuit.
  *
@@ -33,6 +34,7 @@ export const OISEAUX_MAX = 3;
 export const VAPEURS_MAX = 7;
 export const CHAMPIS_MAX = 16;
 export const LUCIOLES_PLUS_MAX = 16;
+export const ECLATS_MAX = 26;
 
 /** Intensité de chaque ambiance de biome, 0 à 1. */
 export interface EtatBiome {
@@ -48,6 +50,8 @@ export interface EtatBiome {
   brumeCrete: number; brumeBleue: number; rapaces: number; eboulis: number; ventFroid: number; etoilesNettes: number;
   /** jungle : gouttes, rayons obliques, nuées d'insectes, oiseaux colorés, vapeur chaude, champignons, lucioles en plus */
   gouttes: number; rayonsJungle: number; insectes: number; oiseaux: number; vapeur: number; champis: number; luciolesPlus: number;
+  /** caverne de cristal : voile violet des profondeurs, poussière de cristal qui scintille */
+  voileCave: number; eclatsCave: number;
   /** vrai si au moins une ambiance est visible */
   actif: boolean;
 }
@@ -55,7 +59,7 @@ export interface EtatBiome {
 export function nouvelEtatBiome(): EtatBiome {
   return { cielCendres: 0, pluieCendres: 0, braises: 0, givre: 0, poudrerie: 0, brumeMarais: 0, libellules: 0, poussiere: 0, brins: 0,
     brumeCrete: 0, brumeBleue: 0, rapaces: 0, eboulis: 0, ventFroid: 0, etoilesNettes: 0,
-    gouttes: 0, rayonsJungle: 0, insectes: 0, oiseaux: 0, vapeur: 0, champis: 0, luciolesPlus: 0, actif: false };
+    gouttes: 0, rayonsJungle: 0, insectes: 0, oiseaux: 0, vapeur: 0, champis: 0, luciolesPlus: 0, voileCave: 0, eclatsCave: 0, actif: false };
 }
 
 export interface EntreeBiome {
@@ -83,6 +87,7 @@ export function etatBiome(e: EntreeBiome, echelle: number, out: EtatBiome): Etat
   out.brumeMarais = out.libellules = out.poussiere = out.brins = 0;
   out.brumeCrete = out.brumeBleue = out.rapaces = out.eboulis = out.ventFroid = out.etoilesNettes = 0;
   out.gouttes = out.rayonsJungle = out.insectes = out.oiseaux = out.vapeur = out.champis = out.luciolesPlus = 0;
+  out.voileCave = out.eclatsCave = 0;
   switch (e.biome) {
     case 'cendres': {
       const pluie = e.meteo === 'cendres' ? forceM : 0;
@@ -131,10 +136,17 @@ export function etatBiome(e: EntreeBiome, echelle: number, out: EtatBiome): Etat
       out.luciolesPlus = nuit * (1 - 0.8 * e.couvert) * att;
       break;
     }
+    case 'cristal': {
+      // sous terre il n'y a pas de jour : le voile et la poussière varient peu, un peu plus denses la nuit
+      const nuit = lisse(0.3, 0.9, e.nuit);
+      out.voileCave = (0.65 + 0.25 * nuit) * att;
+      out.eclatsCave = (0.7 + 0.3 * nuit) * att;
+      break;
+    }
     default: break;
   }
   out.actif = out.cielCendres > 0.01 || out.pluieCendres > 0.01 || out.givre > 0.01 || out.brumeMarais > 0.01 || out.poussiere > 0.01
-    || out.brumeCrete > 0.01 || out.gouttes > 0.01 || out.vapeur > 0.01;
+    || out.brumeCrete > 0.01 || out.gouttes > 0.01 || out.vapeur > 0.01 || out.voileCave > 0.01;
   return out;
 }
 
@@ -292,6 +304,21 @@ export function etoileNetteEn(i: number, t: number, w: number, h: number, out: F
   out[0] = hash01(i * 5 + 1900) * w;
   out[1] = hash01(i * 5 + 1901) * h * 0.55;
   out[2] = (0.55 + 0.45 * hash01(i * 5 + 1902)) * (0.75 + 0.25 * Math.sin(t * (0.8 + hash01(i * 5 + 1903)) + i * 3.1));
+}
+
+// ------------------------------------------------------------ caverne de cristal
+
+/**
+ * Éclat de poussière de cristal `i` : un point qui monte très lentement en ondulant et scintille. Écrit
+ * [x, y, éclat 0..1] (x et y en pixels, dans l'écran de largeur w et de hauteur h).
+ */
+export function eclatCaveEn(i: number, t: number, w: number, h: number, out: Float32Array): void {
+  const v = 0.012 + 0.02 * hash01(i * 7 + 2400);
+  const ph = hash01(i * 7 + 2401);
+  out[0] = modPos(hash01(i * 7 + 2402) * w + 14 * Math.sin(t * 0.3 + i * 1.7), w);
+  out[1] = modPos(hash01(i * 7 + 2403) * h - (t * v + ph) * h * 0.5, h);
+  const p = 0.5 + 0.5 * Math.sin(t * (1.1 + 1.4 * hash01(i * 7 + 2404)) + ph * 6.2832);
+  out[2] = p * p * p;
 }
 
 // ------------------------------------------------------------ jungle
