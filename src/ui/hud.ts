@@ -47,7 +47,7 @@ import type { JournalFilter, Kind, Level } from './messages';
 import { causesDefaite, conseilDefaite } from './fin';
 import { buildConfort, getPref, isCoarse, majConfort, setPref } from './confort';
 import { basculerReplie, lireReplie } from './replie';
-import { GLISSE_BOUTON_PX, RAPIDE_KEY, boutonsRapides, colonneRepliee, lireRecents, noterRecent, rapideVisible } from './rapide';
+import { GLISSE_BOUTON_PX, RAPIDE_KEY, boutonsRapides, colonneRepliee, decalageColonneTiroir, lireRecents, noterRecent, rapideVisible } from './rapide';
 import type { CleRapide } from './rapide';
 import { modeDoigt } from './tactile';
 import { PICK_TEXT } from './pousse';
@@ -873,6 +873,22 @@ export class Hud {
       top, sideW, sideBottom, cornerH: this.corner.offsetHeight,
       bottom: (col ? 8 : this.toolbar.offsetHeight + 14) + (this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0),
     };
+  }
+
+  private tiroirOff = -2;
+  /** Portrait : la colonne de vue monte au-dessus du tiroir d'organes ouvert (ou se cache s'il ne reste pas de place), voir style.css. */
+  private placerColonneTiroir(): void {
+    let off = 0, cache = false;
+    if (this.tray.classList.contains('vx-show') && !this.sideBar()) {
+      const bas = parseFloat(window.getComputedStyle(this.corner).bottom) || 76;
+      const d = decalageColonneTiroir(this.tray.offsetHeight, this.corner.offsetHeight, this.root.clientHeight, bas, this.insets().free.t - 14);
+      if (d === null) cache = true; else off = d;
+    }
+    const cle = cache ? -1 : off;
+    if (cle === this.tiroirOff) return;
+    this.tiroirOff = cle;
+    this.root.style.setProperty('--tiroiroff', off + 'px');
+    setClass(this.corner, 'vx-sous-tiroir', cache);
   }
 
   /** boutons de plein écran (Menu et colonne de vue) : leur libellé dit s'il faut entrer ou sortir */
@@ -2804,6 +2820,7 @@ export class Hud {
     // la colonne de vue se pose au-dessus du bandeau d'outil quand celui-ci est affiché
     const mh = this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0;
     if (mh !== this.modeH) { this.modeH = mh; this.root.style.setProperty('--modeoff', mh + 'px'); }
+    this.placerColonneTiroir();
     setText(this.alerte, fmt(state.waves.alerte));
     setText(this.pauseBtn, speed === 0 ? '▶' : 'II');
     if (this.pauseBtn.getAttribute('aria-pressed') !== String(speed === 0)) this.pauseBtn.setAttribute('aria-pressed', String(speed === 0));
