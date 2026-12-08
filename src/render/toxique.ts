@@ -96,21 +96,84 @@ export function dessinerToxique(g: CanvasRenderingContext2D, state: GameState, x
   g.restore();
 }
 
-/** Nappes de brouillard : des taches douces posées sur une grille, d'opacité proportionnelle à l'épaisseur du champ de la simulation. */
-function dessinerBrume(g: CanvasRenderingContext2D, state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, o: OptionsToxique, rgb: string): void {
-  const aire = Math.max(1, (x1 - x0) * (y1 - y0));
-  let pas = Math.max(o.lowDetail ? 3 : 2, Math.ceil(Math.sqrt(aire / NAPPES_MAX)));
-  if (pas > 12) pas = 12;
-  const r = pas * 1.25;
-  const amp = ALPHA_BRUME * (o.lowDetail ? 0.8 : 1) * (o.style === 'encre' ? 0.8 : 1);
+// ------------------------------------------------------------ brume pré-rendue (tuiles hors écran)
+/** côté d'une tuile de brume en cases du monde (multiple de tous les pas possibles) et pixels par case */
+const TUILE = 24;
+const PPU = 6;
+/** pas de grille permis : les diviseurs de TUILE, pour que chaque tuile contienne un nombre entier de nappes */
+const PAS_PERMIS = [2, 3, 4, 6, 8, 12];
+const TUILES_MAX = 80;
+interface TuileBrume { canvas: HTMLCanvasElement; used: number }
+const tuiles = new Map<number, TuileBrume>();
+let sigTuiles = '';
+let imageTuiles = 0;
+
+/** Dessine dans `g` (repère monde) les nappes dont le centre de grille tombe dans [x0, x1] x [y0, y1] ; opacité sans respiration. */
+function nappesDeLaZone(g: CanvasRenderingContext2D, state: GameState, x0: number, y0: number, x1: number, y1: number, pas: number, r: number, amp: number, rgb: string, resp: ((gx: number, gy: number) => number) | null): void {
   const gx0 = Math.floor((x0 - r) / pas), gx1 = Math.ceil((x1 + r) / pas), gy0 = Math.floor((y0 - r) / pas), gy1 = Math.ceil((y1 + r) / pas);
   for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
     const x = gx * pas + pas / 2, y = gy * pas + pas / 2;
     const d = brumeAt(state.seed, state.planet, Math.floor(x), Math.floor(y));
     if (d <= 0.02) continue;
-    // la respiration ne change que l'opacité (jamais la place des nappes : elles disent où la portée baisse)
-    const resp = o.calme ? 1 : 0.9 + 0.1 * Math.sin(time * 0.5 + gx * 1.7 + gy * 2.3);
-    tache(g, rgb, x, y, r, d * amp * resp);
+    tache(g, rgb, x, y, r, d * amp * (resp === null ? 1 : resp(gx, gy)));
+  }
+}
+
+/** Tuile (tx, ty) de brume au pas `pas`, pré-rendue une fois (les nappes qui la touchent, opacité pleine). */
+function tuileBrume(state: GameState, tx: number, ty: number, pas: number, r: number, amp: number, rgb: string): HTMLCanvasElement | null {
+  const k = ((tx + 4096) * 8192 + (ty + 4096)) * 16 + PAS_PERMIS.indexOf(pas);
+  const t = tuiles.get(k);
+  if (t !== undefined) { t.used = imageTuiles; return t.canvas; }
+  const canvas = document.createElement('canvas');
+  canvas.width = TUILE * PPU; canvas.height = TUILE * PPU;
+  const g = canvas.getContext('2d');
+  if (g === null) return null;
+  const ox = tx * TUILE, oy = ty * TUILE;
+  g.setTransform(PPU, 0, 0, PPU, -ox * PPU, -oy * PPU);
+  nappesDeLaZone(g, state, ox, oy, ox + TUILE, oy + TUILE, pas, r, amp, rgb, null);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1;
+  tuiles.set(k, { canvas, used: imageTuiles });
+  if (tuiles.size > TUILES_MAX) {
+    for (const [kk, e] of tuiles) if (imageTuiles - e.used > 30) tuiles.delete(kk);
+    if (tuiles.size > TUILES_MAX) { let n = 0; for (const kk of tuiles.keys()) { tuiles.delete(kk); if (++n > TUILES_MAX / 2) break; } }
+  }
+  return canvas;
+}
+
+/** Vide les tuiles de brume (nouvelle planète, changement de teinte ou de style). */
+export function viderBrume(): void { tuiles.clear(); sigTuiles = ''; }
+
+/**
+ * Nappes de brouillard : des taches douces posées sur une grille, d'opacité proportionnelle à l'épaisseur du champ de la simulation.
+ * Elles sont pré-rendues par tuiles de 24 cases (un canvas hors écran par tuile, pas de grille et teinte donnés) : à chaque image,
+ * quelques copies de tuile au lieu d'environ 260 taches. La respiration (10 % d'opacité) s'applique à tout le champ d'un coup.
+ */
+function dessinerBrume(g: CanvasRenderingContext2D, state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, o: OptionsToxique, rgb: string): void {
+  const aire = Math.max(1, (x1 - x0) * (y1 - y0));
+  let pas = Math.max(o.lowDetail ? 3 : 2, Math.ceil(Math.sqrt(aire / NAPPES_MAX)));
+  if (pas > 12) pas = 12;
+  const r0 = pas * 1.25;
+  const amp = ALPHA_BRUME * (o.lowDetail ? 0.8 : 1) * (o.style === 'encre' ? 0.8 : 1);
+  if (typeof document === 'undefined') {
+    const resp = (gx: number, gy: number): number => (o.calme ? 1 : 0.9 + 0.1 * Math.sin(time * 0.5 + gx * 1.7 + gy * 2.3));
+    nappesDeLaZone(g, state, x0, y0, x1, y1, pas, r0, amp, rgb, resp);
+    g.globalAlpha = 1;
+    return;
+  }
+  // pas de grille : le plus petit diviseur de la tuile qui garde au plus NAPPES_MAX nappes à l'écran
+  for (let i = 0; i < PAS_PERMIS.length; i++) if (PAS_PERMIS[i] >= pas || i === PAS_PERMIS.length - 1) { pas = PAS_PERMIS[i]; break; }
+  const r = pas * 1.25;
+  const sig = state.seed + '|' + state.planet + '|' + rgb + '|' + amp.toFixed(3);
+  if (sig !== sigTuiles) { tuiles.clear(); sigTuiles = sig; }
+  imageTuiles++;
+  const resp = o.calme ? 1 : 0.95 + 0.05 * Math.sin(time * 0.5);
+  g.globalAlpha = resp;
+  g.imageSmoothingEnabled = true;
+  const tx0 = Math.floor((x0 - r) / TUILE), tx1 = Math.floor((x1 + r) / TUILE), ty0 = Math.floor((y0 - r) / TUILE), ty1 = Math.floor((y1 + r) / TUILE);
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    const c = tuileBrume(state, tx, ty, pas, r, amp, rgb);
+    if (c !== null) g.drawImage(c, tx * TUILE, ty * TUILE, TUILE, TUILE);
   }
   g.globalAlpha = 1;
 }

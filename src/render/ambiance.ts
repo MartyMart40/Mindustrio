@@ -150,9 +150,9 @@ export function detailFixe(biome: string, terrain: number, h: number): Fixe | nu
 /**
  * Ajoute au Path2D les détails fixes du morceau (cx, cy) : `a` (lichens et cailloux sombres),
  * `b` (reflets clairs des cailloux, fleurs des nénuphars) et `c` (feuilles des nénuphars).
- * Retourne le nombre de détails ajoutés.
+ * Retourne le nombre de détails ajoutés. `sansLichens` : les lichens sont laissés à la passe animée (lichens.ts).
  */
-export function ajouterFixes(chunks: ChunkCache, state: GameState, cx: number, cy: number, biome: string, a: Path2D, b: Path2D, c: Path2D): number {
+export function ajouterFixes(chunks: ChunkCache, state: GameState, cx: number, cy: number, biome: string, a: Path2D, b: Path2D, c: Path2D, sansLichens = false): number {
   if (biome !== 'massif' && biome !== 'marais' && biome !== 'toxique') return 0;
   const ch = chunks.chunk(state, cx, cy);
   const ox = cx * CHUNK, oy = cy * CHUNK;
@@ -162,7 +162,7 @@ export function ajouterFixes(chunks: ChunkCache, state: GameState, cx: number, c
     const lx = i % CHUNK, ly = (i - lx) / CHUNK;
     const wx = ox + lx, wy = oy + ly;
     const k = detailFixe(biome, ch.terrain[i], hash2(wx, wy, 93));
-    if (k === null) continue;
+    if (k === null || (sansLichens && k === 'lichen')) continue;
     const u = hash2(wx, wy, 94), v = hash2(wx, wy, 95);
     const x = wx + 0.2 + u * 0.6, y = wy + 0.2 + v * 0.6;
     n++;

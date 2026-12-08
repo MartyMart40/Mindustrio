@@ -82,7 +82,8 @@ import { Lave, varianteLave, ZOOM_LAVE } from './lave';
 import { ageEclat, dessinerVolcan, positionBombe, progresChuteBombe, progresOmbreBombe } from './volcan';
 import { fumerollesDuMorceau } from '../sim/world';
 import { etatFumerolle } from '../sim/volcan';
-import { dessinerToxique } from './toxique';
+import { dessinerToxique, viderBrume } from './toxique';
+import { Lichens } from './lichens';
 import { ageFlash, couleurFragment, dessinerMeteores, fragmentLePlusProche, opaciteFragment, pluieVisible, positionMeteore, progresChute } from './meteores';
 import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
@@ -279,6 +280,9 @@ export class Renderer {
   private decor = new DecorCache();
   /** détails animés du sol par biome (lucioles, herbes, bulles...) : rendu seulement */
   private ambiance = new Ambiance();
+  /** lichens du Massif qui ondulent au vent (voir lichens.ts) ; cuits dans le sol, immobiles, en Basse et Effets réduits */
+  private lichens = new Lichens();
+  private teinteLichen = [0, 0, 0];
   /** herbe couchée au passage des unités (voir herbeFoulee.ts) */
   private foulee = new ChampFoulee();
   /** étirement et tassement des bibittes de l'image en cours (objet réutilisé, voir etirement.ts) */
@@ -411,6 +415,12 @@ export class Renderer {
   /** fin de pousse des organes : instant où chacun a été vu achevé (pour le rebond), et organes vus en pousse */
   private pousseVue = new Map<number, number>();
   private veineTmp: Veine = { ang: 0, courbe: 0, long: 0 };
+  /** Les lichens ondulent seulement si les animations sont permises (ni Effets réduits, ni calme, ni qualité Basse) ; sinon ils restent cuits dans le sol. */
+  private lichensActifs(): boolean {
+    const on = !this.reduced && !this.calm && this.qualPref !== 'basse' && this.ambiance.reglages.anim;
+    if (this.chunks.setLichensVivants(on)) { this.decor.reset(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; }
+    return on;
+  }
   private drawAmbiance(state: GameState, x0: number, y0: number, x1: number, y1: number, time: number, z: number): void {
     const wt = state.weather;
     const storm = wt !== undefined && wt.kind === 'poussiere';
@@ -585,7 +595,7 @@ export class Renderer {
     this.joins.push({ x: x + 0.5, y: y + 0.5, t: time });
   }
 
-  reset(seed: number, planet = 1): void { this.volcan = biomeOf(planet || 1).id === 'volcan'; this.toxique = biomeOf(planet || 1).id === 'toxique'; this.lave.reset(); this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.foulee.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.escSprites.reset(); this.anim.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
+  reset(seed: number, planet = 1): void { this.volcan = biomeOf(planet || 1).id === 'volcan'; this.toxique = biomeOf(planet || 1).id === 'toxique'; this.lave.reset(); this.neige = biomeOf(planet || 1).id === 'banquise'; this.humSprites.hiver = this.neige; this.pas.reset(); this.chunks.reset(seed, planet); this.shieldSeen.clear(); this.arrowHits.length = 0; this.routeVer = -1; this.routePath = null; this.routeSpots = []; this.spotsKey = ''; this.facing.clear(); this.stains.length = 0; this.traces.clear(); this.lastR = 0; this.stadeF = -1; this.growAt = -100; this.autoPrev = new Set(); this.segIdx.reset(); this.decor.reset(); this.ambiance.reset(); this.lichens.reset(); viderBrume(); this.foulee.reset(); this.eau.reset(); this.sprites.reset(); this.humSprites.reset(); this.escSprites.reset(); this.anim.reset(); this.forts.reset(); this.puffs.length = 0; this.autoTick = -1; this.segTex.clear(); this.staticAt.ok = false; this.solAt.ok = false; this.segsAt.ok = false; this.hurt = []; this.prevParent.clear(); this.links.clear(); this.joins.length = 0; this.hits.length = 0; this.depth.clear(); this.rows = []; this.depthVer = -1; this.absorbedPrev = -1; this.swells.length = 0; }
 
   draw(state: GameState, cam: Camera, ov: Overlay, time: number): void {
     if (this.cacherHumains || this.cacherBibittes) state = this.sansUnites(state);
@@ -595,6 +605,7 @@ export class Renderer {
     this.ovNow = ov;
     if (this.chunks.seed !== state.seed || this.chunks.planet !== (state.planet || 1)) this.reset(state.seed, state.planet || 1);
     this.chunks.beginFrame();
+    const lichensOn = this.lichensActifs();
     this.decor.beginFrame();
     this.sprites.beginFrame(); this.humSprites.beginFrame(); this.escSprites.beginFrame();
     this.chunks.scanTapis(state);
@@ -671,6 +682,7 @@ export class Renderer {
     if (!this.reduced && z >= ZOOM_AMBIANCE) this.marquerHerbe(state, x0, y0, x1, y1, time);
     if (!this.reduced && z >= ZOOM_EAU) this.drawEau(state, x0, y0, x1, y1, time, z);
     if (this.volcan && !this.reduced && z >= ZOOM_LAVE) this.lave.draw(g, this.chunks, state, x0, y0, x1, y1, time, z, varianteLave(styleCourant(), this.pal.mode), this.nuitDe(state));
+    if (lichensOn) this.lichens.draw(g, this.chunks, state, x0, y0, x1, y1, time, { biome: biomeOf(state.planet || 1).id, zoom: z, bx: state.brain.x + 0.5, by: state.brain.y + 0.5, br: this.br, teinte: this.teinteLichen });
     if (!this.reduced && z >= ZOOM_AMBIANCE) this.drawAmbiance(state, x0, y0, x1, y1, time, z);
     if (!this.reduced && z >= 5) this.drawOmbresNuages(state, x0, y0, x1, y1, time);
     if (ov.showRoute || ov.routeHints) this.drawRoute(state, ov, time);
