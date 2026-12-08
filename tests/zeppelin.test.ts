@@ -21,6 +21,7 @@ import { nodeAt, getChunk } from '../src/sim/world';
 /** Une partie réelle, assaut en cours, sans humain. */
 function base(seed = 4, planet = 4): GameState {
   const s = createGame(seed, { planet });
+  s.waves.mechaDone = true; // le Mécha est déjà passé : il ne prend pas la place du Zeppelin
   s.waves.number = 35;
   s.waves.phase = 'assaut';
   s.waves.timer = 1e9;
@@ -62,18 +63,18 @@ describe('zeppelin : contenu', () => {
 describe('zeppelin : calendrier', () => {
   it('rien ne change sur les planètes 1 à 3 (ni pour le bot par défaut)', () => {
     for (const planet of [1, 2, 3]) {
-      for (let n = 1; n <= 120; n++) expect(bossOf(planet, n, 4), 'P' + planet + ' assaut ' + n).not.toBe('zeppelin');
+      for (let n = 1; n <= 120; n++) expect(bossOf(planet, n, 4, true), 'P' + planet + ' assaut ' + n).not.toBe('zeppelin');
     }
-    expect(bossOf(3, 35, 4)).toBe('croiseur');
-    expect(bossOf(1, 20, 4)).toBe('croiseur');
-    expect(bossOf(1, 10, 4)).toBe('mecha');
+    expect(bossOf(3, 35, 4, true)).toBe('croiseur');
+    expect(bossOf(1, 20, 4, true)).toBe('croiseur');
+    expect(bossOf(1, 10, 4, true)).toBeNull();
   });
   it('dès la planète 4 il remplace le Croiseur aux assauts 35, 55, 75, en alternance avec lui', () => {
     expect(BOSS.zeppelinPlanet).toBe(4);
-    for (const n of [35, 55, 75, 95]) expect(bossOf(4, n, 4), 'assaut ' + n).toBe('zeppelin');
-    for (const n of [15, 20, 40, 60, 80]) expect(bossOf(4, n, 4), 'assaut ' + n).toBe('croiseur');
-    expect(bossOf(4, 15, 4)).toBe('croiseur');
-    expect(bossOf(5, 30, 4)).toBe('mecha');
+    for (const n of [35, 55, 75, 95]) expect(bossOf(4, n, 4, true), 'assaut ' + n).toBe('zeppelin');
+    for (const n of [15, 20, 40, 60, 80]) expect(bossOf(4, n, 4, true), 'assaut ' + n).toBe('croiseur');
+    expect(bossOf(4, 15, 4, true)).toBe('croiseur');
+    expect(bossOf(5, 30, 4, true)).toBe('mecha');
   });
   it('avant le stade des défenses aériennes, le Croiseur le remplace', () => {
     expect(ZEPPELIN_STADE).toBeGreaterThanOrEqual(ORGANS.aiguillon.stage);

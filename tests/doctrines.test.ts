@@ -31,7 +31,7 @@ function makeState(seed = 1): GameState {
     segments: new Map(), growth: [], tapis: new Set(), dirty: false,
     organs: new Map(), organAt: new Map(),
     animals: new Map(), creatures: new Map(), humans: new Map(), outposts: new Map(),
-    waves: { number: 1, phase: 'calme', timer: WAVES.firstDelay, dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
+    waves: { number: 1, phase: 'calme', timer: WAVES.firstDelay, dir: 0, alerte: 0, queue: [], spawnTimer: 0, mechaDone: false },
     evo: { stage: 1, done: [], levels: {}, mods: { ...BASE_MODS }, crossWater: false, crossRock: false },
     stats: { absorbed: emptyStock(), produced: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
     events: [], fx: [], gameOver: false,
@@ -96,7 +96,7 @@ describe('doctrines : tirage à l\'annonce', () => {
       expect(std).toBeGreaterThan(0.35);
       expect(std).toBeLessThan(0.6);
       for (let i = 1; i < seen.length; i++) if (seen[i] !== 'standard') expect(seen[i]).not.toBe(seen[i - 1]);
-      for (let n = 10; n <= 300; n += 10) expect(seen[n - 1]).toBe('standard');
+      for (let n = 20; n <= 300; n += 10) expect(seen[n - 1]).toBe('standard'); // (l'assaut 10 est ordinaire : il tire sa doctrine)
       expect(seen[0]).toBe('standard'); expect(seen[1]).toBe('standard');
       for (let i = 0; i < seen.length; i++) expect(DOCTRINES[seen[i]].fromWave).toBeLessThanOrEqual(i + 1);
     }

@@ -172,6 +172,8 @@ export function deserialize(text: string): GameState {
     ...(raw.waves !== null && typeof raw.waves === 'object' ? raw.waves : {}),
   };
   if (!Array.isArray(state.waves.queue)) state.waves.queue = [];
+  // ancienne sauvegarde sans mechaDone : le Mécha est considéré venu une fois l'assaut 10 passé
+  if (typeof state.waves.mechaDone !== 'boolean') state.waves.mechaDone = Number.isFinite(state.waves.number) && state.waves.number > 10;
   if (!raw.brain || typeof raw.brain !== 'object' || !Number.isFinite(raw.brain.hp)) throw new Error('Sauvegarde incompatible');
   state.tapis = new Set();
   state.organAt = new Map();

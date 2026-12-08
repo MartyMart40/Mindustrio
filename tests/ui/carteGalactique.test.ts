@@ -98,10 +98,11 @@ describe('carte galactique : biome et boss par planète', () => {
     expect(vus.size).toBe(10);
   });
 
-  it('boss attendus : Mécha à l\'assaut 10 partout, Croiseur plus tôt dès la planète 3, Zeppelin dès la planète 4', () => {
+  it('boss attendus : Mécha dès l\'assaut 11 (stade 4) partout, Croiseur plus tôt dès la planète 3, Zeppelin dès la planète 4', () => {
     const p1 = bossPlanete(1);
     expect(p1.map((b) => b.id)).toEqual(['mecha', 'croiseur']);
-    expect(p1[0].assaut).toBe(10);
+    expect(p1[0].assaut).toBe(11);
+    expect(p1[0].stade).toBe(4);
     expect(p1[1].assaut).toBe(20);
     expect(p1[0].nom).toBe('Mécha-goliath');
     const p3 = bossPlanete(BOSS.croiseurPlanet);
@@ -205,7 +206,7 @@ describe('carte galactique : records par planète', () => {
     expect(f11.meteo).toBe('Éruption');
     expect(f11.etatTexte).toContain('3 essaimages');
     const f1 = fichePlanete(1, { actuelle: 1, records: {}, tps: 20 });
-    expect(f1.boss).toEqual(['Mécha-goliath (assaut 10)', 'Croiseur aérien (assaut 20)']);
+    expect(f1.boss).toEqual(['Mécha-goliath (dès l’assaut 11, une fois le stade 4 atteint)', 'Croiseur aérien (assaut 20)']);
     // aucun tiret long dans les textes montrés
     for (let n = 1; n <= NB_PLANETES; n++) {
       const f = fichePlanete(n, c);

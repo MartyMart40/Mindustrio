@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 103,
+    titre: 'Le Mécha-goliath vient plus tard',
+    date: '2026-12-08',
+    points: [
+      'L’assaut 10 est maintenant un assaut ordinaire. Le premier Mécha-goliath vient à l’assaut qui suit ton arrivée au stade 4 (au plus tard à l’assaut 30), avec une escorte plus nombreuse.',
+      'Le boss d’un assaut est décidé à l’annonce : le préavis, l’annonce et l’assaut disent toujours la même chose, même si tu changes de stade pendant le compte à rebours.',
+    ],
+  },
+  {
     version: 102,
     titre: 'Jouer au clavier et Codex juste',
     date: '2026-12-08',
@@ -57,15 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Codex : un champ « Chercher une fiche » trouve une fiche par son nom, sans se soucier des accents, et un bouton Retour ramène où tu étais après un saut vers une fiche.',
       'Après une défaite, un conseil t’oriente (nodules en cas de famine, sinon Défense). Le compteur du défi rappelle la règle du jour, et le bac à sable n’affiche plus les objectifs ni le tutoriel.',
       'Nombres écrits à la française partout (« 1,5 s », « 2 500 »), sans valeur aberrante à l’écran.',
-    ],
-  },
-  {
-    version: 97,
-    titre: 'Clavier et biomasse exacte',
-    date: '2026-12-08',
-    points: [
-      'La biomasse de la barre du haut compte ce que prennent les glandes : elle passe en rouge quand ta réserve baisse, et son infobulle détaille revenu, métabolisme, glandes et constructions.',
-      'Clavier : aucune touche n’agit plus derrière une fenêtre ouverte (Menu, Codex, carte de la galaxie, Nouveautés), Échap ferme toujours la fenêtre du dessus, et l’aide liste tous les raccourcis, dont F, ?, Ctrl+Z et Maj.',
     ],
   },
 ];

@@ -22,7 +22,7 @@ function makeState(seed = 1): GameState {
     segments: new Map(), growth: [], tapis: new Set(), dirty: false,
     organs: new Map(), organAt: new Map(),
     animals: new Map(), creatures: new Map(), humans: new Map(), outposts: new Map(),
-    waves: { number: 1, phase: 'calme', timer: WAVES.firstDelay, dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
+    waves: { number: 1, phase: 'calme', timer: WAVES.firstDelay, dir: 0, alerte: 0, queue: [], spawnTimer: 0, mechaDone: false },
     evo: { stage: 1, done: [], levels: {}, mods: { ...BASE_MODS }, crossWater: false, crossRock: false },
     stats: { absorbed: emptyStock(), produced: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
     events: [], fx: [], gameOver: false,
@@ -92,7 +92,9 @@ describe('assauts', () => {
     for (let i = 0; i < 40; i++) addSegment(s, 3 + i, 0, true);
     expect(cost(startWave(s, 2))).toBeGreaterThan(cost(q2));
     // assaut de boss
-    expect(cost(startWave(makeState(), 10))).toBeGreaterThan(1.7 * cost(startWave(makeState(), 9)));
+    expect(cost(startWave(makeState(), 20))).toBeGreaterThan(1.7 * cost(startWave(makeState(), 19)));
+    // l'assaut 10 n'a plus de boss : son budget n'est pas doublé
+    expect(cost(startWave(makeState(), 10))).toBeLessThan(1.3 * cost(startWave(makeState(), 9)));
     // jamais de type avant son assaut
     for (let n = 1; n < 12; n++) for (const t of startWave(makeState(n), n)) expect(HUMANS[t].fromWave).toBeLessThanOrEqual(n);
   });
@@ -185,7 +187,11 @@ describe('assauts', () => {
     const count = (q: HumanId[], t: HumanId = 'titan'): number => q.filter((x) => x === t).length;
     const q10 = startWave(makeState(), 10);
     expect(count(q10)).toBe(0);
-    expect(q10[q10.length - 1]).toBe('mecha');
+    expect(q10).not.toContain('mecha'); // l'assaut 10 est ordinaire
+    const stade4 = makeState(); stade4.evo.stage = 4;
+    const q11 = startWave(stade4, 11);
+    expect(count(q11)).toBe(0);
+    expect(q11[q11.length - 1]).toBe('mecha'); // le premier Mécha anticipé, une fois le stade 4 atteint
     const q20 = startWave(makeState(), 20);
     expect(count(q20)).toBe(1);
     expect(q20.slice(-2)).toEqual(['titan', 'croiseur']);
@@ -194,7 +200,7 @@ describe('assauts', () => {
     expect(count(q30)).toBe(2);
     expect(q30.slice(-3)).toEqual(['titan', 'titan', 'mecha']);
     // hors budget : le reste de la file est le même tirage que sans boss
-    const rest = q10.slice(0, -1);
+    const rest = q11.slice(0, -1);
     expect(cost(rest)).toBeGreaterThan(1.7 * cost(startWave(makeState(), 9)));
     // jamais dans le tirage ordinaire, même avec un budget énorme
     for (const n of [9, 11, 14, 16, 19, 21, 25, 39]) {
@@ -217,8 +223,13 @@ describe('assauts', () => {
     s.waves.phase = 'assaut';
     expect(previewWave(s).titan).toBe(1);
     expect(previewWave(s).croiseur).toBe(1);
-    s.waves.number = 9;
+    s.waves.number = 9; s.waves.phase = 'calme';
+    expect(previewWave(s).mecha).toBe(0);
+    s.waves.number = 10; s.waves.phase = 'assaut'; s.evo.stage = 3; // le prochain est le 11, avant le stade 4 : pas de Mécha
+    expect(previewWave(s).mecha).toBe(0);
+    s.evo.stage = 4;
     expect(previewWave(s).mecha).toBe(1);
+    expect(previewWave(s).titan).toBe(0);
   });
   it('déterminisme', () => {
     const play = (): string => {

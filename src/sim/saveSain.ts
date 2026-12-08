@@ -96,6 +96,8 @@ export function assainirNombres(state: GameState): void {
   if (!fini(w.spawnTimer)) w.spawnTimer = 0;
   w.alerte = positif(w.alerte);
   if (!fini(w.dir)) w.dir = 0;
+  if (typeof w.mechaDone !== 'boolean') w.mechaDone = w.number > 10;
+  if (w.boss !== undefined && w.boss !== null && !Object.prototype.hasOwnProperty.call(HUMANS, w.boss)) delete w.boss;
   w.queue = w.queue.filter((h) => typeof h === 'string' && Object.prototype.hasOwnProperty.call(HUMANS, h));
 
   // états annexes : un état abîmé est oublié (absent d'une ancienne sauvegarde, il se reforme au tic suivant)

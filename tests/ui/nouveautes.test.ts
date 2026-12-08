@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(102);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Jouer au clavier et Codex juste', 'Conseil neurogel et fluidité', 'Cinématiques à passer', 'Réglages et hauts faits', 'Recherche dans le Codex', 'Clavier et biomasse exacte']);
+    expect(NOUVEAUTES[0].version).toBe(103);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Le Mécha-goliath vient plus tard', 'Jouer au clavier et Codex juste', 'Conseil neurogel et fluidité', 'Cinématiques à passer', 'Réglages et hauts faits', 'Recherche dans le Codex']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {

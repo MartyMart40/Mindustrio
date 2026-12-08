@@ -6,7 +6,7 @@
  * on ne fait que lire le contenu (biomes, météo, boss).
  */
 import { BOSS, HUMANS, METEO, biomeOf } from '../content/content';
-import { bossOf } from '../sim/waves';
+import { bossOf, MECHA_ASSAUT_MIN, MECHA_STADE } from '../sim/waves';
 import { regleLignes } from './regles';
 import { TAP_DELAI } from './sequenceMonde';
 
@@ -64,14 +64,16 @@ export type BossId = 'mecha' | 'croiseur' | 'zeppelin';
 /** Identifiant du biome de la planète n. */
 export function biomePlanete(n: number): string { return biomeOf(Math.max(1, n)).id; }
 
-export interface BossAttendu { id: BossId; nom: string; assaut: number }
+/** `stade` : stade que la colonie doit avoir atteint pour que ce boss vienne (le Mécha-goliath : MECHA_STADE). */
+export interface BossAttendu { id: BossId; nom: string; assaut: number; stade?: number }
 
 /** Les boss humains attendus sur la planète n, avec le premier assaut où chacun vient (dans l'ordre d'arrivée). */
 export function bossPlanete(n: number): BossAttendu[] {
-  const vus: BossAttendu[] = [];
+  // le Mécha-goliath vient dès l'assaut qui suit le dixième, une fois le stade 4 atteint (la simulation en décide en cours de partie)
+  const vus: BossAttendu[] = [{ id: 'mecha', nom: HUMANS.mecha.name, assaut: MECHA_ASSAUT_MIN, stade: MECHA_STADE }];
   for (let a = 1; a <= 80 && vus.length < 3; a++) {
     const b = bossOf(Math.max(1, n), a);
-    if (b !== 'mecha' && b !== 'croiseur' && b !== 'zeppelin') continue;
+    if (b !== 'croiseur' && b !== 'zeppelin') continue;
     if (vus.some((v) => v.id === b)) continue;
     vus.push({ id: b, nom: HUMANS[b].name, assaut: a });
   }
@@ -198,7 +200,7 @@ export function fichePlanete(n: number, c: ContexteFiche): FichePlanete {
   const b = biomeOf(n);
   const etat = etatPlanete(n, c.actuelle);
   const m = b.regles?.meteo;
-  const boss = bossPlanete(n).map((x) => x.nom + ' (assaut ' + x.assaut + (x.id === 'zeppelin' ? ', si ta colonie est au stade 3' : '') + ')');
+  const boss = bossPlanete(n).map((x) => x.id === 'mecha' ? x.nom + ' (dès l’assaut ' + x.assaut + ', une fois le stade ' + x.stade + ' atteint)' : x.nom + ' (assaut ' + x.assaut + (x.id === 'zeppelin' ? ', si ta colonie est au stade 3' : '') + ')');
   const etatTexte = etat === 'conquise' ? 'Conquise : la colonie y a pris racine.'
     : etat === 'actuelle' ? (c.conquiseActuelle ? 'Ta colonie est ici. Forteresse détruite : tu peux essaimer.' : 'Ta colonie est ici' + (c.ticsActuels !== undefined && c.ticsActuels > 0 ? ', depuis ' + dureeTexte(c.ticsActuels / c.tps) + '.' : '.'))
       : n === c.actuelle + 1 ? 'Prochaine étape de l’essaimage.' : 'Encore voilée : à ' + (n - c.actuelle) + ' essaimages d’ici.';

@@ -12,6 +12,7 @@ import type { GameState, ItemId, OrganId } from '../sim/types';
 import type { DefenseAdvice } from './defense';
 import { fmt } from './dom';
 import { bossProchain } from './boss';
+import { MECHA_STADE } from '../sim/waves';
 import { tutorialActive } from './objectives';
 
 export const NEUROGEL = {
@@ -88,7 +89,7 @@ export function conseilNeurogel(state: GameState, ctx: NeurogelCtx = {}): Defens
   }
   // jamais de neurogel fabriqué : l'objectif « Produis du neurogel » le demande déjà, le conseil n'en rajoute pas
   if (eta === Infinity && !((state.stats.produced.neurogel || 0) > 0)) return null;
-  const boss = bossProchain(state);
+  const boss = bossProchain(state, state.evo.stage < MECHA_STADE); // le Mécha-goliath ne vient qu'une fois le stade 4 atteint : il ne devance jamais ce stade
   const avantBoss = boss === null ? Infinity : secondesAvantAssaut(state, boss.assaut);
   const bossAvant = boss !== null && eta > avantBoss;
   if (eta < NEUROGEL.attenteMin * 60 && !bossAvant) return null;

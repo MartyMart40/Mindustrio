@@ -220,16 +220,17 @@ describe('Codex : les chiffres viennent des données', () => {
 
 describe('Codex : les phrases qui résument une règle de la simulation', () => {
   it('assauts des boss : la fiche, la règle clé et l’étiquette suivent bossOf', () => {
-    expect(assautsBoss('mecha', 1, 3)).toEqual([10, 30, 50]);
+    expect(assautsBoss('mecha', 1, 3)).toEqual([30, 50, 70]);
     expect(assautsBoss('croiseur', 1, 2)).toEqual([20, 40]);
     expect(assautsBoss('zeppelin', BOSS.zeppelinPlanet, 3)).toEqual([35, 55, 75]);
     for (const n of assautsBoss('croiseur', BOSS.croiseurPlanet, 8)) expect(bossOf(BOSS.croiseurPlanet, n)).toBe('croiseur');
-    expect(entree('Humains', HUMANS.mecha.name).tag).toBe('BOSS, assauts 10, 30, 50…');
+    expect(entree('Humains', HUMANS.mecha.name).tag).toBe('BOSS, le premier à l’assaut qui suit l’arrivée au stade 4, puis aux assauts 30, 50…');
     expect(entree('Humains', HUMANS.croiseur.name).tag).toBe('BOSS, assauts 20, 40… (et 15, 35… dès la planète ' + BOSS.croiseurPlanet + ')');
     expect(entree('Humains', HUMANS.zeppelin.name).tag).toBe('BOSS, dès la planète ' + BOSS.zeppelinPlanet + ', assauts 35, 55, 75… (en alternance avec le Croiseur)');
     const regles = (page.get('Règles clés') as Section | undefined)?.texte ?? '';
     expect(regles).toContain('Tous les ' + BOSS.every + ' assauts');
-    expect(regles).toContain('un Mécha-goliath aux assauts 10, 30, 50, un Croiseur aérien aux assauts 20, 40.');
+    expect(regles).toContain('un Croiseur aérien aux assauts 20, 40, un Mécha-goliath aux assauts 30, 50.');
+    expect(regles).toContain('Le premier Mécha-goliath vient plus tôt, à l’assaut qui suit ton arrivée au stade 4 (l’assaut 10 est un assaut ordinaire).');
   });
 
   it('le titan vient dès l’assaut 2 x BOSS.every (le premier assaut de boss qui lui garde une place)', () => {

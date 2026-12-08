@@ -3,7 +3,7 @@
  * Le Mécha-goliath et le Croiseur aérien viennent de BOSS (content.ts) ; la simulation décide de leur calendrier.
  */
 import { BOSS, CREATURES, HUMANS, ITEMS, MEDUSE, ORGANS } from '../content/content';
-import { bossOf } from '../sim/waves';
+import { bossDe, MECHA_ASSAUT_MIN, MECHA_STADE } from '../sim/waves';
 import type { Cost, GameState, HumanId } from '../sim/types';
 
 /** Vrai pour un type de boss. */
@@ -39,13 +39,17 @@ export function bossBarre(state: GameState): BossBarre | null {
   return { type: best.type, nom: HUMANS[best.type].name, frac, pct: Math.max(1, Math.ceil(frac * 100)), autres: n - 1, critique: frac < 0.25, nacelles };
 }
 
-/** Prochain assaut de boss à partir de l'assaut courant (inclus s'il est en calme), ou null s'il n'y en a pas dans les 40 prochains. Pur. */
-export function bossProchain(state: GameState): { boss: HumanId; assaut: number } | null {
+/**
+ * Prochain assaut de boss à partir de l'assaut courant (inclus s'il est en calme), ou null s'il n'y en a pas dans les 40 prochains.
+ * Le boss de l'assaut annoncé est celui décidé par la simulation ; les suivants sont prévus d'après le stade actuel. `sansMecha` :
+ * saute le Mécha-goliath. Pur.
+ */
+export function bossProchain(state: GameState, sansMecha = false): { boss: HumanId; assaut: number } | null {
   const w = state.waves;
   const from = w.phase === 'assaut' ? w.number + 1 : w.number;
   for (let n = from; n < from + 40; n++) {
-    const b = bossOf(state.planet, n, state.evo.stage);
-    if (b !== null) return { boss: b, assaut: n };
+    const b = bossDe(state, n);
+    if (b !== null && !(sansMecha && b === 'mecha')) return { boss: b, assaut: n };
   }
   return null;
 }
@@ -53,24 +57,28 @@ export function bossProchain(state: GameState): { boss: HumanId; assaut: number 
 /** Nombre d'assauts avant le premier boss à partir duquel le préavis est donné. */
 export const PREAVIS_BOSS_ASSAUTS = 3;
 
-/** Premier assaut de boss d'une planète (calendrier de la simulation, lu sans rien modifier), ou null. Pur. */
-export function premierBoss(planet: number): { boss: HumanId; assaut: number } | null {
-  for (let n = 1; n <= 60; n++) {
-    const b = bossOf(planet, n);
-    if (b !== null) return { boss: b, assaut: n };
-  }
-  return null;
+/**
+ * Premier assaut où un boss peut venir sur une planète : le Mécha-goliath, dès l'assaut qui suit le dixième, une fois la
+ * colonie au stade MECHA_STADE (l'assaut 10 est ordinaire). Pur.
+ */
+export function premierBoss(_planet: number): { boss: HumanId; assaut: number } {
+  return { boss: 'mecha', assaut: MECHA_ASSAUT_MIN };
 }
 
 /**
- * Préavis du premier boss d'une planète : texte à montrer une seule fois (identifiant `id`), ou null.
- * Donné quand l'assaut annoncé `numero` est l'un des PREAVIS_BOSS_ASSAUTS derniers avant le boss. Pur.
+ * Préavis du premier Mécha-goliath : texte à montrer une seule fois (identifiant `id`), ou null.
+ * Donné quand l'assaut annoncé `numero` est l'un des PREAVIS_BOSS_ASSAUTS derniers avant le premier assaut où il peut venir,
+ * tant qu'il n'est pas venu (`mechaDone`). Au stade 4 ou plus il vient à l'assaut suivant ; avant, dès l'assaut qui suit
+ * l'arrivée au stade 4. Pur.
  */
-export function preavisBoss(planet: number, stade: number, numero: number): { id: string; texte: string } | null {
+export function preavisBoss(planet: number, stade: number, numero: number, mechaDone = false): { id: string; texte: string } | null {
   const p = premierBoss(planet);
-  if (p === null || numero >= p.assaut || numero < p.assaut - PREAVIS_BOSS_ASSAUTS) return null;
-  const visee = stade < 4 ? 'vise le stade 4 et garde des créatures en réserve' : 'garde des créatures en réserve';
-  return { id: 'boss-preavis:' + planet, texte: 'Un ' + HUMANS[p.boss].name + ' accompagnera l’assaut ' + p.assaut + ' : ' + visee + '.' };
+  if (mechaDone || numero >= p.assaut || numero < p.assaut - PREAVIS_BOSS_ASSAUTS) return null;
+  const nom = HUMANS[p.boss].name;
+  const texte = stade < MECHA_STADE
+    ? 'Un ' + nom + ' viendra à l’assaut qui suivra ton arrivée au stade ' + MECHA_STADE + ' : vise le stade ' + MECHA_STADE + ' et garde des créatures en réserve.'
+    : 'Un ' + nom + ' accompagnera l’assaut ' + p.assaut + ' : garde des créatures en réserve.';
+  return { id: 'boss-preavis:' + planet, texte };
 }
 
 /** Phrase d'annonce d'un boss, pour le panneau Assaut et la notification. */

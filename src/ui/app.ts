@@ -3004,7 +3004,7 @@ export function mount(root: HTMLElement): void {
           break;
         case 'assautAnnonce':
           // préavis du premier boss de la planète, quelques assauts avant : une seule fois
-          { const pv = preavisBoss(game.planet || 1, game.evo.stage, ev.number); if (pv !== null && !uiState(game).done.includes(pv.id)) { markDone(game, pv.id); hud.toast(pv.texte, 'bad', undefined, 'boss:preavis', false, undefined, pv.texte); } }
+          { const pv = preavisBoss(game.planet || 1, game.evo.stage, ev.number, game.waves.mechaDone); if (pv !== null && !uiState(game).done.includes(pv.id)) { markDone(game, pv.id); hud.toast(pv.texte, 'bad', undefined, 'boss:preavis', false, undefined, pv.texte); } }
           // un boss est annoncé à l'avance : alerte spéciale, et le conseil d'affrontement la première fois
           if (ev.boss !== undefined) {
             hud.toast('BOSS annoncé : ' + HUMANS[ev.boss].name + ', assaut ' + ev.number, 'bad', undefined, 'boss:annonce', false, undefined, bossAnnonce(ev.boss, ev.number));
