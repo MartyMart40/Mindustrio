@@ -6,6 +6,7 @@
 
 import { FONDU_ENTREE_S, FONDU_SORTIE_S, notesStade, planStade, type NoteStade, type PlanStade, type VoixStade } from './musiqueStade';
 import type { VarianteBoss } from './musiqueBiome';
+import { avanceNuit, coupureNuit, etatNuitInitial, midiBourdon, modeNocturne, niveauBourdon, niveauNoctule, tempoNuit, type EntreeNuit, type EtatNuit } from './musiqueNuit';
 import { assautPermis, avanceBoss, coupureOrage, etatBossInitial, facteurAssaut, forceOrage, motifBiome, niveauBoss, profilRythme, FONDU_ORAGE_S, type EtatBoss } from './musiqueBiome';
 import { CoucheBoss } from './musiqueBoss';
 import { CouchesMusique } from './musiqueCouches';
@@ -152,10 +153,11 @@ function pick(rng: Rng, w: number[]): number {
   return w.length - 1;
 }
 
-export function nextBar(etat: Etat, tension: number, rng: Rng, biome: string = 'prairie'): { notes: Note[]; etat: Etat } {
+export function nextBar(etat: Etat, tension: number, rng: Rng, biome: string = 'prairie', nuit = 0): { notes: Note[]; etat: Etat } {
   const col = couleurDe(biome);
   const RACINE = col.racine;
-  const sm = (d: number): number => semis(d, col.mode);
+  const modeJouer = modeNocturne(col.mode, nuit);
+  const sm = (d: number): number => semis(d, modeJouer);
   const PENTA = col.penta;
   const lvl = niveauTension(Number.isFinite(tension) ? tension : 0);
   const notes: Note[] = [];
@@ -223,10 +225,13 @@ export function nextBar(etat: Etat, tension: number, rng: Rng, biome: string = '
 // ---- Partie jouée ---------------------------------------------------------------------------
 const hz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 const FLOOR = 0.0001;
+/** les enveloppes finissent juste avant la note suivante : pas de chevauchement, même quand le tempo glisse (l’ordre des événements Web Audio ne doit jamais s’inverser) */
+const FIN_NOTE = 0.995;
 
-interface Pending { at: number; note: Note; chord?: number[] }
-interface PendingStade { at: number; note: NoteStade }
-interface PendingCouche { at: number; coup: CoupCouche }
+/** `beat` : durée d'un temps au moment de la planification (le tempo glisse la nuit : une note garde la durée prévue, sans chevauchement) */
+interface Pending { at: number; note: Note; chord?: number[]; beat: number }
+interface PendingStade { at: number; note: NoteStade; beat: number }
+interface PendingCouche { at: number; coup: CoupCouche; beat: number }
 
 export class Musique {
   /** nombre de nœuds créés (voix persistantes), pour les essais */
@@ -253,6 +258,10 @@ export class Musique {
   private etatMet: EtatMeteores = etatMeteoresInitial();
   private profil: ProfilStyleMusique = profilStyleMusique('classique');
   private nuit = 0;
+  private entreeNuit: EntreeNuit = { nuit: false, noctules: 0, eclipse: false };
+  private etatNuit: EtatNuit = etatNuitInitial();
+  private dernierNuit = 0;
+  private nuitF: BiquadFilterNode;
   private couvert = 0;
   private mesureSpeciale = 0;
   private dernierSpecial = 0;
@@ -307,7 +316,11 @@ export class Musique {
     bus.gain.value = FLOOR;
     const tempete = ctx.createBiquadFilter(); n++;
     tempete.type = 'lowpass'; tempete.frequency.value = coupureOrage(0); tempete.Q.value = 0.707;
-    bus.connect(tempete); tempete.connect(dest);
+    // passe-bas de la nuit : grand ouvert le jour (transparent), se ferme en quelques secondes la nuit
+    const nuitF = ctx.createBiquadFilter(); n++;
+    nuitF.type = 'lowpass'; nuitF.frequency.value = coupureNuit(0); nuitF.Q.value = 0.5;
+    this.nuitF = nuitF;
+    bus.connect(nuitF); nuitF.connect(tempete); tempete.connect(dest);
     this.tempete = tempete;
     this.bus = bus;
     if (probe) { const an = ctx.createAnalyser(); an.fftSize = 2048; bus.connect(an); this.analyser = an; n++; }
@@ -398,12 +411,34 @@ export class Musique {
     this.nodes = n;
   }
 
+  /** durée d'un temps : tempo du biome, du stade, ralenti par la nuit lissée */
+  private beatCourant(plan: PlanStade = this.plan, col: Couleur = this.col): number {
+    return 60 / (TEMPO * col.tempo * plan.tempo * tempoNuit(this.etatNuit.nuit));
+  }
+
+  /** variation nocturne : la nuit (noctule.ts, éclipse comprise), le nombre de noctules et l'éclipse ; les effets glissent en plusieurs secondes */
+  setNocturne(nuit: boolean, noctules: number, eclipse: boolean): void {
+    this.entreeNuit = { nuit, noctules: Number.isFinite(noctules) ? Math.max(0, Math.floor(noctules)) : 0, eclipse };
+  }
+
+  /** niveaux lissés de la nuit et de l'éclipse (0..1), pour les essais */
+  get nuitLissee(): EtatNuit { return this.etatNuit; }
+
+  /** fait avancer la nuit lissée, règle le passe-bas et le tempo (appelé à chaque tic, avant la planification) */
+  private majNuit(now: number): void {
+    const dt = this.dernierNuit > 0 ? Math.min(1, Math.max(0, now - this.dernierNuit)) : 0;
+    this.dernierNuit = now;
+    this.etatNuit = avanceNuit(this.etatNuit, this.entreeNuit, dt);
+    this.beat = this.beatCourant();
+    try { this.nuitF.frequency.setTargetAtTime(coupureNuit(this.etatNuit.nuit), now, 1.2); } catch { /* rien */ }
+  }
+
   /** stade de la colonie : les voix s'ajoutent en fondu, le tempo monte très légèrement */
   setStade(stade: number): void {
     const plan = planStade(stade);
     this.stade = stade;
     this.plan = plan;
-    this.beat = 60 / (TEMPO * this.col.tempo * plan.tempo);
+    this.beat = this.beatCourant(plan);
     try {
       const now = this.ctx.currentTime;
       for (const v of ['contre', 'arpege', 'grave', 'accent'] as VoixStade[]) {
@@ -521,7 +556,7 @@ export class Musique {
     if (b === this.biome) return;
     this.biome = b;
     const c = this.col = COULEURS[b];
-    this.beat = 60 / (TEMPO * c.tempo * this.plan.tempo);
+    this.beat = this.beatCourant(this.plan, c);
     try {
       for (let i = 0; i < this.padOsc.length; i++) {
         const o = this.padOsc[i];
@@ -608,17 +643,17 @@ export class Musique {
     while (this.queue.length && this.queue[0].at < now - 0.25) this.queue.shift();
     if (this.nextBarAt < now - 0.05) { this.queue.length = 0; this.nextBarAt = now + 0.1; this.padFresh = true; this.etat = { ...this.etat, restantes: 0 }; }
     while (this.nextBarAt < now + HORIZON) {
-      const r = nextBar(this.etat, this.tension, this.rng, this.biome);
+      const r = nextBar(this.etat, this.tension, this.rng, this.biome, this.etatNuit.nuit);
       this.etat = r.etat;
       const accord = r.notes.filter((x) => x.voix === 'nappe');
       for (const note of r.notes) {
         if (note.voix === 'nappe') continue;
-        this.queue.push({ at: this.nextBarAt + note.t * this.beat, note });
+        this.queue.push({ at: this.nextBarAt + note.t * this.beat, note, beat: this.beat });
       }
-      if (accord.length) this.queue.push({ at: this.nextBarAt, note: accord[0], chord: accord.map((x) => x.midi) });
+      if (accord.length) this.queue.push({ at: this.nextBarAt, note: accord[0], chord: accord.map((x) => x.midi), beat: this.beat });
       const bossActif = this.etatBoss.phase !== 'absent';
       for (const c of motifBiome(this.biome, r.etat.bar, niveauTension(this.tension), bossActif)) {
-        this.queue.push({ at: this.nextBarAt + c.t * this.beat, note: { t: c.t, dur: c.dur, midi: 0, voix: 'perc', vel: c.vel } });
+        this.queue.push({ at: this.nextBarAt + c.t * this.beat, note: { t: c.t, dur: c.dur, midi: 0, voix: 'perc', vel: c.vel }, beat: this.beat });
       }
       this.planifieCouche(this.nextBarAt);
       if (this.boss) this.boss.planifie(this.nextBarAt, this.beat, this.col.racine);
@@ -626,6 +661,7 @@ export class Musique {
       this.planifieSpeciales(this.nextBarAt);
       this.nextBarAt += 4 * this.beat;
     }
+    this.majNuit(now);
     this.majBoss(now);
     this.majSpeciales(now);
     this.couches?.joue(now, now + HORIZON);
@@ -635,19 +671,19 @@ export class Musique {
     while (this.queueCouche.length && this.queueCouche[0].at < now - 0.25) this.queueCouche.shift();
     while (this.queueCouche.length && this.queueCouche[0].at < now + HORIZON) {
       const p = this.queueCouche.shift()!;
-      this.jouerCoup(p.coup, Math.max(p.at, now));
+      this.jouerCoup(p.coup, Math.max(p.at, now), p.beat);
     }
     this.queueStade.sort((a, b) => a.at - b.at);
     while (this.queueStade.length && this.queueStade[0].at < now - 0.25) this.queueStade.shift();
     while (this.queueStade.length && this.queueStade[0].at < now + HORIZON) {
       const p = this.queueStade.shift()!;
-      this.jouerStade(p.note, Math.max(p.at, now));
+      this.jouerStade(p.note, Math.max(p.at, now), p.beat);
     }
     this.queue.sort((a, b) => a.at - b.at);
     while (this.queue.length && this.queue[0].at < now + HORIZON) {
       const p = this.queue.shift()!;
       if (p.chord) this.playPad(p.chord, Math.max(p.at, now), p.note.vel);
-      else this.play(p.note, Math.max(p.at, now));
+      else this.play(p.note, Math.max(p.at, now), p.beat);
     }
   }
 
@@ -663,7 +699,8 @@ export class Musique {
   /** vrai si une couche spéciale a quelque chose à faire (sinon ses voix sont libérées après un long silence) */
   private besoinSpecial(now: number): boolean {
     return this.megas.length > 0 || now < this.fanfareJusqua || this.etatMet.phase !== 'aucune' || this.entreeMet.phase !== null
-      || this.profil.arpege || forceCristal(this.biome, this.nuit, this.couvert) > 0.02;
+      || this.profil.arpege || forceCristal(this.biome, this.nuit, this.couvert) > 0.02
+      || (this.entreeNuit.noctules > 0 && this.etatNuit.nuit > 0.02) || this.etatNuit.eclipse > 0.01 || (this.entreeNuit.eclipse && this.etatNuit.eclipse < 1);
   }
 
   private assureCouches(): void {
@@ -678,7 +715,7 @@ export class Musique {
     const c = this.couches;
     if (!c) return;
     const m = this.mesureSpeciale++;
-    c.planifie(notesDeLaMesure({ megas: this.megas, meteores: this.etatMet, style: this.profil.id, biome: this.biome, nuit: this.nuit, couvert: this.couvert, mesure: m }, this.col.racine), debut, this.beat);
+    c.planifie(notesDeLaMesure({ megas: this.megas, meteores: this.etatMet, style: this.profil.id, biome: this.biome, nuit: this.nuit, couvert: this.couvert, mesure: m, noctules: this.entreeNuit.noctules, nuitLisse: this.etatNuit.nuit }, this.col.racine), debut, this.beat);
   }
 
   /** machines à états et niveaux des couches spéciales (quelques fois par seconde) */
@@ -697,7 +734,10 @@ export class Musique {
       meteores: this.etatMet.phase !== 'aucune' ? p.niveau : 0,
       style: p.arpege ? 1 : 0,
       cristal: cristal * p.niveau,
+      noctule: niveauNoctule(this.etatNuit.nuit, this.entreeNuit.noctules) * p.niveau,
+      bourdon: niveauBourdon(this.etatNuit.eclipse),
     }, now);
+    c.bourdon(midiBourdon(this.col.racine), now);
     c.tension(met.tension, this.col.racine, now);
     const actif = this.besoinSpecial(now) || c.occupee || this.niveauMega > 0.01;
     c.repos = actif ? 0 : c.repos + dt;
@@ -728,18 +768,18 @@ export class Musique {
   private planifieCouche(debut: number): void {
     if (this.intensite < SEUIL_COUCHE && !this.assaut) { this.mesureCouche = 0; return; }
     const coups = rythmeAssaut(Math.max(this.intensite, this.assaut ? 0.1 : 0), this.col.racine, this.mesureCouche++);
-    for (const coup of coups) this.queueCouche.push({ at: debut + coup.t * this.beat, coup });
+    for (const coup of coups) this.queueCouche.push({ at: debut + coup.t * this.beat, coup, beat: this.beat });
   }
 
   /** met en file les notes des voix de stade pour la mesure qui commence à `debut` */
   private planifieStade(debut: number, accord: number): void {
     if (this.plan.contre <= 0) return;
     const deg = ACCORDS[Math.max(0, accord)] ?? 0;
-    for (const note of notesStade(this.stade, this.col.racine, this.col.mode, deg, this.mesureStade++)) this.queueStade.push({ at: debut + note.t * this.beat, note });
+    for (const note of notesStade(this.stade, this.col.racine, modeNocturne(this.col.mode, this.etatNuit.nuit), deg, this.mesureStade++)) this.queueStade.push({ at: debut + note.t * this.beat, note, beat: this.beat });
   }
 
-  private jouerStade(n: NoteStade, T: number): void {
-    const dur = n.dur * this.beat;
+  private jouerStade(n: NoteStade, T: number, beat: number = this.beat): void {
+    const dur = n.dur * beat;
     try {
       const e = this.stEnv[n.voix].gain, o = this.stOsc[n.voix];
       if (n.voix === 'accent') {
@@ -747,7 +787,7 @@ export class Musique {
         o.frequency.exponentialRampToValueAtTime(hz(n.midi), T + 0.06);
         e.setValueAtTime(FLOOR, T);
         e.linearRampToValueAtTime(n.vel, T + 0.005);
-        e.exponentialRampToValueAtTime(FLOOR, T + dur);
+        e.exponentialRampToValueAtTime(FLOOR, T + dur * FIN_NOTE);
       } else if (n.voix === 'grave') {
         o.frequency.setTargetAtTime(hz(n.midi), T, 0.2);
         e.setValueAtTime(FLOOR, T);
@@ -757,33 +797,33 @@ export class Musique {
         o.frequency.setValueAtTime(hz(n.midi), T);
         e.setValueAtTime(FLOOR, T);
         e.linearRampToValueAtTime(n.vel, T + 0.02);
-        e.exponentialRampToValueAtTime(FLOOR, T + dur);
+        e.exponentialRampToValueAtTime(FLOOR, T + dur * FIN_NOTE);
       }
     } catch { /* rien */ }
   }
 
-  private jouerCoup(c: CoupCouche, T: number): void {
-    const dur = c.dur * this.beat;
+  private jouerCoup(c: CoupCouche, T: number, beat: number = this.beat): void {
+    const dur = c.dur * beat;
     try {
       if (c.voix === 'pulse') {
         const e = this.coucheEnv.gain;
         this.coucheOsc.frequency.setValueAtTime(hz(c.midi), T);
         e.setValueAtTime(FLOOR, T);
         e.linearRampToValueAtTime(c.vel, T + 0.015);
-        e.exponentialRampToValueAtTime(FLOOR, T + dur);
+        e.exponentialRampToValueAtTime(FLOOR, T + dur * FIN_NOTE);
       } else {
         const e = this.tomEnv.gain;
         this.tomOsc.frequency.setValueAtTime(hz(c.midi) * 1.5, T);
         this.tomOsc.frequency.exponentialRampToValueAtTime(hz(c.midi), T + 0.08);
         e.setValueAtTime(FLOOR, T);
         e.linearRampToValueAtTime(c.vel * 0.6, T + 0.006);
-        e.exponentialRampToValueAtTime(FLOOR, T + dur);
+        e.exponentialRampToValueAtTime(FLOOR, T + dur * FIN_NOTE);
       }
     } catch { /* rien */ }
   }
 
-  private play(n: Note, T: number): void {
-    const dur = n.dur * this.beat;
+  private play(n: Note, T: number, beat: number = this.beat): void {
+    const dur = n.dur * beat;
     try {
       switch (n.voix) {
         case 'basse': {
@@ -801,14 +841,14 @@ export class Musique {
           this.melOsc.frequency.setValueAtTime(hz(n.midi), T);
           e.setValueAtTime(FLOOR, T);
           e.linearRampToValueAtTime(g, T + 0.02);
-          e.exponentialRampToValueAtTime(FLOOR, T + dur);
+          e.exponentialRampToValueAtTime(FLOOR, T + dur * FIN_NOTE);
           break;
         }
         case 'perc': {
           const g = GAIN_PERC * n.vel, e = this.percEnv.gain;
           e.setValueAtTime(FLOOR, T);
           e.linearRampToValueAtTime(g, T + 0.004);
-          e.exponentialRampToValueAtTime(FLOOR, T + dur);
+          e.exponentialRampToValueAtTime(FLOOR, T + dur * FIN_NOTE);
           break;
         }
         case 'nappe': break; // jouée par accord (voir playPad)

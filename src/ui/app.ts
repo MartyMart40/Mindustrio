@@ -31,7 +31,7 @@ import { conseilStade3 } from './methane';
 import { getPref, setPref } from './confort';
 import { GardeFluidite } from './gardeFluidite';
 import { avecEclipse, cycleForce, forceMeteo, teinteCycle } from '../render/cielMath';
-import { forceEclipse } from '../sim/eclipse';
+import { eclipseEnCours, forceEclipse } from '../sim/eclipse';
 import { normStyle, paramsStyle } from '../render/style';
 import { niveauBourgeon } from '../render/bourgeon';
 import { qualiteEvo } from '../render/evolutionVisuelle';
@@ -4066,6 +4066,10 @@ export function mount(root: HTMLElement): void {
       const types: string[] = [];
       if (!game.gameOver) for (const c of game.creatures.values()) if (c.hp > 0) types.push(c.type);
       sfx.setMegas(types);
+      // variation nocturne : lecture seule de l'état (estNuit compte l'éclipse), noctules vivantes de la colonie
+      let noctules = 0;
+      if (!game.gameOver) for (const c of game.creatures.values()) if (c.hp > 0 && c.type === 'noctule') noctules++;
+      sfx.setNocturne(!game.gameOver && estNuit(game), noctules, !game.gameOver && game.eclipse !== undefined && eclipseEnCours(game));
       const pl = game.meteores?.cur;
       sfx.setMeteores(game.gameOver || pl === undefined ? null : pl.phase, pl === undefined ? 0 : Math.max(0, (pl.startAt - game.tick) / TPS));
     }

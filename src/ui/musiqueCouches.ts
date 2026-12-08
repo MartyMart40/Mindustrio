@@ -12,11 +12,11 @@ const FLOOR = 0.0001;
 const hz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 
 /** niveaux de crête de chaque voix avant le gain de son groupe (les notes de base du bus montent à 0,32) */
-const CRETE = { cuivre: 0.34, nappe: 0.2, grondement: 0.4, arpege: 0.07, etincelle: 0.1, cristal: 0.06, impact: 0.55, impactBruit: 0.3, drone: 0.1, souffle: 0.07 };
+const CRETE = { cuivre: 0.34, nappe: 0.2, grondement: 0.4, arpege: 0.07, etincelle: 0.1, cristal: 0.06, impact: 0.55, impactBruit: 0.3, drone: 0.1, souffle: 0.07, noctule: 0.11, bourdon: 0.03 };
 
 interface Evt { at: number; note: NoteCouche; dur: number }
 
-export interface NiveauxCouches { megas: number; meteores: number; style: number; cristal: number }
+export interface NiveauxCouches { megas: number; meteores: number; style: number; cristal: number; noctule?: number; bourdon?: number }
 
 export class CouchesMusique {
   /** nœuds créés, pour les essais (0 une fois libérée) */
@@ -31,6 +31,7 @@ export class CouchesMusique {
   private niveaux: NiveauxCouches = { megas: 0, meteores: 0, style: 0, cristal: 0 };
   // groupes
   private gMegas: GainNode; private gMet: GainNode; private gStyle: GainNode; private gCristal: GainNode;
+  private gNoctule: GainNode; private gBourdon: GainNode;
   // mégas
   private cuivre: OscillatorNode[] = []; private cuivreF: BiquadFilterNode; private cuivreE: GainNode;
   private nappe: OscillatorNode[] = []; private nappeF: BiquadFilterNode; private nappeE: GainNode;
@@ -44,6 +45,9 @@ export class CouchesMusique {
   // style et aurores
   private arpOsc: OscillatorNode; private arpF: BiquadFilterNode; private arpE: GainNode;
   private crOsc: OscillatorNode[] = []; private crEnv: GainNode[] = [];
+  // nuit : motifs de noctules (trois sinus qui alternent, chute de hauteur) et bourdon d'éclipse (deux sinus sourds)
+  private nocOsc: OscillatorNode[] = []; private nocEnv: GainNode[] = [];
+  private bourdonOsc: OscillatorNode[] = [];
   private brillance = 1;
 
   constructor(private ctx: AudioContext, bus: AudioNode, profil: ProfilStyleMusique) {
@@ -57,6 +61,7 @@ export class CouchesMusique {
       const o = mk(ctx.createOscillator()); o.type = type; o.frequency.value = f; o.detune.value = detune; o.connect(dest); o.start(); return o;
     };
     this.gMegas = groupe(); this.gMet = groupe(); this.gStyle = groupe(); this.gCristal = groupe();
+    this.gNoctule = groupe(); this.gBourdon = groupe();
     // bruit partagé (une seule source en boucle)
     const len = Math.floor(ctx.sampleRate * 1);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -101,6 +106,14 @@ export class CouchesMusique {
       const e = env(this.gCristal); this.crEnv.push(e);
       this.crOsc.push(osc('sine', 1000, 0, e), osc('sine', 1000, 4, e));
     }
+    // noctules : sinus aigus sous un passe-bas doux, jamais au-dessus de 4 kHz
+    const nocF = filtre('lowpass', 3200, 0.5, this.gNoctule);
+    for (let i = 0; i < 3; i++) { const e = env(nocF); this.nocEnv.push(e); this.nocOsc.push(osc('sine', 1500, 0, e)); }
+    // bourdon d'éclipse : tonique et quinte, à peine désaccordées (le battement est très lent)
+    const bF = filtre('lowpass', 220, 0.5, this.gBourdon);
+    const bg = mk(ctx.createGain()); bg.gain.value = 1; bg.connect(bF);
+    const bq = mk(ctx.createGain()); bq.gain.value = 0.4; bq.connect(bF);
+    this.bourdonOsc.push(osc('sine', 49, 0, bg), osc('sine', 73.4, 3, bq));
     bruit.start();
     this.nodes = this.tous.length;
     this.applique(profil);
@@ -127,6 +140,17 @@ export class CouchesMusique {
       this.gMet.gain.setTargetAtTime(Math.max(FLOOR, n.meteores), now, 0.2);
       this.gStyle.gain.setTargetAtTime(Math.max(FLOOR, n.style), now, 0.4);
       this.gCristal.gain.setTargetAtTime(Math.max(FLOOR, n.cristal), now, 1.5);
+      this.gNoctule.gain.setTargetAtTime(Math.max(FLOOR, n.noctule ?? 0), now, 1.5);
+      this.gBourdon.gain.setTargetAtTime(Math.max(FLOOR, (n.bourdon ?? 0) * CRETE.bourdon), now, 2);
+    } catch { /* rien */ }
+  }
+
+  /** hauteur du bourdon d'éclipse (MIDI) : glisse très lentement, sans à-coup */
+  bourdon(midi: number, now: number): void {
+    if (this.libre) return;
+    try {
+      this.bourdonOsc[0].frequency.setTargetAtTime(hz(midi), now, 1.5);
+      this.bourdonOsc[1].frequency.setTargetAtTime(hz(midi + 7), now, 1.5);
     } catch { /* rien */ }
   }
 
@@ -218,6 +242,15 @@ export class CouchesMusique {
           e.exponentialRampToValueAtTime(FLOOR, T + dur);
           break;
         }
+        case 'noctule': {
+          const i = this.alt++ % 3, e = this.nocEnv[i].gain, g = CRETE.noctule * n.vel, o = this.nocOsc[i];
+          o.frequency.setValueAtTime(f, T);
+          o.frequency.exponentialRampToValueAtTime(f * 0.96, T + dur);
+          e.setValueAtTime(FLOOR, T);
+          e.linearRampToValueAtTime(g, T + 0.03);
+          e.exponentialRampToValueAtTime(FLOOR, T + dur);
+          break;
+        }
         case 'cristal': {
           const i = this.alt++ % 2, e = this.crEnv[i].gain, g = CRETE.cristal * n.vel;
           this.crOsc[i * 2].frequency.setValueAtTime(f, T); this.crOsc[i * 2 + 1].frequency.setValueAtTime(f, T);
@@ -258,7 +291,9 @@ export class CouchesMusique {
     this.file.length = 0;
     if (this.libre) return;
     try {
-      for (const g of [this.cuivreE, this.nappeE, this.grondeE, this.arpE, ...this.etEnv, ...this.crEnv]) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(FLOOR, now, 0.05); }
+      for (const g of [this.cuivreE, this.nappeE, this.grondeE, this.arpE, ...this.etEnv, ...this.crEnv, ...this.nocEnv]) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(FLOOR, now, 0.05); }
+      // le bourdon est continu : on le coupe en fondu (arrêt ou suspension), le prochain réglage le rouvrira
+      for (const g of [this.gBourdon, this.gNoctule]) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(FLOOR, now, 0.3); }
     } catch { /* rien */ }
   }
 

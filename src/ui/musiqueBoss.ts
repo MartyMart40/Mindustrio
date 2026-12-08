@@ -8,7 +8,7 @@ import { accordVictoire, cuivresBoss, marcheBoss, type CoupBoss, type NoteBoss, 
 const FLOOR = 0.0001;
 const hz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 
-type Evt = { at: number; note: NoteBoss } | { at: number; coup: CoupBoss };
+type Evt = { at: number; beat: number; note: NoteBoss } | { at: number; beat: number; coup: CoupBoss };
 
 export class CoucheBoss {
   /** nœuds créés, pour les essais (0 une fois libérée) */
@@ -81,8 +81,8 @@ export class CoucheBoss {
   planifie(debut: number, beat: number, racine: number): void {
     if (this.libre || this.victoireEnCours) return;
     const m = this.mesure++;
-    for (const note of cuivresBoss(racine, m, this.variante)) this.file.push({ at: debut + note.t * beat, note });
-    for (const coup of marcheBoss(m, this.variante)) this.file.push({ at: debut + coup.t * beat, coup });
+    for (const note of cuivresBoss(racine, m, this.variante)) this.file.push({ at: debut + note.t * beat, note, beat });
+    for (const coup of marcheBoss(m, this.variante)) this.file.push({ at: debut + coup.t * beat, coup, beat });
   }
 
   /** joue ce qui tombe avant `horizon` */
@@ -93,7 +93,7 @@ export class CoucheBoss {
     while (this.file.length && this.file[0].at < horizon) {
       const e = this.file.shift()!;
       const T = Math.max(e.at, now);
-      if ('note' in e) this.cuivre(e.note, T, beat); else this.frappe(e.coup, T, beat);
+      if ('note' in e) this.cuivre(e.note, T, e.beat); else this.frappe(e.coup, T, e.beat);
     }
   }
 

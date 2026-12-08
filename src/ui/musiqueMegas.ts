@@ -7,11 +7,12 @@
  * depuis la fondamentale du biome. Déterministe, sans hasard.
  */
 import type { Style } from '../render/style';
+import { notesNoctule } from './musiqueNuit';
 
 // ---------------------------------------------------------------------------------------------
 // Types communs
 
-export type VoixCouche = 'cuivre' | 'nappe' | 'grondement' | 'etincelle' | 'cristal' | 'arpege';
+export type VoixCouche = 'cuivre' | 'nappe' | 'grondement' | 'etincelle' | 'cristal' | 'arpege' | 'noctule';
 
 /** Une note de couche : t et dur en temps depuis le début de la mesure. */
 export interface NoteCouche { t: number; dur: number; midi: number; vel: number; voix: VoixCouche }
@@ -307,6 +308,9 @@ export interface EntreeCouches {
   nuit: number;
   couvert: number;
   mesure: number;
+  /** noctules vivantes et nuit lissée 0..1 (variation nocturne) ; absents : rien */
+  noctules?: number;
+  nuitLisse?: number;
 }
 
 export interface Couches {
@@ -334,6 +338,7 @@ export function notesDeLaMesure(e: EntreeCouches, racine: number): NoteCouche[] 
   if (c.mega !== null) notes.push(...motifMega(c.mega, racine, e.mesure), ...tonnerreMega(c.mega, racine, e.mesure));
   if (c.arpege) notes.push(...arpegeStyle(e.style, racine, e.mesure));
   if (c.cristal > 0.02) notes.push(...notesCristal(racine, e.mesure));
+  if ((e.noctules ?? 0) > 0 && (e.nuitLisse ?? 0) > 0.4) notes.push(...notesNoctule(racine, e.mesure, e.noctules ?? 0));
   if (c.meteores === 'retombee') notes.push(...etincellesRetombee(racine, e.mesure, 1 - borne(e.meteores.reste / RETOMBEE_S, 0, 1)));
   return notes.sort((a, b) => a.t - b.t);
 }

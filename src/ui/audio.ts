@@ -313,6 +313,11 @@ export class Sfx {
     try { this.music?.fanfare(creature); } catch { /* rien */ }
   }
 
+  /** variation nocturne de la musique : nuit (éclipse comprise), noctules vivantes, éclipse en cours ; sans effet si la musique est coupée */
+  setNocturne(nuit: boolean, noctules: number, eclipse: boolean): void {
+    try { this.music?.setNocturne(nuit, noctules, eclipse); } catch { /* rien */ }
+  }
+
   /** éclipse : une note grave et discrète de la musique, quand le jour s'éteint */
   eclipseNote(): void {
     try { this.music?.eclipse(); } catch { /* rien */ }
