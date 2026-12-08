@@ -2,7 +2,7 @@
  * Interface : bandeau du haut, barre d'outils, panneaux, messages.
  * Tout le DOM est construit une fois puis mis à jour sur place.
  */
-import { descAffichee, organesDuStade } from './stades';
+import { organesDuStade } from './stades';
 import {
   BRAIN, CREATURES, DIGEST, DIGESTS, EVOLUTIONS, GAME_NAME, HUMANS, RECIPES, ITEMS, ITEM_ORDER, ORGANS, ORGAN_ORDER, RALLIEMENT, STAGE_NAMES, TENTACLE,
 } from '../content/content';
@@ -1452,7 +1452,7 @@ export class Hud {
       const card = h('div', big ? 'vx-card vx-stage-card' : 'vx-card', undefined, parent);
       let lienCarte: HTMLButtonElement | undefined;
       const name = h('div', 'vx-card-name', def.name, card);
-      h('div', 'vx-card-desc', descAffichee(def), card);
+      h('div', 'vx-card-desc', def.desc, card);
       if (big && def.toStage) {
         const n = def.toStage;
         const sz = brainSize(n), prev = brainSize(n - 1);

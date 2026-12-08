@@ -1492,7 +1492,7 @@ export const EVOLUTIONS: EvolutionDef[] = [
   { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 1800, fer: 500, or: 700, chitine: 600 },
     desc: "L’or relie tes nerfs, la chitine les protège." },
   { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { biomasse: 3500, chitine: 600, neurogel: 1500, methane: 700, ichor: 60 },
-    desc: "L’ichor éveille le cerveau-mère." },
+    desc: "L’ichor éveille le cerveau-mère et ouvre les mutations sans fin." },
 
   // --- voies exclusives (sim-03) : une paire par stade, on n'en prend qu'une
   { id: 'voie_ronces', branch: 'tentacules', name: 'Ronces', stage: 2, voie: 'stade2', excludes: ['voie_mycose'],
