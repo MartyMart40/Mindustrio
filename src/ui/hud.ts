@@ -17,6 +17,7 @@ import { drawDrapeauIcon } from '../render/drapeau';
 import { compass, fmt, fmtDuration, fmtTime, h, pluriel, setClass, setText } from './dom';
 import { brainR, brainSize } from '../render/brain';
 import { getAmbianceVolume, getMusicVolume, getVibrations, peutVibrer, setAmbianceVolume, setMusicVolume, setVibrations } from './audio';
+import { texteVolume } from './volumes';
 import { buildCodex, organFacts } from './codex';
 import { etatSurregime } from './siege';
 import { currentIndex, evaluate, markDone, nextStep, objectiveList, texteDirect, tutorialActive, uiState } from './objectives';
@@ -655,7 +656,7 @@ export class Hud {
     const mkToggle = (label: string, title: string, key: string, hideCls: string): HTMLButtonElement => {
       const b = h('button', 'vx-dompill vx-panel vx-tog', label, side) as HTMLButtonElement;
       b.title = title;
-      const apply = (on: boolean): void => { side.classList.toggle(hideCls, !on); b.classList.toggle('vx-on', on); };
+      const apply = (on: boolean): void => { side.classList.toggle(hideCls, !on); b.classList.toggle('vx-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); };
       apply(pref(key));
       b.addEventListener('click', () => {
         const on = side.classList.contains(hideCls);
@@ -723,7 +724,9 @@ export class Hud {
     btn(ICON_TARGET, 'Recentrer sur le cerveau (C)', () => this.act.recenter());
     const mine = btn(ICON_LIST, 'Mes organes (O)', () => this.toggle('organes'));
     mine.classList.add('vx-cam-organes');
-    btn('<span style="font-size:17px;line-height:1">⛶</span>', 'Plein écran (F)', () => { void this.toggleFullscreen(); }).classList.add('vx-cam-x');
+    const camFs = btn('<span style="font-size:17px;line-height:1">⛶</span>', 'Plein écran (F)', () => { void this.toggleFullscreen(); });
+    camFs.classList.add('vx-cam-x');
+    this.fsEls.push({ el: camFs, menu: false });
     const more = btn('<span style="letter-spacing:1px;margin-top:-6px">...</span>', 'Afficher les boutons de vue', () => {
       // outil en main : la colonne repliée se rouvre ; au doigt, « ... » déplie ou replie Zoomer, Dézoomer, Plein écran
       if (this.corner.classList.contains('vx-compact')) { this.cornerOpen = true; this.cornerOpenAt = performance.now(); this.corner.classList.remove('vx-compact'); return; }
@@ -748,6 +751,7 @@ export class Hud {
     this.objShown = on;
     this.sideEl.classList.toggle('vx-no-obj', !on);
     this.objTog.classList.toggle('vx-on', on);
+    this.objTog.setAttribute('aria-pressed', on ? 'true' : 'false');
     if (!on) this.objPanel?.classList.remove('vx-unfolded');
     this.refreshGuideBtns();
   }
@@ -847,6 +851,17 @@ export class Hud {
       bottom: (col ? 8 : this.toolbar.offsetHeight + 14) + (this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0),
     };
   }
+
+  /** boutons de plein écran (Menu et colonne de vue) : leur libellé dit s'il faut entrer ou sortir */
+  private fsEls: { el: HTMLButtonElement; menu: boolean }[] = [];
+  private refreshFullscreen = (): void => {
+    const d = document as Document & { webkitFullscreenElement?: Element };
+    const on = !!(d.fullscreenElement || d.webkitFullscreenElement);
+    for (const { el, menu } of this.fsEls) {
+      if (menu) el.textContent = on ? 'Quitter le plein écran' : 'Plein écran';
+      else { const t = on ? 'Quitter le plein écran (F)' : 'Plein écran (F)'; el.title = t; el.setAttribute('aria-label', t); }
+    }
+  };
 
   /** Plein écran (et paysage sur téléphone quand le navigateur le permet). */
   async toggleFullscreen(): Promise<void> {
@@ -1631,6 +1646,8 @@ export class Hud {
     const mcg = h('button', 'vx-btn', 'Carte galactique', nav);
     mcg.addEventListener('click', () => this.act.carteGalactique());
     const mf = h('button', 'vx-btn', 'Plein écran', nav);
+    this.fsEls.push({ el: mf, menu: true });
+    for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, this.refreshFullscreen);
     mf.addEventListener('click', () => { this.close(); void this.toggleFullscreen(); });
     const mph = h('button', 'vx-btn', 'Photo de la colonie', nav);
     mph.addEventListener('click', () => {
@@ -1651,8 +1668,10 @@ export class Hud {
       range.type = 'range'; range.min = '0'; range.max = '100'; range.step = '5';
       range.setAttribute('aria-label', 'Volume : ' + label.toLowerCase());
       range.value = String(Math.round(value * 100));
+      range.setAttribute('aria-valuetext', texteVolume(Number(range.value) / 100));
       const num = h('b', undefined, range.value + ' %', row);
-      range.addEventListener('input', () => { set(Number(range.value) / 100); num.textContent = range.value + ' %'; });
+      num.setAttribute('aria-hidden', 'true');
+      range.addEventListener('input', () => { set(Number(range.value) / 100); num.textContent = range.value + ' %'; range.setAttribute('aria-valuetext', texteVolume(Number(range.value) / 100)); });
     };
     slider('Bruitages', this.act.getVolume(), (v) => this.act.setVolume(v));
     slider('Musique', getMusicVolume(), (v) => setMusicVolume(v));
@@ -1668,6 +1687,8 @@ export class Hud {
     const guide = h('div', 'vx-confort-row', undefined, confort);
     h('span', 'vx-confort-label', 'Guide des objectifs', guide);
     const gc = h('div', 'vx-confort-choices', undefined, guide);
+    gc.setAttribute('role', 'group');
+    gc.setAttribute('aria-label', 'Guide des objectifs');
     const gBtns = [['Affiché', true], ['Masqué', false]] as const;
     const gEls = gBtns.map(([label, on]) => {
       const b = h('button', 'vx-btn vx-confort-btn', label, gc);
@@ -1680,7 +1701,7 @@ export class Hud {
       });
       return b;
     });
-    this.refreshGuideBtns = () => { for (let i = 0; i < gEls.length; i++) gEls[i].classList.toggle('vx-on', gBtns[i][1] === this.objShown); };
+    this.refreshGuideBtns = () => { for (let i = 0; i < gEls.length; i++) { const on = gBtns[i][1] === this.objShown; gEls[i].classList.toggle('vx-on', on); gEls[i].setAttribute('aria-pressed', on ? 'true' : 'false'); } };
     this.refreshGuideBtns();
     const conseils = h('div', 'vx-confort-row', undefined, confort);
     h('span', 'vx-confort-label', 'Conseils', conseils);
