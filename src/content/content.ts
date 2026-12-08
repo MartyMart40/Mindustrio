@@ -976,7 +976,9 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'camion';
+  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'camion';
+  /** bac à sable : peut être posé à la main (les boss le sont toujours). */
+  bac?: boolean;
   /** boss : rare, annoncé à l'avance, barre de vie en haut de l'écran, grosse récompense à sa chute. */
   boss?: boolean;
   /** rayon de recherche de cible (tuiles), 7 par défaut. */
@@ -1067,6 +1069,12 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     name: 'Lance-flammes', hp: 85, damage: 5, cooldown: 8, range: 2.8, speed: 0.75, color: '#ff7a2a', flying: false, cost: 7, fromWave: 14, vsStructure: 0.6,
     role: 'lanceflammes', vision: 8, splash: 2.2,
     desc: 'Fantassin lourd en combinaison ignifugée, lent, à courte portée. Son cône de flammes brûle toutes les créatures au sol devant lui et enflamme le terrain un instant. Il ne touche pas les volants. Fragile si on l’atteint, son réservoir dorsal explose à sa mort et blesse tout autour, humains compris. Il vient à partir de la planète 3, plus nombreux quand tes créatures sont groupées.',
+  },
+  // brouillage de phéromones : plus de drapeau ni de posture autour de lui, voir BROUILLEUR et sim/brouilleur.ts
+  brouilleur: {
+    name: 'Brouilleur', hp: 38, damage: 0, cooldown: 30, range: 0, speed: 0.9, color: '#e6d36a', flying: false, cost: 6, fromWave: 18, vsStructure: 0,
+    role: 'brouilleur', vision: 8, bac: true,
+    desc: 'Technicien à antenne, sans arme et très fragile. Il reste en retrait derrière les autres humains et diffuse un brouillage de phéromones sur 7 tuiles : tes créatures prises dedans ignorent le drapeau de ralliement et leurs consignes de posture, et se contentent d’attaquer l’humain le plus proche ; les couveuses ne les guident plus vers leur drapeau. Il vient à partir de la planète 5, plus souvent quand tu poses beaucoup de drapeaux. Abats-le et tout redevient normal.',
   },
   // convoi de ravitaillement : jamais tiré dans un assaut (voir CONVOI et sim/convoi.ts)
   camion: {
@@ -1197,6 +1205,17 @@ export const LANCEFLAMMES = {
   groupe: { cellule: 8, seuil: 8, poids: 0.12, plafond: 3 },
   /** poids de tirage de base. */
   poids: 1.4,
+};
+
+/**
+ * Brouilleur (humain) : antenne qui brouille les phéromones. Les créatures du joueur à moins de `rayon` tuiles de lui ignorent le drapeau
+ * de ralliement (général ou de couveuse) et la posture de leur couveuse : elles reviennent à la Chasse simple. Fragile et sans arme, il
+ * se tient au moins `retrait` tuiles derrière l'humain à pied le plus avancé (vers le cerveau). `planete` : planète à partir de laquelle
+ * il vient ; poids de tirage : `poids` de base plus `parDrapeau` par drapeau posé (général ou de couveuse), plafonné à `plafond`.
+ */
+export const BROUILLEUR = {
+  rayon: 7, retrait: 5, planete: 5,
+  poids: 0.5, parDrapeau: 0.9, plafond: 3.2,
 };
 
 /** sim-01 : réglages des tactiques humaines. */

@@ -4,7 +4,7 @@
  * passe par une commande `bac` que l'application envoie (rejouable, sauvegardable). Le haut du fichier est pur.
  */
 import { CREATURES, HUMANS, METEO, ORGANS, ORGAN_ORDER, STAGE_NAMES, biomeOf } from '../content/content';
-import { BAC_PLANETES, BAC_PLUS, BAC_STADES, creaturesBac, bossBac } from '../sim/bac';
+import { BAC_PLANETES, BAC_PLUS, BAC_STADES, creaturesBac, bossBac, humainsBac } from '../sim/bac';
 import type { BacAct, CreatureId, GameState, HumanId, MeteoId, OrganId } from '../sim/types';
 import { h } from './dom';
 
@@ -127,6 +127,9 @@ export class BacPanel {
 
     const boss = section('Faire apparaître : boss');
     for (const id of bossBac()) bouton(boss, HUMANS[id].name, () => this.act.viser({ k: 'boss', id }), 'vx-bac-mega', HUMANS[id].desc ?? '');
+
+    const hrare = section('Faire apparaître : humains rares');
+    for (const id of humainsBac()) bouton(hrare, HUMANS[id].name, () => this.act.viser({ k: 'boss', id }), '', (HUMANS[id].desc ?? '') + ' Se pose en touchant le sol.');
 
     const ev = section('Événements');
     bouton(ev, 'Assaut immédiat', () => this.act.commande({ k: 'assaut' }), '', 'Lance l’assaut suivant tout de suite.');

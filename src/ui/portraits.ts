@@ -55,7 +55,7 @@ const ECHELLE_CREATURE: Partial<Record<CreatureId, number>> = {
 };
 const ECHELLE_HUMAIN: Partial<Record<HumanId, number>> = {
   mecha: 0.12, croiseur: 0.11, zeppelin: 0.085, titan: 0.26, marcheur: 0.5, barge: 0.5,
-  lancefilets: 0.64, artilleur: 0.66, chasseur: 0.66, lanceflammes: 0.8, camion: 0.72, drone: 0.8, incinerateur: 0.85,
+  lancefilets: 0.64, artilleur: 0.66, chasseur: 0.66, lanceflammes: 0.8, brouilleur: 0.85, camion: 0.72, drone: 0.8, incinerateur: 0.85,
 };
 /** Envergure de l'Arche en vol, marges comprises (tuiles) : son portrait tient dans la largeur du cadre. */
 const ENVERGURE_ARCHE = 17.5;

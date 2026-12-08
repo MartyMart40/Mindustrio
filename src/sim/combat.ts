@@ -24,6 +24,7 @@ import { ruchePatrouille, tickRuches } from './ruche';
 import { tickVessies } from './vessie';
 import { tickArche } from './arche';
 import { explosionReservoir, salve, tickBraises } from './lanceFlammes';
+import { doitAttendre, estBrouille, frontHumains, zonesBrouillage } from './brouilleur';
 import type { Visiteur } from './lanceFlammes';
 import { convoyArrived, convoyDied, nearestTruck } from './convoi';
 import { escouadeTick } from './meteores';
@@ -610,6 +611,8 @@ function tickCreatures(state: GameState): void {
   const vaseCreatures = biomeRules(state).vase === true; // marais toxique
   // noctules : lumières humaines de la nuit, rassemblées au premier besoin (rien tant qu'aucune noctule ne chasse)
   let lum: Lumiere[] | null = null;
+  // brouilleurs vivants : leur zone coupe drapeaux et postures (liste vide hors des planètes où ils viennent)
+  const brouilleurs = zonesBrouillage(allHumans);
   // sim-06 : alarme encore fraîche (escorte)
   const al = state.alarm;
   const alarm = al !== undefined && state.tick >= al.tick && state.tick - al.tick < R.alarmTicks ? al : undefined;
@@ -654,7 +657,9 @@ function tickCreatures(state: GameState): void {
     }
     // sim-06 : la posture se lit sur le foyer (absent ou disparu : 'chasse')
     const home = c.home !== undefined ? state.organs.get(c.home) : undefined;
-    const posture: PostureId = home?.posture ?? 'chasse';
+    // brouillage de phéromones : dans la zone d'un brouilleur, ni posture ni drapeau, la Chasse simple
+    const brouillee = brouilleurs.length > 0 && estBrouille(brouilleurs, c.x, c.y);
+    const posture: PostureId = brouillee ? 'chasse' : home?.posture ?? 'chasse';
     const a = c.id * GOLDEN;
 
     // sim-06 : repli vers le foyer sous 30 % de vie (sauf en pleine charge de siège), retour au combat à 80 %
@@ -682,7 +687,7 @@ function tickCreatures(state: GameState): void {
 
     // suit le drapeau : Chasse ou Assaut (le repli est déjà passé), hors spores de l'Arbre-monde
     // un drapeau propre à la couveuse mère passe avant le drapeau général
-    const flag = drapeauPropre(home) ?? general;
+    const flag = brouillee ? undefined : drapeauPropre(home) ?? general;
     const rlx = flag !== undefined ? flag.x + 0.5 : 0, rly = flag !== undefined ? flag.y + 0.5 : 0;
     const ralliee = flag !== undefined && (posture === 'chasse' || posture === 'siege') && c.ttl === undefined && def.hunter !== true;
     let h: Human | undefined = c.target ? state.humans.get(c.target) : undefined;
@@ -1589,6 +1594,7 @@ function tickHumans(state: GameState): void {
   const marais = biomeRules(state).vase === true; // marais toxique : vase qui ralentit, brouillard qui raccourcit les tirs
   const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
   const occ = new Map<number, Mobile>();
+  let front = -1; // brouilleur : distance au cerveau de l'humain le plus avancé, calculée au premier besoin du tic
   for (const h of state.humans.values()) {
     if (h.hp <= 0) continue;
     if (grounded && HUMANS[h.type].flying) { separate(occ, h, h.id, state, false); continue; } // il attend la fin de la tempête
@@ -1626,6 +1632,11 @@ function tickHumans(state: GameState): void {
       if (role === 'mecha') mechaCannon(state, h);
       if (role === 'sapeur' && sapperBlast(state, h, def, enemy)) continue;
       if (role === 'artilleur' && artilleryPinned(state, h, def)) { separate(occ, h, h.id, state, true); continue; }
+      // brouilleur : sans arme, il reste en retrait derrière l'humain à pied le plus avancé, sinon il marche vers le cerveau
+      if (role === 'brouilleur') {
+        if (front < 0) front = frontHumains(state, bx, by);
+        if (doitAttendre(h, front, bx, by)) { separate(occ, h, h.id, state, true); continue; }
+      }
     }
 
     if (h.target && !locate(state, h.target, h.x, h.y)) { h.target = null; h.retarget = 0; }
@@ -1641,7 +1652,7 @@ function tickHumans(state: GameState): void {
         // en route, il ne tranche que ce qu'il frôle ; arrivé près de sa ligne, il cherche
         if (g !== undefined && Math.hypot(g.x + 0.5 - h.x, g.y + 0.5 - h.y) > vision) vision = def.range;
       }
-      h.target = findTarget(state, h.x, h.y, vision, role === undefined ? T_ALL : targetMode(h, def), humanHitsAir(def), humanHitsAir(def) || def.flying);
+      h.target = role === 'brouilleur' ? null : findTarget(state, h.x, h.y, vision, role === undefined ? T_ALL : targetMode(h, def), humanHitsAir(def), humanHitsAir(def) || def.flying);
       // Arbre-monde : cible prioritaire des humains qui s'en approchent, et de ceux de l'assaut spécial
       if (state.arbre !== undefined) { const ref = arbreRef(state, h); if (ref !== null) h.target = ref; }
       // chasseur de colosses : une méga-bibitte à portée de vue passe avant tout le reste
@@ -1787,6 +1798,7 @@ function tickHumans(state: GameState): void {
         if (wall) {
           // une paroi barre le passage : on s'en prend à elle (l'éclaireur, lui, ne s'attaque qu'aux lignes)
           if (role === 'eclaireur' && h.goal !== -1) { /* il attend, le champ le fera contourner */ }
+          else if (role === 'brouilleur') { /* sans arme : il attend qu'on lui ouvre le passage */ }
           else if (!h.target || h.target.kind !== 'organe' || h.target.id !== wall) h.target = { kind: 'organe', id: wall };
         } else { h.x = nx; h.y = ny; }
       }

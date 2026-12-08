@@ -62,6 +62,9 @@ import { Forts, PROJECTEURS } from './forts';
 import { capProjecteur, genreFort } from './fortsMath';
 import { Eclairage } from './eclairage';
 import { normStyle, paramsStyle, styleCourant } from './style';
+import { dessinerOndes, dessinerSigne } from './brouillage';
+import type { OptionsBrouillage } from './brouillage';
+import { estBrouille, zonesBrouillage } from '../sim/brouilleur';
 import type { Style } from './style';
 import { eclairageActif, forceEclair, niveauEclairage, reglagesEclairage } from './eclairageMath';
 import type { ReglagesEclairage } from './eclairageMath';
@@ -2955,6 +2958,17 @@ export class Renderer {
     }
     const evoPlaques = state.evo.levels.cb_plaques ?? 0, evoVenin = state.evo.levels.cb_venin ?? 0;
     const nuitCreatures = this.nuitDe(state); // les yeux des noctules luisent la nuit
+    // brouilleurs : ondes autour d'eux (sous les créatures), petit signe sur les créatures prises dans la zone
+    const zonesB = zonesBrouillage(state.humans.values());
+    let optB: OptionsBrouillage | null = null;
+    if (zonesB.length > 0) {
+      optB = { style: styleCourant(), calme: this.calm || this.reduced, simple: this.lowDetail, zoom: this.zoomNow };
+      for (const z of zonesB) {
+        if (z.x < x0 - 9 || z.x > x1 + 9 || z.y < y0 - 9 || z.y > y1 + 9) continue;
+        const [zx, zy] = pos(z.id, z.x, z.y);
+        dessinerOndes(g, zx, zy, time, optB);
+      }
+    }
     for (const c of state.creatures.values()) {
       // le serpent est long : sa tête peut être hors de la vue alors que sa queue y est encore
       const mg = c.sp !== undefined ? 16 : c.kr !== undefined ? 12 : c.tp !== undefined ? 4 : c.nm !== undefined ? 8 : 1;
@@ -3018,6 +3032,7 @@ export class Renderer {
       if ((evoPlaques > 0 || evoVenin > 0) && !cd.swarm && c.burrow !== true) {
         drawMarquesBibitte(g, x, y, Math.max(0.3, rayonCreature(c.type)), ang, this.calm || this.reduced ? 0 : time, evoPlaques, evoVenin, couleurVenin(this.pal));
       }
+      if (optB !== null && !cd.swarm && c.burrow !== true && estBrouille(zonesB, c.x, c.y)) dessinerSigne(g, x, y, Math.max(0.5, rayonCreature(c.type)) + 0.35, time, c.id, optB);
       if (c.net !== undefined) this.drawFilet(x, y, cd.flying && !cd.swarm ? 0.62 : 0.4, 1);
       if (c.harpon !== undefined) this.drawHarponnee(x, y, Math.max(0.5, rayonCreature(c.type)));
       if (c.burrow === true && c.revealed !== undefined) this.drawRevelee(x, y);

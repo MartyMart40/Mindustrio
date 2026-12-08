@@ -30,7 +30,13 @@ import { meduseCharge } from '../src/sim/meduse';
 import { ouvrieresVivantes } from '../src/sim/ouvrieres';
 import { ancrePlusProche } from '../src/sim/ruche';
 import { racinesArche } from '../src/sim/arche';
-import { ARCHE, MOBILISATION, RUCHE } from '../src/content/content';
+import { ARCHE, BROUILLEUR, MOBILISATION, RUCHE } from '../src/content/content';
+/** --sans-brouilleur : le Brouilleur ne vient jamais (comparaison d'équilibrage). */
+if (process.argv.includes('--sans-brouilleur')) BROUILLEUR.planete = 1e9;
+/** --x-brouilleur-inerte : il vient mais son brouillage est de rayon nul (isole l'effet du brouillage de celui de la composition des assauts). */
+if (process.argv.includes('--x-brouilleur-inerte')) BROUILLEUR.rayon = 0;
+/** --x-brouilleur : le Brouilleur vient dès l'assaut 4 et bien plus souvent (essai de contrainte : le bot ne pose pas de drapeau, ses postures sont celles du jeu). */
+if (process.argv.includes('--x-brouilleur')) { HUMANS.brouilleur.fromWave = 4; BROUILLEUR.poids = 4; }
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const quiet = process.argv.includes('--quiet');

@@ -1,5 +1,6 @@
 import { assainirEscadrille } from './escadrille';
 import { assainirBraises } from './lanceFlammes';
+import { assainirBrouilleurs } from './brouilleur';
 import { assainirMeduseCeleste } from './meduseCeleste';
 import { assainirNoctules } from './noctule';
 import { assainirFusees } from './fusee';
@@ -243,6 +244,7 @@ export function deserialize(text: string): GameState {
   if (state.krakenNoyes !== undefined && !(Number.isFinite(state.krakenNoyes) && state.krakenNoyes >= 0)) delete state.krakenNoyes;
   // escadrille : bombes en vol, flaques, recharge et marques abîmées sont écartées ; une ancienne sauvegarde n'en a pas
   assainirEscadrille(state);
+  assainirBrouilleurs(state); // brouilleur : un exemplaire abîmé est écarté
   assainirBraises(state); // lance-flammes : braises abîmées écartées ; une ancienne sauvegarde n'en a pas
   assainirMeduseCeleste(state);
   assainirVessies(state); // vessies-sentinelles : un ballon abîmé est oublié (il se reforme)

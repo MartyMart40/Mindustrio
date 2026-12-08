@@ -395,6 +395,8 @@ export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   | 'chasseur'
   // anti-masse : cône de flammes au sol, réservoir qui explose (voir LANCEFLAMMES)
   | 'lanceflammes'
+  // brouillage de phéromones : coupe drapeaux et postures autour de lui (voir BROUILLEUR)
+  | 'brouilleur'
   // BOSS : marcheur géant et énorme volant
   | 'mecha' | 'croiseur' | 'zeppelin'
   // convoi de ravitaillement : camion blindé (jamais tiré dans un assaut, voir convoi.ts)
