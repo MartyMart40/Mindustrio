@@ -3311,21 +3311,23 @@ export class Renderer {
     const retreatRings: [number, number, number][] = [];
     const dangers = new Map<string, Path2D>();
     let segments: Path2D | undefined;
-    const lerp = (id: number, x: number, y: number): [number, number] => {
+    // position interpolée entre deux tics, rendue dans lx, ly (pas de tableau par unité et par image)
+    let lx = 0, ly = 0;
+    const lerp = (id: number, x: number, y: number): void => {
       const px = ov.prevX.get(id), py = ov.prevY.get(id);
-      if (px === undefined || py === undefined || Math.abs(x - px) > 2 || Math.abs(y - py) > 2) return [x, y];
-      return [px + (x - px) * a, py + (y - py) * a];
+      if (px === undefined || py === undefined || Math.abs(x - px) > 2 || Math.abs(y - py) > 2) { lx = x; ly = y; return; }
+      lx = px + (x - px) * a; ly = py + (y - py) * a;
     };
     for (const an of state.animals.values()) {
       if (an.x < x0 - 1 || an.x > x1 + 1 || an.y < y0 - 1 || an.y > y1 + 1) continue;
-      const [x, y] = lerp(an.id, an.x, an.y);
+      lerp(an.id, an.x, an.y); const x = lx, y = ly;
       get(ANIMALS[an.type].color).rect(x - 0.24, y - 0.16, 0.48, 0.32);
     }
     for (const c of state.creatures.values()) {
       // le serpent est long : sa tête peut être hors de la vue alors que sa queue y est encore
       const mg = c.sp !== undefined ? 16 : c.kr !== undefined ? 12 : c.nm !== undefined ? 8 : 1;
       if (c.x < x0 - mg || c.x > x1 + mg || c.y < y0 - mg || c.y > y1 + mg) continue;
-      const [x, y] = lerp(c.id, c.x, c.y);
+      lerp(c.id, c.x, c.y); const x = lx, y = ly;
       if (CREATURES[c.type].kraken === true) { this.krakenCorps(state, c, x, y, time); continue; }
       const r = c.type === 'libellule' || c.type === 'guepe' ? 0.34 : c.type === 'moucheron' ? 0.2 : rayonCreature(c.type);
       // fouisseuse sous terre : une motte brune ; bombe à la mèche allumée : un anneau rouge
@@ -3347,7 +3349,7 @@ export class Renderer {
     }
     for (const h of state.humans.values()) {
       if (h.x < x0 - 2 || h.x > x1 + 2 || h.y < y0 - 2 || h.y > y1 + 2) continue;
-      const [x, y] = lerp(h.id, h.x, h.y);
+      lerp(h.id, h.x, h.y); const x = lx, y = ly;
       const titan = h.type === 'titan' || estBoss(h.type);
       const r = rayonLointain(h.type);
       const p = get(couleurEnnemi(this.pal, h.type, HUMANS[h.type].color));

@@ -114,18 +114,23 @@ export class TamponLumieres {
       if (visible(a[i], w, h)) { const t = a[m]; a[m] = a[i]; a[i] = t; m++; }
     }
     if (cap <= 0 || m === 0) { this.n = 0; return 0; }
-    if (this.scores.length < m) this.scores = new Float32Array(m * 2);
+    if (this.scores.length < cap) this.scores = new Float32Array(cap * 2);
     const sc = this.scores;
-    for (let i = 0; i < m; i++) sc[i] = scoreLumiere(a[i], w, h);
-    // tri par insertion (stable, sans allocation) ; la plupart du temps le tampon est petit
-    for (let i = 1; i < m; i++) {
-      const l = a[i], s = sc[i];
-      let j = i - 1;
-      while (j >= 0 && sc[j] < s) { a[j + 1] = a[j]; sc[j + 1] = sc[j]; j--; }
-      a[j + 1] = l; sc[j + 1] = s;
+    // tri par insertion (stable, sans allocation), limité aux `cap` meilleures : une lumière qui ne bat pas la
+    // dernière retenue est écartée d'un coup (même résultat que le tri complet, sans le coût en m au carré)
+    let k = 0;
+    for (let i = 0; i < m; i++) {
+      const l = a[i], s = Math.fround(scoreLumiere(l, w, h));
+      if (k === cap && sc[k - 1] >= s) continue;
+      let j = k < cap ? k : k - 1;
+      // plein : la dernière retenue sort de la liste, mais son objet reste dans le lot (rangé à la place de `l`)
+      if (k === cap) a[i] = a[j];
+      while (j > 0 && sc[j - 1] < s) { a[j] = a[j - 1]; sc[j] = sc[j - 1]; j--; }
+      a[j] = l; sc[j] = s;
+      if (k < cap) k++;
     }
-    this.n = Math.min(m, cap);
-    return this.n;
+    this.n = k;
+    return k;
   }
 }
 
