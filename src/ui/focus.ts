@@ -124,3 +124,8 @@ export function echapDansChamp(key: string, cible: { tagName: string } | null): 
 export function espaceActiveBouton(fenetreOuverte: boolean, cible: { tagName: string } | null): boolean {
   return fenetreOuverte && cible !== null && cible.tagName === 'BUTTON';
 }
+
+/** Un champ où l'on tape du texte (ou choisit au clavier) : aucun raccourci du jeu ne s'y déclenche. */
+export function estChampDeSaisie(cible: { tagName: string; isContentEditable?: boolean }): boolean {
+  return cible.tagName === 'TEXTAREA' || cible.tagName === 'INPUT' || cible.tagName === 'SELECT' || cible.isContentEditable === true;
+}

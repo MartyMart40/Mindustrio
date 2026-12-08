@@ -100,7 +100,7 @@ import { brainR, brainSize, lashRange, maxRoots, noduleSector, rootCount } from 
 import { Camera } from '../render/camera';
 import { observerRencontres } from './bestiaire';
 import { reinitialiserConseils } from './conseils';
-import { echapDansChamp, espaceActiveBouton } from './focus';
+import { echapDansChamp, espaceActiveBouton, estChampDeSaisie } from './focus';
 import { Bulles, contexteBulle, nouveautesVues } from './bulles';
 import { SessionPhoto, composerPrise, dateDuJour, dessinerChaleur, echelleSortie, etatInitial, heureForcee, unitesChaudes } from './modePhoto';
 import { InterfacePhoto } from './modePhotoUi';
@@ -130,7 +130,8 @@ import { reglagesAmbiance } from '../render/ambiance';
 import { reglagesEau } from '../render/eau';
 import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
 import { suiviAssautVide, suivreAssautReplie } from './replie';
-import { Hud, TOOL_KEYS, nodeLabel } from './hud';
+import { Hud, nodeLabel } from './hud';
+import { TOOL_KEYS, TOUCHES_ACTIONS, TOUCHES_PANNEAUX, TOUCHES_VUE } from './raccourcis';
 import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien } from './boss';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
@@ -2510,8 +2511,8 @@ export function mount(root: HTMLElement): void {
   const TOOLS: Tool[] = [{ kind: 'tentacule' }, ...ORGAN_ORDER.map((o) => ({ kind: 'organe', organ: o }) as Tool)];
   window.addEventListener('keydown', (e) => {
     const tg = e.target as HTMLElement | null;
-    if (tg && (tg.tagName === 'TEXTAREA' || tg.tagName === 'INPUT')) { if (echapDansChamp(e.key, tg)) { tg.blur(); hud.close(); } return; }
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && (undo || undoOrg || undoRet)) { e.preventDefault(); if (undo) undoPush(); else if (undoRet) undoRetrait(); else undoOrgane(); return; }
+    if (tg && estChampDeSaisie(tg)) { if (echapDansChamp(e.key, tg)) { tg.blur(); hud.close(); } return; }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && !hud.modaleOuverte() && (undo || undoOrg || undoRet)) { e.preventDefault(); if (undo) undoPush(); else if (undoRet) undoRetrait(); else undoOrgane(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     // l’encart « Pour commencer » retient le jeu en pause : au clavier, une touche le referme (Espace, Entrée et Échap ne font alors que cela)
     if (hud.dismissIntroKey(e.key) && toucheSeuleFermeEncart(e.key)) { if (!(e.key === 'Enter' && tg && tg.tagName === 'BUTTON')) e.preventDefault(); return; }
@@ -2524,7 +2525,8 @@ export function mount(root: HTMLElement): void {
       return;
     }
     if (k === 'Escape') {
-      if (hud.close()) return;
+      // la fenêtre du dessus d'abord ; derrière une fenêtre modale qui refuse de se fermer, Échap n'atteint pas le jeu
+      if (hud.close() || hud.modaleOuverte()) return;
       if (drapeauVise) { clearPending(); const lines = selLinesNow(); if (lines) hud.showFiche(ficheModel(lines)); return; }
       if (sel || tune.openId) { closeInspect(); return; }
       // d'abord la proposition ou le choix du départ, puis l'outil
@@ -2533,6 +2535,8 @@ export function mount(root: HTMLElement): void {
       selectTool({ kind: 'aucun' });
       return;
     }
+    // derrière une fenêtre modale, seule la touche du panneau ouvert (qui le referme) agit ; Espace et Entrée gardent leur rôle de bouton
+    if (hud.modaleOuverte()) { const ouvert = TOUCHES_PANNEAUX[k]; if (ouvert && ouvert === hud.open) hud.toggle(ouvert); return; }
     if (k === 'Enter' && rucheVise && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmRuche(); return; }
     if (k === 'Enter' && archeVise && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmArche(); return; }
     if (k === 'Enter' && krakenVise && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); confirmKraken(); return; }
@@ -2552,18 +2556,14 @@ export function mount(root: HTMLElement): void {
       return;
     }
     if (hud.open === 'defaite') return;
-    if (k === 'e') { hud.toggle('evolution'); return; }
-    if (k === 'm') { hud.toggle('menu'); return; }
-    if (k === 'j') { hud.toggle('journal'); return; }
-    if (k === 'i') { hud.basculerReplie(); return; }
-    if (k === 'o') { hud.toggle('organes'); return; }
-    if (k === 'p') { hud.toggle('production'); return; }
-    if (k === 'g') { hud.toggle('domination'); return; }
-    if (k === 'h' || k === '?') { hud.toggle('codex'); return; }
-    if (k === 'f') { void hud.toggleFullscreen(); return; }
-    if (k === 'v') { selectTool(tool.kind === 'ralliement' ? { kind: 'aucun' } : { kind: 'ralliement' }); return; }
-    if (k === 'r') { selectTool(tool.kind === 'retirer' ? { kind: 'aucun' } : { kind: 'retirer' }); return; }
-    if (k === 'c' || k === 'Home') { recenter(); e.preventDefault(); return; }
+    const panneau = TOUCHES_PANNEAUX[k];
+    if (panneau) { hud.toggle(panneau); return; }
+    const action = TOUCHES_ACTIONS[k];
+    if (action === 'replier') { hud.basculerReplie(); return; }
+    if (action === 'pleinEcran') { void hud.toggleFullscreen(); return; }
+    if (action === 'ralliement') { selectTool(tool.kind === 'ralliement' ? { kind: 'aucun' } : { kind: 'ralliement' }); return; }
+    if (action === 'retirer') { selectTool(tool.kind === 'retirer' ? { kind: 'aucun' } : { kind: 'retirer' }); return; }
+    if (action === 'recentrer') { recenter(); e.preventDefault(); return; }
     const m = /^(Digit|Numpad)([0-9])$/.exec(e.code);
     if (m) {
       const t = TOOLS[TOOL_KEYS.indexOf(m[2])];
@@ -3755,7 +3755,7 @@ export function mount(root: HTMLElement): void {
 
     // caméra douce
     if (glideSt) {
-      if (keys.size && !typing && ['z', 'w', 's', 'q', 'a', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some((k) => keys.has(k))) glideSt = null;
+      if (keys.size && !typing && TOUCHES_VUE.some((k) => keys.has(k))) glideSt = null;
       else { const g = glideAt(glideSt, now); cam.x = g.x; cam.y = g.y; cam.zoom = g.zoom; if (g.done) glideSt = null; }
     }
 

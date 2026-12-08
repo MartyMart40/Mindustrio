@@ -2,6 +2,7 @@
  * Codex : la page d'aide du jeu, entièrement générée à partir de content.ts.
  * Si un chiffre change dans les données, l'aide suit toute seule.
  */
+import { lignesAide } from './raccourcis';
 import {
   AIR_MIN_RANGE, BROUILLEUR, LANCEFLAMMES, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
   ARBRE, ARCHE, ECLIPSE, BOONS, FANAL, FUSEE, VESSIE, ERUPTION, VOLCAN, TOXIQUE, CRISTAL, ESCADRILLE, MEDUSE_CEL, NOCTULE, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
@@ -726,16 +727,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   h('h4', undefined, 'Souris et clavier', kb);
   facts(kb, [
     ['Clic', 'agir avec l’outil choisi. Tentacule : clic sur une cible, ou glisser depuis un segment précis'],
-    ['Clic droit, molette', 'glisser la vue, zoomer'],
-    ['ZQSD, WASD, flèches', 'déplacer la vue'],
-    ['1 à 9, 0, R, V', 'choisir un outil (R : retirer, V : ralliement)'],
-    ['Maj + glisser', 'poser un organe en série (parois, épines)'],
-    ['Clic droit', 'ranger l’outil'],
-    ['Échap', 'aucun outil, fermer un panneau'],
-    ['Espace', 'pause'],
-    ['E, P, G, H, M', 'Évolution, Production, Domination, Codex, Menu'],
-    ['C', 'recentrer sur le cerveau'],
-    ['I', 'replier ou déplier l’interface (flèche à gauche) : la barre de construction reste, la carte passe presque en plein écran'],
+    ...lignesAide(),
   ]);
   const ap = h('div', undefined, undefined, two);
   h('h4', undefined, 'Apparence et photo', ap);

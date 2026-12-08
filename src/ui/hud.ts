@@ -62,6 +62,8 @@ import { CODEX_FLASH_MS, Fiche, TOOL_HOLD_MS, TRAY_DESC_LINES } from './fiche';
 import type { FicheModel } from './fiche';
 import { VOIE_IDS, raisonExclue, voiesStatiques, voiesVue } from './voies';
 import { VOILE, meteoBadge } from './regles';
+import { TOOL_KEYS, lignesAide } from './raccourcis';
+export { TOOL_KEYS };
 import { nombreEspaces, resteDefi, scoreDe, texteDePartage } from '../sim/defi';
 import type { InfoDefiAccueil, ResultatDefi } from './defiJour';
 import { bossBarre, bossProchain, bossResume } from './boss';
@@ -192,8 +194,6 @@ const SHORT: Record<string, string> = {
   nodule: 'Nodule', nid: 'Nid', mycelium: 'Mycélium', epine: 'Épine', digesteur: 'Digesteur', glande: 'Glande', paroi: 'Paroi', couveuse: 'Couveuse',
   cracheur: 'Cracheur', aiguillon: 'Aiguillon', lanceciel: 'Lance-ciel', meduse: 'Méduse', ouvrieres: 'Ouvrières', pont: 'Pont', matrice: 'Matrice', vortex: 'Vortex', poche: 'Poche', spawner: 'Tapis', bombarde: 'Bombarde', ruche: 'Ruche', perchoir: 'Perchoir', fanal: 'Fanal', terrier: 'Terrier', cocon_royal: 'Cocon', aerodrome: 'Aérodrome', ruchevol: 'Ruche vol.', vessie: 'Vessie', arbremonde: 'Arbre-monde', arche: 'Arche', abysse: 'Abysse',
 };
-/** Touches des outils, dans l'ordre de la barre : tentacule, organes, retirer. */
-export const TOOL_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
 
 const BRANCHES: { id: EvolutionDef['branch']; name: string }[] = [
   { id: 'cerveau', name: 'Cerveau' },
@@ -202,29 +202,6 @@ const BRANCHES: { id: EvolutionDef['branch']; name: string }[] = [
   { id: 'creatures', name: 'Créatures' },
 ];
 
-const KEYS: [string, string][] = [
-  ['ZQSD, WASD, flèches', 'déplacer la vue'],
-  ['Clic droit ou molette enfoncée', 'glisser la vue'],
-  ['Molette', 'zoom sur le curseur'],
-  ['1 à 9, 0', 'choisir un outil'],
-  ['R', 'outil Retirer'],
-  ['V', 'outil Ralliement (drapeau pour tes attaquants)'],
-  ['Maj + glisser', 'poser un organe en série (parois, épines)'],
-  ['Clic droit', 'ranger l’outil (sans glisser), ou glisser la vue'],
-  ['G', 'panneau Domination (D déplace déjà la vue)'],
-  ['Échap', 'aucun outil, fermer un panneau'],
-  ['Espace', 'pause'],
-  ['E', 'panneau Évolution'],
-  ['P', 'panneau Production'],
-  ['H', 'codex (aide)'],
-  ['C ou Origine', 'recentrer sur le cerveau'],
-  ['M', 'menu'],
-  ['J', 'journal des messages'],
-  ['I', 'replier ou déplier l’interface (flèche à gauche), seule la barre de construction reste'],
-  ['O', 'liste de tes organes (Voir, Montrer)'],
-  ['Entrée', 'confirmer la proposition en cours (Poser, Pousser, Retirer)'],
-  ['Au doigt', 'glisser pour déplacer, pincer pour zoomer, toucher pour agir, appui prolongé pour l’infobulle'],
-];
 
 const svg = (d: string): string => '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
 const ICON_HAND = svg('<path d="M7 11V5.5a1.2 1.2 0 0 1 2.4 0V10M9.4 10V4.2a1.2 1.2 0 0 1 2.4 0V10M11.8 10V5a1.2 1.2 0 0 1 2.4 0v6M14.2 8.4a1.2 1.2 0 0 1 2.4 0v5.1c0 3-2 5-5 5-2.4 0-3.6-1-4.8-3L4.6 12a1.2 1.2 0 0 1 2-1.3L7.6 12"/>');
@@ -739,7 +716,7 @@ export class Hud {
     btn(ICON_TARGET, 'Recentrer sur le cerveau (C)', () => this.act.recenter());
     const mine = btn(ICON_LIST, 'Mes organes (O)', () => this.toggle('organes'));
     mine.classList.add('vx-cam-organes');
-    btn('<span style="font-size:17px;line-height:1">⛶</span>', 'Plein écran', () => { void this.toggleFullscreen(); }).classList.add('vx-cam-x');
+    btn('<span style="font-size:17px;line-height:1">⛶</span>', 'Plein écran (F)', () => { void this.toggleFullscreen(); }).classList.add('vx-cam-x');
     const more = btn('<span style="letter-spacing:1px;margin-top:-6px">...</span>', 'Afficher les boutons de vue', () => {
       // outil en main : la colonne repliée se rouvre ; au doigt, « ... » déplie ou replie Zoomer, Dézoomer, Plein écran
       if (this.corner.classList.contains('vx-compact')) { this.cornerOpen = true; this.cornerOpenAt = performance.now(); this.corner.classList.remove('vx-compact'); return; }
@@ -1811,7 +1788,7 @@ export class Hud {
     this.menuStatus = h('div', 'vx-menu-status', '', this.menuPanel);
     h('h3', 'vx-hide-narrow', 'Touches', this.menuPanel);
     const keys = h('dl', 'vx-keys vx-hide-narrow', undefined, this.menuPanel);
-    for (const [k, v] of KEYS) { h('dt', undefined, k, keys); h('dd', undefined, v, keys); }
+    for (const [k, v] of lignesAide()) { h('dt', undefined, k, keys); h('dd', undefined, v, keys); }
 
     // ---- défaite
     this.defeatPanel = h('div', 'vx-dialog vx-defeat', undefined, this.modal);
@@ -1943,6 +1920,12 @@ export class Hud {
   /** Petit écran : les panneaux y sont en plein écran et cachent le jeu. */
   private small(): boolean { return this.root.clientWidth <= 720 || this.root.clientHeight <= 520; }
 
+  /** Vrai derrière une fenêtre modale (accueil, menu, codex, Nouveautés, hauts faits, fin de défi, défaite) : les raccourcis du jeu n'y agissent pas. */
+  modaleOuverte(): boolean {
+    const o = this.open;
+    return o === 'menu' || o === 'codex' || o === 'nouveautes' || o === 'hautsfaits' || o === 'defifin' || o === 'accueil' || o === 'defaite';
+  }
+
   /** Vrai quand l'interface cache le jeu ou demande de lire : la simulation attend. */
   blocking(): boolean {
     if (this.introEl) return true;
@@ -1990,7 +1973,12 @@ export class Hud {
 
   /** Ferme le panneau ouvert. Renvoie vrai si quelque chose était ouvert. */
   close(force = false): boolean {
-    if (this.open === 'aucun') return false;
+    if (this.open === 'aucun') {
+      // la fenêtre Nouveautés du premier lancement se ferme avec Échap, comme avec « Compris »
+      if (this.newsPop.hidden) return false;
+      marquerVue(); this.newsPop.hidden = true; this.refreshNewsDots();
+      return true;
+    }
     if (this.backToStart && this.open !== 'accueil' && !force) { this.backToStart = false; this.open = 'accueil'; this.applyOpen(); return true; }
     this.backToStart = false;
     if (this.open === 'accueil' && this.firstStart && !force) return false;
