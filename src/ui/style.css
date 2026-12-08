@@ -1624,6 +1624,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-bac { position: absolute; z-index: 8; right: calc(58px + var(--sar, 0px)); top: calc(58px + var(--sat, 0px)); width: min(340px, calc(100% - 130px)); max-height: calc(100% - 290px); display: flex; flex-direction: column; background: var(--panel-solid); border: 1px solid var(--violet); border-radius: 12px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6); padding: 8px 10px 10px; }
 .vx-bac[hidden] { display: none; }
 .vx-bac-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.vx-bac-btns { display: flex; gap: 6px; }
+.vx-bac.vx-reduit .vx-hint, .vx-bac.vx-reduit .vx-bac-body { display: none; }
 .vx-bac-head h2 { margin: 0; font: 700 calc(18px * var(--ts, 1))/1.1 var(--display); color: var(--flesh-hi); }
 .vx-bac .vx-hint { margin: 4px 0 6px; font-size: calc(11.5px * var(--ts, 1)); }
 .vx-bac-body { overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
