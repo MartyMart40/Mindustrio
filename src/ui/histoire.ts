@@ -8,7 +8,7 @@ import { h } from './dom';
 /** Les pages, dans l’ordre ; la dernière est la chute. */
 export const PAGES_HISTOIRE: readonly string[] = [
   'Il était une fois…',
-  'Il était une fois une race gluante qui voulait survivre. Elle erra longtemps entre les étoiles, affamée, visqueuse et franchement pas jolie. Puis, un beau jour, elle trouva une petite planète bleue remplie d’humains croustillants : la planète Terre.',
+  'Il était une fois une race gluante qui voulait survivre. Elle erra longtemps entre les étoiles, affamée, visqueuse et franchement pas jolie. Puis, un beau jour, elle trouva une petite planète bleue remplie d’humains croustillants : la planète Terre. Tout allait pour le mieux… jusqu’au jour où…',
   'Marc, t’es un noob.',
 ];
 
