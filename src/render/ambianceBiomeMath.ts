@@ -4,7 +4,10 @@
  *  - Terres de cendres : ciel orangé, pluie de cendres grises qui tombe lentement, braises qui volent ;
  *  - Banquise : givre au bord de l'écran (plus épais la nuit et pendant le blizzard), rafales qui poussent la neige ;
  *  - Marais : brume au ras de l'eau, libellules le jour ;
- *  - Steppe rouge : nappes de poussière poussées par le vent, boules d'herbe sèche qui roulent.
+ *  - Steppe rouge : nappes de poussière poussées par le vent, boules d'herbe sèche qui roulent ;
+ *  - Massif : brume accrochée aux crêtes, rapaces qui planent (avec leur ombre), éboulis, rafales froides, étoiles nettes la nuit ;
+ *  - Jungle : gouttes et éclaboussures, rayons obliques, nuées d'insectes, oiseaux colorés, vapeur chaude, champignons
+ *    bioluminescents et lucioles renforcées la nuit.
  *
  * Purement visuel : rien dans la simulation. Pas de Math.random : positions et rythmes viennent d'un hachage
  * des indices (deux captures au même instant donnent la même image), calculés sans état à partir du temps.
@@ -18,6 +21,18 @@ export const LIBELLULES_MAX = 10;
 export const POUDRE_MAX = 7;
 export const BRINS_MAX = 3;
 export const NAPPES_MAX = 6;
+export const RAPACES_MAX = 3;
+export const CAILLOUX_MAX = 3;
+export const RAFALES_MAX = 4;
+export const ETOILES_NETTES_MAX = 26;
+export const GOUTTES_MAX = 34;
+export const RAYONS_MAX = 5;
+export const NUEES_MAX = 3;
+export const INSECTES_PAR_NUEE = 8;
+export const OISEAUX_MAX = 3;
+export const VAPEURS_MAX = 7;
+export const CHAMPIS_MAX = 16;
+export const LUCIOLES_PLUS_MAX = 16;
 
 /** Intensité de chaque ambiance de biome, 0 à 1. */
 export interface EtatBiome {
@@ -29,12 +44,18 @@ export interface EtatBiome {
   brumeMarais: number; libellules: number;
   /** steppe : poussière portée par le vent, boules d'herbe sèche */
   poussiere: number; brins: number;
+  /** massif : brume accrochée aux crêtes, sa part bleutée (nuit), rapaces, éboulis, rafales froides, étoiles nettes */
+  brumeCrete: number; brumeBleue: number; rapaces: number; eboulis: number; ventFroid: number; etoilesNettes: number;
+  /** jungle : gouttes, rayons obliques, nuées d'insectes, oiseaux colorés, vapeur chaude, champignons, lucioles en plus */
+  gouttes: number; rayonsJungle: number; insectes: number; oiseaux: number; vapeur: number; champis: number; luciolesPlus: number;
   /** vrai si au moins une ambiance est visible */
   actif: boolean;
 }
 
 export function nouvelEtatBiome(): EtatBiome {
-  return { cielCendres: 0, pluieCendres: 0, braises: 0, givre: 0, poudrerie: 0, brumeMarais: 0, libellules: 0, poussiere: 0, brins: 0, actif: false };
+  return { cielCendres: 0, pluieCendres: 0, braises: 0, givre: 0, poudrerie: 0, brumeMarais: 0, libellules: 0, poussiere: 0, brins: 0,
+    brumeCrete: 0, brumeBleue: 0, rapaces: 0, eboulis: 0, ventFroid: 0, etoilesNettes: 0,
+    gouttes: 0, rayonsJungle: 0, insectes: 0, oiseaux: 0, vapeur: 0, champis: 0, luciolesPlus: 0, actif: false };
 }
 
 export interface EntreeBiome {
@@ -60,6 +81,8 @@ export function etatBiome(e: EntreeBiome, echelle: number, out: EtatBiome): Etat
   const forceM = e.meteoForce;
   out.cielCendres = out.pluieCendres = out.braises = out.givre = out.poudrerie = 0;
   out.brumeMarais = out.libellules = out.poussiere = out.brins = 0;
+  out.brumeCrete = out.brumeBleue = out.rapaces = out.eboulis = out.ventFroid = out.etoilesNettes = 0;
+  out.gouttes = out.rayonsJungle = out.insectes = out.oiseaux = out.vapeur = out.champis = out.luciolesPlus = 0;
   switch (e.biome) {
     case 'cendres': {
       const pluie = e.meteo === 'cendres' ? forceM : 0;
@@ -86,9 +109,32 @@ export function etatBiome(e: EntreeBiome, echelle: number, out: EtatBiome): Etat
       out.brins = (1 - lisse(0.3, 0.8, e.nuit)) * (1 - 0.6 * e.couvert) * att;
       break;
     }
+    case 'massif': {
+      const nuit = lisse(0.3, 0.9, e.nuit);
+      out.brumeCrete = (0.6 + 0.2 * nuit) * att;
+      out.brumeBleue = nuit;
+      out.rapaces = (1 - lisse(0.3, 0.8, e.nuit)) * (1 - 0.6 * e.couvert) * att;
+      out.eboulis = att;
+      out.ventFroid = (0.55 + 0.3 * nuit) * att;
+      out.etoilesNettes = lisse(0.35, 0.9, e.nuit) * (1 - e.couvert) * att;
+      break;
+    }
+    case 'jungle': {
+      const orage = e.meteo === 'orage' ? forceM : 0;
+      const nuit = lisse(0.4, 0.9, e.nuit);
+      out.gouttes = (0.5 + 0.5 * orage) * att;
+      out.rayonsJungle = jour * (1 - 0.85 * e.couvert) * att;
+      out.insectes = (0.35 + 0.65 * jour) * att;
+      out.oiseaux = jour * (1 - e.couvert) * att;
+      out.vapeur = (0.5 + 0.3 * jour) * att;
+      out.champis = nuit * att;
+      out.luciolesPlus = nuit * (1 - 0.8 * e.couvert) * att;
+      break;
+    }
     default: break;
   }
-  out.actif = out.cielCendres > 0.01 || out.pluieCendres > 0.01 || out.givre > 0.01 || out.brumeMarais > 0.01 || out.poussiere > 0.01;
+  out.actif = out.cielCendres > 0.01 || out.pluieCendres > 0.01 || out.givre > 0.01 || out.brumeMarais > 0.01 || out.poussiere > 0.01
+    || out.brumeCrete > 0.01 || out.gouttes > 0.01 || out.vapeur > 0.01;
   return out;
 }
 
@@ -193,4 +239,137 @@ export function nappeEn(i: number, t: number, w: number, h: number, vitesse: num
   const x = modPos(hash01(i + graine + 4) * (w + lw) + t * v, w + lw) - lw;
   const y = h * (bas + (1 - bas) * hash01(i + graine + 5)) + 5 * Math.sin(t * 0.21 + i * 1.7);
   out[0] = x; out[1] = y; out[2] = lw; out[3] = lh;
+}
+
+// ------------------------------------------------------------ massif
+
+/** Rapace `i` : plane en cercles (ellipse aplatie) très haut. Écrit [x, y, cap en radians, envergure en px], ombre au sol à part. */
+export function rapaceEn(i: number, t: number, w: number, h: number, out: Float32Array): void {
+  const om = (0.16 + 0.1 * hash01(i * 23 + 1)) * (hash01(i * 23 + 2) < 0.5 ? -1 : 1);
+  const a = t * om + hash01(i * 23 + 3) * 6.2832;
+  const cx = w * (0.2 + 0.6 * hash01(i * 23 + 4)) + 30 * Math.sin(t * 0.05 + i * 2);
+  const cy = h * (0.16 + 0.3 * hash01(i * 23 + 5));
+  const rx = 70 + 70 * hash01(i * 23 + 6), ry = rx * 0.36;
+  const sg = om < 0 ? -1 : 1;
+  out[0] = cx + rx * Math.cos(a); out[1] = cy + ry * Math.sin(a);
+  out[2] = Math.atan2(ry * Math.cos(a) * sg, -rx * Math.sin(a) * sg);
+  out[3] = 15 + 6 * hash01(i * 23 + 7);
+}
+
+/**
+ * Éboulis : le caillou `i` roule rarement (un cycle de 13 à 25 s, 2,6 s de course) du pied d'une paroi vers le bas, avec
+ * des rebonds. Écrit [décalage x, décalage y (px), rebond (px), visibilité 0..1] (visibilité 0 hors course) ; renvoie un
+ * nombre 0..1 (haché par course) qui choisit le point de paroi de départ.
+ */
+export function cailloutEn(i: number, t: number, out: Float32Array): number {
+  const cyc = 13 + 12 * hash01(i * 31 + 1);
+  const tt = t + hash01(i * 31 + 2) * cyc;
+  const n = Math.floor(tt / cyc);
+  const s = tt - n * cyc;
+  const D = 2.6;
+  const rang = hash01(n * 37 + i * 3 + 5);
+  if (s >= D) { out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 0; return rang; }
+  const u = s / D;
+  const dir = hash01(n * 37 + i * 3 + 6) < 0.5 ? -1 : 1;
+  out[0] = dir * 54 * u * (0.6 + 0.4 * u);
+  out[1] = 34 * u * u + 8 * u;
+  out[2] = 5 * Math.abs(Math.sin(s * 7 + i)) * (1 - u);
+  out[3] = Math.min(1, u * 8) * (1 - lisse(0.75, 1, u));
+  return rang;
+}
+
+/** Rafale froide `i` : grande volute claire qui traverse l'écran quand le vent monte. Écrit [x, y, largeur, ondulation]. */
+export function rafaleFroideEn(i: number, t: number, w: number, h: number, out: Float32Array): void {
+  const lw = 120 + 150 * hash01(i + 700);
+  out[0] = modPos(hash01(i + 710) * (w + lw) + deriveVent(t, 170) * (0.7 + 0.6 * hash01(i + 720)), w + lw) - lw;
+  out[1] = h * (0.25 + 0.7 * hash01(i + 730));
+  out[2] = lw;
+  out[3] = 4 * Math.sin(t * 1.3 + i * 2.1);
+}
+
+/** Étoile nette `i` : [x, y, éclat 0..1] dans le haut de l'écran (scintillement lent, jamais de saut). */
+export function etoileNetteEn(i: number, t: number, w: number, h: number, out: Float32Array): void {
+  out[0] = hash01(i * 5 + 1900) * w;
+  out[1] = hash01(i * 5 + 1901) * h * 0.55;
+  out[2] = (0.55 + 0.45 * hash01(i * 5 + 1902)) * (0.75 + 0.25 * Math.sin(t * (0.8 + hash01(i * 5 + 1903)) + i * 3.1));
+}
+
+// ------------------------------------------------------------ jungle
+
+/**
+ * Goutte `i` tombée de la canopée : elle chute jusqu'au « sol » de sa course (0 à `h`), puis éclabousse un instant.
+ * Écrit [x, y, éclaboussure (-1 si elle tombe, sinon 0 à 1), alpha].
+ */
+export function goutteEn(i: number, t: number, w: number, h: number, out: Float32Array): void {
+  const cyc = 1.5 + 2.3 * hash01(i * 41 + 1);
+  const tt = t + hash01(i * 41 + 2) * cyc;
+  const n = Math.floor(tt / cyc);
+  const s = tt - n * cyc;
+  const x = hash01(n * 43 + i * 7 + 3) * w;
+  const sol = h * (0.35 + 0.6 * hash01(n * 43 + i * 7 + 4));
+  const chute = 0.2 + 0.25 * sol / h;
+  out[0] = x;
+  if (s < chute) {
+    const u = s / chute;
+    out[1] = sol * u * u - 22 * (1 - u); out[2] = -1; out[3] = 0.9;
+  } else {
+    const u = Math.min(1, (s - chute) / 0.4);
+    out[1] = sol; out[2] = u; out[3] = (1 - u) * 0.85;
+  }
+}
+
+/** Rayon oblique `i` de lumière : [x en haut, largeur, intensité 0..1 (respire lentement), longueur] ; incliné d'environ 0,32 rad. */
+export function rayonJungleEn(i: number, t: number, w: number, h: number, out: Float32Array): void {
+  out[0] = w * (0.02 + 0.2 * i + 0.1 * hash01(i + 800)) + 10 * Math.sin(t * 0.13 + i * 1.7);
+  out[1] = 34 + 44 * hash01(i + 810);
+  out[2] = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * (0.17 + 0.1 * hash01(i + 820)) + i * 2.3));
+  out[3] = h * (0.8 + 0.5 * hash01(i + 830));
+}
+
+/** Insecte `j` de la nuée `k` : [x, y] ; le centre de la nuée dérive, chaque insecte vibrionne autour. */
+export function insecteEn(k: number, j: number, t: number, w: number, h: number, out: Float32Array): void {
+  const cx = w * (0.5 + 0.38 * Math.sin(t * (0.09 + 0.03 * k) + k * 2.4));
+  const cy = h * (0.5 + 0.28 * Math.sin(t * (0.07 + 0.02 * k) + k * 4.1 + 1));
+  const p = hash01(k * 53 + j * 5 + 1) * 6.2832;
+  const v = 1.6 + 1.6 * hash01(k * 53 + j * 5 + 2);
+  const r = 12 + 22 * hash01(k * 53 + j * 5 + 3);
+  out[0] = cx + r * Math.sin(t * v + p) + 8 * Math.sin(t * v * 2.7 + p * 3);
+  out[1] = cy + r * 0.7 * Math.sin(t * v * 1.3 + p * 2) + 6 * Math.cos(t * v * 3.1 + p);
+}
+
+/**
+ * Oiseau coloré `i` : traverse parfois l'écran (cycle de 28 à 55 s, 7 à 9 s de vol), dans un sens ou l'autre, en
+ * ondulant. Écrit [x, y, battement -1..1, direction (+1 vers la droite, -1 vers la gauche)] ; x vaut -999 hors vol.
+ */
+export function oiseauEn(i: number, t: number, w: number, h: number, out: Float32Array): void {
+  const cyc = 28 + 27 * hash01(i * 59 + 1);
+  const tt = t + hash01(i * 59 + 2) * cyc;
+  const n = Math.floor(tt / cyc);
+  const s = tt - n * cyc;
+  const dur = 7 + 2 * hash01(i * 59 + 3);
+  const dir = hash01(n * 61 + i * 5 + 4) < 0.5 ? -1 : 1;
+  if (s >= dur) { out[0] = -999; out[1] = 0; out[2] = 0; out[3] = dir; return; }
+  const u = s / dur;
+  out[0] = dir > 0 ? -40 + (w + 80) * u : w + 40 - (w + 80) * u;
+  out[1] = h * (0.12 + 0.35 * hash01(n * 61 + i * 5 + 5)) + 24 * Math.sin(u * 5 + i) - 30 * u;
+  out[2] = Math.sin(s * 11 + i * 1.7);
+  out[3] = dir;
+}
+
+/** Volute de vapeur chaude `i` : monte du bas en s'élargissant. Écrit [x, y, rayon, alpha 0..1]. */
+export function vapeurEn(i: number, t: number, w: number, h: number, out: Float32Array): void {
+  const cyc = 9 + 6 * hash01(i * 67 + 1);
+  const q = t / cyc + hash01(i * 67 + 2);
+  const n = Math.floor(q);
+  const u = q - n;
+  out[0] = hash01(n * 71 + i * 3 + 4) * w + 14 * Math.sin(u * 5 + i);
+  out[1] = h * (1.02 - 0.55 * u);
+  out[2] = 36 + 70 * u;
+  out[3] = Math.sin(u * Math.PI);
+}
+
+/** Pulsation 0..1 d'un champignon ou d'une luciole `i` : lente, avec une phase propre. */
+export function pulseChampi(i: number, t: number): number {
+  const p = 0.5 + 0.5 * Math.sin(t * (0.8 + 0.7 * hash01(i * 3 + 2100)) + hash01(i * 3 + 2101) * 6.2832);
+  return p * p * (3 - 2 * p);
 }

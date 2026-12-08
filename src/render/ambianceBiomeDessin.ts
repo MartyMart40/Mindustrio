@@ -1,7 +1,8 @@
 /**
  * Ambiances de biome du ciel, partie dessin : ciel orangé, pluie de cendres et braises des Terres de cendres, givre et
  * poudrerie de la banquise, brume au ras de l'eau et libellules du marais, poussière et boules d'herbe sèche de la
- * steppe. Dessinées dans le calque d'ambiance du ciel (ambianceCiel.ts, demi-résolution), donc sans voile de nuit par-dessus.
+ * steppe, brume de crête, rapaces, éboulis et rafales froides du massif, gouttes, rayons obliques, insectes, oiseaux, vapeur
+ * et champignons luisants de la jungle. Dessinées dans le calque d'ambiance du ciel (ambianceCiel.ts, demi-résolution), donc sans voile de nuit par-dessus.
  *
  * Coût : lutins pré-rendus (un par style), tampons préalloués, aucune allocation par image ; les positions viennent
  * de ambianceBiomeMath.ts (sans état, hachage). La logique (intensités, trajectoires) y est testée.
@@ -10,8 +11,11 @@ import type { Camera } from './camera';
 import type { Style } from './style';
 import { hash01 } from './ambianceCielMath';
 import {
-  BRAISES_MAX, BRINS_MAX, CENDRES_MAX, LIBELLULES_MAX, NAPPES_MAX, POUDRE_MAX,
-  braiseEn, brinEn, cendreEn, deriveVent, libelluleEn, modPos, nappeEn, rafaleVent,
+  BRAISES_MAX, BRINS_MAX, CAILLOUX_MAX, CENDRES_MAX, CHAMPIS_MAX, ETOILES_NETTES_MAX, GOUTTES_MAX, INSECTES_PAR_NUEE,
+  LIBELLULES_MAX, LUCIOLES_PLUS_MAX, NAPPES_MAX, NUEES_MAX, OISEAUX_MAX, POUDRE_MAX, RAFALES_MAX, RAPACES_MAX, RAYONS_MAX,
+  VAPEURS_MAX,
+  braiseEn, brinEn, cailloutEn, cendreEn, deriveVent, etoileNetteEn, goutteEn, insecteEn, libelluleEn, modPos, nappeEn,
+  oiseauEn, pulseChampi, rafaleFroideEn, rafaleVent, rapaceEn, rayonJungleEn, vapeurEn,
 } from './ambianceBiomeMath';
 import type { EtatBiome } from './ambianceBiomeMath';
 
@@ -36,6 +40,10 @@ function rgba(hex: string, a: number): string {
 interface Coul {
   ciel: string; cendre: string; cendre2: string; braise: string; givre: string; givre2: string; brume: string;
   libelle: string; aile: string; poussiere: string; brin: string;
+  /** massif : brume du jour et de la nuit, rapace, caillou, étoile nette, rafale */
+  brumeM: string; brumeB: string; rapace: string; caillou: string; etoileN: string; rafale: string;
+  /** jungle : goutte, rayon, insecte, vapeur, champignon, luciole, trois oiseaux */
+  goutte: string; rayonJ: string; insecte: string; vapeurC: string; champi: string; luciolePlus: string; ois: string[];
   /** part de l'intensité de la teinte du ciel et des nappes dans ce style */
   teinte: number;
 }
@@ -43,14 +51,23 @@ const COUL: Record<Style, Coul> = {
   classique: {
     ciel: '#ff8a3c', cendre: '#b4aaac', cendre2: '#7c7076', braise: '#ff9a40', givre: '#eaf6ff', givre2: '#9cc8f0', brume: '#a9c2ae',
     libelle: '#2fd6c0', aile: '#eafcff', poussiere: '#f2d49a', brin: '#5e3f1e', teinte: 1,
+    brumeM: '#e4ecf2', brumeB: '#5f7fd0', rapace: '#2b2622', caillou: '#8c8279', etoileN: '#ffffff', rafale: '#eaf6ff',
+    goutte: '#c4ecff', rayonJ: '#fff0a8', insecte: '#2a2418', vapeurC: '#fff1c8', champi: '#52ffc4', luciolePlus: '#d4ff5c',
+    ois: ['#ff3b2e', '#2e9cff', '#ffd52e'],
   },
   neon: {
     ciel: '#ff3ad2', cendre: '#d2b4ff', cendre2: '#8a6cff', braise: '#ff3ad2', givre: '#18ffd6', givre2: '#7a8cff', brume: '#2cffd0',
     libelle: '#42ffd8', aile: '#c4fff4', poussiere: '#ff9be0', brin: '#ffe14a', teinte: 0.9,
+    brumeM: '#7affee', brumeB: '#7a6cff', rapace: '#ff3ad2', caillou: '#a58cff', etoileN: '#c4fff4', rafale: '#bff6ff',
+    goutte: '#42ffd8', rayonJ: '#ff9be0', insecte: '#ffe14a', vapeurC: '#ff9be0', champi: '#ff3ad2', luciolePlus: '#42ffd8',
+    ois: ['#ff3ad2', '#18ffd6', '#ffe14a'],
   },
   encre: {
     ciel: '#a8986c', cendre: '#4a3b2c', cendre2: '#3a2c1e', braise: '#3a2c1e', givre: '#4a3b2c', givre2: '#4a3b2c', brume: '#a8986c',
     libelle: '#3a2c1e', aile: '#4a3b2c', poussiere: '#a8986c', brin: '#4a3b2c', teinte: 0.5,
+    brumeM: '#a8986c', brumeB: '#a8986c', rapace: '#3a2c1e', caillou: '#4a3b2c', etoileN: '#4a3b2c', rafale: '#4a3b2c',
+    goutte: '#4a3b2c', rayonJ: '#a8986c', insecte: '#3a2c1e', vapeurC: '#a8986c', champi: '#3a2c1e', luciolePlus: '#3a2c1e',
+    ois: ['#3a2c1e', '#4a3b2c', '#3a2c1e'],
   },
 };
 
@@ -66,6 +83,24 @@ interface Lutins {
   trainee: HTMLCanvasElement;
   /** halo de braise */
   braise: HTMLCanvasElement;
+  /** massif : brume claire et brume bleutée de nuit (nappes) ; jungle : volute de vapeur, rayon oblique, halos de champignon et de luciole */
+  brumeM: HTMLCanvasElement;
+  brumeB: HTMLCanvasElement;
+  vapeur: HTMLCanvasElement;
+  rayon: HTMLCanvasElement;
+  champi: HTMLCanvasElement;
+  luciole: HTMLCanvasElement;
+}
+
+/** Halo rond doux de côté `n`. */
+function halo(col: string, n: number): HTMLCanvasElement | null {
+  const r = creer(n, n);
+  if (!r) return null;
+  const g = r[1], m = n / 2;
+  const gr = g.createRadialGradient(m, m, 0, m, m, m);
+  gr.addColorStop(0, rgba(col, 1)); gr.addColorStop(0.3, rgba(col, 0.5)); gr.addColorStop(1, rgba(col, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, n, n);
+  return r[0];
 }
 
 function nappe(col: string): HTMLCanvasElement | null {
@@ -160,11 +195,32 @@ function fabriquer(style: Style): Lutins | null {
     gr.addColorStop(0, rgba(c.braise, 1)); gr.addColorStop(0.3, rgba(c.braise, 0.5)); gr.addColorStop(1, rgba(c.braise, 0));
     g.fillStyle = gr; g.fillRect(0, 0, 24, 24);
   }
-  return { ciel, givre, brume, poussiere, trainee, braise };
+  const brumeM = nappe(c.brumeM), brumeB = nappe(c.brumeB);
+  const vapeur = halo(c.vapeurC, 64), champi = halo(c.champi, 32), luciole = halo(c.luciolePlus, 32);
+  if (!brumeM || !brumeB || !vapeur || !champi || !luciole) return null;
+  r = creer(36, 256);
+  if (!r) return null;
+  const rayon = r[0];
+  {
+    const g = r[1];
+    const gr = g.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, rgba(c.rayonJ, 0.95)); gr.addColorStop(0.55, rgba(c.rayonJ, 0.4)); gr.addColorStop(1, rgba(c.rayonJ, 0));
+    g.fillStyle = gr; g.fillRect(0, 0, 36, 256);
+    g.globalCompositeOperation = 'destination-in';
+    const gh = g.createLinearGradient(0, 0, 36, 0);
+    gh.addColorStop(0, 'rgba(0,0,0,0)'); gh.addColorStop(0.5, 'rgba(0,0,0,1)'); gh.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gh; g.fillRect(0, 0, 36, 256);
+  }
+  return { ciel, givre, brume, poussiere, trainee, braise, brumeM, brumeB, vapeur, rayon, champi, luciole };
 }
 
 /** Points d'eau relevés autour de la vue (coordonnées monde, en tuiles), prêtés par AmbianceCiel. */
 export interface PointsEau { x: Float32Array; y: Float32Array; n: number }
+/** Points d'ancrage du relief : eau, plus tuiles de forêt (jungle : champignons, lucioles) et de roche (massif : brume, éboulis). */
+export interface PointsBiome extends PointsEau {
+  fx: Float32Array; fy: Float32Array; fn: number;
+  rx: Float32Array; ry: Float32Array; rn: number;
+}
 
 export class AmbianceBiome {
   private lutins = new Map<Style, Lutins>();
@@ -174,6 +230,8 @@ export class AmbianceBiome {
   private lx = new Float32Array(LIBELLULES_MAX);
   private ly = new Float32Array(LIBELLULES_MAX);
   private lcap = new Float32Array(LIBELLULES_MAX);
+  /** gouttes de l'image : 4 valeurs par goutte */
+  private gout = new Float32Array(GOUTTES_MAX * 4);
 
   private lutinsDe(s: Style): Lutins | null {
     let l = this.lutins.get(s);
@@ -188,7 +246,7 @@ export class AmbianceBiome {
    * d'animation en secondes (figé en Effets réduits : `fige` coupe alors toute particule, seuls la teinte, le givre et
    * les nappes restent, immobiles).
    */
-  dessiner(g: CanvasRenderingContext2D, cam: Camera, w: number, h: number, t: number, style: Style, s: EtatBiome, fige: boolean, eau: PointsEau): void {
+  dessiner(g: CanvasRenderingContext2D, cam: Camera, w: number, h: number, t: number, style: Style, s: EtatBiome, fige: boolean, eau: PointsBiome): void {
     const L = this.lutinsDe(style);
     if (L === null) return;
     const c = COUL[style];
@@ -203,11 +261,284 @@ export class AmbianceBiome {
     if (s.brins > 0.01 && !fige) this.brins(g, cam, w, h, t, s.brins, c);
     if (s.libellules > 0.01 && !fige && eau.n > 0) this.libellules(g, cam, w, h, t, s.libellules, eau, c);
     if (s.poudrerie > 0.01 && !fige) this.poudrerie(g, L, w, h, t, s.poudrerie);
+    if (s.brumeCrete > 0.01) this.brumeCrete(g, L, cam, w, h, t, s, eau, fige);
+    if (s.etoilesNettes > 0.01) this.etoilesNettes(g, w, h, t, s.etoilesNettes, c);
+    if (s.ventFroid > 0.01 && !fige) this.rafalesFroides(g, L, w, h, t, s.ventFroid);
+    if (s.rapaces > 0.01 && !fige) this.rapaces(g, w, h, t, s.rapaces, c);
+    if (s.eboulis > 0.01 && !fige && eau.rn > 0) this.eboulis(g, cam, t, s.eboulis, eau, c);
+    if (s.rayonsJungle > 0.01) this.rayonsJungle(g, L, w, h, t, s.rayonsJungle, style);
+    if (s.vapeur > 0.01) this.vapeur(g, L, w, h, t, s.vapeur, fige);
+    if (s.gouttes > 0.01 && !fige) this.gouttes(g, w, h, t, s.gouttes, c);
+    if (s.insectes > 0.01 && !fige) this.insectes(g, w, h, t, s.insectes, c);
+    if (s.oiseaux > 0.01 && !fige) this.oiseaux(g, w, h, t, s.oiseaux, c);
+    if (s.champis > 0.01 && eau.fn > 0) this.champis(g, L, cam, w, h, t, s.champis, eau, c, style);
+    if (s.luciolesPlus > 0.01 && !fige && eau.fn > 0) this.luciolesPlus(g, L, cam, w, h, t, s.luciolesPlus, eau, c, style);
     if (s.givre > 0.01) {
       g.globalAlpha = Math.min(1, s.givre) * (fige ? 0.9 : 0.9 + 0.1 * Math.sin(t * 0.4));
       g.drawImage(L.givre, 0, 0, w, h);
     }
     g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  // ---------------------------------------------------------------- massif
+
+  /** Brume du massif : quelques nappes lentes, plus une nappe qui s'accroche à chaque point de roche (les crêtes) et glisse. Bleutée la nuit. */
+  private brumeCrete(g: CanvasRenderingContext2D, L: Lutins, cam: Camera, w: number, h: number, t: number, s: EtatBiome, eau: PointsBiome, fige: boolean): void {
+    const o = this.tmp;
+    const b = s.brumeBleue;
+    const jour = 1 - b;
+    const lw = Math.max(150, cam.zoom * 9), lh = lw * 0.3;
+    for (let pass = 0; pass < 2; pass++) {
+      const k = pass === 0 ? jour : b;
+      if (k < 0.02) continue;
+      const img = pass === 0 ? L.brumeM : L.brumeB;
+      const a = Math.min(0.7, s.brumeCrete * 0.36 * k);
+      g.globalAlpha = a;
+      for (let i = 0; i < 3; i++) {
+        nappeEn(i, t, w, h, 3, 0.1, 500, o);
+        g.drawImage(img, o[0], o[1] - o[3] / 2, o[2], o[3]);
+      }
+      const n = fige ? eau.rn : Math.min(eau.rn, 8);
+      for (let i = 0; i < n; i++) {
+        const sx = cam.sx(eau.rx[i]) + (fige ? 0 : 22 * Math.sin(t * 0.07 + i * 1.9));
+        const sy = cam.sy(eau.ry[i]) - 0.35 * cam.zoom;
+        if (sx < -lw || sx > w + lw || sy < -lh || sy > h + lh) continue;
+        g.globalAlpha = Math.min(0.75, a * 1.15 * (0.8 + 0.2 * Math.sin(t * 0.25 + i * 2.3)));
+        g.drawImage(img, sx - lw / 2, sy - lh / 2, lw, lh);
+      }
+    }
+  }
+
+  /** Étoiles de la nuit en altitude : points nets, quelques-uns plus vifs. */
+  private etoilesNettes(g: CanvasRenderingContext2D, w: number, h: number, t: number, f: number, c: Coul): void {
+    const o = this.tmp;
+    const n = Math.ceil(ETOILES_NETTES_MAX * Math.min(1, f));
+    g.fillStyle = c.etoileN;
+    for (let pass = 0; pass < 2; pass++) {
+      g.globalAlpha = Math.min(1, f) * (pass === 0 ? 0.55 : 0.95);
+      g.beginPath();
+      for (let i = 0; i < n; i++) {
+        etoileNetteEn(i, t, w, h, o);
+        if ((o[2] > 0.7) !== (pass === 1)) continue;
+        const r = pass === 1 ? 1.6 : 1.1;
+        g.rect(o[0] - r / 2, o[1] - r / 2, r, r);
+        if (pass === 1) { g.rect(o[0] - 2.4, o[1] - 0.35, 4.8, 0.7); g.rect(o[0] - 0.35, o[1] - 2.4, 0.7, 4.8); }
+      }
+      g.fill();
+    }
+  }
+
+  /** Rafales froides : grandes volutes claires qui traversent l'écran quand le vent monte (le même vent que la steppe). */
+  private rafalesFroides(g: CanvasRenderingContext2D, L: Lutins, w: number, h: number, t: number, f: number): void {
+    const a = f * rafaleVent(t);
+    if (a < 0.04) return;
+    const o = this.tmp;
+    for (let i = 0; i < RAFALES_MAX; i++) {
+      rafaleFroideEn(i, t, w, h, o);
+      g.globalAlpha = Math.min(0.5, a * 0.55);
+      g.drawImage(L.trainee, o[0], o[1] + o[3], o[2], 7 + 4 * hash01(i + 740));
+    }
+  }
+
+  /** Silhouette de rapace aux ailes tendues : cap `a`, demi-envergure `S`. Ajoute au tracé courant. */
+  private silhouette(g: CanvasRenderingContext2D, x: number, y: number, a: number, S: number): void {
+    const fx = Math.cos(a), fy = Math.sin(a), px = -fy, py = fx;
+    g.moveTo(x + px * S - fx * S * 0.55, y + py * S - fy * S * 0.55);
+    g.lineTo(x + px * S * 0.35 + fx * S * 0.15, y + py * S * 0.35 + fy * S * 0.15);
+    g.lineTo(x + fx * S * 0.55, y + fy * S * 0.55);
+    g.lineTo(x - px * S * 0.35 + fx * S * 0.15, y - py * S * 0.35 + fy * S * 0.15);
+    g.lineTo(x - px * S - fx * S * 0.55, y - py * S - fy * S * 0.55);
+    g.lineTo(x - px * S * 0.2 - fx * S * 0.2, y - py * S * 0.2 - fy * S * 0.2);
+    g.lineTo(x - fx * S * 0.55, y - fy * S * 0.55);
+    g.lineTo(x + px * S * 0.2 - fx * S * 0.2, y + py * S * 0.2 - fy * S * 0.2);
+    g.closePath();
+  }
+
+  /** Rapaces qui planent en cercles très haut : leur ombre glisse sur le sol, plus grande et floue. */
+  private rapaces(g: CanvasRenderingContext2D, w: number, h: number, t: number, f: number, c: Coul): void {
+    const o = this.tmp;
+    const n = Math.max(1, Math.round(RAPACES_MAX * Math.min(1, f)));
+    g.fillStyle = '#000000';
+    g.globalAlpha = 0.14 * Math.min(1, f + 0.3);
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      rapaceEn(i, t, w, h, o);
+      this.silhouette(g, o[0] + 46, o[1] + h * 0.3 + 40, o[2], o[3] * 0.8);
+    }
+    g.fill();
+    g.fillStyle = c.rapace;
+    g.globalAlpha = 0.85;
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      rapaceEn(i, t, w, h, o);
+      this.silhouette(g, o[0], o[1], o[2], o[3] * 0.55);
+    }
+    g.fill();
+  }
+
+  /** Éboulis : de rares cailloux qui roulent du pied d'une paroi, avec leur ombre. */
+  private eboulis(g: CanvasRenderingContext2D, cam: Camera, t: number, f: number, eau: PointsBiome, c: Coul): void {
+    const o = this.tmp;
+    const R = Math.max(2.2, Math.min(4.2, cam.zoom * 0.2));
+    for (let i = 0; i < CAILLOUX_MAX; i++) {
+      const rang = cailloutEn(i, t, o);
+      if (o[3] < 0.02) continue;
+      const j = Math.min(eau.rn - 1, Math.floor(rang * eau.rn));
+      const x = cam.sx(eau.rx[j]) + o[0], y = cam.sy(eau.ry[j]) + 0.4 * cam.zoom + o[1] - o[2];
+      g.globalAlpha = 0.18 * o[3];
+      g.fillStyle = '#000000';
+      g.beginPath(); g.ellipse(x + 1, y + o[2] + R * 0.8, R, R * 0.4, 0, 0, TAU); g.fill();
+      g.globalAlpha = 0.9 * o[3];
+      g.fillStyle = c.caillou;
+      g.beginPath(); g.arc(x, y, R, 0, TAU); g.arc(x - R * 1.9, y + R * 0.9 - o[2] * 0.2, R * 0.55, 0, TAU); g.fill();
+    }
+  }
+
+  // ---------------------------------------------------------------- jungle
+
+  /** Rayons de lumière obliques qui percent le feuillage (lumière ajoutée ; Encre : traits pâles). */
+  private rayonsJungle(g: CanvasRenderingContext2D, L: Lutins, w: number, h: number, t: number, f: number, style: Style): void {
+    const o = this.tmp;
+    const encre = style === 'encre';
+    g.globalCompositeOperation = encre ? 'source-over' : 'lighter';
+    for (let i = 0; i < RAYONS_MAX; i++) {
+      rayonJungleEn(i, t, w, h, o);
+      g.globalAlpha = Math.min(0.6, f * o[2] * (encre ? 0.22 : 0.3));
+      g.save();
+      g.translate(o[0], -8);
+      g.rotate(-0.32);
+      g.drawImage(L.rayon, -o[1] / 2, 0, o[1], o[3]);
+      g.restore();
+    }
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  /** Vapeur chaude qui monte du sol en s'élargissant. */
+  private vapeur(g: CanvasRenderingContext2D, L: Lutins, w: number, h: number, t: number, f: number, fige: boolean): void {
+    const o = this.tmp;
+    for (let i = 0; i < VAPEURS_MAX; i++) {
+      vapeurEn(i, fige ? 1.5 + i * 2.3 : t, w, h, o);
+      g.globalAlpha = Math.min(0.5, f * 0.3 * o[3]);
+      g.drawImage(L.vapeur, o[0] - o[2], o[1] - o[2], o[2] * 2, o[2] * 2);
+    }
+  }
+
+  /** Gouttes de la canopée : un trait fin qui tombe, puis un petit anneau d'éclaboussure. */
+  private gouttes(g: CanvasRenderingContext2D, w: number, h: number, t: number, f: number, c: Coul): void {
+    const o = this.tmp, b = this.gout;
+    const n = Math.ceil(GOUTTES_MAX * Math.min(1, f));
+    for (let i = 0; i < n; i++) {
+      goutteEn(i, t, w, h, o);
+      b[i * 4] = o[0]; b[i * 4 + 1] = o[1]; b[i * 4 + 2] = o[2]; b[i * 4 + 3] = o[3];
+    }
+    g.strokeStyle = c.goutte;
+    g.lineCap = 'round';
+    g.lineWidth = 1.3;
+    g.globalAlpha = 0.75;
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      if (b[i * 4 + 2] >= 0) continue;
+      g.moveTo(b[i * 4], b[i * 4 + 1] - 7); g.lineTo(b[i * 4], b[i * 4 + 1]);
+    }
+    g.stroke();
+    g.lineWidth = 1;
+    for (let pass = 0; pass < 2; pass++) {
+      g.globalAlpha = pass === 0 ? 0.7 : 0.32;
+      g.beginPath();
+      for (let i = 0; i < n; i++) {
+        const u = b[i * 4 + 2];
+        if (u < 0 || (u < 0.45) !== (pass === 0)) continue;
+        const r = 1 + u * 7;
+        g.moveTo(b[i * 4] + r, b[i * 4 + 1]);
+        g.ellipse(b[i * 4], b[i * 4 + 1], r, r * 0.4, 0, 0, TAU);
+      }
+      g.stroke();
+    }
+  }
+
+  /** Nuées d'insectes : des points qui vibrionnent autour d'un centre qui dérive. */
+  private insectes(g: CanvasRenderingContext2D, w: number, h: number, t: number, f: number, c: Coul): void {
+    const o = this.tmp;
+    const nu = Math.max(1, Math.round(NUEES_MAX * Math.min(1, f)));
+    g.fillStyle = c.insecte;
+    g.globalAlpha = Math.min(0.9, 0.45 + f * 0.45);
+    g.beginPath();
+    for (let k = 0; k < nu; k++) {
+      for (let j = 0; j < INSECTES_PAR_NUEE; j++) {
+        insecteEn(k, j, t, w, h, o);
+        g.rect(o[0], o[1], 1.8, 1.8);
+      }
+    }
+    g.fill();
+  }
+
+  /** Oiseaux colorés qui traversent parfois, ailes battantes. */
+  private oiseaux(g: CanvasRenderingContext2D, w: number, h: number, t: number, f: number, c: Coul): void {
+    const o = this.tmp;
+    const n = Math.max(1, Math.round(OISEAUX_MAX * Math.min(1, f)));
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    for (let i = 0; i < n; i++) {
+      oiseauEn(i, t, w, h, o);
+      if (o[0] < -100) continue;
+      const x = o[0], y = o[1], d = o[3], fl = o[2];
+      g.globalAlpha = 0.95;
+      g.strokeStyle = c.ois[i % 3];
+      g.lineWidth = 2.6;
+      g.beginPath();
+      g.moveTo(x - 11, y - fl * 8 - 2); g.lineTo(x - 2, y); g.lineTo(x + 7, y - fl * 8 - 2);
+      g.moveTo(x - 2, y); g.lineTo(x - d * 11, y + 2);
+      g.stroke();
+      g.fillStyle = c.ois[i % 3];
+      g.beginPath(); g.arc(x + d * 5, y - 0.5, 2.6, 0, TAU); g.fill();
+    }
+  }
+
+  /** Champignons bioluminescents au pied des arbres : de petits halos qui pulsent (Encre : points d'encre). */
+  private champis(g: CanvasRenderingContext2D, L: Lutins, cam: Camera, w: number, h: number, t: number, f: number, eau: PointsBiome, c: Coul, style: Style): void {
+    const n = Math.max(1, Math.round(Math.min(eau.fn * 2, CHAMPIS_MAX) * Math.min(1, f)));
+    const encre = style === 'encre';
+    const R = Math.max(14, cam.zoom * 1.1);
+    if (!encre) g.globalCompositeOperation = 'lighter';
+    g.fillStyle = c.champi;
+    for (let i = 0; i < n; i++) {
+      const j = i % eau.fn;
+      const x = cam.sx(eau.fx[j] + (hash01(i * 7 + 2200) - 0.5) * 1.6), y = cam.sy(eau.fy[j] + 0.35 + 0.5 * hash01(i * 7 + 2201));
+      if (x < -R || x > w + R || y < -R || y > h + R) continue;
+      const p = pulseChampi(i, t);
+      g.globalAlpha = Math.min(1, f * (0.3 + 0.7 * p));
+      if (encre) { g.fillRect(x - 1.5, y - 1.5, 3, 3); g.fillRect(x - 3.5, y, 7, 0.8); continue; }
+      const sz = R * (0.6 + 0.5 * p);
+      g.drawImage(L.champi, x - sz, y - sz, sz * 2, sz * 2);
+      g.globalAlpha = Math.min(1, f * (0.6 + 0.4 * p));
+      g.fillRect(x - 1.2, y - 1.2, 2.6, 2.2);
+    }
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  /** Lucioles en plus (la jungle en a plus que les autres forêts) : elles vagabondent autour des arbres et clignent. */
+  private luciolesPlus(g: CanvasRenderingContext2D, L: Lutins, cam: Camera, w: number, h: number, t: number, f: number, eau: PointsBiome, c: Coul, style: Style): void {
+    const n = Math.max(1, Math.round(Math.min(eau.fn * 2, LUCIOLES_PLUS_MAX) * Math.min(1, f)));
+    const encre = style === 'encre';
+    const R = Math.max(14, cam.zoom * 1.2);
+    if (!encre) g.globalCompositeOperation = 'lighter';
+    g.fillStyle = c.luciolePlus;
+    for (let i = 0; i < n; i++) {
+      const j = (i * 3 + 1) % eau.fn;
+      const v = 0.6 + 0.8 * hash01(i * 9 + 2301), p = hash01(i * 9 + 2302) * TAU;
+      const wx = eau.fx[j] + (hash01(i * 9 + 2303) - 0.5) * 3.4 + 0.9 * Math.sin(t * 0.4 * v + p) + 0.35 * Math.sin(t * 1.1 * v + p * 3);
+      const wy = eau.fy[j] + (hash01(i * 9 + 2304) - 0.5) * 2.6 + 0.7 * Math.cos(t * 0.33 * v + p * 2) - 0.3;
+      const x = cam.sx(wx), y = cam.sy(wy);
+      if (x < -R || x > w + R || y < -R || y > h + R) continue;
+      const pu = pulseChampi(i + 40, t * 1.3);
+      const a = f * (0.15 + 0.85 * pu);
+      if (a < 0.05) continue;
+      g.globalAlpha = Math.min(1, a);
+      if (encre) { g.fillRect(x - 1.2, y - 1.2, 2.6, 2.6); continue; }
+      const sz = R * (0.45 + 0.35 * pu);
+      g.drawImage(L.luciole, x - sz, y - sz, sz * 2, sz * 2);
+    }
     g.globalCompositeOperation = 'source-over';
   }
 
