@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 100,
+    titre: 'Cinématiques à passer',
+    date: '2026-12-08',
+    points: [
+      'Toutes les cinématiques (chute, voyage, essaimage, conquête, défaite) se passent avec Échap, Espace, Entrée, un toucher ou le bouton « Passer », sans rien sauter dans la partie.',
+      'Trois hauts faits : Soleil noir (25 humains tués pendant les éclipses), Éclat fatal (30 humains tués par l’éclat des cristaux) et Fin du brouillage (10 Brouilleurs abattus).',
+    ],
+  },
+  {
     version: 99,
     titre: 'Réglages et hauts faits',
     date: '2026-12-08',
@@ -57,16 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Menu, « Garder ma progression » : copie toute ta progression (partie, carrière, hauts faits, réglages) en un texte, puis colle-le sur un autre appareil ou navigateur. Un texte abîmé est refusé sans rien toucher.',
       'À l’arrivée sur une planète, la règle du biome, la colonie humaine et l’héritage réveillé sont annoncés, et le guide des objectifs s’affiche jusqu’au premier objectif réussi.',
       'Moins de bruit : messages semblables regroupés, au plus 3 à la fois, pastilles de gauche regroupées et badge du Journal limité aux entrées importantes.',
-    ],
-  },
-  {
-    version: 94,
-    titre: 'Guide du milieu de partie',
-    date: '2026-12-08',
-    points: [
-      'Le guide des objectifs t’accompagne jusqu’au stade Ganglion, les conseils ne clignotent plus de l’un à l’autre, et un conseil qui demande un organe dit s’il te manque du fer pour le poser.',
-      'Les cartes de stade signalent que les Voies sont un choix exclusif, avec un bouton qui y mène.',
-      'Mise en page stable : les boutons Voir et Fais-le ne bougent plus quand une pastille apparaît, le tiroir d’organes laisse voir le cerveau, et le paysage sur téléphone et tablette est corrigé.',
     ],
   },
 ];
