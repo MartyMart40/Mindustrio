@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 95,
+    titre: 'Garder ma progression',
+    date: '2026-12-08',
+    points: [
+      'Menu, « Garder ma progression » : copie toute ta progression (partie, carrière, hauts faits, réglages) en un texte, puis colle-le sur un autre appareil ou navigateur. Un texte abîmé est refusé sans rien toucher.',
+      'À l’arrivée sur une planète, la règle du biome, la colonie humaine et l’héritage réveillé sont annoncés, et le guide des objectifs s’affiche jusqu’au premier objectif réussi.',
+      'Moins de bruit : messages semblables regroupés, au plus 3 à la fois, pastilles de gauche regroupées et badge du Journal limité aux entrées importantes.',
+    ],
+  },
+  {
     version: 94,
     titre: 'Guide du milieu de partie',
     date: '2026-12-08',
@@ -55,15 +65,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Les soldats tirent eux aussi des fusées éclairantes la nuit : une noctule éblouie lâche sa proie, fuit la lumière et ne mord plus. Le Perchoir est tempéré (dix noctules au plus, éclosions plus lentes, morsures moins rapides) : il ne gagne plus la planète 3 à lui seul.',
       'Portraits du codex recadrés (noctule, fanal, vessie), virgules décimales partout, et quelques textes corrigés.',
-    ],
-  },
-  {
-    version: 89,
-    titre: 'Caverne de cristal',
-    date: '2026-12-08',
-    points: [
-      'Nouveau biome rare, la Caverne de cristal (planète 17 et ses multiples) : sol sombre, champignons géants et grappes de cristaux qui se chargent puis résonnent, blessant les humains à pied tout près. Attire-les vers les cristaux !',
-      'La musique s’assombrit la nuit, avec de petits cris aigus quand tes noctules volent et un bourdon grave pendant les éclipses. Le Brouilleur se repère mieux (gilet jaune, antenne qui clignote), nouveau haut fait Piège à lumière pour le Fanal, et les touches ne passent plus pendant les cinématiques.',
     ],
   },
 ];
