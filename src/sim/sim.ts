@@ -66,7 +66,7 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
     segments: new Map(), growth: [], tapis: new Set(), dirty: true,
     organs: new Map(), organAt: new Map(),
     animals: new Map(), creatures: new Map(), humans: new Map(), outposts: new Map(),
-    waves: { number: 1, phase: 'calme', timer: Math.round((Math.floor(opts.planet ?? 1) > 1 ? WAVES.firstDelayLater : WAVES.firstDelay) * DIFFICULTIES[difficulty].calm * (opts.defi ? defiCalm(opts.defi.mod) : 1)), dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
+    waves: { number: 1, phase: 'calme', timer: Math.round((Math.floor(opts.planet ?? 1) > 1 ? WAVES.firstDelayLater : WAVES.firstDelay) * DIFFICULTIES[difficulty].calm * (opts.defi ? defiCalm(opts.defi.mod) : 1)), dir: 0, alerte: 0, queue: [], spawnTimer: 0, mechaDone: false },
     evo: { stage: 1, done: [], levels: {}, mods, crossWater: false, crossRock: false },
     stats: { absorbed: emptyStock(), produced: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
     sites: [], boons: [], paliers: [], calmBonus: 1, paliersV: PALIERS_V,

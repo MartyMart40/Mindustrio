@@ -9,7 +9,7 @@ import {
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
-import { bossOf } from '../sim/waves';
+import { bossOf, MECHA_STADE } from '../sim/waves';
 import { planetTrait } from '../sim/scale';
 import type { AnimalId, CibleEpargne, Cost, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
 import { brainSize } from '../render/brain';
@@ -381,7 +381,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   rule('L’alerte monte quand tu absorbes des gisements.',
     'Chaque segment enraciné compte (les arbres très peu), ainsi que les organes, les créatures, les évolutions, les avant-postes détruits et le temps qui passe. Plus l’alerte est haute, plus l’assaut suivant est lourd.');
   rule('La direction de l’assaut est annoncée.',
-    'Une flèche au bord de l’écran et sur la mini-carte montre d’où viendront les humains, et le panneau Assaut détaille ce qui arrive. Premier assaut après ' + num(WAVES.firstDelay / TPS / 60, 1) + ' min, puis ' + Math.round(WAVES.calm / TPS) + ' s de répit entre deux assauts. Tous les ' + BOSS.every + ' assauts, un boss mène la charge : un Mécha-goliath aux assauts ' + assautsTexte('mecha', 1, 3) + ', un Croiseur aérien aux assauts ' + assautsTexte('croiseur', 1, 2) + '. Il est annoncé à l’avance dans le panneau Assaut et sa vie s’affiche en haut de l’écran.');
+    'Une flèche au bord de l’écran et sur la mini-carte montre d’où viendront les humains, et le panneau Assaut détaille ce qui arrive. Premier assaut après ' + num(WAVES.firstDelay / TPS / 60, 1) + ' min, puis ' + Math.round(WAVES.calm / TPS) + ' s de répit entre deux assauts. Tous les ' + BOSS.every + ' assauts, un boss mène la charge : un Croiseur aérien aux assauts ' + assautsTexte('croiseur', 1, 2) + ', un Mécha-goliath aux assauts ' + assautsTexte('mecha', 1, 2) + '. Le premier Mécha-goliath vient plus tôt, à l’assaut qui suit ton arrivée au stade ' + MECHA_STADE + ' (l’assaut ' + BOSS.every + ' est un assaut ordinaire). Un boss est annoncé à l’avance dans le panneau Assaut et sa vie s’affiche en haut de l’écran.');
   try {
     const cq = CONQUEST, rp = CONQUEST.reprisal;
     rule('Conquérir la planète : bastions, puis forteresse.',
@@ -513,7 +513,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   for (const id of hs) {
     const d = HUMANS[id];
     const e = entryPortrait(hu, fichePour('humain', id), d.name,
-      id === 'mecha' ? 'BOSS, assauts ' + assautsTexte('mecha', 1, 3) + '…' : id === 'croiseur' ? 'BOSS, assauts ' + assautsTexte('croiseur', 1, 2) + '… (et ' + assautsBoss('croiseur', BOSS.croiseurPlanet, 8).filter((a) => !assautsBoss('croiseur', 1, 8).includes(a)).slice(0, 2).join(', ') + '… dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'zeppelin' ? 'BOSS, dès la planète ' + BOSS.zeppelinPlanet + ', assauts ' + assautsTexte('zeppelin', BOSS.zeppelinPlanet, 3) + '… (en alternance avec le Croiseur)' : id === 'titan' ? 'Colosse, dès l’assaut ' + 2 * BOSS.every + ' et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : d.vsMega !== undefined ? 'Riposte aux méga-bibittes, dès l’assaut ' + d.fromWave : d.role === 'lanceflammes' ? 'Riposte aux masses, dès la planète ' + LANCEFLAMMES.planete + ' et l’assaut ' + d.fromWave : d.role === 'brouilleur' ? 'Brouillage, dès la planète ' + BROUILLEUR.planete + ' et l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
+      id === 'mecha' ? 'BOSS, le premier à l’assaut qui suit l’arrivée au stade ' + MECHA_STADE + ', puis aux assauts ' + assautsTexte('mecha', 1, 2) + '…' : id === 'croiseur' ? 'BOSS, assauts ' + assautsTexte('croiseur', 1, 2) + '… (et ' + assautsBoss('croiseur', BOSS.croiseurPlanet, 8).filter((a) => !assautsBoss('croiseur', 1, 8).includes(a)).slice(0, 2).join(', ') + '… dès la planète ' + BOSS.croiseurPlanet + ')' : id === 'zeppelin' ? 'BOSS, dès la planète ' + BOSS.zeppelinPlanet + ', assauts ' + assautsTexte('zeppelin', BOSS.zeppelinPlanet, 3) + '… (en alternance avec le Croiseur)' : id === 'titan' ? 'Colosse, dès l’assaut ' + 2 * BOSS.every + ' et aux sorties de la forteresse' : id === 'camion' ? 'Convoi de ravitaillement, dès le stade ' + CONVOI.fromStage : d.vsAir !== undefined ? 'Riposte aux volants, dès l’assaut ' + d.fromWave : d.reveal !== undefined ? 'Riposte aux fouisseuses, dès l’assaut ' + d.fromWave : d.vsMega !== undefined ? 'Riposte aux méga-bibittes, dès l’assaut ' + d.fromWave : d.role === 'lanceflammes' ? 'Riposte aux masses, dès la planète ' + LANCEFLAMMES.planete + ' et l’assaut ' + d.fromWave : d.role === 'brouilleur' ? 'Brouillage, dès la planète ' + BROUILLEUR.planete + ' et l’assaut ' + d.fromWave : 'Dès l’assaut ' + d.fromWave);
     const rows: [string, string][] = [];
     if (id === 'camion') {
       // convoi de ravitaillement : pas d'arme, des règles propres

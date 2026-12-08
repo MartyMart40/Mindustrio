@@ -1040,7 +1040,7 @@ export const HUMANS: Record<HumanId, HumanDef> = {
   mecha: {
     name: 'Mécha-goliath', hp: 30000, damage: 38, cooldown: 7, range: 3.4, speed: 0.38, color: '#2c4aa0', flying: false, cost: 0, fromWave: 10, vsStructure: 1.6,
     role: 'mecha', boss: true, vision: 17, splash: 2,
-    desc: 'Boss : marcheur géant, lent comme une montagne. Son canon lourd détruit un organe par tir, de très loin. De près, son lance-flammes brûle tentacules et créatures. Il arrive tous les 20 assauts à partir du 10e, annoncé à l’avance.',
+    desc: 'Boss : marcheur géant, lent comme une montagne. Son canon lourd détruit un organe par tir, de très loin. De près, son lance-flammes brûle tentacules et créatures. Le premier vient à l’assaut qui suit ton arrivée au stade 4 (au plus tard à l’assaut 30), puis il revient tous les 20 assauts à partir du 30e, annoncé à l’avance.',
   },
   croiseur: {
     name: 'Croiseur aérien', hp: 22000, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#4a5878', flying: true, cost: 0, fromWave: 15, vsStructure: 1,
@@ -1140,7 +1140,8 @@ export const RIPOSTE = {
 export const BALISTE = { check: 3 * TPS, range: 22, damage: 500, cooldown: 12 * TPS, first: 5 * TPS };
 
 /**
- * BOSS humains. Mécha-goliath : assauts 10, 30, 50... (un assaut de boss sur deux) ; Croiseur aérien : assauts 20, 40...
+ * BOSS humains. Mécha-goliath : le premier à l'assaut qui suit l'arrivée au stade 4 (jamais à l'assaut 10, ordinaire), puis aux assauts 30, 50...
+ * (un assaut de boss sur deux ; escorte au budget doublé) ; Croiseur aérien : assauts 20, 40...
  * et, dès la planète croiseurPlanet, aussi aux assauts 15, 35, 55... Un boss s'ajoute à la file hors budget et
  * remplace un titan de l'escorte. Chacun a une récompense versée à sa chute.
  */

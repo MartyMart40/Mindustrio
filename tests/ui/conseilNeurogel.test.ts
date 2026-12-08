@@ -46,16 +46,24 @@ describe('conseilNeurogel', () => {
     expect(conseilNeurogel(s)).toBeNull();
     s.stats.produced.neurogel = 5;
     const a = conseilNeurogel(s);
-    expect(a?.text).toBe('Neurogel : aucune glande n’en fabrique, le stade 4 attend 1 500, et le Mécha-goliath arrive à l’assaut 10 (dans 25 min). Règle une glande sur le neurogel');
+    expect(a?.text).toBe('Neurogel : aucune glande n’en fabrique, le stade 4 attend 1 500, et le Croiseur aérien arrive à l’assaut 20 (dans 58 min). Règle une glande sur le neurogel');
     expect(a?.step({ kind: 'tentacule' }, false)).toMatch(/recette neurogel/);
   });
 
-  it('annonce le Mécha quand il arrive avant le stade 4', () => {
+  it('ne parle plus du Mécha : il ne vient qu’une fois le stade 4 atteint, donc jamais avant lui', () => {
     const s = partie(1);
     s.waves.number = 9;
     const a = conseilNeurogel(s);
-    expect(a?.text).toMatch(/^Neurogel : au rythme actuel, le stade 4 dans 25 min, mais le Mécha-goliath arrive avant, à l’assaut 10 \(dans \d+ min\)\. /);
-    expect(secondesAvantAssaut(s, 10)).toBeGreaterThan(s.waves.timer / TPS);
+    expect(a?.text).toBe('Neurogel : au rythme actuel, le stade 4 dans 25 min. Passe d’autres glandes sur le neurogel');
+    expect(a?.text).not.toContain('Mécha');
+  });
+
+  it('annonce un autre boss (Croiseur) quand il arrive avant le stade 4', () => {
+    const s = partie(1);
+    s.waves.number = 19;
+    const a = conseilNeurogel(s);
+    expect(a?.text).toMatch(/^Neurogel : au rythme actuel, le stade 4 dans 25 min, mais le Croiseur aérien arrive avant, à l’assaut 20 \(dans \d+ min\)\. /);
+    expect(secondesAvantAssaut(s, 20)).toBeGreaterThan(s.waves.timer / TPS);
   });
 
   it('se tait : verdict de Production, assaut, hors stade 3, neurogel suffisant, attente courte', () => {

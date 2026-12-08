@@ -585,6 +585,10 @@ export interface WaveState {
   drawnFor?: number;
   /** graine du tirage de la composition de l'assaut annoncé (l'aperçu et l'assaut réel l'utilisent). */
   mixSeed?: number;
+  /** boss de l'assaut annoncé (null = aucun), décidé une seule fois à l'annonce ; absent avant le tirage. */
+  boss?: HumanId | null;
+  /** le premier Mécha-goliath est déjà venu (ou décidé) : plus de Mécha anticipé. */
+  mechaDone: boolean;
   /** incident surprise programmé dans le répit. */
   incident?: Incident;
   /** sim-07 : la forteresse a appelé à l'aide pendant un assaut ; le prochain répit sera raccourci. */

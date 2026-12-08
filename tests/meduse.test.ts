@@ -43,7 +43,7 @@ function makeState(seed = 1): GameState {
     segments: new Map(), growth: [], tapis: new Set(), dirty: false,
     organs: new Map(), organAt: new Map(),
     animals: new Map(), creatures: new Map(), humans: new Map(), outposts: new Map(),
-    waves: { number: 10, phase: 'assaut', timer: 100000, dir: 0, alerte: 0, queue: [], spawnTimer: 0 },
+    waves: { number: 10, phase: 'assaut', timer: 100000, dir: 0, alerte: 0, queue: [], spawnTimer: 0, mechaDone: false },
     evo: { stage: 3, done: [], levels: {}, mods: { ...BASE_MODS }, crossWater: false, crossRock: false },
     stats: { absorbed: emptyStock(), produced: emptyStock(), humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0 },
     sites: [], boons: [], paliers: ['p_assaut5', 'p_stade3'], calmBonus: 1, paliersV: PALIERS_V, events: [], fx: [], gameOver: false,

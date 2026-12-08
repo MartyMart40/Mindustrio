@@ -41,13 +41,24 @@ const LATERAL = 8;
  */
 export const ZEPPELIN_STADE = 3;
 
+/** Stade de la colonie à partir duquel le premier Mécha-goliath peut venir (au premier assaut suivant le dixième). */
+export const MECHA_STADE = 4;
+/** Premier assaut où le Mécha-goliath peut venir (celui qui suit le dixième). */
+export const MECHA_ASSAUT_MIN = BOSS.every + 1;
+
 /**
- * Boss de l'assaut n (ou null) : Mécha-goliath aux assauts 10, 30, 50... ; Croiseur aérien aux assauts 20, 40...
- * et, sur les planètes difficiles (BOSS.croiseurPlanet et plus), aussi aux assauts 15, 35, 55... ; dès la planète
+ * Boss de l'assaut n (ou null) : Mécha-goliath aux assauts 30, 50... ; Croiseur aérien aux assauts 20, 40...
+ * L'assaut 10 est un assaut ordinaire. Le premier Mécha-goliath vient au premier assaut n > 10, non multiple de 10,
+ * dont la colonie est au stade MECHA_STADE ou plus, tant qu'aucun Mécha n'est venu (`mechaDone`) ; s'il n'est pas venu
+ * avant, l'assaut 30 compte comme le premier. Ensuite, plus jamais de Mécha anticipé. Pour les annonces lointaines,
+ * l'UI passe un stade inconnu : le Mécha anticipé est alors ignoré.
+ * Aussi, sur les planètes difficiles (BOSS.croiseurPlanet et plus), aussi aux assauts 15, 35, 55... ; dès la planète
  * BOSS.zeppelinPlanet, le Zeppelin-forteresse prend la place du Croiseur aux assauts 35, 55, 75... (en alternance avec lui).
  * `stade` : stade d'évolution de la colonie (absent : on ignore la condition de stade, pour les annonces lointaines). Pur.
  */
-export function bossOf(planet: number, n: number, stade?: number): HumanId | null {
+export function bossOf(planet: number, n: number, stade?: number, mechaDone = false): HumanId | null {
+  if (n === BOSS.every) return null;
+  if (!mechaDone && stade !== undefined && stade >= MECHA_STADE && n > BOSS.every && n % BOSS.every !== 0) return 'mecha';
   const zep = BOSS.zeppelin.force > 0 && n === BOSS.zeppelin.force
     || planet >= BOSS.zeppelinPlanet && n >= 35 && n % 20 === 15;
   if (zep && (stade === undefined || stade >= ZEPPELIN_STADE || BOSS.zeppelin.force > 0)) return 'zeppelin';
@@ -80,12 +91,12 @@ export function computeAlerte(state: GameState): number {
     * Math.max(0, state.evo.mods.stealth ?? 1); // sim-03 : Symbiose
 }
 
-/** Budget de l'assaut numéro n pour ce niveau d'alerte (doublé tous les 10 assauts). */
-function budgetFor(n: number, alerte: number): number {
+/** Budget de l'assaut numéro n pour ce niveau d'alerte (doublé aux assauts de boss). */
+function budgetFor(n: number, alerte: number, boss: HumanId | null): number {
   // les premiers assauts sont adoucis : la colonie met du temps à prendre la menace au sérieux
   const ramp = Math.min(1, WAVES.rampStart + WAVES.rampPerWave * n);
   const b = (WAVES.budgetBase + WAVES.budgetPerWave * n + alerte * WAVES.budgetPerAlerte) * ramp;
-  return Math.floor(n % 10 === 0 ? b * 2 : b);
+  return Math.floor(boss !== null && (boss === 'mecha' || n % BOSS.every === 0) ? b * 2 : b); // (l'assaut 10 n'a plus de boss : il n'est pas doublé)
 }
 
 /** Nombre de méga-bibittes vivantes. */
@@ -152,9 +163,21 @@ function weights(state: GameState, budget: number, doctrine: DoctrineId): Record
   return w;
 }
 
+/**
+ * Boss de l'assaut n pour cette partie : celui décidé à l'annonce s'il y en a un (il ne change plus quand le stade
+ * évolue pendant le compte à rebours), sinon calculé d'après l'état courant (aperçu d'un assaut pas encore annoncé,
+ * ancienne sauvegarde). Pur.
+ */
+export function bossDe(state: GameState, n: number): HumanId | null {
+  const w = state.waves;
+  if (n === w.number && w.drawnFor === n && w.boss !== undefined) return w.boss;
+  return bossOf(state.planet, n, state.evo.stage, w.mechaDone);
+}
+
 /** Dépense le budget de l'assaut n en unités (plus les titans d'un assaut de boss). rnd renvoie [0,1). */
 function compose(state: GameState, n: number, alerte: number, rnd: () => number, doctrine: DoctrineId = 'standard'): HumanId[] {
-  let budget = Math.floor(budgetFor(n, alerte) * planetScale(state).budget * (1 + CONQUEST.reprisal.budget * reprisalLevel(state)) * (DOCTRINES[doctrine].budget ?? 1) * (traitOf(state)?.budget ?? 1) * adaptBudget(state)); // sim-08 : caractère ; contenu-01 : adaptations
+  const boss = bossDe(state, n);
+  let budget = Math.floor(budgetFor(n, alerte, boss) * planetScale(state).budget * (1 + CONQUEST.reprisal.budget * reprisalLevel(state)) * (DOCTRINES[doctrine].budget ?? 1) * (traitOf(state)?.budget ?? 1) * adaptBudget(state)); // sim-08 : caractère ; contenu-01 : adaptations
   const w = weights(state, budget, doctrine);
   const early = traitOf(state)?.fromWave ?? {};
   // (un type de riposte au poids nul est absent du tirage : sans volants ni fouisseuses, rien ne change)
@@ -193,7 +216,6 @@ function compose(state: GameState, n: number, alerte: number, rnd: () => number,
     budget -= HUMANS[pick].cost;
   }
   // assaut de boss : les titans ferment la marche, hors budget (le boss prend la place de l'un d'eux), puis le boss
-  const boss = bossOf(state.planet, n, state.evo.stage);
   if (n % BOSS.every === 0) for (let i = Math.floor(n / BOSS.every) - 1; i > 0; i--) queue.push('titan');
   if (boss !== null) queue.push(boss);
   return queue;
@@ -294,8 +316,12 @@ function drawDoctrine(state: GameState, src: Outpost | null): void {
   const n = w.number;
   const prev = w.doctrine ?? 'standard';
   w.mixSeed = (rand(state) * 4294967296) | 0;
+  // le boss est décidé ici, une fois pour toutes : annonce, préavis et composition le reprennent tels quels
+  const boss = bossOf(state.planet, n, state.evo.stage, w.mechaDone);
+  w.boss = boss;
+  if (boss === 'mecha') w.mechaDone = true;
   let pick: DoctrineId = 'standard';
-  if (n > 2 && bossOf(state.planet, n, state.evo.stage) === null) {
+  if (n > 2 && boss === null) {
     const pool = DOCTRINE_ORDER.filter((id) => DOCTRINES[id].fromWave <= n
       && !(id === prev && id !== 'standard')
       && (id !== 'tenaille' || (src !== null && secondFront(state, src) !== null)));
@@ -331,7 +357,7 @@ function announce(state: GameState): void {
     }
   }
   if (fresh) {
-    const boss = bossOf(state.planet, w.number, state.evo.stage);
+    const boss = bossDe(state, w.number);
     state.events.push({ type: 'assautAnnonce', number: w.number, doctrine: w.doctrine ?? 'standard', src: w.src, ...(w.src2 ? { src2: w.src2 } : {}), ...(boss !== null ? { boss } : {}) });
   }
 }
@@ -354,6 +380,7 @@ export function tickWaves(state: GameState): void {
     const drawn = w.drawnFor === w.number && w.mixSeed !== undefined;
     const doctrine: DoctrineId = drawn ? (w.doctrine ?? 'standard') : 'standard';
     w.queue = compose(state, w.number, w.alerte, drawn ? seeded(w.mixSeed as number) : () => rand(state), doctrine);
+    if (w.queue.includes('mecha')) w.mechaDone = true; // (sans tirage à l'annonce, ancienne partie)
     if (w.src2 && !state.outposts.has(w.src2)) { w.src2 = undefined; w.dir2 = undefined; }
     if (!drawn) { w.doctrine = undefined; w.src2 = undefined; w.dir2 = undefined; }
     if (w.incident && !w.incident.done) w.incident = undefined; // jamais d'incident pendant un assaut
