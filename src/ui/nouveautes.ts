@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 93,
+    titre: 'Daltonisme et tutoriel',
+    date: '2026-12-08',
+    points: [
+      'Chaque matière a sa forme (rond, carré, losange…), les barres de vie ont des repères à la moitié et au quart, et le journal un signe par niveau : plus besoin de distinguer les couleurs. Le mode Daltonisme est plus lisible en protanopie.',
+      'Tutoriel plus clair : à la souris, un clic pose directement, le « sol rose » devient le tapis vivant, et la Pulsion est expliquée à sa première apparition.',
+    ],
+  },
+  {
     version: 92,
     titre: 'Préavis du Mécha',
     date: '2026-12-08',
@@ -54,15 +63,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Nouvel organe de défense au stade 3, le Fanal (deux au plus) : la nuit, sa lueur attire les humains à 9 tuiles, loin de tes organes fragiles, et tes noctules frappent plus fort autour. Trop malmené, il s’éteint 20 secondes.',
       'Nouvel ennemi dès la planète 5 (assaut 18), le Brouilleur : son antenne brouille tes phéromones, et tes créatures proches oublient drapeaux et postures. Il vient plus souvent si tu poses beaucoup de drapeaux : tue-le pour tout rétablir. Corrigé : le jeu pouvait rester figé si on chargeait une partie pendant la chute du cerveau-mère.',
-    ],
-  },
-  {
-    version: 87,
-    titre: 'Récap et accessibilité',
-    date: '2026-12-08',
-    points: [
-      'Le récapitulatif de planète montre les éclipses, la première nuit des noctules et les fusées, les victimes des noctules, vessies et gaz, et te décerne une mention selon ta façon de jouer (Seigneur de la nuit, Porte-drapeau, Chimiste du marais…).',
-      'Jouable au clavier : le focus reste dans la fenêtre ouverte, Échap la ferme et te ramène où tu étais, et les boutons ont un nom pour les lecteurs d’écran. Textes verrouillés plus lisibles. Corrections : les noctules ne se téléportent plus quand leur perchoir disparaît, le volcan épargne celles qui dorment, et le Kraken sort aussi pendant une éclipse.',
     ],
   },
 ];
