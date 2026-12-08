@@ -64,7 +64,8 @@ import { raisonRefus, vueEpargne } from '../sim/epargne';
 import type { CibleEpargne } from '../sim/types';
 import { ORGAN_CATS, Trouver, soucis, soucisTexte } from './trouver';
 import { LIBELLE_GISEMENT } from './gisements';
-import { CODEX_FLASH_MS, Fiche, TOOL_HOLD_MS, TRAY_DESC_LINES } from './fiche';
+import { CODEX_FLASH_MS, Fiche, TOOL_HOLD_MS } from './fiche';
+import { FICHE_OUTIL_DELAI_MS, FICHE_OUTIL_RESERVE_PX, FicheOutil, ROLE_ORGANE, retraitDroit } from './ficheOutil';
 import type { FicheModel } from './fiche';
 import { VOIE_IDS, raisonExclue, voiesStatiques, voiesVue } from './voies';
 import { VOILE, meteoBadge } from './regles';
@@ -948,6 +949,7 @@ export class Hud {
   }
 
   private tray!: HTMLElement; private trayHint!: HTMLElement;
+  private fo!: FicheOutil; private foTimer = 0;
   private fiche!: Fiche; private ficheOrgan: OrganId | null = null;
   private organesPanel!: HTMLElement; private trouver!: Trouver;
   private focusEl!: HTMLElement; private focusTxt!: HTMLElement; private focusKey = '';
@@ -1104,8 +1106,43 @@ export class Hud {
     const c = TOOL_CATS.find((x) => x.id === id);
     return c ? ORGAN_ORDER.filter((o) => (c.organs as string[]).includes(o)) : [];
   }
+  /** Fiche d'outil : l'organe survolé, ciblé au clavier ou pressé longuement. */
+  private apercuOutil(organ: OrganId): void { window.clearTimeout(this.foTimer); this.fo.setApercu(organ); }
+  /** Range l'aperçu après un court délai (le temps d'atteindre la fiche à la souris). */
+  private finApercuOutil(organ: OrganId, delai = FICHE_OUTIL_DELAI_MS): void {
+    window.clearTimeout(this.foTimer);
+    const fin = (): void => { if (this.fo.apercuId === organ) this.fo.setApercu(null); };
+    if (delai > 0) this.foTimer = window.setTimeout(fin, delai); else fin();
+  }
+
+  /** Pose la fiche d'outil au-dessus du tiroir ouvert, ou du bandeau d'outil ; jamais sur la colonne de vue ni la barre rapide. */
+  private placerFicheOutil(): void {
+    if (!this.fo.shown) return;
+    const rr = this.root.getBoundingClientRect();
+    const trayOpen = this.tray.classList.contains('vx-show');
+    const mode = this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0;
+    const base = (this.sideBar() ? 6 : this.toolbar.offsetHeight + 12) + mode;
+    const bas = trayOpen ? base + this.tray.offsetHeight + 6 : base + 6;
+    const haut = Math.max(0, this.insets().free.t - 14);
+    const dispo = rr.height - bas - haut - 8;
+    const cap = window.innerWidth <= 560 ? 0.34 : 0.42;
+    const hmax = Math.min(dispo, rr.height * cap);
+    // les boutons de vue et la barre rapide restent libres : la fiche s'arrête avant leur bord gauche
+    const h = Math.min(this.fo.el.offsetHeight, Math.max(44, hmax));
+    const bandeBas = rr.bottom - bas, bandeHaut = bandeBas - h;
+    const droite = rr.right - 6 - parseFloat(window.getComputedStyle(this.root).getPropertyValue('--sar') || '0');
+    const obst: { left: number; right: number; top: number; bottom: number }[] = [];
+    for (const e of [this.corner, this.rapideEl]) {
+      if (e.hidden || e.classList.contains('vx-sous-tiroir')) continue;
+      for (const c of Array.from(e.children) as HTMLElement[]) { const r = c.getBoundingClientRect(); if (r.width > 0 && r.height > 0) obst.push(r); }
+    }
+    const ret = window.innerWidth >= 900 ? 0 : retraitDroit(bandeHaut, bandeBas, Number.isFinite(droite) ? droite : rr.right - 6, obst);
+    this.fo.placer(bas, hmax, ret);
+  }
+
   /** Ouvre le tiroir d'une catégorie, ou le ferme avec ''. */
   private openCat(id: string): void {
+    if (id !== this.cat) { window.clearTimeout(this.foTimer); this.fo.setApercu(null); }
     this.cat = id;
     if (id) for (const pl of Array.from(this.root.querySelectorAll('.vx-pill.vx-unfolded'))) pl.classList.remove('vx-unfolded');
     const list = id ? this.catOrgans(id) : [];
@@ -1126,7 +1163,9 @@ export class Hud {
         const rh = this.root.clientHeight;
         const bottom = (this.sideBar() ? 6 : this.toolbar.offsetHeight + 12) + mode;
         const top = Math.max(0, this.insets().free.t - 14);
-        this.tray.style.maxHeight = Math.max(150, rh - bottom - top - 8) + 'px';
+        // portrait téléphone : la place de la fiche d'outil reste libre au-dessus du tiroir, qui défile
+        const fiche = window.innerWidth <= 560 ? FICHE_OUTIL_RESERVE_PX : 0;
+        this.tray.style.maxHeight = Math.max(150, rh - bottom - top - 8 - fiche) + 'px';
       } catch { this.tray.style.maxHeight = ''; }
       this.tray.scrollTop = 0;
     }
@@ -1150,10 +1189,16 @@ export class Hud {
     const tray = h('div', 'vx-tray vx-panel', undefined, this.root);
     this.tray = tray;
     this.trayHint = h('p', 'vx-tray-hint', '', tray);
+    // la fiche d'outil suit le tiroir dans l'ordre du clavier
+    this.fo = new FicheOutil(this.root, (o) => (ORGAN_CATS.find((c) => c.organs.includes(o)) || ORGAN_CATS[0]).name, (o) => this.openCodex(o));
+    this.fo.icone = (o) => icon((g, x, y, u) => drawOrgan(g, o, x, y, u, 0, ORGANS[o].color));
+    this.fo.el.addEventListener('pointerenter', () => window.clearTimeout(this.foTimer));
+    this.fo.el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && this.fo.apercuId) this.finApercuOutil(this.fo.apercuId); });
     const add = (tool: Tool, key: string, name: string, full: string, desc: string, ic: HTMLCanvasElement, cost: Cost | null, organ: OrganId | null): void => {
       const b = h('button', organ ? 'vx-tool vx-oc' : 'vx-tool', undefined, organ ? tray : bar);
       if (organ) b.addEventListener('click', () => { this.bumpUsage(organ); this.openCat(''); });
-      b.title = full + ' : ' + desc + (key ? ' (touche ' + key + ')' : '');
+      // un organe n'a plus d'infobulle : sa fiche d'outil (survol, clavier, appui long) dit tout, sans attendre
+      if (!organ) b.title = full + ' : ' + desc + (key ? ' (touche ' + key + ')' : '');
       if (key) { h('span', 'vx-key', key, b).setAttribute('aria-hidden', 'true'); b.setAttribute('aria-keyshortcuts', key); }
       ic.setAttribute('aria-hidden', 'true');
       // nom net pour un lecteur d'écran : sans la touche ni l'abréviation de la barre étroite
@@ -1161,18 +1206,32 @@ export class Hud {
       b.appendChild(ic);
       let chips: Map<ItemId, HTMLElement> | null = null, costEl: HTMLElement | undefined, lockEl: HTMLElement | undefined;
       if (organ) {
-        // carte du tiroir : nom entier, coût, description (la description tient TRAY_DESC_LINES lignes)
+        // carte du tiroir : nom entier, coût, rôle en quelques mots (la description entière est dans la fiche d'outil)
         const body = h('span', 'vx-oc-body', undefined, b);
         h('b', 'vx-oc-name', full, body);
         costEl = h('span', 'vx-oc-cost', undefined, body);
         if (cost) chips = costChips(costEl, cost);
         lockEl = h('span', 'vx-oc-lock', '', body);
         lockEl.hidden = true;
-        const dd = h('span', 'vx-oc-desc', ORGANS[organ].desc, body);
-        dd.style.webkitLineClamp = String(TRAY_DESC_LINES);
+        h('span', 'vx-oc-role', ROLE_ORGANE[organ], body);
       } else { h('span', 'vx-tool-name', name, b); const sh = TOOL_SHORT[name]; if (sh) h('span', 'vx-tool-short', sh, b); }
       // appui prolongé (au doigt) sur Tentacule ou Retirer : leur description sur la ligne d'outil, sans les prendre
       let hold = 0, held = false;
+      if (organ) {
+        // fiche d'outil : souris qui survole, clavier qui cible, doigt qui appuie longuement
+        b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.apercuOutil(organ); });
+        b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') this.finApercuOutil(organ); });
+        b.addEventListener('focus', () => this.apercuOutil(organ));
+        b.addEventListener('blur', (e) => { if (!this.fo.el.contains(e.relatedTarget as Node | null)) this.finApercuOutil(organ, 0); });
+        const stopO = (): void => window.clearTimeout(hold);
+        b.addEventListener('pointerdown', (e) => {
+          held = false; stopO();
+          if (e.pointerType !== 'touch') return;
+          hold = window.setTimeout(() => { held = true; this.apercuOutil(organ); }, TOOL_HOLD_MS);
+        });
+        for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, stopO);
+        b.addEventListener('contextmenu', (e) => { if (held) e.preventDefault(); });
+      }
       if (!organ) {
         const stop = (): void => window.clearTimeout(hold);
         b.addEventListener('pointerdown', (e) => {
@@ -2876,6 +2935,10 @@ export class Hud {
     const mh = this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0;
     if (mh !== this.modeH) { this.modeH = mh; this.root.style.setProperty('--modeoff', mh + 'px'); }
     this.placerColonneTiroir();
+    this.fo.setChoisi(tool.kind === 'organe' ? tool.organ : null);
+    { const rm = (state.evo.mods as { organRange?: number }).organRange;
+      this.fo.rafraichir({ stock: state.stock, stade: state.evo.stage, portee: typeof rm === 'number' && rm > 0 ? rm : 1 });
+      this.placerFicheOutil(); }
     setText(this.alerte, fmt(state.waves.alerte));
     setText(this.pauseBtn, speed === 0 ? '▶' : 'II');
     if (this.pauseBtn.getAttribute('aria-pressed') !== String(speed === 0)) this.pauseBtn.setAttribute('aria-pressed', String(speed === 0));
