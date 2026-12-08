@@ -732,7 +732,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-obj > .vx-pill-body { flex: 1 1 100%; }
 .vx-obj-go { flex: none; margin: 0 5px 0 0; min-height: 38px; padding: 4px 10px; font-size: calc(12.5px * var(--ts, 1)); }
 /* pastille pleine largeur (portrait, tablette) : Voir garde la place du bord droit, « Fais-le » se glisse à sa gauche au lieu de le pousser ; le téléphone couché, lui, a une pastille à la taille de son contenu, où Fais-le s’ajoute à droite */
-@media not all and (max-height: 520px) and (min-width: 600px) {
+@media not all and (max-height: 520px) and (min-width: 561px) {
   .vx-obj > .vx-pill-head { order: 0; }
   .vx-obj > .vx-obj-do { order: 1; }
   .vx-obj > .vx-obj-go:not(.vx-obj-do) { order: 2; }
@@ -743,7 +743,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
    La hauteur est rare, la largeur abondante : la barre d'outils devient une grille de deux colonnes
    en bas à gauche, le bandeau d'outil prend sa place en bas, les pastilles tiennent sur une ligne
    et leur détail s'ouvre en volet par-dessus la carte. */
-@media (max-height: 520px) and (min-width: 600px) {
+@media (max-height: 520px) and (min-width: 561px) {
   .vx-toolbar { left: calc(6px + var(--sal)); bottom: calc(6px + var(--sab)); transform: none; display: grid; grid-template-columns: repeat(2, 56px); gap: 2px; padding: 2px; overflow: visible; max-width: none; width: auto; }
   .vx-toolbar > .vx-tool { width: 56px; height: 44px; margin: 0; padding: 2px 1px 2px; flex: none; }
   .vx-toolbar .vx-icon { width: 25px; height: 25px; }
@@ -805,7 +805,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-mode-help { margin-left: auto; }
 .vx-mode-desc b { color: var(--ink); font-weight: 600; }
 .vx-mode-facts { display: block; margin-top: 3px; color: var(--ink); }
-@media (max-height: 520px) and (min-width: 600px) {
+@media (max-height: 520px) and (min-width: 561px) {
   .vx-famine { padding: 3px 4px 3px 10px; font-size: calc(12px * var(--ts, 1)); line-height: 1.25; max-width: none; align-self: stretch; }
   .vx-famine .vx-btn { min-height: 32px; padding: 3px 9px; font-size: calc(12px * var(--ts, 1)); }
   .vx-famine-text { flex: 1 1 auto; }
@@ -820,7 +820,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-obj.vx-has-step .vx-obj-line { -webkit-line-clamp: 2; }
   .vx-pill-body { width: 100%; }
 }
-@media (max-height: 520px) and (min-width: 600px) {
+@media (max-height: 520px) and (min-width: 561px) {
   /* grand téléphone couché : la règle du grand écran (400 px) briderait la ligne des pastilles */
   .vx-side { max-width: min(100%, 640px); }
   /* le bouton Objectifs porte déjà le nom : la pastille garde toute sa largeur pour la phrase */
@@ -971,7 +971,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 @media (max-width: 899px) and (min-height: 521px) {
   .vx-root:has(.vx-fiche:not([hidden])) .vx-say { bottom: calc(82px + var(--sab) + 36%); }
 }
-@media (max-height: 520px) and (min-width: 600px) {
+@media (max-height: 520px) and (min-width: 561px) {
   .vx-say { left: calc(134px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); transform: none; max-width: none; }
   /* paysage : la fiche (jusqu'à 150 px) et le réglage occupent le bas, le message passe au-dessus au lieu de couvrir leurs boutons */
   .vx-root:has(.vx-fiche:not([hidden])) .vx-say, .vx-root:has(.vx-tune:not([hidden])) .vx-say { bottom: calc(12px + var(--sab) + 150px); }
@@ -1071,7 +1071,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 @media (min-width: 900px) {
   .vx-tray { left: 50%; right: auto; transform: translateX(-50%); width: min(calc(100% - 12px), 900px); grid-template-columns: repeat(auto-fill, 280px); justify-content: center; }
 }
-@media (max-height: 520px) and (min-width: 600px) {
+@media (max-height: 520px) and (min-width: 561px) {
   .vx-tray { left: calc(134px + var(--sal)); right: calc(56px + var(--sar)); transform: none; width: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: stretch; }
 }
 @media (prefers-reduced-motion: reduce) { .vx-tray.vx-show { animation: none; } }
@@ -1111,7 +1111,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 @media (min-width: 900px) {
   .vx-fiche { right: auto; width: 360px; max-height: 46%; }
 }
-@media (max-height: 520px) and (min-width: 600px) {
+@media (max-height: 520px) and (min-width: 561px) {
   .vx-fiche { left: calc(134px + var(--sal)); right: calc(56px + var(--sar)); max-height: 150px; width: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); column-gap: 8px; row-gap: 2px; padding: 3px 6px 3px 8px; }
   .vx-fiche-head { grid-column: 1; grid-row: 1; }
   .vx-fiche-main { grid-column: 1; grid-row: 2; }
@@ -1136,7 +1136,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-tune-info { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
 .vx-tune-value, .vx-tune-real { font-size: calc(12.5px * var(--ts, 1)); line-height: 1.3; }
 .vx-tune-value { font-weight: 700; }
-@media (max-height: 520px) and (min-width: 600px) {
+@media (max-height: 520px) and (min-width: 561px) {
   .vx-tune { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 8px; row-gap: 3px; max-height: 180px; padding: 4px 9px 5px; }
   .vx-tune[hidden] { display: none; }
   .vx-tune-head, .vx-tune-info { grid-column: 1 / -1; }
@@ -1170,7 +1170,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-mo-state.vx-bad { color: #ff8f7a; font-weight: 600; }
 .vx-mo-state.vx-ok { color: var(--ok); }
 .vx-mo-btn { min-height: 44px; min-width: 44px; padding: 4px 10px; font-size: calc(13px * var(--ts, 1)); flex: none; }
-@media (max-height: 520px) and (min-width: 600px) {
+@media (max-height: 520px) and (min-width: 561px) {
   .vx-focus { left: calc(134px + var(--sal)); transform: none; max-width: calc(100% - 200px); }
 }
 
@@ -1261,7 +1261,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 }
 
 /* ---- paysage téléphone (hauteur sous 520 px, largeur d'au moins 600 px) : une rangée en haut, pastilles dessous ---- */
-@media (max-height: 520px) and (min-width: 600px) {
+@media (max-height: 520px) and (min-width: 561px) {
   .vx-top { flex-wrap: nowrap; gap: 5px; }
   .vx-top > * { min-height: var(--row); }
   .vx-status { flex: none; gap: 8px; padding: 0 9px; cursor: pointer; }
@@ -1293,7 +1293,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-undo-txt { text-align: left; }
 .vx-undo-sec { flex: none; min-width: 34px; text-align: right; color: var(--ink-dim); font-variant-numeric: tabular-nums; font-weight: 700; }
 .vx-undo:hover { background: rgba(70, 24, 60, 0.97); }
-@media (max-height: 520px) and (min-width: 600px) { .vx-undo { left: calc(134px + var(--sal)); transform: none; max-width: calc(100% - 200px); } }
+@media (max-height: 520px) and (min-width: 561px) { .vx-undo { left: calc(134px + var(--sal)); transform: none; max-width: calc(100% - 200px); } }
 .vx-fiche-fresh { font-size: calc(13px * var(--ts, 1)); font-weight: 600; line-height: 1.25; color: #ffd98a; }
 .vx-fiche-fresh[hidden] { display: none; }
 
@@ -1332,7 +1332,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-obj .vx-obj-line, .vx-obj.vx-has-step .vx-obj-line { display: block; -webkit-line-clamp: unset; overflow: visible; text-overflow: clip; }
   .vx-obj .vx-obj-step { white-space: normal; overflow: visible; }
 }
-@media (max-height: 520px) and (min-width: 600px) {
+@media (max-height: 520px) and (min-width: 561px) {
   .vx-obj:not(.vx-unfolded) .vx-obj-line { display: -webkit-box; -webkit-line-clamp: 2; white-space: normal; }
   .vx-obj:not(.vx-unfolded) .vx-obj-step { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; }
   .vx-obj .vx-obj-text { flex-direction: column; align-items: flex-start; }
@@ -1404,7 +1404,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-ord-btn b { font-size: calc(13px * var(--ts, 1)); max-width: 100%; overflow-wrap: anywhere; }
 .vx-ord-btn.vx-on small { color: #f3dff0; }
 .vx-ord-desc { margin: 2px 0 0; font-size: calc(12.5px * var(--ts, 1)); line-height: 1.35; color: var(--ink-dim); }
-@media (max-height: 520px) and (min-width: 600px) {
+@media (max-height: 520px) and (min-width: 561px) {
   .vx-fiche-ord { grid-column: 1; grid-row: 2; }
   /* paysage : on garde libellés, coûts et description, le panneau défile à l'intérieur */
   .vx-fiche.vx-fiche-ordopen { max-height: calc(100% - 104px); grid-template-rows: auto minmax(0, 1fr); }
@@ -1416,7 +1416,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 }
 
 /* téléphone en portrait : le panneau Consigne tient sans défilement (en-tête replié, boutons serrés en grille, seul « Retour » reste en bas) */
-@media (max-width: 599px) {
+@media (max-width: 560px) {
   .vx-fiche.vx-fiche-ordopen { max-height: 72%; }
   .vx-fiche-ordopen .vx-fiche-head { display: none; }
   .vx-fiche-ordopen .vx-fiche-acts .vx-fiche-btn:not(.vx-on) { display: none; }
@@ -1473,7 +1473,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-rapide-btn { position: relative; width: 44px; height: 44px; min-width: 44px; padding: 0; margin: 0; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: rgba(40, 14, 38, 0.86); border: 1px solid var(--flesh-hi); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4); touch-action: none; -webkit-user-select: none; user-select: none; }
 .vx-rapide-btn .vx-icon { width: 32px; height: 32px; pointer-events: none; }
 .vx-rapide-btn.vx-on { background: rgba(120, 40, 100, 0.95); border-color: #ffb0dc; }
-@media (max-height: 520px) and (min-width: 600px) { .vx-rapide { bottom: calc(60px + var(--sab)); gap: 5px; } }
+@media (max-height: 520px) and (min-width: 561px) { .vx-rapide { bottom: calc(60px + var(--sab)); gap: 5px; } }
 /* portrait : la barre rapide monte au-dessus du bandeau d'outil (elle cachait Annuler, Changer et la croix) */
 @media (max-width: 899px) and (min-height: 521px) { .vx-rapide { bottom: calc(132px + var(--sab) + var(--modeoff, 0px)); } }
 /* le bandeau d'annonce (bouton Voir compris) reste à gauche de la colonne rapide : jamais par-dessus, même quand les pastilles le font descendre */
@@ -1624,7 +1624,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-ord-epargne { grid-column: 1 / -1; width: 100%; margin-top: 6px; border-color: var(--violet); flex-direction: row; }
 /* l'épargne passe après les pastilles d'urgence (assaut, soucis, surrégime) et se range avec elles quand un outil est en main */
 .vx-side > .vx-epargne { order: 5; }
-@media (max-width: 560px), (max-height: 520px) and (min-width: 600px) { .vx-tooling .vx-side > .vx-epargne { display: none; } }
+@media (max-width: 560px), (max-height: 520px) and (min-width: 561px) { .vx-tooling .vx-side > .vx-epargne { display: none; } }
 @media (max-width: 560px) { .vx-ep-row { grid-template-columns: minmax(70px, 34%) minmax(30px, 1fr) auto; } .vx-ep-mini { width: 24px; } }
 
 /* ---------------------------------------------------------------- bac à sable */
@@ -1668,7 +1668,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-replie-btn:focus-visible { outline: 2px solid var(--flesh-hi); outline-offset: -4px; }
 .vx-replie .vx-replie-btn i::after { left: 3px; transform: translateY(-50%) rotate(-135deg); }
 /* paysage téléphone : la colonne d'outils couvre le bord gauche, la flèche se range contre elle (et ne gêne plus ses boutons) ; elle s'efface quand un tiroir est ouvert */
-@media (max-height: 520px) and (min-width: 600px) {
+@media (max-height: 520px) and (min-width: 561px) {
   .vx-replie-btn { left: calc(130px + var(--sal)); width: 40px; }
   .vx-root:has(.vx-tray.vx-show) .vx-replie-btn, .vx-root:has(.vx-fiche-open:not([hidden])) .vx-replie-btn { display: none; }
 }
@@ -1837,3 +1837,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-toolbar { bottom: calc(4px + var(--sab)); }
   .vx-toolbar > .vx-tool { height: 54px; }
 }
+
+/* portrait : la colonne de vue monte au-dessus du tiroir d'organes ouvert, ou se cache faute de place (hud.ts, placerColonneTiroir) */
+.vx-corner { margin-bottom: var(--tiroiroff, 0px); }
+.vx-corner.vx-sous-tiroir { visibility: hidden; pointer-events: none; }
+.vx-corner.vx-sous-tiroir > * { pointer-events: none; }

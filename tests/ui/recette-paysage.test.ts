@@ -5,9 +5,9 @@ import { readFileSync } from 'node:fs';
 const TIRET = new RegExp(String.fromCharCode(8212) + '|' + String.fromCharCode(8211));
 const read = (f: string): string => readFileSync(new URL('../../src/ui/' + f, import.meta.url), 'utf8');
 
-/** Corps de la première règle @media (max-height: 520px) and (min-width: 600px) qui contient `marque`. */
+/** Corps de la première règle @media (max-height: 520px) and (min-width: 561px) qui contient `marque`. */
 function blocPaysage(css: string, marque: string): string {
-  const tete = '@media (max-height: 520px) and (min-width: 600px) {';
+  const tete = '@media (max-height: 520px) and (min-width: 561px) {';
   let i = css.indexOf(tete);
   while (i >= 0) {
     const fin = css.indexOf('\n}\n', i);

@@ -42,6 +42,18 @@ export function colonneRepliee(outilEnMain: boolean, rapideAffichee: boolean, ou
   return (outilEnMain || rapideAffichee) && !ouverte;
 }
 
+/**
+ * Au téléphone en portrait, le tiroir d'organes (Récolte, Défense, Favoris) s'ouvre au-dessus de la barre d'outils, là où se tient la
+ * colonne de vue : sans précaution il recouvre « ... » et la carte, qui restent visibles à moitié mais ne répondent plus. La colonne
+ * monte alors juste au-dessus du tiroir ; renvoie ce décalage en pixels, ou null quand elle ne tiendrait plus sous le haut libre de l'écran
+ * (elle se cache alors le temps que le tiroir est ouvert).
+ */
+export function decalageColonneTiroir(hauteurTiroir: number, hauteurColonne: number, hauteurEcran: number, basColonne: number, hautLibre: number): number | null {
+  if (hauteurTiroir <= 0) return 0;
+  const decalage = Math.ceil(hauteurTiroir) + 6;
+  return hauteurEcran - basColonne - decalage - hauteurColonne >= hautLibre ? decalage : null;
+}
+
 /** Ajoute une clé en tête (sans doublon), garde au plus `max` entrées. */
 export function noterRecent(liste: CleRapide[], cle: CleRapide, max = RAPIDE_N): CleRapide[] {
   return [cle, ...liste.filter((c) => c !== cle)].slice(0, max);
