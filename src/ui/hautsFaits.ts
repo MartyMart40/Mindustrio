@@ -3,7 +3,7 @@
  * Les tests sont purs et ne font que lire l'état. La mémoire vit dans localStorage,
  * à part de la sauvegarde de la partie : un haut fait débloqué le reste.
  */
-import { ARCHE, ESCADRILLE, KRAKEN, METEORES, NUEEMERE, RUCHE, TEMPETE } from '../content/content';
+import { ARCHE, ESCADRILLE, HAUTS_FAITS_NEUFS as NEUFS, KRAKEN, METEORES, NUEEMERE, RUCHE, TEMPETE, biomeOf } from '../content/content';
 import { escadrilleComplete } from '../sim/escadrille';
 import { conquestStatus } from '../sim/planet';
 import { TPS } from '../sim/types';
@@ -14,7 +14,28 @@ export interface HautFait {
   nom: string;
   description: string;
   test: (s: GameState) => boolean;
+  /** Progression chiffrée (valeur actuelle sur objectif), montrée sur les hauts faits pas encore débloqués ; absente : haut fait tout ou rien. */
+  progres?: (s: GameState) => { val: number; max: number };
 }
+
+/** Icône de chaque haut fait (un signe typographique, jamais un émoji) ; les familles partagent un motif. */
+const ICONES: Record<string, string> = {
+  'premier-arbre': '❦', 'premier-fer': '◆', 'premier-animal': '☼', 'premiere-epine': '✶', 'stade-racine': '❦', 'mutation': '✺',
+  'biomasse-10000': '❀', 'glandes-20': '⚙', 'animaux-50': '☼', 'assaut-5': '⛨', 'assaut-10': '⛨', 'boss-mecha': '♜', 'boss-croiseur': '✈',
+  'boss-zeppelin': '✈', 'humains-500': '✖', 'avant-poste': '⚔', 'ganglion-vite': '↯', 'stade-cortex': '✦', 'premier-bastion': '⚔',
+  'planete-conquise': '◉', 'segments-1000': '❈', 'organes-50': '✚', 'arbre-monde': '❦', 'pillard': '⛟', 'chasseur-etoiles': '★',
+  'ciel-peuple': '☁', 'arche-des-cieux': '⌂', 'dragon-des-cieux': '∞', 'seigneur-des-orages': 'ϟ', 'maitresse-des-essaims': '❋',
+  'seigneur-des-abysses': '≋', 'escadrille': '➤', 'creatures-30': '❃',
+  'sous-la-banniere': '⚑', 'un-drapeau-par-nid': '⚑', 'seigneur-de-la-vase': '≈', 'respire-un-bon-coup': '☁', 'infirmiere-des-nuees': '✚',
+  'colere-du-ciel': 'ϟ', 'tir-au-pigeon': '↟', 'zen-sous-les-balles': '◧',
+};
+/** Icône d'un haut fait (par défaut une étoile). */
+export const iconeHautFait = (id: string): string => ICONES[id] ?? '✦';
+
+const compteur = (val: number | undefined, max: number): { val: number; max: number } => ({ val: Math.min(max, Math.floor(val ?? 0)), max });
+const couveusesDrapeau = (s: GameState): number => { let n = 0; for (const o of s.organs.values()) if (o.drapeau !== undefined) n++; return n; };
+const maraisConquis = (s: GameState): boolean => biomeOf(s.planet || 1).id === 'toxique' && conquete(s).conquered;
+const assautsReplies = (s: GameState): number => { const v = s.ui?.assautsReplie; return typeof v === 'number' && Number.isFinite(v) ? v : 0; };
 
 export const HAUTS_FAITS_KEY = 'voracine.hautsFaits';
 
@@ -37,13 +58,13 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'mutation', nom: 'Ça mute', description: 'Acquiers une mutation sans fin.', test: (s) => Object.keys(s.evo.levels).some((k) => (s.evo.levels[k] || 0) > 0) },
   { id: 'biomasse-10000', nom: 'Gros appétit', description: 'Absorbe 10 000 de biomasse en tout.', test: (s) => s.stats.absorbed.biomasse >= 10000 },
   { id: 'glandes-20', nom: 'Usine vivante', description: 'Fais pousser 20 glandes en même temps.', test: (s) => countOrgan(s, 'glande') >= 20 },
-  { id: 'animaux-50', nom: 'Fin gourmet', description: 'Dévore 50 animaux.', test: (s) => s.stats.animalsEaten >= 50 },
+  { id: 'animaux-50', nom: 'Fin gourmet', description: 'Dévore 50 animaux.', test: (s) => s.stats.animalsEaten >= 50, progres: (s) => compteur(s.stats.animalsEaten, 50) },
   { id: 'assaut-5', nom: 'Tenir bon', description: 'Survis à l’assaut 5.', test: (s) => survecu(s, 5) },
   { id: 'assaut-10', nom: 'Titan terrassé', description: 'Survis à l’assaut 10.', test: (s) => survecu(s, 10) },
   { id: 'boss-mecha', nom: 'Goliath à terre', description: 'Terrasse un Mécha-goliath.', test: (s) => (s.bossSlain ?? []).includes('mecha') },
   { id: 'boss-croiseur', nom: 'Ciel dégagé', description: 'Abats un Croiseur aérien.', test: (s) => (s.bossSlain ?? []).includes('croiseur') },
   { id: 'boss-zeppelin', nom: 'Ciel dégagé, pour de bon', description: 'Abats un Zeppelin-forteresse.', test: (s) => (s.bossSlain ?? []).includes('zeppelin') },
-  { id: 'humains-500', nom: 'Moissonneur', description: 'Tue 500 humains.', test: (s) => s.stats.humansKilled >= 500 },
+  { id: 'humains-500', nom: 'Moissonneur', description: 'Tue 500 humains.', test: (s) => s.stats.humansKilled >= 500, progres: (s) => compteur(s.stats.humansKilled, 500) },
   { id: 'avant-poste', nom: 'Premier sang', description: 'Détruis un avant-poste humain.', test: (s) => s.stats.outpostsDestroyed > 0 },
   { id: 'ganglion-vite', nom: 'Éclair', description: 'Atteins le stade Ganglion avant 15 minutes de jeu.', test: (s) => s.evo.stage >= 3 && s.tick / TPS < 15 * 60 },
   { id: 'stade-cortex', nom: 'Esprit supérieur', description: 'Atteins le stade Cortex.', test: (s) => s.evo.stage >= 4 },
@@ -57,10 +78,18 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'ciel-peuple', nom: 'Ciel peuplé', description: 'Déplace une ruche flottante à plus de ' + RUCHE.hautFait + ' tuiles de sa souche.', test: (s) => (s.rucheLoin ?? 0) > RUCHE.hautFait },
   { id: 'arche-des-cieux', nom: 'Arche des cieux', description: 'Pose un organe à plus de ' + ARCHE.hautFait + ' tuiles du cerveau grâce à l’Arche volante.', test: (s) => (s.archeLoin ?? 0) > ARCHE.hautFait },
   { id: 'dragon-des-cieux', nom: 'Dragon des cieux', description: 'Fais éclore le Serpent céleste, la méga-bibitte ultime.', test: (s) => (s.megasEclos ?? []).includes('serpent') },
-  { id: 'seigneur-des-orages', nom: 'Seigneur des orages', description: 'Tue ' + TEMPETE.hautFait + ' humains par la foudre de la Reine des tempêtes.', test: (s) => (s.foudroyes ?? 0) >= TEMPETE.hautFait },
-  { id: 'maitresse-des-essaims', nom: 'Maîtresse des essaims', description: 'Largue ' + NUEEMERE.hautFait + ' bibittes avec la Nuée-mère.', test: (s) => (s.nueeLarguees ?? 0) >= NUEEMERE.hautFait },
-  { id: 'seigneur-des-abysses', nom: 'Seigneur des abysses', description: 'Entraîne ' + KRAKEN.hautFait + ' humains sous l’eau avec le Kraken des lacs.', test: (s) => (s.krakenNoyes ?? 0) >= KRAKEN.hautFait },
+  { id: 'seigneur-des-orages', nom: 'Seigneur des orages', description: 'Tue ' + TEMPETE.hautFait + ' humains par la foudre de la Reine des tempêtes.', test: (s) => (s.foudroyes ?? 0) >= TEMPETE.hautFait, progres: (s) => compteur(s.foudroyes, TEMPETE.hautFait) },
+  { id: 'maitresse-des-essaims', nom: 'Maîtresse des essaims', description: 'Largue ' + NUEEMERE.hautFait + ' bibittes avec la Nuée-mère.', test: (s) => (s.nueeLarguees ?? 0) >= NUEEMERE.hautFait, progres: (s) => compteur(s.nueeLarguees, NUEEMERE.hautFait) },
+  { id: 'seigneur-des-abysses', nom: 'Seigneur des abysses', description: 'Entraîne ' + KRAKEN.hautFait + ' humains sous l’eau avec le Kraken des lacs.', test: (s) => (s.krakenNoyes ?? 0) >= KRAKEN.hautFait, progres: (s) => compteur(s.krakenNoyes, KRAKEN.hautFait) },
   { id: 'escadrille', nom: 'Escadrille', description: 'Aie en même temps ' + ESCADRILLE.hautFait.frelon + ' frelons, ' + ESCADRILLE.hautFait.irisee + ' libellules irisées et ' + ESCADRILLE.hautFait.scarabee + ' scarabées-bombardiers.', test: escadrilleComplete },
+  { id: 'sous-la-banniere', nom: 'Sous la bannière', description: 'Fais tomber un bastion ou une forteresse avec un drapeau de ralliement posé à moins de ' + NEUFS.ralliementDistance + ' tuiles.', test: (s) => (s.ralliementChutes ?? 0) >= 1 },
+  { id: 'un-drapeau-par-nid', nom: 'Un drapeau par nid', description: 'Aie en même temps ' + NEUFS.couveuses + ' drapeaux de couveuse posés.', test: (s) => couveusesDrapeau(s) >= NEUFS.couveuses, progres: (s) => compteur(couveusesDrapeau(s), NEUFS.couveuses) },
+  { id: 'seigneur-de-la-vase', nom: 'Seigneur de la vase', description: 'Conquiers une planète Marais toxique.', test: maraisConquis },
+  { id: 'respire-un-bon-coup', nom: 'Respire un bon coup', description: 'Tue ' + NEUFS.gaz + ' humains avec les nuages de gaz du Marais toxique.', test: (s) => (s.gazTues ?? 0) >= NEUFS.gaz, progres: (s) => compteur(s.gazTues, NEUFS.gaz) },
+  { id: 'infirmiere-des-nuees', nom: 'Infirmière des nuées', description: 'Rends ' + NEUFS.soins + ' points de vie à ta colonie avec les Méduses célestes.', test: (s) => (s.soinsCeleste ?? 0) >= NEUFS.soins, progres: (s) => compteur(s.soinsCeleste, NEUFS.soins) },
+  { id: 'colere-du-ciel', nom: 'Colère du ciel', description: 'Foudroie ' + NEUFS.foudre + ' humains avec la Reine des tempêtes.', test: (s) => (s.foudroyes ?? 0) >= NEUFS.foudre, progres: (s) => compteur(s.foudroyes, NEUFS.foudre) },
+  { id: 'tir-au-pigeon', nom: 'Tir au pigeon', description: 'Abats ' + NEUFS.lance + ' volants humains avec des Lance-ciel.', test: (s) => (s.lancesAbattus ?? 0) >= NEUFS.lance, progres: (s) => compteur(s.lancesAbattus, NEUFS.lance) },
+  { id: 'zen-sous-les-balles', nom: 'Zen sous les balles', description: 'Survis à un assaut entier sans jamais déplier l’interface repliée.', test: (s) => assautsReplies(s) >= 1 },
   { id: 'creatures-30', nom: 'Grouillement', description: 'Réunis 30 créatures en vie.', test: (s) => s.creatures.size >= 30 },
 ];
 

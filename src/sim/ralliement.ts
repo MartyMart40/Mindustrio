@@ -4,7 +4,7 @@
  * rayon RALLIEMENT.radius (humains, avant-postes, bastions, forteresses). Garde et Patrouille des lignes l'ignorent ;
  * le repli des blessés reste prioritaire (voir combat.ts).
  */
-import { ORGANS, RALLIEMENT } from '../content/content';
+import { HAUTS_FAITS_NEUFS, ORGANS, RALLIEMENT } from '../content/content';
 import type { CmdResult, GameState, Organ, Pt } from './types';
 
 /** Un drapeau est sain si ses deux coordonnées sont des entiers finis. */
@@ -48,6 +48,15 @@ export function drapeauPropre(o: Organ | undefined): Pt | undefined {
 export function centreRalliement(state: GameState): Pt | null {
   const r = state.ralliement;
   return r === undefined ? null : { x: r.x + 0.5, y: r.y + 0.5 };
+}
+
+/** Vrai si un drapeau (général ou propre à une couveuse) est posé à moins de HAUTS_FAITS_NEUFS.ralliementDistance tuiles de (x, y). Lit seulement l'état. */
+export function drapeauProche(state: GameState, x: number, y: number): boolean {
+  const max2 = HAUTS_FAITS_NEUFS.ralliementDistance * HAUTS_FAITS_NEUFS.ralliementDistance;
+  const pres = (p: Pt): boolean => (p.x + 0.5 - x) * (p.x + 0.5 - x) + (p.y + 0.5 - y) * (p.y + 0.5 - y) < max2;
+  if (state.ralliement !== undefined && pres(state.ralliement)) return true;
+  for (const o of state.organs.values()) if (o.drapeau !== undefined && pres(o.drapeau)) return true;
+  return false;
 }
 
 /** Rayon d'effet (tuiles). */

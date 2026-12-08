@@ -52,13 +52,17 @@ function soigner(state: GameState, c: Creature): number {
     if (o.building > 0 || o.hp <= 0 || o.hp >= o.maxHp) continue;
     const dx = o.x + 0.5 - c.x, dy = o.y + 0.5 - c.y;
     if (dx * dx + dy * dy > R2) continue;
-    o.hp = Math.min(o.maxHp, o.hp + M.soinOrgane); n++;
+    const hp = Math.min(o.maxHp, o.hp + M.soinOrgane);
+    state.soinsCeleste = (state.soinsCeleste ?? 0) + (hp - o.hp);
+    o.hp = hp; n++;
   }
   for (const o of state.creatures.values()) {
     if (o === c || o.hp <= 0 || o.hp >= o.maxHp) continue;
     const dx = o.x - c.x, dy = o.y - c.y;
     if (dx * dx + dy * dy > R2) continue;
-    o.hp = Math.min(o.maxHp, o.hp + M.soinCreature); n++;
+    const hp = Math.min(o.maxHp, o.hp + M.soinCreature);
+    state.soinsCeleste = (state.soinsCeleste ?? 0) + (hp - o.hp);
+    o.hp = hp; n++;
   }
   return n;
 }

@@ -19,6 +19,7 @@ import { defiMult } from './defi';
 import { weatherMult } from './weather';
 import { tickMeduses } from './meduse';
 import { drapeauPropre, RAYON_RALLIEMENT, RAYON_POURSUITE, RAYON_CONTACT, rayonOutpostRalliement } from './ralliement';
+import { drapeauProche } from './ralliement';
 import { ruchePatrouille, tickRuches } from './ruche';
 import { tickArche } from './arche';
 import { explosionReservoir, salve, tickBraises } from './lanceFlammes';
@@ -2104,6 +2105,7 @@ function cleanup(state: GameState): void {
     if (p.hp > 0) continue;
     state.outposts.delete(p.id);
     state.stats.outpostsDestroyed++;
+    if ((p.kind === 'bastion' || p.kind === 'forteresse') && drapeauProche(state, p.x + 0.5, p.y + 0.5)) state.ralliementChutes = (state.ralliementChutes ?? 0) + 1; // haut fait : tombé sous un drapeau
     fx(state, 'mort', p.x + 0.5, p.y + 0.5, p.x + 0.5, p.y + 0.5, 20, true, p.kind ?? 'avant-poste');
     if (p.special !== undefined) outpostFell(state, p);
     else if (p.kind === 'bastion') bastionFell(state, p);

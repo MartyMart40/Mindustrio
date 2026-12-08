@@ -107,7 +107,9 @@ function impact(state: GameState, l: Lance, humans: readonly Human[]): void {
     const r = L.rayon + (h.type === 'zeppelin' ? COQUE_ZEP : 0);
     const dx = h.x - l.x1, dy = h.y - l.y1;
     if (dx * dx + dy * dy > r * r) continue;
+    const avant = h.hp;
     h.hp -= l.d * multContre(h);
+    if (avant > 0 && h.hp <= 0) state.lancesAbattus = (state.lancesAbattus ?? 0) + 1; // haut fait
     if (h.type === 'zeppelin') zep = true;
   }
   state.events.push({ type: 'lanceImpact', x: l.x1, y: l.y1, zep });
