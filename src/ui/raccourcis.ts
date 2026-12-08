@@ -19,11 +19,11 @@ export const TOUCHES_PANNEAUX: Readonly<Record<string, PanelId>> = {
 export const TOUCHES_VUE: readonly string[] = ['z', 'w', 'q', 'a', 's', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 /** Actions au clavier qui ne sont ni un panneau ni un outil numéroté. */
-export type ActionTouche = 'pause' | 'quitter' | 'confirmer' | 'annuler' | 'ralliement' | 'retirer' | 'recentrer' | 'replier' | 'pleinEcran';
+export type ActionTouche = 'pause' | 'quitter' | 'confirmer' | 'annuler' | 'ralliement' | 'retirer' | 'recentrer' | 'replier' | 'pleinEcran' | 'curseur';
 
 /** Touche (telle que lue par le gestionnaire) vers action simple. */
 export const TOUCHES_ACTIONS: Readonly<Record<string, ActionTouche>> = {
-  ' ': 'pause', Escape: 'quitter', Enter: 'confirmer', v: 'ralliement', r: 'retirer', c: 'recentrer', Home: 'recentrer', i: 'replier', f: 'pleinEcran',
+  ' ': 'pause', Escape: 'quitter', Enter: 'confirmer', v: 'ralliement', r: 'retirer', c: 'recentrer', Home: 'recentrer', i: 'replier', f: 'pleinEcran', k: 'curseur',
 };
 
 export interface Raccourci {
@@ -56,6 +56,7 @@ export const RACCOURCIS: readonly Raccourci[] = [
   { id: 'journal', touches: ['j'], affiche: 'J', aide: 'journal des messages' },
   { id: 'replier', touches: ['i'], affiche: 'I', aide: 'replier ou déplier l’interface (flèche à gauche), seule la barre de construction reste' },
   { id: 'organes', touches: ['o'], affiche: 'O', aide: 'liste de tes organes (Voir, Montrer)' },
+  { id: 'curseur', touches: ['k'], affiche: 'K', aide: 'curseur au clavier : flèches ou ZQSD visent une tuile (Maj : 5 tuiles), Entrée agit, K ou Échap le range' },
   { id: 'pleinEcran', touches: ['f'], affiche: 'F', aide: 'plein écran' },
   { id: 'annuler', touches: ['ctrl+z'], affiche: 'Ctrl + Z', aide: 'annuler la dernière pose ou le dernier retrait (comme le bouton Annuler)' },
   { id: 'confirmer', touches: ['Enter'], affiche: 'Entrée', aide: 'confirmer la proposition en cours (Poser, Pousser, Retirer)' },
@@ -70,4 +71,16 @@ export function lignesAide(): [string, string][] {
 /** Libellé de la touche d’un raccourci, pour une infobulle : « Menu (M) ». */
 export function avecTouche(texte: string, lettre: string): string {
   return texte + ' (' + lettre.toUpperCase() + ')';
+}
+
+/** Déplacement d’une touche de vue, en tuiles (haut = y négatif), pour le curseur au clavier ; null pour toute autre touche. */
+export function directionCurseur(touche: string, maj = false): { dx: number; dy: number } | null {
+  const pas = maj ? 5 : 1;
+  switch (touche) {
+    case 'z': case 'w': case 'ArrowUp': return { dx: 0, dy: -pas };
+    case 's': case 'ArrowDown': return { dx: 0, dy: pas };
+    case 'q': case 'a': case 'ArrowLeft': return { dx: -pas, dy: 0 };
+    case 'd': case 'ArrowRight': return { dx: pas, dy: 0 };
+    default: return null;
+  }
 }

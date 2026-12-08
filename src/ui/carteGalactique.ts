@@ -9,6 +9,7 @@
  */
 import './galaxie.css';
 import { h } from './dom';
+import { boucleTab } from './focus';
 import { creerBoutonPasser, toucheAcceptee } from './passer';
 import type { ModeCouleurs } from '../render/couleurs';
 import type { Style } from '../render/style';
@@ -16,6 +17,7 @@ import {
   apresPasserVoyage, apresTapVoyage, bornerVue, cadrageInitial, chronoVoyage, fichePlanete, fonduFinal, marqueDepart, nombrePlanetes, opaciteCarte, planeteSous,
   positionPlanete, progresComete, rayonPlanete, vueVoyage, zoomEntier, zoomerAutour,
 } from './galaxie';
+import { planeteVoisine } from './galaxie';
 import type { Records, Vue } from './galaxie';
 import { DessinGalaxie, couleurColonie, sceneVide } from './galaxieDessin';
 
@@ -87,8 +89,13 @@ export class CarteGalactique {
     if (!this.layer) return;
     // la carte est une fenêtre modale : le jeu derrière ne reçoit aucune touche (Tab et Entrée gardent leur effet par défaut)
     e.stopPropagation();
+    // Tab reste dans la carte (sinon il filerait vers le Menu caché derrière)
+    if (e.key === 'Tab') { boucleTab(e, this.layer); return; }
     // pendant le voyage, Échap, Espace et Entrée le passent (une seule fois par appui)
     if (this.enVoyage) { if (this.passerVoyage && toucheAcceptee(e)) { e.preventDefault(); this.passerVoyage(); } return; }
+    // au clavier, les flèches (ou Début et Fin) parcourent les planètes : la fiche de la planète s'ouvre
+    const n = planeteVoisine(e.key, this.scene.selection || this.scene.actuelle, this.scene.nb);
+    if (n !== null) { e.preventDefault(); this.hooks.son('ui'); this.choisir(n); return; }
     if (e.key !== 'Escape') return;
     if (this.fiche) this.fermerFiche(); else this.fermer();
   };
@@ -192,7 +199,7 @@ export class CarteGalactique {
     const tete = h('div', 'vg-tete', undefined, layer);
     const tt = h('div', undefined, undefined, tete);
     h('h2', undefined, 'Carte galactique', tt);
-    h('p', undefined, 'Glisse pour explorer, pince ou molette pour zoomer, touche une planète.', tt);
+    h('p', undefined, 'Glisse pour explorer, pince ou molette pour zoomer, touche une planète. Au clavier : flèches pour parcourir les planètes.', tt);
     const x = h('button', 'vx-btn vx-close', 'Fermer', tete);
     x.addEventListener('click', () => { this.hooks.son('ui'); this.fermer(); });
     x.focus({ preventScroll: true });

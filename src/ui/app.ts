@@ -132,7 +132,7 @@ import { reglagesEau } from '../render/eau';
 import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
 import { suiviAssautVide, suivreAssautReplie } from './replie';
 import { Hud, nodeLabel } from './hud';
-import { TOOL_KEYS, TOUCHES_ACTIONS, TOUCHES_PANNEAUX, TOUCHES_VUE } from './raccourcis';
+import { TOOL_KEYS, TOUCHES_ACTIONS, TOUCHES_PANNEAUX, TOUCHES_VUE, directionCurseur } from './raccourcis';
 import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien } from './boss';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
@@ -2298,9 +2298,44 @@ export function mount(root: HTMLElement): void {
   canvas.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   canvas.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   wrap.addEventListener('dblclick', (e) => e.preventDefault());
+  // ---- curseur au clavier : une tuile visée sans souris (K), les flèches la déplacent, Entrée agit comme un clic
+  let curseur: Pt | null = null;
+  const curseurEl = h('div', 'vx-curseur', undefined, wrap);
+  curseurEl.hidden = true; curseurEl.setAttribute('aria-hidden', 'true');
+  const curseurPx = (c: Pt): { x: number; y: number } => ({ x: cam.sx(c.x + 0.5), y: cam.sy(c.y + 0.5) });
+  /** Place le repère sur la tuile visée et fait suivre la « souris » du jeu (fantôme, infobulle, aperçu). */
+  function curseurSync(): void {
+    if (!curseur) { curseurEl.hidden = true; return; }
+    const p = curseurPx(curseur);
+    mouse = p;
+    const z = cam.zoom;
+    curseurEl.hidden = false;
+    curseurEl.style.width = curseurEl.style.height = z + 'px';
+    curseurEl.style.transform = 'translate(' + (p.x - z / 2) + 'px,' + (p.y - z / 2) + 'px)';
+  }
+  function curseurAllumer(): void {
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
+    const fr = freeArea();
+    curseur = mouse ? tileAt(mouse.x, mouse.y) : tileAt((fr.l + fr.r) / 2, (fr.t + fr.b) / 2);
+    curseurSync();
+    hud.say('Curseur au clavier : flèches ou ZQSD pour viser (Maj : 5 tuiles), Entrée pour agir, K ou Échap pour le ranger.', 'info', 'curseur');
+  }
+  function curseurEteindre(): void { if (!curseur) return; curseur = null; mouse = null; previewKey = ''; curseurSync(); }
+  function curseurBouger(dx: number, dy: number): void {
+    if (!curseur) return;
+    curseur = { x: curseur.x + dx, y: curseur.y + dy };
+    // le repère reste dans la zone libre : la vue suit quand il en sort
+    const fr = freeArea(), m = 30;
+    const p = curseurPx(curseur);
+    const ex = p.x < fr.l + m ? p.x - (fr.l + m) : p.x > fr.r - m ? p.x - (fr.r - m) : 0;
+    const ey = p.y < fr.t + m ? p.y - (fr.t + m) : p.y > fr.b - m ? p.y - (fr.b - m) : 0;
+    if (ex || ey) { cancelGlide(); cam.x += ex / cam.zoom; cam.y += ey / cam.zoom; }
+    curseurSync();
+  }
   canvas.addEventListener('pointerdown', (e) => {
     if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
     if (!game) return;
+    curseurEteindre();
     hud.dismissIntro(); // l'encart d'accueil s'efface dès qu'on touche la carte
     cancelGlide();
     const p = local(e);
@@ -2377,7 +2412,7 @@ export function mount(root: HTMLElement): void {
     const prev = pointers.get(e.pointerId);
     if (prev) prev.t = performance.now();
     if (e.pointerType === 'touch') lastTouch = performance.now();
-    else if (realMouse(e) || prev) mouse = p;
+    else if (realMouse(e) || prev) { curseurEteindre(); mouse = p; }
     if (!prev) return;
     if (pinch && pointers.size === 2) {
       const other = [...pointers.entries()].find(([id]) => id !== e.pointerId)![1];
@@ -2518,6 +2553,7 @@ export function mount(root: HTMLElement): void {
       // d'abord la proposition ou le choix du départ, puis l'outil
       if (proposal || picking || ghost || removal || geste || colle || pontVise || rucheVise || drapeauVise || archeVise || krakenVise || cycloneVise || bacVise) { clearPending(); return; }
       if (bacPanel.ouvert) { bacPanel.fermer(); return; }
+      if (curseur && tool.kind === 'aucun') { curseurEteindre(); return; }
       selectTool({ kind: 'aucun' });
       return;
     }
@@ -2533,6 +2569,7 @@ export function mount(root: HTMLElement): void {
       if (colle) confirmColle(); else if (proposal) confirmProposal(); else if (geste) confirmGeste(); else if (ghost) confirmGhost(); else confirmRemoval();
       return;
     }
+    if (k === 'Enter' && curseur && hud.open === 'aucun' && !(tg && tg.tagName === 'BUTTON')) { e.preventDefault(); act(curseur, curseurPx(curseur), false); return; }
     if (!game) return;
     if (k === ' ' || e.code === 'Space') {
       // fenêtre ouverte et bouton focalisé : Espace active le bouton (le navigateur s’en charge), pas de pause
@@ -2547,6 +2584,7 @@ export function mount(root: HTMLElement): void {
     const action = TOUCHES_ACTIONS[k];
     if (action === 'replier') { hud.basculerReplie(); return; }
     if (action === 'pleinEcran') { void hud.toggleFullscreen(); return; }
+    if (action === 'curseur') { if (curseur) curseurEteindre(); else curseurAllumer(); return; }
     if (action === 'ralliement') { selectTool(tool.kind === 'ralliement' ? { kind: 'aucun' } : { kind: 'ralliement' }); return; }
     if (action === 'retirer') { selectTool(tool.kind === 'retirer' ? { kind: 'aucun' } : { kind: 'retirer' }); return; }
     if (action === 'recentrer') { recenter(); e.preventDefault(); return; }
@@ -2556,6 +2594,8 @@ export function mount(root: HTMLElement): void {
       if (t) selectTool(t);
       return;
     }
+    const dir = curseur ? directionCurseur(k, e.shiftKey) : null;
+    if (dir) { e.preventDefault(); curseurBouger(dir.dx, dir.dy); return; }
     if (k.startsWith('Arrow')) e.preventDefault();
     keys.add(k);
   });
@@ -3945,6 +3985,7 @@ export function mount(root: HTMLElement): void {
         }
       }
     }
+    if (curseur) curseurSync();
     const panning = !!down && down.mode === 'vue' && down.moved;
     const at = hud.open !== 'aucun' || panning || pinch ? null : mouse;
     const hover = at ? snapLine(tileAt(at.x, at.y), cam.wx(at.x), cam.wy(at.y)) : null;

@@ -371,3 +371,15 @@ export function vueVoyage(t: number, c: ChronoVoyage, de: number, w: number, h: 
   out.y = cy + (b.y - cy) * k;
   return out;
 }
+
+/** Planète visée par une touche de la carte au clavier : suivante ou précédente (bornées), première (Début), dernière (Fin) ; null pour une autre touche. */
+export function planeteVoisine(touche: string, courante: number, nb: number): number | null {
+  const bornee = (n: number): number => Math.max(1, Math.min(nb, n));
+  switch (touche) {
+    case 'ArrowRight': case 'ArrowDown': case 'PageDown': return bornee(courante + 1);
+    case 'ArrowLeft': case 'ArrowUp': case 'PageUp': return bornee(courante - 1);
+    case 'Home': return 1;
+    case 'End': return nb;
+    default: return null;
+  }
+}

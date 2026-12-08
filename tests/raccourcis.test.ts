@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 // @ts-ignore pas de types Node dans ce projet
 import { readFileSync } from 'node:fs';
-import { RACCOURCIS, TOOL_KEYS, TOUCHES_ACTIONS, TOUCHES_PANNEAUX, TOUCHES_VUE, lignesAide } from '../src/ui/raccourcis';
+import { RACCOURCIS, TOOL_KEYS, TOUCHES_ACTIONS, TOUCHES_PANNEAUX, TOUCHES_VUE, directionCurseur, lignesAide } from '../src/ui/raccourcis';
 
 const lire = (f: string): string => readFileSync('src/ui/' + f, 'utf8') as string;
 const clavier = RACCOURCIS.filter((r) => r.touches.length > 0);
@@ -70,5 +70,16 @@ describe('raccourcis clavier', () => {
   it('le gestionnaire du jeu passe par la table, sans lettre écrite en dur', () => {
     const app = lire('app.ts');
     for (const l of ['e', 'm', 'j', 'i', 'o', 'p', 'g', 'h', 'f', 'v', 'r', 'c']) expect(app.includes("k === '" + l + "'"), 'lettre en dur : ' + l).toBe(false);
+  });
+
+  it('le curseur au clavier suit les touches de vue, par 1 tuile ou 5 avec Maj', () => {
+    for (const t of TOUCHES_VUE) expect(directionCurseur(t), 'touche de vue sans direction : ' + t).not.toBeNull();
+    expect(directionCurseur('ArrowUp')).toEqual({ dx: 0, dy: -1 });
+    expect(directionCurseur('z')).toEqual({ dx: 0, dy: -1 });
+    expect(directionCurseur('q', true)).toEqual({ dx: -5, dy: 0 });
+    expect(directionCurseur('d')).toEqual({ dx: 1, dy: 0 });
+    expect(directionCurseur('ArrowDown', true)).toEqual({ dx: 0, dy: 5 });
+    expect(directionCurseur('e')).toBeNull();
+    expect(TOUCHES_ACTIONS.k).toBe('curseur');
   });
 });
