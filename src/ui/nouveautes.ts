@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 110,
+    titre: 'Fiche d’organe toujours visible',
+    date: '2026-12-08',
+    points: [
+      'Choisir un organe (ou le survoler, le viser au clavier, l’appuyer longuement au doigt) affiche sa fiche au-dessus du tiroir : description entière, coût et ce qui manque, dégâts, cadence, portée, vie, lieu de pose, et un bouton Codex.',
+      'Chaque bouton du tiroir dit son rôle en quelques mots. Sur téléphone, avec un organe en main, la fiche reste courte et « Détails » montre les chiffres.',
+    ],
+  },
+  {
     version: 109,
     titre: 'Nouveau boss : la Tour-phare',
     date: '2026-12-08',
@@ -52,15 +61,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Planètes 1 et 2, assaut 5 : le Rouleau-forge, un engin blindé qui écrase parois et organes. Toutes les 17 s, sa soupape s’ouvre dans un sifflet de vapeur et il devient fragile pendant 5 s.',
       'Épreuve : tiens un second anneau de défense et concentre ton tir à l’ouverture de la soupape. Préavis 3 assauts avant, fiche au Codex et haut fait « Soupape grillée ».',
-    ],
-  },
-  {
-    version: 104,
-    titre: 'Le Mécha-goliath vient plus tard',
-    date: '2026-12-08',
-    points: [
-      'L’assaut 10 est maintenant un assaut ordinaire. Le premier Mécha-goliath vient à l’assaut qui suit ton arrivée au stade 4 (au plus tard à l’assaut 30), avec une escorte plus nombreuse.',
-      'Le boss d’un assaut est décidé à l’annonce : le préavis, l’annonce et l’assaut disent toujours la même chose, même si tu changes de stade pendant le compte à rebours.',
     ],
   },
 ];
