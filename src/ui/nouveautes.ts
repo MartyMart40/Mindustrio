@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 106,
+    titre: 'Nouveau boss : le Gyrodyne-faucheur',
+    date: '2026-12-08',
+    points: [
+      'Dès la planète 2, assaut 8 : le Gyrodyne-faucheur, un appareil à deux rotors qui annonce chaque passe par une ligne rouge au sol, puis mitraille tout ce qui s’y trouve et plane au-dessus du cerveau.',
+      'Épreuve : ta première défense antiaérienne. Le préavis, 3 assauts avant, conseille 2 ou 3 aiguillons. Sans défense qui touche l’air, il repart au bout de 150 s, sans défaite. Haut fait « Hélice brisée ».',
+    ],
+  },
+  {
     version: 105,
     titre: 'Nouveau boss : le Rouleau-forge',
     date: '2026-12-08',
@@ -55,15 +64,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Au stade 3, un conseil estime quand le neurogel suffira pour le stade 4, prévient si le Mécha-goliath arrive avant, et dit combien de glandes passer sur le neurogel.',
       'Fluidité : quand l’affichage peine (en x8 surtout), la qualité baisse d’un coup plus franc, ce qui supprime l’essentiel des saccades.',
       'Partager une graine ou une progression marche aussi sans presse-papiers, et le bouton Retour du Codex garde le clavier au bon endroit.',
-    ],
-  },
-  {
-    version: 100,
-    titre: 'Cinématiques à passer',
-    date: '2026-12-08',
-    points: [
-      'Toutes les cinématiques (chute, voyage, essaimage, conquête, défaite) se passent avec Échap, Espace, Entrée, un toucher ou le bouton « Passer », sans rien sauter dans la partie.',
-      'Trois hauts faits : Soleil noir (25 humains tués pendant les éclipses), Éclat fatal (30 humains tués par l’éclat des cristaux) et Fin du brouillage (10 Brouilleurs abattus).',
     ],
   },
 ];
