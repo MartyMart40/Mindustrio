@@ -315,6 +315,30 @@ export class ChunkCache {
     this.tex.clear();
   }
 
+  /** vrai : les lichens du Massif ne sont pas cuits dans le sol, la passe animée (lichens.ts) les dessine et les fait onduler */
+  lichensVivants = false;
+  /** Retourne vrai si le réglage a changé (textures vidées : le décor composé doit être refait). */
+  setLichensVivants(on: boolean): boolean {
+    if (on === this.lichensVivants) return false;
+    this.lichensVivants = on;
+    this.tex.clear();
+    return true;
+  }
+  /**
+   * Couleur (r, g, b) d'un lichen telle qu'elle aurait été cuite dans le sol : le vert d'origine, voilé par la brume
+   * d'ambiance, puis par la désaturation et le voile du style (Néon, Encre), comme le reste de la texture.
+   */
+  teinteLichen(out: number[]): void {
+    let r = 156, g = 174, b = 106;
+    const hz = this.style.haze;
+    if (this.hazeOn) { r += (hz[0] - r) * hz[3]; g += (hz[1] - g) * hz[3]; b += (hz[2] - b) * hz[3]; }
+    const ps = paramsStyle(this.styleId);
+    if (ps.sol.desat > 0) { const l = 0.299 * r + 0.587 * g + 0.114 * b, k = 1 - ps.sol.desat; r = l + (r - l) * k; g = l + (g - l) * k; b = l + (b - l) * k; }
+    const v = ps.sol.voile;
+    r += (v[0] - r) * v[3]; g += (v[1] - g) * v[3]; b += (v[2] - b) * v[3];
+    out[0] = Math.round(r); out[1] = Math.round(g); out[2] = Math.round(b);
+  }
+
   /** détails fixes soignés (eau trouble du marais, rives irrégulières, cailloux, feuilles) ; faux en qualité Basse */
   jolie = false;
   private biomeId = 'prairie';
@@ -536,7 +560,7 @@ export class ChunkCache {
     {
       const bi = biomeOf(this.planet).id;
       const fa = new Path2D(), fb = new Path2D(), fc = new Path2D();
-      if (ajouterFixes(this, state, cx, cy, bi, fa, fb, fc) > 0) {
+      if (ajouterFixes(this, state, cx, cy, bi, fa, fb, fc, this.lichensVivants) > 0) {
         g.save();
         g.setTransform(TP, 0, 0, TP, -ox * TP, -oy * TP);
         remplirFixes(g, bi, fa, fb, fc);
