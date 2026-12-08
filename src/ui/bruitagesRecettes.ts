@@ -547,6 +547,18 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       T('sawtooth', 600 * r, 160 * r, 1.0, 0.04 * vol, 0, 0.03);
       N('bandpass', 1500, 900, 1.0, 0.04 * vol, 0.1, 0.8);
       break;
+    case 'regieRepli':
+      // l'antenne se replie : un glissando grave descendant (l'onde qui s'éteint), un claquement de vérins et un souffle de vapeur
+      T('sawtooth', 520 * r, 90 * r, 0.7, 0.05 * vol, 0, 0.02);
+      T('sine', 260 * r, 60 * r, 0.8, 0.07 * vol, 0.05, 0.02);
+      N('highpass', 3000, 1500, 0.5, 0.05 * vol, 0.3, 0.9, 0.05);
+      break;
+    case 'regieAntenne':
+      // l'antenne éclate : un craquement électrique, un fracas de métal, un grondement qui retombe
+      for (let k = 0; k < 4; k++) N('bandpass', 2600 - k * 400, 900, 0.05, 0.06 * vol, k * 0.04, 1.6, 0.002);
+      N('lowpass', 1600, 250, 0.8, 0.09 * vol, 0.05, 0.6, 0.01);
+      T('sawtooth', 700 * r, 90 * r, 0.5, 0.05 * vol, 0, 0.01);
+      break;
     case 'pompePlante':
       // la pompe se plante : un coup sourd de masse dans le sol, un grincement de vérins, puis le sifflement d'une vanne qui s'ouvre
       T('sine', 90 * r, 38 * r, 0.7, 0.12 * vol, 0, 0.004);

@@ -369,6 +369,28 @@ export class Juice {
         this.ring(ev.tx, ev.ty, 0.3, 3, 0.7, C_BIO, 0.2, true);
         break;
       }
+      case 'regieRepli': {
+        // l'antenne se replie : l'onde de brouillage s'effondre en un anneau bleu qui se resserre, étincelles et vapeur
+        this.ring(ev.x, ev.y, 0.9, 1.5, 0.9, C_EAU, 0.3, true);
+        this.ring(ev.x, ev.y, 0.6, 8, 0.8, C_EAU, 0.22, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 18, 0.7, 2.6, 1.2, 0.14, C_TEXTE, C_EAU, -0.5);
+        break;
+      }
+      case 'regieDeploie': {
+        // l'antenne se redéploie : une onde bleue part de la Régie vers le bord de la zone
+        this.ring(ev.x, ev.y, 0.5, 11, 1.1, C_EAU, 0.3, true);
+        break;
+      }
+      case 'regieAntenne': {
+        // l'antenne explose : gerbe d'étincelles, onde, tremblement bref
+        this.ring(ev.x, ev.y, 0.7, 7, 1.0, C_ROUGE, 0.34, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 34, 1.0, 5.5, 1.1, 0.16, C_EAU, C_PALE, 3);
+        this.burst(ev.x, ev.y, 12, 0.8, 3.5, 1, 0.14, C_DEBRIS, C_SOMBRE, 4);
+        if (this.vis(ev.x, ev.y, 14)) this.shake(3);
+        break;
+      }
       case 'pompePlante': {
         // la Pompe-vampire se plante : onde de choc verte, gerbe de terre, un tremblement bref (rien en Effets réduits)
         this.ring(ev.x, ev.y, 0.6, 7, 1.0, C_BIO, 0.3, true);

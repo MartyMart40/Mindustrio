@@ -19,7 +19,7 @@ import { nodeAt } from './world';
 const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur', 'eclaireur', 'sapeur', 'artilleur', 'barge', 'lancefilets', 'renifleur', 'chasseur', 'lanceflammes', 'brouilleur'];
 /** poids de tirage de base de chaque type. */
 const BASE_WEIGHT: Record<HumanId, number> = {
-  soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0, mecha: 0, croiseur: 0, zeppelin: 0, rouleau: 0, gyrodyne: 0, moissonneuse: 0, phare: 0, pompe: 0,
+  soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0, mecha: 0, croiseur: 0, zeppelin: 0, rouleau: 0, gyrodyne: 0, moissonneuse: 0, phare: 0, pompe: 0, regie: 0,
   eclaireur: 2, sapeur: 1.2, artilleur: 0.8, barge: 0.5,
   // riposte : nuls de base, ils ne sont tirés que si le joueur a des volants ou des fouisseuses (voir weights)
   lancefilets: 0, renifleur: 0, chasseur: 0, camion: 0,
@@ -90,6 +90,9 @@ function pompeAt(planet: number, n: number): HumanId | null {
 function bossFixe(planet: number, n: number): HumanId | null {
   // Pompe-vampire (bot : assaut forcé) : elle prend l'assaut demandé avant tout autre
   if (BOSS.pompe.force > 0 && n === BOSS.pompe.force) return 'pompe';
+  // Régie-antenne (bot : assaut forcé) : elle prend l'assaut demandé avant tout autre
+  const Rg = BOSS.regie;
+  if (Rg.force > 0 && n === Rg.force) return 'regie';
   // Tour-phare forcée par le bot : elle prend l'assaut demandé avant tout autre
   const T = BOSS.phare;
   if (T.force > 0 && n === T.force) return 'phare';
@@ -99,6 +102,10 @@ function bossFixe(planet: number, n: number): HumanId | null {
   // Gyrodyne-faucheur : première épreuve antiaérienne, dès la planète 2, à l'assaut 8 (ni un multiple de 10, ni 15 mod 20, ni l'assaut du Rouleau)
   const G = BOSS.gyrodyne;
   if (G.force > 0 ? n === G.force : planet >= G.planeteMin && n === G.assaut) return 'gyrodyne';
+  // Régie-antenne : l'épreuve du drapeau de ralliement et des postures, dès la planète 5, à l'assaut 4 (voisine du Brouilleur ordinaire de ces planètes). Assauts occupés
+  // sur ces planètes : Tour-phare 6, Gyrodyne 8, Pompe 10, Croiseur 15 et 20, Zeppelin 35 ; le 4 n'est voisin d'aucun (3 et 5 sont ordinaires), et le Mécha anticipé (assaut 11
+  // et plus, jamais à côté d'un boss) n'y perd aucune de ses places
+  if (Rg.force === 0 && planet >= Rg.planeteMin && n === Rg.assaut) return 'regie';
   // Tour-phare : l'épreuve de la nuit et du Fanal, dès la planète 3, à l'assaut 6 (ni un multiple de 10, ni 15 mod 20 ; à deux assauts du Gyrodyne 8, loin du Mécha anticipé qui ne vient qu'après le 10)
   if (T.force === 0 && planet >= T.planeteMin && n === T.assaut) return 'phare';
   // Moissonneuse-trancheuse : l'épreuve du réseau, à l'assaut 13 de la planète 1 et 15 de la planète 2 (jamais à côté du Rouleau 5, du Gyrodyne 8, du Croiseur 15 dès la
@@ -150,6 +157,7 @@ function budgetFor(n: number, alerte: number, boss: HumanId | null): number {
   if (boss === 'rouleau') return Math.floor(b * BOSS.rouleau.escorte);
   if (boss === 'moissonneuse') return Math.floor(b * BOSS.moissonneuse.escorte);
   if (boss === 'phare') return Math.floor(b * BOSS.phare.escorte);
+  if (boss === 'regie') return Math.floor(b * BOSS.regie.escorte); // épreuve : assaut ordinaire, escorte réduite
   if (boss === 'pompe') return Math.floor(b * BOSS.pompe.escorte); // l'assaut 10 n'est pas doublé : escorte réduite
   if (boss === 'gyrodyne') return Math.floor(b * BOSS.gyrodyne.escorte); // épreuve : assaut ordinaire, escorte réduite
   return Math.floor(boss !== null && (boss === 'mecha' || n % BOSS.every === 0) ? b * 2 : b); // (l'assaut 10 n'a plus de boss : il n'est pas doublé)

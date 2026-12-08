@@ -409,7 +409,7 @@ export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   // convoi de ravitaillement : camion blindé (jamais tiré dans un assaut, voir convoi.ts)
   | 'camion';
 /** Identifiants des boss humains (ceux dont HUMANS[id].boss est vrai : voir `estBoss` dans content.ts). Ajouter un boss : l'ajouter ici. */
-export type BossId = 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'pompe';
+export type BossId = 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'pompe' | 'regie';
 export interface Human {
   id: number; type: HumanId; x: number; y: number;
   hp: number; maxHp: number; cooldown: number;
@@ -463,6 +463,7 @@ export interface Human {
   /** Zeppelin : centre du cône du projecteur et organe suivi. */
   sx?: number; sy?: number; st?: number;
   /** Tour-phare : voir phare.ts pour les champs utilisés. */
+  /** Régie-antenne : voir regie.ts pour les champs utilisés (cd3 phase, cd2 tics de phase, nac = [vie de l'antenne], hp0 et bq = blindage). */
   /** Pompe-vampire : contenu de la cuve et réserve de départ par matière (voir pompe.ts). */
   cuve?: number[];
   /** Moissonneuse-trancheuse : réserve de dégâts que son blindage encaisse encore (voir BOSS.moissonneuse.plafond). */
@@ -797,6 +798,10 @@ export type SimEvent =
   | { type: 'pompeAspire'; x: number; y: number; tx: number; ty: number; pris: Cost }
   | { type: 'pompePleine'; x: number; y: number }
   | { type: 'pompeRend'; x: number; y: number; rendu: Cost }
+  /** Régie-antenne : l'antenne se replie pour recharger (brouillage coupé, fenêtre d'attaque), se redéploie (brouillage rétabli), est détruite pour de bon. */
+  | { type: 'regieRepli'; x: number; y: number }
+  | { type: 'regieDeploie'; x: number; y: number }
+  | { type: 'regieAntenne'; x: number; y: number }
   | { type: 'bossCanon'; x: number; y: number; tx: number; ty: number }
   | { type: 'bossBombe'; x: number; y: number; r: number }
   | { type: 'bossTombe'; boss: HumanId; x: number; y: number; reward: Cost }

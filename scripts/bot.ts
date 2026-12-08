@@ -65,6 +65,8 @@ const sansAdaptations = process.argv.includes('--sans-adaptations');
 { const a = process.argv.find((x) => x === '--x-moissonneuse' || x.startsWith('--x-moissonneuse=')); if (a !== undefined) BOSS.moissonneuse.force = a.includes('=') ? Number(a.split('=')[1]) : 12; }
 /** --x-phare[=N] : force la Tour-phare à l'assaut N (6 par défaut), sur n'importe quelle planète ; à lire avec --journal-boss (journal « boss phare tombé » ou « reparti » : durée du combat à moins de 30 tuiles, organes perdus, extinctions de la lanterne, fanaux captés). */
 { const a = process.argv.find((x) => x === '--x-phare' || x.startsWith('--x-phare=')); if (a !== undefined) BOSS.phare.force = a.includes('=') ? Number(a.split('=')[1]) : 6; }
+/** --x-regie[=N] : force la Régie-antenne à l'assaut N (4 par défaut), sur n'importe quelle planète ; à lire avec --journal-boss (journal « boss regie tombé » ou « reparti » : durée du combat à moins de 30 tuiles, organes perdus, recharges de l'antenne, créatures brouillées mesurées, antenne brisée). */
+{ const a = process.argv.find((x) => x === '--x-regie' || x.startsWith('--x-regie=')); if (a !== undefined) BOSS.regie.force = a.includes('=') ? Number(a.split('=')[1]) : 4; }
 /** --x-pompe[=N] : force la Pompe-vampire à l'assaut N (10 par défaut), sur n'importe quelle planète ; à lire avec --journal-boss (journal « boss pompe tombé » ou « reparti » : durée du combat à moins de 30 tuiles, organes perdus, vol total mesuré et rendu de la cuve). */
 { const a = process.argv.find((x) => x === '--x-pompe' || x.startsWith('--x-pompe=')); if (a !== undefined) BOSS.pompe.force = a.includes('=') ? Number(a.split('=')[1]) : 10; }
 /** --x-sans-dca : supprime à chaque tic toute défense antiaérienne (organes qui touchent l'air, méduses, ruche, créatures volantes) : le Gyrodyne-faucheur doit alors repartir de lui-même (journal « reparti »). */
@@ -978,6 +980,7 @@ function evolveStep(reserve: Cost, saving: boolean): void {
 const stats = { overdrives: 0, placed: 0, cuts: 0, organsLost: 0, organsPlaced: 0, famine: 0, pruned: 0, stageAt: [0, 0, 0, 0, 0], bioSum: 0, bioMax: 0, samples: 0, minBrain: s.brain.hp, upkeepSum: 0 };
 const total = minutes * 60 * TPS;
 const journal: string[] = [];
+const orgHistAt = (tick: number): number => { let n = 0; for (const o of orgHist) if (o.tick <= tick) n = o.n; return n; };
 const now = (i: number): string => (i / TPS / 60).toFixed(1);
 
 /** Invariants de l'état : stock fini et positif, réseau en arbre, dérivés cohérents. Lance une erreur sinon. */
@@ -1578,12 +1581,14 @@ function courbeLine(i: number): void {
 }
 /** sim-01 : compte des unités humaines apparues (voir la ligne UNITES). */
 /** sim-02 : doctrines annoncées et incidents survenus (ligne DOCTRINES). */
-let moissonCoupes = 0, moissonChauffes = 0, phareExt = 0, phareLeurres = 0, phareTirs = 0;
+let moissonCoupes = 0, moissonChauffes = 0, phareExt = 0, phareLeurres = 0, phareTirs = 0, regieRepli = 0, regieAntenneBrisee = 0;
 /** Pompe-vampire : matière aspirée et rendue pendant la partie (par matière), pour le journal. */
 const pompeVol: Record<string, number> = {}, pompeRendu: Record<string, number> = {};
 const somme = (o: Record<string, number>): number => Object.values(o).reduce((a, b) => a + b, 0);
 const texteMatieres = (o: Record<string, number>): string => Object.keys(o).filter((k) => o[k] >= 0.5).map((k) => `${k} ${Math.round(o[k])}`).join(' ') || 'rien';
-const bossMemo = new Map<number, { boss: string; tick: number; organs: number; cuts: number; cree: number; canon: number; near?: { tick: number; organs: number } }>();
+const bossMemo = new Map<number, { boss: string; tick: number; organs: number; cuts: number; cree: number; canon: number; near?: { tick: number; organs: number; fond: number } }>();
+/** journal-boss : organes perdus cumulés, relevés toutes les 15 s, pour estimer le bruit de fond (pertes par seconde sur les 4 minutes qui précèdent l'arrivée du boss, hors boss). */
+const orgHist: { tick: number; n: number }[] = [];
 let bossShots = 0;
 /** Zeppelin : nacelles tombées, tapis de bombes annoncés, parachutages, impacts d'épave (compteurs de la partie, pour le journal). */
 let zepNac = 0, zepAlertes = 0, zepParas = 0, zepImpacts = 0;
@@ -1703,6 +1708,8 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'pompePlante') { for (const k of Object.keys(pompeVol)) delete pompeVol[k]; for (const k of Object.keys(pompeRendu)) delete pompeRendu[k]; journal.push(`P${s.planet} pompe plantée ${now(i)} (stock biomasse ${Math.round(s.stock.biomasse)} fer ${Math.round(s.stock.fer)} chitine ${Math.round(s.stock.chitine)})`); }
     else if (e.type === 'pompePleine') journal.push(`P${s.planet} pompe cuve pleine ${now(i)} (vol ${texteMatieres(pompeVol)})`);
     else if (e.type === 'phareExtinction') phareExt++;
+    else if (e.type === 'regieRepli') regieRepli++;
+    else if (e.type === 'regieAntenne') regieAntenneBrisee++;
     else if (e.type === 'phareLeurre') phareLeurres++;
     else if (e.type === 'phareTir') phareTirs++;
     else if (e.type === 'moissonCoupe') moissonCoupes++;
@@ -1711,8 +1718,8 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'zepAlerte') zepAlertes++;
     else if (e.type === 'zepParachutes') zepParas++;
     else if (e.type === 'zepImpact') { zepImpacts++; journal.push(`P${s.planet} zeppelin écrasé ${now(i)}`); }
-    else if (e.type === 'bossTombe') { if (e.boss === 'zeppelin' && lcStats.tombe < 0) lcStats.tombe = s.tick; const m = [...bossMemo.values()].filter((x) => x.boss === e.boss).pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}${e.boss === 'moissonneuse' ? `, coupes de la scie ${moissonCoupes}, surchauffes ${moissonChauffes}` : ''}${e.boss === 'phare' ? `, tirs du canon-lampe ${phareTirs}, extinctions ${phareExt}, fanaux captés ${phareLeurres}` : ''}${e.boss === 'pompe' ? `, vol total ${Math.round(somme(pompeVol))} (${texteMatieres(pompeVol)}), rendu ${Math.round(somme(pompeRendu))}, perte nette ${Math.round(somme(pompeVol) - somme(pompeRendu))}` : ''}, cerveau ${Math.round(s.brain.hp)}${m.near !== undefined ? `, combat à moins de 30 tuiles ${Math.round((s.tick - m.near.tick) / TPS)} s (organes perdus ${stats.organsLost - m.near.organs})` : ''}${e.boss === 'zeppelin' ? `, nacelles tombées ${zepNac}, tapis de bombes ${zepAlertes}, parachutages ${zepParas}` : ''}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
-    else if (e.type === 'bossRepart') { const m = [...bossMemo.values()].filter((x) => x.boss === e.boss).pop(); journal.push(`P${s.planet} boss ${e.boss} reparti ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}${e.boss === 'moissonneuse' ? `, coupes de la scie ${moissonCoupes}, surchauffes ${moissonChauffes}` : ''}${e.boss === 'phare' ? `, tirs du canon-lampe ${phareTirs}, extinctions ${phareExt}, fanaux captés ${phareLeurres}` : ''}${e.boss === 'pompe' ? `, vol total ${Math.round(somme(pompeVol))} (${texteMatieres(pompeVol)}), rendu 0, perte nette ${Math.round(somme(pompeVol))}` : ''}, cerveau ${Math.round(s.brain.hp)}${m.near !== undefined ? `, combat à moins de 30 tuiles ${Math.round((s.tick - m.near.tick) / TPS)} s (organes perdus ${stats.organsLost - m.near.organs})` : ''})` : '')); }
+    else if (e.type === 'bossTombe') { if (e.boss === 'zeppelin' && lcStats.tombe < 0) lcStats.tombe = s.tick; const m = [...bossMemo.values()].filter((x) => x.boss === e.boss).pop(); journal.push(`P${s.planet} boss ${e.boss} tombé ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}, tirs de canon ${bossShots - m.canon}${e.boss === 'moissonneuse' ? `, coupes de la scie ${moissonCoupes}, surchauffes ${moissonChauffes}` : ''}${e.boss === 'phare' ? `, tirs du canon-lampe ${phareTirs}, extinctions ${phareExt}, fanaux captés ${phareLeurres}` : ''}${e.boss === 'regie' ? `, recharges de l'antenne ${regieRepli}, antenne brisée ${regieAntenneBrisee}` : ''}${e.boss === 'pompe' ? `, vol total ${Math.round(somme(pompeVol))} (${texteMatieres(pompeVol)}), rendu ${Math.round(somme(pompeRendu))}, perte nette ${Math.round(somme(pompeVol) - somme(pompeRendu))}` : ''}, cerveau ${Math.round(s.brain.hp)}${m.near !== undefined ? `, combat à moins de 30 tuiles ${Math.round((s.tick - m.near.tick) / TPS)} s (organes perdus ${stats.organsLost - m.near.organs}, bruit de fond estimé ${(m.near.fond * (s.tick - m.near.tick) / TPS).toFixed(1)})` : ''}${e.boss === 'zeppelin' ? `, nacelles tombées ${zepNac}, tapis de bombes ${zepAlertes}, parachutages ${zepParas}` : ''}${meduse ? `, nids de méduse ${[...s.organs.values()].filter((o) => o.type === 'meduse').length}, méduses vivantes ${meduseCharge(s)}` : ''})` : '')); }
+    else if (e.type === 'bossRepart') { const m = [...bossMemo.values()].filter((x) => x.boss === e.boss).pop(); journal.push(`P${s.planet} boss ${e.boss} reparti ${now(i)}` + (m ? ` après ${Math.round((s.tick - m.tick) / TPS)} s (organes perdus ${stats.organsLost - m.organs}, coupes ${stats.cuts - m.cuts}, créatures perdues ${creaturesLost - m.cree}${e.boss === 'moissonneuse' ? `, coupes de la scie ${moissonCoupes}, surchauffes ${moissonChauffes}` : ''}${e.boss === 'phare' ? `, tirs du canon-lampe ${phareTirs}, extinctions ${phareExt}, fanaux captés ${phareLeurres}` : ''}${e.boss === 'regie' ? `, recharges de l'antenne ${regieRepli}, antenne brisée ${regieAntenneBrisee}` : ''}${e.boss === 'pompe' ? `, vol total ${Math.round(somme(pompeVol))} (${texteMatieres(pompeVol)}), rendu 0, perte nette ${Math.round(somme(pompeVol))}` : ''}, cerveau ${Math.round(s.brain.hp)}${m.near !== undefined ? `, combat à moins de 30 tuiles ${Math.round((s.tick - m.near.tick) / TPS)} s (organes perdus ${stats.organsLost - m.near.organs}, bruit de fond estimé ${(m.near.fond * (s.tick - m.near.tick) / TPS).toFixed(1)})` : ''})` : '')); }
     else if (e.type === 'arbreAssaut') { journal.push(`P${s.planet} arbre posé ${now(i)}`); arb.assauts++; }
     else if (e.type === 'arbreAcheve') { journal.push(`P${s.planet} arbre achevé ${now(i)}`); arb.acheves++; fin.arbre = true; }
     else if (e.type === 'arbreAbattu') { journal.push(`P${s.planet} arbre abattu ${now(i)}${e.fini ? '' : ' (chantier)'}`); arb.abattus++; if (e.fini) arb.achevesFinis++; }
@@ -1736,15 +1743,16 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'convoiFin' && e.detruit) convoiStats.pilles++;
   }
   // journal-boss : l'instant où le boss passe à moins de 30 tuiles du cerveau (début du vrai combat, la marche d'approche ne compte pas)
-  if (journalBoss && bossMemo.size > 0) for (const h of s.humans.values()) { const m = bossMemo.get(h.id); if (m !== undefined && m.near === undefined && h.hp > 0 && Math.hypot(h.x - s.brain.x, h.y - s.brain.y) < 30) m.near = { tick: s.tick, organs: stats.organsLost }; }
+  if (journalBoss && bossMemo.size > 0) for (const h of s.humans.values()) { const m = bossMemo.get(h.id); if (m !== undefined && m.near === undefined && h.hp > 0 && Math.hypot(h.x - s.brain.x, h.y - s.brain.y) < 30) { const ref = orgHist.find((o) => o.tick >= m.tick - 240 * TPS) ?? orgHist[0]; const dt = ref === undefined ? 0 : (m.tick - ref.tick) / TPS; const fond = ref !== undefined && dt > 30 && ref.tick <= m.tick ? (orgHistAt(m.tick) - ref.n) / dt : 0; m.near = { tick: s.tick, organs: stats.organsLost, fond }; } }
   if (journalBoss && i % (15 * TPS) === 0) {
+    orgHist.push({ tick: s.tick, n: stats.organsLost });
     for (const h of s.humans.values()) {
       if (!estBoss(h.type)) continue;
       let cre = 0, hum = 0, def = 0;
       for (const c of s.creatures.values()) if (c.hp > 0) cre++;
       for (const o of s.humans.values()) if (Math.hypot(o.x - h.x, o.y - h.y) < 25) hum++;
       for (const o of s.organs.values()) if (o.type === 'aiguillon' || o.type === 'epine' || o.type === 'bombarde') def++;
-      console.log(`BOSSJ ${(i / TPS / 60).toFixed(1)} min | assaut ${s.waves.number} | ${h.type} vie ${Math.round(h.hp)}/${Math.round(h.maxHp)} dist ${Math.round(Math.hypot(h.x - s.brain.x, h.y - s.brain.y))} | créatures ${cre} organes ${s.organs.size} (défense ${def}) | humains<25 ${hum} | bio ${s.stock.biomasse | 0} | cerveau ${Math.round(s.brain.hp)}`);
+      console.log(`BOSSJ ${(i / TPS / 60).toFixed(1)} min | assaut ${s.waves.number} | ${h.type} vie ${Math.round(h.hp)}/${Math.round(h.maxHp)} dist ${Math.round(Math.hypot(h.x - s.brain.x, h.y - s.brain.y))} | créatures ${cre} organes ${s.organs.size} (défense ${def}) | humains<25 ${hum} | pertes ${stats.organsLost} | bio ${s.stock.biomasse | 0} | cerveau ${Math.round(s.brain.hp)}`);
     }
   }
   if (check && i % 300 === 0) verify(i);

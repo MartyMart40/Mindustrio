@@ -3618,7 +3618,8 @@ export class Hud {
     setClass(this.bossEl, 'vx-moissonneuse', b.type === 'moissonneuse');
     setClass(this.bossEl, 'vx-phare', b.type === 'phare');
     setClass(this.bossEl, 'vx-pompe', b.type === 'pompe');
-    setClass(this.bossEl, 'vx-soupape', b.etat === 'soupape ouverte' || b.etat === 'scie surchauffée' || b.etat === 'lanterne exposée');
+    setClass(this.bossEl, 'vx-regie', b.type === 'regie');
+    setClass(this.bossEl, 'vx-soupape', b.etat === 'soupape ouverte' || b.etat === 'scie surchauffée' || b.etat === 'lanterne exposée' || b.etat === 'antenne repliée');
     setClass(this.bossEl, 'vx-protege', b.nacelles.some((v) => v > 0));
     this.bossEl.setAttribute('aria-valuenow', String(b.pct));
     this.bossEl.setAttribute('aria-label', b.nom + ', ' + b.pct + ' % de vie');

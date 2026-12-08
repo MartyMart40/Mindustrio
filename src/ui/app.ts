@@ -135,7 +135,7 @@ import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
 import { suiviAssautVide, suivreAssautReplie } from './replie';
 import { Hud, nodeLabel } from './hud';
 import { TOOL_KEYS, TOUCHES_ACTIONS, TOUCHES_PANNEAUX, TOUCHES_VUE, directionCurseur } from './raccourcis';
-import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien, bossConseilReseau, bossConseilNuit, bossConseilStock, branchesFragilesIndice, recompenseTexte } from './boss';
+import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien, bossConseilReseau, bossConseilNuit, bossConseilStock, bossConseilRalliement, branchesFragilesIndice, recompenseTexte } from './boss';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
 import { CONSEIL_CONVOI, GROUPE_CONVOI, aDesBibittesDAttaque, convoiAnnonceJournal, convoiAnnonceTexte, convoiArriveTexte, convoiBilan, convoiCamionTexte } from './convoi';
@@ -3012,6 +3012,7 @@ export function mount(root: HTMLElement): void {
             adviseOnce('boss-' + ev.boss, bossConseil(ev.boss));
             { const rs = bossConseilReseau(game, ev.boss); if (rs !== null) adviseOnce('boss-reseau', rs); }
             { const nu = bossConseilNuit(game, ev.boss); if (nu !== null) adviseOnce('boss-nuit', nu); }
+            { const ra = bossConseilRalliement(game, ev.boss); if (ra !== null) adviseOnce('boss-ralliement', ra); }
             { const st = bossConseilStock(game, ev.boss); if (st !== null) adviseOnce('boss-stock', st); }
             { const dca = bossConseilAerien(game, ev.boss); if (dca !== null) adviseOnce(ev.boss === 'gyrodyne' ? 'boss-dca-gyrodyne' : 'boss-dca', dca); }
             sfx.play('alerte');
@@ -3132,6 +3133,18 @@ export function mount(root: HTMLElement): void {
           break;
         case 'gyroRage':
           hud.toast('Le Gyrodyne-faucheur fume : il est presque à terre, mais il accélère ses passes.', 'good', { x: ev.x, y: ev.y }, 'boss-rage');
+          break;
+        case 'regieRepli':
+          // l'antenne de la Régie se replie : brouillage coupé, la Régie est exposée, c'est le moment de lancer la meute
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 80) sfx.play('regieRepli');
+          adviseOnce('regie-repli', 'L’antenne de la Régie se replie pour recharger : le brouillage est coupé (le cercle bleu s’éteint), la Régie s’arrête et la coque encaisse ' + Math.round(BOSS.regie.fuiteRepli * 100) + ' % des dégâts (anneau rouge). Lance ta meute dessus, ton drapeau de ralliement les regroupe !');
+          break;
+        case 'regieDeploie':
+          hud.toast('L’antenne de la Régie se redéploie : le brouillage reprend dans le cercle bleu, drapeau et postures y sont coupés.', 'bad', { x: ev.x, y: ev.y }, 'regie-deploie');
+          break;
+        case 'regieAntenne':
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 90) sfx.play('regieAntenne');
+          adviseOnce('regie-antenne', 'L’antenne de la Régie est brisée : plus de brouillage ni d’ordres, et la coque encaisse tous les coups. Achève-la.');
           break;
         case 'pompePlante':
           // la Pompe-vampire se plante : le sol tremble, les tuyaux plongent et la cuve s'ouvre

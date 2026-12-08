@@ -7,6 +7,7 @@ import { bossDe, bossOf, MECHA_ASSAUT_MIN, MECHA_STADE } from '../sim/waves';
 import { branchesFragiles } from '../sim/tentacles';
 import { phareExposee, phareLanterneVive } from '../sim/phare';
 import { pompePlafondMatiere, pompeRemplissage } from '../sim/pompe';
+import { regieAntenneVive, regieRepliee } from '../sim/regie';
 import { estNuit } from '../sim/noctule';
 import type { Cost, GameState, HumanId, Pt } from '../sim/types';
 
@@ -51,6 +52,14 @@ function etatPhare(h: { cd3?: number; nac?: number[]; goal?: number }): string {
   return h.goal !== undefined && h.goal > 0 ? 'faisceau capté par un fanal' : 'faisceau allumé';
 }
 
+/** Régie-antenne : mot affiché dans la barre selon son état (cd3 : 0 antenne déployée, 1 antenne repliée pour recharger, 3 départ ; nac[0] : vie de l'antenne). */
+function etatRegie(h: { cd3?: number; nac?: number[] }): string {
+  if (h.cd3 === 3) return 'repart';
+  if (!regieAntenneVive(h)) return 'antenne brisée';
+  if (regieRepliee(h)) return 'antenne repliée';
+  return 'antenne déployée';
+}
+
 /** Pompe-vampire : mot affiché dans la barre selon son état (cd3 : 0 en route, 1 plantée : elle aspire, 2 cuve pleine, 3 départ). */
 function etatPompe(h: { cd3?: number }): string {
   return h.cd3 === 1 ? 'aspire ton stock' : h.cd3 === 2 ? 'cuve pleine' : h.cd3 === 3 ? 'repart' : 'en route';
@@ -63,25 +72,25 @@ export function bossBarre(state: GameState): BossBarre | null {
   for (const h of state.humans.values()) {
     if (h.hp <= 0 || !estBossType(h.type)) continue;
     n++;
-    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac, etat: h.type === 'rouleau' ? (h.cd3 === 1 ? 'soupape ouverte' : 'blindé') : h.type === 'gyrodyne' ? ETAT_GYRODYNE[h.cd3 ?? 0] ?? '' : h.type === 'moissonneuse' ? etatMoissonneuse(h) : h.type === 'phare' ? etatPhare(h) : h.type === 'pompe' ? etatPompe(h) : '', cuve: h.type === 'pompe' ? (h.cuve === undefined ? 0 : pompeRemplissage(h)) : null };
+    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac, etat: h.type === 'rouleau' ? (h.cd3 === 1 ? 'soupape ouverte' : 'blindé') : h.type === 'gyrodyne' ? ETAT_GYRODYNE[h.cd3 ?? 0] ?? '' : h.type === 'moissonneuse' ? etatMoissonneuse(h) : h.type === 'phare' ? etatPhare(h) : h.type === 'pompe' ? etatPompe(h) : h.type === 'regie' ? etatRegie(h) : '', cuve: h.type === 'pompe' ? (h.cuve === undefined ? 0 : pompeRemplissage(h)) : null };
   }
   if (best === null) return null;
   const frac = Math.max(0, Math.min(1, best.maxHp > 0 ? best.hp / best.maxHp : 0));
-  const nacelles = best.nac === undefined ? [] : best.nac.map((v) => Math.max(0, Math.min(1, v / Math.max(1, best.maxHp * (best.type === 'phare' ? BOSS.phare.lanterne : BOSS.zeppelin.nacelleHp)))));
+  const nacelles = best.nac === undefined ? [] : best.nac.map((v) => Math.max(0, Math.min(1, v / Math.max(1, best.maxHp * (best.type === 'phare' ? BOSS.phare.lanterne : best.type === 'regie' ? BOSS.regie.antenne : BOSS.zeppelin.nacelleHp)))));
   return { type: best.type, nom: HUMANS[best.type].name, frac, pct: Math.max(1, Math.ceil(frac * 100)), autres: n - 1, critique: frac < 0.25, nacelles, etat: best.etat, cuve: best.cuve };
 }
 
 /**
  * Prochain assaut de boss à partir de l'assaut courant (inclus s'il est en calme), ou null s'il n'y en a pas dans les 40 prochains.
  * Le boss de l'assaut annoncé est celui décidé par la simulation ; les suivants sont prévus d'après le stade actuel. `sansMecha` :
- * saute le Mécha-goliath ; `sansRouleau` : saute les boss d'épreuve (Rouleau-forge, Gyrodyne-faucheur, Moissonneuse-trancheuse, Tour-phare, Pompe-vampire). Pur.
+ * saute le Mécha-goliath ; `sansRouleau` : saute les boss d'épreuve (Rouleau-forge, Gyrodyne-faucheur, Moissonneuse-trancheuse, Tour-phare, Pompe-vampire, Régie-antenne). Pur.
  */
 export function bossProchain(state: GameState, sansMecha = false, sansRouleau = false): { boss: HumanId; assaut: number } | null {
   const w = state.waves;
   const from = w.phase === 'assaut' ? w.number + 1 : w.number;
   for (let n = from; n < from + 40; n++) {
     const b = bossDe(state, n);
-    if (b !== null && !(sansMecha && b === 'mecha') && !(sansRouleau && (b === 'rouleau' || b === 'gyrodyne' || b === 'moissonneuse' || b === 'phare' || b === 'pompe'))) return { boss: b, assaut: n };
+    if (b !== null && !(sansMecha && b === 'mecha') && !(sansRouleau && (b === 'rouleau' || b === 'gyrodyne' || b === 'moissonneuse' || b === 'phare' || b === 'pompe' || b === 'regie'))) return { boss: b, assaut: n };
   }
   return null;
 }
@@ -106,6 +115,11 @@ export function premierBoss(planet: number): { boss: HumanId; assaut: number } {
  * l'arrivée au stade 4. Pur.
  */
 export function preavisBoss(planet: number, stade: number, numero: number, mechaDone = false, vu: (id: string) => boolean = () => false): { id: string; texte: string } | null {
+  // Régie-antenne : l'épreuve du drapeau de ralliement et des postures, trois assauts avant, avec la parade à poser
+  const Rg = BOSS.regie;
+  if (Rg.force === 0 && bossOf(planet, Rg.assaut) === 'regie' && numero < Rg.assaut && numero >= Rg.assaut - PREAVIS_BOSS_ASSAUTS && !vu('boss-preavis:regie:' + planet)) {
+    return { id: 'boss-preavis:regie:' + planet, texte: 'Une ' + HUMANS.regie.name + ' brouillera l’assaut ' + Rg.assaut + ' : antenne déployée, elle coupe le drapeau de ralliement et les postures de tes créatures dans un cercle de ' + Rg.rayon + ' tuiles autour d’elle (le cercle bleu au sol). Pose ton drapeau de ralliement (outil Ralliement) HORS de ce cercle pour regrouper la meute, puis lance-la sur la Régie quand son antenne se replie pour recharger : elle s’arrête et s’expose. Tes défenses fixes ne sont pas brouillées.' };
+  }
   // Rouleau-forge : le tout premier boss, annoncé trois assauts avant (son id est propre à la planète)
   const R = BOSS.rouleau;
   if (R.force === 0 && bossOf(planet, R.assaut) === 'rouleau' && numero < R.assaut && numero >= R.assaut - PREAVIS_BOSS_ASSAUTS && !vu('boss-preavis:rouleau:' + planet)) {
@@ -144,6 +158,7 @@ export function preavisBoss(planet: number, stade: number, numero: number, mecha
 
 /** Phrase d'annonce d'un boss, pour le panneau Assaut et la notification. */
 export function bossAnnonce(boss: HumanId, assaut: number): string {
+  if (boss === 'regie') return 'Assaut ' + assaut + ' : la Régie-antenne approche. Épreuve : le drapeau de ralliement et les postures. Elle brouille tes créatures dans un grand cercle bleu et coordonne son escorte : regroupe ta meute avec un drapeau hors du cercle, et frappe quand l’antenne se replie.';
   if (boss === 'pompe') return 'Assaut ' + assaut + ' : la Pompe-vampire approche. Épreuve : ton économie. Elle se plante près du cerveau et aspire ton stock vers sa cuve (jauge verte) : abats-la avant que la cuve soit pleine pour en récupérer l’essentiel.';
   if (boss === 'phare') return 'Assaut ' + assaut + ' : la Tour-phare approche. Épreuve : la nuit et le Fanal. Son faisceau révèle et fragilise ce qu’il éclaire ; un Fanal allumé le détourne, et sa lanterne s’expose quand elle surchauffe : tire dessus.';
   if (boss === 'moissonneuse') return 'Assaut ' + assaut + ' : la Moissonneuse-trancheuse approche. Épreuve : ton réseau de tentacules. Elle tranche les branches sans second chemin (trait rouge sur sa cible) : boucle ton réseau et défends tes branches.';
@@ -156,6 +171,7 @@ export function bossAnnonce(boss: HumanId, assaut: number): string {
 
 /** Résumé d'un boss pour la ligne d'état du panneau Assaut. */
 export function bossResume(boss: HumanId): string {
+  if (boss === 'regie') return 'la Régie-antenne mène la charge : son antenne brouille drapeau et postures dans le cercle bleu. Ralliement hors du cercle, puis meute sur elle quand l’antenne se replie.';
   if (boss === 'pompe') return 'la Pompe-vampire mène la charge : elle se plante et aspire ton stock par un tuyau vert jusqu’au cerveau. Abats-la avant que sa cuve soit pleine.';
   if (boss === 'phare') return 'la Tour-phare mène la charge : son faisceau balaie tes organes et renforce l’escorte. Un Fanal allumé le détourne ; abats la lanterne quand elle surchauffe.';
   if (boss === 'moissonneuse') return 'la Moissonneuse-trancheuse mène la charge : elle vise et tranche tes branches les plus fragiles (trait rouge au sol). Un second chemin les sauve.';
@@ -169,6 +185,7 @@ export function bossResume(boss: HumanId): string {
 
 /** Conseil court d'affrontement, affiché une fois. */
 export function bossConseil(boss: HumanId): string {
+  if (boss === 'regie') return 'La Régie-antenne roule vers ton cerveau jusqu’à ' + BOSS.regie.arret + ' tuiles, sans jamais le toucher. Antenne déployée (' + Math.round(BOSS.regie.deploie / 30) + ' s), elle brouille les phéromones dans un cercle de ' + BOSS.regie.rayon + ' tuiles : tes créatures qui y entrent oublient le drapeau de ralliement et les postures de leur couveuse (retour à la Chasse simple) et ses humains y frappent ' + Math.round((BOSS.regie.bonus - 1) * 100) + ' % plus fort, ordres coordonnés (traits bleus). Tes défenses fixes ne sont pas brouillées. Puis l’antenne se replie ' + Math.round(BOSS.regie.recharge / 30) + ' s pour recharger : plus de brouillage, la Régie s’arrête et s’expose (anneau rouge). Tant que l’antenne tient, la coque ne subit que ' + Math.round(BOSS.regie.fuite * 100) + ' % des dégâts, et ' + Math.round(BOSS.regie.fuiteRepli * 100) + ' % pendant la recharge. Contre-jeu : plante le drapeau de ralliement hors du cercle (les créatures s’y regroupent), puis lance la meute dessus quand l’antenne se replie ; abats l’antenne pour couper le brouillage pour de bon.';
   if (boss === 'pompe') return 'La Pompe-vampire ne tire pas : elle roule jusqu’à ' + BOSS.pompe.plante + ' tuiles du cerveau, se plante et aspire une fois par seconde une part de ton stock (biomasse, fer, chitine) vers sa cuve de verre, un long tuyau vert la reliant au cerveau. Elle ne prend jamais plus de ' + Math.round(BOSS.pompe.plafond * 100) + ' % de ce que tu avais à son arrivée (' + BOSS.pompe.plafondAbs + ' par matière au plus), et jamais sous ' + BOSS.pompe.plancherBio + ' de biomasse : pas de famine à cause d’elle. La jauge verte sous sa barre montre sa cuve. Abats-la avant qu’elle soit pleine : à sa chute, ' + Math.round(BOSS.pompe.rendu * 100) + ' % de la cuve te revient, plus un butin. Cuve pleine, elle ferme ses vannes et repart avec tout. Pour t’en protéger : une défense forte autour du cerveau, et un revenu qui remplace vite ce qu’elle prend.';
   if (boss === 'phare') return 'La Tour-phare roule lentement vers ton cerveau, sans jamais le toucher. Son grand faisceau (tache de ' + BOSS.phare.rayon + ' tuiles) glisse d’organe en organe : ce qu’il éclaire rougit, encaisse ' + Math.round(BOSS.zeppelin.litMult * 100) + ' % des dégâts pendant ' + Math.round(BOSS.phare.lit / 30) + ' s et reçoit les tirs de son canon-lampe ; les soldats dans la lumière frappent ' + Math.round((BOSS.phare.bonus - 1) * 100) + ' % plus fort et les noctules éblouies fuient. Tant que sa lanterne tient, la tour ne subit que ' + Math.round(BOSS.phare.fuite * 100) + ' % des dégâts (le reste va à la lanterne, sous sa lentille). Toutes les ' + Math.round((BOSS.phare.balayage + BOSS.phare.extinction) / 30) + ' s, elle s’arrête et surchauffe ' + Math.round(BOSS.phare.extinction / 30) + ' s : faisceau éteint, lanterne rouge et exposée, qui encaisse bien plus. Contre-jeu : la nuit, un Fanal allumé à moins de ' + BOSS.phare.leurre + ' tuiles capte son faisceau et l’arrête à ' + BOSS.phare.arret + ' tuiles de lui (de jour il reste inerte) ; ailleurs, concentre le tir sur la lanterne quand elle surchauffe. Une fois la lanterne brisée, plus de lumière du tout : la tour n’est plus qu’une cible, et tes noctules reprennent la nuit.';
   if (boss === 'moissonneuse') return 'La Moissonneuse-trancheuse ne tire pas et ne touche ni au cerveau ni aux organes : elle choisit la branche qui nourrit le plus d’organes sans second chemin, marche droit dessus (trait rouge pulsé au sol, anneau rouge sur la branche) et la tranche. Au plus ' + BOSS.moissonneuse.coupesMinute + ' coupes par minute ; toutes les ' + BOSS.moissonneuse.serie + ' coupes sa scie surchauffe ' + Math.round(BOSS.moissonneuse.surchauffe / 30) + ' s (vapeur blanche) : elle s’arrête et subit ' + Math.round(BOSS.moissonneuse.ouvert * 100) + ' % des dégâts, frappe alors. Contre-jeu : boucle ton réseau (un second tentacule qui touche la branche la sauve), place des défenses le long des branches, et laisse la cicatrisation recoller les coupes : elle rebranche les plaies calmes quand la Moissonneuse est partie.';
@@ -213,6 +230,7 @@ export function bossConseilAerien(state: GameState, boss: HumanId): string | nul
 
 /** Alerte à l'arrivée du boss. */
 export function bossArrivee(boss: HumanId): string {
+  if (boss === 'regie') return 'La Régie-antenne brouille tes phéromones !';
   if (boss === 'pompe') return 'La Pompe-vampire est sur nous : elle va aspirer ton stock !';
   if (boss === 'phare') return 'La Tour-phare balaie la nuit de son faisceau !';
   if (boss === 'moissonneuse') return 'La Moissonneuse-trancheuse avance !';
@@ -263,6 +281,17 @@ export function bossConseilStock(state: GameState, boss: HumanId): string | null
   }
   if (total < 50) return 'Ton stock est presque vide : la Pompe-vampire n’aura presque rien à aspirer. Profite de ton revenu pour construire pendant qu’elle s’éloigne.';
   return 'La Pompe-vampire pourrait te prendre jusqu’à ' + parts.join(', ') + ' (le quart de ton stock actuel, plafonné). Pour en perdre moins : dépense l’excédent en organes ou en évolutions avant qu’elle se plante, et abats-la vite, sa cuve te rendra ' + Math.round(P.rendu * 100) + ' % de ce qu’elle aura pris.';
+}
+
+/**
+ * Conseil conditionnel de la Régie-antenne : le joueur n'a posé aucun drapeau de ralliement (ni général ni de couveuse) : la leçon de l'épreuve. Null pour un autre boss
+ * ou si un drapeau est déjà posé. Pur.
+ */
+export function bossConseilRalliement(state: GameState, boss: HumanId): string | null {
+  if (boss !== 'regie') return null;
+  if (state.ralliement !== undefined) return null;
+  for (const o of state.organs.values()) if (o.drapeau !== undefined) return null;
+  return 'Tu n’as posé aucun drapeau de ralliement : c’est l’épreuve de la Régie-antenne. Choisis l’outil Ralliement (Défense) et plante le drapeau près de ton cerveau, HORS du cercle bleu de la Régie : tes créatures en Chasse ou en Assaut s’y regroupent et attaquent tout ce qui s’approche. Lance-les ensuite sur la Régie quand son antenne se replie.';
 }
 
 /**

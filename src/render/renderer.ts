@@ -49,6 +49,7 @@ import { surcoucheRouleau } from './rouleauDessin';
 import { sousMoissonneuse, surcoucheMoissonneuse } from './moissonneuseDessin';
 import { ombrePhare, organesEclaires, souPhare, surcouchePhare } from './phareDessin';
 import { souPompe, surcouchePompe } from './pompeDessin';
+import { souRegie, surcoucheRegie } from './regieDessin';
 import { sousGyrodyne, surcoucheGyrodyne, GYRO_ROTOR } from './gyrodyneDessin';
 import { posChute } from '../sim/zeppelin';
 import { phareAllume, phareExposee, phareLanterneVive } from '../sim/phare';
@@ -70,7 +71,7 @@ import { Eclairage } from './eclairage';
 import { normStyle, paramsStyle, styleCourant } from './style';
 import { dessinerBalise, dessinerOndes, dessinerSigne } from './brouillage';
 import type { OptionsBrouillage } from './brouillage';
-import { estBrouille, zonesBrouillage } from '../sim/brouilleur';
+import { estBrouille, rayonBrouillage, zonesBrouillage } from '../sim/brouilleur';
 import type { Style } from './style';
 import { eclairageActif, forceEclair, niveauEclairage, reglagesEclairage } from './eclairageMath';
 import type { ReglagesEclairage } from './eclairageMath';
@@ -3020,9 +3021,10 @@ export class Renderer {
     if (zonesB.length > 0) {
       optB = { style: styleCourant(), calme: this.calm || this.reduced, simple: this.lowDetail, zoom: this.zoomNow, nuit: nuitCreatures };
       for (const z of zonesB) {
-        if (z.x < x0 - 9 || z.x > x1 + 9 || z.y < y0 - 9 || z.y > y1 + 9) continue;
+        const rz = rayonBrouillage(z) + 2;
+        if (z.x < x0 - rz || z.x > x1 + rz || z.y < y0 - rz || z.y > y1 + rz) continue;
         const [zx, zy] = pos(z.id, z.x, z.y);
-        dessinerOndes(g, zx, zy, time, optB);
+        dessinerOndes(g, zx, zy, time, optB, rayonBrouillage(z));
       }
     }
     for (const c of state.creatures.values()) {
@@ -3156,6 +3158,11 @@ export class Renderer {
       for (let j = 0; j < list.length; j++) if (!estBoss(list[j].type)) gens.push({ x: hx[j], y: hy[j] });
       souPhare(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced, this.nuitDe(state), gens);
     }
+    for (let i = 0; i < list.length; i++) if (list[i].type === 'regie') {
+      const gens: { x: number; y: number }[] = [];
+      for (let j = 0; j < list.length; j++) if (!estBoss(list[j].type)) gens.push({ x: hx[j], y: hy[j] });
+      souRegie(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced, gens);
+    }
     for (let i = 0; i < list.length; i++) if (list[i].type === 'pompe') souPompe(g, list[i], hx[i], hy[i], state.brain.x + 0.5, state.brain.y + 0.5, tZ, this.calm || this.reduced);
     for (let i = 0; i < list.length; i++) if (list[i].type === 'gyrodyne') sousGyrodyne(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced);
     const chZ = state.chutesZep;
@@ -3246,6 +3253,7 @@ export class Renderer {
       if (h.type === 'zeppelin') surcoucheZeppelin(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail, col);
       if (h.type === 'gyrodyne') surcoucheGyrodyne(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.type === 'moissonneuse') surcoucheMoissonneuse(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
+      if (h.type === 'regie') surcoucheRegie(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.type === 'pompe') surcouchePompe(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.type === 'phare') surcouchePhare(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.type === 'rouleau') surcoucheRouleau(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);

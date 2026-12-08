@@ -35,11 +35,11 @@ const ANNEAUX = 3;
 const PERIODE = 3.2;
 
 /**
- * Ondes du brouilleur centré en (x, y), de rayon BROUILLEUR.rayon. Un cercle pointillé marque le bord exact de la zone ; trois
+ * Ondes du brouilleur centré en (x, y), de rayon `R` (BROUILLEUR.rayon par défaut ; la Régie-antenne passe le sien). Un cercle pointillé marque le bord exact de la zone ; trois
  * anneaux s'en vont de l'antenne vers ce bord en s'effaçant (immobiles, un seul alpha, en Effets réduits).
  */
-export function dessinerOndes(g: Ctx, x: number, y: number, time: number, o: OptionsBrouillage): void {
-  const c = COUL[o.style], R = BROUILLEUR.rayon;
+export function dessinerOndes(g: Ctx, x: number, y: number, time: number, o: OptionsBrouillage, R: number = BROUILLEUR.rayon): void {
+  const c = COUL[o.style];
   const nuit = Math.max(0, Math.min(1, o.nuit ?? 0));
   const lw = Math.max(0.03, (1.2 + 0.8 * nuit) / o.zoom);
   g.save();

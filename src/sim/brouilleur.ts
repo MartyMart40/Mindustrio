@@ -7,22 +7,31 @@
  * - dès qu'il meurt (ou se replie), tout redevient normal au tic suivant : rien n'est mémorisé sur les créatures.
  * Aucun hasard : tout vient de l'état (positions des humains), la sauvegarde est un simple JSON.
  */
-import { BROUILLEUR, HUMANS } from '../content/content';
+import { BOSS, BROUILLEUR, HUMANS } from '../content/content';
+import { regieDeployee } from './regie';
 import type { GameState, Human } from './types';
 
-/** Les brouilleurs vivants parmi `humains` (liste vide la plupart du temps : le tic de combat n'y perd rien). */
+/**
+ * Les sources de brouillage vivantes parmi `humains` : les brouilleurs, et les Régies-antennes dont l'antenne est déployée (liste vide la plupart du temps : le tic de
+ * combat n'y perd rien). Une Régie dont l'antenne est repliée pour recharger, ou détruite, ne brouille plus.
+ */
 export function zonesBrouillage(humains: Iterable<Human>): Human[] {
   const out: Human[] = [];
-  for (const h of humains) if (h.hp > 0 && h.type === 'brouilleur') out.push(h);
+  for (const h of humains) if (h.hp > 0 && (h.type === 'brouilleur' || (h.type === 'regie' && regieDeployee(h)))) out.push(h);
   return out;
 }
 
-/** Vrai si (x, y) est à moins de BROUILLEUR.rayon tuiles d'un des brouilleurs `zones`. */
+/** Rayon (tuiles) de la zone d'une source de brouillage : celui du Brouilleur, ou le grand cercle de la Régie-antenne. */
+export function rayonBrouillage(h: Pick<Human, 'type'>): number {
+  return h.type === 'regie' ? BOSS.regie.rayon : BROUILLEUR.rayon;
+}
+
+/** Vrai si (x, y) est dans la zone d'une des sources `zones` (brouilleurs, Régies-antennes déployées). */
 export function estBrouille(zones: readonly Human[], x: number, y: number): boolean {
-  const r2 = BROUILLEUR.rayon * BROUILLEUR.rayon;
   for (let i = 0; i < zones.length; i++) {
+    const r = rayonBrouillage(zones[i]);
     const dx = zones[i].x - x, dy = zones[i].y - y;
-    if (dx * dx + dy * dy <= r2) return true;
+    if (dx * dx + dy * dy <= r * r) return true;
   }
   return false;
 }

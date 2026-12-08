@@ -6,7 +6,7 @@
  */
 import { outpostFell } from './sites';
 import { arbreOrgane as arbreOrganeProche, arbreRef, arbreSiege } from './arbre';
-import { BALISTE, FANAL, FUSEE, LANCEFLAMMES, NOCTULE, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, TOXIQUE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { BALISTE, FANAL, FUSEE, LANCEFLAMMES, NOCTULE, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, TOXIQUE, WAVES, BOSS, BRAIN, estBoss, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -45,6 +45,7 @@ import { branchesFragiles, damageSegment } from './tentacles';
 import { denseOf } from './dense';
 import { lancerChute, tickChutesZep } from './zeppelin';
 import { phareAllume, phareExposee, phareLanterneVive } from './phare';
+import { regieAntenneVive, regieDeployee, regieRepliee } from './regie';
 import { pompeAspirer, pompeCuve, pompePleine, pompePlanter } from './pompe';
 import { tickLanceCiel, tickLances } from './lanceCiel';
 import type { BossId, Cost, Creature, CreatureId, Fx, GameState, Human, HumanId, ItemId, Organ, Outpost, PostureId, TargetRef } from './types';
@@ -58,6 +59,8 @@ const RETARGET = 15;
 let fanauxTic: Organ[] = [];
 /** Tour-phare : taches lumineuses allumées de ce tic (les humains qui s'y tiennent frappent plus fort). */
 let pharesLum: Lumiere[] = [];
+/** Régie-antenne : zones d'ordres (antenne déployée) de ce tic : les humains de l'escorte qui s'y tiennent frappent plus fort. */
+let regiesOrdres: Lumiere[] = [];
 /** sim-07 : une bombarde sans cible (ou sans munitions) se rendort ce nombre de tics ; durée de son effet de tir. */
 /** durée (tics) du câble du harpon à l'écran. */
 const HARPON_FX = 40;
@@ -123,6 +126,9 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
     } else if (type === 'phare') {
       h.cd2 = BOSS.phare.balayage; h.cd3 = 0; h.cdp = BOSS.phare.cadence; h.cdn = BOSS.phare.tenue; h.al = 0; h.st = 0; h.goal = 0; h.hp0 = hp; h.bq = hp * BOSS.phare.plafond * BOSS.phare.banque;
       h.nac = [Math.round(hp * BOSS.phare.lanterne)]; h.sx = x; h.sy = y;
+    } else if (type === 'regie') {
+      h.cd2 = BOSS.regie.deploie; h.cd3 = 0; h.cdn = BOSS.regie.tenue; h.hp0 = hp; h.bq = hp * BOSS.regie.plafond * BOSS.regie.banque;
+      h.nac = [Math.round(hp * BOSS.regie.antenne)];
     } else if (type === 'pompe') {
       h.cd2 = 0; h.cd3 = 0; h.cdp = TPS; h.cdn = BOSS.pompe.tenue; h.hp0 = hp; h.bq = hp * BOSS.pompe.blindage * BOSS.pompe.banque; h.sx = x; h.sy = y;
     } else if (type === 'gyrodyne') {
@@ -1969,6 +1975,89 @@ function pompeStep(state: GameState, h: Human, def: HumanDef, occ: Map<number, M
   separate(occ, h, h.id, state, true);
 }
 
+/**
+ * Régie-antenne : absorption des dégâts reçus depuis le dernier passage. Blindage : la perte de vie est plafonnée par une réserve qui se remplit de
+ * maxHp * plafond par seconde (le surplus est dissipé). Tant que l'antenne tient, elle reçoit la part `1 - fuite` des coups (fois `ferme` déployée ; repliée, la coque
+ * en garde `fuiteRepli` et l'antenne reçoit le reste fois `ouvert`) ; sans antenne, la coque encaisse tout.
+ */
+function regieAbsorbe(state: GameState, h: Human): void {
+  const R = BOSS.regie;
+  const prev = h.hp0 ?? h.hp;
+  const flux = h.maxHp * R.plafond / TPS;
+  const banque = Math.min(h.maxHp * R.plafond * R.banque, (h.bq ?? 0) + flux);
+  let perte = prev - h.hp;
+  if (perte > 0) {
+    perte = Math.min(perte, banque);
+    h.bq = banque - perte;
+    const nac = h.nac;
+    if (nac !== undefined && nac.length > 0 && nac[0] > 0) {
+      const repli = regieRepliee(h);
+      const fuite = repli ? R.fuiteRepli : R.fuite;
+      nac[0] -= perte * (1 - fuite) * (repli ? R.ouvert : R.ferme);
+      h.hp = prev - perte * fuite;
+      if (nac[0] <= 0) {
+        nac[0] = 0; h.cd3 = 1; h.cd2 = 1e9; // antenne détruite : plus de brouillage, plus d'ordres
+        state.events.push({ type: 'regieAntenne', x: h.x, y: h.y });
+        fx(state, 'mort', h.x, h.y, h.x, h.y, 16, true, 'regie');
+      }
+    } else h.hp = prev - perte;
+  } else h.bq = banque;
+  h.hp0 = h.hp;
+}
+
+/**
+ * Régie-antenne : semi-remorque de commandement à grande antenne. Elle marche vers le cerveau (s'arrête à BOSS.regie.arret tuiles). Antenne déployée, elle brouille les
+ * phéromones autour d'elle (voir brouilleur.ts : les créatures y perdent drapeau et postures) et coordonne l'escorte (voir regiesOrdres) ; à moins de `cycleDist` tuiles
+ * du cerveau, toutes les `deploie` tics elle replie l'antenne `recharge` tics : plus de brouillage, elle s'arrête, exposée. Elle ne touche jamais au cerveau.
+ */
+function regieStep(state: GameState, h: Human, def: HumanDef, occ: Map<number, Mobile>, footSpeed: number): void {
+  const R = BOSS.regie;
+  regieAbsorbe(state, h);
+  const b = state.brain;
+  const bx = b.x + 0.5, by = b.y + 0.5;
+  const dB = Math.hypot(bx - h.x, by - h.y);
+  let speed = def.speed / TPS * footSpeed * (dB > R.transitDist ? R.transit : 1); // en route, elle roule vite ; au combat, elle avance lentement
+  if (h.slow !== undefined) speed *= 1 - STING.slow;
+  if (h.gel !== undefined) speed *= TEMPETE.gel.vitesse;
+  if (h.cd3 !== 3 && dB < R.engage && (h.cdn = (h.cdn ?? R.tenue) - 1) <= 0) {
+    h.cd3 = 3;
+    state.events.push({ type: 'bossRepart', boss: h.type, x: h.x, y: h.y });
+    return;
+  }
+  if (h.cd3 === 3) {
+    // départ : cap droit loin du cerveau, puis elle disparaît (ni mort ni butin)
+    const ex = h.x - bx, ey = h.y - by, el = Math.max(1e-6, Math.hypot(ex, ey));
+    h.x += (ex / el) * speed * 1.5; h.y += (ey / el) * speed * 1.5;
+    if (el > R.engage + 25) { state.humans.delete(h.id); fx(state, 'mort', h.x, h.y, h.x, h.y, 8, true); }
+    return;
+  }
+  // cycle : antenne déployée, puis repliée pour recharger (seulement près du cerveau, là où le joueur défend)
+  if (regieAntenneVive(h) && dB < R.cycleDist && --(h.cd2 as number) <= 0) {
+    if (h.cd3 === 0) {
+      h.cd3 = 1; h.cd2 = R.recharge;
+      state.events.push({ type: 'regieRepli', x: h.x, y: h.y });
+      fx(state, 'mort', h.x, h.y, h.x, h.y, 10, true, 'regie');
+    } else {
+      h.cd3 = 0; h.cd2 = R.deploie;
+      state.events.push({ type: 'regieDeploie', x: h.x, y: h.y });
+    }
+  }
+  // marche : le champ de distance mène au cerveau ; arrêtée pendant la recharge, et une fois arrivée à `arret` tuiles
+  if (!regieRepliee(h) && dB > R.arret) {
+    let tx = bx, ty = by;
+    if (nextStep(state, h.x, h.y)) { tx = stepX; ty = stepY; }
+    const dx = tx - h.x, dy = ty - h.y, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > 1e-6) {
+      const step = Math.min(speed, d);
+      const nx = h.x + (dx / d) * step, ny = h.y + (dy / d) * step;
+      const bl = blockerAt(state, nx, ny, h.x, h.y);
+      if (bl === 0 && (solid(state, nx, ny) || !solid(state, h.x, h.y))) { h.x = nx; h.y = ny; }
+      else if (bl !== 0 && (state.tick + h.id) % 30 === 0) damageOrgan(state, bl, R.murs); // une paroi lui barre la route : l'onde de l'antenne la ronge
+    }
+  }
+  separate(occ, h, h.id, state, true);
+}
+
 /** Un organe du joueur tiré au hasard (rng.ts) parmi ceux qui sont finis, ou null. */
 function organeAuHasard(state: GameState): { x: number; y: number; id: number } | null {
   let n = 0;
@@ -2185,6 +2274,7 @@ function tickHumans(state: GameState): void {
       if (role === 'gyrodyne') { gyrodyneStep(state, h, def, enemy); continue; }
       if (role === 'phare') { phareStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'pompe') { pompeStep(state, h, def, occ, footSpeed); continue; }
+      if (role === 'regie') { regieStep(state, h, def, occ, footSpeed); continue; }
       if (role === 'moissonneuse') { moissonneuseStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'rouleau') { rouleauStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'mecha') mechaCannon(state, h);
@@ -2277,6 +2367,7 @@ function tickHumans(state: GameState): void {
           if (visee === undefined || !tirEsquive(state, h, visee)) {
             let dmg = def.damage * enemy;
             if (pharesLum.length > 0 && lumiereSur(pharesLum, h.x, h.y) !== null) dmg *= BOSS.phare.bonus; // dans le faisceau de la Tour-phare, l'escorte frappe plus fort
+            if (regiesOrdres.length > 0 && !estBoss(h.type) && lumiereSur(regiesOrdres, h.x, h.y) !== null) dmg *= BOSS.regie.bonus; // dans la zone d'une Régie-antenne déployée, l'escorte coordonnée frappe plus fort
             if (def.vsAir !== undefined && h.target.kind === 'creature') {
               // lance-filets : très fort contre ce qui vole, et le filet cloue la créature au sol (sauf les méga-bibittes)
               const c = state.creatures.get(h.target.id);
@@ -2660,6 +2751,7 @@ function cleanup(state: GameState): void {
     if (h.type === 'moissonneuse' && h.hp <= 0) moissonAbsorbe(h);
     if (h.type === 'phare' && h.hp <= 0) phareAbsorbe(state, h);
     if (h.type === 'pompe' && h.hp <= 0) pompeAbsorbe(h);
+    if (h.type === 'regie' && h.hp <= 0) regieAbsorbe(state, h);
     if (h.type === 'rouleau' && h.hp <= 0) rouleauAbsorbe(h); // les dégâts de ce tic passent d'abord par le blindage (ou la soupape)
     if (h.type === 'zeppelin' && h.hp <= 0) zeppelinAbsorbe(state, h); // les dégâts de ce tic vont d'abord aux nacelles
     if (h.hp > 0) continue;
@@ -2757,6 +2849,7 @@ export function tickCombat(state: GameState): void {
 
   fanauxTic = tickFanaux(state);
   for (const h of allHumans) if (h.type === 'phare' && h.hp > 0 && phareAllume(h) && h.sx !== undefined && h.sy !== undefined) pharesLum.push({ x: h.sx, y: h.sy, r: BOSS.phare.rayon });
+  for (const h of allHumans) if (h.type === 'regie' && h.hp > 0 && regieDeployee(h)) regiesOrdres.push({ x: h.x, y: h.y, r: BOSS.regie.rayon });
   tickDefense(state);
   tickMeduses(state, allHumans);
   tickRuches(state, allHumans);
@@ -2776,6 +2869,6 @@ export function tickCombat(state: GameState): void {
 
   // rien ne doit survivre au tic hors de l'état
   hGrid = emptyGrid(); cGrid = emptyGrid(); groundHumans = []; allHumans = [];
-  fanauxTic = []; pharesLum = [];
+  fanauxTic = []; pharesLum = []; regiesOrdres = [];
   siegeMemo = null; inCombatTick = false;
 }

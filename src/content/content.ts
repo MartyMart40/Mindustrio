@@ -1007,7 +1007,7 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'pompe' | 'camion';
+  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'pompe' | 'regie' | 'camion';
   /** bac à sable : peut être posé à la main (les boss le sont toujours). */
   bac?: boolean;
   /** boss : rare, annoncé à l'avance, barre de vie en haut de l'écran, grosse récompense à sa chute. */
@@ -1068,6 +1068,11 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     name: 'Pompe-vampire', hp: 16000, damage: 0, cooldown: 30, range: 0, speed: 0.6, color: '#7e8f4a', flying: false, cost: 0, fromWave: 10, vsStructure: 1,
     role: 'pompe', boss: true, vision: 6,
     desc: 'Boss d’épreuve : camion-citerne géant sur chenilles. Il roule jusqu’à 14 tuiles du cerveau, se plante dans le sol et aspire ton stock par des tuyaux : biomasse, fer et chitine coulent vers sa cuve de verre (jauge verte sous sa barre de vie), au plus un quart de ce que tu avais, jamais assez pour te laisser mourir de faim. Il ne tire pas. Abats-le avant que la cuve soit pleine pour récupérer une bonne part du liquide volé ; sinon il repart avec. Enseigne à dépenser ses réserves avant l’assaut et à tenir un revenu solide.',
+  },
+  regie: {
+    name: 'Régie-antenne', hp: 10000, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#5f7ea8', flying: false, cost: 0, fromWave: 4, vsStructure: 1,
+    role: 'regie', boss: true, vision: 6,
+    desc: 'Boss d’épreuve : semi-remorque de commandement hérissé de paraboles, sous une grande antenne. Antenne déployée, elle brouille les phéromones dans un large cercle autour d’elle (bien plus grand que celui d’un Brouilleur) : les créatures qui y entrent oublient le drapeau de ralliement et les postures, et ses humains y frappent plus fort, ordres coordonnés. Les défenses fixes ne sont jamais brouillées. Toutes les 21 s l’antenne se replie pour recharger : le brouillage cesse et la Régie s’expose. Contre-jeu : plante le drapeau de ralliement hors de la zone pour regrouper ta meute, puis lance-la dessus quand l’antenne se replie. Tant que l’antenne tient, la coque ne subit presque rien. Elle ne touche jamais au cerveau.',
   },
   croiseur: {
     name: 'Croiseur aérien', hp: 22000, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#4a5878', flying: true, cost: 0, fromWave: 15, vsStructure: 1,
@@ -1327,8 +1332,30 @@ export const BOSS = {
     /** assaut forcé par le bot (--x-pompe) : 0 = aucun. */
     force: 0,
   },
+  /**
+   * Régie-antenne (boss d'épreuve du drapeau de ralliement et des postures, au sol, sans arme contre le cerveau). Elle roule (vite en route : `transit` fois au-delà de
+   * `transitDist` tuiles du cerveau) jusqu'à `arret` tuiles du cerveau. Antenne déployée (`deploie` tics), elle brouille les phéromones dans `rayon` tuiles autour
+   * d'elle (comme un Brouilleur, en bien plus grand : voir sim/brouilleur.ts) et coordonne l'escorte (les humains de la zone infligent `bonus` fois leurs dégâts).
+   * À moins de `cycleDist` tuiles du cerveau, elle replie l'antenne `recharge` tics pour recharger : plus de brouillage, plus d'ordres, et elle s'arrête, exposée.
+   * L'antenne (`antenne` de la vie maximale) est une nacelle : déployée, elle reçoit `1 - fuite` des coups (fois `ferme`) et la coque ne garde que `fuite` ; repliée, la coque
+   * en garde `fuiteRepli` et l'antenne reçoit le reste fois `ouvert`. Antenne détruite : plus de brouillage, la coque encaisse tout. Blindage (`plafond` de sa vie maximale par
+   * seconde, réserve de `banque` secondes) et départ après `tenue` tics à moins de `engage` tuiles du cerveau, comme les autres boss d'épreuve. Un mur lui barre la route : elle le ronge (`murs`).
+   */
+  regie: {
+    rayon: 10, deploie: 14 * TPS, recharge: 7 * TPS, cycleDist: 28, bonus: 1.25,
+    ferme: 0.8, ouvert: 1.6, fuite: 0.25, fuiteRepli: 0.7, antenne: 0.15,
+    transit: 3, transitDist: 45, arret: 9, murs: 40,
+    plafond: 0.015, banque: 3, engage: 30, tenue: 150 * TPS,
+    /** assaut ordinaire d'escorte : part du budget normal. */
+    escorte: 0.25,
+    /** à partir de cette planète, et assaut où elle vient (l'assaut 4 : voisin d'aucun autre boss du calendrier, loin du Mécha anticipé qui ne vient qu'après le 10). */
+    planeteMin: 5, assaut: 4,
+    /** assaut forcé par le bot (--x-regie) : 0 = aucun. */
+    force: 0,
+  },
   /** récompense à la chute (ressources rares). */
   reward: <Record<BossId, Cost>>{
+    regie: { or: 400, chitine: 400, methane: 300, neurogel: 300, ichor: 40 } as Cost,
     pompe: { or: 300, chitine: 300, neurogel: 200 } as Cost,
     phare: { or: 250, chitine: 250, methane: 200, neurogel: 200, ichor: 20 } as Cost,
     moissonneuse: { or: 200, chitine: 200, methane: 150, neurogel: 100 } as Cost,

@@ -24,6 +24,7 @@ import { dessinerRouleau } from './rouleauDessin';
 import { dessinerMoissonneuse } from './moissonneuseDessin';
 import { dessinerPhare } from './phareDessin';
 import { dessinerPompe } from './pompeDessin';
+import { dessinerRegie } from './regieDessin';
 import { dessinerGyrodyne } from './gyrodyneDessin';
 
 type Ctx = CanvasRenderingContext2D;
@@ -2493,6 +2494,7 @@ function drawHumanBase(g: Ctx, type: HumanId, x: number, y: number, u: number, a
     case 'moissonneuse': dessinerMoissonneuse(g, x, y, u, ang, t, col, fin); break;
     case 'phare': dessinerPhare(g, x, y, u, ang, t, col, fin); break;
     case 'pompe': dessinerPompe(g, x, y, u, ang, t, col, fin); break;
+    case 'regie': dessinerRegie(g, x, y, u, ang, t, col, fin); break;
     case 'gyrodyne': dessinerGyrodyne(g, x, y, u, ang, t, col, fin); break;
     case 'croiseur': {
       // Croiseur aérien : coque allongée blindée, ailes en flèche, soutes à bombes lumineuses, quatre tuyères, tourelles

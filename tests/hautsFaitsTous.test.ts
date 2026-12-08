@@ -56,6 +56,7 @@ const CAS: Record<string, { ok: (s: GameState) => void; sous: (s: GameState) => 
   'assaut-5': { ok: (s) => { s.waves.number = B.assautMoyen + 1; s.waves.phase = 'calme'; }, sous: (s) => { s.waves.number = B.assautMoyen + 1; s.waves.phase = 'assaut'; } },
   'assaut-10': { ok: (s) => { s.waves.number = B.assautGrand + 2; s.waves.phase = 'assaut'; }, sous: (s) => { s.waves.number = B.assautGrand + 1; s.waves.phase = 'assaut'; } },
   'boss-mecha': { ok: (s) => { s.bossSlain = ['mecha']; }, sous: (s) => { s.bossSlain = ['croiseur']; } },
+  'boss-regie': { ok: (s) => { s.bossSlain = ['regie']; }, sous: (s) => { s.bossSlain = ['mecha', 'rouleau']; } },
   'boss-pompe': { ok: (s) => { s.bossSlain = ['pompe']; }, sous: (s) => { s.bossSlain = ['mecha', 'rouleau']; } },
   'boss-phare': { ok: (s) => { s.bossSlain = ['phare']; }, sous: (s) => { s.bossSlain = ['mecha', 'rouleau']; } },
   'boss-moissonneuse': { ok: (s) => { s.bossSlain = ['moissonneuse']; }, sous: (s) => { s.bossSlain = ['mecha', 'rouleau']; } },

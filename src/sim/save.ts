@@ -287,6 +287,13 @@ export function deserialize(text: string): GameState {
     if (!Number.isFinite(h.bq ?? 0)) h.bq = h.maxHp * BOSS.pompe.blindage * BOSS.pompe.banque;
     for (const k of ['cd2', 'cd3', 'cdp', 'cdn'] as const) if (!Number.isFinite(h[k] ?? 0)) delete h[k];
   }
+  // Régie-antenne : la vie de l'antenne, le blindage et la phase d'un exemplaire abîmé sont reconstitués (une antenne illisible est supposée intacte)
+  for (const h of state.humans.values()) if (h.type === 'regie') {
+    if (!(Array.isArray(h.nac) && h.nac.length === 1 && Number.isFinite(h.nac[0]) && h.nac[0] >= 0)) h.nac = [Math.round(h.maxHp * BOSS.regie.antenne)];
+    if (!Number.isFinite(h.hp0 ?? 0)) h.hp0 = h.hp;
+    if (!Number.isFinite(h.bq ?? 0)) h.bq = h.maxHp * BOSS.regie.plafond * BOSS.regie.banque;
+    for (const k of ['cd2', 'cd3', 'cdn'] as const) if (!Number.isFinite(h[k] ?? 0)) delete h[k];
+  }
   if (state.megasEclos !== undefined) state.megasEclos = Array.isArray(raw.megasEclos) ? (raw.megasEclos as unknown[]).filter((v): v is CreatureId => typeof v === 'string' && v in CREATURES) : undefined;
   // bac à sable : seuls les réglages connus sont gardés (un état abîmé redevient un bac à sable neutre)
   if (state.bac !== undefined) {
