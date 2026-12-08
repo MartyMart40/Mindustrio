@@ -19,7 +19,7 @@ import {
 import { Bruiteur } from './bruitagesSynth';
 import { CHAINE_ABSORBE, jouerRecette } from './bruitagesRecettes';
 import { NappeSpatiale, niveauNappe } from './nappeSpatiale';
-import { LimiteurParSon, courbeEcretage } from './niveauxSfx';
+import { AntiRafale, LimiteurParSon, courbeEcretage } from './niveauxSfx';
 import { delaiTonnerre, niveauTonnerre } from './ambianceMath';
 
 export { getVibrations, peutVibrer, setVibrations } from './vibre';
@@ -143,6 +143,8 @@ export class Sfx {
   private variateur = new Variateur();
   private limiteur = new LimiteurCategories();
   private parSon = new LimiteurParSon();
+  /** anti-rafale des sons d'ambiance déclenchés directement (vapeur, cristal, lave, tonnerre) */
+  private rafale = new AntiRafale();
   private file: Demande[] = [];
   private videPrevu = false;
   private cadre: Cadre = { x: 0, y: 0, w: 1000, h: 600, zoom: ZOOM_REF };
@@ -221,7 +223,7 @@ export class Sfx {
         try { this.essaim = new VoixBibittes(ctx, ambBus); this.essaim.setVisibles(this.visibles); } catch { this.essaim = null; }
         this.startAmbience();
       }
-      if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => { /* rien */ });
+      if (this.ctx.state === 'suspended' && !this.suspended) void this.ctx.resume().catch(() => { /* rien */ });
       this.refreshMusic();
     } catch { this.dead = true; this.ctx = null; }
   }
@@ -450,6 +452,7 @@ export class Sfx {
     try {
       if (this.muted || this.suspended || !this.ctx || !this.out || ambVol <= 0.01) return;
       if (this.ctx.state !== 'running' || this.voices >= MAX_COUCHES - 4 || dist > 40) return;
+      if (!this.rafale.permet('vapeur', performance.now())) return;
       const v = 0.07 * ambVol * Math.max(0.1, 1 - dist / 40);
       this.noise('highpass', 2600, 1400, 0.9, v, 0, 0.8);
       this.noise('bandpass', 900, 500, 1.0, v * 0.7, 0.05, 0.6);
@@ -461,6 +464,7 @@ export class Sfx {
     try {
       if (this.muted || this.suspended || !this.ctx || !this.out || ambVol <= 0.01) return;
       if (this.ctx.state !== 'running' || this.voices >= MAX_COUCHES - 4 || dist > 40) return;
+      if (!this.rafale.permet('eclatCristal', performance.now())) return;
       const v = 0.09 * ambVol * Math.max(0.1, 1 - dist / 40);
       this.tone('sine', 1320, 1180, 0.9, v);
       this.tone('sine', 1980, 1760, 0.7, v * 0.6, 0.02);
@@ -473,6 +477,7 @@ export class Sfx {
     try {
       if (this.muted || this.suspended || !this.ctx || !this.out || ambVol <= 0.01) return;
       if (this.ctx.state !== 'running' || this.voices >= MAX_COUCHES - 4) return;
+      if (!this.rafale.permet('bombeLave', performance.now())) return;
       const n = niveauTonnerre(dist);
       const v = 0.16 * ambVol * n;
       this.echelle = echelleSfx('tonnerre');
@@ -491,6 +496,7 @@ export class Sfx {
     try {
       if (this.muted || this.suspended || !this.ctx || !this.out || ambVol <= 0.01) return;
       if (this.ctx.state !== 'running' || this.voices >= MAX_COUCHES - 4) return;
+      if (!this.rafale.permet('tonnerre', performance.now())) return;
       const d = delaiTonnerre(dist), n = niveauTonnerre(dist);
       const v = PIC_TONNERRE * ambVol * n;
       const [grave, roule, craque] = PARTS_TONNERRE;

@@ -95,3 +95,41 @@ export class LimiteurParSon {
 
   reset(): void { this.fins.clear(); }
 }
+
+/* ---------- anti-rafale des sons joués hors file ---------- */
+
+/** Règle d'un son : au plus `max` départs dans une fenêtre de `fenetreMs`, et au moins `ecartMs` entre deux départs. */
+export interface RegleRafale { max: number; fenetreMs: number; ecartMs: number }
+
+/** Sons d'ambiance déclenchés directement (hors file et hors groupes) : sans cette règle, une rafale d'événements les empilerait. */
+export const REGLES_RAFALE: Readonly<Record<string, RegleRafale>> = {
+  vapeur: { max: 3, fenetreMs: 4000, ecartMs: 400 },
+  eclatCristal: { max: 3, fenetreMs: 3000, ecartMs: 250 },
+  bombeLave: { max: 2, fenetreMs: 3000, ecartMs: 500 },
+  tonnerre: { max: 2, fenetreMs: 4000, ecartMs: 600 },
+};
+export const REGLE_RAFALE_DEFAUT: RegleRafale = { max: 4, fenetreMs: 2000, ecartMs: 100 };
+
+/**
+ * Anti-rafale par nom : `permet` accepte un départ (et le note) seulement si l'écart minimal et le quota de la
+ * fenêtre glissante sont respectés. Les temps sont en millisecondes ; une horloge qui recule est ignorée sans planter.
+ */
+export class AntiRafale {
+  private departs = new Map<string, number[]>();
+  constructor(private regle: (nom: string) => RegleRafale = (n) => REGLES_RAFALE[n] ?? REGLE_RAFALE_DEFAUT) {}
+
+  permet(nom: string, now: number): boolean {
+    const r = this.regle(nom);
+    let l = this.departs.get(nom);
+    if (!l) { l = []; this.departs.set(nom, l); }
+    let k = 0;
+    for (let i = 0; i < l.length; i++) if (l[i] <= now && now - l[i] < r.fenetreMs) l[k++] = l[i];
+    l.length = k;
+    if (l.length >= r.max) return false;
+    if (l.length && now - l[l.length - 1] < r.ecartMs) return false;
+    l.push(now);
+    return true;
+  }
+
+  reset(): void { this.departs.clear(); }
+}
