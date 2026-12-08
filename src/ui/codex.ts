@@ -448,7 +448,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     rows.push(['Déplacement', (d.flying ? 'vole (les parois ne l’arrêtent pas ; le lance-ciel, l’aiguillon, la méduse-sentinelle, la cracheuse et tes créatures volantes l’atteignent), ' : 'au sol, ') + vitesseTexte(d.speed)]);
     rows.push(['Tire sur les volants', humanHitsAir(d) ? 'oui : arme à distance (portée d’au moins ' + AIR_MIN_RANGE + ' tuiles)' : 'non : il ne voit que ce qui marche']);
     if (d.vsAir !== undefined) rows.push(['Contre les volants', 'dégâts x' + num(d.vsAir) + ' sur les créatures volantes ; son filet les cloue au sol ' + num((d.net ?? 0) / TPS) + ' s (ni mouvement ni tir ; les méga-bibittes y échappent). Il ne vient que si tu as des volants : plus tu en as, plus il est nombreux.']);
-    if (d.fusee === true) rows.push(['Fusée éclairante', 'dès la planète ' + FUSEE.planete + ', la nuit, quand une créature volante passe à moins de ' + FUSEE.detect + ' tuiles, il tire une fusée : elle éclaire ' + FUSEE.rayon + ' tuiles pendant ' + num(FUSEE.eclat / TPS) + ' s en descendant lentement. Les noctules qui y entrent sont éblouies et les humains éclairés ne sont plus dans l’ombre. Recharge ' + num(FUSEE.recharge / TPS) + ' s, ' + FUSEE.max + ' fusées en l’air au plus.']);
+    if (d.fusee === true) rows.push(['Fusée éclairante', 'dès la planète ' + FUSEE.planete + ', la nuit, quand une créature volante passe à moins de ' + FUSEE.detect + ' tuiles, il tire une fusée : elle éclaire ' + FUSEE.rayon + ' tuiles pendant ' + num(FUSEE.eclat / TPS) + ' s en descendant lentement. Les noctules qui y entrent lâchent leur proie, fuient la lumière et ne mordent plus ; les humains éclairés ne sont plus dans l’ombre. Recharge ' + num(FUSEE.recharge / TPS) + ' s, ' + FUSEE.max + ' fusées en l’air au plus.']);
     if (d.reveal !== undefined) rows.push(['Flair', 'toute fouisseuse sous terre à moins de ' + num(d.reveal) + ' tuiles est révélée : visible, et touchée par les tirs et les épines. Il ne vient que si tu as des fouisseuses.']);
     if (d.vsMega !== undefined && d.harpon !== undefined) {
       rows.push(['Contre les colosses', 'dégâts x' + num(d.vsMega) + ' sur les méga-bibittes, et son câble de harpon les ralentit de ' + Math.round(d.harpon.slow * 100) + ' % pendant ' + num(d.harpon.ticks / TPS) + ' s. Contre toute autre créature, ses dégâts sont divisés par ' + num(1 / (d.vsLight ?? 1)) + '.']);
@@ -651,7 +651,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   h('p', 'vx-cx-desc', 'Au plus une par planète, à partir de la planète ' + ECLIPSE.planete + ' : le moment est tiré avec la planète, dans les premières minutes de jeu. Elle est annoncée ' + Math.round(ECLIPSE.annonce / TPS) + ' s avant (badge, journal), puis dure ' + Math.round(ECLIPSE.duree / TPS) + ' s : la lune mord le soleil et la lumière tombe comme la nuit.', ecl);
   facts(ecl, [
     ['Noctules', 'Elles se réveillent et chassent comme la nuit, puis rentrent au perchoir quand le jour revient.'],
-    ['Humains', 'Ils allument leurs lumières (bastions, forteresse, phares) et les lance-filets tirent leurs fusées éclairantes.'],
+    ['Humains', 'Ils allument leurs lumières (bastions, forteresse, phares) et les soldats et lance-filets tirent leurs fusées éclairantes.'],
     ['Fanaux', 'Tes fanaux s’allument aussi : les humains qui passent à moins de ' + FANAL.rayon + ' tuiles viennent les frapper.'],
   ]);
   for (const b of BIOMES) {

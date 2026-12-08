@@ -2110,7 +2110,7 @@ function cleanup(state: GameState): void {
     state.humans.delete(h.id);
     state.stats.humansKilled++;
     if (fanauxTic.length > 0 && fanalProche(fanauxTic, h.x, h.y) !== null) state.fanalTues = (state.fanalTues ?? 0) + 1; // haut fait : tué près d’un fanal allumé (compteur seul)
-    if (HUMANS[h.type].fusee === true && eclaireParFusee(state, h.x, h.y)) state.tireursEteints = (state.tireursEteints ?? 0) + 1; // haut fait : abattu sous une fusée
+    if (h.type === 'lancefilets' && eclaireParFusee(state, h.x, h.y)) state.tireursEteints = (state.tireursEteints ?? 0) + 1; // haut fait : abattu sous une fusée
     fx(state, 'mort', h.x, h.y, h.x, h.y, 12, true, h.type);
     if (h.type === 'lanceflammes') {
       // le réservoir dorsal explose : petite zone, créatures au sol, humains proches et un peu de structures

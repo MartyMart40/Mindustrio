@@ -6,7 +6,7 @@
  */
 import { CREATURES, FUSEE as F, HUMANS } from '../content/content';
 import { hash2 } from './rng';
-import type { Fusee, GameState, Human } from './types';
+import type { Creature, Fusee, GameState, Human } from './types';
 
 /** Durée de vie totale d'une fusée (tics) : montée puis éclat. */
 export const VIE_FUSEE = F.montee + F.eclat;
@@ -41,11 +41,17 @@ export function eclaireParFusee(state: GameState, x: number, y: number): boolean
   return false;
 }
 
-/** La créature volante éveillée la plus proche de `h` à moins de FUSEE.detect tuiles (la première en cas d'égalité), ou null. */
-function volantProche(state: GameState, h: Human): { x: number; y: number } | null {
+/** Les créatures volantes éveillées (celles qui peuvent déclencher une fusée), rassemblées une fois par tic pour tous les tireurs. */
+function volantsEveilles(state: GameState): Creature[] {
+  const out: Creature[] = [];
+  for (const c of state.creatures.values()) if (c.hp > 0 && c.perche !== true && c.burrow !== true && CREATURES[c.type].flying) out.push(c);
+  return out;
+}
+
+/** La créature volante la plus proche de `h` à moins de FUSEE.detect tuiles (la première en cas d'égalité), ou null. */
+function volantProche(volants: readonly Creature[], h: Human): { x: number; y: number } | null {
   let best: { x: number; y: number } | null = null, bd = F.detect * F.detect;
-  for (const c of state.creatures.values()) {
-    if (c.hp <= 0 || c.perche === true || c.burrow === true || !CREATURES[c.type].flying) continue;
+  for (const c of volants) {
     const dx = c.x - h.x, dy = c.y - h.y, d2 = dx * dx + dy * dy;
     if (d2 < bd) { bd = d2; best = { x: c.x, y: c.y }; }
   }
@@ -81,14 +87,14 @@ export function tickFusees(state: GameState, humans: readonly Human[], nuit: () 
     fs.length = w;
     if (w === 0) delete state.fusees;
   }
-  let nuitOk: boolean | undefined;
+  let nuitOk: boolean | undefined, volants: Creature[] | undefined;
   for (const h of humans) {
     if (h.hp <= 0 || HUMANS[h.type].fusee !== true) continue;
     nuitOk ??= nuit();
     if (!nuitOk || (state.fusees?.length ?? 0) >= F.max) return;
     if (h.fus !== undefined && state.tick < h.fus) continue;
     if (eclaireParFusee(state, h.x, h.y)) continue;
-    const c = volantProche(state, h);
+    const c = volantProche(volants ??= volantsEveilles(state), h);
     if (c !== null) tirerFusee(state, h, c.x, c.y);
   }
 }

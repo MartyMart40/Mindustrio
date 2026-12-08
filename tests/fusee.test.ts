@@ -37,9 +37,10 @@ function noctule(s: GameState, x: number, y: number): Creature {
 }
 
 describe('contenu', () => {
-  it('le lance-filets porte les fusées, planète 2 au plus tôt, recharge longue et plafond bas', () => {
+  it('le soldat et le lance-filets portent les fusées, planète 2 au plus tôt, recharge longue et plafond bas', () => {
     expect(HUMANS.lancefilets.fusee).toBe(true);
-    expect(Object.values(HUMANS).filter((d) => d.fusee === true).length).toBe(1);
+    expect(HUMANS.soldat.fusee).toBe(true);
+    expect(Object.values(HUMANS).filter((d) => d.fusee === true).length).toBe(2);
     expect(F.planete).toBe(2);
     expect(F.eclat).toBe(8 * TPS);
     expect(F.rayon).toBeGreaterThanOrEqual(5);
@@ -83,6 +84,18 @@ describe('tir', () => {
     const sol = etat(NUIT); tireur(sol, 10, 0); spawnCreature(sol, 'cracheuse', 14, 0); run(sol, 60);
     expect(sol.fusees).toBeUndefined();
   });
+  it('un soldat tire aussi sa fusée, la nuit, quand une noctule approche', () => {
+    const s = etat(NUIT);
+    const h = spawnHuman(s, 'soldat', 10, 0); h.hp = h.maxHp = 1e6; h.ttl = 1e9;
+    noctule(s, 15, 0);
+    tickFusees(s, [h], () => true);
+    expect(s.fusees).toHaveLength(1);
+    const jour = etat(NUIT);
+    const hj = spawnHuman(jour, 'soldat', 10, 0); hj.hp = hj.maxHp = 1e6; hj.ttl = 1e9;
+    noctule(jour, 15, 0);
+    tickFusees(jour, [hj], () => false);
+    expect(jour.fusees).toBeUndefined();
+  });
   it('une noctule endormie ne déclenche rien', () => {
     const s = etat(NUIT);
     tireur(s, 10, 0);
@@ -92,7 +105,7 @@ describe('tir', () => {
   });
   it('un humain d\'un autre type ne tire pas', () => {
     const s = etat(NUIT);
-    const h = spawnHuman(s, 'soldat', 10, 0); h.hp = h.maxHp = 1e6; h.ttl = 1e9;
+    const h = spawnHuman(s, 'incinerateur', 10, 0); h.hp = h.maxHp = 1e6; h.ttl = 1e9;
     noctule(s, 14, 0);
     tickFusees(s, [h], () => true);
     expect(s.fusees).toBeUndefined();

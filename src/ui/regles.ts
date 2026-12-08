@@ -102,7 +102,7 @@ export function meteoBadge(state: GameState): MeteoBadge | null {
 export function badgeEclipse(state: GameState): MeteoBadge | null {
   const c = eclipseCompte(state);
   if (c === null) return null;
-  const titre = 'Éclipse. La lumière tombe comme la nuit : les noctules se réveillent, les humains allument leurs lumières et tirent leurs fusées éclairantes. Tout revient au jour ensuite.';
+  const titre = 'Éclipse. La lumière tombe comme la nuit : les noctules se réveillent, les humains allument leurs lumières et les soldats tirent leurs fusées éclairantes. Tout revient au jour ensuite.';
   return c.etat === 'annonce'
     ? { etat: 'annonce', kind: 'eclipse', text: 'Éclipse dans ' + c.s + ' s', title: titre }
     : { etat: 'actif', kind: 'eclipse', text: 'Éclipse ' + c.s + ' s', title: titre };
