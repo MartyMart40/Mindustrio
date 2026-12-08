@@ -149,11 +149,52 @@ export function mouvementReduit(): boolean {
 /** Valeurs par défaut quand le système demande moins de mouvement : Effets réduits, sans secousses d'écran. */
 export const DEFAUT_MOUVEMENT_REDUIT: Readonly<Record<string, string>> = { effets: 'reduits', secousses: 'non' };
 
-export function defaultPref(key: string, coarse = isCoarse(), reduit = mouvementReduit()): string {
+/** Vrai si le système demande plus de contraste (prefers-contrast: more) ou impose ses couleurs (forced-colors). */
+export function contrasteDemande(): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(prefers-contrast: more)').matches || window.matchMedia('(forced-colors: active)').matches;
+  } catch { return false; }
+}
+
+/** Valeurs par défaut quand le système demande plus de contraste : couleurs en « Contraste élevé ». */
+export const DEFAUT_CONTRASTE: Readonly<Record<string, string>> = { couleurs: 'contraste' };
+
+/** Ce que le système demande, pour choisir les valeurs par défaut (passé en paramètre pour tester sans navigateur). */
+export interface ContexteSysteme { coarse: boolean; reduit: boolean; contraste: boolean }
+export const contexteSysteme = (): ContexteSysteme => ({ coarse: isCoarse(), reduit: mouvementReduit(), contraste: contrasteDemande() });
+
+/** Valeur par défaut d'une préférence selon le système : jamais écrite dans le stockage tant que le joueur ne choisit pas. */
+export function defautPour(key: string, ctx: ContexteSysteme): string {
   const d = PREFS.find((p) => p.key === key);
   if (!d) return '';
-  if (reduit && DEFAUT_MOUVEMENT_REDUIT[key] !== undefined) return DEFAUT_MOUVEMENT_REDUIT[key];
-  return coarse ? d.defTouch : d.defMouse;
+  if (ctx.reduit && DEFAUT_MOUVEMENT_REDUIT[key] !== undefined) return DEFAUT_MOUVEMENT_REDUIT[key];
+  if (ctx.contraste && DEFAUT_CONTRASTE[key] !== undefined) return DEFAUT_CONTRASTE[key];
+  return ctx.coarse ? d.defTouch : d.defMouse;
+}
+
+export function defaultPref(key: string, coarse = isCoarse(), reduit = mouvementReduit(), contraste = contrasteDemande()): string {
+  return defautPour(key, { coarse, reduit, contraste });
+}
+
+type StockageLecture = Pick<Storage, 'getItem'> | null | undefined;
+type StockageEcriture = Pick<Storage, 'setItem'> | null | undefined;
+
+/** Lit une préférence dans un stockage : valeur enregistrée si elle est un choix connu, sinon le défaut du système. */
+export function lireChoix(st: StockageLecture, key: string, ctx: ContexteSysteme): string {
+  const d = PREFS.find((p) => p.key === key);
+  try {
+    const v = st ? st.getItem(PREFIX + key) : null;
+    if (v !== null && (!d || d.choices.some((c) => c.value === v))) return v;
+  } catch { /* stockage indisponible */ }
+  return defautPour(key, ctx);
+}
+
+/** Écrit une préférence (clé voracine.confort.*). Renvoie faux si le stockage refuse ou si la clé ou le choix est inconnu. */
+export function ecrireChoix(st: StockageEcriture, key: string, value: string): boolean {
+  const d = PREFS.find((p) => p.key === key);
+  if (!d || !d.choices.some((c) => c.value === value)) return false;
+  try { if (!st) return false; st.setItem(PREFIX + key, value); return true; } catch { return false; }
 }
 
 /**
@@ -179,12 +220,9 @@ export function getPref(key: string): string {
 }
 
 function lirePref(key: string): string {
-  const d = PREFS.find((p) => p.key === key);
-  try {
-    const v = window.localStorage.getItem(PREFIX + key);
-    if (v !== null && (!d || d.choices.some((c) => c.value === v))) return v;
-  } catch { /* stockage indisponible */ }
-  return defaultPref(key);
+  let st: Storage | null = null;
+  try { st = window.localStorage; } catch { st = null; }
+  return lireChoix(st, key, contexteSysteme());
 }
 
 export function setPref(key: string, value: string): void {
@@ -219,7 +257,9 @@ export function buildConfort(parent: HTMLElement, onChange: (key: string, value:
   const refresh = (): void => {
     let mem: Memoire | null = null;
     for (const b of Array.from(box.querySelectorAll('button[data-k]')) as HTMLButtonElement[]) {
-      b.classList.toggle('vx-on', getPref(b.dataset.k || '') === b.dataset.v);
+      const actif = getPref(b.dataset.k || '') === b.dataset.v;
+      b.classList.toggle('vx-on', actif);
+      b.setAttribute('aria-pressed', actif ? 'true' : 'false');
       const def = cosmetiques.get(b);
       if (def) {
         if (!mem) mem = lireMemoire();
@@ -236,6 +276,8 @@ export function buildConfort(parent: HTMLElement, onChange: (key: string, value:
     const row = h('div', 'vx-confort-row', undefined, box);
     h('span', 'vx-confort-label', p.label, row);
     const grp = h('div', 'vx-confort-choices', undefined, row);
+    grp.setAttribute('role', 'group');
+    grp.setAttribute('aria-label', p.label);
     for (const c of p.choices) {
       const b = h('button', 'vx-btn vx-confort-btn', c.label, grp);
       if (c.swatch) {

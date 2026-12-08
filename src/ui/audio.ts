@@ -21,6 +21,7 @@ import { CHAINE_ABSORBE, jouerRecette } from './bruitagesRecettes';
 import { NappeSpatiale, niveauNappe } from './nappeSpatiale';
 import { AntiRafale, LimiteurParSon, courbeEcretage } from './niveauxSfx';
 import { delaiTonnerre, niveauTonnerre } from './ambianceMath';
+import { CLE_AMBIANCE, CLE_MUSIQUE, CLE_VOLUME, ecrireMuet, ecrireVolume, lireMuet, lireVolume, volumeValide } from './volumes';
 
 export { getVibrations, peutVibrer, setVibrations } from './vibre';
 
@@ -55,10 +56,10 @@ export type SfxName =
   // interface : panneau qui s'ouvre ou se ferme, outil pris en main, validation
   | 'uiOuvre' | 'uiFerme' | 'uiOutil' | 'uiValide';
 
-const MUTE_KEY = 'voracine.muet';
-const VOLUME_KEY = 'voracine.volume';
-const MUSIC_KEY = 'voracine.musique';
-const AMBIANCE_KEY = 'voracine.ambiance';
+const VOLUME_KEY = CLE_VOLUME;
+const MUSIC_KEY = CLE_MUSIQUE;
+const AMBIANCE_KEY = CLE_AMBIANCE;
+const stockage = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
 /** couches (sources) en cours au-delà desquelles les sons non prioritaires sont refusés (les annonces d'ambiance un peu avant) */
 const MAX_COUCHES = 22;
 /** part d'un son comptée par le limiteur de catégorie (ms) : sa queue ne bloque pas les suivants */
@@ -99,31 +100,23 @@ const HAPTIC: Partial<Record<SfxName, number | number[]>> = {
 /** sons qui baissent la musique le temps de passer */
 const JINGLES = new Set<SfxName>(['conquete', 'defaite', 'stade', 'essaim']);
 
-let musicVol = 0.6;
-try {
-  const raw = window.localStorage.getItem(MUSIC_KEY);
-  if (raw !== null) { const v = Number(raw); if (Number.isFinite(v)) musicVol = Math.max(0, Math.min(1, v)); }
-} catch { /* rien */ }
-let ambVol = 0.4;
-try {
-  const raw = window.localStorage.getItem(AMBIANCE_KEY);
-  if (raw !== null) { const v = Number(raw); if (Number.isFinite(v)) ambVol = Math.max(0, Math.min(1, v)); }
-} catch { /* rien */ }
+let musicVol = lireVolume(stockage(), MUSIC_KEY, 0.6);
+let ambVol = lireVolume(stockage(), AMBIANCE_KEY, 0.4);
 let courant: Sfx | null = null;
 
 export function getAmbianceVolume(): number { return ambVol; }
 /** réglage Ambiance 0..1 (bruit de fond du biome) */
 export function setAmbianceVolume(v: number): void {
-  ambVol = Math.max(0, Math.min(1, v));
-  try { window.localStorage.setItem(AMBIANCE_KEY, String(ambVol)); } catch { /* stockage indisponible */ }
+  ambVol = volumeValide(v, ambVol);
+  ecrireVolume(stockage(), AMBIANCE_KEY, ambVol);
   if (courant) { courant.unlock(); courant.refreshMusic(); }
 }
 
 export function getMusicVolume(): number { return musicVol; }
 /** réglage Musique 0..1 (0 arrête la planification) */
 export function setMusicVolume(v: number): void {
-  musicVol = Math.max(0, Math.min(1, v));
-  try { window.localStorage.setItem(MUSIC_KEY, String(musicVol)); } catch { /* stockage indisponible */ }
+  musicVol = volumeValide(v, musicVol);
+  ecrireVolume(stockage(), MUSIC_KEY, musicVol);
   if (courant) { courant.unlock(); courant.refreshMusic(); }
 }
 
@@ -176,8 +169,8 @@ export class Sfx {
   private chaine = 0;
 
   constructor() {
-    try { this.muted = window.localStorage.getItem(MUTE_KEY) === '1'; } catch { this.muted = false; }
-    try { const v = Number(window.localStorage.getItem(VOLUME_KEY)); if (v > 0 && v <= 1) this.volume = v; else if (window.localStorage.getItem(VOLUME_KEY) === '0') this.volume = 0; } catch { /* rien */ }
+    this.muted = lireMuet(stockage());
+    this.volume = lireVolume(stockage(), VOLUME_KEY, this.volume);
     courant = this;
   }
 
@@ -230,7 +223,7 @@ export class Sfx {
 
   setMuted(m: boolean): void {
     this.muted = m;
-    try { window.localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch { /* stockage indisponible */ }
+    ecrireMuet(stockage(), m);
     if (this.out && this.ctx) {
       try { this.out.gain.setTargetAtTime(this.level(), this.ctx.currentTime, 0.02); } catch { /* rien */ }
     }
@@ -262,8 +255,8 @@ export class Sfx {
   private level(): number { return this.muted ? 0 : 0.6 * this.volume; }
 
   setVolume(v: number): void {
-    this.volume = Math.max(0, Math.min(1, v));
-    try { window.localStorage.setItem(VOLUME_KEY, String(this.volume)); } catch { /* stockage indisponible */ }
+    this.volume = volumeValide(v, this.volume);
+    ecrireVolume(stockage(), VOLUME_KEY, this.volume);
     if (this.out && this.ctx) {
       try { this.out.gain.setTargetAtTime(this.level(), this.ctx.currentTime, 0.03); } catch { /* rien */ }
     }
