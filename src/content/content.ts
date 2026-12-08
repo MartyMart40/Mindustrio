@@ -197,6 +197,8 @@ export interface OrganDef {
   lanceciel?: true;
   /** Abysse : se pose au bord d'un grand lac et couve le Kraken des lacs (voir KRAKEN et kraken.ts). Un seul par planète. */
   abysse?: true;
+  /** Perchoir : branche creuse sous laquelle les noctules dorment le jour, à l'abri (voir NOCTULE et noctule.ts). */
+  perchoir?: true;
 }
 
 /** Réserve de biomasse que le cocon royal laisse toujours au stock (en plus de BROOD_RESERVE) : il ne vide pas le cerveau. */
@@ -539,6 +541,13 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     cost: { biomasse: 220, chitine: 80, or: 25 }, hp: 280, color: '#e0c23a', stage: 3, place: 'tapis', buildTicks: 7 * TPS,
     spawn: 'libellule', spawnTicks: 10 * TPS, spawnCost: { biomasse: 30, chitine: 2 }, brood: 5, spawns: ['libellule', 'guepe', 'moucheron'],
   },
+  // nuit : la Noctule, chauve-souris organique qui dort sous le perchoir le jour et chasse en essaim la nuit
+  perchoir: {
+    name: 'Perchoir', desc: 'Une branche creuse de chair, qui pend sur le tapis. Elle fait éclore des noctules, des chauves-souris organiques fragiles et rapides : le jour elles dorment suspendues sous la branche, inactives et à l’abri des tirs ; la nuit elles s’envolent en essaim, chassent les humains isolés ou sans lumière, et rentrent au perchoir à l’aube. Elles suivent les postures et les drapeaux de ralliement, mais seulement la nuit. Les projecteurs des bastions, les phares des camions et celui du Zeppelin les éblouissent et les font fuir.',
+    cost: { biomasse: 140, chitine: 35 }, hp: 240, color: '#8a6fb8', stage: 2, place: 'tapis', buildTicks: 5 * TPS,
+    spawn: 'noctule', spawnTicks: 11 * TPS, spawnCost: { biomasse: 32, chitine: 1 }, brood: 6, spawns: ['noctule'],
+    perchoir: true,
+  },
   // terriers : créatures qui passent sous terre ou qui explosent
   terrier: {
     name: 'Terrier', desc: 'Fait éclore des fouisseuses, qui creusent sous les obstacles et surgissent sur les artilleurs, ou des bombes vivantes qui explosent sur les groupes. La bombe met longtemps à éclore.',
@@ -587,7 +596,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     abysse: true,
   },
 };
-export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'ruchevol', 'vessie', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'arche', 'abysse', 'lanceciel', 'bombarde'];
+export const ORGAN_ORDER: OrganId[] = ['epine', 'nodule', 'digesteur', 'glande', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'nid', 'mycelium', 'spawner', 'matrice', 'vortex', 'poche', 'ruche', 'perchoir', 'terrier', 'cocon_royal', 'aerodrome', 'ruchevol', 'vessie', 'meduse', 'ouvrieres', 'pont', 'arbremonde', 'arche', 'abysse', 'lanceciel', 'bombarde'];
 
 // ------------------------------------------------------------ créatures
 /**
@@ -641,6 +650,8 @@ export interface CreatureDef {
   bombardier?: boolean;
   /** méduse céleste : dérive au-dessus de la colonie, soigne organes et créatures proches, paralyse brièvement les humains qu'elle frôle (voir MEDUSE_CEL). */
   celeste?: boolean;
+  /** noctule : dort sous son perchoir le jour (à l'abri), chasse en essaim la nuit, éblouie par les projecteurs (voir NOCTULE et noctule.ts). */
+  noctule?: boolean;
 }
 /** Poids d'une créature dans l'alerte et l'entretien (1 sauf mention contraire). */
 export function creatureWeight(type: CreatureId): number { return CREATURES[type].weight ?? 1; }
@@ -702,6 +713,11 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
     celeste: true, weight: 2, cap: 3, hatchTicks: 40 * TPS,
     cost: { biomasse: 420, chitine: 90, or: 40, methane: 30 },
     desc: 'Grande ombrelle translucide qui dérive lentement au-dessus de ta colonie, sans jamais attaquer. Toutes les quelques secondes elle soigne un peu les organes et les créatures proches, et ses filaments paralysent un court instant les humains à pied qu’elle frôle. Fragile : les tireurs la visent comme tout ce qui vole. Trois au plus à la fois.' },
+  // nuit : la Noctule du Perchoir (dort le jour, chasse la nuit)
+  noctule: { name: 'Noctule', hp: 40, damage: 9, cooldown: 12, range: 1.1, speed: 5.8, color: '#8a6fb8', aggro: 80, flying: true, hitsAir: false,
+    noctule: true, vsPost: 0.3, weight: 0.6, cap: 14, hatchTicks: 8 * TPS,
+    cost: { biomasse: 32, chitine: 1 },
+    desc: 'Chauve-souris organique aux ailes de membrane, fragile mais très rapide. Le jour elle dort suspendue sous son Perchoir, inactive et hors d’atteinte des tirs. La nuit elle s’envole en essaim et chasse les humains : elle frappe bien plus fort ceux qui sont isolés ou dans le noir, et ne s’en prend jamais aux structures. Elle suit les postures et le drapeau de ralliement, mais seulement la nuit, et rentre au Perchoir à l’aube. Les projecteurs des bastions et de la forteresse, les phares des camions et le projecteur du Zeppelin l’éblouissent : elle fuit la lumière. Quatorze au plus.' },
   // Arbre-monde : volée de spores gratuites, qui s'éteignent d'elles-mêmes (ARBRE.volee)
   spore: { name: 'Spore ailée', hp: 26, damage: 5, cooldown: 10, range: 1.1, speed: 5.4, color: '#ffd0f0', aggro: 30, hitsAir: true, flying: true, weight: 0,
     desc: "Petite graine ailée lâchée par l’Arbre-monde : gratuite, elle fonce sur les humains proches puis s’éteint au bout d’une trentaine de secondes. Fragile, mais la volée est nombreuse.",
@@ -801,6 +817,23 @@ export const MEDUSE_CEL = {
   vitesse: 0.7, cherche: 16, revue: 45, flane: 360, orbite: 8, orbiteMin: 3,
   soinTous: 4 * TPS, soinRayon: 5.5, soinOrgane: 24, soinCreature: 18,
   paraTous: 5 * TPS, paraRayon: 1.6, paraTics: Math.round(1.8 * TPS),
+};
+
+/**
+ * NOCTULE (bibitte du Perchoir). La nuit tombe quand la force de la nuit (même courbe que l'affichage, voir kraken.ts) dépasse `nuitSeuil`
+ * (le Bac à sable impose l'heure). Le jour elle rentre au perchoir (à moins de `perche` tuiles) et s'y endort : suspendue, elle n'est plus
+ * touchable, ne sert pas de cible, et soigne `soin` de sa vie par seconde. La nuit elle se réveille et chasse comme les autres créatures
+ * (postures, drapeaux), avec `aggro` étendu ; sans cible elle tournoie en essaim autour de son perchoir (`orbite` tuiles).
+ * Chasse : x`isole` de dégâts sur un humain à pied sans autre humain à pied à moins de `rayonIsole` tuiles ; x`ombre` sur un humain hors de
+ * toute lumière. Lumières humaines (la nuit seulement) : rayon éclairé autour d'un bastion (`bastion`), de la forteresse, d'un camion de
+ * convoi (`camion`, phares) et du point éclairé par le projecteur du Zeppelin (`zeppelin`). Une noctule qui y entre est éblouie `ebloui`
+ * tics : elle lâche sa proie, fuit la lumière à `fuite` fois sa vitesse et ne mord pas ; elle évite aussi les humains qui s'y tiennent.
+ */
+export const NOCTULE = {
+  nuitSeuil: 0.35, perche: 0.9, soin: 0.04, orbite: 5.5, orbiteMin: 2.5,
+  rayonIsole: 3.2, isole: 2, ombre: 1.35,
+  lumiere: { bastion: 6.5, forteresse: 8.5, camion: 4.5, zeppelin: 5.7 },
+  ebloui: Math.round(1.6 * TPS), fuite: 1.4,
 };
 
 /**

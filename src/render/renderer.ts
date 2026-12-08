@@ -68,6 +68,7 @@ import { dessinerMeduses } from './meduse';
 import { dessinerArche, dessinerViseeArche, hauteurArche } from './arche';
 import type { ViseArche } from './arche';
 import { filamentsActifs, phaseSoin } from '../sim/meduseCeleste';
+import { estEblouie } from '../sim/noctule';
 import { dessinerRuches, dessinerViseeRuche, hauteurEnvol } from './ruche';
 import type { ViseRuche } from './ruche';
 import { dessinerVessies, hauteurVessie } from './vessie';
@@ -230,7 +231,7 @@ const ORGAN_CAT: Record<string, string> = {
   nodule: CAT_COL.recolte, mycelium: CAT_COL.recolte, spawner: CAT_COL.recolte, vortex: CAT_COL.recolte, pont: CAT_COL.recolte, poche: CAT_COL.digestion,
   digesteur: CAT_COL.digestion, glande: CAT_COL.digestion,
   epine: CAT_COL.defense, paroi: CAT_COL.defense, cracheur: CAT_COL.defense, aiguillon: CAT_COL.defense, lanceciel: CAT_COL.defense, meduse: CAT_COL.defense, ouvrieres: CAT_COL.defense, nid: CAT_COL.defense,
-  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, terrier: CAT_COL.attaque, cocon_royal: CAT_COL.attaque, aerodrome: CAT_COL.attaque, ruchevol: CAT_COL.attaque, vessie: CAT_COL.defense,
+  couveuse: CAT_COL.attaque, matrice: CAT_COL.attaque, bombarde: CAT_COL.attaque, ruche: CAT_COL.attaque, perchoir: CAT_COL.attaque, terrier: CAT_COL.attaque, cocon_royal: CAT_COL.attaque, aerodrome: CAT_COL.attaque, ruchevol: CAT_COL.attaque, vessie: CAT_COL.defense,
 };
 /** onde du réseau : vitesse (tuiles par seconde) et épaisseur de la fenêtre (tuiles de réseau) */
 const PULSE_SPEED = 9;
@@ -828,6 +829,17 @@ export class Renderer {
       for (const s of [-1, 1]) t.ajouter('bibitte', sx(c.x + ca * KRAKEN_R * 0.98 - sa * 0.36 * s), sy(c.y + sa * KRAKEN_R * 0.98 + ca * 0.36 * s), 2.4 * z * f + 6, 0.9 * f, 0, 0, c.id + s * 0.3);
       t.ajouter('bibitte', sx(c.x), sy(c.y), 4.2 * z, 0.35 * f, 0, 0, c.id + 0.7);
     }
+    // les noctules éveillées : deux yeux qui luisent au bout du museau (clos, les endormies ne luisent pas), blancs quand un projecteur les frappe
+    let nNoc = 0;
+    for (const c of state.creatures.values()) {
+      if (c.type !== 'noctule' || c.perche === true || c.x < x0 - 2 || c.x > x1 + 2 || c.y < y0 - 2 || c.y > y1 + 2) continue;
+      const px = ov.prevX.get(c.id), py = ov.prevY.get(c.id);
+      let nx = c.x, ny = c.y;
+      if (px !== undefined && py !== undefined && Math.abs(c.x - px) < 2 && Math.abs(c.y - py) < 2) { nx = px + (c.x - px) * ov.alpha; ny = py + (c.y - py) * ov.alpha; }
+      const ang = this.dir(c.id, nx, ny, px, py), ca = Math.cos(ang), sa = Math.sin(ang), f = estEblouie(state, c) ? 1 : 0.8;
+      for (const lat of [-1, 1]) t.ajouter('bibitte', sx(nx + ca * 0.17 - sa * 0.03 * lat), sy(ny + sa * 0.17 + ca * 0.03 * lat), Math.max(0.9 * z, 8), f, 0, 0, c.id + lat * 0.3);
+      if (++nNoc >= 40) break;
+    }
     if (r.fines) {
       if (z >= 9) {
         const idx = this.segIdx;
@@ -847,7 +859,7 @@ export class Renderer {
       }
       let nb = 0;
       for (const c of state.creatures.values()) {
-        if (c.burrow || c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
+        if (c.burrow || c.perche === true || c.type === 'noctule' || c.x < x0 - 1 || c.x > x1 + 1 || c.y < y0 - 1 || c.y > y1 + 1) continue;
         t.ajouter('bibitte', sx(c.x), sy(c.y), Math.max(0.9 * z, 9), 0.8, 0, 0, c.id);
         if (++nb >= 60) break;
       }
@@ -2911,6 +2923,7 @@ export class Renderer {
       drawAnimal(g, an.type, x, y, 1, ang, moving ? time : 0, ANIMALS[an.type].color);
     }
     const evoPlaques = state.evo.levels.cb_plaques ?? 0, evoVenin = state.evo.levels.cb_venin ?? 0;
+    const nuitCreatures = this.nuitDe(state); // les yeux des noctules luisent la nuit
     for (const c of state.creatures.values()) {
       // le serpent est long : sa tête peut être hors de la vue alors que sa queue y est encore
       const mg = c.sp !== undefined ? 16 : c.kr !== undefined ? 12 : c.tp !== undefined ? 4 : c.nm !== undefined ? 8 : 1;
@@ -2921,7 +2934,8 @@ export class Renderer {
       if (cd.kraken === true) { this.krakenCorps(state, c, x, y, time); continue; } // le Kraken a son propre dessin (krakenDessin.ts), tentacules en seconde passe
       const ccol = couleurAmi(this.pal, c.type, cd.color);
       const etat = cd.burrower || cd.kamikaze || cd.swarm ? { burrow: c.burrow, fuse: c.fuse, seed: c.id, calm: this.calm || this.reduced }
-        : c.sp !== undefined ? this.etatSerpent(c, c.sp, x, y) : cd.tempete === true ? this.etatTempete(state, c) : cd.nueemere === true ? this.etatNuee(c) : cd.celeste === true ? { celeste: { soin: phaseSoin(c), fil: filamentsActifs(c) } } : undefined;
+        : c.sp !== undefined ? this.etatSerpent(c, c.sp, x, y) : cd.tempete === true ? this.etatTempete(state, c) : cd.nueemere === true ? this.etatNuee(c) : cd.celeste === true ? { celeste: { soin: phaseSoin(c), fil: filamentsActifs(c) } }
+        : cd.noctule === true ? { noctule: { dort: c.perche === true, nuit: nuitCreatures, ebloui: estEblouie(state, c), detail: !this.lowDetail, seed: c.id } } : undefined;
       if (estEscadrille(c.type)) this.dessinerEscadrille(c, x, y, ang, ccol, niv, time);
       else if (niv === 'ancien') {
         const vivant = (cd.flying || cd.mega || cd.burrower || cd.kamikaze) && (this.calm || this.reduced) ? 0 : time;

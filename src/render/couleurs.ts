@@ -47,9 +47,9 @@ const MATIERES_DALTONIEN: Record<string, string> = {
 /** Amis : bleus, du plus sombre (colosse) au plus clair (cracheuse). */
 const AMIS_DALTONIEN: Record<string, string> = {
   rampant: '#56b4e9', broyeur: '#2a6fd0', colosse: '#1a4aa0', cracheuse: '#8ad0f5', veilleur: '#7ab8ff',
-  libellule: '#9ad4f0', guepe: '#b6dcff', fouisseuse: '#4f8fd8', bombe: '#8fc8ff', moucheron: '#9ad0ff', leviathan: '#12408f', behemoth: '#1d4f9e', reine: '#2c6fd0', frelon: '#4a9ae0', portenuee: '#0f3a80', meduseceleste: '#8fd8f5', serpent: '#0a2f70', tempete: '#0c3478', nueemere: '#0a5a86', kraken: '#0e4a86', spore: '#b6dcff', irisee: '#a8d8ff', scarabee: '#2a78d8',
+  libellule: '#9ad4f0', guepe: '#b6dcff', fouisseuse: '#4f8fd8', bombe: '#8fc8ff', moucheron: '#9ad0ff', leviathan: '#12408f', behemoth: '#1d4f9e', reine: '#2c6fd0', frelon: '#4a9ae0', portenuee: '#0f3a80', meduseceleste: '#8fd8f5', noctule: '#7fb0ee', serpent: '#0a2f70', tempete: '#0c3478', nueemere: '#0a5a86', kraken: '#0e4a86', spore: '#b6dcff', irisee: '#a8d8ff', scarabee: '#2a78d8',
   // organes à bibittes ou à ouvrières : sans entrée, la méduse restait violette et les ouvrières jaunes (la couleur des ennemis)
-  meduse: '#6fc3ee', ouvrieres: '#a9d8ff', pont: '#8fd0ff', ruchevol: '#9ad0f5', vessie: '#8fd8f0', arche: '#a9d4ff',
+  meduse: '#6fc3ee', perchoir: '#8fbcf0', ouvrieres: '#a9d8ff', pont: '#8fd0ff', ruchevol: '#9ad0f5', vessie: '#8fd8f0', arche: '#a9d4ff',
 };
 /** Ennemis : orange et jaune, du plus sombre (titan) au plus clair (éclaireur). */
 const ENNEMIS_DALTONIEN: Record<string, string> = {

@@ -13,6 +13,8 @@ import { drawNueeMere } from './nueeMereDessin';
 import type { EtatNuee } from './nueeMereDessin';
 import { drawMeduseCeleste } from './meduseCeleste';
 import type { EtatCeleste } from './meduseCeleste';
+import { drawNoctule, RAYON_NOCTULE } from './noctuleDessin';
+import type { EtatNoctule } from './noctuleDessin';
 import type { EtatTempete } from './tempeteDessin';
 import type { EtatSerpent } from './serpentDessin';
 import { dessinerZeppelin } from './zeppelinDessin';
@@ -60,7 +62,7 @@ function shadeRaw(hex: string, k: number): string {
 
 // ------------------------------------------------------------------ organes
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
-export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'ruchevol', 'vessie', 'arbremonde', 'arche', 'abysse', 'lanceciel']);
+export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'perchoir', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'ruchevol', 'vessie', 'arbremonde', 'arche', 'abysse', 'lanceciel']);
 
 /**
  * Lance-ciel : `t` est l'angle de visée (radians) ; `kick` < 0 : bulbe qui se contracte (-1 = serré), > 0 : recul.
@@ -460,6 +462,58 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       const fl = t === 0 ? 0 : Math.sin(t * 22);
       g.lineWidth = 0.025 * u;
       for (const side of [-1, 1]) aile(g, x + side * 0.3 * u, y - 0.3 * u, -Math.PI / 2 + side * (0.75 + fl * 0.2), 0.3 * u, 0.06 * u, 'rgba(255,248,200,0.55)');
+      g.lineWidth = 0.055 * u;
+      break;
+    }
+    case 'perchoir': {
+      // branche creuse de chair et d'écorce, couchée en travers de la tuile : une cavité sombre à son bout, des nodosités, des rejets ;
+      // les noctules pendent sous elle (elles sont des créatures, dessinées à part)
+      g.lineCap = 'round';
+      g.fillStyle = 'rgba(8,4,12,0.26)';
+      g.beginPath(); g.ellipse(x + 0.04 * u, y + 0.34 * u, 0.44 * u, 0.07 * u, 0, 0, TAU); g.fill();
+      // racine : une souche qui plonge dans le tapis
+      g.fillStyle = shade(col, -0.62);
+      g.beginPath(); g.moveTo(x - 0.1 * u, y - 0.12 * u); g.quadraticCurveTo(x - 0.16 * u, y + 0.05 * u, x - 0.22 * u, y + 0.2 * u); g.lineTo(x + 0.02 * u, y + 0.2 * u); g.quadraticCurveTo(x - 0.02 * u, y + 0.04 * u, x + 0.04 * u, y - 0.12 * u); g.closePath(); g.fill(); g.stroke();
+      // rejet vers le haut, avec son bourgeon
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.1 * u;
+      g.beginPath(); g.moveTo(x + 0.18 * u, y - 0.12 * u); g.quadraticCurveTo(x + 0.28 * u, y - 0.26 * u, x + 0.3 * u, y - 0.4 * u); g.stroke();
+      g.strokeStyle = shade(col, -0.25); g.lineWidth = 0.06 * u;
+      g.beginPath(); g.moveTo(x + 0.18 * u, y - 0.12 * u); g.quadraticCurveTo(x + 0.28 * u, y - 0.26 * u, x + 0.3 * u, y - 0.4 * u); g.stroke();
+      g.fillStyle = shade(col, 0.35); g.strokeStyle = OUTLINE; g.lineWidth = 0.035 * u;
+      g.beginPath(); g.ellipse(x + 0.3 * u, y - 0.42 * u, 0.05 * u, 0.065 * u, 0.3, 0, TAU); g.fill(); g.stroke();
+      // la branche : plus épaisse à la racine, qui s'effile ; un contour sombre, l'écorce (brun violacé), un reflet clair sur le dessus
+      const branche = (a: number, b: number): void => {
+        // la même courbe de Bézier découpée entre les paramètres a et b (b > a)
+        const pt = (q: number): [number, number] => {
+          const m = 1 - q, p0x = -0.43, p0y = -0.04, p1x = -0.25, p1y = -0.2, p2x = 0.02, p2y = -0.07, p3x = 0.43, p3y = -0.15;
+          return [m * m * m * p0x + 3 * m * m * q * p1x + 3 * m * q * q * p2x + q * q * q * p3x, m * m * m * p0y + 3 * m * m * q * p1y + 3 * m * q * q * p2y + q * q * q * p3y];
+        };
+        g.beginPath();
+        for (let k = 0; k <= 6; k++) { const [bx, by] = pt(a + ((b - a) * k) / 6); if (k === 0) g.moveTo(x + bx * u, y + by * u); else g.lineTo(x + bx * u, y + by * u); }
+      };
+      const tranches: [number, number, number][] = [[0, 0.34, 0.25], [0.34, 0.68, 0.21], [0.68, 1, 0.16]];
+      for (const [a, b, w] of tranches) { g.strokeStyle = OUTLINE; g.lineWidth = w * u; branche(a, b); g.stroke(); }
+      for (const [a, b, w] of tranches) { g.strokeStyle = shade(col, -0.4); g.lineWidth = (w - 0.06) * u; branche(a, b); g.stroke(); g.strokeStyle = 'rgba(96,58,40,0.32)'; branche(a, b); g.stroke(); }
+      g.strokeStyle = shade(col, 0.05); g.lineWidth = 0.035 * u;
+      g.beginPath(); g.moveTo(x - 0.34 * u, y - 0.1 * u); g.bezierCurveTo(x - 0.22 * u, y - 0.2 * u, x + 0.04 * u, y - 0.12 * u, x + 0.36 * u, y - 0.19 * u); g.stroke();
+      // nœuds et sillons d'écorce
+      g.fillStyle = shade(col, -0.66);
+      for (const [fx, fy, rx, ry] of [[-0.14, -0.15, 0.04, 0.03], [0.1, -0.1, 0.035, 0.028], [0.3, -0.16, 0.03, 0.024]] as const) { g.beginPath(); g.ellipse(x + fx * u, y + fy * u, rx * u, ry * u, 0.4, 0, TAU); g.fill(); }
+      g.strokeStyle = shade(col, -0.66); g.lineWidth = 0.02 * u;
+      for (const fx of [-0.24, -0.04, 0.18]) { const fy = -0.12 + (fx + 0.43) * -0.05; g.beginPath(); g.moveTo(x + fx * u, y + (fy - 0.05) * u); g.lineTo(x + (fx + 0.02) * u, y + (fy + 0.06) * u); g.stroke(); }
+      // la cavité : une ouverture ovale à l'extrémité gauche, sombre, avec un liseré de chair et une lueur qui respire
+      g.fillStyle = '#0c0410'; g.strokeStyle = shade(col, 0.4); g.lineWidth = 0.035 * u;
+      g.beginPath(); g.ellipse(x - 0.41 * u, y - 0.04 * u, 0.065 * u, 0.1 * u, 0.15, 0, TAU); g.fill(); g.stroke();
+      const lueur = 0.4 + (t === 0 ? 0.2 : Math.sin(t * 1.7) * 0.2);
+      g.fillStyle = ra(200, 150, 255, lueur);
+      g.beginPath(); g.ellipse(x - 0.405 * u, y - 0.03 * u, 0.03 * u, 0.055 * u, 0.15, 0, TAU); g.fill();
+      // petits crochets sous la branche, où s'accrochent les griffes
+      g.strokeStyle = OUTLINE; g.lineWidth = 0.03 * u;
+      for (const fx of [-0.24, -0.08, 0.08, 0.24]) {
+        const fy = -0.1 + (fx + 0.43) * -0.06;
+        g.beginPath(); g.moveTo(x + fx * u, y + (fy + 0.06) * u); g.lineTo(x + fx * u, y + (fy + 0.11) * u); g.quadraticCurveTo(x + (fx + 0.03) * u, y + (fy + 0.14) * u, x + (fx + 0.05) * u, y + (fy + 0.11) * u); g.stroke();
+      }
+      g.lineCap = 'butt';
       g.lineWidth = 0.055 * u;
       break;
     }
@@ -900,7 +954,9 @@ export interface EtatCreature { burrow?: boolean; fuse?: number; seed?: number; 
   /** Nuée-mère : ouverture du ventre, avancement du largage, style (voir nueeMereDessin.ts) */
   nuee?: EtatNuee;
   /** Méduse céleste : phase du soin et filaments en action (voir meduseCeleste.ts) */
-  celeste?: EtatCeleste }
+  celeste?: EtatCeleste;
+  /** Noctule : endormie sous le perchoir, force de la nuit, éblouie, qualité (voir noctuleDessin.ts) */
+  noctule?: EtatNoctule }
 
 export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: number, ang: number, t: number, col: string, etat?: EtatCreature): void {
   col = te(col);
@@ -921,6 +977,7 @@ export function drawCreature(g: Ctx, type: CreatureId, x: number, y: number, u: 
   if (type === 'irisee') { drawIrisee(g, x, y, u, ang, t, col, etat?.sansOmbre === true); return; }
   if (type === 'scarabee') { drawScarabee(g, x, y, u, ang, t, col, etat?.ferme === true, etat?.arme !== false, etat?.sansOmbre === true); return; }
   if (type === 'meduseceleste') { drawMeduseCeleste(g, x, y, u, t, col, etat?.celeste); return; }
+  if (type === 'noctule') { drawNoctule(g, x, y, u, ang, t, col, etat?.noctule); return; }
   if (type === 'spore') { drawSpore(g, x, y, u, ang, t, col); return; }
   if (type === 'serpent') { drawSerpent(g, x, y, u, ang, t, col, etat?.serpent); return; }
   if (type === 'kraken') { dessinerIconeKraken(g, x, y, u, ang, t, col); return; }
@@ -1036,6 +1093,7 @@ export function rayonCreature(type: CreatureId): number {
     case 'irisee': return 0.42;
     case 'scarabee': return 0.62;
     case 'meduseceleste': return 0.62;
+    case 'noctule': return RAYON_NOCTULE;
     case 'reine': return 2.0;
     case 'behemoth': return 1.5;
     case 'colosse': return 1.1;
