@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 115,
+    titre: 'Des assauts qui brassent',
+    date: '2026-12-08',
+    points: [
+      'Les assauts grossissent par le nombre plutôt que par le blindage : environ deux à trois fois plus d’humains vers les assauts 10 à 15, mais des humains moins coriaces (au plus 40 % de vie en plus d’une planète à l’autre). Les premiers assauts restent doux.',
+      'Plus ton ADN monte, plus les humains envoient de monde (2 % par rang). Au plus 240 humains à la fois, et chaque assaut sort en environ 70 s.',
+    ],
+  },
+  {
     version: 114,
     titre: 'ADN : effets de foule',
     date: '2026-12-08',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Choisir un organe (ou le survoler, le viser au clavier, l’appuyer longuement au doigt) affiche sa fiche au-dessus du tiroir : description entière, coût et ce qui manque, dégâts, cadence, portée, vie, lieu de pose, et un bouton Codex.',
       'Chaque bouton du tiroir dit son rôle en quelques mots. Sur téléphone, avec un organe en main, la fiche reste courte et « Détails » montre les chiffres.',
-    ],
-  },
-  {
-    version: 109,
-    titre: 'Nouveau boss : la Tour-phare',
-    date: '2026-12-08',
-    points: [
-      'Dès la planète 3, assaut 6 : la Tour-phare balaie ta colonie d’un grand projecteur. Les organes pris dans le faisceau deviennent fragiles et l’escorte frappe plus fort dans la lumière.',
-      'Épreuve : éteins la lumière. Toutes les 12 s, sa lanterne surchauffe et s’expose : tire dessus. La nuit, un Fanal allumé capte le faisceau. Elle ne touche jamais le cerveau.',
     ],
   },
 ];
