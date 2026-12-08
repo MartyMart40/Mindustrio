@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 103,
+    titre: 'Évolutions en catégories',
+    date: '2026-12-08',
+    points: [
+      'Le panneau Évolution range les évolutions en 7 catégories repliables (Stades, Voies, Cerveau et économie, Croissance et réseau, Défense, Créatures, Mutations sans fin), avec « acquises / total » et le nombre d’achats possibles.',
+      'Chaque carte de stade liste tous les organes qu’il débloque, calculés depuis le jeu.',
+    ],
+  },
+  {
     version: 102,
     titre: 'Jouer au clavier et Codex juste',
     date: '2026-12-08',
@@ -57,15 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Codex : un champ « Chercher une fiche » trouve une fiche par son nom, sans se soucier des accents, et un bouton Retour ramène où tu étais après un saut vers une fiche.',
       'Après une défaite, un conseil t’oriente (nodules en cas de famine, sinon Défense). Le compteur du défi rappelle la règle du jour, et le bac à sable n’affiche plus les objectifs ni le tutoriel.',
       'Nombres écrits à la française partout (« 1,5 s », « 2 500 »), sans valeur aberrante à l’écran.',
-    ],
-  },
-  {
-    version: 97,
-    titre: 'Clavier et biomasse exacte',
-    date: '2026-12-08',
-    points: [
-      'La biomasse de la barre du haut compte ce que prennent les glandes : elle passe en rouge quand ta réserve baisse, et son infobulle détaille revenu, métabolisme, glandes et constructions.',
-      'Clavier : aucune touche n’agit plus derrière une fenêtre ouverte (Menu, Codex, carte de la galaxie, Nouveautés), Échap ferme toujours la fenêtre du dessus, et l’aide liste tous les raccourcis, dont F, ?, Ctrl+Z et Maj.',
     ],
   },
 ];
