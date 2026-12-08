@@ -700,6 +700,13 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-obj > .vx-pill-head { flex: 1 1 0; width: auto; min-width: 0; }
 .vx-obj > .vx-pill-body { flex: 1 1 100%; }
 .vx-obj-go { flex: none; margin: 0 5px 0 0; min-height: 38px; padding: 4px 10px; font-size: calc(12.5px * var(--ts, 1)); }
+/* pastille pleine largeur (portrait, tablette) : Voir garde la place du bord droit, « Fais-le » se glisse à sa gauche au lieu de le pousser ; le téléphone couché, lui, a une pastille à la taille de son contenu, où Fais-le s’ajoute à droite */
+@media not all and (max-height: 520px) and (min-width: 600px) {
+  .vx-obj > .vx-pill-head { order: 0; }
+  .vx-obj > .vx-obj-do { order: 1; }
+  .vx-obj > .vx-obj-go:not(.vx-obj-do) { order: 2; }
+  .vx-obj > .vx-pill-body { order: 3; }
+}
 
 /* ================================================================ téléphone en paysage
    La hauteur est rare, la largeur abondante : la barre d'outils devient une grille de deux colonnes
@@ -726,9 +733,13 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-side, .vx-side:has(.vx-unfolded) { flex-direction: row; max-width: 100%; width: 100%; flex-wrap: wrap; position: relative; }
   /* l'objectif garde au moins 220 px : s'il n'a pas la place à la suite des boutons, il passe à la ligne au lieu de s'écraser */
   /* et il reste à droite de la colonne d'outils (124 px) : à la ligne, il ne passe plus sur ses deux premiers boutons */
-  .vx-side > .vx-obj-tog { order: 0; }
-  .vx-side > .vx-obj, .vx-side > .vx-obj.vx-unfolded { flex: 0 1 auto; order: 5; margin-left: 124px; min-width: min(220px, 100%); max-width: min(440px, calc(100% - 124px)); flex-wrap: nowrap; }
+  /* Objectifs reste en tête de la ligne (ordre -2 et -1 de la règle de base) : les pastilles qui apparaissent après lui ne déplacent plus Voir ni Fais-le */
+  .vx-side > .vx-obj, .vx-side > .vx-obj.vx-unfolded { flex: 0 1 auto; min-width: min(220px, 100%); max-width: min(440px, calc(100% - 100px)); flex-wrap: nowrap; }
   .vx-side > .vx-wave, .vx-side > .vx-wave.vx-unfolded { flex: none; max-width: none; }
+  /* à la ligne, l’épargne reste elle aussi à droite de la colonne d’outils (124 px) au lieu de passer dessus */
+  .vx-side > .vx-epargne { margin-left: 124px; }
+  /* deuxième ligne (pire cas) : elle finit avant le haut de la colonne d’outils au lieu de l’effleurer */
+  .vx-side.vx-side { row-gap: 1px; }
   .vx-pill { overflow: visible; }
   .vx-pill-head { min-height: 38px; }
   .vx-dompill { min-height: 38px; }
@@ -768,6 +779,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-famine .vx-btn { min-height: 32px; padding: 3px 9px; font-size: calc(12px * var(--ts, 1)); }
   .vx-famine-text { flex: 1 1 auto; }
 }
+/* tablette couchée : la pastille Objectifs (400 px) et son bouton Voir tiennent en haut à gauche, l’encart d’accueil se décale à leur droite au lieu de les recouvrir */
+@media (min-width: 900px) and (min-height: 521px) { .vx-intro { left: calc(50% + 130px); } }
 /* grand écran : la pastille Objectifs a la place de dire sa phrase */
 @media (min-width: 900px) {
   .vx-side { max-width: 400px; }
@@ -1661,6 +1674,8 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-obj .vx-obj-outil:hover, .vx-obj .vx-obj-outil:focus-visible { background: #efffa8; }
 @media (pointer: coarse) { .vx-obj .vx-obj-outil { padding: 2px 9px; min-height: 30px; } }
 .vx-obj .vx-obj-line .vx-obj-outil { background: none; color: #e6ff9c !important; text-decoration: underline; padding: 0; min-height: 0; }
+/* zone de toucher de 40 px au moins, sans grossir la pastille : le bouton en ligne déborde verticalement par un pseudo-élément invisible */
+@media (pointer: coarse) { .vx-obj .vx-obj-outil { position: relative; } .vx-obj .vx-obj-outil::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); } }
 
 /* pastille Objectifs compacte en portrait : « Objectifs 0/33 » en petit au fil du texte, l'objectif en typo réduite
    (l'étape en cours garde le premier plan), « Voir » plus étroit à droite. Le texte reste lisible en entier (ux-10). */
