@@ -126,6 +126,7 @@ import { EcranRecap } from './recapPlaneteUi';
 import { couleurColonie } from './galaxieDessin';
 import { conquestStatus } from '../sim/planet';
 import { jouerChute } from './chute';
+import { montrerHistoire } from './histoire';
 import type { Palette } from './cinematique';
 import { planetReport } from './bilan';
 import { reglagesAmbiance } from '../render/ambiance';
@@ -414,7 +415,7 @@ export function mount(root: HTMLElement): void {
     setGame(createGame(s, { difficulty: difficulty || (game ? game.difficulty : undefined) || 'normal' }));
     clearWaveSaves();
     if (ecrire) writeSave();
-    if (chute) chuteCerveau();
+    if (chute) { chutant = true; montrerHistoire(wrap, () => { chutant = false; chuteCerveau(); }); }
   }
   /**
    * Chute du cerveau-mère, au lancement d'une partie neuve ou à l'arrivée sur une nouvelle planète (jamais à la reprise

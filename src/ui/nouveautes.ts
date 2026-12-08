@@ -11,6 +11,14 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 108,
+    titre: 'Il était une fois',
+    date: '2026-12-08',
+    points: [
+      'Une petite histoire ouvre chaque nouvelle partie, à faire défiler avec « Suivant » (Échap pour la passer). Lis-la jusqu’au bout.',
+    ],
+  },
+  {
     version: 107,
     titre: 'Nouveau boss : la Moissonneuse-trancheuse',
     date: '2026-12-08',
@@ -53,16 +61,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Le panneau Évolution range les évolutions en 7 catégories repliables (Stades, Voies, Cerveau et économie, Croissance et réseau, Défense, Créatures, Mutations sans fin), avec « acquises / total » et le nombre d’achats possibles.',
       'Chaque carte de stade liste tous les organes qu’il débloque, calculés depuis le jeu.',
-    ],
-  },
-  {
-    version: 102,
-    titre: 'Jouer au clavier et Codex juste',
-    date: '2026-12-08',
-    points: [
-      'Clavier : la touche K fait apparaître un curseur de tuile (flèches ou ZQSD, Maj pour 5 tuiles, Entrée pour agir), la carte galactique se parcourt aux flèches, et Échap ramène au Menu.',
-      'Codex : chiffres tirés des vraies valeurs du jeu (couvaison des méga-bibittes, qui touche les volants, prix du broyeur, organes greffables), avec un test qui le garantit.',
-      'Téléphone : les tiroirs d’organes ne masquent plus les boutons de vue en portrait, et les petits écrans en paysage ont enfin leur mise en page.',
     ],
   },
 ];

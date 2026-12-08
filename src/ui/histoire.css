@@ -1,0 +1,10 @@
+.vx-histoire { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at center, #2a1030 0%, #0b0410 75%); color: #f4e6f6; padding: 24px; }
+.vx-histoire-boite { max-width: 560px; text-align: center; display: flex; flex-direction: column; gap: 28px; align-items: center; }
+.vx-histoire-texte { font-size: clamp(20px, 3.4vw, 30px); line-height: 1.45; font-family: Georgia, 'Times New Roman', serif; font-style: italic;
+  animation: vx-histoire-apparait 0.6s ease-out; }
+.vx-histoire-texte.vx-histoire-fin { font-style: normal; font-weight: 700; font-size: clamp(26px, 5vw, 44px); color: #ff8ad8; }
+.vx-histoire-pied { display: flex; gap: 12px; align-items: center; }
+.vx-histoire-points { font-size: 13px; opacity: 0.6; }
+@keyframes vx-histoire-apparait { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .vx-histoire-texte { animation: none; } }

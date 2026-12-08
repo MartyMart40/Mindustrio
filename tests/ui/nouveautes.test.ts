@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(107);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Nouveau boss : la Moissonneuse-trancheuse', 'Nouveau boss : le Gyrodyne-faucheur', 'Nouveau boss : le Rouleau-forge', 'Le Mécha-goliath vient plus tard', 'Évolutions en catégories', 'Jouer au clavier et Codex juste']);
+    expect(NOUVEAUTES[0].version).toBe(108);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Il était une fois', 'Nouveau boss : la Moissonneuse-trancheuse', 'Nouveau boss : le Gyrodyne-faucheur', 'Nouveau boss : le Rouleau-forge', 'Le Mécha-goliath vient plus tard', 'Évolutions en catégories']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {
