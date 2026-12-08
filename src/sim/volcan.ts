@@ -126,7 +126,7 @@ function jaillit(state: GameState, f: Fumerolle): void {
   }
   for (const c of state.creatures.values()) {
     const dx = c.x - px, dy = c.y - py;
-    if (c.hp > 0 && dx * dx + dy * dy <= R2) c.hp -= F.creature;
+    if (c.hp > 0 && c.perche !== true && dx * dx + dy * dy <= R2) c.hp -= F.creature; // la noctule endormie est à l’abri sous son perchoir
   }
   const vus = new Set<number>();
   const n = Math.ceil(R);
@@ -215,7 +215,7 @@ function impact(state: GameState, im: ImpactMeteore): void {
   }
   for (const c of state.creatures.values()) {
     const d = Math.hypot(c.x - x, c.y - y);
-    if (c.hp > 0 && d <= R) c.hp -= ERUPTION.creature * fall(d);
+    if (c.hp > 0 && c.perche !== true && d <= R) c.hp -= ERUPTION.creature * fall(d); // la noctule endormie est à l’abri sous son perchoir
   }
   for (const p of state.outposts.values()) {
     const d = Math.hypot(p.x + 0.5 - x, p.y + 0.5 - y);

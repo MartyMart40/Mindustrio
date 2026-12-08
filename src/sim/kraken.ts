@@ -9,6 +9,7 @@
  * parcours et les positions. Le combat (combat.ts) lui passe la liste des humains vivants et ses multiplicateurs de dégâts.
  */
 import { HUMANS, KRAKEN } from '../content/content';
+import { eclipseEnCours } from './eclipse';
 import type { Creature, GameState, Human, KrakenEtat, Organ, Outpost, Pt, PostureId } from './types';
 import { Terrain, tkey, TPS } from './types';
 import { terrainAt } from './world';
@@ -23,6 +24,8 @@ export function nuitKraken(tick: number): number {
   return Math.max(0, Math.min(1, 1.5 * c - 0.25));
 }
 /** Vrai si la nuit est assez noire pour que le Kraken remonte. */
+/** Vrai si le Kraken remonte : éclipse en cours, sinon nuit profonde du cycle (hors heure imposée du Bac à sable). */
+export const estNuitKraken = (state: GameState): boolean => eclipseEnCours(state) || nuitProfonde(state.tick);
 export const nuitProfonde = (tick: number): boolean => nuitKraken(tick) >= KRAKEN.nuitSeuil;
 
 // ---------------------------------------------------------------- eau
@@ -190,7 +193,8 @@ function saisissable(h: Human): boolean {
 export function krakenTic(state: GameState, c: Creature, humains: Human[], posture: PostureId, mult: number, siege: number, vitesse: number): void {
   const kr = etat(c);
   const tick = state.tick;
-  const nuit = state.bac?.heure !== undefined ? state.bac.heure === 'nuit' : nuitProfonde(tick); // bac à sable : heure imposée
+  // une éclipse en cours vaut une nuit (comme pour les noctules, estNuit) ; sinon bac à sable : heure imposée
+  const nuit = eclipseEnCours(state) || (state.bac?.heure !== undefined ? state.bac.heure === 'nuit' : nuitProfonde(tick));
   const portee = nuit ? KRAKEN.portee.nuit : KRAKEN.portee.jour;
   const simult = nuit ? KRAKEN.simultanes.nuit : KRAKEN.simultanes.jour;
 

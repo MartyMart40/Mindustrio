@@ -45,7 +45,8 @@ export function geometrieEclipse(w: number, h: number, couv: number): GeometrieE
   if (d >= r + rm) cache = 0;
   else if (d <= rm - r) cache = 1;
   else {
-    const a = Math.acos((d * d + r * r - rm * rm) / (2 * d * r)), b = Math.acos((d * d + rm * rm - r * r) / (2 * d * rm));
+    const borne = (v: number): number => Math.max(-1, Math.min(1, v));
+    const a = Math.acos(borne((d * d + r * r - rm * rm) / (2 * d * r))), b = Math.acos(borne((d * d + rm * rm - r * r) / (2 * d * rm)));
     const aire = r * r * a + rm * rm * b - 0.5 * Math.sqrt(Math.max(0, (-d + r + rm) * (d + r - rm) * (d - r + rm) * (d + r + rm)));
     cache = Math.max(0, Math.min(1, aire / (Math.PI * r * r)));
   }

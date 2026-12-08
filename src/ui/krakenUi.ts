@@ -3,7 +3,7 @@
  * de la visée, conseils. Logique pure et textes, sans DOM ; l'état (visée en cours, tuile choisie) vit dans app.ts.
  */
 import { KRAKEN, ORGANS, STAGE_NAMES } from '../content/content';
-import { krakenVivant, lacProche, planKraken, nuitProfonde } from '../sim/kraken';
+import { krakenVivant, lacProche, planKraken, estNuitKraken } from '../sim/kraken';
 import type { GameState, Organ, Pt } from '../sim/types';
 import { Terrain, tkeyX, tkeyY, TPS } from '../sim/types';
 import { terrainAt } from '../sim/world';
@@ -30,7 +30,7 @@ export function lignesAbysse(state: GameState, o: Organ): { t: string; cls?: str
   }
   out.push({ t: 'Kraken : ' + Math.max(0, Math.ceil(c.hp)) + ' / ' + Math.ceil(c.maxHp) + (c.burrow === true ? ' (sous l’eau)' : ' (à la surface)'), cls: 'vx-tip-ok' });
   out.push({ t: 'Touche « ' + LIBELLE_ENVOYER_KRAKEN + ' » puis un lac relié au sien', cls: 'vx-tip-dim' });
-  if (nuitProfonde(state.tick)) out.push({ t: 'Il fait nuit : il frappe jusqu’à ' + KRAKEN.portee.nuit + ' tuiles des rives', cls: 'vx-tip-dim' });
+  if (estNuitKraken(state)) out.push({ t: 'Il fait nuit : il frappe jusqu’à ' + KRAKEN.portee.nuit + ' tuiles des rives', cls: 'vx-tip-dim' });
   return out;
 }
 
