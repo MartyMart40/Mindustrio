@@ -1,7 +1,7 @@
 /** Panneau Production : solde par matière, diagnostic « pourquoi mon fer tombe à 0 ? », tri. */
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../../src/sim/sim';
-import { analyserProd, bilanOrganes, debitSigne, nomPartie, pireLigne } from '../../src/ui/bilanProd';
+import { analyserProd, bilanOrganes, debitSigne, infobulleBiomasse, nomPartie, pireLigne, soldeBiomasse, texteSolde } from '../../src/ui/bilanProd';
 import { Meter } from '../../src/ui/stats';
 import type { GameState, ItemId, Organ, OrganId } from '../../src/sim/types';
 

@@ -194,3 +194,43 @@ export function pireLigne(lignes: Map<ItemId, LigneProd>): LigneProd | null {
   for (const l of lignes.values()) if (l.alerte && (!pire || l.ordre < pire.ordre)) pire = l;
   return pire;
 }
+
+/** Fenêtre du revenu affiché dans la barre du haut, en secondes de jeu. */
+export const FENETRE_BARRE = 10;
+
+export interface SoldeBiomasse {
+  /** ce qui rentre, par seconde */
+  revenu: number;
+  /** ce que brûle le cerveau (tentacules, organes, créatures), par seconde */
+  metabolisme: number;
+  /** ce que les organes de traitement (glandes de synthèse) prennent, par seconde */
+  glandes: number;
+  /** constructions et autres dépenses ponctuelles : écart mesuré sur 30 s entre le solde réel et le calcul (négatif ou nul) */
+  constructions: number;
+  /** solde affiché : revenu moins métabolisme moins glandes */
+  net: number;
+}
+
+/** Solde de biomasse par seconde : la source unique de la barre du haut, du panneau Production et des conseils. */
+export function soldeBiomasse(state: GameState, mesure: Mesure, organes: BilanOrganes = bilanOrganes(state)): SoldeBiomasse {
+  const metabolisme = state.brain.upkeep || 0;
+  const glandes = [...(organes.consomme.get('biomasse')?.values() ?? [])].reduce((t, p) => t + p.debit, 0);
+  const revenu = mesure.rate('biomasse', FENETRE_BARRE);
+  const net = revenu - metabolisme - glandes;
+  const attendu30 = mesure.rate('biomasse', FENETRE_PROD) - metabolisme - glandes;
+  const constructions = Math.min(0, mesure.net('biomasse', FENETRE_PROD) - attendu30);
+  return { revenu, metabolisme, glandes, constructions, net };
+}
+
+/** « +1,2/s » ou « -0,8/s » pour la barre du haut (vide de signe sous le bruit). */
+export function texteSolde(net: number): string {
+  return (Math.abs(net) < 0.05 ? '' : net > 0 ? '+' : '-') + num(Math.abs(net), 1) + '/s';
+}
+
+/** Infobulle de la biomasse : revenu, métabolisme, glandes, constructions, solde. */
+export function infobulleBiomasse(b: SoldeBiomasse): string {
+  return 'Biomasse. Revenu récent : +' + num(b.revenu, 1) + '/s. Métabolisme : ' + neg(b.metabolisme, 2) + '/s (tentacules, organes et créatures brûlent de la biomasse). '
+    + 'Glandes de synthèse : ' + neg(b.glandes, 2) + '/s. '
+    + 'Constructions et autres dépenses : ' + (b.constructions < -0.05 ? neg(-b.constructions, 2) + '/s' : '0/s') + ' (déjà dans le stock). '
+    + 'Solde : ' + texteSolde(b.net) + (b.net < -0.05 ? ', la réserve baisse.' : '.');
+}

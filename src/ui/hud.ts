@@ -38,7 +38,7 @@ import { History, Meter } from './stats';
 import { HAUTS_FAITS, iconeHautFait, lireMemoire } from './hautsFaits';
 import type { PartieKind } from './defiJour';
 import { NOUVEAUTES, dateFr, marquerVue, nouveauAVoir, type Nouveaute } from './nouveautes';
-import { analyserProd, bilanOrganes, debitSigne, pireLigne } from './bilanProd';
+import { analyserProd, bilanOrganes, debitSigne, infobulleBiomasse, pireLigne, soldeBiomasse, texteSolde } from './bilanProd';
 import { colorDot, costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
 import { surregimeVisible } from './pile';
 import { FileAttente, Journal, LIFE_MAX_MS, familleGroupe, MIN_READ_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, estPatient, levelOf, messageLife, prioriteFile } from './messages';
@@ -2833,22 +2833,22 @@ export class Hud {
     setClass(this.evoBtn, 'vx-notify', avail);
   }
 
-  /** Taux net de biomasse (revenu des 10 dernières secondes moins métabolisme) et alerte de famine. */
+  /** Taux net de biomasse (revenu des 10 dernières secondes moins métabolisme et glandes) et alerte de famine. */
   private updateBiomass(state: GameState): void {
     this.meter.sample(state);
     this.history.sample(state);
     const b = state.brain;
     const upkeep = b.upkeep || 0;
-    const income = this.meter.rate('biomasse', 10);
-    const net = income - upkeep;
+    const sb = soldeBiomasse(state, this.meter);
+    const net = sb.net;
     this.net = net;
     const famine = !!b.famine && !state.gameOver;
-    const txt = (Math.abs(net) < 0.05 ? '' : net > 0 ? '+' : '-') + num(Math.abs(net), 1) + '/s';
+    const txt = texteSolde(net);
     setText(this.rateEl, txt);
     setClass(this.rateEl, 'vx-neg', net < -0.05);
     setClass(this.rateEl, 'vx-pos', net > 0.05);
     setClass(this.bioChip, 'vx-famished', famine);
-    const title = 'Biomasse. Revenu récent : +' + num(income, 1) + '/s. Métabolisme : ' + neg(upkeep, 2) + '/s (tentacules, organes et créatures brûlent de la biomasse). Net : ' + txt + '.';
+    const title = infobulleBiomasse(sb);
     if (this.bioChip.title !== title) this.bioChip.title = title;
     // bandeau : famine déclarée, ou réserve qui fond
     let key = '', text = '';
@@ -2940,13 +2940,11 @@ export class Hud {
         b.addEventListener('click', () => this.act.tuneFirst(type));
       }
     }
-    // biomasse : même calcul que la barre du haut (revenu des 10 dernières secondes moins métabolisme), puis ce que les organes y prennent
-    const up = state.brain.upkeep || 0;
-    const inc = this.meter.rate('biomasse', 10);
-    const prisOrganes = [...(org.consomme.get('biomasse')?.values() ?? [])].reduce((t, p) => t + p.debit, 0);
-    setText(this.prodBio, 'Biomasse : revenu +' + num(inc, 1) + '/s, métabolisme ' + neg(up, 1) + '/s, soit ' + debitSigne(inc - up) + ' comme dans la barre du haut'
-      + (prisOrganes > 0.04 ? '. Les glandes en prennent en plus ' + num(prisOrganes, 1) + '/s : ' + debitSigne(inc - up - prisOrganes) + ' au total.' : '.'));
-    setClass(this.prodBio, 'vx-neg', inc - up - prisOrganes < -0.05);
+    // biomasse : même calcul que la barre du haut (revenu moins métabolisme moins glandes)
+    const sb = soldeBiomasse(state, this.meter, org);
+    setText(this.prodBio, 'Biomasse : revenu +' + num(sb.revenu, 1) + '/s, métabolisme ' + neg(sb.metabolisme, 1) + '/s'
+      + (sb.glandes > 0.04 ? ', glandes ' + neg(sb.glandes, 1) + '/s' : '') + ', soit ' + debitSigne(sb.net) + ' comme dans la barre du haut.');
+    setClass(this.prodBio, 'vx-neg', sb.net < -0.05);
     // compteurs
     let rooted = 0, cut = 0;
     const lv = [0, 0, 0, 0];
@@ -2965,7 +2963,7 @@ export class Hud {
     rows.push(['Organes', state.organs.size ? fmt(state.organs.size) + ' : ' + ol.join(', ') + (off ? ' (' + off + ' hors réseau)' : '') : 'aucun']);
     const cl = (Object.keys(CREATURES) as CreatureId[]).filter((id) => crea.get(id)).map((id) => crea.get(id) + ' ' + CREATURES[id].name.toLowerCase() + ((crea.get(id) || 0) > 1 ? 's' : ''));
     rows.push(['Créatures', state.creatures.size ? cl.join(', ') : 'aucune']);
-    rows.push(['Métabolisme', neg(up, 2) + ' de biomasse par seconde']);
+    rows.push(['Métabolisme', neg(sb.metabolisme, 2) + ' de biomasse par seconde']);
     rows.push(['Humains en vue', fmt(state.humans.size)]);
     rows.push(['Humains tués', fmt(state.stats.humansKilled)]);
     rows.push(['Avant-postes détruits', fmt(state.stats.outpostsDestroyed)]);
