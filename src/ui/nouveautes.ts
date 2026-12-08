@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 89,
+    titre: 'Caverne de cristal',
+    date: '2026-12-08',
+    points: [
+      'Nouveau biome rare, la Caverne de cristal (planète 17 et ses multiples) : sol sombre, champignons géants et grappes de cristaux qui se chargent puis résonnent, blessant les humains à pied tout près. Attire-les vers les cristaux !',
+      'La musique s’assombrit la nuit, avec de petits cris aigus quand tes noctules volent et un bourdon grave pendant les éclipses. Le Brouilleur se repère mieux (gilet jaune, antenne qui clignote), nouveau haut fait Piège à lumière pour le Fanal, et les touches ne passent plus pendant les cinématiques.',
+    ],
+  },
+  {
     version: 88,
     titre: 'Fanal et Brouilleur',
     date: '2026-12-08',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Sur téléphone, les boutons de la barre d’outils sont plus faciles à toucher et la fiche d’un organe n’est plus coupée. En paysage, la flèche de repli, le bandeau d’objectif et les messages ne cachent plus les boutons.',
       'Les noctules se voient mieux la nuit (liseré clair, yeux plus vifs) et ont leurs cris : réveil de l’essaim, battements d’ailes, éblouissement, éclosion. Difficulté des planètes 4 et 6 lissée, textes relus et affichage un peu plus léger.',
-    ],
-  },
-  {
-    version: 83,
-    titre: 'Noctules et Perchoir',
-    date: '2026-12-08',
-    points: [
-      'Nouvel organe au stade 2, le Perchoir : une branche creuse qui fait éclore jusqu’à six noctules, des chauves-souris organiques fragiles et rapides. Le jour elles dorment suspendues dessous, à l’abri des tirs ; la nuit elles s’envolent en essaim et chassent les humains isolés ou hors de la lumière, puis rentrent à l’aube.',
-      'Les projecteurs des bastions, les phares des camions et celui du Zeppelin les éblouissent. Nouvelles ambiances pour le Massif (brume de crête, rapaces, cailloux qui roulent, rafales froides) et la Jungle (rayons de soleil, vapeur, gouttes, nuées d’insectes, oiseaux, champignons luisants la nuit). Portraits du codex mieux cadrés.',
     ],
   },
 ];
