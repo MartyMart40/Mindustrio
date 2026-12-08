@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 99,
+    titre: 'Réglages et hauts faits',
+    date: '2026-12-08',
+    points: [
+      'Réglages : chaque bouton annonce son état aux lecteurs d’écran, le contraste élevé suit celui du système au premier lancement, et le bouton plein écran dit quand il le quittera.',
+      'Hauts faits : seuils liés aux vraies valeurs du jeu, et barres de progression pour Gros appétit, Usine vivante, Toile immense, Corps complet et Grouillement.',
+      'Téléphone : la barre du haut ne saute plus quand une météo s’annonce, l’étiquette d’assaut se lit sur sol sombre, et un appui long nomme les boutons de vue.',
+    ],
+  },
+  {
     version: 98,
     titre: 'Recherche dans le Codex',
     date: '2026-12-08',
@@ -57,15 +67,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Le guide des objectifs t’accompagne jusqu’au stade Ganglion, les conseils ne clignotent plus de l’un à l’autre, et un conseil qui demande un organe dit s’il te manque du fer pour le poser.',
       'Les cartes de stade signalent que les Voies sont un choix exclusif, avec un bouton qui y mène.',
       'Mise en page stable : les boutons Voir et Fais-le ne bougent plus quand une pastille apparaît, le tiroir d’organes laisse voir le cerveau, et le paysage sur téléphone et tablette est corrigé.',
-    ],
-  },
-  {
-    version: 93,
-    titre: 'Daltonisme et tutoriel',
-    date: '2026-12-08',
-    points: [
-      'Chaque matière a sa forme (rond, carré, losange…), les barres de vie ont des repères à la moitié et au quart, et le journal un signe par niveau : plus besoin de distinguer les couleurs. Le mode Daltonisme est plus lisible en protanopie.',
-      'Tutoriel plus clair : à la souris, un clic pose directement, le « sol rose » devient le tapis vivant, et la Pulsion est expliquée à sa première apparition.',
     ],
   },
 ];
