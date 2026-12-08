@@ -14,7 +14,7 @@ import type { Visee } from './bacUi';
 import type { BacAct } from '../sim/types';
 import { dateLocale, graineDuJour, modDe, modDuJour, nombreEspaces, scoreDe, terminerDefi } from '../sim/defi';
 import { organFacts } from './codex';
-import { FOCUS_MS, decisionZoomConfort, focusText, nextOrgan, orderedOrgans, soucis, souciSuivant } from './trouver';
+import { COMFORT_TOUCH_MIN, FOCUS_MS, decisionZoomConfort, focusText, nextOrgan, orderedOrgans, soucis, souciSuivant } from './trouver';
 import { pointSurTapis } from './guideCible';
 import { marquesDuGuide, premierEmplacement } from './marques';
 import { AUCUN_GISEMENT, LIBELLE_AUTRE, estGisement, genreDeCible, gisementSuivant, gisementsVoulus, texteGisement } from './gisements';
@@ -52,7 +52,7 @@ import { AUTO, planRemplacer, pointDuCamp } from '../sim/auto';
 import { cibleDeSiege } from './conquete';
 import { LIBELLE_POUSSER_PLUTOT, bilanGeste, gesteDuGuide, gesteSpawner, messageRegle, texteGeste } from './auto';
 import type { Geste } from './auto';
-import { apercuDuGeste, boiteCadrable, cadrerApercu } from './apercu';
+import { apercuDuGeste, boiteCadrable, boiteVisible, cadrerApercu } from './apercu';
 import type { Vue } from './apercu';
 import { capturerPlan, planColler, reglagesDuPlan } from '../sim/plans';
 import type { CollePlan, PlanItem } from '../sim/plans';
@@ -716,6 +716,7 @@ export function mount(root: HTMLElement): void {
   }
   // caméra douce : la vue glisse en GLIDE_MS vers sa cible (saut immédiat en mouvement réduit)
   let glideSt: Glide | null = null;
+  let vuOutil = 'aucun', verifBut = 0;
   const reducedMotion = (): boolean => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
   function cancelGlide(): void { glideSt = null; }
   function glide(x: number, y: number, zoom?: number): void {
@@ -725,6 +726,37 @@ export function mount(root: HTMLElement): void {
   }
   function goto(x: number, y: number): void { glide(x + 0.5, y + 0.5, cam.zoom < 14 ? 18 : undefined); }
   function recenter(): void { glide(game.brain.x + 0.5, game.brain.y + 0.5); }
+  /**
+   * Bouton Voir d'un objectif : on cadre le cerveau ET la cible quand les deux tiennent dans la zone libre à un zoom
+   * encore confortable (COMFORT_TOUCH_MIN) ; sinon on centre la cible seule dans la zone libre, sans la glisser sous l'interface.
+   * `seulSiCache` : ne bouge que si la cible est à l'écran mais cachée par l'interface (bandeau d'outil qui vient d'apparaître).
+   */
+  function voirBut(seulSiCache = false): void {
+    if (!goal) return;
+    try { refreshInsets(); } catch { /* interface pas encore prête */ }
+    const f = freeArea();
+    const fin = glideSt ? { x: glideSt.x1, y: glideSt.y1, zoom: glideSt.z1 } : { x: cam.x, y: cam.y, zoom: cam.zoom };
+    const bg = boiteEnglobante([{ x: goal.x, y: goal.y }]);
+    if (!bg) return;
+    if (seulSiCache) {
+      const sx = cam.w / 2 + (goal.x + 0.5 - fin.x) * fin.zoom, sy = cam.h / 2 + (goal.y + 0.5 - fin.y) * fin.zoom;
+      const surEcran = sx >= 0 && sx <= cam.w && sy >= 0 && sy <= cam.h;
+      if (!surEcran || boiteVisible(bg, fin, cam.w, cam.h, f, 1)) return;
+    }
+    const bc = boiteEnglobante([{ x: game.brain.x, y: game.brain.y, r: brainR(game) }]);
+    if (bc) {
+      const both = { minX: Math.min(bc.minX, bg.minX), minY: Math.min(bc.minY, bg.minY), maxX: Math.max(bc.maxX, bg.maxX), maxY: Math.max(bc.maxY, bg.maxY) };
+      const marge = 2;
+      const tient = (both.maxX - both.minX + 2 * marge) * COMFORT_TOUCH_MIN <= f.r - f.l && (both.maxY - both.minY + 2 * marge) * COMFORT_TOUCH_MIN <= f.b - f.t;
+      if (tient) {
+        const v = cadrerApercu(both, fin, cam.w, cam.h, f, marge, COMFORT_TOUCH_MIN);
+        if (v) glide(v.x, v.y, v.zoom);
+        return;
+      }
+    }
+    const z = fin.zoom < 14 ? 18 : fin.zoom;
+    glide(goal.x + 0.5 - ((f.l + f.r) / 2 - cam.w / 2) / z, goal.y + 0.5 - ((f.t + f.b) / 2 - cam.h / 2) / z, z);
+  }
 
   /** Overlay sans aucune aide de jeu (survol, plans, sélection, repères) : pour la photo et le mode photo. */
   function overlayPropre(): Overlay {
@@ -883,7 +915,7 @@ export function mount(root: HTMLElement): void {
     hasWaveSave: () => !!waveSave(),
     loadWaveSave: () => { const t = waveSave(); return !!t && loadText(t) === null; },
     tuneFirst: (type) => { for (const o of game.organs.values()) if (o.type === type) { hud.close(); goto(o.x, o.y); tune.open(o); tune.update(game); return; } },
-    showGoal: () => { if (goal) { goto(goal.x, goal.y); } else hud.toast('Rien de précis à montrer pour cet objectif.', 'info', undefined, 'but'); },
+    showGoal: () => { if (goal) { voirBut(); } else hud.toast('Rien de précis à montrer pour cet objectif.', 'info', undefined, 'but'); },
     seeAttack,
     seeRoute: () => { const s = renderer.routeSpots[0]; if (s) goto(s.x, s.y); else hud.toast('La route de l’assaut ne croise pas encore ton tapis.', 'info', undefined, 'route'); },
     resume: () => { if (speed === 0 && game && !game.gameOver) setSpeed(lastSpeed || 1); },
@@ -3696,6 +3728,9 @@ export function mount(root: HTMLElement): void {
     if (overlay.alertAt && now > overlay.alertAt.until) overlay.alertAt = null;
     if (frameNo % 90 === 17 && !game.gameOver) { try { checkEmptyNodules(); } catch { /* secteur indisponible */ } }
     if (frameNo % 40 === 5) { try { updateGoal(now); } catch { overlay.goal = null; } }
+    // un outil vient d'être pris : le bandeau d'outil apparaît et peut couvrir la cible de l'objectif, on la remet à l'écran
+    if (tool.kind !== vuOutil) { vuOutil = tool.kind; verifBut = tool.kind === 'aucun' ? 0 : now + 350; }
+    if (verifBut && now >= verifBut) { verifBut = 0; if (goal && !down) { try { voirBut(true); } catch { /* cadrage impossible */ } } }
     if (frameNo % 30 === 11 && !game.gameOver && !swarming) { try { suiviRecap.suivre(releveRecap()); } catch { /* journal indisponible */ } }
     if (frameNo % 6 === 2 && !game.gameOver) {
       // dégâts et pertes depuis le dernier passage : éclats sur la carte, messages, voile rouge
