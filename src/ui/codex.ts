@@ -648,6 +648,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     ['Chasseur d’étoiles', 'Haut fait : relie ' + METEORES.hautFait + ' fragments célestes.'],
   ]);
   const ecl = entry(me, null, 'Éclipse', 'Très rare, dès la planète ' + ECLIPSE.planete);
+  (ecl.parentElement as HTMLElement).dataset.cx = 'eclipse';
   h('p', 'vx-cx-desc', 'Au plus une par planète, à partir de la planète ' + ECLIPSE.planete + ' : le moment est tiré avec la planète, entre la ' + ECLIPSE.cycleMin * 8 + 'e et la ' + ECLIPSE.cycleMax * 8 + 'e minute de jeu. Elle est annoncée ' + Math.round(ECLIPSE.annonce / TPS) + ' s avant (badge, journal), puis dure ' + Math.round(ECLIPSE.duree / TPS) + ' s : la lune mord le soleil et la lumière tombe comme la nuit.', ecl);
   facts(ecl, [
     ['Noctules', 'Elles se réveillent et chassent comme la nuit, puis rentrent au perchoir quand le jour revient.'],
@@ -678,6 +679,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   const tv = entry(me, dotIcon('#5a4e26'), 'Vase', 'Marais toxique : boue qui ralentit');
   h('p', 'vx-cx-desc', 'Des nappes de boue brun-vert couvrent environ ' + Math.round(TOXIQUE.vase.part * 100) + ' % du sol du marais toxique. On s’y enlise : les humains à pied y avancent ' + Math.round((1 - TOXIQUE.vase.humain) * 100) + ' % moins vite, et tes créatures au sol ' + Math.round((1 - TOXIQUE.vase.creature) * 100) + ' % moins vite. Les tentacules et les créatures volantes n’y changent rien.', tv);
   const tg = entry(me, dotIcon('#96be3c'), 'Bulles de gaz', 'Marais toxique : nuages toxiques');
+  (tg.parentElement as HTMLElement).dataset.cx = 'gaz';
   h('p', 'vx-cx-desc', 'Une bulle posée sur la vase gonfle pendant ' + sec(TOXIQUE.gaz.gonfle) + ' (un anneau pulse à l’endroit du futur nuage), puis éclate, toutes les ' + Math.round(TOXIQUE.gaz.periode[0] / TPS) + ' à ' + Math.round(TOXIQUE.gaz.periode[1] / TPS) + ' s selon la bulle. Le nuage dure ' + sec(TOXIQUE.gaz.nuage) + ' (' + sec(TOXIQUE.gaz.nuageMiasmes) + ' pendant les Miasmes).', tg);
   facts(tg, [
     ['Dégâts', 'Les humains à pied dans un rayon de ' + num(TOXIQUE.gaz.rayon) + ' tuiles perdent ' + num(TOXIQUE.gaz.humain) + ' PV toutes les ' + sec(TOXIQUE.gaz.ecart) + '. Les volants n’en souffrent pas.'],
@@ -687,6 +689,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   h('p', 'vx-cx-desc', 'Des nappes de brouillard flottent sur le marais. Un humain à pied qui s’y tient voit sa portée de tir baisser jusqu’à ' + Math.round(TOXIQUE.brume.reduc * 100) + ' % au plus épais : il doit s’approcher davantage, et tes défenses le touchent avant qu’il ne tire. Les nappes ne bougent pas : on peut les repérer et y attirer l’assaut.', tb);
   // caverne de cristal : les grappes qui résonnent
   const cg = entry(me, dotIcon('#8a76f0'), 'Grappes de cristaux', 'Caverne de cristal : résonance');
+  (cg.parentElement as HTMLElement).dataset.cx = 'cristal';
   h('p', 'vx-cx-desc', 'De grandes grappes de cristaux poussent sur le sol sombre de la caverne de cristal. Chacune résonne à son rythme, toutes les ' + Math.round(CRISTAL.grappe.periode[0] / TPS) + ' à ' + Math.round(CRISTAL.grappe.periode[1] / TPS) + ' s : pendant ' + sec(CRISTAL.grappe.charge) + ' elle luit de plus en plus fort et un anneau pointillé marque la zone, puis elle libère un éclat sonore.', cg);
   facts(cg, [
     ['Dégâts', 'Au moment de l’éclat, chaque humain à pied dans un rayon de ' + num(CRISTAL.grappe.rayon) + ' tuiles perd ' + CRISTAL.grappe.humain + ' PV d’un coup. Les volants n’en souffrent pas.'],
