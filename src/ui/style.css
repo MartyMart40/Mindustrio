@@ -1650,3 +1650,22 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-obj .vx-obj-outil:hover, .vx-obj .vx-obj-outil:focus-visible { background: #efffa8; }
 @media (pointer: coarse) { .vx-obj .vx-obj-outil { padding: 2px 9px; min-height: 30px; } }
 .vx-obj .vx-obj-line .vx-obj-outil { background: none; color: #e6ff9c !important; text-decoration: underline; padding: 0; min-height: 0; }
+
+/* pastille Objectifs compacte en portrait : « Objectifs 0/33 » en petit au fil du texte, l'objectif en typo réduite
+   (l'étape en cours garde le premier plan), « Voir » plus étroit à droite. Le texte reste lisible en entier (ux-10). */
+@media (max-width: 899px) and (min-height: 521px) {
+  .vx-obj > .vx-pill-head { display: block; position: relative; min-height: 0; padding: 3px 22px 3px 9px; line-height: 1.22; }
+  .vx-obj .vx-obj-title { display: inline; margin-right: 5px; }
+  .vx-obj .vx-obj-title .vx-h, .vx-obj .vx-obj-count { display: inline; font-size: calc(10.5px * var(--ts, 1)); font-weight: 700; letter-spacing: 0.2px; color: var(--ink-faint); text-transform: none; }
+  .vx-obj .vx-obj-title .vx-h { margin-right: 4px; }
+  .vx-obj .vx-obj-text { display: contents; }
+  .vx-obj .vx-obj-line, .vx-obj.vx-has-step .vx-obj-line { display: inline; font-size: calc(12px * var(--ts, 1)); line-height: 1.22; }
+  .vx-obj.vx-has-step .vx-obj-line { font-size: calc(11.5px * var(--ts, 1)); }
+  .vx-obj .vx-obj-step { display: block; margin-top: 1px; font-size: calc(12px * var(--ts, 1)); line-height: 1.22; }
+  .vx-obj > .vx-pill-head .vx-pill-caret { position: absolute; right: 9px; top: 50%; margin: -4px 0 0; }
+  /* le bouton d'outil de l'étape suit la ligne de texte au lieu de la gonfler */
+  .vx-obj .vx-obj-step .vx-obj-outil { padding: 0 6px; min-height: 0; line-height: 1.35; border-radius: 5px; }
+  /* un objectif démesuré défile dans la pastille plutôt que d'empiéter sur la colonne de droite (bornes : barre du haut, colonne de droite et marge de sécurité) */
+  .vx-side > .vx-obj { max-height: max(112px, calc(100vh - var(--sat, 0px) - var(--sab, 0px) - 411px)); max-height: max(112px, calc(100dvh - var(--sat, 0px) - var(--sab, 0px) - 411px)); overflow-y: auto; overscroll-behavior: contain; }
+  .vx-obj > .vx-obj-go { margin: 0 4px 0 0; padding: 2px 8px; min-width: 0; min-height: 40px; font-size: calc(12px * var(--ts, 1)); }
+}
