@@ -1056,7 +1056,7 @@ export const HUMANS: Record<HumanId, HumanDef> = {
   titan:        { name: 'Titan',        hp: 4500, damage: 50, cooldown: 40, range: 5.5, speed: 0.6, color: '#1f3fa8', flying: false, cost: 80, fromWave: 10, vsStructure: 1.5, desc: 'Colosse blindé qui mène les grands assauts : il abat un organe en quelques coups.' },
   soldat:       { name: 'Soldat',       hp: 35,  damage: 3,  cooldown: 15, range: 4,   speed: 1.5, color: '#5fb0ff', flying: false, cost: 1,  fromWave: 1,  vsStructure: 1, fusee: true, desc: 'Fantassin ordinaire : il marche vers le cerveau et tire sur ce qu’il croise. La nuit, il tire une fusée éclairante quand une créature volante approche.' },
   incinerateur: { name: 'Incinérateur', hp: 70,  damage: 6,  cooldown: 6,  range: 1.8, speed: 1.2, color: '#ff9a3c', flying: false, cost: 3,  fromWave: 3,  vsStructure: 1.5, desc: 'Lance-flammes à courte portée, redoutable contre tes tentacules et tes parois.' },
-  drone:        { name: 'Drone',        hp: 40,  damage: 3,  cooldown: 10, range: 5,   speed: 2.6, color: '#9fe8ff', flying: true,  cost: 4,  fromWave: 7,  vsStructure: 1, desc: 'Machine volante : elle passe au-dessus des parois, seuls les aiguillons l’atteignent.' },
+  drone:        { name: 'Drone',        hp: 40,  damage: 3,  cooldown: 10, range: 5,   speed: 2.6, color: '#9fe8ff', flying: true,  cost: 4,  fromWave: 7,  vsStructure: 1, desc: 'Machine volante : elle passe au-dessus des parois ; seules les défenses antiaériennes (aiguillon, lance-ciel, méduse-sentinelle, vessie-sentinelle) et les créatures qui touchent les volants l’atteignent.' },
   marcheur:     { name: 'Marcheur',     hp: 480, damage: 30, cooldown: 45, range: 5.5, speed: 0.8, color: '#3d6fd9', flying: false, cost: 12, fromWave: 8,  vsStructure: 1.5, desc: 'Machine de guerre lente et lourde, qui encaisse beaucoup et frappe fort.' },
   // sim-01 : unités à tactique propre
   eclaireur: {
@@ -1997,7 +1997,7 @@ export const BOONS: Record<string, BoonDef> = {
   b_seve: { name: 'Sève ancienne', desc: "+30 % d’absorption.", mods: { absorbRate: 0.3 } },
   b_nerf: { name: 'Nerf fossile', desc: '+1 tentacule au cerveau, et les pousses vont 25 % plus vite.', mods: { roots: 1, growthSpeed: 0.25 } },
   b_carapace: { name: 'Carapace fossile', desc: 'Organes et tentacules ont 25 % de vie en plus.', mods: { organHp: 0.25 } },
-  b_ponte: { name: 'Ponte ancienne', desc: '+1 créature par couveuse et par matrice, et les créatures font 20 % de dégâts en plus.', mods: { brood: 0.25, creatureDamage: 0.2 } },
+  b_ponte: { name: 'Ponte ancienne', desc: '+25 % de créatures par organe qui en couve (5 au lieu de 4 par couveuse), et les créatures font 20 % de dégâts en plus.', mods: { brood: 0.25, creatureDamage: 0.2 } },
   b_digestion: { name: 'Estomac fossile', desc: 'Digesteurs et glandes travaillent 50 % plus vite.', mods: { plantRate: 0.5 } },
   b_ichor: { name: "Poche d’ichor", desc: '+12 ichor tout de suite.', gain: { ichor: 12 } },
 };

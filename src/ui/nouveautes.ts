@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 102,
+    titre: 'Jouer au clavier et Codex juste',
+    date: '2026-12-08',
+    points: [
+      'Clavier : la touche K fait apparaître un curseur de tuile (flèches ou ZQSD, Maj pour 5 tuiles, Entrée pour agir), la carte galactique se parcourt aux flèches, et Échap ramène au Menu.',
+      'Codex : chiffres tirés des vraies valeurs du jeu (couvaison des méga-bibittes, qui touche les volants, prix du broyeur, organes greffables), avec un test qui le garantit.',
+      'Téléphone : les tiroirs d’organes ne masquent plus les boutons de vue en portrait, et les petits écrans en paysage ont enfin leur mise en page.',
+    ],
+  },
+  {
     version: 101,
     titre: 'Conseil neurogel et fluidité',
     date: '2026-12-08',
@@ -56,16 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'La biomasse de la barre du haut compte ce que prennent les glandes : elle passe en rouge quand ta réserve baisse, et son infobulle détaille revenu, métabolisme, glandes et constructions.',
       'Clavier : aucune touche n’agit plus derrière une fenêtre ouverte (Menu, Codex, carte de la galaxie, Nouveautés), Échap ferme toujours la fenêtre du dessus, et l’aide liste tous les raccourcis, dont F, ?, Ctrl+Z et Maj.',
-    ],
-  },
-  {
-    version: 96,
-    titre: 'Production et Évolution plus claires',
-    date: '2026-12-08',
-    points: [
-      'Production : une phrase en tête dit quelle matière baisse, pourquoi et qui la consomme, avec un bouton vers l’organe en cause. Soldes réels par seconde, matières à sec en premier.',
-      'Évolution : un bandeau « Maintenant » montre ce qui est achetable et les choix de Voie ouverts, et une Voie se confirme en deux temps, car l’autre se ferme.',
-      'Téléphone : l’interface prend moins de place en portrait, les noctules gardent leur silhouette de chauve-souris en vue éloignée, et la zone du Brouilleur se voit la nuit.',
     ],
   },
 ];
