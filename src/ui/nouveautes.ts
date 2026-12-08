@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 112,
+    titre: 'L’ADN',
+    date: '2026-12-08',
+    points: [
+      'Nouvelle matière rare, l’ADN (ambre) : bastions, forteresses, antennes, tous les boss, la relique « Gène fossile », les paliers et les convois en donnent, environ 40 par planète.',
+      'Dépense-le dans Évolution, catégorie ADN : 5 familles de défenses (Dards, Dards du ciel, Acides, Fouets, Carapaces), 5 rangs chacune, pour que tes défenses du début restent utiles. Les rangs et l’ADN non dépensé te suivent d’une planète à l’autre.',
+    ],
+  },
+  {
     version: 111,
     titre: 'Nouveau boss : la Pompe-vampire',
     date: '2026-12-08',
@@ -52,15 +61,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Planète 1 assaut 13, planète 2 assaut 15 : la Moissonneuse-trancheuse ignore tes organes et tranche tes tentacules, en visant la branche qui nourrit le plus d’organes sans second chemin.',
       'Épreuve : boucle ton réseau. Pendant le préavis, des losanges montrent les branches fragiles. Les coupes se réparent, et elle surchauffe après chaque série (dégâts reçus x1,5). Jamais deux assauts de boss de suite.',
-    ],
-  },
-  {
-    version: 106,
-    titre: 'Nouveau boss : le Gyrodyne-faucheur',
-    date: '2026-12-08',
-    points: [
-      'Dès la planète 2, assaut 8 : le Gyrodyne-faucheur, un appareil à deux rotors qui annonce chaque passe par une ligne rouge au sol, puis mitraille tout ce qui s’y trouve et plane au-dessus du cerveau.',
-      'Épreuve : ta première défense antiaérienne. Le préavis, 3 assauts avant, conseille 2 ou 3 aiguillons. Sans défense qui touche l’air, il repart au bout de 150 s, sans défaite. Haut fait « Hélice brisée ».',
     ],
   },
 ];
