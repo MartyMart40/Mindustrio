@@ -41,7 +41,7 @@ export interface PaletteCouleurs {
 
 /** Matières en teintes sûres, distinctes aussi par la clarté. */
 const MATIERES_DALTONIEN: Record<string, string> = {
-  biomasse: '#009e73', minerai_fer: '#d55e00', minerai_or: '#e69f00', fer: '#d8dee6', or: '#f0e442',
+  biomasse: '#34d1a0', minerai_fer: '#d55e00', minerai_or: '#e69f00', fer: '#d8dee6', or: '#f0e442',
   methane: '#56b4e9', ichor: '#cc79a7', chitine: '#f2d7b0', neurogel: '#3a8dde',
 };
 /** Amis : bleus, du plus sombre (colosse) au plus clair (cracheuse). */
@@ -89,7 +89,7 @@ export function paletteCouleurs(mode: ModeCouleurs, base?: BaseCouleurs, style: 
   if (mode === 'daltonisme') {
     return {
       mode, matieres: { ...MATIERES_DALTONIEN }, amis: { ...AMIS_DALTONIEN }, ennemis: { ...ENNEMIS_DALTONIEN },
-      barre: { bon: '#56b4e9', moyen: '#f0e442', bas: '#d55e00', ennemi: '#f0a020' },
+      barre: { bon: '#56b4e9', moyen: '#f0e442', bas: '#e8407c', ennemi: '#f0a020' },
       tir: { ennemi: '#ffcf40', ami: '#7fd0ff' },
       ami: '#3a9ae0', ennemi: '#f0a020',
       contourPaquet: 'rgba(10,5,10,0.85)', largeurPaquet: 0.045,

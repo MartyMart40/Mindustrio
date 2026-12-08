@@ -2173,7 +2173,8 @@ export class Renderer {
     }
     if (hurt.length) {
       // barres de vie des segments abîmés : quatre tracés en tout, quel que soit leur nombre
-      const bg = new Path2D(), hi = new Path2D(), mid = new Path2D(), low = new Path2D(), tk = new Path2D();
+      const bg = new Path2D(), hi = new Path2D(), mid = new Path2D(), low = new Path2D(), tk = new Path2D(), tl = new Path2D();
+      const tw = Math.max(0.024, 1 / (this.zoomNow * this.dpr));
       const few = hurt.length < 3 * 400 && !this.lowDetail;
       for (let i = 0; i < hurt.length; i += 3) {
         const f = hurt[i + 2];
@@ -2181,13 +2182,14 @@ export class Renderer {
         const X = hurt[i] - 0.35, Y = hurt[i + 1] - 0.42;
         bg.rect(X - 0.03, Y - 0.03, 0.76, 0.16);
         (f > 0.5 ? hi : f > 0.25 ? mid : low).rect(X, Y, 0.7 * Math.max(0, f), 0.1);
-        tk.rect(X + 0.35 - 0.01, Y, 0.02, 0.1); tk.rect(X + 0.175 - 0.01, Y, 0.02, 0.1);
+        for (const m of [0.25, 0.5]) (f > m ? tk : tl).rect(X + 0.7 * m - tw / 2, Y - 0.03, tw, 0.16);
       }
       g.fillStyle = 'rgba(8,4,8,0.85)'; g.fill(bg);
       g.fillStyle = this.pal.barre.bon; g.fill(hi);
       g.fillStyle = this.pal.barre.moyen; g.fill(mid);
       g.fillStyle = this.pal.barre.bas; g.fill(low);
-      g.fillStyle = 'rgba(8,4,8,0.9)'; g.fill(tk);
+      g.fillStyle = 'rgba(8,4,8,0.95)'; g.fill(tk);
+      g.fillStyle = 'rgba(255,255,255,0.8)'; g.fill(tl);
     }
   }
 
@@ -2865,10 +2867,13 @@ export class Renderer {
     g.fillStyle = human ? pb.ennemi : f > 0.5 ? pb.bon : f > 0.25 ? pb.moyen : pb.bas;
     g.fillRect(x - w / 2, y, w * f, 0.1);
     if (!human) {
-      // repères aux seuils de couleur (moitié, quart) : l'état se lit sans distinguer les teintes
-      g.fillStyle = 'rgba(8,4,8,0.9)';
-      g.fillRect(x - w / 2 + w * 0.5 - 0.012, y, 0.024, 0.1);
-      g.fillRect(x - w / 2 + w * 0.25 - 0.012, y, 0.024, 0.1);
+      // repères aux seuils de couleur (moitié, quart) : l'état se lit sans distinguer les teintes.
+      // Un pixel réel de large, sombre sur la part pleine, clair sur la part vide (le fond de la barre est sombre).
+      const tw = Math.max(0.024, 1 / (this.zoomNow * this.dpr));
+      for (const m of [0.25, 0.5]) {
+        g.fillStyle = f > m ? 'rgba(8,4,8,0.95)' : 'rgba(255,255,255,0.8)';
+        g.fillRect(x - w / 2 + w * m - tw / 2, y - 0.03, tw, 0.16);
+      }
     }
   }
 
