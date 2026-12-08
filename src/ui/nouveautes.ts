@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 91,
+    titre: 'Bulles de découverte',
+    date: '2026-12-08',
+    points: [
+      'La première fois que tu croises une nouveauté (Brouilleur, fusée, éclipse, noctules, lance-flammes, nuage toxique, cristaux, Fanal), une courte bulle l’explique, avec un bouton vers sa fiche du Codex. Une seule fois par nouveauté, jamais pendant le tutoriel.',
+      'Menu, section Confort : « Revoir les conseils » les fait réapparaître. Au clavier, un seul Échap ferme le Menu, et Espace active le bouton choisi dans une fenêtre.',
+    ],
+  },
+  {
     version: 90,
     titre: 'Équilibre de la nuit',
     date: '2026-12-08',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Dès la planète 3, une éclipse peut survenir une fois par planète : annoncée 30 secondes avant, elle plonge le jour dans la nuit pendant une minute. Tes noctules se réveillent pour chasser, et les humains allument leurs lumières et tirent leurs fusées.',
       'Six nouveaux hauts faits de la nuit : Chasse de nuit, Ombre mortelle, Aube au complet, Grande nichée, Dernière lueur et Pluie de filaments. Au début d’une partie, l’objectif prend l’outil d’un toucher, le bandeau du tentacule est plus simple et le bouton Voir garde le cerveau à l’écran.',
-    ],
-  },
-  {
-    version: 85,
-    titre: 'Fusées éclairantes',
-    date: '2026-12-08',
-    points: [
-      'Dès la planète 2, la nuit, le Lance-filets tire une fusée éclairante quand tes volants approchent : elle éclaire une zone pendant 8 secondes, éblouit les noctules et protège les humains dans sa lumière.',
-      'Début de partie plus clair : un grand bouton « Commencer à jouer », l’épine demandée avant le premier assaut, un accueil plus court et seulement les organes utiles au stade Larve. Les lichens du Massif ondulent au vent, et la brume du marais toxique coûte beaucoup moins à dessiner.',
     ],
   },
 ];
