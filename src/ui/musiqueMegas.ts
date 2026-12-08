@@ -105,6 +105,14 @@ export function fanfareMega(mega: MegaId, racine: number): NoteCouche[] {
   return p.fanfare.degres.map((d, i) => ({ t: i * p.fanfare.pas, dur: p.fanfare.dur, midi: racine + p.octave + d + (p.voix === 'grondement' ? 0 : 12), vel: Math.min(1, p.vel + 0.1), voix: p.voix }));
 }
 
+/** La note de l'éclipse : une quinte grave et tenue (la tonique du biome et sa quinte), très douce, qui n'a pas de rythme (jouée une fois, au début). */
+export function noteEclipse(racine: number): NoteCouche[] {
+  return [
+    { t: 0, dur: 4, midi: racine, vel: 0.5, voix: 'nappe' },
+    { t: 0.25, dur: 3.5, midi: racine + 7, vel: 0.35, voix: 'nappe' },
+  ];
+}
+
 /** Niveau cible de la couche des mégas (0 sans méga). Le thème de boss le baisse pour ne pas se battre avec lui. */
 export const NIVEAU_MEGAS = 0.8;
 export function niveauMegas(nVivantes: number, niveauBoss = 0): number {

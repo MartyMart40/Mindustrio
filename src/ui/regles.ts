@@ -4,6 +4,7 @@
  * s'en servent. Tout est en français, sans tiret long.
  */
 import { EVOLUTIONS, GLACE, METEO, METEO_WARN, TOXIQUE, VOLCAN, biomeOf } from '../content/content';
+import { eclipseCompte } from '../sim/eclipse';
 import type { BiomeRules, CaractereDef } from '../content/content';
 import { legacyOf } from '../sim/evolution';
 import { biomeRules, traitOf } from '../sim/scale';
@@ -89,11 +90,21 @@ const EFFET: Record<MeteoId, string> = {
   miasmes: 'brouillard épais, les nuages de gaz durent plus longtemps.',
 };
 
-export interface MeteoBadge { etat: 'annonce' | 'actif'; kind: MeteoId | 'meteores'; text: string; title: string }
+export interface MeteoBadge { etat: 'annonce' | 'actif'; kind: MeteoId | 'meteores' | 'eclipse'; text: string; title: string }
 
 /** Le badge du HUD : un épisode en cours (« Poussière 38 s ») ou annoncé (« Poussière dans 12 s »), sinon null. */
 export function meteoBadge(state: GameState): MeteoBadge | null {
-  return badgeEpisode(state) ?? badgePluie(state);
+  return badgeEpisode(state) ?? badgePluie(state) ?? badgeEclipse(state);
+}
+
+/** Badge de l'éclipse : « Éclipse dans 24 s » pendant l'annonce, « Éclipse 41 s » pendant qu'elle dure, sinon null. */
+export function badgeEclipse(state: GameState): MeteoBadge | null {
+  const c = eclipseCompte(state);
+  if (c === null) return null;
+  const titre = 'Éclipse. La lumière tombe comme la nuit : les noctules se réveillent, les humains allument leurs lumières et tirent leurs fusées éclairantes. Tout revient au jour ensuite.';
+  return c.etat === 'annonce'
+    ? { etat: 'annonce', kind: 'eclipse', text: 'Éclipse dans ' + c.s + ' s', title: titre }
+    : { etat: 'actif', kind: 'eclipse', text: 'Éclipse ' + c.s + ' s', title: titre };
 }
 
 /** Badge de la Pluie de météores : « Météores dans 12 s » pendant l'annonce, « Météores 24 s » pendant la pluie, sinon null. */

@@ -515,6 +515,9 @@ export interface MeteoresState {
   frags: FragmentCeleste[];
 }
 
+/** Éclipse de la planète (voir eclipse.ts) : début et fin (tics) tirés du hachage, et phase : 0 programmée, 1 annoncée, 2 en cours, 3 terminée. */
+export interface EclipseEtat { debut: number; fin: number; phase: 0 | 1 | 2 | 3 }
+
 // ---------------------------------------------------------------- convoi de ravitaillement
 /** Un convoi annoncé ou en route (voir convoi.ts). */
 export interface ConvoiEnCours {
@@ -681,6 +684,10 @@ export type SimEvent =
   | { type: 'fragmentRelie'; x: number; y: number; kind: NodeKind; total: number }
   | { type: 'fragmentPris'; x: number; y: number }
   | { type: 'meteoresFin'; relies: number; pris: number; restants: number }
+  /** Éclipse : annoncée (n : secondes avant le début), commence, finie. */
+  | { type: 'eclipseAnnonce'; n: number }
+  | { type: 'eclipseDebut' }
+  | { type: 'eclipseFin' }
   | { type: 'convoiFin'; detruit: boolean; camions: number; tues: number; butin: Cost; bonus: Cost }
   | { type: 'assautFin'; number: number }
   | { type: 'stade'; stage: number }
@@ -870,6 +877,7 @@ export type BacAct =
   | { k: 'boss'; id: HumanId; x: number; y: number }
   | { k: 'assaut' }
   | { k: 'meteores' }
+  | { k: 'eclipse' }
   | { k: 'meteo'; id: MeteoId }
   | { k: 'organe'; id: OrganId; x: number; y: number };
 
@@ -1004,6 +1012,9 @@ export interface GameState {
 
   /** Pluie de météores : minuterie, pluie annoncée ou en cours, fragments célestes au sol. Absent d'une ancienne sauvegarde. */
   meteores?: MeteoresState;
+
+  /** Éclipse de la planète : programmée au premier tic de la planète 3 ou plus, une seule par planète. Absent avant la planète 3 et d'une ancienne sauvegarde. */
+  eclipse?: EclipseEtat;
 
   /** méga-bibittes différentes déjà écloses dans la partie, de planète en planète (ids, sans doublon) : deux suffisent à débloquer le Serpent céleste. Absent : aucune. */
   megasEclos?: CreatureId[];

@@ -390,6 +390,13 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       N('bandpass', 180, 520, 1.2, 0.1 * vol, 0.5, 3);
       N('highpass', 1800, 700, 0.18, 0.06 * vol, 1.1);
       break;
+    case 'eclipse':
+      // le soleil s'éteint : grondement très grave et lent qui descend, souffle sourd qui se referme, quinte profonde tenue en dessous
+      T('sine', 62 * r, 38, 4.2, 0.3 * vol, 0.05, 0.4);
+      T('sine', 93 * r, 57, 3.6, 0.1 * vol, 0.3, 0.5);
+      N('lowpass', 420, 110, 3.4, 0.14 * vol, 0.1, 1, 0.6);
+      T('triangle', 31, 29, 4, 0.08 * vol, 0.2, 0.6);
+      break;
     case 'krakenClaque':
       // claquement d'un tentacule : fouet mouillé (bruit sec qui chute), plouf sourd de la proie qui passe sous l'eau
       N('highpass', 2400 * r, 900, 0.1, 0.2 * vol);

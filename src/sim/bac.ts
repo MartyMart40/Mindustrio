@@ -7,6 +7,7 @@
 import { CREATURES, HUMANS, KRAKEN, METEO, ORGANS } from '../content/content';
 import { spawnCreature, spawnHuman } from './combat';
 import { tailleLac } from './kraken';
+import { forcerEclipse } from './eclipse';
 import { forcerPluie } from './meteores';
 import { placeOrgan } from './organs';
 import { rand } from './rng';
@@ -128,6 +129,8 @@ export function actionBac(state: GameState, act: BacAct): CmdResult {
     }
     case 'meteores':
       return forcerPluie(state);
+    case 'eclipse':
+      return forcerEclipse(state);
     case 'meteo':
       if (METEO[act.id] === undefined) return refus('Météo inconnue.');
       imposerMeteo(state, act.id);

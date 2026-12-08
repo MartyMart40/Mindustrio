@@ -43,6 +43,8 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   stridule: 0.8,
   // noctule : cris aigus brefs (réveil de l’essaim, éclosion, éblouissement) et froissement d’ailes très discret, sous les alertes
   noctuleReveil: 0.8,
+  // éclipse : grondement grave et solennel, sous les alertes d'assaut
+  eclipse: 0.9,
   noctuleAiles: 0.6,
   noctuleEbloui: 0.75,
   noctuleEclot: 0.85,

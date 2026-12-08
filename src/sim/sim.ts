@@ -27,6 +27,7 @@ import { tickVolcan } from './volcan';
 import { tickCombat } from './combat';
 import { tickWaves } from './waves';
 import { tickConvoi } from './convoi';
+import { tickEclipse } from './eclipse';
 import { tickMeteores } from './meteores';
 import { seedSites, tickSites } from './sites';
 import { adapter, tickMilieu } from './milieu';
@@ -75,7 +76,7 @@ export function createGame(seed: number, opts: { difficulty?: Difficulty; planet
     events: [], fx: [], gameOver: false,
     // sim-08 : champs optionnels propres à une planète, posés explicitement (l'essaimage
     // recopie cet état sur l'ancien : rien de la planète précédente ne doit survivre)
-    young: undefined, weather: undefined, alarm: undefined, ralliement: undefined, adapt: undefined, pulsions: undefined, arbre: undefined, megasEclos: undefined, epargne: undefined,
+    young: undefined, weather: undefined, alarm: undefined, ralliement: undefined, adapt: undefined, pulsions: undefined, arbre: undefined, megasEclos: undefined, epargne: undefined, eclipse: undefined,
     ...(opts.defi ? { defi: { date: opts.defi.date, mod: opts.defi.mod } } : {}), // défi du jour (absent d'une partie normale)
     ...(opts.bac ? { bac: { depart: Math.max(1, Math.min(4, Math.floor(opts.bac.stade ?? 1))) } } : {}), // bac à sable (absent d'une partie normale)
     legacy: opts.legacy && opts.legacy.length > 0 ? [...opts.legacy] : undefined,
@@ -111,6 +112,7 @@ export function tick(state: GameState): void {
   tickWaves(state);
   if (state.bac?.sansHumains !== true) tickConvoi(state); // convoi de ravitaillement (rien en bac à sable sans humains)
   tickMeteores(state); // pluie de météores
+  tickEclipse(state); // éclipse (planète 3 et plus)
   tickWeather(state); // sim-08
   tickVolcan(state); // volcan : brûlure, Chaleur, fumerolles, bombes de l'éruption (sort tout de suite ailleurs)
   tickToxique(state); // marais toxique : nuages des bulles de gaz (sort tout de suite ailleurs)

@@ -13,7 +13,8 @@ import { nodeAt, terrainAt } from '../sim/world';
 import { NodeKind } from '../sim/types';
 import type { GameState } from '../sim/types';
 import type { Camera } from './camera';
-import { forceMeteo, teinteCycle } from './cielMath';
+import { avecEclipse, forceMeteo, teinteCycle } from './cielMath';
+import { forceEclipse } from '../sim/eclipse';
 import type { TeinteCycle } from './cielMath';
 import { normMode } from './couleurs';
 import { styleCourant } from './style';
@@ -303,12 +304,13 @@ export class AmbianceCiel {
     const wt = state.weather;
     const kind = wt !== undefined ? wt.kind : undefined;
     const m = kind !== undefined && wt !== undefined ? forceMeteo(state.tick, wt, METEO[kind].duree, METEO_WARN) : null;
-    const cyc = forceCycle ?? (this.jourNuit ? teinteCycle(state.tick) : null);
+    const ombre = forceEclipse(state).ombre;
+    const cyc = avecEclipse(forceCycle ?? (this.jourNuit ? teinteCycle(state.tick) : null), ombre);
     const biome = biomeOf(state.planet || 1).id;
     const e = this.entree;
     e.biome = biome; e.planet = state.planet || 1; e.tick = state.tick;
     e.nuit = cyc !== null ? cyc.nuit : 0;
-    e.phase = forceCycle === null && cyc !== null ? phaseJour(state.tick) : null;
+    e.phase = forceCycle === null && cyc !== null && !(ombre > 0) ? phaseJour(state.tick) : null; // éclipse : plus de rayons de soleil
     // heure forcée au crépuscule (mode photo) : rayons de soleil, pas de brouillard
     e.meteo = kind; e.meteoForce = m !== null ? m.force : 0; e.fin = wt !== undefined ? wt.until : 0;
     e.contraste = normMode(getPref('couleurs')) === 'contraste';

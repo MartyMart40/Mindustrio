@@ -849,6 +849,21 @@ export const FUSEE = {
 };
 
 /**
+ * ÉCLIPSE : événement céleste rare, au plus une par planète, à partir de la planète `planete`. Son moment est tiré du hachage de la
+ * graine et du numéro de la planète (jamais du hasard libre) : en fin de journée du cycle de 8 minutes numéro `cycleMin` à `cycleMax`,
+ * `avant` secondes avant le début du plein jour suivant, avec `jitter` secondes de dispersion. Annoncée `annonce` tics à l'avance, elle dure
+ * `duree` tics pendant lesquels la lumière tombe comme la nuit : les noctules s'éveillent, les humains allument leurs lumières et les
+ * lance-filets tirent leurs fusées. `fondu` : durée de la bascule visuelle (tics), `approche` : temps pendant lequel la lune mord déjà le
+ * soleil avant le début, `profondeur` : force de nuit affichée au plus fort (0 à 1).
+ */
+export const ECLIPSE = {
+  planete: 3,
+  annonce: 30 * TPS, duree: 60 * TPS,
+  cycleMin: 1, cycleMax: 3, avant: 33, jitter: 28,
+  fondu: 6 * TPS, approche: 10 * TPS, profondeur: 0.85,
+};
+
+/**
  * LANCE-CIEL : une grappe de `epines` épines (OrganDef.damage pour la grappe entière) monte en cloche vers un volant et
  * retombe sur lui. Visée en deux temps : `charge` tics de bulbe qui se contracte (l'organe se tourne, la cible est choisie ici,
  * rechoisie au tir), puis le vol (`volBase` + `volParTuile` par tuile, en tics) pendant lequel la grappe suit sa cible.

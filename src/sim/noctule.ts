@@ -7,6 +7,7 @@
  * l'heure vient de state.tick (même courbe que l'affichage et le Kraken) ou du Bac à sable, les positions de repos du hachage.
  */
 import { FUSEE, HAUTS_FAITS_NEUFS as HF, NOCTULE as N } from '../content/content';
+import { eclipseEnCours } from './eclipse';
 import { nuitKraken } from './kraken';
 import { hash2 } from './rng';
 import type { Creature, GameState, Human, Organ } from './types';
@@ -15,8 +16,9 @@ import { TPS } from './types';
 /** Une zone éclairée par les humains : centre et rayon (tuiles). */
 export interface Lumiere { x: number; y: number; r: number }
 
-/** Vrai si c'est la nuit pour les noctules : l'heure imposée du Bac à sable, sinon la force de la nuit (cycle de 8 minutes) au-dessus du seuil. */
+/** Vrai si c'est la nuit pour les noctules : une éclipse en cours, sinon l'heure imposée du Bac à sable, sinon la force de la nuit (cycle de 8 minutes) au-dessus du seuil. */
 export function estNuit(state: GameState): boolean {
+  if (state.eclipse !== undefined && eclipseEnCours(state)) return true;
   const h = state.bac?.heure;
   return h !== undefined ? h === 'nuit' : nuitKraken(state.tick) >= N.nuitSeuil;
 }

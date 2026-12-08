@@ -4,7 +4,7 @@
  */
 import {
   AIR_MIN_RANGE, LANCEFLAMMES, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
-  ARBRE, ARCHE, BOONS, FUSEE, VESSIE, ERUPTION, VOLCAN, TOXIQUE, ESCADRILLE, MEDUSE_CEL, NOCTULE, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
+  ARBRE, ARCHE, ECLIPSE, BOONS, FUSEE, VESSIE, ERUPTION, VOLCAN, TOXIQUE, ESCADRILLE, MEDUSE_CEL, NOCTULE, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
 import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
@@ -633,6 +633,12 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     ['Fragment céleste', 'Chaque impact laisse un gisement temporaire d’ichor (' + METEORES.quantite.ichor + '), de neurogel (' + METEORES.quantite.neurogel + ') ou d’or (' + METEORES.quantite.or + '), pendant ' + Math.round(METEORES.vie / TPS / 60) + ' minutes. Un tentacule posé dessus l’absorbe, comme un gisement ordinaire.'],
     ['Course', 'Les humains envoient une petite escouade vers les fragments les plus proches de leurs sites : s’ils l’atteignent, le fragment disparaît.'],
     ['Chasseur d’étoiles', 'Haut fait : relie ' + METEORES.hautFait + ' fragments célestes.'],
+  ]);
+  const ecl = entry(me, null, 'Éclipse', 'Très rare, dès la planète ' + ECLIPSE.planete);
+  h('p', 'vx-cx-desc', 'Au plus une par planète, à partir de la planète ' + ECLIPSE.planete + ' : le moment est tiré avec la planète, dans les premières minutes de jeu. Elle est annoncée ' + Math.round(ECLIPSE.annonce / TPS) + ' s avant (badge, journal), puis dure ' + Math.round(ECLIPSE.duree / TPS) + ' s : la lune mord le soleil et la lumière tombe comme la nuit.', ecl);
+  facts(ecl, [
+    ['Noctules', 'Elles se réveillent et chassent comme la nuit, puis rentrent au perchoir quand le jour revient.'],
+    ['Humains', 'Ils allument leurs lumières (bastions, forteresse, phares) et les lance-filets tirent leurs fusées éclairantes.'],
   ]);
   for (const b of BIOMES) {
     if (!b.regles || !b.regles.nom) continue;

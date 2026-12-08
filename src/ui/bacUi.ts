@@ -131,6 +131,7 @@ export class BacPanel {
     const ev = section('Événements');
     bouton(ev, 'Assaut immédiat', () => this.act.commande({ k: 'assaut' }), '', 'Lance l’assaut suivant tout de suite.');
     bouton(ev, 'Pluie de météores', () => this.act.commande({ k: 'meteores' }), '', 'Annonce une pluie de météores : elle tombe dans une vingtaine de secondes.');
+    bouton(ev, 'Éclipse', () => this.act.commande({ k: 'eclipse' }), '', 'Annonce une éclipse : la lumière tombe comme la nuit dans une trentaine de secondes, pendant une minute.');
     for (const id of METEOS) bouton(ev, METEO[id].name, () => this.act.commande({ k: 'meteo', id }), '', METEO[id].desc);
 
     const org = section('Poser achevé : organes et merveilles', false);
