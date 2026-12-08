@@ -1731,3 +1731,11 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-dompill[data-k='fort'] .vx-dom-ico { transform: none; border-radius: 1px; }
 .vx-dompill[data-k='ok'] .vx-dom-ico { transform: none; border-radius: 50%; }
 .vx-voie-lien { margin-top: 8px; align-self: flex-start; }
+
+/* pile de gauche allégée (ordinateur) : les petites pastilles (Journal, Soucis, Pulsion, Adaptation, Surrégime) se posent côte à côte au lieu d’une par ligne ; Objectifs et ses boutons Voir et Fais-le restent en tête (order -2 et -1), donc ne bougent pas quand une pastille apparaît */
+@media (min-width: 900px) and (min-height: 521px) {
+  .vx-side { flex-direction: row; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; max-width: 300px; }
+  .vx-side > .vx-dompill { flex: 0 1 auto; min-width: 0; }
+  .vx-side > .vx-obj, .vx-side > .vx-wave, .vx-side > .vx-epargne { flex: 1 1 100%; }
+  .vx-side > .vx-obj-tog { flex: 0 0 auto; }
+}

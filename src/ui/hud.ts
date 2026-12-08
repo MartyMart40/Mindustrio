@@ -39,7 +39,8 @@ import { HAUTS_FAITS, iconeHautFait, lireMemoire } from './hautsFaits';
 import type { PartieKind } from './defiJour';
 import { NOUVEAUTES, dateFr, marquerVue, nouveauAVoir, type Nouveaute } from './nouveautes';
 import { colorDot, costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
-import { FileAttente, Journal, LIFE_MAX_MS, MIN_READ_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, estPatient, levelOf, messageLife, prioriteFile } from './messages';
+import { surregimeVisible } from './pile';
+import { FileAttente, Journal, LIFE_MAX_MS, familleGroupe, MIN_READ_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, estPatient, levelOf, messageLife, prioriteFile } from './messages';
 import type { JournalFilter, Kind, Level } from './messages';
 import { causesDefaite } from './fin';
 import { buildConfort, getPref, isCoarse, majConfort, setPref } from './confort';
@@ -2088,10 +2089,11 @@ export class Hud {
     const lv = level || levelOf(group, kind);
     if (kind === 'bad') { this.badAt = now; this.flashLacking(text); }
     if (lv === 'geste') { this.say(text, kind, group); return; }
-    const before = this.journal.unread();
+    const before = this.journal.unreadImportant();
     this.journal.add({ text: journalText || text, level: lv, kind, group, goto, tick: this.lastState ? this.lastState.tick : 0, scope: this.journalScope() }, now);
     this.refreshBell(before);
     if (this.open === 'journal') this.renderJournal();
+    const fam = familleGroupe(group);
     const route = this.router.decide(lv, group, now, {
       phone: this.toastPhone(), banner: this.bannerEl.classList.contains('vx-show'), visible: this.liveToasts().length,
       live: (g) => { const l = this.lastToast.get(g); return !!l && l.el.isConnected && !l.el.classList.contains('vx-out'); },
@@ -2106,7 +2108,7 @@ export class Hud {
       return;
     }
     if (route.merge) {
-      const last = group ? this.lastToast.get(group) : undefined;
+      const last = fam ? this.lastToast.get(fam) : undefined;
       if (last) {
         const el = last.el as ToastEl;
         // le NOUVEAU texte s'affiche, avec le compteur, sans relancer l'animation d'entrée ni prolonger la durée
@@ -2121,7 +2123,7 @@ export class Hud {
   }
 
   /** Vrai si la notification de ce groupe est à l'écran en ce moment (et non perdue ou encore en file). */
-  toastAffichee(group: string): boolean { const l = this.lastToast.get(group); return !!l && l.el.isConnected && !l.el.classList.contains('vx-out'); }
+  toastAffichee(group: string): boolean { const l = this.lastToast.get(familleGroupe(group) as string); return !!l && l.el.isConnected && !l.el.classList.contains('vx-out'); }
 
   private liveToasts(): HTMLElement[] { return Array.from(this.toasts.children).filter((c) => !c.classList.contains('vx-out')) as HTMLElement[]; }
 
@@ -2149,7 +2151,8 @@ export class Hud {
     const max = this.toastMax();
     for (let l = this.liveToasts(); l.length > max; l = this.liveToasts()) l[0].remove();
     this.lastShownAt = now;
-    if (group) { this.lastToast.set(group, { el, firstAt: now }); this.router.noteShown(group, now); }
+    const fam = familleGroupe(group);
+    if (fam) { this.lastToast.set(fam, { el, firstAt: now }); this.router.noteShown(fam, now); }
     this.scheduleToast(el, action ? Math.max(LIFE_MAX_MS, 15000) : messageLife(text.length));
   }
 
@@ -2337,10 +2340,11 @@ export class Hud {
 
   /** Pastille du bouton Journal : nombre d'entrées non lues, rouge s'il y a des pertes. before : compte avant le changement. */
   private refreshBell(before: number): void {
-    const n = this.journal.unread();
+    const n = this.journal.unreadImportant();
     this.bellNum.hidden = n === 0;
     setText(this.bellNum, String(n));
-    this.bellBtn.classList.toggle('vx-red', this.journal.hasRed());
+    this.bellBtn.title = n ? 'Journal des messages (J) : ' + n + (n > 1 ? ' entrées importantes non lues' : ' entrée importante non lue') : 'Journal des messages (J)';
+    this.bellBtn.classList.toggle('vx-red', this.journal.hasRedImportant());
     // bat une seule fois quand le compte passe de 0 à 1
     if (before === 0 && n > 0) { this.bellBtn.classList.remove('vx-beat'); void this.bellBtn.offsetWidth; this.bellBtn.classList.add('vx-beat'); }
   }
@@ -2420,7 +2424,7 @@ export class Hud {
   /** Bannière d'assaut ou d'étape. journal : la garder aussi au journal (niveau critique). */
   banner(text: string, see = false, journal = true): void {
     if (journal) {
-      const before = this.journal.unread();
+      const before = this.journal.unreadImportant();
       this.journal.add({ text, level: 'critique', kind: 'bad', tick: this.lastState ? this.lastState.tick : 0, scope: this.journalScope() }, performance.now());
       this.refreshBell(before);
       if (this.open === 'journal') this.renderJournal();
@@ -2877,7 +2881,7 @@ export class Hud {
 
   private updateOverdrive(state: GameState): void {
     const e = etatSurregime(state);
-    if (!e) { if (!this.overBtn.hidden) this.overBtn.hidden = true; return; }
+    if (!e || !surregimeVisible(e.etat)) { if (!this.overBtn.hidden) this.overBtn.hidden = true; return; }
     if (this.overBtn.hidden) this.overBtn.hidden = false;
     const pct = Math.round(Math.max(0, Math.min(1, e.jauge)) * 100);
     const key = e.etat + '|' + e.court + '|' + pct + '|' + e.raison;

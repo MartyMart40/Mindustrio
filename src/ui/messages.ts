@@ -42,6 +42,24 @@ export const QUEUE_TTL_MS = 30000;
 /** Longueur au-delà de laquelle un texte de notification est trop long (pour les tests de textes). */
 export const TOAST_TEXT_MAX = 60;
 
+/**
+ * Durées d'affichage : tout est en temps réel (performance.now et setTimeout du navigateur), jamais en tics de jeu.
+ * À vitesse x4, une notification reste donc aussi longtemps à l'écran qu'à vitesse x1 ; ce sont les événements
+ * qui arrivent quatre fois plus vite, d'où le regroupement par famille et le plafond de notifications simultanées.
+ */
+
+/** Famille d'un groupe : les groupes qui disent la même chose (« epuisefer », « epuisepierre », « meteo:debut »...) se regroupent en une seule notification. */
+export function familleGroupe(group: string | undefined): string | undefined {
+  if (group === undefined) return undefined;
+  if (group.startsWith('epuise')) return 'epuise';
+  const i = group.indexOf(':');
+  if (i > 0) {
+    const p = group.slice(0, i);
+    if (p === 'objectif' || p === 'meteo' || p === GROUPE_ANNULE) return p;
+  }
+  return group;
+}
+
 /** Groupe de l'événement `annule` (« annule:pousse », « annule:organe », « annule:segments ») : niveau info, mais jamais écarté par le budget. */
 export const GROUPE_ANNULE = 'annule';
 
@@ -150,10 +168,12 @@ export class Router {
   reset(): void { this.stamps = []; this.lastInfo = -Infinity; this.lastObjectif = -Infinity; this.shown.clear(); }
 
   /** Oublie un groupe (message retiré). */
-  forget(group: string): void { this.shown.delete(group); }
+  forget(group: string): void { this.shown.delete(familleGroupe(group) as string); }
 
-  decide(level: Level, group: string | undefined, now: number, ctx: RouteCtx): Route {
+  decide(level: Level, groupe: string | undefined, now: number, ctx: RouteCtx): Route {
     const all = ctx.mode === 'tous';
+    // les groupes d'une même famille partagent une seule notification (regroupement)
+    const group = familleGroupe(groupe);
     let eff: Level = level;
     if (level === 'combat') {
       if (!all) return { to: 'journal' };
@@ -189,10 +209,12 @@ export class Router {
     const budget = all ? BUDGET_PER_MIN_ALL : BUDGET_PER_MIN;
     this.stamps = this.stamps.filter((t) => now - t < BUDGET_WINDOW_MS);
     if (this.stamps.length >= budget) return { to: 'journal' };
-    const objectif = group !== undefined && group.startsWith('objectif');
+    const objectif = group === 'objectif';
     if (objectif && now - this.lastObjectif < OBJECTIF_GAP_MS) return { to: 'journal' };
     if (now - this.lastInfo < MIN_GAP_MS) return { to: 'journal' };
     if (ctx.phone && (ctx.banner || ctx.visible >= TOAST_MAX_PHONE)) return { to: 'journal' };
+    // ordinateur : plafond de notifications simultanées, une info de plus attend au journal plutôt que d'en chasser une qu'on lit
+    if (!ctx.phone && ctx.visible >= TOAST_MAX_DESKTOP) return { to: 'journal' };
     this.stamps.push(now);
     this.lastInfo = now;
     if (objectif) this.lastObjectif = now;
@@ -201,7 +223,8 @@ export class Router {
   }
 
   /** Une notification différée vient d'être affichée. */
-  noteShown(group: string | undefined, now: number): void {
+  noteShown(groupe: string | undefined, now: number): void {
+    const group = familleGroupe(groupe);
     if (group) this.shown.set(group, { firstAt: now, at: now, n: 1 });
   }
 }
@@ -267,6 +290,20 @@ export interface JournalInput {
   text: string; level: Level; kind: Kind; group?: string; goto?: { x: number; y: number }; tick: number; scope: string;
 }
 
+/** Groupes de découverte : un fait nouveau que le joueur ne veut pas rater (l'ichor, un avant-poste, une évolution...). */
+export const GROUPES_DECOUVERTE = ['ichor', 'avantposte', 'evolution', 'stade', 'heritage', 'site-capture', 'haut-fait'];
+
+/**
+ * Une entrée est importante (elle compte dans la pastille du Journal) si c'est un événement critique (combat grave, boss,
+ * méga-bibitte, forteresse, bilan d'assaut...) ou une découverte. Les infos de routine restent lisibles au journal, sans pastille.
+ */
+export function estImportant(e: { level: Level; group?: string }): boolean {
+  if (e.level === 'critique') return true;
+  const g = e.group;
+  if (g === undefined) return false;
+  return GROUPES_DECOUVERTE.some((d) => g === d || g.startsWith(d + ':'));
+}
+
 export type JournalFilter = 'tout' | 'pertes' | 'bonnes';
 
 /** Les dernières entrées, la plus récente en premier. */
@@ -294,6 +331,12 @@ export class Journal {
   }
 
   unread(): number { let n = 0; for (const e of this.entries) if (!e.read) n++; return n; }
+
+  /** Entrées non lues et importantes : le chiffre de la pastille du Journal. */
+  unreadImportant(): number { let n = 0; for (const e of this.entries) if (!e.read && estImportant(e)) n++; return n; }
+
+  /** Vrai si une entrée importante non lue est critique : la pastille devient rouge (sinon verte, découverte). */
+  hasRedImportant(): boolean { return this.entries.some((e) => !e.read && estImportant(e) && e.level === 'critique'); }
 
   /** Entrées non lues de niveau combat ou critique : la pastille devient rouge. */
   hasRed(): boolean { return this.entries.some((e) => !e.read && (e.level === 'combat' || e.level === 'critique')); }
