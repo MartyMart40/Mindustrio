@@ -33,8 +33,8 @@ import { krakenTic } from './kraken';
 import { tempeteTic } from './tempete';
 import { nueeMereTic } from './nueemere';
 import { meduseCelesteTic } from './meduseCeleste';
-import { bonusNoctule, estNuit, lumieres, lumiereSur, noctuleEblouie, noctuleJour } from './noctule';
-import { tickFusees } from './fusee';
+import { bonusNoctule, estNuit, lumieres, lumiereSur, noctuleEblouie, noctuleJour, suiviNuit } from './noctule';
+import { eclaireParFusee, tickFusees } from './fusee';
 import type { Lumiere } from './noctule';
 import { bonusMarque, lacherBombe, tickEscadrille, tirEsquive } from './escadrille';
 import { canAfford, deliver, gain, pay } from './stock';
@@ -954,7 +954,12 @@ function tickCreatures(state: GameState): void {
     } else if (c.cooldown <= 0 && (h || op)) {
       const dmg = def.damage * mult * packMult(c, pack) * (h ? (def.vsHuman ?? 1) * bonusMarque(h) * (def.noctule === true ? bonusIsoleOmbre(h, lum) : 1) : 1);
       if (h) {
+        const avant = h.hp;
         h.hp -= dmg;
+        if (def.noctule === true && avant > 0 && h.hp <= 0) { // hauts faits des noctules (compteurs seuls)
+          state.noctuleTues = (state.noctuleTues ?? 0) + 1;
+          if (bonusIsoleOmbre(h, lum) >= NOCTULE.isole * NOCTULE.ombre) state.noctuleOmbre = (state.noctuleOmbre ?? 0) + 1;
+        }
         if (def.sting !== undefined && h.hp > 0) h.slow = Math.max(h.slow ?? 0, def.sting.ticks); // nuée : la piqûre ralentit
         // coup de zone (béhémoth) : les humains collés à la cible, au sol
         if (def.splash) within(hGrid, h.x, h.y, def.splash, (o) => { if (o !== h && isGround(o)) o.hp -= dmg; });
@@ -2082,6 +2087,7 @@ function cleanup(state: GameState): void {
     if (h.hp > 0) continue;
     state.humans.delete(h.id);
     state.stats.humansKilled++;
+    if (HUMANS[h.type].fusee === true && eclaireParFusee(state, h.x, h.y)) state.tireursEteints = (state.tireursEteints ?? 0) + 1; // haut fait : abattu sous une fusée
     fx(state, 'mort', h.x, h.y, h.x, h.y, 12, true, h.type);
     if (h.type === 'lanceflammes') {
       // le réservoir dorsal explose : petite zone, créatures au sol, humains proches et un peu de structures
@@ -2122,6 +2128,7 @@ function cleanup(state: GameState): void {
   for (const c of state.creatures.values()) {
     if (c.hp > 0) continue;
     state.creatures.delete(c.id);
+    if (c.type === 'noctule' && state.nuitNoctules !== undefined) state.nuitNoctules.perdue = true; // haut fait : la nuit n'est plus sans perte
     fx(state, 'mort', c.x, c.y, c.x, c.y, 12, false, c.type);
     // sim-03 : Spores de mort, la créature éclate (les humains tués le seront au tic suivant)
     if (burst > 0) within(hGrid, c.x, c.y, BURST_RADIUS, (h) => { if (isGround(h)) h.hp -= burst; });
@@ -2173,6 +2180,7 @@ export function tickCombat(state: GameState): void {
   if (state.planet >= FUSEE.planete) tickFusees(state, allHumans, () => estNuit(state));
   tickOutposts(state);
   cleanup(state);
+  suiviNuit(state);
   tickChutesZep(state);
 
   // rien ne doit survivre au tic hors de l'état

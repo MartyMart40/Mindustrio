@@ -6,7 +6,7 @@
  * postures et le drapeau de ralliement restent dans combat.ts, comme pour les autres créatures. Aucune part de hasard :
  * l'heure vient de state.tick (même courbe que l'affichage et le Kraken) ou du Bac à sable, les positions de repos du hachage.
  */
-import { FUSEE, NOCTULE as N } from '../content/content';
+import { FUSEE, HAUTS_FAITS_NEUFS as HF, NOCTULE as N } from '../content/content';
 import { nuitKraken } from './kraken';
 import { hash2 } from './rng';
 import type { Creature, GameState, Human, Organ } from './types';
@@ -142,6 +142,21 @@ export function noctuleEblouie(state: GameState, c: Creature, lum: readonly Lumi
   const st = (vitesse * N.fuite) / TPS;
   c.x += (dx / d) * st; c.y += (dy / d) * st;
   return true;
+}
+
+/**
+ * Haut fait « Aube au complet » : suit la nuit en cours (state.nuitNoctules, créé au premier tic de nuit, effacé à l'aube). Si aucune noctule
+ * n'est morte pendant la nuit et qu'au moins HAUTS_FAITS_NEUFS.nuitNoctules veillent à l'aube, la nuit compte. Ne change rien au jeu.
+ */
+export function suiviNuit(state: GameState): void {
+  if (estNuit(state)) { if (state.nuitNoctules === undefined) state.nuitNoctules = { perdue: false }; return; }
+  const r = state.nuitNoctules;
+  if (r === undefined) return;
+  delete state.nuitNoctules;
+  if (r.perdue) return;
+  let n = 0;
+  for (const c of state.creatures.values()) if (c.type === 'noctule' && c.hp > 0) n++;
+  if (n >= HF.nuitNoctules) state.nuitsIntactes = (state.nuitsIntactes ?? 0) + 1;
 }
 
 /** Sauvegarde : un drapeau de sommeil ou un éblouissement abîmé est oublié (la noctule se rendort ou se ressaisit d'elle-même). */

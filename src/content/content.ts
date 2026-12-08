@@ -903,6 +903,10 @@ export const NUEEMERE = {
  */
 export const HAUTS_FAITS_NEUFS = {
   ralliementDistance: 10, couveuses: 3, gaz: 50, soins: 5000, foudre: 300, lance: 25,
+  /** noctules : humains tués (cumul), humains tués isolés et hors lumière, noctules écloses, noctules vivantes à l'aube d'une nuit sans perte */
+  noctuleTues: 100, noctuleOmbre: 25, noctuleEclos: 20, nuitNoctules: 5,
+  /** lance-filets abattus sous la lumière d'une fusée, volants abattus par les vessies-sentinelles */
+  tireursEteints: 3, vessieAbattus: 15,
 };
 
 /** sim-06 : consignes des couveuses et matrices (Organ.posture ; absent = 'chasse'). */

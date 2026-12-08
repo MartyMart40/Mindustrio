@@ -140,7 +140,9 @@ export function tickVessies(state: GameState, humans: Human[]): void {
     v.tg = [];
     for (let i = 0; i < n; i++) {
       const h = pris[i].h;
+      const avant = h.hp;
       h.hp -= VESSIE.damage * mult;
+      if (avant > 0 && h.hp <= 0) state.vessieAbattus = (state.vessieAbattus ?? 0) + 1; // haut fait
       h.slow = Math.max(h.slow ?? 0, VESSIE.slow);
       v.tg.push(h.id);
     }

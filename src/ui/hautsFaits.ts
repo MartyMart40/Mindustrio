@@ -28,6 +28,7 @@ const ICONES: Record<string, string> = {
   'seigneur-des-abysses': '≋', 'escadrille': '➤', 'creatures-30': '❃',
   'sous-la-banniere': '⚑', 'un-drapeau-par-nid': '⚑', 'seigneur-de-la-vase': '≈', 'respire-un-bon-coup': '☁', 'infirmiere-des-nuees': '✚',
   'colere-du-ciel': 'ϟ', 'tir-au-pigeon': '↟', 'zen-sous-les-balles': '◧',
+  'chasse-de-nuit': '☾', 'ombre-mortelle': '◗', 'aube-au-complet': '☀', 'grande-nichee': '❂', 'derniere-lueur': '✧', 'pluie-de-filaments': '⌇',
 };
 /** Icône d'un haut fait (par défaut une étoile). */
 export const iconeHautFait = (id: string): string => ICONES[id] ?? '✦';
@@ -90,6 +91,12 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'colere-du-ciel', nom: 'Colère du ciel', description: 'Foudroie ' + NEUFS.foudre + ' humains avec la Reine des tempêtes.', test: (s) => (s.foudroyes ?? 0) >= NEUFS.foudre, progres: (s) => compteur(s.foudroyes, NEUFS.foudre) },
   { id: 'tir-au-pigeon', nom: 'Tir au pigeon', description: 'Abats ' + NEUFS.lance + ' volants humains avec des Lance-ciel.', test: (s) => (s.lancesAbattus ?? 0) >= NEUFS.lance, progres: (s) => compteur(s.lancesAbattus, NEUFS.lance) },
   { id: 'zen-sous-les-balles', nom: 'Zen sous les balles', description: 'Survis à un assaut entier sans jamais déplier l’interface repliée.', test: (s) => assautsReplies(s) >= 1 },
+  { id: 'chasse-de-nuit', nom: 'Chasse de nuit', description: 'Tue ' + NEUFS.noctuleTues + ' humains avec tes noctules.', test: (s) => (s.noctuleTues ?? 0) >= NEUFS.noctuleTues, progres: (s) => compteur(s.noctuleTues, NEUFS.noctuleTues) },
+  { id: 'ombre-mortelle', nom: 'Ombre mortelle', description: 'Tue ' + NEUFS.noctuleOmbre + ' humains avec tes noctules alors qu’ils étaient seuls et loin de toute lumière.', test: (s) => (s.noctuleOmbre ?? 0) >= NEUFS.noctuleOmbre, progres: (s) => compteur(s.noctuleOmbre, NEUFS.noctuleOmbre) },
+  { id: 'aube-au-complet', nom: 'Aube au complet', description: 'Traverse une nuit entière sans perdre une seule noctule, avec au moins ' + NEUFS.nuitNoctules + ' noctules au lever du jour.', test: (s) => (s.nuitsIntactes ?? 0) >= 1 },
+  { id: 'grande-nichee', nom: 'Grande nichée', description: 'Fais éclore ' + NEUFS.noctuleEclos + ' noctules dans tes Perchoirs.', test: (s) => (s.noctuleEclos ?? 0) >= NEUFS.noctuleEclos, progres: (s) => compteur(s.noctuleEclos, NEUFS.noctuleEclos) },
+  { id: 'derniere-lueur', nom: 'Dernière lueur', description: 'Abats ' + NEUFS.tireursEteints + ' lance-filets pendant qu’une fusée éclairante brûle au-dessus d’eux.', test: (s) => (s.tireursEteints ?? 0) >= NEUFS.tireursEteints, progres: (s) => compteur(s.tireursEteints, NEUFS.tireursEteints) },
+  { id: 'pluie-de-filaments', nom: 'Pluie de filaments', description: 'Abats ' + NEUFS.vessieAbattus + ' volants humains avec les filaments de tes Vessies-sentinelles.', test: (s) => (s.vessieAbattus ?? 0) >= NEUFS.vessieAbattus, progres: (s) => compteur(s.vessieAbattus, NEUFS.vessieAbattus) },
   { id: 'creatures-30', nom: 'Grouillement', description: 'Réunis 30 créatures en vie.', test: (s) => s.creatures.size >= 30 },
 ];
 

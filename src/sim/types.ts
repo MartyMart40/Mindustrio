@@ -1054,6 +1054,20 @@ export interface GameState {
   soinsCeleste?: number;
   /** Lance-ciel : volants humains abattus par ses grappes depuis le début de la planète. Absent : aucun. */
   lancesAbattus?: number;
+  /** Noctules : humains tués par leurs morsures depuis le début de la planète (haut fait « Chasse de nuit »). Absent : aucun. */
+  noctuleTues?: number;
+  /** Noctules : humains tués alors qu'ils étaient isolés et hors de toute lumière (haut fait « Ombre mortelle »). Absent : aucun. */
+  noctuleOmbre?: number;
+  /** Perchoir : noctules écloses depuis le début de la planète (haut fait « Grande nichée »). Absent : aucune. */
+  noctuleEclos?: number;
+  /** Lance-filets abattus alors qu'une fusée éclairante les éclairait (haut fait « Dernière lueur »). Absent : aucun. */
+  tireursEteints?: number;
+  /** Vessie-sentinelle : volants humains abattus par ses filaments (haut fait « Pluie de filaments »). Absent : aucun. */
+  vessieAbattus?: number;
+  /** Nuits entières traversées avec au moins HAUTS_FAITS_NEUFS.nuitNoctules noctules et sans en perdre une (haut fait « Aube au complet »). Absent : aucune. */
+  nuitsIntactes?: number;
+  /** Nuit en cours, suivie pour « Aube au complet » : `perdue` passe à vrai dès qu'une noctule meurt. Absent le jour. */
+  nuitNoctules?: { perdue: boolean };
 
   events: SimEvent[];
   fx: Fx[];

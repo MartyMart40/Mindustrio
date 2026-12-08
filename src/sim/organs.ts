@@ -642,6 +642,7 @@ export function tickOrgans(state: GameState): void {
     }
     const born = spawnCreature(state, t, nage !== null ? nage.x : o.x + 0.5, nage !== null ? nage.y : o.y + 0.5);
     born.home = o.id;
+    if (t === 'noctule') state.noctuleEclos = (state.noctuleEclos ?? 0) + 1; // haut fait
     alive.set(o.id, n + 1);
     if (cdef.cap !== undefined) byType.set(t, (byType.get(t) ?? 0) + 1);
     if (o.couve !== undefined) delete o.couve;
