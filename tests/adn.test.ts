@@ -5,6 +5,7 @@ import { adnEffet, adnEffetRang, familleAdn, rangsAdn } from '../src/sim/adn';
 import { canEvolve, evolutionCost, evolve } from '../src/sim/evolution';
 import { adaptBudget } from '../src/sim/milieu';
 import { swarmOptions } from '../src/sim/planet';
+import { fouleDe } from '../src/sim/waves';
 import { deserialize, serialize } from '../src/sim/save';
 import { applyCommand, createGame } from '../src/sim/sim';
 import { emptyStock } from '../src/sim/stock';
@@ -190,13 +191,15 @@ describe('ADN : persistance', () => {
 });
 
 describe('ADN : foule', () => {
-  it('adaptBudget : +2 % par rang d’ADN acquis', () => {
+  it('fouleDe : +2 % de foule par rang d’ADN acquis (adaptBudget ne porte plus l’ADN : il ne grossit que les légers, voir waves.ts)', () => {
     const s = createGame(1);
     expect(adaptBudget(s)).toBe(1);
+    const f0 = fouleDe(s, 3);
     s.evo.stage = 4; s.stock.adn = 500;
     for (let i = 0; i < 5; i++) evolve(s, 'adn_epine');
     for (let i = 0; i < 3; i++) evolve(s, 'adn_fouet');
     expect(rangsAdn(s.evo.mods)).toBe(8);
-    expect(adaptBudget(s)).toBeCloseTo(1 + 0.02 * 8, 9);
+    expect(adaptBudget(s)).toBe(1);
+    expect(fouleDe(s, 3) / f0).toBeCloseTo(1 + 0.02 * 8, 9);
   });
 });

@@ -583,6 +583,8 @@ export interface WaveState {
   /** unités encore à faire apparaître pour l'assaut en cours. */
   queue: HumanId[];
   spawnTimer: number;
+  /** tics entre deux apparitions de l'assaut en cours (calculé au début de l'assaut selon la taille de la file ; absent : WAVES.spawnEvery). */
+  cadence?: number;
   /** portée de l'infestation dans la direction de l'assaut en cours (calculée au début de l'assaut). */
   reach?: number;
   /** id du bastion (ou de la forteresse) d'où partira l'assaut annoncé, 0 ou absent = aucun. */

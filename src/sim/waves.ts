@@ -1,9 +1,10 @@
 /**
  * ASSAUTS : niveau d'alerte, minuterie, direction annoncée, composition, apparition.
  */
-import { BOSS, BROUILLEUR, CONQUEST, LANCEFLAMMES, CREATURES, DIFFICULTIES, creatureLoad, creatureWeight, DOCTRINES, DOCTRINE_ORDER, HUMANS, ORGANS, RIPOSTE, WAVES } from '../content/content';
+import { ADN, BOSS, BROUILLEUR, CONQUEST, LANCEFLAMMES, CREATURES, DIFFICULTIES, creatureLoad, creatureWeight, DOCTRINES, DOCTRINE_ORDER, HUMANS, ORGANS, RIPOSTE, WAVES } from '../content/content';
 import { defiMult } from './defi';
 import { adaptBudget } from './milieu';
+import { rangsAdn } from './adn';
 import { concentration } from './lanceFlammes';
 import { poidsBrouilleur } from './brouilleur';
 import { planetScale, reprisalLevel, traitOf } from './scale';
@@ -177,7 +178,7 @@ function arbreAchevee(state: GameState): boolean {
 }
 
 /** Poids de tirage adaptés à la défense du joueur. */
-function weights(state: GameState, budget: number, doctrine: DoctrineId): Record<HumanId, number> {
+function weights(state: GameState, doctrine: DoctrineId): Record<HumanId, number> {
   let ground = 0, air = 0, walls = 0, linked = 0;
   for (const s of state.segments.values()) if (s.connected) linked++;
   for (const o of state.organs.values()) {
@@ -193,9 +194,7 @@ function weights(state: GameState, budget: number, doctrine: DoctrineId): Record
   w.drone *= 1 + Math.min(2.5, Math.max(0, ground - 2 * air) / 5);
   // beaucoup de parois : lance-flammes
   w.incinerateur *= 1 + Math.min(2.5, walls / 8);
-  // gros budgets : plus d'unités lourdes plutôt qu'une marée de soldats
-  w.marcheur *= 1 + budget / 60;
-  w.drone *= 1 + budget / 240;
+  // (étape 3 : plus de gonflement des lourds par le budget : le budget grossit la foule des légers, voir foule)
   // sim-01 : beaucoup de parois, des sapeurs ; beaucoup de défenses au sol, des artilleurs ;
   // un grand réseau, des éclaireurs ; des aiguillons nombreux découragent barges et drones
   w.sapeur *= 1 + Math.min(2.5, walls / 8);
@@ -238,11 +237,18 @@ export function bossDe(state: GameState, n: number): HumanId | null {
   return bossOf(state.planet, n, state.evo.stage, w.mechaDone);
 }
 
+/** Facteur « foule » de l'assaut n : (1 + parAssaut n) x (1 + parPlanete (p-1)) x (1 + ADN.parRang x rangs). Ne grossit que la part des légers. Pur. */
+export function fouleDe(state: GameState, n: number): number {
+  const F = WAVES.foule;
+  return (1 + F.parAssaut * n) * (1 + F.parPlanete * (Math.max(1, state.planet ?? 1) - 1)) * (1 + ADN.parRang * rangsAdn(state.evo.mods));
+}
+
 /** Dépense le budget de l'assaut n en unités (plus les titans d'un assaut de boss). rnd renvoie [0,1). */
 function compose(state: GameState, n: number, alerte: number, rnd: () => number, doctrine: DoctrineId = 'standard'): HumanId[] {
   const boss = bossDe(state, n);
-  let budget = Math.floor(budgetFor(n, alerte, boss) * planetScale(state).budget * (1 + CONQUEST.reprisal.budget * reprisalLevel(state)) * (DOCTRINES[doctrine].budget ?? 1) * (traitOf(state)?.budget ?? 1) * adaptBudget(state)); // sim-08 : caractère ; contenu-01 : adaptations
-  const w = weights(state, budget, doctrine);
+  const total0 = Math.floor(budgetFor(n, alerte, boss) * planetScale(state).budget * (1 + CONQUEST.reprisal.budget * reprisalLevel(state)) * (DOCTRINES[doctrine].budget ?? 1) * (traitOf(state)?.budget ?? 1) * adaptBudget(state)); // sim-08 : caractère ; contenu-01 : adaptations
+  const F = WAVES.foule;
+  const w = weights(state, doctrine);
   const early = traitOf(state)?.fromWave ?? {};
   // (un type de riposte au poids nul est absent du tirage : sans volants ni fouisseuses, rien ne change)
   const avail = TYPES.filter((t) => (t !== 'lanceflammes' || state.planet >= LANCEFLAMMES.planete) && (t !== 'brouilleur' || state.planet >= BROUILLEUR.planete) && Math.min(HUMANS[t].fromWave, early[t] ?? Infinity) <= n && (w[t] > 0 || HUMANS[t].vsAir === undefined && HUMANS[t].reveal === undefined && HUMANS[t].vsMega === undefined));
@@ -250,35 +256,51 @@ function compose(state: GameState, n: number, alerte: number, rnd: () => number,
   // chasseurs de colosses : leur nombre par assaut suit les méga-bibittes vivantes (et l'Arbre-monde achevé)
   let chasseurs = 0;
   const chasseurCap = w.chasseur > 0 ? Math.min(RIPOSTE.chasseur.cap, RIPOSTE.chasseur.capPerMega * megaCount(state) + (arbreAchevee(state) ? RIPOSTE.chasseur.capArbre : 0)) : 0;
-  for (;;) {
-    // une fois le plafond d'unités proche, seuls les types assez chers pour écouler le reste sont tirés
-    const slots = MAX_UNITS - queue.length;
-    if (slots <= 0) break;
-    const minCost = budget / slots;
-    let total = 0;
-    let fallback: HumanId | null = null;
-    for (const t of avail) {
-      const c = HUMANS[t].cost;
-      if (c > budget || (t === 'chasseur' && chasseurs >= chasseurCap)) continue;
-      if (!fallback || c > HUMANS[fallback].cost) fallback = t;
-      if (c >= minCost) total += w[t];
-    }
-    if (!fallback) break;
-    let pick: HumanId = fallback;
-    if (total > 0) {
-      let r = rnd() * total;
-      for (const t of avail) {
-        const c = HUMANS[t].cost;
-        if (c > budget || c < minCost || (t === 'chasseur' && chasseurs >= chasseurCap)) continue;
-        pick = t;
-        r -= w[t];
-        if (r < 0) break;
+  /** Une passe de tirage : dépense `budget` sur les types de `pool` ; renvoie le reste non dépensé. */
+  const passe = (pool: HumanId[], budget: number, repli: boolean): number => {
+    for (;;) {
+      // une fois le plafond d'unités proche, seuls les types assez chers pour écouler le reste sont tirés
+      const slots = MAX_UNITS - queue.length;
+      if (slots <= 0) break;
+      const minCost = budget / slots;
+      let from = pool;
+      // passe des légers : si même le plus cher d'entre eux est trop bon marché pour écouler le reste, les lourds prennent le surplus
+      if (repli) {
+        let top = 0;
+        for (const t of pool) if (HUMANS[t].cost <= budget && HUMANS[t].cost > top) top = HUMANS[t].cost;
+        if (top < minCost) from = avail;
       }
+      let total = 0;
+      let fallback: HumanId | null = null;
+      for (const t of from) {
+        const c = HUMANS[t].cost;
+        if (c > budget || (t === 'chasseur' && chasseurs >= chasseurCap)) continue;
+        if (!fallback || c > HUMANS[fallback].cost) fallback = t;
+        if (c >= minCost) total += w[t];
+      }
+      if (!fallback) break;
+      let pick: HumanId = fallback;
+      if (total > 0) {
+        let r = rnd() * total;
+        for (const t of from) {
+          const c = HUMANS[t].cost;
+          if (c > budget || c < minCost || (t === 'chasseur' && chasseurs >= chasseurCap)) continue;
+          pick = t;
+          r -= w[t];
+          if (r < 0) break;
+        }
+      }
+      queue.push(pick);
+      if (pick === 'chasseur') chasseurs++;
+      budget -= HUMANS[pick].cost;
     }
-    queue.push(pick);
-    if (pick === 'chasseur') chasseurs++;
-    budget -= HUMANS[pick].cost;
-  }
+    return budget;
+  };
+  // deux parts : les lourds (coût >= lourdCout) sur lourdPart du budget, les légers sur le reste x foule (+ ce que les lourds n'ont pas pu dépenser)
+  const lourds = avail.filter((t) => HUMANS[t].cost >= F.lourdCout);
+  const legers = avail.filter((t) => HUMANS[t].cost < F.lourdCout);
+  const reste = passe(lourds, total0 * F.lourdPart, false);
+  passe(legers, total0 * (1 - F.lourdPart) * fouleDe(state, n) + reste, true);
   // assaut de boss : les titans ferment la marche, hors budget (le boss prend la place de l'un d'eux), puis le boss
   if (n % BOSS.every === 0) for (let i = Math.floor(n / BOSS.every) - 1; i > 0; i--) queue.push('titan');
   if (boss !== null) queue.push(boss);
@@ -450,6 +472,8 @@ export function tickWaves(state: GameState): void {
     if (w.incident && !w.incident.done) w.incident = undefined; // jamais d'incident pendant un assaut
     w.reach = reachAlong(state, w.dir);
     w.spawnTimer = 0;
+    // une grosse file sort en finSecondes environ (effet de ruée) : plus la file est longue, plus les apparitions se rapprochent
+    w.cadence = Math.max(WAVES.foule.minEvery, Math.min(WAVES.spawnEvery, Math.round(WAVES.foule.finSecondes * TPS / Math.max(1, w.queue.length))));
     w.phase = 'assaut';
     state.events.push({ type: 'assautDebut', number: w.number, ...(drawn ? { doctrine } : {}) });
     return;
@@ -459,11 +483,12 @@ export function tickWaves(state: GameState): void {
   w.spawnTimer--;
   if (w.queue.length > 0) {
     if (w.spawnTimer > 0) return;
+    if (state.humans.size >= WAVES.foule.vivantsMax) { w.spawnTimer = 1; return; } // trop d'humains vivants : la file attend (le délai de fin ne compte qu'une fois la file vide)
     const type = w.queue.shift() as HumanId;
     let src = w.src ? state.outposts.get(w.src) : undefined;
     // tenaille : les unités alternent entre les deux fronts (si le second est tombé, tout sort du premier)
     if (src && w.doctrine === 'tenaille' && w.src2 && w.queue.length % 2 === 1) src = state.outposts.get(w.src2) ?? src;
-    const every = Math.max(1, Math.round(WAVES.spawnEvery * (DOCTRINES[w.doctrine ?? 'standard'].spawnEvery ?? 1)));
+    const every = Math.max(1, Math.round((w.cadence ?? WAVES.spawnEvery) * (DOCTRINES[w.doctrine ?? 'standard'].spawnEvery ?? 1)));
     if (src) {
       // les humains sortent du bastion annoncé
       spawnHuman(state, type, src.x + 0.5 + (rand(state) * 2 - 1) * 3, src.y + 0.5 + (rand(state) * 2 - 1) * 3);

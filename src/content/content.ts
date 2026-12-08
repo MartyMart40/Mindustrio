@@ -1462,6 +1462,12 @@ export const WAVES = {
   /** budget = base + parAssaut * numero + alerte * parAlerte */
   budgetBase: 4, budgetPerWave: 1.6, budgetPerAlerte: 0.05,
   rampStart: 0.45, rampPerWave: 0.11,
+  /**
+   * Étape 3 (ADN) : le nombre plutôt que la robustesse. Le budget se coupe en deux : `lourdPart` pour les unités lourdes
+   * (coût `lourdCout` ou plus), le reste, multiplié par la « foule », pour les légers. foule = (1 + parAssaut n) x (1 + parPlanete (p-1))
+   * x (1 + ADN.parRang x rangs). `vivantsMax` : plafond d'humains vivants (l'apparition attend) ; `finSecondes` : durée visée pour sortir toute la file.
+   */
+  foule: { lourdPart: 0.30, lourdCout: 8, parAssaut: 0.10, parPlanete: 0.20, vivantsMax: 240, finSecondes: 70, minEvery: 5 },
   /** poids de l'alerte. */
   alerte: { perRooted: 1.2, treeFactor: 0.04, perOrgan: 1, perCreature: 1, perStage: 20, perEvolution: 4, perMinute: 2, perOutpostKilled: 15 },
   /** sim-02 : incidents surprise entre deux assauts. */
@@ -1860,7 +1866,7 @@ export const DIFFICULTIES: Record<Difficulty, { name: string; desc: string; enem
   brutal:   { name: 'Brutal',   desc: 'Humains plus solides, assauts plus gros et plus rapprochés.', enemy: 1.35, budget: 1.4, calm: 0.8 },
 };
 /** Chaque planète après la première ajoute cette part à la force des humains, au budget des assauts et à la richesse du sol. */
-export const PLANET_STEP = { enemy: 0.15, budget: 0.2, richness: 0.25 };
+export const PLANET_STEP = { enemy: 0.10, budget: 0.2, richness: 0.25, hp: 0.05, hpCap: 1.40 };
 /**
  * Correction du budget des assauts, planète par planète (multiplicateur sur l'échelle linéaire ci-dessus), posée
  * d'après les mesures du bot (12 graines, 60 min, scripts/bot.ts --planete=N) : sans elle la courbe de défaites

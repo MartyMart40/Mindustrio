@@ -81,13 +81,18 @@ describe('biomes et génération', () => {
 describe('difficulté et échelle', () => {
   it('planetScale : difficulté x planète, chaque planète est nettement plus dure et plus riche', () => {
     const s = createGame(1);
-    expect(planetScale(s)).toEqual({ enemy: 1, budget: 1, richness: 1 });
+    expect(planetScale(s)).toEqual({ enemy: 1, hp: 1, budget: 1, richness: 1 }); // (étape 3 : hp, la vie des humains, est séparée des dégâts)
     const p2 = createGame(1, { planet: 2 });
     expect(planetScale(p2).enemy).toBeGreaterThanOrEqual(1.1);
     expect(planetScale(p2).budget).toBeGreaterThanOrEqual(1.15);
     expect(planetScale(p2).richness).toBeGreaterThan(1.1);
     const p3 = createGame(1, { planet: 3 });
     expect(planetScale(p3).enemy).toBeGreaterThan(planetScale(p2).enemy);
+    // étape 3 : la vie des humains monte doucement et plafonne (le nombre grossit, pas la robustesse)
+    expect(planetScale(p2).hp).toBeCloseTo(1 + PLANET_STEP.hp, 10);
+    expect(planetScale(p3).hp).toBeGreaterThan(planetScale(p2).hp);
+    expect(planetScale(createGame(1, { planet: 12 })).hp).toBeCloseTo(PLANET_STEP.hpCap, 10);
+    expect(planetScale(createGame(1, { planet: 30 })).hp).toBeCloseTo(PLANET_STEP.hpCap, 10);
     const brutal = createGame(1, { difficulty: 'brutal' });
     const calme = createGame(1, { difficulty: 'paisible' });
     expect(planetScale(brutal).enemy).toBe(DIFFICULTIES.brutal.enemy);
@@ -105,7 +110,7 @@ describe('difficulté et échelle', () => {
     expect(spawnHuman(normal, 'marcheur', 50, 0).hp).toBe(HUMANS.marcheur.hp);
     expect(spawnHuman(brutal, 'marcheur', 50, 0).hp).toBe(Math.round(HUMANS.marcheur.hp * 1.35));
     expect(spawnHuman(calme, 'marcheur', 50, 0).hp).toBeLessThan(HUMANS.marcheur.hp);
-    expect(spawnHuman(p3, 'marcheur', 50, 0).hp).toBeGreaterThan(HUMANS.marcheur.hp * 1.25);
+    expect(spawnHuman(p3, 'marcheur', 50, 0).hp).toBeGreaterThan(HUMANS.marcheur.hp * 1.05); // étape 3 : +5 % de vie par planète (avant +15 %), donc 1,10 à la planète 3 et non plus 1,30
     expect(normal.waves.timer).toBe(WAVES.firstDelay);
     expect(brutal.waves.timer).toBeLessThan(WAVES.firstDelay);
     expect(calme.waves.timer).toBeGreaterThan(WAVES.firstDelay);
