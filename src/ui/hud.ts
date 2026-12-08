@@ -65,6 +65,7 @@ import { VOIE_IDS, raisonExclue, voiesStatiques, voiesVue } from './voies';
 import { VOILE, meteoBadge } from './regles';
 import { TOOL_KEYS, lignesAide } from './raccourcis';
 export { TOOL_KEYS };
+import { montrerZoneCopie, partagerDepuisClic } from './partage';
 import { modDe, nombreEspaces, resteDefi, scoreDe, texteDePartage } from '../sim/defi';
 import type { InfoDefiAccueil, ResultatDefi } from './defiJour';
 import { bossBarre, bossProchain, bossResume } from './boss';
@@ -2721,21 +2722,15 @@ export class Hud {
     h('p', 'vx-hint', r.defaite ? 'Le cerveau est tombé avant les 20 minutes : ce score est définitif.' : 'Tu peux continuer la partie librement : le score ne bouge plus.', b);
     const row = h('div', 'vx-defeat-main', undefined, b);
     const status = h('div', 'vx-menu-status', '', b);
+    status.setAttribute('role', 'status');
     const part = h('button', 'vx-btn vx-btn-swarm', 'Partager', row);
     part.addEventListener('click', () => {
       const text = texteDePartage(r.date, r.modNom, r.score.total);
-      const fallback = (): void => {
-        const ta = document.createElement('textarea');
-        ta.value = text; ta.readOnly = true; ta.className = 'vx-defifin-copie';
-        b.insertBefore(ta, status); ta.focus(); ta.select();
-        let ok = false;
-        try { ok = document.execCommand('copy'); } catch { ok = false; }
-        status.textContent = ok ? 'Copié : ' + text : 'Texte sélectionné : copie-le avec Ctrl+C.';
-      };
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => { status.textContent = 'Copié : ' + text; }, fallback);
-        else fallback();
-      } catch { fallback(); }
+      part.disabled = true;
+      partagerDepuisClic('Voracine, défi du jour', text).then((x) => {
+        status.textContent = x.issue === 'copie' ? 'Copié : ' + text : x.message;
+        if (x.issue === 'zone') montrerZoneCopie(b, status, text, 'vx-defifin-copie');
+      }, () => { status.textContent = 'Partage impossible.'; }).then(() => { part.disabled = false; });
     });
     const go = h('button', 'vx-btn', r.defaite ? 'Fermer' : 'Continuer la partie', row);
     go.addEventListener('click', () => this.close(true));
