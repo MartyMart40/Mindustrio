@@ -1459,6 +1459,8 @@ function reachSites(net: Net): void {
  */
 const bilan = process.argv.includes('--bilan');
 const siegeLog = bilan;
+/** --journal-boss : toutes les 15 s de jeu tant qu'un boss est en vie, une ligne BOSSJ (vie du boss, distance au cerveau, créatures, organes, humains, stock, vie du cerveau) ; n'agit pas sur la partie. */
+const journalBoss = process.argv.includes('--journal-boss');
 const traceFrom = Number(process.argv.find((a) => a.startsWith('--trace='))?.split('=')[1] ?? -1);
 const zero = () => ({ pourri: 0, surregime: 0, pNodule: 0, pNid: 0, pBot: 0, oNid: 0, mycelium: 0, arbres: 0, faune: 0, depouilles: 0, filet: 0, butin: 0, pousse: 0, entretien: 0, eclosions: 0, organes: 0, evolutions: 0, glandes: 0, tirs: 0, tues: 0, coupes: 0, organesPerdus: 0, creaturesPerdues: 0 });
 let led = zero();
@@ -1684,6 +1686,16 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'convoiCamion') convoiStats.tues++;
     else if (e.type === 'convoiArrive') convoiStats.arrives++;
     else if (e.type === 'convoiFin' && e.detruit) convoiStats.pilles++;
+  }
+  if (journalBoss && i % (15 * TPS) === 0) {
+    for (const h of s.humans.values()) {
+      if (h.type !== 'mecha' && h.type !== 'croiseur' && h.type !== 'zeppelin') continue;
+      let cre = 0, hum = 0, def = 0;
+      for (const c of s.creatures.values()) if (c.hp > 0) cre++;
+      for (const o of s.humans.values()) if (Math.hypot(o.x - h.x, o.y - h.y) < 25) hum++;
+      for (const o of s.organs.values()) if (o.type === 'aiguillon' || o.type === 'epine' || o.type === 'bombarde') def++;
+      console.log(`BOSSJ ${(i / TPS / 60).toFixed(1)} min | assaut ${s.waves.number} | ${h.type} vie ${Math.round(h.hp)}/${Math.round(h.maxHp)} dist ${Math.round(Math.hypot(h.x - s.brain.x, h.y - s.brain.y))} | créatures ${cre} organes ${s.organs.size} (défense ${def}) | humains<25 ${hum} | bio ${s.stock.biomasse | 0} | cerveau ${Math.round(s.brain.hp)}`);
+    }
   }
   if (check && i % 300 === 0) verify(i);
   if (mesures) {
