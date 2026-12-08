@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 107,
+    titre: 'Nouveau boss : la Moissonneuse-trancheuse',
+    date: '2026-12-08',
+    points: [
+      'Planète 1 assaut 13, planète 2 assaut 15 : la Moissonneuse-trancheuse ignore tes organes et tranche tes tentacules, en visant la branche qui nourrit le plus d’organes sans second chemin.',
+      'Épreuve : boucle ton réseau. Pendant le préavis, des losanges montrent les branches fragiles. Les coupes se réparent, et elle surchauffe après chaque série (dégâts reçus x1,5). Jamais deux assauts de boss de suite.',
+    ],
+  },
+  {
     version: 106,
     titre: 'Nouveau boss : le Gyrodyne-faucheur',
     date: '2026-12-08',
@@ -54,16 +63,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Clavier : la touche K fait apparaître un curseur de tuile (flèches ou ZQSD, Maj pour 5 tuiles, Entrée pour agir), la carte galactique se parcourt aux flèches, et Échap ramène au Menu.',
       'Codex : chiffres tirés des vraies valeurs du jeu (couvaison des méga-bibittes, qui touche les volants, prix du broyeur, organes greffables), avec un test qui le garantit.',
       'Téléphone : les tiroirs d’organes ne masquent plus les boutons de vue en portrait, et les petits écrans en paysage ont enfin leur mise en page.',
-    ],
-  },
-  {
-    version: 101,
-    titre: 'Conseil neurogel et fluidité',
-    date: '2026-12-08',
-    points: [
-      'Au stade 3, un conseil estime quand le neurogel suffira pour le stade 4, prévient si le Mécha-goliath arrive avant, et dit combien de glandes passer sur le neurogel.',
-      'Fluidité : quand l’affichage peine (en x8 surtout), la qualité baisse d’un coup plus franc, ce qui supprime l’essentiel des saccades.',
-      'Partager une graine ou une progression marche aussi sans presse-papiers, et le bouton Retour du Codex garde le clavier au bon endroit.',
     ],
   },
 ];
