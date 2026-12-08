@@ -6,10 +6,11 @@
  */
 import { outpostFell } from './sites';
 import { arbreOrgane as arbreOrganeProche, arbreRef, arbreSiege } from './arbre';
-import { BALISTE, FANAL, FUSEE, LANCEFLAMMES, NOCTULE, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, TOXIQUE, WAVES, BOSS, BRAIN, estBoss, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { ADN, BALISTE, FANAL, FUSEE, LANCEFLAMMES, NOCTULE, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, TOXIQUE, WAVES, BOSS, BRAIN, estBoss, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
-import { adnEffet, adnFouetCerveau } from './adn';
+import { adnEffet, adnFouetCerveau, adnRonces } from './adn';
+import type { AdnEffet } from './adn';
 import { damageOrgan, sectorRadius } from './organs';
 import { hash2, rand } from './rng';
 import { porteeBrouillard } from './toxique';
@@ -335,6 +336,66 @@ function blockerAt(state: GameState, nx: number, ny: number, x: number, y: numbe
   return o && ORGANS[o.type].blocks ? id : 0;
 }
 
+// ---------------------------------------------------------------- ADN : tir perforant et éclats (rangs 3 et 5)
+/** Candidats d'un tir perforant ou d'un arc : humain et clé de tri (distance le long du tir, ou au carré de la victime), tri stable par id. */
+const candidats: { h: Human; k: number }[] = [];
+let nCandidats = 0;
+function candidat(h: Human, k: number): void {
+  if (nCandidats < candidats.length) { candidats[nCandidats].h = h; candidats[nCandidats].k = k; } else candidats.push({ h, k });
+  nCandidats++;
+}
+/** Tri par insertion (listes de quelques unités), clé puis id : ordre indépendant de l'ordre des cases de la grille. */
+function trierCandidats(): void {
+  for (let i = 1; i < nCandidats; i++) {
+    const c = candidats[i];
+    let j = i - 1;
+    while (j >= 0 && (candidats[j].k > c.k || (candidats[j].k === c.k && candidats[j].h.id > c.h.id))) { candidats[j + 1] = candidats[j]; j--; }
+    candidats[j + 1] = c;
+  }
+}
+/**
+ * Tir perforant : depuis (ox, oy), le dard traverse la cible `t` puis les humains alignés derrière (couloir de ADN.perceLargeur,
+ * ADN.perceAuDela tuiles au-delà de la cible), jusqu'à `adn.perce` humains au total, les suivants à `adn.percePart` des dégâts.
+ * Le trait affiché (fx tir « perce ») va jusqu'au dernier touché.
+ */
+function perforer(state: GameState, ox: number, oy: number, t: Human, dmg: number, adn: AdnEffet, ok: (h: Human) => boolean): void {
+  const dx = t.x - ox, dy = t.y - oy, dT = Math.sqrt(dx * dx + dy * dy);
+  if (dT < 1e-6) return;
+  const ux = dx / dT, uy = dy / dT, lim = dT + ADN.perceAuDela, demi2 = ADN.perceLargeur * ADN.perceLargeur;
+  nCandidats = 0;
+  within(hGrid, t.x, t.y, ADN.perceAuDela + ADN.perceLargeur, (h) => {
+    if (h === t || !ok(h)) return;
+    const hx = h.x - ox, hy = h.y - oy, along = hx * ux + hy * uy;
+    if (along <= 0 || along > lim) return;
+    const perp = hx * uy - hy * ux;
+    if (perp * perp > demi2) return;
+    candidat(h, along);
+  });
+  if (nCandidats === 0) return;
+  trierCandidats();
+  const m = Math.min(nCandidats, adn.perce - 1);
+  for (let i = 0; i < m; i++) candidats[i].h.hp -= dmg * adn.percePart;
+  const last = candidats[m - 1].h;
+  fx(state, 'tir', ox, oy, last.x + ux * 0.6, last.y + uy * 0.6, 8, false, 'perce');
+}
+/**
+ * Éclats autour de la victime `t` (fouet en arc, grappe du ciel) : les `adn.arc - 1` humains les plus proches (à moins de ADN.arcRayon)
+ * prennent `adn.arcPart` des dégâts. `morsure` : arc de fouet sur chaque éclat, sinon un trait de tir de la victime à l'éclat.
+ */
+function eclater(state: GameState, t: Human, dmg: number, adn: AdnEffet, ok: (h: Human) => boolean, morsure: boolean): void {
+  nCandidats = 0;
+  within(hGrid, t.x, t.y, ADN.arcRayon, (h, d2) => { if (h !== t && ok(h)) candidat(h, d2); });
+  if (nCandidats === 0) return;
+  trierCandidats();
+  const m = Math.min(nCandidats, adn.arc - 1);
+  for (let i = 0; i < m; i++) {
+    const v = candidats[i].h;
+    v.hp -= dmg * adn.arcPart;
+    if (morsure) fx(state, 'morsure', t.x, t.y, v.x, v.y, 6, false);
+    else fx(state, 'tir', t.x, t.y, v.x, v.y, 5, false, 'grappe');
+  }
+}
+
 // ---------------------------------------------------------------- organes de défense
 function tickDefense(state: GameState): void {
   const mult = state.evo.mods.organDamage;
@@ -348,8 +409,10 @@ function tickDefense(state: GameState): void {
     const t = nearest(hGrid, b.x + 0.5, b.y + 0.5, size.lash, isGround);
     if (t) {
       const adn = adnFouetCerveau(state.evo.mods); // ADN : famille des Fouets
-      t.hp -= BRAIN.lash.damage * mult * state.evo.mods.lash * (1 + adn.degats);
+      const dl = BRAIN.lash.damage * mult * state.evo.mods.lash * (1 + adn.degats);
+      t.hp -= dl;
       fx(state, 'morsure', b.x + 0.5, b.y + 0.5, t.x, t.y, 6, false);
+      if (adn.arc > 1) eclater(state, t, dl, adn, isGround, true); // ADN : fouet en arc
       b.lash = reload(0, BRAIN.lash.cooldown, 1 + adn.cadence);
     } else b.lash = 4;
   }
@@ -383,8 +446,10 @@ function tickDefense(state: GameState): void {
       const t = nearest(hGrid, o.x + 0.5, o.y + 0.5, sectorRadius(state, o.type), isGround);
       if (!t) { o.cooldown = 4; continue; }
       const adn = adnEffet(state.evo.mods, o.type); // ADN : famille des Fouets
-      t.hp -= def.lash.damage * mult * state.evo.mods.lash * (1 + adn.degats);
+      const dl = def.lash.damage * mult * state.evo.mods.lash * (1 + adn.degats);
+      t.hp -= dl;
       fx(state, 'morsure', o.x + 0.5, o.y + 0.5, t.x, t.y, 6, false);
+      if (adn.arc > 1) eclater(state, t, dl, adn, isGround, true); // ADN : fouet en arc
       o.cooldown = reload(0, def.lash.cooldown, 1 + adn.cadence);
       continue;
     }
@@ -410,12 +475,17 @@ function tickDefense(state: GameState): void {
     if (def.ammo) pay(state, def.ammo);
     const dmg = def.damage * mult * (1 + adn.degats);
     if (def.splash) {
-      within(hGrid, t.x, t.y, def.splash, (h) => { if (isGround(h)) h.hp -= dmg; });
+      // ADN : la zone d'acide s'élargit (rayon x (1 + zone)) ; le rendu lit le facteur dans l'id du fx
+      within(hGrid, t.x, t.y, def.splash * (1 + adn.zone), (h) => { if (isGround(h)) h.hp -= dmg; });
       if (isAir(t)) t.hp -= dmg;
-      fx(state, 'acide', ox, oy, t.x, t.y, 10, false);
+      if (adn.zone > 0) fx(state, 'acide', ox, oy, t.x, t.y, 10, false, 'zone' + (1 + adn.zone).toFixed(1));
+      else fx(state, 'acide', ox, oy, t.x, t.y, 10, false);
     } else {
       t.hp -= dmg;
       fx(state, 'tir', ox, oy, t.x, t.y, 6, false);
+      // ADN : tir perforant des Dards, grappe des Dards du ciel (les lance-ciel ont leur propre impact en grappe)
+      if (adn.perce > 1) perforer(state, ox, oy, t, dmg, adn, hitG ? isGround : isAir);
+      else if (adn.arc > 1) eclater(state, t, dmg, adn, hitG ? isGround : isAir, false);
     }
     o.cooldown = reload(o.cooldown, def.cooldown ?? 30, rate);
   }
@@ -2234,6 +2304,7 @@ function tickHumans(state: GameState): void {
   const enemy = planetScale(state).enemy;
   // sim-03 : Ronces (thorns) et Tapis gluant (slow)
   const thorns = state.evo.mods.thorns ?? 0;
+  const ronces = adnRonces(state.evo.mods);
   const slow = state.evo.mods.slow ?? 0;
   // sim-08 : sol spongieux (marais), crue, tempête de poussière (vision réduite, rien ne vole)
   const footSpeed = (biomeRules(state).humanSpeed ?? 1) * weatherMult(state, 'humanSpeed');
@@ -2369,6 +2440,8 @@ function tickHumans(state: GameState): void {
           }
           // sim-03 : Ronces, Écorce urticante : frapper un tentacule de près fait mal
           if (thorns > 0 && h.target.kind === 'segment' && tgD <= THORNS_REACH && !def.flying) h.hp -= thorns;
+          // ADN : ronces des Carapaces, frapper une paroi de près fait mal aussi
+          if (ronces > 0 && h.target.kind === 'organe' && tgD <= THORNS_REACH && !def.flying && state.organs.get(h.target.id)?.type === 'paroi') h.hp -= ronces;
           // libellule irisée : le tir peut la rater (tirage déterministe), ni dégâts ni filet
           const visee = h.target.kind === 'creature' ? state.creatures.get(h.target.id) : undefined;
           if (visee === undefined || !tirEsquive(state, h, visee)) {

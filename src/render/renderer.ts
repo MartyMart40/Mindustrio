@@ -3565,6 +3565,20 @@ export class Renderer {
       switch (f.kind) {
         case 'tir': {
           if (f.humain && max >= 20) { this.drawShell(f, a); break; }
+          // ADN : tir perforant (trait lumineux qui traverse les humains alignés) et grappe du ciel (éclats de la victime aux voisins)
+          if (!f.humain && (f.id === 'perce' || f.id === 'grappe')) {
+            const per = f.id === 'perce';
+            g.globalAlpha = a * (per ? 0.45 : 0.6);
+            g.strokeStyle = per ? '#ffd06a' : '#9eefff'; g.lineWidth = per ? 0.28 : 0.1; g.lineCap = 'round';
+            g.beginPath(); g.moveTo(f.x1, f.y1); g.lineTo(f.x2, f.y2); g.stroke();
+            g.globalAlpha = a;
+            g.strokeStyle = per ? '#fff6d0' : '#e6fbff'; g.lineWidth = per ? 0.1 : 0.06;
+            g.beginPath(); g.moveTo(f.x1, f.y1); g.lineTo(f.x2, f.y2); g.stroke();
+            g.lineCap = 'butt';
+            g.fillStyle = per ? '#fff6d0' : '#e6fbff';
+            g.beginPath(); g.arc(f.x2, f.y2, per ? 0.22 : 0.12, 0, TAU); g.fill();
+            break;
+          }
           if (batch) {
             if (!tirH) { tirH = new Path2D(); tirO = new Path2D(); }
             const bp = f.humain ? tirH : tirO!; bp.moveTo(f.x1, f.y1); bp.lineTo(f.x2, f.y2); break;
@@ -3586,8 +3600,15 @@ export class Renderer {
           g.beginPath(); g.moveTo(f.x1, f.y1); g.lineTo(f.x2, f.y2); g.stroke();
           g.globalAlpha = a * 0.5;
           g.fillStyle = '#b4e83a';
-          const r = 1.2 + (1 - a) * 0.8;
+          // ADN : flaque élargie (id « zone1.4 » : facteur de rayon), cernée d'un anneau pour qu'on la lise
+          const zoom = f.id !== undefined && f.id.startsWith('zone') ? parseFloat(f.id.slice(4)) || 1 : 1;
+          const r = (1.2 + (1 - a) * 0.8) * zoom;
           g.beginPath(); g.arc(f.x2, f.y2, r, 0, TAU); g.fill();
+          if (zoom > 1) {
+            g.globalAlpha = a * 0.9; g.strokeStyle = '#e9ffb0'; g.lineWidth = 0.1;
+            g.beginPath(); g.arc(f.x2, f.y2, r, 0, TAU); g.stroke();
+            g.globalAlpha = a * 0.5;
+          }
           g.fillStyle = '#e9ffb0';
           g.beginPath();
           g.arc(f.x2 + 0.5, f.y2 - 0.3, 0.22, 0, TAU);

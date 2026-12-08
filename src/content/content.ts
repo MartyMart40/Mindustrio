@@ -1654,9 +1654,16 @@ export const STAGE_NAMES = ['', 'Larve', 'Racine', 'Ganglion', 'Cortex'];
 export type FamilleAdnId = 'epine' | 'aiguillon' | 'acide' | 'fouet' | 'paroi';
 /**
  * Un rang de famille. degats, cadence, pv : part ajoutée (0,3 = +30 %), cumulée d'un rang à l'autre ; portee : tuiles ajoutées.
- * `prevu` : l'effet nouveau de ce rang (étape suivante) ; en attendant, le rang donne le bonus chiffré simple écrit ici.
+ * Effets de mécanique (le dernier rang qui en définit un le REMPLACE, ils ne s'additionnent pas) :
+ *  - perce : tir perforant, `n` humains alignés touchés AU TOTAL (la cible comprise), les suivants à `part` des dégâts ;
+ *  - arc : éclats, `n` cibles proches de la victime touchées AU TOTAL (la victime comprise), les autres à `part` (fouets, grappe du ciel) ;
+ *  - zone : part de rayon ajoutée à la flaque d'acide (0,4 = +40 %) ;
+ *  - ronces : dégâts rendus à l'humain qui frappe la paroi (par coup).
  */
-export interface RangAdn { degats?: number; cadence?: number; portee?: number; pv?: number; prevu?: string }
+export interface RangAdn {
+  degats?: number; cadence?: number; portee?: number; pv?: number;
+  perce?: { n: number; part: number }; arc?: { n: number; part: number }; zone?: number; ronces?: number;
+}
 export interface FamilleAdnDef {
   nom: string;
   /** organes de la famille : seuls eux reçoivent les bonus (voir adnEffet dans sim/adn.ts). */
@@ -1672,55 +1679,64 @@ export const ADN = {
   cout: 4, croissance: 1.5,
   /** part de foule en plus par rang d'ADN acquis (adaptBudget : les humains s'adaptent aussi à ton ADN). */
   parRang: 0.02,
+  /** largeur (tuiles) du couloir d'un tir perforant, longueur (tuiles) de sa traversée au-delà de la cible, rayon (tuiles) des éclats d'un arc. */
+  perceLargeur: 0.6, perceAuDela: 4, arcRayon: 1.8,
   familles: <Record<FamilleAdnId, FamilleAdnDef>>{
     epine: { nom: 'Dards', organes: ['epine'], mod: 'adnEpine', stade: 1, rangs: [
       { degats: 0.30 },
       { cadence: 0.20, portee: 1 },
-      { degats: 0.15, prevu: 'le tir perforant' },
+      { perce: { n: 2, part: 0.7 } },
       { degats: 0.35, pv: 0.25 },
-      { degats: 0.15, cadence: 0.20, portee: 1, prevu: 'la perforation de quatre humains' },
+      { perce: { n: 4, part: 1 }, cadence: 0.20, portee: 1 },
     ] },
     aiguillon: { nom: 'Dards du ciel', organes: ['aiguillon', 'lanceciel'], mod: 'adnAiguillon', stade: 2, rangs: [
       { degats: 0.30 },
       { cadence: 0.20, portee: 1 },
-      { degats: 0.15, prevu: 'la grappe qui touche d’autres volants' },
+      { arc: { n: 3, part: 0.7 } },
       { degats: 0.35, pv: 0.25 },
-      { degats: 0.15, cadence: 0.20, prevu: 'la grappe de quatre volants' },
+      { arc: { n: 5, part: 1 }, cadence: 0.20 },
     ] },
     acide: { nom: 'Acides', organes: ['cracheur', 'bombarde'], mod: 'adnAcide', stade: 3, rangs: [
       { degats: 0.30 },
       { cadence: 0.20 },
-      { degats: 0.15, prevu: 'la zone d’acide élargie' },
+      { zone: 0.4 },
       { degats: 0.35 },
-      { degats: 0.15, cadence: 0.20, prevu: 'la zone d’acide très élargie' },
+      { zone: 0.8, cadence: 0.20 },
     ] },
     fouet: { nom: 'Fouets', organes: ['nodule'], mod: 'adnFouet', stade: 1, rangs: [
       { degats: 0.30 },
       { cadence: 0.20 },
-      { degats: 0.15, prevu: 'le fouet en arc' },
+      { arc: { n: 4, part: 0.7 } },
       { degats: 0.35 },
-      { degats: 0.15, cadence: 0.20, prevu: 'le fouet en arc élargi' },
+      { arc: { n: 6, part: 1 } },
     ] },
     paroi: { nom: 'Carapaces', organes: ['paroi'], mod: 'adnParoi', stade: 2, rangs: [
       { pv: 0.25 },
       { pv: 0.25 },
-      { pv: 0.15, prevu: 'les ronces de paroi' },
+      { ronces: 4 },
       { pv: 0.25 },
-      { pv: 0.15, prevu: 'les ronces de paroi renforcées' },
+      { ronces: 8 },
     ] },
   },
 };
 export const FAMILLES_ADN = Object.keys(ADN.familles) as FamilleAdnId[];
 
 const pct = (x: number): string => '+' + Math.round(x * 100) + ' %';
-/** Texte d'un rang, calculé depuis les données : « +30 % de dégâts, +20 % de cadence, +1 tuile de portée ». */
-export function texteRangAdn(r: RangAdn): string {
+/** Texte d'un rang, calculé depuis les données : « +30 % de dégâts, +20 % de cadence, +1 tuile de portée ». `id` précise le vocabulaire des effets de mécanique. */
+export function texteRangAdn(r: RangAdn, id?: FamilleAdnId): string {
   const p: string[] = [];
   if (r.degats) p.push(pct(r.degats) + ' de dégâts');
   if (r.cadence) p.push(pct(r.cadence) + ' de cadence');
   if (r.portee) p.push('+' + r.portee + (r.portee > 1 ? ' tuiles' : ' tuile') + ' de portée');
   if (r.pv) p.push(pct(r.pv) + ' de vie');
-  return p.join(', ') + (r.prevu ? ' (bonus provisoire en attendant ' + r.prevu + ')' : '');
+  if (r.perce) p.push('tir perforant : traverse jusqu’à ' + r.perce.n + ' humains alignés' + (r.perce.part < 1 ? ', les suivants à ' + Math.round(r.perce.part * 100) + ' % des dégâts' : ', chacun à pleins dégâts'));
+  if (r.arc) {
+    const cible = id === 'aiguillon' ? 'volants' : 'humains';
+    p.push((id === 'aiguillon' ? 'grappe' : 'fouet en arc') + ' : touche jusqu’à ' + r.arc.n + ' ' + cible + ' proches de la cible' + (r.arc.part < 1 ? ', les autres à ' + Math.round(r.arc.part * 100) + ' % des dégâts' : ', chacun à pleins dégâts'));
+  }
+  if (r.zone) p.push(pct(r.zone) + ' de rayon pour la flaque d’acide (environ ' + (Math.round((1 + r.zone) * (1 + r.zone) * 10) / 10).toString().replace('.', ',') + ' fois la surface)');
+  if (r.ronces) p.push('ronces : l’humain qui frappe la paroi perd ' + r.ronces + ' points de vie par coup');
+  return p.join(', ');
 }
 /** Cible d'une famille en clair (le fouet du cerveau suit les Fouets). */
 export function ciblesFamilleAdn(id: FamilleAdnId): string {
@@ -1730,7 +1746,7 @@ export function ciblesFamilleAdn(id: FamilleAdnId): string {
 }
 /** Description d'une famille : la liste de ses rangs. */
 function descFamilleAdn(id: FamilleAdnId): string {
-  return 'Famille : ' + ciblesFamilleAdn(id) + '. ' + ADN.familles[id].rangs.map((r, i) => 'Rang ' + (i + 1) + ' : ' + texteRangAdn(r) + '.').join(' ');
+  return 'Famille : ' + ciblesFamilleAdn(id) + '. ' + ADN.familles[id].rangs.map((r, i) => 'Rang ' + (i + 1) + ' : ' + texteRangAdn(r, id) + '.').join(' ');
 }
 
 export const EVOLUTIONS: EvolutionDef[] = [

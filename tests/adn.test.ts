@@ -80,12 +80,12 @@ describe('ADN : matière et rangs', () => {
   });
 
   it('effets cumulés : R1 +30 % dégâts, R2 cadence et portée, R4 dégâts et vie', () => {
-    expect(adnEffetRang('epine', 0)).toEqual({ degats: 0, cadence: 0, portee: 0, pv: 0 });
+    expect(adnEffetRang('epine', 0)).toMatchObject({ degats: 0, cadence: 0, portee: 0, pv: 0, perce: 1, arc: 1, zone: 0, ronces: 0 });
     expect(adnEffetRang('epine', 1).degats).toBeCloseTo(0.3, 9);
     expect(adnEffetRang('epine', 2).cadence).toBeCloseTo(0.2, 9);
     expect(adnEffetRang('epine', 2).portee).toBe(1);
     expect(adnEffetRang('epine', 4).pv).toBeCloseTo(0.25, 9);
-    expect(adnEffetRang('epine', 4).degats).toBeCloseTo(0.3 + 0.15 + 0.35, 9);
+    expect(adnEffetRang('epine', 4).degats).toBeCloseTo(0.3 + 0.35, 9);
     expect(adnEffetRang('paroi', 1).pv).toBeCloseTo(0.25, 9);
     expect(adnEffetRang('paroi', 2).pv).toBeCloseTo(0.5, 9);
     // hors rang : borné
