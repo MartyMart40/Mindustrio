@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 105,
+    titre: 'Nouveau boss : le Rouleau-forge',
+    date: '2026-12-08',
+    points: [
+      'Planètes 1 et 2, assaut 5 : le Rouleau-forge, un engin blindé qui écrase parois et organes. Toutes les 17 s, sa soupape s’ouvre dans un sifflet de vapeur et il devient fragile pendant 5 s.',
+      'Épreuve : tiens un second anneau de défense et concentre ton tir à l’ouverture de la soupape. Préavis 3 assauts avant, fiche au Codex et haut fait « Soupape grillée ».',
+    ],
+  },
+  {
     version: 104,
     titre: 'Le Mécha-goliath vient plus tard',
     date: '2026-12-08',
@@ -55,16 +64,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Toutes les cinématiques (chute, voyage, essaimage, conquête, défaite) se passent avec Échap, Espace, Entrée, un toucher ou le bouton « Passer », sans rien sauter dans la partie.',
       'Trois hauts faits : Soleil noir (25 humains tués pendant les éclipses), Éclat fatal (30 humains tués par l’éclat des cristaux) et Fin du brouillage (10 Brouilleurs abattus).',
-    ],
-  },
-  {
-    version: 99,
-    titre: 'Réglages et hauts faits',
-    date: '2026-12-08',
-    points: [
-      'Réglages : chaque bouton annonce son état aux lecteurs d’écran, le contraste élevé suit celui du système au premier lancement, et le bouton plein écran dit quand il le quittera.',
-      'Hauts faits : seuils liés aux vraies valeurs du jeu, et barres de progression pour Gros appétit, Usine vivante, Toile immense, Corps complet et Grouillement.',
-      'Téléphone : la barre du haut ne saute plus quand une météo s’annonce, l’étiquette d’assaut se lit sur sol sombre, et un appui long nomme les boutons de vue.',
     ],
   },
 ];
