@@ -110,7 +110,10 @@ describe('zeppelin : calendrier', () => {
     const s = base();
     s.waves.phase = 'calme'; s.waves.timer = 1;
     let arrive = false;
+    // étape 3 : la file de l'assaut 35 compte plus de 150 humains (une foule de légers, sortie en une minute environ) : sans défense le cerveau
+    // tomberait avant que le Zeppelin, qui ferme la marche, ne sorte ; on le garde donc en vie pendant que la file se vide
     for (let i = 0; i < 300 * TPS && !arrive; i++) {
+      s.brain.hp = s.brain.maxHp;
       tick(s);
       for (const e of s.events) if (e.type === 'bossArrive' && e.boss === 'zeppelin') arrive = true;
       s.events.length = 0;

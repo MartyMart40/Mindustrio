@@ -98,6 +98,35 @@ describe('assauts', () => {
     // jamais de type avant son assaut
     for (let n = 1; n < 12; n++) for (const t of startWave(makeState(n), n)) expect(HUMANS[t].fromWave).toBeLessThanOrEqual(n);
   });
+  it('le nombre plutôt que la robustesse : les lourds ne pèsent que 30 % du budget de base, les légers grossissent avec la foule, jamais plus de 300 par assaut', () => {
+    const lourd = (q: HumanId[]): number => q.filter((t) => HUMANS[t].cost >= WAVES.foule.lourdCout && HUMANS[t].cost > 0 && t !== 'titan').reduce((a, t) => a + HUMANS[t].cost, 0);
+    const nbLegers = (q: HumanId[]): number => q.filter((t) => HUMANS[t].cost > 0 && HUMANS[t].cost < WAVES.foule.lourdCout).length;
+    for (const n of [12, 14, 18]) {
+      for (const planet of [1, 5]) {
+        const s = makeState(n); s.planet = planet;
+        const q = startWave(s, n);
+        expect(q.filter((t) => t !== 'titan' && HUMANS[t].cost > 0).length).toBeLessThanOrEqual(300);
+        // part lourde : au plus lourdPart du budget total (la doctrine tirée par défaut est « standard » : état sans tirage)
+        expect(lourd(q)).toBeLessThanOrEqual(cost(q) * WAVES.foule.lourdPart + 14);
+      }
+    }
+    // même alerte, plus de planète : plus de légers (foule) et au plus le même nombre de lourds par part de budget
+    const s1 = makeState(3); const s5 = makeState(3); s5.planet = 5;
+    expect(nbLegers(startWave(s5, 15))).toBeGreaterThan(1.5 * nbLegers(startWave(s1, 15))); // (le budget des lourds ne bouge pas : seuls les légers suivent la foule ; les légers tirés sont aussi plus chers quand le budget grossit)
+    // le nombre d'humains par assaut croît avec le numéro d'assaut
+    const sa = makeState(3), sb = makeState(3);
+    expect(startWave(sb, 25).length).toBeGreaterThan(startWave(sa, 10).length);
+  });
+  it('plafond de vivants : la file attend sous vivantsMax, et la cadence se resserre avec la taille de la file', () => {
+    const s = makeState(2); s.planet = 5;
+    startWave(s, 40);
+    expect(s.waves.queue.length).toBeGreaterThan(200);
+    expect(s.waves.cadence).toBeLessThan(WAVES.spawnEvery);
+    expect(s.waves.cadence).toBeGreaterThanOrEqual(WAVES.foule.minEvery);
+    // une petite file garde la cadence d'avant
+    const p = makeState(2); startWave(p, 2);
+    expect(p.waves.cadence).toBe(WAVES.spawnEvery);
+  });
   it("s'adapte à la défense : parois → incinérateurs, épines → drones", () => {
     const count = (prep: (s: GameState) => void, type: HumanId): number => {
       let n = 0;
@@ -263,7 +292,7 @@ describe('nouvelles unités (sim-01)', () => {
       let n = 0;
       for (let seed = 1; seed <= 30; seed++) {
         const s = makeState(seed); prep(s);
-        n += startWave(s, 16).filter((t) => t === type).length;
+        n += startWave(s, 30).filter((t) => t === type).length; // assaut 30 (et non 16) : les lourds (artilleurs, barges) ne tirent que sur 30 % du budget, il en faut assez pour que le tirage pèse
       }
       return n;
     };

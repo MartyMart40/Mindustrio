@@ -4,7 +4,7 @@
  */
 import { lignesAide } from './raccourcis';
 import {
-  AIR_MIN_RANGE, BROUILLEUR, LANCEFLAMMES, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
+  AIR_MIN_RANGE, BROUILLEUR, LANCEFLAMMES, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, PLANET_STEP, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
   ADN, FAMILLES_ADN, PALIERS, PULSIONS, ciblesFamilleAdn, texteRangAdn,
   ANNULATION, ARBRE, ARCHE, ECLIPSE, BOONS, FANAL, FUSEE, VESSIE, ERUPTION, VOLCAN, TOXIQUE, CRISTAL, ESCADRILLE, MEDUSE_CEL, NOCTULE, NUEEMERE, LANCECIEL, CARACTERES, KRAKEN, SERPENT, TEMPETE, MEDUSE, OUVRIERES, PONT, RUCHE, CREATURE_RULES, GENES, METEO, METEO_WARN, METEORES, POSTURES, POSTURE_ORDER, RALLIEMENT, NODES, NODE_MIN_DIST, ORGANS, ORGAN_ORDER, OUTPOST, POCHE_SPILL, RECIPES, SITES, SITE_RULES, STAGE_NAMES, TENTACLE, WAVES, humanHitsAir,
 } from '../content/content';
@@ -397,7 +397,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       'Chaque bastion détruit monte les représailles d’un cran : bastions et forteresse restants gagnent ' + Math.round(rp.hp * 100) + ' % de vie et ' + Math.round(rp.damage * 100) + ' % de dégâts, les assauts grossissent de ' + Math.round(rp.budget * 100) + ' %. '
       + 'Un bastion tire à ' + cq.bastion.range + ' tuiles et sort sa garnison quand tu approches à ' + cq.bastion.garrisonRange + ' tuiles : installe couveuses et défenses avant de frapper.');
     rule('Essaimer vers la planète suivante.',
-      'Une planète conquise permet d’essaimer (' + costWords(SWARM.cost) + ') : tu repars de zéro sur un monde nouveau (' + BIOMES.map((b) => low(b.name)).join(', ') + '), plus riche mais mieux défendu, avec un gène de plus choisi parmi trois et gardé pour toujours.');
+      'Une planète conquise permet d’essaimer (' + costWords(SWARM.cost) + ') : tu repars de zéro sur un monde nouveau (' + BIOMES.map((b) => low(b.name)).join(', ') + '), plus riche, mais aux assauts plus nombreux (' + Math.round(WAVES.foule.parPlanete * 100) + ' % de foule en plus par planète) : les humains ne durcissent que peu (' + Math.round(PLANET_STEP.hp * 100) + ' % de vie en plus par planète, au plus ' + Math.round((PLANET_STEP.hpCap - 1) * 100) + ' %), avec un gène de plus choisi parmi trois et gardé pour toujours.');
     rule('Cicatrices et nids de larves.',
       'Un organe détruit par les humains laisse une cicatrice, une silhouette fantôme. Un nid de larves rebranche les branches coupées, soigne et refait pousser les organes de son secteur. L’outil Retirer efface une cicatrice dont tu ne veux plus.');
   } catch { /* contenu plus ancien : pas de conquête */ }

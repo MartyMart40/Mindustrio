@@ -99,7 +99,7 @@ export function spawnCreature(state: GameState, type: CreatureId, x: number, y: 
 }
 
 export function spawnHuman(state: GameState, type: HumanId, x: number, y: number): Human {
-  const hp = Math.round(HUMANS[type].hp * planetScale(state).enemy);
+  const hp = Math.round(HUMANS[type].hp * planetScale(state).hp);
   const id = state.nextId++;
   // la première recherche de cible est décalée selon l'id pour étaler le travail
   // le délai de séjour compte à partir de l'arrivée : on y ajoute le temps de marche depuis le point d'apparition

@@ -3,10 +3,9 @@
  * (objectif chronométré facultatif). Aucun appel à rand(state) : tout tirage passe par hash2,
  * le flux du générateur de la partie ne bouge donc pas.
  */
-import { ADN, ADAPTS, ADAPT_ORDER, ADAPT_RULES, MILIEU, PULSIONS, PULSION_RULES } from '../content/content';
+import { ADAPTS, ADAPT_ORDER, ADAPT_RULES, MILIEU, PULSIONS, PULSION_RULES } from '../content/content';
 import type { PulsionDef } from '../content/content';
 import { applyMods } from './evolution';
-import { rangsAdn } from './adn';
 import { hash2 } from './rng';
 import { palierValue } from './sites';
 import { gain } from './stock';
@@ -36,7 +35,7 @@ export function adaptPending(state: GameState): number {
 
 /** Multiplicateur du budget des assauts : les humains s'adaptent aussi. */
 export function adaptBudget(state: GameState): number {
-  return 1 + ADAPT_RULES.budgetPer * (state.adapt?.taken.length ?? 0) + ADN.parRang * rangsAdn(state.evo.mods); // ADN : plus l'ADN est fort, plus les assauts sont nombreux
+  return 1 + ADAPT_RULES.budgetPer * (state.adapt?.taken.length ?? 0); // (l'ADN agit sur la foule des légers : voir waves.ts)
 }
 
 /** Commande 'adapter'. */

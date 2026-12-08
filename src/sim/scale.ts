@@ -13,12 +13,13 @@ export function planetRichness(planet: number): number {
   return 1 + PLANET_STEP.richness * (Math.max(1, planet) - 1);
 }
 
-/** enemy : vie et dégâts des humains ; budget : taille des assauts ; richness : quantités des nœuds. */
-export function planetScale(state: GameState): { enemy: number; budget: number; richness: number } {
+/** enemy : dégâts des humains et vie des sites ; hp : vie des humains (plafonnée : le nombre, pas la robustesse) ; budget : taille des assauts ; richness : quantités des nœuds. */
+export function planetScale(state: GameState): { enemy: number; hp: number; budget: number; richness: number } {
   const d = DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal;
   const n = Math.max(1, state.planet ?? 1) - 1;
   return {
     enemy: d.enemy * (1 + PLANET_STEP.enemy * n),
+    hp: d.enemy * Math.min(PLANET_STEP.hpCap, 1 + PLANET_STEP.hp * n),
     budget: d.budget * (1 + PLANET_STEP.budget * n) * (PLANET_BUDGET_AJUST[n + 1] ?? 1),
     richness: planetRichness(state.planet ?? 1),
   };
