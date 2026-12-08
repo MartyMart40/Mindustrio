@@ -20,6 +20,12 @@ import { costChips, costWords, icon, num } from './widgets';
 import { regleLignes } from './regles';
 import { voiesStatiques } from './voies';
 
+/** « 8e, la 16e ou la 24e » : les fins de cycle où une éclipse peut tomber. */
+export function minutesEclipse(): string {
+  const m: number[] = [];
+  for (let k = ECLIPSE.cycleMin; k <= ECLIPSE.cycleMax; k++) m.push(k * 8);
+  return m.length < 2 ? String(m[0]) : m.slice(0, -1).join('e, la ') + 'e ou la ' + m[m.length - 1];
+}
 const sec = (ticks: number): string => num(ticks / TPS, 1) + ' s';
 /** « 0,7 tuile par seconde », « 6,4 tuiles par seconde » : pluriel dès 2. */
 export function vitesseTexte(v: number): string { return num(v) + (v >= 2 ? ' tuiles' : ' tuile') + ' par seconde'; }
@@ -552,7 +558,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Le jour', 'elle rentre à son Perchoir et s’y endort, suspendue la tête en bas : inactive et à l’abri, ni visée ni touchée par les humains, elle y soigne ses blessures']);
       rows.push(['La nuit', 'elle se réveille et chasse en essaim, selon la posture de son Perchoir et le drapeau de ralliement (seulement la nuit) ; sans proie, elle tournoie autour du Perchoir. Elle rentre à l’aube']);
       rows.push(['Proies', 'dégâts x' + num(N.isole) + ' sur un humain à pied isolé (aucun autre à moins de ' + num(N.rayonIsole) + ' tuiles), x' + num(N.ombre) + ' sur celui qui est hors de toute lumière. Elle ne s’en prend jamais aux structures']);
-      rows.push(['Contre-jeu', 'les projecteurs des bastions (' + num(N.lumiere.bastion) + ' tuiles) et de la forteresse (' + num(N.lumiere.forteresse) + '), les phares des camions (' + num(N.lumiere.camion) + ') et le projecteur du Zeppelin l’éblouissent ' + sec(N.ebloui) + ' : elle lâche sa proie, fuit la lumière et évite les humains éclairés']);
+      rows.push(['Contre-jeu', 'les projecteurs des bastions (' + num(N.lumiere.bastion) + ' tuiles de rayon) et de la forteresse (' + num(N.lumiere.forteresse) + '), les phares des camions (' + num(N.lumiere.camion) + '), le projecteur du Zeppelin (' + num(N.lumiere.zeppelin) + ') et les fusées éclairantes des soldats et des lance-filets (' + num(FUSEE.rayon) + ') l’éblouissent ' + sec(N.ebloui) + ' : elle lâche sa proie, fuit la lumière et évite les humains éclairés']);
     }
     if (d.serpent) {
       const mn = (t: number): string => String(Math.round(t / TPS / 6) / 10).replace('.', ',');
@@ -649,7 +655,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   ]);
   const ecl = entry(me, null, 'Éclipse', 'Très rare, dès la planète ' + ECLIPSE.planete);
   (ecl.parentElement as HTMLElement).dataset.cx = 'eclipse';
-  h('p', 'vx-cx-desc', 'Au plus une par planète, à partir de la planète ' + ECLIPSE.planete + ' : le moment est tiré avec la planète, entre la ' + ECLIPSE.cycleMin * 8 + 'e et la ' + ECLIPSE.cycleMax * 8 + 'e minute de jeu. Elle est annoncée ' + Math.round(ECLIPSE.annonce / TPS) + ' s avant (badge, journal), puis dure ' + Math.round(ECLIPSE.duree / TPS) + ' s : la lune mord le soleil et la lumière tombe comme la nuit.', ecl);
+  h('p', 'vx-cx-desc', 'Au plus une par planète, à partir de la planète ' + ECLIPSE.planete + ' : le moment est tiré avec la planète, en fin de journée, juste avant la ' + minutesEclipse() + 'e minute de jeu. Elle est annoncée ' + Math.round(ECLIPSE.annonce / TPS) + ' s avant (badge, journal), puis dure ' + Math.round(ECLIPSE.duree / TPS) + ' s : la lune mord le soleil et la lumière tombe comme la nuit.', ecl);
   facts(ecl, [
     ['Noctules', 'Elles se réveillent et chassent comme la nuit, puis rentrent au perchoir quand le jour revient.'],
     ['Humains', 'Ils allument leurs lumières (bastions, forteresse, phares) et les soldats et lance-filets tirent leurs fusées éclairantes.'],
