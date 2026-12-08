@@ -43,7 +43,7 @@ import { colorDot, costChips, fmtK, icon, neg, num, refusedMatters } from './wid
 import { surregimeVisible } from './pile';
 import { FileAttente, Journal, LIFE_MAX_MS, familleGroupe, MIN_READ_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, estPatient, levelOf, messageLife, prioriteFile } from './messages';
 import type { JournalFilter, Kind, Level } from './messages';
-import { causesDefaite } from './fin';
+import { causesDefaite, conseilDefaite } from './fin';
 import { buildConfort, getPref, isCoarse, majConfort, setPref } from './confort';
 import { basculerReplie, lireReplie } from './replie';
 import { GLISSE_BOUTON_PX, RAPIDE_KEY, boutonsRapides, colonneRepliee, lireRecents, noterRecent, rapideVisible } from './rapide';
@@ -64,7 +64,7 @@ import { VOIE_IDS, raisonExclue, voiesStatiques, voiesVue } from './voies';
 import { VOILE, meteoBadge } from './regles';
 import { TOOL_KEYS, lignesAide } from './raccourcis';
 export { TOOL_KEYS };
-import { nombreEspaces, resteDefi, scoreDe, texteDePartage } from '../sim/defi';
+import { modDe, nombreEspaces, resteDefi, scoreDe, texteDePartage } from '../sim/defi';
 import type { InfoDefiAccueil, ResultatDefi } from './defiJour';
 import { bossBarre, bossProchain, bossResume } from './boss';
 import { decoderProgression } from './progression';
@@ -304,7 +304,7 @@ export class Hud {
   private confirmBox!: HTMLElement;
   private progBox!: HTMLElement; private progText!: HTMLTextAreaElement; private progEntrees: Entrees | null = null;
   private progNon!: HTMLButtonElement; private progMsg!: HTMLElement;
-  private defeatPanel!: HTMLElement; private defeatStats!: HTMLElement; private defeatReload!: HTMLButtonElement;
+  private defeatPanel!: HTMLElement; private defeatConseil!: HTMLElement; private defeatStats!: HTMLElement; private defeatReload!: HTMLButtonElement;
   private errorEl!: HTMLElement;
   private head!: HTMLElement; private under!: HTMLElement;
   private rateEl!: HTMLElement; private bioChip!: HTMLElement;
@@ -1801,6 +1801,7 @@ export class Hud {
     h('p', 'vx-hint', 'Les humains ont repris la colonie. L’infestation se dessèche.', this.defeatPanel);
     h('h3', 'vx-defeat-h', 'Ce qui s’est passé', this.defeatPanel);
     this.defeatCauses = h('ul', 'vx-defeat-causes', undefined, this.defeatPanel);
+    this.defeatConseil = h('p', 'vx-hint vx-defeat-conseil', '', this.defeatPanel);
     const dr0 = h('div', 'vx-defeat-main', undefined, this.defeatPanel);
     this.defeatRetry = h('button', 'vx-btn vx-btn-swarm', 'Réessayer, même graine', dr0);
     this.defeatRetry.addEventListener('click', () => { const s = this.defeatSeed; this.close(true); const b = this.bacRetry; if (b) this.act.newBac(b.planete, b.stade, b.seed); else if (this.defiRetryDate) this.act.newDefi(this.defiRetryDate); else this.act.newGame(s.d, s.seed); });
@@ -2074,6 +2075,7 @@ export class Hud {
     this.defeatSeed = { d: state.difficulty, seed: state.seed };
     this.defeatCauses.textContent = '';
     try { for (const c of causesDefaite(state)) h('li', undefined, c, this.defeatCauses); } catch { /* sans cause */ }
+    try { this.defeatConseil.textContent = 'Conseil : ' + conseilDefaite(state); } catch { this.defeatConseil.textContent = ''; }
     const add = (k: string, v: string): void => { h('dt', undefined, k, this.defeatStats); h('dd', undefined, v, this.defeatStats); };
     add('Durée', fmtDuration(state.tick / TPS));
     const survived = Math.max(0, state.waves.number - 1 - (state.waves.phase === 'assaut' && state.waves.number > 1 ? 0 : 0));
@@ -2630,7 +2632,7 @@ export class Hud {
     const d = state.defi;
     if (d === undefined) { if (!this.defiEl.hidden) { this.defiEl.hidden = true; this.defiTxt = ''; } return; }
     const pts = nombreEspaces(scoreDe(state).total) + ' pts';
-    const txt = d.fin !== undefined ? 'Défi terminé, ' + pts : 'Défi ' + fmtTime(resteDefi(state) / TPS) + ', ' + pts;
+    const txt = d.fin !== undefined ? 'Défi terminé, ' + pts : 'Défi ' + fmtTime(resteDefi(state) / TPS) + ', ' + pts + ' (' + modDe(state).nom + ')';
     if (txt !== this.defiTxt) { this.defiTxt = txt; this.defiEl.textContent = txt; }
     this.defiEl.hidden = false;
   }

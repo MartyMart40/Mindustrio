@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { causesDefaite, lireGraine } from '../../src/ui/fin';
+import { causesDefaite, conseilDefaite, lireGraine } from '../../src/ui/fin';
 import { createGame } from '../../src/sim/sim';
 
 describe('fin de partie', () => {
@@ -10,6 +10,17 @@ describe('fin de partie', () => {
     expect(c[0]).toMatch(/^Famine/);
     expect(c.length).toBeGreaterThanOrEqual(2);
     expect(c.join(' ')).not.toMatch(/[–—]/);
+  });
+  it('cause : pas d’« assaut n° 0 » avant le premier assaut', () => {
+    const st = createGame(7);
+    expect(causesDefaite(st).join(' ')).not.toContain('n° 0');
+  });
+  it('conseil : la famine d’abord, sinon la défense, sans tiret long', () => {
+    const st = createGame(7);
+    expect(conseilDefaite(st)).toContain('Défense');
+    st.brain.famine = true;
+    expect(conseilDefaite(st)).toContain('nodules');
+    expect(conseilDefaite(st)).not.toMatch(/[\u2013\u2014]/);
   });
   it('cause : humains près du cerveau', () => {
     const st = createGame(7);
