@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 78,
+    titre: 'Un drapeau par couveuse',
+    date: '2026-12-08',
+    points: [
+      'Sur la fiche d’une couveuse ou d’une matrice, Consigne, « Envoyer au drapeau » : garde le drapeau général ou pose un drapeau propre à cette couveuse. Envoie tes frelons d’un côté et tes rampants de l’autre.',
+      'Le drapeau propre est plus petit, à la couleur de la créature qui éclot, et relié à sa couveuse quand tu la sélectionnes. Il disparaît avec elle ; ses créatures reviennent alors au drapeau général.',
+      'Correctif : la vie maximale des organes s’affiche arrondie.',
+    ],
+  },
+  {
     version: 77,
     titre: 'Interface repliable',
     date: '2026-12-07',
@@ -56,16 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
       'Les bibittes rapides s’étirent dans le sens de leur course et s’écrasent un instant quand elles mordent (qualité Moyenne et Haute).',
       'L’herbe se couche au passage des créatures et des humains, puis se redresse doucement.',
       'Codex sur téléphone : le bouton Sommaire est de nouveau centré.',
-    ],
-  },
-  {
-    version: 72,
-    titre: 'Nuée-mère',
-    date: '2026-12-06',
-    points: [
-      'Nouveau méga, le plus cher de tous : la Nuée-mère, une immense raie organique qui éclot au Cocon royal. Elle plane vers les humains et largue des salves de libellules et de frelons. Son dos cuirassé encaisse, mais quand elle ouvre le ventre pour larguer, elle devient très vulnérable.',
-      'Les nuages projettent leurs ombres qui glissent sur la carte avec le vent (qualité Moyenne et Haute).',
-      'Les organes poussent comme un cœur qui bat, avec un petit rebond à l’achèvement, et éclatent en morceaux quand ils sont détruits. Les tirs en vol luisent la nuit.',
     ],
   },
 ];
