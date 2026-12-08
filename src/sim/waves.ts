@@ -19,7 +19,7 @@ import { nodeAt } from './world';
 const TYPES: HumanId[] = ['soldat', 'incinerateur', 'drone', 'marcheur', 'eclaireur', 'sapeur', 'artilleur', 'barge', 'lancefilets', 'renifleur', 'chasseur', 'lanceflammes', 'brouilleur'];
 /** poids de tirage de base de chaque type. */
 const BASE_WEIGHT: Record<HumanId, number> = {
-  soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0, mecha: 0, croiseur: 0, zeppelin: 0, rouleau: 0, gyrodyne: 0, moissonneuse: 0,
+  soldat: 6, incinerateur: 2.5, drone: 2, marcheur: 1, titan: 0, mecha: 0, croiseur: 0, zeppelin: 0, rouleau: 0, gyrodyne: 0, moissonneuse: 0, phare: 0,
   eclaireur: 2, sapeur: 1.2, artilleur: 0.8, barge: 0.5,
   // riposte : nuls de base, ils ne sont tirés que si le joueur a des volants ou des fouisseuses (voir weights)
   lancefilets: 0, renifleur: 0, chasseur: 0, camion: 0,
@@ -58,19 +58,41 @@ export const MECHA_ASSAUT_MIN = BOSS.every + 1;
  */
 export function bossOf(planet: number, n: number, stade?: number, mechaDone = false): HumanId | null {
   if (n === BOSS.every) return null;
+  const fixe = bossFixe(planet, n);
+  if (fixe !== null) return fixe;
+  // Mécha anticipé : jamais juste avant ni juste après un autre boss du calendrier (pas deux boss de suite : Croiseur 15 ou 20, Moissonneuse, Zeppelin...) ; il attend alors l'assaut suivant
+  if (!mechaDone && stade !== undefined && stade >= MECHA_STADE && n > BOSS.every && n % BOSS.every !== 0 && !bossVoisin(planet, n)) return 'mecha';
+  return bossTardif(planet, n, stade);
+}
+
+/** Vrai si l'assaut juste avant ou juste après n porte un boss du calendrier (hors Mécha anticipé). */
+function bossVoisin(planet: number, n: number): boolean {
+  for (const m of [n - 1, n + 1]) if (m >= 1 && m !== BOSS.every && (bossFixe(planet, m) !== null || bossTardif(planet, m, undefined) !== null)) return true;
+  return false;
+}
+
+/** Boss d'épreuve du calendrier (Rouleau-forge, Gyrodyne-faucheur, Tour-phare, Moissonneuse-trancheuse), prioritaires sur le Mécha anticipé ; null sinon. */
+function bossFixe(planet: number, n: number): HumanId | null {
+  // Tour-phare forcée par le bot : elle prend l'assaut demandé avant tout autre
+  const T = BOSS.phare;
+  if (T.force > 0 && n === T.force) return 'phare';
   // Rouleau-forge : le boss d'épreuve des planètes 1 et 2 (jamais le même assaut qu'un autre boss : 5 n'est pas un multiple de 10, ni 15 mod 20)
   const R = BOSS.rouleau;
   if (R.force > 0 ? n === R.force : planet <= R.planeteMax && n === R.assaut) return 'rouleau';
   // Gyrodyne-faucheur : première épreuve antiaérienne, dès la planète 2, à l'assaut 8 (ni un multiple de 10, ni 15 mod 20, ni l'assaut du Rouleau)
   const G = BOSS.gyrodyne;
   if (G.force > 0 ? n === G.force : planet >= G.planeteMin && n === G.assaut) return 'gyrodyne';
-  // Moissonneuse-trancheuse : l'épreuve du réseau, à l'assaut 12 de la planète 1 et 15 de la planète 2 (jamais à côté du Rouleau 5, du Gyrodyne 8, du Croiseur 15 dès la
+  // Tour-phare : l'épreuve de la nuit et du Fanal, dès la planète 3, à l'assaut 6 (ni un multiple de 10, ni 15 mod 20 ; à deux assauts du Gyrodyne 8, loin du Mécha anticipé qui ne vient qu'après le 10)
+  if (T.force === 0 && planet >= T.planeteMin && n === T.assaut) return 'phare';
+  // Moissonneuse-trancheuse : l'épreuve du réseau, à l'assaut 13 de la planète 1 et 15 de la planète 2 (jamais à côté du Rouleau 5, du Gyrodyne 8, du Croiseur 15 dès la
   // planète 3 ni du Croiseur 20) ; un assaut forcé d'un autre boss (bot) garde la priorité
   const M = BOSS.moissonneuse;
   if (M.force > 0 ? n === M.force : M.assauts[planet] === n && n !== BOSS.zeppelin.force) return 'moissonneuse';
-  // le Mécha anticipé ne vient jamais juste avant ou juste après elle (pas deux boss de suite) : il attend l'assaut suivant
-  const voisin = M.force === 0 && (M.assauts[planet] === n - 1 || M.assauts[planet] === n + 1);
-  if (!mechaDone && !voisin && stade !== undefined && stade >= MECHA_STADE && n > BOSS.every && n % BOSS.every !== 0) return 'mecha';
+  return null;
+}
+
+/** Boss récurrents du calendrier (Zeppelin-forteresse, Mécha-goliath et Croiseur aérien des assauts multiples de 10, Croiseur des assauts 15 mod 20), que le Mécha anticipé précède. */
+function bossTardif(planet: number, n: number, stade: number | undefined): HumanId | null {
   const zep = BOSS.zeppelin.force > 0 && n === BOSS.zeppelin.force
     || planet >= BOSS.zeppelinPlanet && n >= 35 && n % 20 === 15;
   if (zep && (stade === undefined || stade >= ZEPPELIN_STADE || BOSS.zeppelin.force > 0)) return 'zeppelin';
@@ -110,6 +132,7 @@ function budgetFor(n: number, alerte: number, boss: HumanId | null): number {
   const b = (WAVES.budgetBase + WAVES.budgetPerWave * n + alerte * WAVES.budgetPerAlerte) * ramp;
   if (boss === 'rouleau') return Math.floor(b * BOSS.rouleau.escorte);
   if (boss === 'moissonneuse') return Math.floor(b * BOSS.moissonneuse.escorte);
+  if (boss === 'phare') return Math.floor(b * BOSS.phare.escorte);
   if (boss === 'gyrodyne') return Math.floor(b * BOSS.gyrodyne.escorte); // épreuve : assaut ordinaire, escorte réduite
   return Math.floor(boss !== null && (boss === 'mecha' || n % BOSS.every === 0) ? b * 2 : b); // (l'assaut 10 n'a plus de boss : il n'est pas doublé)
 }

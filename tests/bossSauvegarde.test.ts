@@ -33,7 +33,10 @@ describe('calendrier des boss', () => {
     expect(bossOf(1, 11, 4)).toBe('mecha');
     expect(bossOf(1, 11, 5)).toBe('mecha');
     expect(bossOf(1, 15, 4)).toBe('mecha');
-    expect(bossOf(1, 19, 4)).toBe('mecha');
+    expect(bossOf(1, 18, 4)).toBe('mecha');
+    // ni juste avant ni juste après le Croiseur de l'assaut 20 : il attend l'assaut 22
+    for (const n of [19, 21]) expect(bossOf(1, n, 4), 'assaut ' + n).toBeNull();
+    expect(bossOf(1, 22, 4)).toBe('mecha');
     // jamais juste avant ni juste après la Moissonneuse-trancheuse (assaut 13 de la planète 1) : le Mécha attend
     for (const n of [12, 14]) expect(bossOf(1, n, 4), 'assaut ' + n).toBeNull();
     expect(bossOf(1, 13, 4)).toBe('moissonneuse');

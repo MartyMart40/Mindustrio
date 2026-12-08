@@ -547,6 +547,24 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       T('sawtooth', 600 * r, 160 * r, 1.0, 0.04 * vol, 0, 0.03);
       N('bandpass', 1500, 900, 1.0, 0.04 * vol, 0.1, 0.8);
       break;
+    case 'phareBourdon':
+      // le projecteur qui ronronne : un bourdonnement de transformateur, une note aiguë de lampe à arc qui vacille
+      T('sawtooth', 100 * r, 100 * r, 0.9, 0.04 * vol, 0, 0.1);
+      T('sine', 200 * r, 204 * r, 0.9, 0.04 * vol, 0, 0.1);
+      N('bandpass', 2400, 2600, 0.9, 0.02 * vol, 0, 3, 0.15);
+      break;
+    case 'phareExtinction':
+      // la lanterne surchauffe : un claquement de disjoncteur, une note qui s'effondre, puis un long chuintement de vapeur
+      N('highpass', 2000, 900, 0.06, 0.1 * vol, 0, 1, 0.002);
+      T('sawtooth', 520 * r, 60 * r, 0.9, 0.06 * vol, 0.04, 0.01);
+      N('highpass', 3000, 1600, 1.3, 0.06 * vol, 0.3, 1.2, 0.08);
+      break;
+    case 'phareLanterne':
+      // la lanterne éclate : un fracas de verre qui se brise, un gong d'acier et un grondement
+      for (let k = 0; k < 7; k++) N('highpass', 4200 - k * 300, 2600, 0.05, 0.07 * vol, k * 0.035, 1.4, 0.002);
+      T('triangle', 310 * r, 120 * r, 0.6, 0.07 * vol, 0.05, 0.004);
+      T('sine', 70 * r, 40 * r, 0.5, 0.09 * vol, 0.05, 0.02);
+      break;
     case 'gyroAlerte':
       // klaxon d'alerte de passe : trois notes carrées qui montent, nettes, de quoi se retourner
       for (let k = 0; k < 3; k++) { T('square', 640 * r * (1 + k * 0.12), 640 * r * (1 + k * 0.12), 0.16, 0.05 * vol, k * 0.22, 0.004); T('triangle', 320 * r * (1 + k * 0.12), 320 * r * (1 + k * 0.12), 0.16, 0.05 * vol, k * 0.22, 0.004); }

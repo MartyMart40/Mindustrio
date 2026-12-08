@@ -22,6 +22,7 @@ import type { EtatSerpent } from './serpentDessin';
 import { dessinerZeppelin } from './zeppelinDessin';
 import { dessinerRouleau } from './rouleauDessin';
 import { dessinerMoissonneuse } from './moissonneuseDessin';
+import { dessinerPhare } from './phareDessin';
 import { dessinerGyrodyne } from './gyrodyneDessin';
 
 type Ctx = CanvasRenderingContext2D;
@@ -2489,6 +2490,7 @@ function drawHumanBase(g: Ctx, type: HumanId, x: number, y: number, u: number, a
     case 'zeppelin': dessinerZeppelin(g, x, y, u, ang, t, col, fin); break;
     case 'rouleau': dessinerRouleau(g, x, y, u, ang, t, col, fin); break;
     case 'moissonneuse': dessinerMoissonneuse(g, x, y, u, ang, t, col, fin); break;
+    case 'phare': dessinerPhare(g, x, y, u, ang, t, col, fin); break;
     case 'gyrodyne': dessinerGyrodyne(g, x, y, u, ang, t, col, fin); break;
     case 'croiseur': {
       // Croiseur aérien : coque allongée blindée, ailes en flèche, soutes à bombes lumineuses, quatre tuyères, tourelles

@@ -350,6 +350,41 @@ export class Juice {
         this.burst(ev.x, ev.y, 18, 0.6, 2.6, 1.2, 0.18, C_TEXTE, C_EAU, -0.5);
         break;
       }
+      case 'phareExtinction': {
+        // la lanterne de la Tour-phare surchauffe : le faisceau s'éteint, vapeur blanche et un anneau d'alerte rouge
+        this.ring(ev.x, ev.y, 0.6, 6, 1.1, C_EAU, 0.28, true);
+        this.ring(ev.x, ev.y, 0.4, 4, 0.9, C_ROUGE, 0.22, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 20, 0.6, 2.8, 1.3, 0.18, C_TEXTE, C_EAU, -0.6);
+        break;
+      }
+      case 'phareRallume': {
+        // le faisceau se rallume : un éclat chaud à la lanterne
+        this.ring(ev.x, ev.y, 0.4, 3.5, 0.5, C_OR, 0.2, true);
+        break;
+      }
+      case 'phareLeurre': {
+        // un fanal capte le faisceau : anneau doré sur le fanal (le piège a mordu)
+        this.ring(ev.tx, ev.ty, 0.4, 4.5, 0.9, C_OR, 0.26, true);
+        this.ring(ev.tx, ev.ty, 0.3, 3, 0.7, C_BIO, 0.2, true);
+        break;
+      }
+      case 'phareTir': {
+        // canon-lampe : petite onde rouge sur l'organe éclairé (pas de tremblement)
+        this.ring(ev.tx, ev.ty, 0.3, 1.8, 0.4, C_ROUGE, 0.2, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.tx, ev.ty, 8, 1, 3.5, 0.5, 0.09, C_ROUGE, C_ORANGE, 2);
+        break;
+      }
+      case 'phareLanterne': {
+        // la lanterne éclate : gerbe de verre et d'étincelles, onde blanche, tremblement
+        this.ring(ev.x, ev.y, 0.5, 8, 1.1, C_TEXTE, 0.3, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 36, 1.5, 6.5, 1, 0.12, C_TEXTE, C_OR, 3);
+        this.burst(ev.x, ev.y, 16, 1, 4, 1.2, 0.16, C_DEBRIS, C_SOMBRE, 4);
+        if (this.vis(ev.x, ev.y, 14)) this.shake(3);
+        break;
+      }
       case 'rouleauSoupape': {
         // soupape du Rouleau-forge : anneaux blancs du sifflet, gerbe de vapeur, un tremblement bref (rien en Effets réduits)
         this.ring(ev.x, ev.y, 0.6, 7, 1.2, C_EAU, 0.3, true);
