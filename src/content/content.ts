@@ -723,7 +723,7 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
     desc: 'Grande ombrelle translucide qui dérive lentement au-dessus de ta colonie, sans jamais attaquer. Toutes les quelques secondes elle soigne un peu les organes et les créatures proches, et ses filaments paralysent un court instant les humains à pied qu’elle frôle. Fragile : les tireurs la visent comme tout ce qui vole. Trois au plus à la fois.' },
   // nuit : la Noctule du Perchoir (dort le jour, chasse la nuit)
   noctule: { name: 'Noctule', hp: 40, damage: 9, cooldown: 18, range: 1.1, speed: 5.8, color: '#8a6fb8', aggro: 80, flying: true, hitsAir: false,
-    noctule: true, vsPost: 0.3, weight: 0.6, cap: 10, hatchTicks: 8 * TPS,
+    noctule: true, vsPost: 0.3, weight: 0.6, cap: 10,
     cost: { biomasse: 40, chitine: 1 },
     desc: 'Chauve-souris organique aux ailes de membrane, fragile mais très rapide. Le jour elle dort suspendue sous son Perchoir, inactive et hors d’atteinte des tirs. La nuit elle s’envole en essaim et chasse les humains : elle frappe bien plus fort ceux qui sont isolés ou dans le noir, et ne s’en prend jamais aux structures. Elle suit les postures et le drapeau de ralliement, mais seulement la nuit, et rentre au Perchoir à l’aube. Les projecteurs des bastions et de la forteresse, les phares des camions, le projecteur du Zeppelin et les fusées éclairantes des soldats l’éblouissent : elle lâche sa proie et fuit la lumière. Dix au plus.' },
   // Arbre-monde : volée de spores gratuites, qui s'éteignent d'elles-mêmes (ARBRE.volee)
