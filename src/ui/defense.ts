@@ -4,7 +4,7 @@
  * Logique pure, sans DOM : le HUD l'affiche dans la pastille Objectifs, l'application le rappelle au préavis.
  * Les chiffres sont des estimations : elles servent à dire « il manque environ N épines », pas à prédire un résultat.
  */
-import { HUMANS, ORGANS } from '../content/content';
+import { HUMANS, ITEMS, ORGANS } from '../content/content';
 import { planRebrancher, vautLaPeine, coupures } from '../sim/auto';
 import { canPlaceOrgan } from '../sim/organs';
 import { previewWave } from '../sim/waves';
@@ -227,7 +227,7 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
     if (empty > 0 && !fer) {
       return {
         id: 'def-revenu', cible: 'bosquet', outil: 'tentacule', test: never,
-        text: (empty > 1 ? 'Tes nodules n’ont' : 'Ton nodule n’a') + ' plus d’arbres : revenu de ' + rate + ' par seconde',
+        text: (empty > 1 ? 'Tes nodules n’ont' : 'Ton nodule n’a') + ' plus d’arbres : ' + (ctx.net < 0 ? 'revenu de ' + rate + ' par seconde' : 'le revenu va retomber'),
         step: (tool, touch) => (tool.kind === 'tentacule'
           ? tap(touch) + ' un bosquet plein, puis Pousser. Pose ensuite un nodule dessus.'
           : 'Outil Tentacule, bouton Voir : un bosquet encore plein. Puis un nodule dessus.'),
@@ -249,10 +249,13 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
     const air = rep.epinesShort === 0 && rep.aiguillonsShort > 0;
     const organ: OrganId = air ? 'aiguillon' : 'epine';
     const k = air ? rep.aiguillonsShort : rep.epinesShort;
+    const cout = ORGANS[organ].cost as Record<string, number>;
+    const lackParts = Object.keys(cout).filter((id) => cout[id] > (state.stock[id as 'fer'] || 0)).map((id) => { const nom = ITEMS[id as 'fer'].name.toLowerCase(); return Math.ceil(cout[id] - (state.stock[id as 'fer'] || 0)) + (/^[aeiouyéèh]/.test(nom) ? ' d’' : ' de ') + nom; });
+    const lack = lackParts.join(' et ');
     return {
       id: 'def-renforcer', cible: 'route', outil: organ, test: never,
-      text: 'Assaut ' + w.number + ' par ' + compass(rep.dir) + ' : il manque ' + pl(k, air ? 'aiguillon' : 'épine', air ? 'aiguillons' : 'épines'),
-      step: (tool, touch) => (holds(tool, organ)
+      text: 'Assaut ' + w.number + ' par ' + compass(rep.dir) + ' : il manque ' + pl(k, air ? 'aiguillon' : 'épine', air ? 'aiguillons' : 'épines') + (lack ? ', et il te manque ' + lack + ' pour le poser' : ''),
+      step: (tool, touch) => (lack ? 'Pas assez de stock : il manque ' + lack + '. Relie un gisement ou attends que le stock monte.' : holds(tool, organ)
         ? 'Bouton Sur la route, puis ' + tap(touch).toLowerCase() + ' le tapis vivant près du chemin, et Poser. Conseil pour ce côté : encore ' + k + ' ' + (air ? (k > 1 ? 'aiguillons' : 'aiguillon') : (k > 1 ? 'épines' : 'épine')) + '.'
         : 'Ouvre Défense, choisis ' + ORGANS[organ].name + ', puis le bouton Sur la route.'),
     };

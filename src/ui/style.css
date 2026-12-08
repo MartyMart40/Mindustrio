@@ -1715,3 +1715,4 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 /* pastilles de conquête : forme selon l'état (losange : humain, carré : fort, rond : maîtrisé) */
 .vx-dompill[data-k='fort'] .vx-dom-ico { transform: none; border-radius: 1px; }
 .vx-dompill[data-k='ok'] .vx-dom-ico { transform: none; border-radius: 50%; }
+.vx-voie-lien { margin-top: 8px; align-self: flex-start; }

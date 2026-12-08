@@ -286,7 +286,7 @@ export class Hud {
   /** conseil de défense en cours (il remplace l'objectif de la liste tant que le besoin dure) */
   /** nodules reliés sans aucune ressource dans leur secteur (renseigné par l'application) */
   emptyNodules = 0;
-  private advice: DefenseAdvice | null = null; private adviceTick = -100;
+  private advice: DefenseAdvice | null = null; private adviceTick = -100; private adviceShown: DefenseAdvice | null = null; private adviceShownAt = 0;
   /** dernier tic où le guide de défense avait un conseil : l'économie attend un peu après, pour ne pas clignoter */
   private defenseSeen = -1e9;
   private objGo!: HTMLButtonElement;
@@ -1392,6 +1392,17 @@ export class Hud {
         if (organs.length) row('Organes', organs.join(', '));
         const evos = EVOLUTIONS.filter((e) => e.stage === n && !e.toStage).map((e) => e.name);
         if (evos.length) row('Évolutions', evos.length + ' : ' + evos.join(', '));
+        // la voie exclusive du stade : un choix qui ferme l'autre, avec un lien vers la section Voies
+        const voie = voiesStatiques().find((g) => g.titre.startsWith(def.name + ' : '));
+        if (voie) {
+          const paire = voie.titre.slice(def.name.length + 3);
+          row('Voie', paire + ' : un seul choix, l’autre se ferme');
+          const lien = h('button', 'vx-btn vx-voie-lien', 'Voir le choix : ' + paire, card);
+          lien.addEventListener('click', () => {
+            const cible = [...this.evoPanel.querySelectorAll<HTMLElement>('.vx-voie-head')].find((e) => (e.textContent || '').startsWith(def.name + ' : '));
+            if (cible) cible.scrollIntoView({ block: 'start', behavior: 'smooth' });
+          });
+        }
       }
       const meth = h('div', 'vx-card-meth', undefined, card);
       meth.hidden = true;
@@ -2952,6 +2963,13 @@ export class Hud {
       }
       if (!this.advice && state.tick - this.defenseSeen >= GARDE_DEFENSE.attente * TPS) try { this.advice = economieAdvice(state, { parMin: { or: this.meter.rate('or', 60) * 60, fer: this.meter.rate('fer', 60) * 60 } }); } catch { this.advice = null; }
     }
+    // les conseils de revenu et d'économie ne s'enchaînent pas à la volée : celui qui s'affiche reste au moins 30 s de jeu
+    const nouveau = this.advice;
+    if (nouveau?.id !== this.adviceShown?.id) {
+      const lent = (a: DefenseAdvice | null): boolean => !!a && (a.id === 'def-revenu' || a.id.startsWith('eco-'));
+      if (this.adviceShown && lent(this.adviceShown) && (nouveau === null || lent(nouveau)) && state.tick - this.adviceShownAt < 30 * TPS && !state.gameOver) this.advice = this.adviceShown;
+      else { this.adviceShown = nouveau; this.adviceShownAt = state.tick; }
+    } else { this.adviceShown = nouveau; }
     const adv = this.advice;
     const key = (state.planet || 1) + ':' + done.map((d) => (d ? '1' : '0')).join('') + (adv ? '|' + adv.id + '|' + adv.text : '') + (state.waves.phase === 'assaut' ? '|A' : '');
     if (key === this.objKey) return;
