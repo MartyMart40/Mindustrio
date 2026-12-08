@@ -5,6 +5,8 @@
 import { BOSS, estBoss, CREATURES, HUMANS, ITEMS, MEDUSE, ORGANS } from '../content/content';
 import { bossDe, bossOf, MECHA_ASSAUT_MIN, MECHA_STADE } from '../sim/waves';
 import { branchesFragiles } from '../sim/tentacles';
+import { phareExposee, phareLanterneVive } from '../sim/phare';
+import { estNuit } from '../sim/noctule';
 import type { Cost, GameState, HumanId, Pt } from '../sim/types';
 
 /** Vrai pour un type de boss. */
@@ -23,7 +25,7 @@ export interface BossBarre {
   critique: boolean;
   /** Zeppelin : vie de chaque nacelle, de 0 (détruite) à 1 ; vide pour les autres boss. */
   nacelles: number[];
-  /** Rouleau-forge : phase du cycle (« blindé » ou « soupape ouverte ») ; Gyrodyne-faucheur : sa phase ; vide pour les autres boss. */
+  /** Rouleau-forge : phase du cycle (« blindé » ou « soupape ouverte ») ; Gyrodyne-faucheur : sa phase ; Tour-phare : « faisceau allumé », « lanterne exposée » ou « lanterne brisée » ; vide pour les autres boss. */
   etat: string;
 }
 
@@ -38,6 +40,14 @@ function etatMoissonneuse(h: { cd3?: number; goal?: number; drops?: number }): s
   return h.goal !== undefined && h.goal >= 0 ? 'vise une branche' : 'cherche une branche';
 }
 
+/** Tour-phare : mot affiché dans la barre selon son état (cd3 : 0 faisceau allumé, 1 lanterne surchauffée, 3 départ ; nac[0] : vie de la lanterne ; goal : fanal capté). */
+function etatPhare(h: { cd3?: number; nac?: number[]; goal?: number }): string {
+  if (h.cd3 === 3) return 'repart';
+  if (!phareLanterneVive(h)) return 'lanterne brisée';
+  if (phareExposee(h)) return 'lanterne exposée';
+  return h.goal !== undefined && h.goal > 0 ? 'faisceau capté par un fanal' : 'faisceau allumé';
+}
+
 /** Boss à afficher dans la barre d'en haut : le plus costaud des boss vivants, ou null. Pur. */
 export function bossBarre(state: GameState): BossBarre | null {
   let best: { type: HumanId; hp: number; maxHp: number; nac?: number[]; etat: string } | null = null;
@@ -45,25 +55,25 @@ export function bossBarre(state: GameState): BossBarre | null {
   for (const h of state.humans.values()) {
     if (h.hp <= 0 || !estBossType(h.type)) continue;
     n++;
-    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac, etat: h.type === 'rouleau' ? (h.cd3 === 1 ? 'soupape ouverte' : 'blindé') : h.type === 'gyrodyne' ? ETAT_GYRODYNE[h.cd3 ?? 0] ?? '' : h.type === 'moissonneuse' ? etatMoissonneuse(h) : '' };
+    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac, etat: h.type === 'rouleau' ? (h.cd3 === 1 ? 'soupape ouverte' : 'blindé') : h.type === 'gyrodyne' ? ETAT_GYRODYNE[h.cd3 ?? 0] ?? '' : h.type === 'moissonneuse' ? etatMoissonneuse(h) : h.type === 'phare' ? etatPhare(h) : '' };
   }
   if (best === null) return null;
   const frac = Math.max(0, Math.min(1, best.maxHp > 0 ? best.hp / best.maxHp : 0));
-  const nacelles = best.nac === undefined ? [] : best.nac.map((v) => Math.max(0, Math.min(1, v / Math.max(1, best.maxHp * BOSS.zeppelin.nacelleHp))));
+  const nacelles = best.nac === undefined ? [] : best.nac.map((v) => Math.max(0, Math.min(1, v / Math.max(1, best.maxHp * (best.type === 'phare' ? BOSS.phare.lanterne : BOSS.zeppelin.nacelleHp)))));
   return { type: best.type, nom: HUMANS[best.type].name, frac, pct: Math.max(1, Math.ceil(frac * 100)), autres: n - 1, critique: frac < 0.25, nacelles, etat: best.etat };
 }
 
 /**
  * Prochain assaut de boss à partir de l'assaut courant (inclus s'il est en calme), ou null s'il n'y en a pas dans les 40 prochains.
  * Le boss de l'assaut annoncé est celui décidé par la simulation ; les suivants sont prévus d'après le stade actuel. `sansMecha` :
- * saute le Mécha-goliath ; `sansRouleau` : saute les boss d'épreuve (Rouleau-forge, Gyrodyne-faucheur, Moissonneuse-trancheuse). Pur.
+ * saute le Mécha-goliath ; `sansRouleau` : saute les boss d'épreuve (Rouleau-forge, Gyrodyne-faucheur, Moissonneuse-trancheuse, Tour-phare). Pur.
  */
 export function bossProchain(state: GameState, sansMecha = false, sansRouleau = false): { boss: HumanId; assaut: number } | null {
   const w = state.waves;
   const from = w.phase === 'assaut' ? w.number + 1 : w.number;
   for (let n = from; n < from + 40; n++) {
     const b = bossDe(state, n);
-    if (b !== null && !(sansMecha && b === 'mecha') && !(sansRouleau && (b === 'rouleau' || b === 'gyrodyne' || b === 'moissonneuse'))) return { boss: b, assaut: n };
+    if (b !== null && !(sansMecha && b === 'mecha') && !(sansRouleau && (b === 'rouleau' || b === 'gyrodyne' || b === 'moissonneuse' || b === 'phare'))) return { boss: b, assaut: n };
   }
   return null;
 }
@@ -85,25 +95,31 @@ export function premierBoss(_planet: number): { boss: HumanId; assaut: number } 
  * tant qu'il n'est pas venu (`mechaDone`). Au stade 4 ou plus il vient à l'assaut suivant ; avant, dès l'assaut qui suit
  * l'arrivée au stade 4. Pur.
  */
-export function preavisBoss(planet: number, stade: number, numero: number, mechaDone = false): { id: string; texte: string } | null {
+export function preavisBoss(planet: number, stade: number, numero: number, mechaDone = false, vu: (id: string) => boolean = () => false): { id: string; texte: string } | null {
   // Rouleau-forge : le tout premier boss, annoncé trois assauts avant (son id est propre à la planète)
   const R = BOSS.rouleau;
-  if (R.force === 0 && bossOf(planet, R.assaut) === 'rouleau' && numero < R.assaut && numero >= R.assaut - PREAVIS_BOSS_ASSAUTS) {
+  if (R.force === 0 && bossOf(planet, R.assaut) === 'rouleau' && numero < R.assaut && numero >= R.assaut - PREAVIS_BOSS_ASSAUTS && !vu('boss-preavis:rouleau:' + planet)) {
     return { id: 'boss-preavis:rouleau:' + planet, texte: 'Un ' + HUMANS.rouleau.name + ' accompagnera l’assaut ' + R.assaut + ' : prépare une seconde ligne de parois derrière la première, et garde des créatures en réserve pour sa soupape.' };
   }
   // Moissonneuse-trancheuse : l'épreuve du réseau, trois assauts avant ; pendant ces assauts les branches fragiles sont marquées en orange sur la carte
   const M = BOSS.moissonneuse;
-  if (M.force === 0 && M.assauts[planet] !== undefined && bossOf(planet, M.assauts[planet]) === 'moissonneuse' && numero < M.assauts[planet] && numero >= M.assauts[planet] - PREAVIS_BOSS_ASSAUTS) {
+  if (M.force === 0 && M.assauts[planet] !== undefined && bossOf(planet, M.assauts[planet]) === 'moissonneuse' && numero < M.assauts[planet] && numero >= M.assauts[planet] - PREAVIS_BOSS_ASSAUTS && !vu('boss-preavis:moissonneuse:' + planet)) {
     return { id: 'boss-preavis:moissonneuse:' + planet, texte: 'Une ' + HUMANS.moissonneuse.name + ' tranchera ton réseau à l’assaut ' + M.assauts[planet] + ' : boucle ton réseau. Une branche unique qui nourrit beaucoup d’organes est sa cible : double-la par un second tentacule qui la touche d’un autre côté, et pose des défenses le long des branches. Les branches fragiles sont marquées en orange.' };
+  }
+  // Tour-phare : l'épreuve de la nuit et du Fanal, trois assauts avant, avec la parade à poser
+  const T = BOSS.phare;
+  if (T.force === 0 && bossOf(planet, T.assaut) === 'phare' && numero < T.assaut && numero >= T.assaut - PREAVIS_BOSS_ASSAUTS && !vu('boss-preavis:phare:' + planet)) {
+    const fanal = stade >= ORGANS.fanal.stage ? 'Pose un Fanal (Défense) sur sa route' : 'Vise le stade ' + ORGANS.fanal.stage + ' pour le Fanal (Défense), ta meilleure parade';
+    return { id: 'boss-preavis:phare:' + planet, texte: 'Une ' + HUMANS.phare.name + ' éclairera l’assaut ' + T.assaut + ' : son faisceau révèle et fragilise les organes qu’il touche, et ses soldats frappent plus fort dans la lumière. ' + fanal + ' : de nuit, un Fanal allumé capte son faisceau et l’arrête (de jour il reste inerte). Sinon, abats sa lanterne quand elle surchauffe (faisceau éteint).' };
   }
   // Gyrodyne-faucheur : première épreuve antiaérienne, trois assauts avant, avec la parade à poser
   const G = BOSS.gyrodyne;
-  if (G.force === 0 && bossOf(planet, G.assaut) === 'gyrodyne' && numero < G.assaut && numero >= G.assaut - PREAVIS_BOSS_ASSAUTS) {
+  if (G.force === 0 && bossOf(planet, G.assaut) === 'gyrodyne' && numero < G.assaut && numero >= G.assaut - PREAVIS_BOSS_ASSAUTS && !vu('boss-preavis:gyrodyne:' + planet)) {
     const ciel = stade >= ORGANS.lanceciel.stage ? ', et un lance-ciel (Défense) dès que tu peux' : '';
     return { id: 'boss-preavis:gyrodyne:' + planet, texte: 'Un ' + HUMANS.gyrodyne.name + ' survolera l’assaut ' + G.assaut + ' : un hélicoptère que seule ta défense antiaérienne peut toucher. Pose dès maintenant 2 ou 3 aiguillons près du cerveau' + ciel + '. Sans cela il fauchera tes tentacules et repartira sans mal.' };
   }
   const p = premierBoss(planet);
-  if (mechaDone || numero >= p.assaut || numero < p.assaut - PREAVIS_BOSS_ASSAUTS) return null;
+  if (mechaDone || numero >= p.assaut || numero < p.assaut - PREAVIS_BOSS_ASSAUTS || vu('boss-preavis:' + planet)) return null;
   const nom = HUMANS[p.boss].name;
   const texte = stade < MECHA_STADE
     ? 'Un ' + nom + ' viendra à l’assaut qui suivra ton arrivée au stade ' + MECHA_STADE + ' : vise le stade ' + MECHA_STADE + ' et garde des créatures en réserve.'
@@ -113,6 +129,7 @@ export function preavisBoss(planet: number, stade: number, numero: number, mecha
 
 /** Phrase d'annonce d'un boss, pour le panneau Assaut et la notification. */
 export function bossAnnonce(boss: HumanId, assaut: number): string {
+  if (boss === 'phare') return 'Assaut ' + assaut + ' : la Tour-phare approche. Épreuve : la nuit et le Fanal. Son faisceau révèle et fragilise ce qu’il éclaire ; un Fanal allumé le détourne, et sa lanterne s’expose quand elle surchauffe : tire dessus.';
   if (boss === 'moissonneuse') return 'Assaut ' + assaut + ' : la Moissonneuse-trancheuse approche. Épreuve : ton réseau de tentacules. Elle tranche les branches sans second chemin (trait rouge sur sa cible) : boucle ton réseau et défends tes branches.';
   if (boss === 'gyrodyne') return 'Assaut ' + assaut + ' : le Gyrodyne-faucheur approche. Épreuve : ta première défense antiaérienne. Il fauche en passes (ligne rouge au sol), seuls aiguillons et lance-ciel l’atteignent.';
   if (boss === 'rouleau') return 'Assaut ' + assaut + ' : le Rouleau-forge approche. Épreuve : tiens un second anneau de défense, et concentre tout ton tir quand sa soupape s’ouvre.';
@@ -123,6 +140,7 @@ export function bossAnnonce(boss: HumanId, assaut: number): string {
 
 /** Résumé d'un boss pour la ligne d'état du panneau Assaut. */
 export function bossResume(boss: HumanId): string {
+  if (boss === 'phare') return 'la Tour-phare mène la charge : son faisceau balaie tes organes et renforce l’escorte. Un Fanal allumé le détourne ; abats la lanterne quand elle surchauffe.';
   if (boss === 'moissonneuse') return 'la Moissonneuse-trancheuse mène la charge : elle vise et tranche tes branches les plus fragiles (trait rouge au sol). Un second chemin les sauve.';
   if (boss === 'gyrodyne') return 'le Gyrodyne-faucheur mène la charge : passes de mitraillage sur une ligne rouge, puis il plane sur le cerveau. Seule ta défense antiaérienne le touche.';
   if (boss === 'rouleau') return 'le Rouleau-forge mène la charge : il écrase tout sur sa route, blindé, sauf quand sa soupape siffle.';
@@ -134,6 +152,7 @@ export function bossResume(boss: HumanId): string {
 
 /** Conseil court d'affrontement, affiché une fois. */
 export function bossConseil(boss: HumanId): string {
+  if (boss === 'phare') return 'La Tour-phare roule lentement vers ton cerveau, sans jamais le toucher. Son grand faisceau (tache de ' + BOSS.phare.rayon + ' tuiles) glisse d’organe en organe : ce qu’il éclaire rougit, encaisse ' + Math.round(BOSS.zeppelin.litMult * 100) + ' % des dégâts pendant ' + Math.round(BOSS.phare.lit / 30) + ' s et reçoit les tirs de son canon-lampe ; les soldats dans la lumière frappent ' + Math.round((BOSS.phare.bonus - 1) * 100) + ' % plus fort et les noctules éblouies fuient. Tant que sa lanterne tient, la tour ne subit que ' + Math.round(BOSS.phare.fuite * 100) + ' % des dégâts (le reste va à la lanterne, sous sa lentille). Toutes les ' + Math.round((BOSS.phare.balayage + BOSS.phare.extinction) / 30) + ' s, elle s’arrête et surchauffe ' + Math.round(BOSS.phare.extinction / 30) + ' s : faisceau éteint, lanterne rouge et exposée, qui encaisse bien plus. Contre-jeu : la nuit, un Fanal allumé à moins de ' + BOSS.phare.leurre + ' tuiles capte son faisceau et l’arrête à ' + BOSS.phare.arret + ' tuiles de lui (de jour il reste inerte) ; ailleurs, concentre le tir sur la lanterne quand elle surchauffe. Une fois la lanterne brisée, plus de lumière du tout : la tour n’est plus qu’une cible, et tes noctules reprennent la nuit.';
   if (boss === 'moissonneuse') return 'La Moissonneuse-trancheuse ne tire pas et ne touche ni au cerveau ni aux organes : elle choisit la branche qui nourrit le plus d’organes sans second chemin, marche droit dessus (trait rouge pulsé au sol, anneau rouge sur la branche) et la tranche. Au plus ' + BOSS.moissonneuse.coupesMinute + ' coupes par minute ; toutes les ' + BOSS.moissonneuse.serie + ' coupes sa scie surchauffe ' + Math.round(BOSS.moissonneuse.surchauffe / 30) + ' s (vapeur blanche) : elle s’arrête et subit ' + Math.round(BOSS.moissonneuse.ouvert * 100) + ' % des dégâts, frappe alors. Contre-jeu : boucle ton réseau (un second tentacule qui touche la branche la sauve), place des défenses le long des branches, et laisse la cicatrisation recoller les coupes : elle rebranche les plaies calmes quand la Moissonneuse est partie.';
   if (boss === 'gyrodyne') return 'Le Gyrodyne-faucheur vole : les parois ne l’arrêtent pas, seuls l’aiguillon, le lance-ciel, la méduse-sentinelle et tes créatures volantes le touchent. Une ligne rouge au sol annonce chaque passe de mitraillage, ' + Math.round(BOSS.gyrodyne.alerte / 30) + ' s avant : il fauche tout ce qui s’y trouve. Entre deux passes il plane ' + Math.round(BOSS.gyrodyne.stationne / 30) + ' s au-dessus du cerveau, à portée de tes aiguillons : c’est là qu’il encaisse. Sans défense aérienne, il repart de lui-même au bout de ' + Math.round(BOSS.gyrodyne.tenue / 30) + ' s.';
   if (boss === 'rouleau') return 'Le Rouleau-forge ne tire pas : il écrase parois, organes et tentacules sous ses rouleaux. Blindé et fumant, il ne subit que ' + Math.round(BOSS.rouleau.blinde * 100) + ' % des dégâts ; toutes les ' + Math.round((BOSS.rouleau.chauffe + BOSS.rouleau.soupape) / 30) + ' s, sa soupape s’ouvre pendant ' + Math.round(BOSS.rouleau.soupape / 30) + ' s (vapeur blanche et sifflet) : il s’arrête et subit ' + Math.round(BOSS.rouleau.ouvert * 100) + ' %. Tiens deux anneaux de défense, et lance tes créatures et ton tir à ce moment.';
@@ -176,6 +195,7 @@ export function bossConseilAerien(state: GameState, boss: HumanId): string | nul
 
 /** Alerte à l'arrivée du boss. */
 export function bossArrivee(boss: HumanId): string {
+  if (boss === 'phare') return 'La Tour-phare balaie la nuit de son faisceau !';
   if (boss === 'moissonneuse') return 'La Moissonneuse-trancheuse avance !';
   if (boss === 'rouleau') return 'Le Rouleau-forge avance !';
   if (boss === 'gyrodyne') return 'Le Gyrodyne-faucheur est sur nous !';
@@ -206,6 +226,17 @@ export function bossConseilReseau(state: GameState, boss: HumanId): string | nul
   const f = branchesFragiles(state, null, 1, BOSS.moissonneuse.distMin);
   if (f.length === 0 || f[0].redondante || f[0].organes < 3) return null;
   return 'Ton réseau n’a aucun second chemin : la branche en (' + f[0].x + ', ' + f[0].y + ') nourrit ' + f[0].organes + ' organes et la Moissonneuse-trancheuse la visera. Fais toucher un second tentacule à cette branche, pour que la coupe ne laisse rien orphelin.';
+}
+
+/**
+ * Conseil conditionnel de la Tour-phare : le joueur est au stade du Fanal mais n'en a aucun d'achevé et relié (la parade de la nuit), ou, sans Fanal possible,
+ * rien de plus que le conseil général. Null pour un autre boss ou si un Fanal est prêt. Pur.
+ */
+export function bossConseilNuit(state: GameState, boss: HumanId): string | null {
+  if (boss !== 'phare') return null;
+  if (state.evo.stage < ORGANS.fanal.stage) return 'Tu n’as pas encore le Fanal (Défense, stade ' + ORGANS.fanal.stage + ') : contre la Tour-phare, concentre ton tir sur sa lanterne quand elle surchauffe (faisceau éteint, lanterne rouge), et garde tes créatures en réserve pour ce moment.';
+  for (const o of state.organs.values()) if (o.type === 'fanal' && o.building <= 0 && o.connected) return null;
+  return 'Tu n’as aucun Fanal achevé : pose-en un (Défense) près de la route de la Tour-phare, sur le tapis, entouré d’épines. ' + (estNuit(state) ? 'Il fait nuit : il s’allumera et captera son faisceau.' : 'Le jour il reste inerte : il ne s’allume que la nuit, vise la tombée de la nuit.') + ' Sans Fanal, abats sa lanterne quand elle surchauffe.';
 }
 
 /**

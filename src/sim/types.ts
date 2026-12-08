@@ -409,7 +409,7 @@ export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   // convoi de ravitaillement : camion blindé (jamais tiré dans un assaut, voir convoi.ts)
   | 'camion';
 /** Identifiants des boss humains (ceux dont HUMANS[id].boss est vrai : voir `estBoss` dans content.ts). Ajouter un boss : l'ajouter ici. */
-export type BossId = 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse';
+export type BossId = 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare';
 export interface Human {
   id: number; type: HumanId; x: number; y: number;
   hp: number; maxHp: number; cooldown: number;
@@ -462,6 +462,7 @@ export interface Human {
   al?: number; cdp?: number; cdn?: number;
   /** Zeppelin : centre du cône du projecteur et organe suivi. */
   sx?: number; sy?: number; st?: number;
+  /** Tour-phare : voir phare.ts pour les champs utilisés. */
   /** Moissonneuse-trancheuse : réserve de dégâts que son blindage encaisse encore (voir BOSS.moissonneuse.plafond). */
   bq?: number;
   /** parachutiste : tics restants de descente (il ne fait rien tant qu'il n'a pas atterri). */
@@ -782,6 +783,13 @@ export type SimEvent =
   | { type: 'moissonVise'; x: number; y: number; tx: number; ty: number }
   | { type: 'moissonCoupe'; x: number; y: number }
   | { type: 'moissonSurchauffe'; x: number; y: number }
+  /** Tour-phare : la lanterne surchauffe (faisceau éteint, lentille ouverte), le faisceau se rallume, un fanal capte le faisceau, la lanterne est détruite. */
+  | { type: 'phareExtinction'; x: number; y: number }
+  | { type: 'phareRallume'; x: number; y: number }
+  | { type: 'phareLeurre'; x: number; y: number; tx: number; ty: number }
+  | { type: 'phareLanterne'; x: number; y: number }
+  /** Tour-phare : coup du canon-lampe sur un organe éclairé. */
+  | { type: 'phareTir'; x: number; y: number; tx: number; ty: number }
   | { type: 'bossCanon'; x: number; y: number; tx: number; ty: number }
   | { type: 'bossBombe'; x: number; y: number; r: number }
   | { type: 'bossTombe'; boss: HumanId; x: number; y: number; reward: Cost }

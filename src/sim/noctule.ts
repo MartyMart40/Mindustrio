@@ -9,6 +9,7 @@
 import { FUSEE, HAUTS_FAITS_NEUFS as HF, NOCTULE as N } from '../content/content';
 import { eclipseEnCours } from './eclipse';
 import { nuitKraken } from './kraken';
+import { phareAllume } from './phare';
 import { hash2 } from './rng';
 import type { Creature, GameState, Human, Organ } from './types';
 import { TPS } from './types';
@@ -25,7 +26,7 @@ export function estNuit(state: GameState): boolean {
 
 /**
  * Les lumières humaines de la nuit : bastions et forteresse (projecteurs), camions de convoi (phares), tache éclairée du
- * projecteur du Zeppelin, fusées éclairantes allumées. De jour, aucune. `humains` : les humains en vie ce tic.
+ * projecteur du Zeppelin et du faisceau de la Tour-phare, fusées éclairantes allumées. De jour, aucune. `humains` : les humains en vie ce tic.
  */
 export function lumieres(state: GameState, humains: readonly Human[]): Lumiere[] {
   const out: Lumiere[] = [];
@@ -39,6 +40,7 @@ export function lumieres(state: GameState, humains: readonly Human[]): Lumiere[]
     if (h.hp <= 0) continue;
     if (h.type === 'camion') out.push({ x: h.x, y: h.y, r: N.lumiere.camion });
     else if (h.type === 'zeppelin' && h.sx !== undefined && h.sy !== undefined) out.push({ x: h.sx, y: h.sy, r: N.lumiere.zeppelin });
+    else if (h.type === 'phare' && h.sx !== undefined && h.sy !== undefined && phareAllume(h)) out.push({ x: h.sx, y: h.sy, r: N.lumiere.phare }); // le grand faisceau de la Tour-phare
   }
   // fusées éclairantes : une fois éclatées, elles éclairent comme un projecteur (voir fusee.ts)
   if (state.fusees !== undefined) {

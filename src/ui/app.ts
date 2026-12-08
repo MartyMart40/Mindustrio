@@ -2,7 +2,7 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
-import { ARCHE, METEO, METEO_WARN, ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, BOSS, estBoss, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { ARCHE, FANAL, METEO, METEO_WARN, ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, BOSS, estBoss, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CibleEpargne, CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, Organ, OrganId, PostureId, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
@@ -135,7 +135,7 @@ import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
 import { suiviAssautVide, suivreAssautReplie } from './replie';
 import { Hud, nodeLabel } from './hud';
 import { TOOL_KEYS, TOUCHES_ACTIONS, TOUCHES_PANNEAUX, TOUCHES_VUE, directionCurseur } from './raccourcis';
-import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien, bossConseilReseau, branchesFragilesIndice } from './boss';
+import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien, bossConseilReseau, bossConseilNuit, branchesFragilesIndice } from './boss';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
 import { CONSEIL_CONVOI, GROUPE_CONVOI, aDesBibittesDAttaque, convoiAnnonceJournal, convoiAnnonceTexte, convoiArriveTexte, convoiBilan, convoiCamionTexte } from './convoi';
@@ -3005,12 +3005,13 @@ export function mount(root: HTMLElement): void {
           break;
         case 'assautAnnonce':
           // préavis du premier boss de la planète, quelques assauts avant : une seule fois
-          { const pv = preavisBoss(game.planet || 1, game.evo.stage, ev.number, game.waves.mechaDone); if (pv !== null && !uiState(game).done.includes(pv.id)) { markDone(game, pv.id); hud.toast(pv.texte, 'bad', undefined, 'boss:preavis', false, undefined, pv.texte); } }
+          { const pv = preavisBoss(game.planet || 1, game.evo.stage, ev.number, game.waves.mechaDone, (id) => uiState(game).done.includes(id)); if (pv !== null && !uiState(game).done.includes(pv.id)) { markDone(game, pv.id); hud.toast(pv.texte, 'bad', undefined, 'boss:preavis', false, undefined, pv.texte); } }
           // un boss est annoncé à l'avance : alerte spéciale, et le conseil d'affrontement la première fois
           if (ev.boss !== undefined) {
             hud.toast('BOSS annoncé : ' + HUMANS[ev.boss].name + ', assaut ' + ev.number, 'bad', undefined, 'boss:annonce', false, undefined, bossAnnonce(ev.boss, ev.number));
             adviseOnce('boss-' + ev.boss, bossConseil(ev.boss));
             { const rs = bossConseilReseau(game, ev.boss); if (rs !== null) adviseOnce('boss-reseau', rs); }
+            { const nu = bossConseilNuit(game, ev.boss); if (nu !== null) adviseOnce('boss-nuit', nu); }
             { const dca = bossConseilAerien(game, ev.boss); if (dca !== null) adviseOnce(ev.boss === 'gyrodyne' ? 'boss-dca-gyrodyne' : 'boss-dca', dca); }
             sfx.play('alerte');
           }
@@ -3095,6 +3096,19 @@ export function mount(root: HTMLElement): void {
           // la soupape siffle : il s'arrête et encaisse davantage, c'est le moment de frapper
           if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 60) sfx.play('rouleauSifflet');
           adviseOnce('rouleau-soupape', 'La soupape du Rouleau-forge est ouverte (vapeur blanche, sifflet) : il s’arrête et subit ' + Math.round(BOSS.rouleau.ouvert * 100) + ' % des dégâts pendant ' + Math.round(BOSS.rouleau.soupape / TPS) + ' s. Frappe maintenant, avec tout ce que tu as.');
+          break;
+        case 'phareExtinction':
+          // la lanterne de la Tour-phare surchauffe : faisceau éteint, lanterne rouge, c'est le moment de tirer dessus
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 70) sfx.play('phareExtinction');
+          adviseOnce('phare-extinction', 'La lanterne de la Tour-phare surchauffe : le faisceau est éteint, la tour s’arrête et la lanterne (anneau rouge) encaisse ' + Math.round(BOSS.phare.ouvert * 100) + ' % des coups au lieu de ' + Math.round(BOSS.phare.ferme * 100) + ' %. Frappe-la pendant ' + Math.round(BOSS.phare.extinction / TPS) + ' s : sans lanterne, plus de lumière.');
+          break;
+        case 'phareLeurre':
+          // un fanal allumé a capté le faisceau : la tour s'arrête à quelques tuiles de lui
+          adviseOnce('phare-leurre', 'Ton Fanal a capté le faisceau de la Tour-phare : elle s’arrête près de lui et ne fragilise plus tes autres organes. Entoure-le d’épines et de noctules, et garde-le en vie (touché fort, il s’éteint ' + Math.round(FANAL.calme / TPS) + ' s).');
+          break;
+        case 'phareLanterne':
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 80) sfx.play('phareLanterne');
+          adviseOnce('phare-lanterne', 'La lanterne de la Tour-phare est brisée : plus de faisceau, plus de canon-lampe, et la tour encaisse tous les coups. Achève-la.');
           break;
         case 'moissonVise':
           // la Moissonneuse a choisi sa branche : trait rouge au sol, anneau rouge à son pied
@@ -4215,6 +4229,10 @@ export function mount(root: HTMLElement): void {
       if (boss) for (const h of game.humans.values()) if (h.hp > 0 && h.type === 'moissonneuse' && h.cd3 !== 2) { const d = Math.hypot(h.x - cam.x, h.y - cam.y); if (scie === null || d < scie) scie = d; }
       // la scie ronfle de loin, plus fort à l'approche
       if (scie !== null && scie < 70) sfx.play('moissonScie', Math.max(0.25, 1 - scie / 70));
+      let phare: number | null = null;
+      if (boss) for (const h of game.humans.values()) if (h.hp > 0 && h.type === 'phare' && h.cd3 === 0 && (h.nac === undefined || h.nac[0] > 0)) { const d = Math.hypot(h.x - cam.x, h.y - cam.y); if (phare === null || d < phare) phare = d; }
+      // le projecteur de la Tour-phare ronronne tant que son faisceau est allumé, plus fort à l'approche
+      if (phare !== null && phare < 70) sfx.play('phareBourdon', Math.max(0.25, 1 - phare / 70));
       let gyro: number | null = null;
       if (boss) for (const h of game.humans.values()) if (h.hp > 0 && h.type === 'gyrodyne') { const d = Math.hypot(h.x - cam.x, h.y - cam.y); if (gyro === null || d < gyro) gyro = d; }
       // le battement des rotors s'entend de loin, plus fort à l'approche

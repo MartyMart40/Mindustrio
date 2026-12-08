@@ -145,7 +145,8 @@ describe('Rouleau-forge : interface', () => {
     for (const n of [2, 3, 4]) expect(preavisBoss(1, 2, n)?.id).toBe('boss-preavis:rouleau:1');
     expect(preavisBoss(1, 2, 4)?.texte).toContain('Rouleau-forge');
     expect(preavisBoss(1, 2, 4)?.texte).not.toMatch(TIRET);
-    expect(preavisBoss(3, 2, 4)).toBeNull();
+    expect(preavisBoss(3, 2, 4)?.id).toBe('boss-preavis:phare:3'); // (la planète 3 n'a plus de Rouleau : la Tour-phare s'annonce à sa place)
+    expect(preavisBoss(9, 2, 4)?.id).toBe('boss-preavis:phare:9');
     expect(preavisBoss(1, 2, 8)?.id).toBe('boss-preavis:1');
   });
   it('la barre de vie indique la phase du cycle', () => {

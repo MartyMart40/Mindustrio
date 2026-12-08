@@ -12,7 +12,7 @@ import { nueeSaine } from './nueemere';
 import { epargneSaine } from './epargne';
 import { ralliementSain } from './ralliement';
 import { assainirChutes } from './zeppelin';
-import { BASE_MODS, CREATURES, DIFFICULTIES, ORGANS, PALIERS_V, SERPENT, WAVES } from '../content/content';
+import { BASE_MODS, BOSS, CREATURES, DIFFICULTIES, ORGANS, PALIERS_V, SERPENT, WAVES } from '../content/content';
 import { fortressPhaseOf, garrisonMax, seedTargets } from './scale';
 import { assainirVessies } from './vessie';
 import { assainirFanaux } from './fanal';
@@ -272,6 +272,14 @@ export function deserialize(text: string): GameState {
   // Zeppelin-forteresse : les épaves abîmées sont oubliées ; la vie des nacelles d'un Zeppelin abîmé est reconstituée
   assainirChutes(state);
   for (const h of state.humans.values()) if (h.type === 'zeppelin' && !(Array.isArray(h.nac) && h.nac.every((v) => Number.isFinite(v)) && Number.isFinite(h.hp0 ?? 0))) { delete h.nac; delete h.hp0; }
+  // Tour-phare : la vie de la lanterne, le blindage et la tache de lumière d'un exemplaire abîmé sont reconstitués
+  for (const h of state.humans.values()) if (h.type === 'phare') {
+    if (!(Array.isArray(h.nac) && h.nac.length === 1 && Number.isFinite(h.nac[0]))) h.nac = [Math.round(h.maxHp * BOSS.phare.lanterne)];
+    if (!Number.isFinite(h.hp0 ?? 0)) h.hp0 = h.hp;
+    if (!Number.isFinite(h.bq ?? 0)) h.bq = h.maxHp * BOSS.phare.plafond * BOSS.phare.banque;
+    if (typeof h.sx !== 'number' || typeof h.sy !== 'number' || !Number.isFinite(h.sx) || !Number.isFinite(h.sy)) { h.sx = h.x; h.sy = h.y; }
+    for (const k of ['cd2', 'cd3', 'cdp', 'cdn', 'al', 'st', 'goal'] as const) if (!Number.isFinite(h[k] ?? 0)) delete h[k];
+  }
   if (state.megasEclos !== undefined) state.megasEclos = Array.isArray(raw.megasEclos) ? (raw.megasEclos as unknown[]).filter((v): v is CreatureId => typeof v === 'string' && v in CREATURES) : undefined;
   // bac à sable : seuls les réglages connus sont gardés (un état abîmé redevient un bac à sable neutre)
   if (state.bac !== undefined) {

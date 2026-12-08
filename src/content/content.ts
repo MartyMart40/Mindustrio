@@ -840,7 +840,7 @@ export const MEDUSE_CEL = {
 export const NOCTULE = {
   nuitSeuil: 0.35, perche: 0.9, soin: 0.04, orbite: 5.5, orbiteMin: 2.5,
   rayonIsole: 3.2, isole: 2, ombre: 1.35,
-  lumiere: { bastion: 6.5, forteresse: 8.5, camion: 4.5, zeppelin: 5.7 },
+  lumiere: { bastion: 6.5, forteresse: 8.5, camion: 4.5, zeppelin: 5.7, phare: 5.7 },
   ebloui: Math.round(1.6 * TPS), fuite: 1.4,
 };
 
@@ -1007,7 +1007,7 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'camion';
+  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'camion';
   /** bac à sable : peut être posé à la main (les boss le sont toujours). */
   bac?: boolean;
   /** boss : rare, annoncé à l'avance, barre de vie en haut de l'écran, grosse récompense à sa chute. */
@@ -1058,6 +1058,11 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     name: 'Moissonneuse-trancheuse', hp: 19000, damage: 0, cooldown: 30, range: 0, speed: 1.4, color: '#d9801c', flying: false, cost: 0, fromWave: 13, vsStructure: 1,
     role: 'moissonneuse', boss: true, vision: 6,
     desc: 'Boss d’épreuve : moissonneuse-batteuse monstrueuse à scie circulaire orange. Elle choisit la branche la plus fragile de ton réseau (celle qui nourrit le plus d’organes sans second chemin), marche droit dessus, la tranche et en cherche une autre ; sa cible est marquée d’un trait rouge au sol. Elle ne s’en prend ni au cerveau ni aux organes : seulement aux tentacules, et sa scie surchauffe après quelques coupes. Enseigne à boucler son réseau et à défendre ses branches.',
+  },
+  phare: {
+    name: 'Tour-phare', hp: 14000, damage: 0, cooldown: 30, range: 0, speed: 0.6, color: '#e6dca8', flying: false, cost: 0, fromWave: 6, vsStructure: 1,
+    role: 'phare', boss: true, vision: 6,
+    desc: 'Boss d’épreuve : tour roulante à grande lanterne, dont le faisceau balaie ta colonie. Ce qu’il éclaire est révélé et fragilisé (les organes encaissent davantage) et son canon-lampe y tire ; les humains de l’escorte frappent plus fort dans la lumière, et les noctules éblouies fuient. Contre-jeu : la nuit, un Fanal allumé détourne son faisceau et l’arrête ; toutes les 21 s la lanterne surchauffe, la lumière s’éteint et la lanterne s’expose : tire dessus. Tant qu’elle tient, la tour ne subit presque rien ; sans elle, plus de lumière du tout. Elle ne touche jamais au cerveau.',
   },
   croiseur: {
     name: 'Croiseur aérien', hp: 22000, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#4a5878', flying: true, cost: 0, fromWave: 15, vsStructure: 1,
@@ -1276,8 +1281,31 @@ export const BOSS = {
     /** assaut forcé par le bot (--x-moissonneuse) : 0 = aucun. */
     force: 0,
   },
+  /**
+   * Tour-phare (boss d'épreuve, au sol, sans arme contre le cerveau). Son faisceau (tache de `rayon` tuiles, qui glisse de `vitesse` tuiles par tic vers un organe à
+   * moins de `portee` tuiles, changé toutes les `change` tics) révèle et fragilise ce qu'il éclaire (les organes `lit` encaissent BOSS.zeppelin.litMult fois les
+   * dégâts pendant `lit` tics) ; son canon-lampe tire `canon` dégâts toutes les `cadence` tics sur l'organe sous le faisceau, et les humains dans la lumière
+   * infligent `bonus` fois leurs dégâts. Cycle (à moins de `cycleDist` tuiles du cerveau) : `balayage` tics faisceau allumé (la lanterne est sous sa lentille :
+   * elle ne reçoit que `ferme` des coups), puis `extinction` tics lanterne surchauffée (faisceau éteint, lentille ouverte : elle reçoit `ouvert` fois les coups).
+   * Tant que la lanterne (`lanterne` de la vie maximale) tient, la tour ne garde que `fuite` des dégâts. La nuit, un fanal allumé à moins de `leurre` tuiles
+   * capte le faisceau et l'arrête à `arret` tuiles de lui (son canon ne lui fait que `fanal` de ses dégâts). Blindage (`plafond`, `banque`) et départ après
+   * `tenue` tics à moins de `engage` tuiles du cerveau, comme les autres boss d'épreuve. Au-delà de `transitDist` tuiles du cerveau elle roule `transit` fois plus vite (route). Si un mur lui barre la route, le faisceau le brûle (`murs`).
+   */
+  phare: {
+    balayage: 12 * TPS, extinction: 6 * TPS, cycleDist: 28, ferme: 0.6, ouvert: 1.6, fuite: 0.3, lanterne: 0.15, transit: 3, transitDist: 45,
+    rayon: 4.5, vitesse: 0.1, portee: 14, change: 6 * TPS, lit: 5 * TPS,
+    canon: 10, cadence: 40, bonus: 1.2, fanal: 0.3, leurre: 26, arret: 10, murs: 40,
+    plafond: 0.013, banque: 3, engage: 30, tenue: 140 * TPS,
+    /** assaut ordinaire d'escorte : part du budget normal. */
+    escorte: 0.25,
+    /** à partir de cette planète, et assaut où elle vient (le Gyrodyne tient l'assaut 8 dès la planète 2 : jamais deux boss de suite). */
+    planeteMin: 3, assaut: 6,
+    /** assaut forcé par le bot (--x-phare) : 0 = aucun. */
+    force: 0,
+  },
   /** récompense à la chute (ressources rares). */
   reward: <Record<BossId, Cost>>{
+    phare: { or: 250, chitine: 250, methane: 200, neurogel: 200, ichor: 20 } as Cost,
     moissonneuse: { or: 200, chitine: 200, methane: 150, neurogel: 100 } as Cost,
     gyrodyne: { or: 200, chitine: 250, methane: 200, neurogel: 150 } as Cost,
     rouleau: { or: 120, chitine: 120, neurogel: 60 } as Cost,

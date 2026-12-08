@@ -47,8 +47,10 @@ import { ChampFoulee } from './herbeFoulee';
 import { alerteBombes, embrasementChute, faisceauZeppelin, ombreChute, parachute, surcoucheZeppelin, ZEP_L, ZEP_W, capChute } from './zeppelinDessin';
 import { surcoucheRouleau } from './rouleauDessin';
 import { sousMoissonneuse, surcoucheMoissonneuse } from './moissonneuseDessin';
+import { ombrePhare, organesEclaires, souPhare, surcouchePhare } from './phareDessin';
 import { sousGyrodyne, surcoucheGyrodyne, GYRO_ROTOR } from './gyrodyneDessin';
 import { posChute } from '../sim/zeppelin';
+import { phareAllume, phareExposee, phareLanterneVive } from '../sim/phare';
 import { VARIANTE_NEUTRE, couleurDouille, couleurVariante, courbeTouche, avanceDouille, opaciteDouille, echellePoussiere, reagitAuxCoups, reculTouche, suspensionCamion, varianteHumain } from './humainsVie';
 import type { Suspension } from './humainsVie';
 import { HumanSprites, estBoss, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
@@ -931,6 +933,15 @@ export class Renderer {
       t.ajouter('projecteur', sx(h.sx), sy(h.sy), (BOSS.zeppelin.spot + 1.2) * z, 1, 0, 0, h.id);
       const ca = Math.atan2(h.sy - h.y, h.sx - h.x), dd = Math.hypot(h.sx - h.x, h.sy - h.y);
       t.ajouter('projecteur', sx(h.x + Math.cos(ca) * 2.5), sy(h.y + Math.sin(ca) * 2.5), dd * 1.05 * z, 0.9, ca, 0.2, h.id + 0.5);
+    }
+    // Tour-phare : cône et tache de lumière de son faisceau (elle éclaire vraiment le sol), lanterne rougeoyante quand elle surchauffe
+    for (const h of state.humans.values()) {
+      if (h.type !== 'phare' || h.sx === undefined || h.sy === undefined || h.x < x0 - 30 || h.x > x1 + 30 || h.y < y0 - 30 || h.y > y1 + 30) continue;
+      if (phareAllume(h)) {
+        t.ajouter('projecteur', sx(h.sx), sy(h.sy), (BOSS.phare.rayon + 1.4) * z, 1, 0, 0, h.id);
+        const ca = Math.atan2(h.sy - h.y, h.sx - h.x), dd = Math.hypot(h.sx - h.x, h.sy - h.y);
+        t.ajouter('projecteur', sx(h.x + Math.cos(ca) * 1.2), sy(h.y + Math.sin(ca) * 1.2), dd * 1.05 * z, 0.95, ca, 0.2, h.id + 0.5);
+      } else if (!phareLanterneVive(h) || phareExposee(h)) t.ajouter('feu', sx(h.x), sy(h.y), 2.6 * z, 0.6, 0, 0, h.id + 0.7);
     }
     if (state.chutesZep !== undefined) {
       for (const c of state.chutesZep) {
@@ -3096,7 +3107,7 @@ export class Renderer {
     // humains : ombre portée et socle clair sous chaque unité au sol, repère discret des plus dangereux
     const list: Human[] = [], hx: number[] = [], hy: number[] = [], ha: number[] = [];
     const socle = new Path2D(), ombre = new Path2D(), ombreBoss = new Path2D();
-    let bossVu = false;
+    let bossVu = false, phare = false;
     for (const h of state.humans.values()) {
       if (estBoss(h.type)) bossVu = true;
       if (h.x < x0 - 3 || h.x > x1 + 3 || h.y < y0 - 3 || h.y > y1 + 3) continue;
@@ -3107,6 +3118,10 @@ export class Renderer {
         // l'ombre du Zeppelin : énorme et très décalée (il vole haut), étirée dans le sens du vol, elle glisse sur la colonie
         ombreBoss.moveTo(x + 2.4 + ZEP_L * 0.95, y + 3.8); ombreBoss.ellipse(x + 2.4, y + 3.8, ZEP_L * 0.95, ZEP_W * 0.92, ang, 0, TAU);
         continue;
+      }
+      if (h.type === 'phare') {
+        // l'ombre de la tour : longue, étirée à l'opposé de son faisceau, qui glisse sur le sol
+        ombrePhare(ombreBoss, h, x, y, ang);
       }
       if (h.type === 'gyrodyne') {
         // l'ombre du gyrodyne : disque du rotor et fuselage, nettement décalés (il vole haut), qui glissent sur la colonie
@@ -3134,6 +3149,12 @@ export class Renderer {
     const tZ = this.calm || this.reduced ? 0 : time;
     for (let i = 0; i < list.length; i++) if (list[i].type === 'zeppelin') alerteBombes(g, list[i], tZ, this.calm || this.reduced);
     for (let i = 0; i < list.length; i++) if (list[i].type === 'moissonneuse') sousMoissonneuse(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced);
+    for (let i = 0; i < list.length; i++) if (list[i].type === 'phare') {
+      if (!phare) { phare = true; organesEclaires(g, state, tZ, this.calm || this.reduced); }
+      const gens: { x: number; y: number }[] = [];
+      for (let j = 0; j < list.length; j++) if (!estBoss(list[j].type)) gens.push({ x: hx[j], y: hy[j] });
+      souPhare(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced, this.nuitDe(state), gens);
+    }
     for (let i = 0; i < list.length; i++) if (list[i].type === 'gyrodyne') sousGyrodyne(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced);
     const chZ = state.chutesZep;
     if (chZ !== undefined) for (let i = 0; i < chZ.length; i++) ombreChute(g, chZ[i], state.tick - 1 + a, this.calm || this.reduced);
@@ -3223,6 +3244,7 @@ export class Renderer {
       if (h.type === 'zeppelin') surcoucheZeppelin(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail, col);
       if (h.type === 'gyrodyne') surcoucheGyrodyne(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.type === 'moissonneuse') surcoucheMoissonneuse(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
+      if (h.type === 'phare') surcouchePhare(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.type === 'rouleau') surcoucheRouleau(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.par !== undefined) parachute(g, x, y + ry, Math.min(1, 1 - h.par / BOSS.zeppelin.descent + 0.3), col);
       if (tirAge < 0.08) this.eclairBouche(h.type, x + rx, y + pose.dy + ry, ha[i] + pose.rot, courbeEclair(tirAge));

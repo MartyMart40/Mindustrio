@@ -44,6 +44,7 @@ import { canAfford, deliver, gain, pay } from './stock';
 import { branchesFragiles, damageSegment } from './tentacles';
 import { denseOf } from './dense';
 import { lancerChute, tickChutesZep } from './zeppelin';
+import { phareAllume, phareExposee, phareLanterneVive } from './phare';
 import { tickLanceCiel, tickLances } from './lanceCiel';
 import type { BossId, Creature, CreatureId, Fx, GameState, Human, HumanId, Organ, Outpost, PostureId, TargetRef } from './types';
 import { TPS, tkey, tkeyX, tkeyY } from './types';
@@ -54,6 +55,8 @@ const VISION = 7;
 const RETARGET = 15;
 /** Fanaux allumés ce tic (rempli par tickCombat, vidé à sa fin). */
 let fanauxTic: Organ[] = [];
+/** Tour-phare : taches lumineuses allumées de ce tic (les humains qui s'y tiennent frappent plus fort). */
+let pharesLum: Lumiere[] = [];
 /** sim-07 : une bombarde sans cible (ou sans munitions) se rendort ce nombre de tics ; durée de son effet de tir. */
 /** durée (tics) du câble du harpon à l'écran. */
 const HARPON_FX = 40;
@@ -116,6 +119,9 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
     } else if (type === 'moissonneuse') {
       h.cd2 = 0; h.cd3 = 0; h.cdp = BOSS.moissonneuse.scie; h.cdn = BOSS.moissonneuse.tenue; h.drops = 0; h.bombs = 0; h.sx = state.tick; h.goal = -1; h.stuck = 0; h.hp0 = hp; h.bq = hp * BOSS.moissonneuse.plafond * BOSS.moissonneuse.banque;
       h.bx = x; h.by = y;
+    } else if (type === 'phare') {
+      h.cd2 = BOSS.phare.balayage; h.cd3 = 0; h.cdp = BOSS.phare.cadence; h.cdn = BOSS.phare.tenue; h.al = 0; h.st = 0; h.goal = 0; h.hp0 = hp; h.bq = hp * BOSS.phare.plafond * BOSS.phare.banque;
+      h.nac = [Math.round(hp * BOSS.phare.lanterne)]; h.sx = x; h.sy = y;
     } else if (type === 'gyrodyne') {
       h.cd2 = 0; h.cd3 = 0; h.cdp = 0; h.cdn = BOSS.gyrodyne.tenue; h.drops = 0; h.hp0 = hp; h.sx = hp * BOSS.gyrodyne.plafond * BOSS.gyrodyne.banque;
       gyroLigne(state, h);
@@ -1734,6 +1740,147 @@ function moissonneuseStep(state: GameState, h: Human, def: HumanDef, enemy: numb
   }
 }
 
+/**
+ * Tour-phare : absorption des dégâts reçus depuis le dernier passage. Blindage : la perte de vie est plafonnée par une réserve qui se remplit de
+ * maxHp * plafond par seconde (le surplus est dissipé). Tant que la lanterne tient, elle reçoit la part `1 - fuite` des coups (multipliée par `ferme`
+ * sous sa lentille, par `ouvert` quand elle surchauffe) et la tour ne garde que `fuite` ; sans lanterne, la tour encaisse tout.
+ */
+function phareAbsorbe(state: GameState, h: Human): void {
+  const P = BOSS.phare;
+  const prev = h.hp0 ?? h.hp;
+  const flux = h.maxHp * P.plafond / TPS;
+  const banque = Math.min(h.maxHp * P.plafond * P.banque, (h.bq ?? 0) + flux);
+  let perte = prev - h.hp;
+  if (perte > 0) {
+    perte = Math.min(perte, banque);
+    h.bq = banque - perte;
+    const nac = h.nac;
+    if (nac !== undefined && nac.length > 0 && nac[0] > 0) {
+      nac[0] -= perte * (1 - P.fuite) * (phareExposee(h) ? P.ouvert : P.ferme);
+      h.hp = prev - perte * P.fuite;
+      if (nac[0] <= 0) {
+        nac[0] = 0; h.cd3 = 1; h.cd2 = 1e9; // lanterne brisée : plus de lumière, plus de canon
+        state.events.push({ type: 'phareLanterne', x: h.x, y: h.y });
+        fx(state, 'mort', h.x, h.y, h.x, h.y, 16, true, 'phare');
+      }
+    } else h.hp = prev - perte;
+  } else h.bq = banque;
+  h.hp0 = h.hp;
+}
+
+/**
+ * Tour-phare : tour roulante à grande lanterne. Elle marche vers le cerveau (s'arrête à 9 tuiles), son faisceau glisse d'organe en organe (les organes éclairés
+ * sont fragilisés, son canon-lampe y tire) ; à moins de BOSS.phare.cycleDist tuiles du cerveau, toutes les `balayage` tics elle s'arrête et surchauffe `extinction`
+ * tics : faisceau éteint, lanterne exposée. La nuit, un fanal allumé capte son faisceau et l'arrête. Elle ne touche jamais au cerveau.
+ */
+function phareStep(state: GameState, h: Human, def: HumanDef, enemy: number, occ: Map<number, Mobile>, footSpeed: number): void {
+  const P = BOSS.phare;
+  phareAbsorbe(state, h);
+  const b = state.brain;
+  const bx = b.x + 0.5, by = b.y + 0.5;
+  const dB = Math.hypot(bx - h.x, by - h.y);
+  let speed = def.speed / TPS * footSpeed * (dB > P.transitDist ? P.transit : 1); // en route, elle roule vite ; au combat, elle avance lentement
+  if (h.slow !== undefined) speed *= 1 - STING.slow;
+  if (h.gel !== undefined) speed *= TEMPETE.gel.vitesse;
+  if (h.cd3 !== 3 && dB < P.engage && (h.cdn = (h.cdn ?? P.tenue) - 1) <= 0) {
+    h.cd3 = 3;
+    state.events.push({ type: 'bossRepart', boss: h.type, x: h.x, y: h.y });
+    return;
+  }
+  if (h.cd3 === 3) {
+    // départ : cap droit loin du cerveau, puis elle disparaît (ni mort ni butin)
+    const ex = h.x - bx, ey = h.y - by, el = Math.max(1e-6, Math.hypot(ex, ey));
+    h.x += (ex / el) * speed * 1.5; h.y += (ey / el) * speed * 1.5;
+    if (el > P.engage + 25) { state.humans.delete(h.id); fx(state, 'mort', h.x, h.y, h.x, h.y, 8, true); }
+    return;
+  }
+  const vive = phareLanterneVive(h);
+  // cycle : faisceau allumé, puis lanterne surchauffée (seulement près du cerveau, là où le joueur défend)
+  if (vive && dB < P.cycleDist && --(h.cd2 as number) <= 0) {
+    if (h.cd3 === 0) {
+      h.cd3 = 1; h.cd2 = P.extinction;
+      state.events.push({ type: 'phareExtinction', x: h.x, y: h.y });
+      fx(state, 'mort', h.x, h.y, h.x, h.y, 10, true, 'phare');
+    } else {
+      h.cd3 = 0; h.cd2 = P.balayage;
+      state.events.push({ type: 'phareRallume', x: h.x, y: h.y });
+    }
+  }
+  const allume = phareAllume(h);
+  let arretee = !allume && vive; // surchauffe : arrêtée, vulnérable
+  if (allume) {
+    // fanal allumé (la nuit seulement) : il capte le faisceau, et la tour s'arrête près de lui
+    const fa = fanauxTic.length > 0 ? fanalProche(fanauxTic, h.x, h.y, P.leurre) : null;
+    if (fa !== null) {
+      if (h.goal !== fa.id) { h.goal = fa.id; state.events.push({ type: 'phareLeurre', x: h.x, y: h.y, tx: fa.x + 0.5, ty: fa.y + 0.5 }); }
+      h.st = fa.id; h.al = 0;
+      if (Math.hypot(fa.x + 0.5 - h.x, fa.y + 0.5 - h.y) <= P.arret) arretee = true;
+    } else {
+      h.goal = 0;
+      if ((h.st ?? 0) > 0 && !state.organs.has(h.st as number)) h.al = 0;
+      if (--(h.al as number) <= 0) {
+        h.al = P.change;
+        const ids: number[] = [];
+        const r2 = P.portee * P.portee;
+        for (const o of state.organs.values()) {
+          if (o.building > 0 || o.hp <= 0) continue;
+          const dx = o.x + 0.5 - h.x, dy = o.y + 0.5 - h.y;
+          if (dx * dx + dy * dy <= r2) ids.push(o.id);
+        }
+        h.st = ids.length === 0 ? 0 : ids[Math.floor(hash2(h.id, Math.floor(state.tick / P.change), 17) * ids.length) % ids.length];
+      }
+    }
+    // la tache lumineuse glisse vers l'organe visé (ou, sans cible, vers le cerveau)
+    const o = h.st ? state.organs.get(h.st as number) : undefined;
+    const gx0 = o === undefined ? h.x + ((bx - h.x) / Math.max(1, dB)) * 8 : o.x + 0.5, gy0 = o === undefined ? h.y + ((by - h.y) / Math.max(1, dB)) * 8 : o.y + 0.5;
+    const sx = h.sx ?? h.x, sy = h.sy ?? h.y;
+    const ddx = gx0 - sx, ddy = gy0 - sy, dd = Math.hypot(ddx, ddy);
+    if (dd > 1e-6) { const st = Math.min(P.vitesse, dd); h.sx = sx + (ddx / dd) * st; h.sy = sy + (ddy / dd) * st; } else { h.sx = sx; h.sy = sy; }
+    const gx = h.sx as number, gy = h.sy as number;
+    // ce que la tache éclaire est révélé et fragilisé quelques secondes ; le canon-lampe tire sur l'organe le plus proche du centre
+    if ((state.tick + h.id) % 10 === 0) {
+      for (const og of state.organs.values()) {
+        const ex = og.x + 0.5 - gx, ey = og.y + 0.5 - gy;
+        if (ex * ex + ey * ey <= P.rayon * P.rayon) og.lit = state.tick + P.lit;
+      }
+    }
+    if ((h.cdp = (h.cdp ?? P.cadence) - 1) <= 0) {
+      let cible = 0, facteur = enemy, bd = P.rayon * P.rayon;
+      const f = h.goal !== undefined && h.goal > 0 ? state.organs.get(h.goal) : undefined;
+      if (f !== undefined) {
+        if (Math.hypot(f.x + 0.5 - h.x, f.y + 0.5 - h.y) <= P.portee) { cible = f.id; facteur = enemy * P.fanal; }
+      } else {
+        for (const og of state.organs.values()) {
+          if (og.building > 0 || og.hp <= 0) continue;
+          const ex = og.x + 0.5 - gx, ey = og.y + 0.5 - gy, d2 = ex * ex + ey * ey;
+          if (d2 <= bd && Math.hypot(og.x + 0.5 - h.x, og.y + 0.5 - h.y) <= P.portee + P.rayon) { bd = d2; cible = og.id; }
+        }
+      }
+      h.cdp = P.cadence;
+      const og = cible !== 0 ? state.organs.get(cible) : undefined;
+      if (og !== undefined) {
+        fx(state, 'tir', h.x, h.y, og.x + 0.5, og.y + 0.5, 12, true, 'phare');
+        state.events.push({ type: 'phareTir', x: h.x, y: h.y, tx: og.x + 0.5, ty: og.y + 0.5 });
+        damageOrgan(state, cible, P.canon * facteur);
+      }
+    }
+  }
+  // marche : le champ de distance mène au cerveau ; arrêtée pendant la surchauffe et près d'un fanal capté
+  if (!arretee && dB > 9) {
+    let tx = bx, ty = by;
+    if (nextStep(state, h.x, h.y)) { tx = stepX; ty = stepY; }
+    const dx = tx - h.x, dy = ty - h.y, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > 1e-6) {
+      const step = Math.min(speed, d);
+      const nx = h.x + (dx / d) * step, ny = h.y + (dy / d) * step;
+      const bl = blockerAt(state, nx, ny, h.x, h.y);
+      if (bl === 0 && (solid(state, nx, ny) || !solid(state, h.x, h.y))) { h.x = nx; h.y = ny; }
+      else if (bl !== 0 && (state.tick + h.id) % 30 === 0) damageOrgan(state, bl, P.murs); // une paroi lui barre la route : le faisceau la brûle
+    }
+  }
+  separate(occ, h, h.id, state, true);
+}
+
 /** Un organe du joueur tiré au hasard (rng.ts) parmi ceux qui sont finis, ou null. */
 function organeAuHasard(state: GameState): { x: number; y: number; id: number } | null {
   let n = 0;
@@ -1948,6 +2095,7 @@ function tickHumans(state: GameState): void {
       if (role === 'croiseur') { croiseurStep(state, h, def, enemy); continue; }
       if (role === 'zeppelin') { zeppelinStep(state, h, def, enemy); continue; }
       if (role === 'gyrodyne') { gyrodyneStep(state, h, def, enemy); continue; }
+      if (role === 'phare') { phareStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'moissonneuse') { moissonneuseStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'rouleau') { rouleauStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'mecha') mechaCannon(state, h);
@@ -2039,6 +2187,7 @@ function tickHumans(state: GameState): void {
           const visee = h.target.kind === 'creature' ? state.creatures.get(h.target.id) : undefined;
           if (visee === undefined || !tirEsquive(state, h, visee)) {
             let dmg = def.damage * enemy;
+            if (pharesLum.length > 0 && lumiereSur(pharesLum, h.x, h.y) !== null) dmg *= BOSS.phare.bonus; // dans le faisceau de la Tour-phare, l'escorte frappe plus fort
             if (def.vsAir !== undefined && h.target.kind === 'creature') {
               // lance-filets : très fort contre ce qui vole, et le filet cloue la créature au sol (sauf les méga-bibittes)
               const c = state.creatures.get(h.target.id);
@@ -2420,6 +2569,7 @@ function cleanup(state: GameState): void {
   for (const h of state.humans.values()) {
     if (h.type === 'gyrodyne' && h.hp <= 0) gyroAbsorbe(h); // le blindage dissipe d'abord le surplus de ce tic
     if (h.type === 'moissonneuse' && h.hp <= 0) moissonAbsorbe(h);
+    if (h.type === 'phare' && h.hp <= 0) phareAbsorbe(state, h);
     if (h.type === 'rouleau' && h.hp <= 0) rouleauAbsorbe(h); // les dégâts de ce tic passent d'abord par le blindage (ou la soupape)
     if (h.type === 'zeppelin' && h.hp <= 0) zeppelinAbsorbe(state, h); // les dégâts de ce tic vont d'abord aux nacelles
     if (h.hp > 0) continue;
@@ -2508,6 +2658,7 @@ export function tickCombat(state: GameState): void {
   cGrid = buildGrid(surf);
 
   fanauxTic = tickFanaux(state);
+  for (const h of allHumans) if (h.type === 'phare' && h.hp > 0 && phareAllume(h) && h.sx !== undefined && h.sy !== undefined) pharesLum.push({ x: h.sx, y: h.sy, r: BOSS.phare.rayon });
   tickDefense(state);
   tickMeduses(state, allHumans);
   tickRuches(state, allHumans);
@@ -2527,6 +2678,6 @@ export function tickCombat(state: GameState): void {
 
   // rien ne doit survivre au tic hors de l'état
   hGrid = emptyGrid(); cGrid = emptyGrid(); groundHumans = []; allHumans = [];
-  fanauxTic = [];
+  fanauxTic = []; pharesLum = [];
   siegeMemo = null; inCombatTick = false;
 }
