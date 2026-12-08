@@ -1126,7 +1126,7 @@ export class Hud {
       this.toast(next === 'normal' ? 'Temps normal pendant la pose.' : 'Temps ralenti pendant la pose.', 'info', undefined, 'pose');
     });
     this.modeStart = h('span', 'vx-mode-start', '', this.modeEl);
-    this.modeAuto = h('button', 'vx-btn vx-mode-auto', undefined, this.modeEl);
+    this.modeAuto = h('button', 'vx-btn vx-mode-auto vx-mode-depart', undefined, this.modeEl);
     h('span', 'vx-hide-phone', 'Départ auto', this.modeAuto);
     h('span', 'vx-only-phone', 'Auto', this.modeAuto);
     this.modeAuto.title = 'Revenir au départ automatique : le point relié le plus avantageux';
@@ -2860,7 +2860,7 @@ export class Hud {
     setText(this.objCount, n + '/' + list.length);
     const next = currentIndex(list, done);
     this.objective = adv || (next >= 0 ? list[next] : null);
-    setText(this.objLine, adv ? adv.text : next >= 0 ? list[next].text : 'Tout est accompli. La planète est à toi.');
+    this.texteAvecOutil(this.objLine, adv ? adv.text : next >= 0 ? list[next].text : 'Tout est accompli. La planète est à toi.');
     this.objGo.hidden = !(this.objective && this.objective.cible);
     if (!first) for (const o of fresh) this.toast(o.text, 'good', undefined, 'objectif:' + o.text, true);
     this.objList.textContent = '';
@@ -2891,6 +2891,9 @@ export class Hud {
       if (auto !== this.objShown) this.applyObjShown(auto);
     }
     const ob = this.objShown && !state.gameOver ? this.objective : null;
+    // début de partie : le bandeau d'outil ne garde que l'essentiel (le ralenti, le départ, les racines et « Changer » attendent la fin du tutoriel)
+    setClass(this.root, 'vx-debutant', state.evo.stage < 2 && tutorialActive(state));
+    setClass(this.root, 'vx-gis-ok', !!this.objective && ['or', 'methane', 'ichor'].includes(this.objective.cible || ''));
     let step = '';
     if (ob) {
       const touch = (() => { try { return window.matchMedia('(pointer: coarse)').matches; } catch { return false; } })();
@@ -2902,7 +2905,7 @@ export class Hud {
       try { direct = touch && modeDoigt(getPref('doigt')) === 'direct'; } catch { direct = false; }
       step = texteDirect(step, direct);
     }
-    setText(this.objStep, step);
+    this.texteAvecOutil(this.objStep, step);
     setClass(this.objPanel, 'vx-has-step', step !== '');
     // le bouton à toucher : l'outil lui-même, ou la catégorie puis l'organe dans le tiroir
     const want = ob && ob.outil ? ob.outil : '';
@@ -2924,6 +2927,26 @@ export class Hud {
       const to = hit.offsetLeft - (tb.clientWidth - hit.offsetWidth) / 2;
       try { tb.scrollTo({ left: Math.max(0, to), behavior: this.reduceMotion() ? 'auto' : 'smooth' }); } catch { tb.scrollLeft = Math.max(0, to); }
     }
+  }
+
+  /**
+   * Texte d'objectif dont « outil Tentacule » est un vrai bouton : un toucher dessus prend l'outil (sans déplier la pastille).
+   * Sans changement de texte, ne touche pas au DOM.
+   */
+  private texteAvecOutil(el: HTMLElement, text: string): void {
+    if (el.dataset.txt === text) return;
+    el.dataset.txt = text;
+    el.textContent = '';
+    const m = /[Oo]util Tentacule/.exec(text);
+    if (!m) { el.textContent = text; return; }
+    if (m.index > 0) el.appendChild(document.createTextNode(text.slice(0, m.index)));
+    const b = h('button', 'vx-obj-outil', m[0], el);
+    b.type = 'button';
+    b.title = 'Prendre l’outil Tentacule';
+    b.addEventListener('click', (e) => { e.stopPropagation(); this.act.selectTool({ kind: 'tentacule' }); });
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    const reste = text.slice(m.index + m[0].length);
+    if (reste) el.appendChild(document.createTextNode(reste));
   }
 
   private updateEvolution(state: GameState): void {

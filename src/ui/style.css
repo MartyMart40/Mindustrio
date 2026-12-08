@@ -1640,3 +1640,13 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-hf-bar { height: 6px; margin: 6px 0 2px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
 .vx-hf-bar > i { display: block; height: 100%; background: var(--warn); }
 .vx-hf-num { color: var(--ink-faint); }
+
+/* début de partie (stade 1, tutoriel actif) : bandeau d'outil réduit à l'essentiel */
+.vx-debutant .vx-mode-pose, .vx-debutant .vx-mode-start, .vx-debutant .vx-mode-depart, .vx-debutant .vx-mode-change { display: none !important; }
+.vx-debutant:not(.vx-gis-ok) .vx-mode-gis { display: none !important; }
+.vx-debutant .vx-mode-help { margin-left: auto; }
+/* « outil Tentacule » dans le texte de l'objectif : un vrai bouton */
+.vx-obj .vx-obj-outil { font: inherit; font-weight: 700; color: #1a0c18 !important; background: #d6ff6a; border: 0; border-radius: 6px; padding: 0 7px; margin: 0 1px; cursor: pointer; min-height: 22px; line-height: 1.25; }
+.vx-obj .vx-obj-outil:hover, .vx-obj .vx-obj-outil:focus-visible { background: #efffa8; }
+@media (pointer: coarse) { .vx-obj .vx-obj-outil { padding: 2px 9px; min-height: 30px; } }
+.vx-obj .vx-obj-line .vx-obj-outil { background: none; color: #e6ff9c !important; text-decoration: underline; padding: 0; min-height: 0; }
