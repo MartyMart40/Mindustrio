@@ -64,7 +64,7 @@ export function titreDe(state: GameState): string {
     ['Le Fléau', state.stats.humansKilled / 600],
     ['La Toile', state.stats.segmentsGrown / 2500],
     ['Le Dévoreur', state.stats.animalsEaten / 250],
-    ["L'Instinct", (state.pulsions?.done ?? 0) / 6],
+    ['L’Instinct', (state.pulsions?.done ?? 0) / 6],
     ['Le Métamorphe', (state.adapt?.taken.length ?? 0) / 5],
     ['Le Conquérant', sites.length > 0 ? sd / sites.length : 0],
   ];

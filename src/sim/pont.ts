@@ -49,7 +49,7 @@ const isPont = (o: Organ | undefined): o is Organ => o !== undefined && ORGANS[o
 function checkPath(state: GameState, o: Organ, tx: number, ty: number): PontPlan {
   const bad = (reason: string, path: Pt[] = [], neuves = 0): PontPlan => ({ ok: false, reason, path, neuves });
   const len = Math.abs(tx - o.x) + Math.abs(ty - o.y);
-  if (len === 0) return bad("Choisis l'autre rive.");
+  if (len === 0) return bad('Choisis l’autre rive.');
   if (len > PONT.range) return bad(`Trop loin : ${PONT.range} tuiles au plus.`);
   const path = pontPath(o.x, o.y, tx, ty);
   let seen = false, neuves = 0;
@@ -63,7 +63,7 @@ function checkPath(state: GameState, o: Organ, tx: number, ty: number): PontPlan
     if (seg !== undefined && seg.aerien !== true) return bad('Un tentacule barre la liane.', path);
     if (seg === undefined) neuves++;
     if (obstacle(state, x, y)) {
-      if (last) return bad("Pose l'arrivée sur du sol.", path);
+      if (last) return bad('Pose l’arrivée sur du sol.', path);
       seen = true;
     }
   }
@@ -76,7 +76,7 @@ function checkPath(state: GameState, o: Organ, tx: number, ty: number): PontPlan
 export function planPont(state: GameState, id: number, tx: number, ty: number): PontPlan {
   const o = state.organs.get(id);
   const bad = (reason: string): PontPlan => ({ ok: false, reason, path: [], neuves: 0 });
-  if (!isPont(o)) return bad("Ce n'est pas un Pont aérien.");
+  if (!isPont(o)) return bad('Ce n’est pas un Pont aérien.');
   if (o.building > 0) return bad('Le ballon gonfle encore.');
   if (!o.connected) return bad('Le ballon est coupé du réseau.');
   if (o.pont !== undefined) return bad('Le ballon est déjà en vol.');

@@ -130,9 +130,9 @@ export function ordonnerKraken(state: GameState, x: number, y: number): { ok: bo
   const c = krakenVivant(state);
   if (c === undefined) return { ok: false, reason: "Aucun Kraken ne nage dans tes lacs." };
   x = Math.floor(x); y = Math.floor(y);
-  if (!eau(state, x, y)) return { ok: false, reason: "Choisis une tuile d'eau." };
+  if (!eau(state, x, y)) return { ok: false, reason: 'Choisis une tuile d’eau.' };
   const p = chercherRoute(state, c.x, c.y, x + 0.5, y + 0.5);
-  if (p.d2 > 6.5) return { ok: false, reason: "Ce lac n'est pas relié à l'eau où nage le Kraken." };
+  if (p.d2 > 6.5) return { ok: false, reason: 'Ce lac n’est pas relié à l’eau où nage le Kraken.' };
   const kr = etat(c);
   kr.ord = { x, y };
   kr.route = p.route.slice();
@@ -145,9 +145,9 @@ export function ordonnerKraken(state: GameState, x: number, y: number): { ok: bo
 export function planKraken(state: GameState, x: number, y: number): { ok: boolean; reason?: string } {
   const c = krakenVivant(state);
   if (c === undefined) return { ok: false, reason: "Aucun Kraken ne nage dans tes lacs." };
-  if (!eau(state, Math.floor(x), Math.floor(y))) return { ok: false, reason: "Choisis une tuile d'eau." };
+  if (!eau(state, Math.floor(x), Math.floor(y))) return { ok: false, reason: 'Choisis une tuile d’eau.' };
   const p = chercherRoute(state, c.x, c.y, Math.floor(x) + 0.5, Math.floor(y) + 0.5);
-  return p.d2 > 6.5 ? { ok: false, reason: "Ce lac n'est pas relié à l'eau où nage le Kraken." } : { ok: true };
+  return p.d2 > 6.5 ? { ok: false, reason: 'Ce lac n’est pas relié à l’eau où nage le Kraken.' } : { ok: true };
 }
 
 // ---------------------------------------------------------------- état

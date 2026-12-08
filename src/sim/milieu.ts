@@ -43,7 +43,7 @@ export function adapter(state: GameState, id: string): CmdResult {
   if (state.gameOver) return { ok: false, reason: 'La partie est terminée.' };
   if (adaptPending(state) <= 0 || state.adapt === undefined) return { ok: false, reason: 'Aucune adaptation à choisir.' };
   const o = adaptOffer(state.seed, state.planet, state.adapt.taken.length);
-  if (o === null || !o.includes(id)) return { ok: false, reason: "Cette adaptation n'est pas proposée." };
+  if (o === null || !o.includes(id)) return { ok: false, reason: 'Cette adaptation n’est pas proposée.' };
   applyMods(state, ADAPTS[id].mods);
   state.adapt.taken.push(id);
   state.events.push({ type: 'adaptPrise', id });

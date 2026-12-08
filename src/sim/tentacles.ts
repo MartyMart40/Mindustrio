@@ -171,7 +171,7 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
   } else {
     const seg = state.segments.get(tkey(fx, fy));
     if (!seg || !seg.connected) {
-      return { ok: false, reason: "Il faut partir du cerveau ou d'un tentacule relié.", path: [], cost: 0 };
+      return { ok: false, reason: 'Il faut partir du cerveau ou d’un tentacule relié.', path: [], cost: 0 };
     }
     sources.push(tkey(fx, fy));
   }
@@ -179,7 +179,7 @@ export function planGrowth(state: GameState, from: Pt, to: Pt): GrowthPlan {
   // viser un segment existant, c'est vouloir s'y joindre : le tracé s'arrête à côté de lui
   const targetKey = tkey(tx, ty);
   if (fromAncre && state.segments.has(targetKey)) {
-    return { ok: false, reason: "Le cordon de l'Arche ne se greffe pas sur un tentacule existant : vise une tuile libre.", path: [], cost: 0 };
+    return { ok: false, reason: 'Le cordon de l’Arche ne se greffe pas sur un tentacule existant : vise une tuile libre.', path: [], cost: 0 };
   }
   const joining = state.segments.has(targetKey) && (fromBrain || targetKey !== tkey(fx, fy));
   if (joining) {
@@ -1451,7 +1451,7 @@ interface CancelPlan {
 function planCancel(state: GameState, id: number): CancelPlan {
   const fail = (reason: string, left = 0): CancelPlan => ({ ok: false, reason, left, segs: [], mult: 0, x: 0, y: 0 });
   const job = state.growth.find((j) => j.id === id);
-  if (job !== undefined && job.owner !== undefined) return fail('Cette pousse est conduite par un organe (nodule ou nid) : elle ne s\'annule pas.');
+  if (job !== undefined && job.owner !== undefined) return fail('Cette pousse est conduite par un organe (nodule ou nid) : elle ne s’annule pas.');
   const young = state.young;
   const own: Segment[] = [];
   let newest = -Infinity;
@@ -1460,7 +1460,7 @@ function planCancel(state: GameState, id: number): CancelPlan {
       if (y[2] !== id) continue;
       const s = state.segments.get(k);
       if (s === undefined) continue;
-      if (s.auto === true) return fail('Cette pousse est conduite par un nodule : elle ne s\'annule pas.');
+      if (s.auto === true) return fail('Cette pousse est conduite par un nodule : elle ne s’annule pas.');
       own.push(s);
       if (y[0] > newest) newest = y[0];
     }
@@ -1492,7 +1492,7 @@ function planCancel(state: GameState, id: number): CancelPlan {
   }
   let mult = 0;
   for (const s of segs) {
-    if (s.organ !== 0) return fail('Un organe est greffé sur cette pousse : retire-le d\'abord.', left);
+    if (s.organ !== 0) return fail('Un organe est greffé sur cette pousse : retire-le d’abord.', left);
     const k = tkey(s.x, s.y);
     const y = (young as Map<number, [number, number, number]>).get(k);
     if (!ownKeys.has(k) && (y === undefined || state.tick - y[0] >= ANNULATION.windowTicks)) {
@@ -1542,7 +1542,7 @@ export function apercuAnnulation(state: GameState, cible: CibleAnnulation): Aper
   }
   if (organ !== undefined) {
     const left = organFresh(state, organ);
-    if (left <= 0) return { ...none('Cet organe n\'est plus tout frais : le retirer ne rend que la moitié de son coût.'), kind: 'organe' };
+    if (left <= 0) return { ...none('Cet organe n’est plus tout frais : le retirer ne rend que la moitié de son coût.'), kind: 'organe' };
     return { ok: true, secondes: left / TPS, rendu: { ...ORGANS[organ.type].cost }, kind: 'organe' };
   }
   const plan = planCancel(state, id as number);

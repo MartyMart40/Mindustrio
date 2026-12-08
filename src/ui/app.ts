@@ -974,7 +974,7 @@ export function mount(root: HTMLElement): void {
       if (data && typeof data.speed === 'number' && (data.speed === 0 || SPEEDS.includes(data.speed))) setSpeed(data.speed);
     } catch (e) {
       fatal = true;
-      hud.setError("La simulation n'a pas pu démarrer : " + (e instanceof Error ? e.message : String(e)));
+      hud.setError('La simulation n’a pas pu démarrer : ' + (e instanceof Error ? e.message : String(e)));
     }
   }
   // ------------------------------------------------------------ taille
@@ -2596,7 +2596,7 @@ export function mount(root: HTMLElement): void {
           if (NODES[ev.kind] && NODES[ev.kind].item !== 'biomasse') hud.toast(nodeLabel(ev.kind) + ' épuisé', 'info', { x: ev.x, y: ev.y }, 'epuise' + ev.kind);
           break;
         case 'ichor':
-          hud.toast("Veine d'ichor atteinte : la matière que ta race traque.", 'good', { x: ev.x, y: ev.y }, 'ichor');
+          hud.toast('Veine d’ichor atteinte : la matière que ta race traque.', 'good', { x: ev.x, y: ev.y }, 'ichor');
           break;
         case 'avantPosteDetruit':
           hud.toast('Avant-poste humain détruit. Butin absorbé.', 'good', { x: ev.x, y: ev.y }, 'avantposte');
@@ -3550,7 +3550,7 @@ export function mount(root: HTMLElement): void {
     } else if (tool.kind === 'ralliement') {
       lines.push({ t: ligneRalliement(game, wx, wy), cls: 'vx-tip-ok' });
     } else if (tool.kind === 'retirer') {
-      if (overlay.removeOrgan) lines.push({ t: "Retirer l'organe", cls: 'vx-tip-bad' });
+      if (overlay.removeOrgan) lines.push({ t: 'Retirer l’organe', cls: 'vx-tip-bad' });
       else if (overlay.removeKeys) lines.push({ t: 'Retirer ' + overlay.removeKeys.length + (overlay.removeKeys.length > 1 ? ' segments' : ' segment'), cls: 'vx-tip-bad' });
     }
     return lines;
@@ -4061,7 +4061,7 @@ export function mount(root: HTMLElement): void {
       perf.frame += d1 - now; perf.frames++;
     } catch (e) {
       console.error(e);
-      hud.setError("Erreur d'affichage : " + (e instanceof Error ? e.message : String(e)));
+      hud.setError('Erreur d’affichage : ' + (e instanceof Error ? e.message : String(e)));
     }
   }
 

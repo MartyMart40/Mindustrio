@@ -754,7 +754,7 @@ describe('mycélium', () => {
     const s = base(2);
     expect(placeOrgan(s, 'mycelium', 6, 2).ok).toBe(true);
     const near = canPlaceOrgan(s, 'mycelium', 8, 2);
-    expect(near).toEqual({ ok: false, reason: "Trop près d'un autre mycélium." });
+    expect(near).toEqual({ ok: false, reason: 'Trop près d’un autre mycélium.' });
     expect(canPlaceOrgan(s, 'epine', 8, 2).ok).toBe(true);
     expect(canPlaceOrgan(s, 'mycelium', 6 + MYCELIUM_SPACING, 2).ok).toBe(true);
     expect(canPlaceOrgan(base(1), 'mycelium', 6, 2).ok).toBe(false);

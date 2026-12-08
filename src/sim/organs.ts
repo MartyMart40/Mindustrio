@@ -68,7 +68,7 @@ export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: nu
   }
   if (seg) return { ok: false, reason: 'Un tentacule occupe cette tuile.' };
   if (isBrainTile(state, x, y)) return { ok: false, reason: 'Le cerveau occupe cette tuile.' };
-  if (state.arche !== undefined && estNoyauArche(state, x, y)) return { ok: false, reason: "Le noyau de l'Arche occupe cette tuile." };
+  if (state.arche !== undefined && estNoyauArche(state, x, y)) return { ok: false, reason: 'Le noyau de l’Arche occupe cette tuile.' };
   if (!state.tapis.has(k)) return { ok: false, reason: 'Hors du tapis vivant.' };
   if (terrainAt(state, x, y) !== Terrain.Sol) return { ok: false, reason: 'Terrain impraticable.' };
   if (nodeAt(state, x, y) !== null) return { ok: false, reason: 'Une ressource occupe cette tuile.' };
@@ -79,7 +79,7 @@ export function canPlaceOrgan(state: GameState, organ: OrganId, x: number, y: nu
       for (let dx = -n; dx <= n; dx++) {
         if (dx * dx + dy * dy >= MYCELIUM_SPACING * MYCELIUM_SPACING) continue;
         const oid = state.organAt.get(tkey(x + dx, y + dy));
-        if (oid !== undefined && state.organs.get(oid)?.type === 'mycelium') return { ok: false, reason: "Trop près d'un autre mycélium." };
+        if (oid !== undefined && state.organs.get(oid)?.type === 'mycelium') return { ok: false, reason: 'Trop près d’un autre mycélium.' };
       }
     }
   }
@@ -183,8 +183,8 @@ export function isTunable(type: OrganId): boolean {
 /** Règle le débit (borné entre 0 et le maximum) et / ou la recette (bornée aux recettes existantes) d'un organe. */
 export function tuneOrgan(state: GameState, id: number, rate?: number, recipe?: number): CmdResult {
   const o = state.organs.get(id);
-  if (!o) return { ok: false, reason: "Cet organe n'existe plus." };
-  if (!isTunable(o.type)) return { ok: false, reason: "Cet organe n'a pas de débit à régler." };
+  if (!o) return { ok: false, reason: 'Cet organe n’existe plus.' };
+  if (!isTunable(o.type)) return { ok: false, reason: 'Cet organe n’a pas de débit à régler.' };
   const max = ORGANS[o.type].maxRate as number;
   if (rate !== undefined && Number.isFinite(rate)) o.rate = Math.max(0, Math.min(max, rate));
   if (recipe !== undefined && Number.isFinite(recipe)) {

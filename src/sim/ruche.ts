@@ -64,11 +64,11 @@ export function ancrePlusProche(state: GameState, x: number, y: number): { x: nu
 /** Ce que ferait un déplacement : accepté, ou la raison du refus (aperçu pur, sans rien modifier). */
 export function planRuche(state: GameState, id: number, tx: number, ty: number): CmdResult {
   const o = state.organs.get(id);
-  if (!isRuche(o)) return { ok: false, reason: "Ce n'est pas une Ruche flottante." };
+  if (!isRuche(o)) return { ok: false, reason: 'Ce n’est pas une Ruche flottante.' };
   if (o.building > 0) return { ok: false, reason: 'La ruche pousse encore.' };
   if (!o.connected) return { ok: false, reason: 'La ruche est coupée du réseau.' };
   const r = o.ruche;
-  if (r === undefined || r.z < 1) return { ok: false, reason: "La ruche s'élève encore." };
+  if (r === undefined || r.z < 1) return { ok: false, reason: 'La ruche s’élève encore.' };
   if (!Number.isFinite(tx) || !Number.isFinite(ty)) return { ok: false, reason: 'Choisis un point de la carte.' };
   const x = Math.floor(tx) + 0.5, y = Math.floor(ty) + 0.5;
   const a = ancrePlusProche(state, x, y);

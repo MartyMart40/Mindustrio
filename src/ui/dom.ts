@@ -35,7 +35,7 @@ export function fmtDuration(sec: number): string {
   return (hh ? hh + ' h ' : '') + m + ' min ' + (r < 10 ? '0' : '') + r + ' s';
 }
 
-const VENTS = ["l'est", 'le sud-est', 'le sud', 'le sud-ouest', "l'ouest", 'le nord-ouest', 'le nord', 'le nord-est'];
+const VENTS = ['l’est', 'le sud-est', 'le sud', 'le sud-ouest', 'l’ouest', 'le nord-ouest', 'le nord', 'le nord-est'];
 const VENTS_COURT = ['est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest', 'nord', 'nord-est'];
 /** Nom de la direction pour un angle en radians (x vers l'est, y vers le sud). */
 export function compass(dir: number, court = false): string {

@@ -80,7 +80,7 @@ export function unguardedNodule(s: GameState): { x: number; y: number } | null {
 const hasNodule = 'nodule' in (ORGANS as Record<string, unknown>);
 
 const ALL: Objective[] = [
-  { id: 'arbre', base: true, cible: 'arbre', outil: 'tentacule', text: "Outil Tentacule : trace un tentacule du cerveau jusqu'à un bosquet d'arbres", test: (s) => { for (const g of s.segments.values()) if (g.rooted) return true; return s.stats.absorbed.biomasse > 0; } },
+  { id: 'arbre', base: true, cible: 'arbre', outil: 'tentacule', text: 'Outil Tentacule : trace un tentacule du cerveau jusqu’à un bosquet d’arbres', test: (s) => { for (const g of s.segments.values()) if (g.rooted) return true; return s.stats.absorbed.biomasse > 0; } },
   ...(hasNodule ? [
     { id: 'nodule', base: true, cible: 'arbre', outil: 'nodule' as OrganId, text: 'Pose un nodule sur ce tentacule, au milieu des arbres', test: (s: GameState) => countOrgan(s, 'nodule') > 0 },
     { id: 'nodule-travaille', base: true, text: 'Regarde le nodule étendre ses branches et absorber son secteur', test: (s: GameState) => { for (const g of s.segments.values()) if ((g as { auto?: boolean }).auto && g.rooted) return true; return false; } },
@@ -99,21 +99,21 @@ const ALL: Objective[] = [
   { id: 'digesteur', base: true, cible: 'usine', outil: 'digesteur', text: 'Pose un digesteur sur le tapis : il digère le minerai du stock', test: (s) => hasOrgan(s, 'digesteur') },
   { id: 'glande', base: true, cible: 'usine', outil: 'glande', text: 'Pose une glande de synthèse sur le tapis : elle fabrique la chitine', test: (s) => hasOrgan(s, 'glande') || made(s, 'chitine') },
   { id: 'chitine', text: 'Produis de la chitine', test: (s) => made(s, 'chitine') },
-  { id: 'or', cible: 'or', text: "Trouve un gisement d'or, plus loin du cerveau, et relie-le", test: (s) => s.stats.absorbed.minerai_or > 0 || s.stats.absorbed.or > 0 },
+  { id: 'or', cible: 'or', text: 'Trouve un gisement d’or, plus loin du cerveau, et relie-le', test: (s) => s.stats.absorbed.minerai_or > 0 || s.stats.absorbed.or > 0 },
   { id: 'ganglion', jalon: true, outil: 'evolution', text: 'Atteins le stade Ganglion', test: (s) => s.evo.stage >= 3 },
   { id: 'couveuse', base: true, cible: 'usine', outil: 'couveuse', text: 'Pose une couveuse : ses rampants défendent seuls', test: (s) => hasOrgan(s, 'couveuse') },
   { id: 'aiguillon', base: true, cible: 'usine', outil: 'aiguillon', text: 'Pose un aiguillon avant les drones (assaut ' + HUMANS.drone.fromWave + ')', test: (s) => hasOrgan(s, 'aiguillon') },
   { id: 'methane', cible: 'methane', text: 'Capte un évent de méthane', test: (s) => s.stats.absorbed.methane > 0 },
   { id: 'neurogel', text: 'Produis du neurogel : règle une glande sur cette recette', test: (s) => made(s, 'neurogel') },
   { id: 'matrice', base: true, text: 'Fais pousser une matrice et ses broyeurs', test: (s) => hasOrgan(s, 'matrice') },
-  { id: 'ichor', cible: 'ichor', text: "Trouve une veine d'ichor et relie-la", test: (s) => s.stats.absorbed.ichor > 0 },
+  { id: 'ichor', cible: 'ichor', text: 'Trouve une veine d’ichor et relie-la', test: (s) => s.stats.absorbed.ichor > 0 },
   { id: 'cortex', jalon: true, outil: 'evolution', text: 'Atteins le stade Cortex', test: (s) => s.evo.stage >= 4 },
   { id: 'vortex', base: true, text: 'Greffe un vortex au bout d’une longue ligne', test: (s) => hasOrgan(s, 'vortex') },
   { id: 'avant-poste', base: true, text: 'Détruis un avant-poste humain', test: (s) => s.stats.outpostsDestroyed > 0 },
   { id: 'mutation', base: true, text: 'Acquiers une mutation sans fin', test: (s) => Object.keys(s.evo.levels).some((k) => (s.evo.levels[k] || 0) > 0) },
   { id: 'vers-bastion', cible: 'bastion', text: 'Étends ton réseau vers un bastion : suis une flèche bleue au bord de l’écran', test: nearBastion },
   { id: 'bastion', jalon: true, cible: 'bastion', text: 'Bâtis un camp à 12 cases du bastion : bombardes, épines et couveuses (bouton Fais-le)', test: (s) => conquest(s).bastions >= 1 },
-  { id: 'assaut10', text: "Survis à l'assaut 10 et à son Mécha-goliath", test: (s) => survived(s, 10) },
+  { id: 'assaut10', text: 'Survis à l’assaut 10 et à son Mécha-goliath', test: (s) => survived(s, 10) },
   { id: 'bastions', jalon: true, cible: 'bastion', text: 'Détruis tous les bastions : attention, les humains ripostent à chaque fois', test: (s) => { const c = conquest(s); return c.bastionsTotal > 0 && c.bastions >= c.bastionsTotal; } },
   { id: 'forteresse', jalon: true, cible: 'forteresse', text: 'Le bouclier est tombé : détruis la forteresse', test: (s) => conquest(s).conquered },
   { id: 'essaimer', text: 'Essaime vers la planète suivante (panneau Domination)', test: () => false },

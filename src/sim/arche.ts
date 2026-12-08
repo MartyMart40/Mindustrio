@@ -64,11 +64,11 @@ export function noterArcheLoin(state: GameState, x: number, y: number): void {
 /** Ce que ferait un déplacement : accepté, ou la raison du refus (aperçu pur). */
 export function planArche(state: GameState, tx: number, ty: number): CmdResult {
   const a = state.arche;
-  if (a === undefined) return { ok: false, reason: "Il n'y a pas d'Arche en l'air." };
-  if (a.z < 1) return { ok: false, reason: "L'Arche s'élève encore." };
+  if (a === undefined) return { ok: false, reason: 'Il n’y a pas d’Arche en l’air.' };
+  if (a.z < 1) return { ok: false, reason: 'L’Arche s’élève encore.' };
   if (!Number.isFinite(tx) || !Number.isFinite(ty)) return { ok: false, reason: 'Choisis un point de la carte.' };
   const x = Math.floor(tx) + 0.5, y = Math.floor(ty) + 0.5;
-  if (Math.hypot(x - a.x, y - a.y) < 0.6) return { ok: false, reason: "L'Arche est déjà là." };
+  if (Math.hypot(x - a.x, y - a.y) < 0.6) return { ok: false, reason: 'L’Arche est déjà là.' };
   return { ok: true };
 }
 

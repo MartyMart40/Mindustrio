@@ -493,7 +493,7 @@ export class Hud {
     // un toucher sur l'état dit la vie exacte du cerveau-mère, sur la ligne d'outil
     status.addEventListener('click', () => { const st = this.lastState; if (st) this.say('Vie du cerveau-mère : ' + fmt(Math.ceil(st.brain.hp)) + ' / ' + fmt(st.brain.maxHp), 'info', 'vie'); });
     const al = h('div', 'vx-alerte vx-hide-narrow', undefined, status);
-    al.title = "Niveau d'alerte des humains : plus tu t'étends, plus les assauts sont lourds";
+    al.title = 'Niveau d’alerte des humains : plus tu t’étends, plus les assauts sont lourds';
     h('span', 'vx-label', 'Alerte', al);
     this.alerte = h('b', undefined, '0', al);
     // météo : badge discret, visible seulement pendant ou juste avant un épisode
@@ -665,7 +665,7 @@ export class Hud {
     this.sideEl = side;
     try { const v = window.localStorage.getItem(OBJ_KEY); this.objPref = v === '1' || v === '0' ? v : ''; } catch { this.objPref = ''; }
     this.objTog = h('button', 'vx-dompill vx-panel vx-tog vx-obj-tog', 'Objectifs', side) as HTMLButtonElement;
-    this.objTog.title = "Afficher ou masquer l'objectif en cours et le guidage";
+    this.objTog.title = 'Afficher ou masquer l’objectif en cours et le guidage';
     this.objTog.addEventListener('click', () => {
       this.objPref = this.objShown ? '0' : '1';
       try { window.localStorage.setItem(OBJ_KEY, this.objPref); } catch { /* stockage indisponible */ }
@@ -1084,7 +1084,7 @@ export class Hud {
     add({ kind: 'tentacule' }, TOOL_KEYS[0], 'Tentacule', 'Tentacule', 'touche une cible pour y pousser. Pour une nouvelle branche, touche d’abord le cerveau ou un tentacule : il devient le départ. Coût par tuile.',
       icon(drawTentacleIcon), TENTACLE.cost, null);
     // Retirer vient tout de suite après Tentacule : il doit rester visible sur téléphone
-    add({ kind: 'retirer' }, 'R', 'Retirer', 'Retirer', "touche l'organe ou le tentacule à supprimer, avec tout ce qui en dépend. Tailler les branches mortes réduit le métabolisme.",
+    add({ kind: 'retirer' }, 'R', 'Retirer', 'Retirer', 'touche l’organe ou le tentacule à supprimer, avec tout ce qui en dépend. Tailler les branches mortes réduit le métabolisme.',
       icon(drawRemoveIcon), null, null);
     // Ralliement : un drapeau que les créatures en Chasse et en Assaut rejoignent (voir sim/ralliement.ts)
     add({ kind: 'ralliement' }, 'V', 'Ralliement', 'Ralliement', 'touche un point de la carte pour y planter le drapeau : tes créatures en Chasse et en Assaut s’y rassemblent et attaquent tout ce qui est à moins de ' + RALLIEMENT.radius + ' tuiles. Retouche le drapeau pour le lever.',
@@ -1179,8 +1179,8 @@ export class Hud {
     help.setAttribute('aria-label', 'Aide sur cet outil');
     help.addEventListener('click', () => this.toggleModeHelp());
     const x = h('button', 'vx-mode-x', undefined, this.modeEl);
-    x.title = "Quitter l'outil (Échap ou clic droit)";
-    x.setAttribute('aria-label', "Quitter l'outil");
+    x.title = 'Quitter l’outil (Échap ou clic droit)';
+    x.setAttribute('aria-label', 'Quitter l’outil');
     x.addEventListener('click', () => this.act.selectTool({ kind: 'aucun' }));
     this.modeDesc = h('span', 'vx-mode-desc', '', this.modeEl);
     this.modeDesc.hidden = true;
@@ -1644,7 +1644,7 @@ export class Hud {
     const imp = h('button', 'vx-btn', 'Importer', io);
     imp.addEventListener('click', () => {
       const t = this.menuText.value.trim();
-      if (!t) { this.status("Colle d'abord un texte de sauvegarde."); return; }
+      if (!t) { this.status('Colle d’abord un texte de sauvegarde.'); return; }
       const err = this.act.importText(t);
       if (err) this.status(err); else { this.status('Partie importée.'); this.close(); }
     });
@@ -1657,7 +1657,7 @@ export class Hud {
     this.defeatPanel = h('div', 'vx-dialog vx-defeat', undefined, this.modal);
     h('div', 'vx-defeat-kicker', 'Défaite', this.defeatPanel);
     h('h2', undefined, 'Le cerveau-mère est détruit', this.defeatPanel);
-    h('p', 'vx-hint', "Les humains ont repris la colonie. L'infestation se dessèche.", this.defeatPanel);
+    h('p', 'vx-hint', 'Les humains ont repris la colonie. L’infestation se dessèche.', this.defeatPanel);
     h('h3', 'vx-defeat-h', 'Ce qui s’est passé', this.defeatPanel);
     this.defeatCauses = h('ul', 'vx-defeat-causes', undefined, this.defeatPanel);
     const dr0 = h('div', 'vx-defeat-main', undefined, this.defeatPanel);
@@ -3087,9 +3087,9 @@ export function nodeLabel(kind: NodeKind): string {
   switch (kind) {
     case NodeKind.Arbre: return 'Arbre';
     case NodeKind.GisementFer: return 'Gisement de fer';
-    case NodeKind.GisementOr: return "Gisement d'or";
+    case NodeKind.GisementOr: return 'Gisement d’or';
     case NodeKind.EventMethane: return 'Évent de méthane';
-    case NodeKind.VeineIchor: return "Veine d'ichor";
+    case NodeKind.VeineIchor: return 'Veine d’ichor';
     default: return 'Nœud';
   }
 }
