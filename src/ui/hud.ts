@@ -38,6 +38,7 @@ import { History, Meter } from './stats';
 import { HAUTS_FAITS, iconeHautFait, lireMemoire } from './hautsFaits';
 import type { PartieKind } from './defiJour';
 import { NOUVEAUTES, dateFr, marquerVue, nouveauAVoir, type Nouveaute } from './nouveautes';
+import { analyserProd, bilanOrganes, debitSigne, pireLigne } from './bilanProd';
 import { colorDot, costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
 import { surregimeVisible } from './pile';
 import { FileAttente, Journal, LIFE_MAX_MS, familleGroupe, MIN_READ_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, estPatient, levelOf, messageLife, prioriteFile } from './messages';
@@ -128,8 +129,8 @@ export interface HudActions {
   seeAttack(): void;
   /** centre la vue sur le meilleur point de la route de l'assaut pour poser une défense */
   seeRoute(): void;
-  /** ouvre la fiche de réglage du premier organe de ce type */
-  tuneFirst(type: OrganId): void;
+  /** ouvre la fiche de réglage de l’organe d’identifiant `id`, à défaut du premier organe de ce type */
+  tuneFirst(type: OrganId, id?: number): void;
   /** reprend le jeu s'il est en pause */
   resume(): void;
   /** lance le surrégime (la raison d'un refus est déjà montrée par l'interface) */
@@ -256,7 +257,7 @@ interface VoieBox { voie: string; head: HTMLElement; note: HTMLElement; box: HTM
 
 interface ToolBtn { tool: Tool; btn: HTMLButtonElement; note: HTMLElement; chips: Map<ItemId, HTMLElement> | null; organ: OrganId | null; name: string; desc: string; cost: Cost | null; costEl?: HTMLElement; lockEl?: HTMLElement }
 
-interface ProdRow { row: HTMLElement; stock: HTMLElement; rate: HTMLElement; total: HTMLElement }
+interface ProdRow { row: HTMLElement; stock: HTMLElement; rate: HTMLElement; total: HTMLElement; why: HTMLElement; whyTxt: HTMLElement; go: HTMLButtonElement; cause: { type: OrganId; id: number } | null }
 
 const USAGE_KEY = 'voracine.usage';
 /** Catégories de la barre d'outils. Un organe absent de toutes les listes va dans Récolte. */
@@ -353,6 +354,7 @@ export class Hud {
   private introEl: HTMLElement | null = null;
   private waveShort!: HTMLElement; private objLine!: HTMLElement; private menuSound!: HTMLButtonElement;
   private prodPanel!: HTMLElement; private prodRows = new Map<ItemId, ProdRow>();
+  private prodAlert!: HTMLElement; private prodAlertTxt!: HTMLElement; private prodAlertGo!: HTMLButtonElement; private prodAlertCause: { type: OrganId; id: number } | null = null;
   private prodBio!: HTMLElement; private prodCounts!: HTMLElement; private prodCountKey = '';
   private newsPanel!: HTMLElement; private newsPop!: HTMLElement; private newsPopShown = false; private newsDots: HTMLElement[] = [];
   private codexPanel!: HTMLElement; private codexBuilt = false; private codexNav!: HTMLElement; private codexBody!: HTMLElement;
@@ -1516,9 +1518,15 @@ export class Hud {
     px.addEventListener('click', () => this.close());
     const mo = h('button', 'vx-btn vx-prod-mine', 'Mes organes', this.prodPanel);
     mo.addEventListener('click', () => this.toggle('organes'));
+    // le verdict d’abord : quelle matière baisse, et qui la mange
+    this.prodAlert = h('div', 'vx-prod-alert', undefined, this.prodPanel);
+    this.prodAlert.setAttribute('role', 'status');
+    this.prodAlertTxt = h('p', undefined, '', this.prodAlert);
+    this.prodAlertGo = h('button', 'vx-btn', '', this.prodAlert);
+    this.prodAlertGo.addEventListener('click', () => { const c = this.prodAlertCause; if (c) this.act.tuneFirst(c.type, c.id); });
     const table = h('div', 'vx-prod-table', undefined, this.prodPanel);
     const hr = h('div', 'vx-prod-row vx-prod-head', undefined, table);
-    h('span', undefined, 'Matière', hr); h('span', undefined, 'Stock', hr); h('span', undefined, 'Revenu par minute', hr); h('span', undefined, 'Total absorbé', hr);
+    h('span', undefined, 'Matière', hr); h('span', undefined, 'Stock', hr); h('span', undefined, 'Solde par seconde', hr); h('span', undefined, 'Total absorbé', hr);
     for (const id of ITEM_ORDER) {
       const row = h('div', 'vx-prod-row', undefined, table);
       const nm = h('span', 'vx-prod-name', undefined, row);
@@ -1528,12 +1536,17 @@ export class Hud {
       const stock = h('b', undefined, '0', row);
       const rate = h('span', 'vx-prod-rate', '0', row);
       const total = h('span', 'vx-prod-total', '0', row);
-      this.prodRows.set(id, { row, stock, rate, total });
+      const why = h('div', 'vx-prod-why', undefined, row);
+      const whyTxt = h('span', undefined, '', why);
+      const go = h('button', 'vx-btn vx-prod-go', 'Voir', why);
+      const r: ProdRow = { row, stock, rate, total, why, whyTxt, go, cause: null };
+      go.addEventListener('click', () => { if (r.cause) this.act.tuneFirst(r.cause.type, r.cause.id); });
+      this.prodRows.set(id, r);
     }
     this.prodBio = h('p', 'vx-prod-bio', '', this.prodPanel);
     h('h3', undefined, 'Organes de traitement', this.prodPanel);
     this.prodTune = h('div', 'vx-prod-tune', undefined, this.prodPanel);
-    h('p', 'vx-hint', 'Revenus mesurés sur la dernière minute de jeu. Une matière apparaît ici dès que tu en as trouvé.', this.prodPanel);
+    h('p', 'vx-hint', 'Le solde est la variation réelle du stock par seconde de jeu, mesurée sur les 30 dernières secondes : revenus moins toutes les dépenses. Les matières qui baissent sont en tête. Une matière apparaît ici dès que tu en as trouvé.', this.prodPanel);
     h('h3', undefined, 'Infestation', this.prodPanel);
     this.prodCounts = h('dl', 'vx-stats vx-prod-counts', undefined, this.prodPanel);
 
@@ -2861,46 +2874,50 @@ export class Hud {
   }
 
   private updateProduction(state: GameState): void {
+    const org = bilanOrganes(state);
+    const lignes = analyserProd(state, this.meter, org);
     for (const id of ITEM_ORDER) {
       const r = this.prodRows.get(id)!;
       const show = this.seen.has(id);
       if (r.row.hidden === show) r.row.hidden = !show;
       if (!show) continue;
+      const l = lignes.get(id)!;
       setText(r.stock, fmt(state.stock[id]));
-      const perMin = this.meter.rate(id, 60) * 60;
-      setText(r.rate, perMin >= 0.05 ? '+' + (perMin < 10 ? num(perMin, 1) : fmt(Math.round(perMin))) : '0');
-      setClass(r.rate, 'vx-pos', perMin >= 0.05);
+      // solde par seconde, comme la barre du haut ; les matières qui baissent passent en tête
+      setText(r.rate, (l.etat === 'baisse' || l.etat === 'sec' ? '▼ ' : l.etat === 'monte' ? '▲ ' : '') + debitSigne(l.solde));
+      setClass(r.rate, 'vx-pos', l.etat === 'monte');
+      setClass(r.rate, 'vx-neg', (l.etat === 'baisse' || l.etat === 'sec') && !DIGEST[id]);
+      setClass(r.row, 'vx-prod-alerte', l.alerte);
+      setClass(r.row, 'vx-prod-vide', l.etat === 'sec');
+      const ord = String(l.ordre);
+      if (r.row.style.order !== ord) r.row.style.order = ord;
       const raw = !!DIGEST[id], cooked = Object.values(DIGEST).includes(id);
       setText(r.total, fmt(state.stats.absorbed[id] || 0) + (raw ? ' brut' : cooked ? ' digéré' : ''));
+      setText(r.whyTxt, l.detail);
+      const c = l.cause && l.cause.type !== 'metabolisme' && l.cause.organId !== undefined ? { type: l.cause.type, id: l.cause.organId } : null;
+      r.cause = c;
+      if (r.go.hidden === !!c) r.go.hidden = !c;
+      if (c) setText(r.go, 'Voir : ' + ORGANS[c.type].name.toLowerCase());
+      if (r.why.hidden === !l.detail) r.why.hidden = !l.detail;
     }
-    // organes de traitement : ce qu'ils fabriquent et consomment en ce moment, par matière
-    const made = new Map<ItemId, number>(), used = new Map<ItemId, number>();
+    // verdict en tête : la matière la plus en danger et son principal consommateur
+    const pire = pireLigne(lignes);
+    const ac = pire && pire.cause && pire.cause.type !== 'metabolisme' && pire.cause.organId !== undefined ? { type: pire.cause.type, id: pire.cause.organId } : null;
+    this.prodAlertCause = ac;
+    setText(this.prodAlertTxt, pire ? pire.phrase : 'Aucune matière ne baisse : tout est stable ou en hausse.');
+    setClass(this.prodAlert, 'vx-bad', !!pire);
+    if (this.prodAlertGo.hidden === !!ac) this.prodAlertGo.hidden = !ac;
+    if (ac) setText(this.prodAlertGo, 'Voir : ' + ORGANS[ac.type].name.toLowerCase());
+    // organes de traitement : ce qu'ils fabriquent et consomment en ce moment, par type
     const tun = new Map<OrganId, { n: number; set: number; real: number }>();
     for (const o of state.organs.values()) {
       const def = ORGANS[o.type];
       if (!def.maxRate) continue;
-      const a = o.actual || 0;
       const t = tun.get(o.type) || { n: 0, set: 0, real: 0 };
-      t.n++; t.set += o.rate === undefined ? def.maxRate : o.rate; t.real += a;
+      t.n++; t.set += o.rate === undefined ? def.maxRate : o.rate; t.real += o.actual || 0;
       tun.set(o.type, t);
-      if (a <= 0) continue;
-      if (o.type === 'glande') {
-        const r = RECIPES[o.recipe ?? 0] || RECIPES[0];
-        made.set(r.out, (made.get(r.out) || 0) + a);
-        for (const id of ITEM_ORDER) { const q = r.in[id]; if (q) used.set(id, (used.get(id) || 0) + a * q); }
-      } else {
-        // digesteur : une recette précise, ou tout minerai (réparti à parts égales faute de détail)
-        const list = o.recipe !== undefined && o.recipe >= 0 && DIGESTS[o.recipe] ? [DIGESTS[o.recipe]] : DIGESTS.filter((d) => state.stock[d.in] >= 1);
-        for (const d of list) { made.set(d.out, (made.get(d.out) || 0) + a / list.length); used.set(d.in, (used.get(d.in) || 0) + a / list.length); }
-      }
     }
-    for (const id of ITEM_ORDER) {
-      const r = this.prodRows.get(id)!;
-      const m = made.get(id) || 0, u = used.get(id) || 0;
-      const txt = m > 0.04 || u > 0.04 ? 'organes : ' + (m > 0.04 ? '+' + num(m, 1) : '') + (m > 0.04 && u > 0.04 ? ' et ' : '') + (u > 0.04 ? '-' + num(u, 1) : '') + ' par seconde' : '';
-      if (r.row.dataset.org !== txt) r.row.dataset.org = txt;
-    }
-    const tkey = [...tun.entries()].map(([k, t]) => k + t.n + ':' + Math.round(t.set * 10) + ':' + Math.round(t.real * 10)).join('|');
+    const tkey = [...tun.entries()].map(([k, t]) => k + t.n + ':' + Math.round(t.set * 10) + ':' + Math.round(t.real * 10) + ':' + (org.arrets.get(k) || []).join(',') + ':' + (org.recettes.get(k) || []).join(',')).join('|');
     if (tkey !== this.prodTuneKey) {
       this.prodTuneKey = tkey;
       this.prodTune.textContent = '';
@@ -2908,17 +2925,23 @@ export class Hud {
       for (const [type, t] of tun) {
         const row = h('div', 'vx-prod-trow', undefined, this.prodTune);
         const tx = h('div', undefined, undefined, row);
-        h('b', undefined, t.n + ' ' + ORGANS[type].name.toLowerCase() + (t.n > 1 ? 's' : ''), tx);
+        h('b', undefined, t.n + ' ' + pluriel(ORGANS[type].name.toLowerCase(), t.n), tx);
+        const rec = org.recettes.get(type);
+        if (rec && rec.length) h('span', undefined, type === 'glande' ? 'Fabrique : ' + rec.join(', ') + '.' : 'Digère : ' + rec.join(', ') + '.', tx);
         h('span', undefined, 'Réglé : ' + num(t.set, 1) + ' par seconde. Réel : ' + num(t.real, 1) + ' par seconde.', tx);
+        const ar = org.arrets.get(type);
+        if (ar && ar.length) h('span', 'vx-prod-arret', 'À l’arrêt : ' + ar.join(', ') + '.', tx);
         const b = h('button', 'vx-btn', 'Régler', row);
         b.addEventListener('click', () => this.act.tuneFirst(type));
       }
     }
+    // biomasse : même calcul que la barre du haut (revenu des 10 dernières secondes moins métabolisme), puis ce que les organes y prennent
     const up = state.brain.upkeep || 0;
-    const inc = this.meter.rate('biomasse', 60) * 60;
-    setText(this.prodBio, 'Biomasse : revenu +' + num(inc, 1) + ' par minute, métabolisme ' + neg(up * 60, 1) + ' par minute, soit '
-      + (inc - up * 60 >= 0 ? '+' : '-') + num(Math.abs(inc - up * 60), 1) + ' net hors dépenses.');
-    setClass(this.prodBio, 'vx-neg', inc - up * 60 < -0.5);
+    const inc = this.meter.rate('biomasse', 10);
+    const prisOrganes = [...(org.consomme.get('biomasse')?.values() ?? [])].reduce((t, p) => t + p.debit, 0);
+    setText(this.prodBio, 'Biomasse : revenu +' + num(inc, 1) + '/s, métabolisme ' + neg(up, 1) + '/s, soit ' + debitSigne(inc - up) + ' comme dans la barre du haut'
+      + (prisOrganes > 0.04 ? '. Les glandes en prennent en plus ' + num(prisOrganes, 1) + '/s : ' + debitSigne(inc - up - prisOrganes) + ' au total.' : '.'));
+    setClass(this.prodBio, 'vx-neg', inc - up - prisOrganes < -0.05);
     // compteurs
     let rooted = 0, cut = 0;
     const lv = [0, 0, 0, 0];
@@ -2933,7 +2956,7 @@ export class Hud {
     rows.push(['Racines du cerveau', this.prodRoots]);
     rows.push(['Segments enracinés', fmt(rooted) + (rooted === 1 ? ' qui absorbe' : ' qui absorbent')]);
     if (cut) rows.push(['Segments coupés du cerveau', fmt(cut) + ' qui dépérissent']);
-    const ol = ORGAN_ORDER.filter((id) => organs.get(id)).map((id) => organs.get(id) + ' ' + ORGANS[id].name.toLowerCase());
+    const ol = ORGAN_ORDER.filter((id) => organs.get(id)).map((id) => organs.get(id) + ' ' + pluriel(ORGANS[id].name.toLowerCase(), organs.get(id) || 0));
     rows.push(['Organes', state.organs.size ? fmt(state.organs.size) + ' : ' + ol.join(', ') + (off ? ' (' + off + ' hors réseau)' : '') : 'aucun']);
     const cl = (Object.keys(CREATURES) as CreatureId[]).filter((id) => crea.get(id)).map((id) => crea.get(id) + ' ' + CREATURES[id].name.toLowerCase() + ((crea.get(id) || 0) > 1 ? 's' : ''));
     rows.push(['Créatures', state.creatures.size ? cl.join(', ') : 'aucune']);

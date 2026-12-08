@@ -4,7 +4,7 @@
  */
 import { ARCHE, METEO, METEO_WARN, ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
-import type { CibleEpargne, CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, OrganId, PostureId, Pt } from '../sim/types';
+import type { CibleEpargne, CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, Organ, OrganId, PostureId, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
 import { estNuit } from '../sim/noctule';
 import { zonesBrouillage } from '../sim/brouilleur';
@@ -930,7 +930,7 @@ export function mount(root: HTMLElement): void {
     loadLast: () => { const t = readSave(); return !!t && loadText(t) === null; },
     hasWaveSave: () => !!waveSave(),
     loadWaveSave: () => { const t = waveSave(); return !!t && loadText(t) === null; },
-    tuneFirst: (type) => { for (const o of game.organs.values()) if (o.type === type) { hud.close(); goto(o.x, o.y); tune.open(o); tune.update(game); return; } },
+    tuneFirst: (type, id) => { let cible: Organ | undefined; for (const o of game.organs.values()) if (o.type === type && (id === undefined || o.id === id)) { cible = o; break; } if (!cible && id !== undefined) for (const o of game.organs.values()) if (o.type === type) { cible = o; break; } if (cible) { hud.close(); goto(cible.x, cible.y); tune.open(cible); tune.update(game); } },
     showGoal: () => { if (goal) { voirBut(); } else hud.toast('Rien de précis à montrer pour cet objectif.', 'info', undefined, 'but'); },
     seeAttack,
     seeRoute: () => { const s = renderer.routeSpots[0]; if (s) goto(s.x, s.y); else hud.toast('La route de l’assaut ne croise pas encore ton tapis.', 'info', undefined, 'route'); },
