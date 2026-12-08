@@ -9,6 +9,7 @@ import { arbreOrgane as arbreOrganeProche, arbreRef, arbreSiege } from './arbre'
 import { BALISTE, FANAL, FUSEE, LANCEFLAMMES, NOCTULE, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, TOXIQUE, WAVES, BOSS, BRAIN, estBoss, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
+import { adnEffet, adnFouetCerveau } from './adn';
 import { damageOrgan, sectorRadius } from './organs';
 import { hash2, rand } from './rng';
 import { porteeBrouillard } from './toxique';
@@ -346,9 +347,10 @@ function tickDefense(state: GameState): void {
     const size = BRAIN.sizes[state.evo.stage] ?? BRAIN.sizes[1];
     const t = nearest(hGrid, b.x + 0.5, b.y + 0.5, size.lash, isGround);
     if (t) {
-      t.hp -= BRAIN.lash.damage * mult * state.evo.mods.lash;
+      const adn = adnFouetCerveau(state.evo.mods); // ADN : famille des Fouets
+      t.hp -= BRAIN.lash.damage * mult * state.evo.mods.lash * (1 + adn.degats);
       fx(state, 'morsure', b.x + 0.5, b.y + 0.5, t.x, t.y, 6, false);
-      b.lash = BRAIN.lash.cooldown;
+      b.lash = reload(0, BRAIN.lash.cooldown, 1 + adn.cadence);
     } else b.lash = 4;
   }
   for (const o of state.organs.values()) {
@@ -359,17 +361,19 @@ function tickDefense(state: GameState): void {
       if (o.cooldown > 0) { o.cooldown--; continue; }
       if (def.ammo && !canAfford(state, def.ammo)) { o.cooldown = SIEGE_IDLE; continue; }
       const ox = o.x + 0.5, oy = o.y + 0.5;
-      const post = postInRange(state, ox, oy, (def.range ?? 0) * reach);
+      const adn = adnEffet(state.evo.mods, o.type); // ADN : famille des Acides
+      const post = postInRange(state, ox, oy, ((def.range ?? 0) + adn.portee) * reach);
       if (post === null) { o.cooldown = SIEGE_IDLE; continue; } // rien à portée : elle se rendort
       if (def.ammo) pay(state, def.ammo);
-      post.hp -= (def.damage ?? 0) * mult * arbreSiege(state); // Arbre-monde : conquête accélérée
+      post.hp -= (def.damage ?? 0) * mult * (1 + adn.degats) * arbreSiege(state); // Arbre-monde : conquête accélérée
       fx(state, 'acide', ox, oy, post.x + 0.5, post.y + 0.5, SIEGE_FX, false);
-      o.cooldown = def.cooldown ?? 30;
+      o.cooldown = reload(0, def.cooldown ?? 30, 1 + adn.cadence);
       continue;
     }
     if (def.lanceciel) {
       // lance-ciel : grappes d'épines contre les seuls volants (voir lanceCiel.ts)
-      tickLanceCiel(state, o, allHumans, mult, reach, fireRate, reload);
+      const adn = adnEffet(state.evo.mods, o.type); // ADN : Dards du ciel (la portée en tuiles se ramène à un facteur)
+      tickLanceCiel(state, o, allHumans, mult * (1 + adn.degats), reach * (1 + adn.portee / (def.range || 1)), fireRate * (1 + adn.cadence), reload);
       continue;
     }
     if (def.lash) {
@@ -378,9 +382,10 @@ function tickDefense(state: GameState): void {
       if (o.cooldown > 0) { o.cooldown--; continue; }
       const t = nearest(hGrid, o.x + 0.5, o.y + 0.5, sectorRadius(state, o.type), isGround);
       if (!t) { o.cooldown = 4; continue; }
-      t.hp -= def.lash.damage * mult * state.evo.mods.lash;
+      const adn = adnEffet(state.evo.mods, o.type); // ADN : famille des Fouets
+      t.hp -= def.lash.damage * mult * state.evo.mods.lash * (1 + adn.degats);
       fx(state, 'morsure', o.x + 0.5, o.y + 0.5, t.x, t.y, 6, false);
-      o.cooldown = def.lash.cooldown;
+      o.cooldown = reload(0, def.lash.cooldown, 1 + adn.cadence);
       continue;
     }
     if (!def.range || !def.damage) continue;
@@ -389,19 +394,21 @@ function tickDefense(state: GameState): void {
     if (def.ammo && !canAfford(state, def.ammo)) continue;
     const ox = o.x + 0.5, oy = o.y + 0.5;
     const hitG = !!def.hitsGround, hitA = !!def.hitsAir;
-    const t = nearest(hGrid, ox, oy, def.range * reach, hitG && hitA ? undefined : hitG ? isGround : isAir);
+    const adn = adnEffet(state.evo.mods, o.type); // ADN : seulement les organes de la famille (Dards, Dards du ciel, Acides)
+    const portee = (def.range + adn.portee) * reach, rate = adn.cadence > 0 ? fireRate * (1 + adn.cadence) : fireRate;
+    const t = nearest(hGrid, ox, oy, portee, hitG && hitA ? undefined : hitG ? isGround : isAir);
     if (!t) {
       // rien de vivant en vue : une structure ennemie à portée, peut-être
-      const post = hitG ? postInRange(state, ox, oy, def.range * reach) : null;
+      const post = hitG ? postInRange(state, ox, oy, portee) : null;
       if (post === null) { o.cooldown = 3; continue; } // on ne cherche pas à chaque tic
       if (def.ammo) pay(state, def.ammo);
-      post.hp -= def.damage * mult;
+      post.hp -= def.damage * mult * (1 + adn.degats);
       fx(state, def.splash ? 'acide' : 'tir', ox, oy, post.x + 0.5, post.y + 0.5, 6, false);
-      o.cooldown = reload(o.cooldown, def.cooldown ?? 30, fireRate);
+      o.cooldown = reload(o.cooldown, def.cooldown ?? 30, rate);
       continue;
     }
     if (def.ammo) pay(state, def.ammo);
-    const dmg = def.damage * mult;
+    const dmg = def.damage * mult * (1 + adn.degats);
     if (def.splash) {
       within(hGrid, t.x, t.y, def.splash, (h) => { if (isGround(h)) h.hp -= dmg; });
       if (isAir(t)) t.hp -= dmg;
@@ -410,7 +417,7 @@ function tickDefense(state: GameState): void {
       t.hp -= dmg;
       fx(state, 'tir', ox, oy, t.x, t.y, 6, false);
     }
-    o.cooldown = reload(o.cooldown, def.cooldown ?? 30, fireRate);
+    o.cooldown = reload(o.cooldown, def.cooldown ?? 30, rate);
   }
 }
 

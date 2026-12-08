@@ -2,6 +2,7 @@
  * ÉVOLUTION et CERVEAU : achats dans l'arbre, stades, digestion lente du cerveau,
  * régénération, dégâts au cerveau.
  */
+import { adnEffet } from './adn';
 import { BRAIN, CREATURES, creatureLoad, DIGEST, EVOLUTIONS, ORGANS, OVERDRIVE, PONT, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import type { EvolutionDef } from '../content/content';
 import { arbreChocEntretien, arbreRabais } from './arbre';
@@ -93,7 +94,7 @@ export function rescaleHp(state: GameState): void {
     if (s.hp > maxHp) s.hp = maxHp;
   }
   for (const o of state.organs.values()) {
-    const maxHp = ORGANS[o.type].hp * m * (ORGANS[o.type].blocks ? wall : 1);
+    const maxHp = ORGANS[o.type].hp * m * (ORGANS[o.type].blocks ? wall : 1) * (1 + adnEffet(state.evo.mods, o.type).pv); // ADN : Carapaces et rang 4 des Dards
     if (maxHp > o.maxHp) o.hp += maxHp - o.maxHp;
     o.maxHp = maxHp;
     if (o.hp > maxHp) o.hp = maxHp;
@@ -133,7 +134,7 @@ export function evolve(state: GameState, id: string): CmdResult {
 export function applyMods(state: GameState, mods: Partial<Mods>): void {
   const evo = state.evo;
   for (const k in mods) evo.mods[k as keyof Mods] += mods[k as keyof Mods] as number;
-  if (mods.organHp || mods.wallHp) rescaleHp(state);
+  if (mods.organHp || mods.wallHp || mods.adnEpine || mods.adnAiguillon || mods.adnParoi) rescaleHp(state);
   // sim-03 : le tapis change de largeur, tout ce qui en dépend est recalculé
   if (mods.tapisRadius) { state.dirty = true; rebuildDerived(state); }
   if (mods.brainHp) rescaleBrain(state);
@@ -197,14 +198,18 @@ export function awakenLegacy(state: GameState): void {
   }
   state.legacy = left !== undefined && left.length > 0 ? left : undefined;
   const lv = state.legacyLevels;
-  if (lv !== undefined && evo.stage >= LEGACY_LEVELS_STAGE) {
+  if (lv !== undefined) {
+    // les rangs d'ADN (plein) se réveillent dès leur stade ; les autres niveaux répétables, au stade Cortex
     for (const id of Object.keys(lv).sort()) {
       const def = BY_ID.get(id);
-      if (!def || !def.repeatable) continue;
-      for (let i = 0; i < lv[id]; i++) applyEvolution(state, def);
-      if (lv[id] > 0) state.events.push({ type: 'heritage', id });
+      if (!def || !def.repeatable) { delete lv[id]; continue; }
+      if (evo.stage < (def.plein === true ? def.stage : LEGACY_LEVELS_STAGE)) continue;
+      const n = Math.min(lv[id], def.maxLevel ?? lv[id]);
+      for (let i = 0; i < n; i++) applyEvolution(state, def);
+      if (n > 0) state.events.push({ type: 'heritage', id });
+      delete lv[id];
     }
-    state.legacyLevels = undefined;
+    if (Object.keys(lv).length === 0) state.legacyLevels = undefined;
   }
 }
 
@@ -218,10 +223,11 @@ export function legacyOf(state: GameState): { legacy: string[]; legacyLevels: Re
   }
   const legacyLevels: Record<string, number> = {};
   const levels: Record<string, number> = { ...state.evo.levels };
-  for (const id in state.legacyLevels ?? {}) levels[id] = Math.max(levels[id] ?? 0, 2 * (state.legacyLevels?.[id] ?? 0));
+  for (const id in state.legacyLevels ?? {}) levels[id] = Math.max(levels[id] ?? 0, (BY_ID.get(id)?.plein === true ? 1 : 2) * (state.legacyLevels?.[id] ?? 0));
   for (const id of Object.keys(levels).sort()) {
-    const half = Math.floor((levels[id] ?? 0) / 2);
-    if (half > 0 && BY_ID.get(id)?.repeatable) legacyLevels[id] = half;
+    const def = BY_ID.get(id);
+    const keep = def?.plein === true ? levels[id] ?? 0 : Math.floor((levels[id] ?? 0) / 2); // ADN : les rangs passent pleins
+    if (keep > 0 && def?.repeatable) legacyLevels[id] = keep;
   }
   return { legacy, legacyLevels };
 }

@@ -572,3 +572,70 @@ describe('performance', () => {
     expect(ms).toBeLessThan(2);
   });
 });
+
+describe('ADN : rangs par famille d’organes', () => {
+  type Mods = GameState['evo']['mods'];
+  const premierTir = (type: OrganId, mods: Partial<Mods>, cible: HumanId = 'titan', dx = 3.5): number => {
+    const s = makeState();
+    s.stock.biomasse = 100; s.stock.methane = 100;
+    Object.assign(s.evo.mods, mods);
+    addOrgan(s, type, 40, 0, { hp: 1e9 });
+    const h = spawnHuman(s, cible, 40.5 + dx, 0.5);
+    h.hp = 1e6;
+    run(s, 1);
+    return 1e6 - h.hp;
+  };
+  const dommages = (type: OrganId, mods: Partial<Mods>, n: number): number => {
+    const s = makeState();
+    s.stock.biomasse = 1e5; s.stock.methane = 1e5;
+    Object.assign(s.evo.mods, mods);
+    addOrgan(s, type, 40, 0, { hp: 1e9 });
+    const h = spawnHuman(s, 'titan', 43.5, 0.5);
+    h.hp = 1e9;
+    run(s, n);
+    return 1e9 - h.hp;
+  };
+  it('épine rang 1 : +30 % de dégâts ; rang 0 : inchangé', () => {
+    expect(premierTir('epine', {})).toBe(9);
+    expect(premierTir('epine', { adnEpine: 1 })).toBeCloseTo(9 * 1.3, 9);
+  });
+  it('épine rang 2 : cadence +20 %, portée +1 tuile', () => {
+    const r1 = dommages('epine', { adnEpine: 1 }, 600), r2 = dommages('epine', { adnEpine: 2 }, 600);
+    expect(r2 / r1).toBeGreaterThan(1.15);
+    expect(r2 / r1).toBeLessThan(1.25);
+    // à 6,4 tuiles : hors de portée au rang 1 (6), à portée au rang 2 (7)
+    expect(premierTir('epine', { adnEpine: 1 }, 'titan', 6.4)).toBe(0);
+    expect(premierTir('epine', { adnEpine: 2 }, 'titan', 6.4)).toBeGreaterThan(0);
+  });
+  it('seuls les organes de la famille reçoivent le bonus', () => {
+    const autres = { adnEpine: 5, adnAiguillon: 5, adnFouet: 5, adnParoi: 5 };
+    expect(premierTir('cracheur', autres)).toBe(ORGANS.cracheur.damage);
+    expect(premierTir('cracheur', { adnAcide: 1 })).toBeCloseTo((ORGANS.cracheur.damage as number) * 1.3, 9);
+    expect(premierTir('epine', { adnAcide: 5, adnAiguillon: 5, adnFouet: 5, adnParoi: 5 })).toBe(9);
+    expect(premierTir('aiguillon', { adnEpine: 5 }, 'drone')).toBe(ORGANS.aiguillon.damage);
+    expect(premierTir('aiguillon', { adnAiguillon: 1 }, 'drone')).toBeCloseTo((ORGANS.aiguillon.damage as number) * 1.3, 9);
+  });
+  it('nodule et fouet du cerveau : famille des Fouets', () => {
+    const fouet = (mods: Partial<Mods>): number => {
+      const s = makeState();
+      Object.assign(s.evo.mods, mods);
+      addOrgan(s, 'nodule', 40, 0, { hp: 1e9 });
+      const h = spawnHuman(s, 'titan', 43.5, 0.5);
+      h.hp = 1e6;
+      run(s, 1);
+      return 1e6 - h.hp;
+    };
+    expect(fouet({})).toBe(ORGANS.nodule.lash!.damage);
+    expect(fouet({ adnFouet: 1 })).toBeCloseTo(ORGANS.nodule.lash!.damage * 1.3, 9);
+    expect(fouet({ adnEpine: 5 })).toBe(ORGANS.nodule.lash!.damage);
+    const cerveau = (mods: Partial<Mods>): number => {
+      const s = makeState();
+      Object.assign(s.evo.mods, mods);
+      const h = spawnHuman(s, 'titan', 1.5, 0.5);
+      h.hp = 1e6;
+      run(s, 1);
+      return 1e6 - h.hp;
+    };
+    expect(cerveau({ adnFouet: 1 }) / cerveau({})).toBeCloseTo(1.3, 9);
+  });
+});

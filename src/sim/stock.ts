@@ -1,7 +1,7 @@
 import type { Cost, GameState, ItemId, Stock } from './types';
 
 export const emptyStock = (): Stock => ({
-  biomasse: 0, minerai_fer: 0, minerai_or: 0, fer: 0, or: 0, methane: 0, ichor: 0, chitine: 0, neurogel: 0,
+  biomasse: 0, minerai_fer: 0, minerai_or: 0, fer: 0, or: 0, methane: 0, ichor: 0, chitine: 0, neurogel: 0, adn: 0,
 });
 
 export function canAfford(state: GameState, cost: Cost, mult = 1): boolean {
