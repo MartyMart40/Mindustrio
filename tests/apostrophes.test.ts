@@ -1,6 +1,8 @@
 /** Textes affichés : apostrophes courbes, jamais droites, dans les chaînes du code source. */
 import { describe, expect, it } from 'vitest';
+// @ts-ignore pas de types Node dans ce projet
 import { readdirSync, readFileSync, statSync } from 'node:fs';
+// @ts-ignore pas de types Node dans ce projet
 import { join } from 'node:path';
 
 function fichiers(dir: string): string[] {
@@ -20,7 +22,7 @@ describe('apostrophes des textes', () => {
     const echap = /'(?:[^'\\\n]|\\.)*\\'(?:[^'\\\n]|\\.)*'/g;
     const lettre = /[A-Za-zÀ-ÿ]'[A-Za-zÀ-ÿ]/;
     for (const f of fichiers('src')) {
-      readFileSync(f, 'utf8').split('\n').forEach((ligne, i) => {
+      readFileSync(f, 'utf8').split('\n').forEach((ligne: string, i: number) => {
         const t = ligne.trimStart();
         if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return;
         for (const m of ligne.match(dq) ?? []) if (lettre.test(m)) fautes.push(f + ':' + (i + 1) + ' ' + m);
