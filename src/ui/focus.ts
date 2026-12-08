@@ -114,3 +114,13 @@ export function toucheFermeEncart(key: string): boolean {
 export function toucheSeuleFermeEncart(key: string): boolean {
   return key === ' ' || key === 'Spacebar' || key === 'Enter' || key === 'Escape';
 }
+
+/** Échap dans une zone de texte ou un champ : il en retire le focus, et il ferme aussi la fenêtre ouverte (un seul Échap suffit). */
+export function echapDansChamp(key: string, cible: { tagName: string } | null): boolean {
+  return key === 'Escape' && cible !== null && (cible.tagName === 'TEXTAREA' || cible.tagName === 'INPUT');
+}
+
+/** Espace pendant qu'une fenêtre est ouverte et qu'un bouton a le focus : il active le bouton (usage standard), il ne met pas le jeu en pause. */
+export function espaceActiveBouton(fenetreOuverte: boolean, cible: { tagName: string } | null): boolean {
+  return fenetreOuverte && cible !== null && cible.tagName === 'BUTTON';
+}

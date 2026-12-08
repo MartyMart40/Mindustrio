@@ -29,6 +29,7 @@ const GARDE_DEFENSE = { attente: 10 };
 import { defenseAdvice } from './defense';
 import type { DefenseAdvice } from './defense';
 import { DominationPanel, StartScreen, planetName, targetList } from './planet';
+import { CONSEILS_REVUS, INTRO_KEY } from './conseils';
 import { GardeFocus, marquerDialogue, toucheFermeEncart } from './focus';
 import { FondTitre } from './ecranTitre';
 import { conquestStatus } from '../sim/planet';
@@ -90,6 +91,8 @@ export interface HudActions {
   swarm(gene: string): CmdResult;
   adapter(id: string): CmdResult;
   saveNow(): boolean;
+  /** « Revoir les conseils » : bulles de découverte et autres conseils vus une fois */
+  revoirConseils(): void;
   loadLast(): boolean;
   hasSave(): boolean;
   /** instantané du début de l'assaut précédent (ou à défaut de l'assaut en cours) */
@@ -220,7 +223,6 @@ const ICON_HAND = svg('<path d="M7 11V5.5a1.2 1.2 0 0 1 2.4 0V10M9.4 10V4.2a1.2 
 const ICON_TARGET = svg('<circle cx="10" cy="10" r="5"/><circle cx="10" cy="10" r="1.2" fill="currentColor"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3"/>');
 const ICON_LIST = svg('<path d="M7 5h10M7 10h10M7 15h10"/><circle cx="3.6" cy="5" r="1" fill="currentColor"/><circle cx="3.6" cy="10" r="1" fill="currentColor"/><circle cx="3.6" cy="15" r="1" fill="currentColor"/>');
 const ICON_MAP = svg('<path d="M3 5l4.5-2 5 2L17 3v12l-4.5 2-5-2L3 17zM7.5 3v12M12.5 5v12"/>');
-const INTRO_KEY = 'voracine.intro';
 const MAP_KEY = 'voracine.carte';
 /** Durée (ms) pendant laquelle la colonne de vue reste dépliée hors outil, avant de rendre la place à la barre rapide. */
 const CORNER_OPEN_MS = 8000;
@@ -1622,6 +1624,13 @@ export class Hud {
     });
     this.refreshGuideBtns = () => { for (let i = 0; i < gEls.length; i++) gEls[i].classList.toggle('vx-on', gBtns[i][1] === this.objShown); };
     this.refreshGuideBtns();
+    const conseils = h('div', 'vx-confort-row', undefined, confort);
+    h('span', 'vx-confort-label', 'Conseils', conseils);
+    const cc = h('div', 'vx-confort-choices', undefined, conseils);
+    const revoir = h('button', 'vx-btn vx-confort-btn', 'Revoir les conseils', cc);
+    const revu = h('span', 'vx-hint vx-conseils-ok', '', conseils);
+    revu.setAttribute('role', 'status');
+    revoir.addEventListener('click', () => { this.act.revoirConseils(); revu.textContent = CONSEILS_REVUS; this.status(CONSEILS_REVUS); });
     h('h3', undefined, 'Partie', this.menuPanel);
     this.menuPlanet = h('p', 'vx-hint', '', this.menuPanel);
     const row = h('div', 'vx-menu-row', undefined, this.menuPanel);

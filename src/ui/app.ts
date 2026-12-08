@@ -97,6 +97,8 @@ import { canPlaceOrgan } from '../sim/organs';
 import { brainR, brainSize, lashRange, maxRoots, noduleSector, rootCount } from '../render/brain';
 import { Camera } from '../render/camera';
 import { observerRencontres } from './bestiaire';
+import { reinitialiserConseils } from './conseils';
+import { echapDansChamp, espaceActiveBouton } from './focus';
 import { Bulles, contexteBulle, nouveautesVues } from './bulles';
 import { SessionPhoto, composerPrise, dateDuJour, dessinerChaleur, echelleSortie, etatInitial, heureForcee, unitesChaudes } from './modePhoto';
 import { InterfacePhoto } from './modePhotoUi';
@@ -918,6 +920,7 @@ export function mount(root: HTMLElement): void {
     adapter: (id) => command({ type: 'adapter', id }, true),
     overdrive: () => command({ type: 'surregime' }),
     saveNow: () => writeSave(),
+    revoirConseils: () => reinitialiserConseils(bulles),
     photo: () => takePhoto(),
     loadLast: () => { const t = readSave(); return !!t && loadText(t) === null; },
     hasWaveSave: () => !!waveSave(),
@@ -2480,7 +2483,7 @@ export function mount(root: HTMLElement): void {
   const TOOLS: Tool[] = [{ kind: 'tentacule' }, ...ORGAN_ORDER.map((o) => ({ kind: 'organe', organ: o }) as Tool)];
   window.addEventListener('keydown', (e) => {
     const tg = e.target as HTMLElement | null;
-    if (tg && (tg.tagName === 'TEXTAREA' || tg.tagName === 'INPUT')) { if (e.key === 'Escape') tg.blur(); return; }
+    if (tg && (tg.tagName === 'TEXTAREA' || tg.tagName === 'INPUT')) { if (echapDansChamp(e.key, tg)) { tg.blur(); hud.close(); } return; }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && (undo || undoOrg || undoRet)) { e.preventDefault(); if (undo) undoPush(); else if (undoRet) undoRetrait(); else undoOrgane(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     // l’encart « Pour commencer » retient le jeu en pause : au clavier, une touche le referme (Espace, Entrée et Échap ne font alors que cela)
@@ -2515,6 +2518,8 @@ export function mount(root: HTMLElement): void {
     }
     if (!game) return;
     if (k === ' ' || e.code === 'Space') {
+      // fenêtre ouverte et bouton focalisé : Espace active le bouton (le navigateur s’en charge), pas de pause
+      if (espaceActiveBouton(hud.open !== 'aucun', tg)) return;
       e.preventDefault();
       if (!game.gameOver) setSpeed(speed === 0 ? lastSpeed || 1 : 0);
       return;
