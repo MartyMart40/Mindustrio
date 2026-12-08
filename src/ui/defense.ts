@@ -10,7 +10,7 @@ import { canPlaceOrgan } from '../sim/organs';
 import { previewWave } from '../sim/waves';
 import { TPS } from '../sim/types';
 import type { GameState, HumanId, OrganId } from '../sim/types';
-import { compass } from './dom';
+import { compass, num } from './dom';
 import { fragmentAConseiller } from './meteores';
 import type { Objective } from './objectives';
 
@@ -222,7 +222,7 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
   const income = (): DefenseAdvice => {
     const fer = (state.stock.minerai_fer || 0) >= 20 && digesteurs === 0 && state.evo.stage >= (ORGANS.digesteur.stage || 1);
     const empty = ctx.empty || 0;
-    const rate = (Math.round(ctx.net * 10) / 10).toString().replace('.', ',');
+    const rate = num(ctx.net, 1);
     // des nodules sans arbre : la cause est connue, le remède est un nouveau bosquet
     if (empty > 0 && !fer) {
       return {

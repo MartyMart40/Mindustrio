@@ -7,6 +7,7 @@
  */
 import { dureeTexte } from './galaxie';
 import type { RecordPlanete, Stockage } from './galaxie';
+import { fmtExact, num } from './dom';
 
 export const RECAP_KEY = 'voracine.recap.v1';
 export const PHOTO_KEY = 'voracine.recap.photo.v1';
@@ -401,7 +402,7 @@ export interface Recap {
   mention: Mention;
 }
 
-const milliers = (n: number): string => String(Math.max(0, Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const milliers = fmtExact;
 
 const entier = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
@@ -505,9 +506,9 @@ export function plafond(v: number): number {
 
 /** « 12 k », « 1,5 k », « 340 » : pour les graduations. */
 export function court(n: number): string {
-  if (n >= 1e6) return String(Math.round(n / 1e5) / 10).replace('.', ',') + ' M';
-  if (n >= 1000) return String(Math.round(n / 100) / 10).replace('.', ',') + ' k';
-  return String(Math.round(n));
+  if (n >= 1e6) return num(n / 1e6, 1) + ' M';
+  if (n >= 1000) return num(n / 1000, 1) + ' k';
+  return fmtExact(n);
 }
 
 export interface Courbe {

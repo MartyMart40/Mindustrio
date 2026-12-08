@@ -3,7 +3,7 @@ import { ADAPTS, ADAPT_RULES, PALIERS } from '../content/content';
 import { adaptOffer, adaptPending, pulsionStatus } from '../sim/milieu';
 import { paliersStatus } from '../sim/sites';
 import type { Cost, GameState } from '../sim/types';
-import { costWords } from './widgets';
+import { costWords, num } from './widgets';
 
 const mmss = (sec: number): string => Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
 
@@ -14,7 +14,7 @@ export function pulsionVue(state: GameState): { court: string; long: string; rat
   const have = Math.min(p.want, Math.floor(p.have));
   const court = 'Pulsion ' + have + '/' + p.want + ', ' + mmss(p.left);
   const m = Math.floor(p.left / 60), ss = String(p.left % 60).padStart(2, '0');
-  const serie = p.mult > 1 ? ', série x' + p.mult.toFixed(1).replace('.', ',') : '';
+  const serie = p.mult > 1 ? ', série x' + num(p.mult, 1) : '';
   const long = p.def.name + ' : ' + p.def.desc + ' Reste ' + m + ' min ' + ss + ' s. Récompense : ' + costWords(p.def.reward as Cost) + serie + '.';
   const ratio = p.want > 0 ? Math.max(0, Math.min(1, p.have / p.want)) : 0;
   return { court, long, ratio };

@@ -147,7 +147,7 @@ export function noterConquete(r: Records, planete: number, tics: number, assauts
 
 /** « 43 min 12 s » (ou « 1 h 05 min »). */
 export function dureeTexte(secondes: number): string {
-  const s = Math.max(0, Math.floor(secondes));
+  const s = Math.max(0, Math.floor(Number.isFinite(secondes) ? secondes : 0));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
   if (h > 0) return h + ' h ' + String(m).padStart(2, '0') + ' min';
   return m + ' min ' + String(r).padStart(2, '0') + ' s';
