@@ -28,6 +28,7 @@ import { economieAdvice } from './economie';
 /** secondes de jeu pendant lesquelles le conseil d'économie attend après un conseil de défense, pour ne pas alterner avec lui */
 const GARDE_DEFENSE = { attente: 10 };
 import { defenseAdvice } from './defense';
+import { conseilNeurogel } from './neurogel';
 import type { DefenseAdvice } from './defense';
 import { DominationPanel, StartScreen, planetName, targetList } from './planet';
 import { CONSEILS_REVUS, INTRO_KEY } from './conseils';
@@ -278,7 +279,7 @@ export class Hud {
   private advice: DefenseAdvice | null = null; private adviceTick = -100; private adviceShown: DefenseAdvice | null = null; private adviceShownAt = 0;
   /** dernier tic où le guide de défense avait un conseil : l'économie attend un peu après, pour ne pas clignoter */
   private defenseSeen = -1e9;
-  private objGo!: HTMLButtonElement;
+  private objGo!: HTMLButtonElement; private objVoir: { type: OrganId; id?: number } | null = null;
   private objDo!: HTMLButtonElement;
   private sideEl!: HTMLElement; private objTog!: HTMLButtonElement; private objShown = false; private bacObj = false; private objPref: '' | '0' | '1' = '';
   private objStep!: HTMLElement; private guideKey = '';
@@ -701,7 +702,7 @@ export class Hud {
     o.root.insertBefore(this.objGo, o.body);
     this.objGo.title = 'Amène la vue sur ce que l’objectif demande';
     this.objGo.hidden = true;
-    this.objGo.addEventListener('click', () => { o.root.classList.remove('vx-unfolded'); this.act.showGoal(); });
+    this.objGo.addEventListener('click', () => { o.root.classList.remove('vx-unfolded'); const v = this.objVoir; if (v) this.act.tuneFirst(v.type, v.id); else this.act.showGoal(); });
     this.objDo = h('button', 'vx-btn vx-obj-go vx-obj-do', 'Fais-le');
     o.root.insertBefore(this.objDo, o.body);
     this.objDo.title = 'Pose pour toi ce que le guide demande, après confirmation';
@@ -3135,6 +3136,13 @@ export class Hud {
         try { this.advice = siegeAdvice(state); } catch { this.advice = null; }
         if (this.advice) this.defenseSeen = state.tick;
       }
+      if (!this.advice && state.tick - this.defenseSeen >= GARDE_DEFENSE.attente * TPS && state.evo.stage === 3) {
+        // le neurogel retarde le stade 4 : durée au rythme actuel et glandes à y mettre (se tait si le verdict de Production en parle déjà)
+        try {
+          const pire = pireLigne(analyserProd(state, this.meter));
+          this.advice = conseilNeurogel(state, { revenu: this.meter.rate('neurogel', 60), verdictNeurogel: pire?.id === 'neurogel', autres: { chitine: this.meter.rate('chitine', 60), methane: this.meter.rate('methane', 60), or: this.meter.rate('or', 60), ichor: this.meter.rate('ichor', 60) } });
+        } catch { this.advice = null; }
+      }
       if (!this.advice && state.tick - this.defenseSeen >= GARDE_DEFENSE.attente * TPS) try { this.advice = economieAdvice(state, { parMin: { or: this.meter.rate('or', 60) * 60, fer: this.meter.rate('fer', 60) * 60 } }); } catch { this.advice = null; }
     }
     // les conseils de revenu et d'économie ne s'enchaînent pas à la volée : celui qui s'affiche reste au moins 30 s de jeu
@@ -3156,7 +3164,8 @@ export class Hud {
     // l'avertissement « bientôt » n'a plus de sens quand l'assaut a déjà commencé
     const enCours = state.waves.phase === 'assaut' && !adv && next >= 0 && list[next].id === 'epine';
     this.texteAvecOutil(this.objLine, adv ? adv.text : enCours ? 'L’assaut est en cours : pose une épine sur le tapis vivant' : next >= 0 ? list[next].text : 'Tout est accompli. La planète est à toi.');
-    this.objGo.hidden = !(this.objective && this.objective.cible);
+    this.objGo.hidden = !(this.objective && (this.objective.cible || (adv && adv.voir)));
+    this.objVoir = adv && adv.voir ? adv.voir : null;
     if (!first) for (const o of fresh) this.toast(o.text, 'good', undefined, 'objectif:' + o.text, true);
     this.objList.textContent = '';
     // la dernière accomplie, puis les trois suivantes

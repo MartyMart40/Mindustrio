@@ -133,6 +133,8 @@ export interface DefenseAdvice extends Objective {
   step: (tool: { kind: string; organ?: string }, touch: boolean) => string;
   /** organes que le geste « Fais-le » posera (conseils d'économie) */
   poses?: number;
+  /** fiche d'organe où mène le bouton Voir (au lieu de la vue sur le but) */
+  voir?: { type: OrganId; id?: number };
 }
 
 export interface AdviceCtx {
