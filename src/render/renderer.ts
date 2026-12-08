@@ -46,6 +46,7 @@ import type { Etirement } from './etirement';
 import { ChampFoulee } from './herbeFoulee';
 import { alerteBombes, embrasementChute, faisceauZeppelin, ombreChute, parachute, surcoucheZeppelin, ZEP_L, ZEP_W, capChute } from './zeppelinDessin';
 import { surcoucheRouleau } from './rouleauDessin';
+import { sousGyrodyne, surcoucheGyrodyne, GYRO_ROTOR } from './gyrodyneDessin';
 import { posChute } from '../sim/zeppelin';
 import { VARIANTE_NEUTRE, couleurDouille, couleurVariante, courbeTouche, avanceDouille, opaciteDouille, echellePoussiere, reagitAuxCoups, reculTouche, suspensionCamion, varianteHumain } from './humainsVie';
 import type { Suspension } from './humainsVie';
@@ -3104,6 +3105,12 @@ export class Renderer {
         ombreBoss.moveTo(x + 2.4 + ZEP_L * 0.95, y + 3.8); ombreBoss.ellipse(x + 2.4, y + 3.8, ZEP_L * 0.95, ZEP_W * 0.92, ang, 0, TAU);
         continue;
       }
+      if (h.type === 'gyrodyne') {
+        // l'ombre du gyrodyne : disque du rotor et fuselage, nettement décalés (il vole haut), qui glissent sur la colonie
+        ombreBoss.moveTo(x + 1.1 + GYRO_ROTOR * 0.9, y + 1.9); ombreBoss.ellipse(x + 1.1, y + 1.9, GYRO_ROTOR * 0.9, GYRO_ROTOR * 0.8, 0, 0, TAU);
+        ombreBoss.moveTo(x + 1.1 + 2.4, y + 1.9); ombreBoss.ellipse(x + 1.1, y + 1.9, 2.4, 0.55, ang, 0, TAU);
+        continue;
+      }
       if (h.type === 'croiseur') {
         // l'ombre du croiseur : immense, étirée dans le sens du vol, qui glisse sur le sol sous lui
         ombreBoss.moveTo(x + 1.4 + r * 0.95, y + 2.4); ombreBoss.ellipse(x + 1.4, y + 2.4, r * 0.95, r * 0.42, ang, 0, TAU);
@@ -3123,6 +3130,7 @@ export class Renderer {
     // Zeppelin : ombres d'alerte des bombes, au sol sous les unités ; ombre de l'épave en chute
     const tZ = this.calm || this.reduced ? 0 : time;
     for (let i = 0; i < list.length; i++) if (list[i].type === 'zeppelin') alerteBombes(g, list[i], tZ, this.calm || this.reduced);
+    for (let i = 0; i < list.length; i++) if (list[i].type === 'gyrodyne') sousGyrodyne(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced);
     const chZ = state.chutesZep;
     if (chZ !== undefined) for (let i = 0; i < chZ.length; i++) ombreChute(g, chZ[i], state.tick - 1 + a, this.calm || this.reduced);
     if (list.length) {
@@ -3209,6 +3217,7 @@ export class Renderer {
       else drawHuman(g, h.type, x, y + pose.dy, vr.echelle, ha[i] + pose.rot, time, col, !this.lowDetail, this.neige, -1, vr.casque);
       if (h.type === 'brouilleur') dessinerBalise(g, x + rx, y + pose.dy + ry, ha[i] + pose.rot, vr.echelle, time, col, this.calm || this.reduced || this.lowDetail, styleCourant());
       if (h.type === 'zeppelin') surcoucheZeppelin(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail, col);
+      if (h.type === 'gyrodyne') surcoucheGyrodyne(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.type === 'rouleau') surcoucheRouleau(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.par !== undefined) parachute(g, x, y + ry, Math.min(1, 1 - h.par / BOSS.zeppelin.descent + 0.3), col);
       if (tirAge < 0.08) this.eclairBouche(h.type, x + rx, y + pose.dy + ry, ha[i] + pose.rot, courbeEclair(tirAge));

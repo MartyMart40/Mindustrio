@@ -319,6 +319,16 @@ export class Juice {
         if (this.vis(ev.x, ev.y, 14)) this.shake(2.6);
         break;
       }
+      case 'gyroAlerte': {
+        // départ de la ligne rouge : un anneau d'alerte rouge à l'entrée de la passe
+        this.ring(ev.x, ev.y, 0.5, 4, 0.9, C_ROUGE, 0.3, true);
+        break;
+      }
+      case 'gyroPasse': {
+        // la passe de mitraillage commence : un tremblement bref si elle est à l'écran (rien en Effets réduits)
+        if (!this.calm && !this.reduced && this.vis(ev.x, ev.y, 14)) this.shake(1.4);
+        break;
+      }
       case 'rouleauSoupape': {
         // soupape du Rouleau-forge : anneaux blancs du sifflet, gerbe de vapeur, un tremblement bref (rien en Effets réduits)
         this.ring(ev.x, ev.y, 0.6, 7, 1.2, C_EAU, 0.3, true);

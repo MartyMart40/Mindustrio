@@ -3540,6 +3540,7 @@ export class Hud {
     setClass(this.bossEl, 'vx-croiseur', b.type === 'croiseur');
     setClass(this.bossEl, 'vx-zeppelin', b.type === 'zeppelin');
     setClass(this.bossEl, 'vx-rouleau', b.type === 'rouleau');
+    setClass(this.bossEl, 'vx-gyrodyne', b.type === 'gyrodyne');
     setClass(this.bossEl, 'vx-soupape', b.etat === 'soupape ouverte');
     setClass(this.bossEl, 'vx-protege', b.nacelles.some((v) => v > 0));
     this.bossEl.setAttribute('aria-valuenow', String(b.pct));

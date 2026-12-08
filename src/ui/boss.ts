@@ -22,9 +22,12 @@ export interface BossBarre {
   critique: boolean;
   /** Zeppelin : vie de chaque nacelle, de 0 (détruite) à 1 ; vide pour les autres boss. */
   nacelles: number[];
-  /** Rouleau-forge : phase du cycle (« blindé » ou « soupape ouverte ») ; vide pour les autres boss. */
+  /** Rouleau-forge : phase du cycle (« blindé » ou « soupape ouverte ») ; Gyrodyne-faucheur : sa phase ; vide pour les autres boss. */
   etat: string;
 }
+
+/** Gyrodyne-faucheur : mot affiché dans la barre selon sa phase (0 approche, 1 alerte, 2 passe, 3 stationnaire, 4 retrait, 5 départ). */
+const ETAT_GYRODYNE = ['approche', 'passe annoncée', 'mitraille', 'plane sur le cerveau', 'hors de portée', 'repart'];
 
 /** Boss à afficher dans la barre d'en haut : le plus costaud des boss vivants, ou null. Pur. */
 export function bossBarre(state: GameState): BossBarre | null {
@@ -33,7 +36,7 @@ export function bossBarre(state: GameState): BossBarre | null {
   for (const h of state.humans.values()) {
     if (h.hp <= 0 || !estBossType(h.type)) continue;
     n++;
-    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac, etat: h.type === 'rouleau' ? (h.cd3 === 1 ? 'soupape ouverte' : 'blindé') : '' };
+    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac, etat: h.type === 'rouleau' ? (h.cd3 === 1 ? 'soupape ouverte' : 'blindé') : h.type === 'gyrodyne' ? ETAT_GYRODYNE[h.cd3 ?? 0] ?? '' : '' };
   }
   if (best === null) return null;
   const frac = Math.max(0, Math.min(1, best.maxHp > 0 ? best.hp / best.maxHp : 0));
@@ -44,14 +47,14 @@ export function bossBarre(state: GameState): BossBarre | null {
 /**
  * Prochain assaut de boss à partir de l'assaut courant (inclus s'il est en calme), ou null s'il n'y en a pas dans les 40 prochains.
  * Le boss de l'assaut annoncé est celui décidé par la simulation ; les suivants sont prévus d'après le stade actuel. `sansMecha` :
- * saute le Mécha-goliath ; `sansRouleau` : saute le Rouleau-forge (boss d'épreuve). Pur.
+ * saute le Mécha-goliath ; `sansRouleau` : saute les boss d'épreuve (Rouleau-forge, Gyrodyne-faucheur). Pur.
  */
 export function bossProchain(state: GameState, sansMecha = false, sansRouleau = false): { boss: HumanId; assaut: number } | null {
   const w = state.waves;
   const from = w.phase === 'assaut' ? w.number + 1 : w.number;
   for (let n = from; n < from + 40; n++) {
     const b = bossDe(state, n);
-    if (b !== null && !(sansMecha && b === 'mecha') && !(sansRouleau && b === 'rouleau')) return { boss: b, assaut: n };
+    if (b !== null && !(sansMecha && b === 'mecha') && !(sansRouleau && (b === 'rouleau' || b === 'gyrodyne'))) return { boss: b, assaut: n };
   }
   return null;
 }
@@ -79,6 +82,12 @@ export function preavisBoss(planet: number, stade: number, numero: number, mecha
   if (R.force === 0 && bossOf(planet, R.assaut) === 'rouleau' && numero < R.assaut && numero >= R.assaut - PREAVIS_BOSS_ASSAUTS) {
     return { id: 'boss-preavis:rouleau:' + planet, texte: 'Un ' + HUMANS.rouleau.name + ' accompagnera l’assaut ' + R.assaut + ' : prépare une seconde ligne de parois derrière la première, et garde des créatures en réserve pour sa soupape.' };
   }
+  // Gyrodyne-faucheur : première épreuve antiaérienne, trois assauts avant, avec la parade à poser
+  const G = BOSS.gyrodyne;
+  if (G.force === 0 && bossOf(planet, G.assaut) === 'gyrodyne' && numero < G.assaut && numero >= G.assaut - PREAVIS_BOSS_ASSAUTS) {
+    const ciel = stade >= ORGANS.lanceciel.stage ? ', et un lance-ciel (Défense) dès que tu peux' : '';
+    return { id: 'boss-preavis:gyrodyne:' + planet, texte: 'Un ' + HUMANS.gyrodyne.name + ' survolera l’assaut ' + G.assaut + ' : un hélicoptère que seule ta défense antiaérienne peut toucher. Pose dès maintenant 2 ou 3 aiguillons près du cerveau' + ciel + '. Sans cela il fauchera tes tentacules et repartira sans mal.' };
+  }
   const p = premierBoss(planet);
   if (mechaDone || numero >= p.assaut || numero < p.assaut - PREAVIS_BOSS_ASSAUTS) return null;
   const nom = HUMANS[p.boss].name;
@@ -90,6 +99,7 @@ export function preavisBoss(planet: number, stade: number, numero: number, mecha
 
 /** Phrase d'annonce d'un boss, pour le panneau Assaut et la notification. */
 export function bossAnnonce(boss: HumanId, assaut: number): string {
+  if (boss === 'gyrodyne') return 'Assaut ' + assaut + ' : le Gyrodyne-faucheur approche. Épreuve : ta première défense antiaérienne. Il fauche en passes (ligne rouge au sol), seuls aiguillons et lance-ciel l’atteignent.';
   if (boss === 'rouleau') return 'Assaut ' + assaut + ' : le Rouleau-forge approche. Épreuve : tiens un second anneau de défense, et concentre tout ton tir quand sa soupape s’ouvre.';
   if (boss === 'zeppelin') return 'Assaut ' + assaut + ' : le Zeppelin-forteresse approche. Tapis de bombes, parachutistes et projecteur : seul le ciel peut l’atteindre. Détruis d’abord ses nacelles.';
   if (boss === 'mecha') return 'Assaut ' + assaut + ' : le Mécha-goliath approche. Son canon abat un organe par tir, de très loin. Abats-le de près.';
@@ -98,6 +108,7 @@ export function bossAnnonce(boss: HumanId, assaut: number): string {
 
 /** Résumé d'un boss pour la ligne d'état du panneau Assaut. */
 export function bossResume(boss: HumanId): string {
+  if (boss === 'gyrodyne') return 'le Gyrodyne-faucheur mène la charge : passes de mitraillage sur une ligne rouge, puis il plane sur le cerveau. Seule ta défense antiaérienne le touche.';
   if (boss === 'rouleau') return 'le Rouleau-forge mène la charge : il écrase tout sur sa route, blindé, sauf quand sa soupape siffle.';
   if (boss === 'zeppelin') return 'le Zeppelin-forteresse mène la charge : bombes en tapis, parachutistes, projecteur. Seuls les tirs aériens le touchent.';
   return boss === 'mecha'
@@ -107,6 +118,7 @@ export function bossResume(boss: HumanId): string {
 
 /** Conseil court d'affrontement, affiché une fois. */
 export function bossConseil(boss: HumanId): string {
+  if (boss === 'gyrodyne') return 'Le Gyrodyne-faucheur vole : les parois ne l’arrêtent pas, seuls l’aiguillon, le lance-ciel, la méduse-sentinelle et tes créatures volantes le touchent. Une ligne rouge au sol annonce chaque passe de mitraillage, ' + Math.round(BOSS.gyrodyne.alerte / 30) + ' s avant : il fauche tout ce qui s’y trouve. Entre deux passes il plane ' + Math.round(BOSS.gyrodyne.stationne / 30) + ' s au-dessus du cerveau, à portée de tes aiguillons : c’est là qu’il encaisse. Sans défense aérienne, il repart de lui-même au bout de ' + Math.round(BOSS.gyrodyne.tenue / 30) + ' s.';
   if (boss === 'rouleau') return 'Le Rouleau-forge ne tire pas : il écrase parois, organes et tentacules sous ses rouleaux. Blindé et fumant, il ne subit que ' + Math.round(BOSS.rouleau.blinde * 100) + ' % des dégâts ; toutes les ' + Math.round((BOSS.rouleau.chauffe + BOSS.rouleau.soupape) / 30) + ' s, sa soupape s’ouvre pendant ' + Math.round(BOSS.rouleau.soupape / 30) + ' s (vapeur blanche et sifflet) : il s’arrête et subit ' + Math.round(BOSS.rouleau.ouvert * 100) + ' %. Tiens deux anneaux de défense, et lance tes créatures et ton tir à ce moment.';
   if (boss === 'zeppelin') return 'Le Zeppelin-forteresse vole au-dessus de tout et ne subit presque rien tant qu’une de ses nacelles-canons tient : détruis d’abord les nacelles (chacune lui retire une capacité), puis perce l’enveloppe. Des ombres rouges au sol annoncent les bombes, 1,5 s avant : écarte tes créatures. Ce qu’éclaire son projecteur encaisse plus : abats les parachutistes.';
   return boss === 'mecha'
@@ -134,6 +146,11 @@ export function bossConseilAerien(state: GameState, boss: HumanId): string | nul
     if (aDefenseAerienne(state)) return null;
     return 'Tu n’as aucun moyen de toucher l’air : le Zeppelin-forteresse ne peut être touché que par le ciel. Construis un Aérodrome (libellules irisées) ou des organes antiaériens : des Lance-ciel (Défense, stade 3), les plus efficaces contre lui, des aiguillons près du cerveau, des méduses-sentinelles, une ruche ailée.';
   }
+  if (boss === 'gyrodyne') {
+    if (aDefenseAerienne(state)) return null;
+    return 'Tu n’as aucune défense antiaérienne : le Gyrodyne-faucheur fauchera tes tentacules sans que rien ne l’arrête. Pose 2 ou 3 aiguillons près du cerveau (Défense, stade 2)'
+      + (state.evo.stage >= ORGANS.lanceciel.stage ? ', et un lance-ciel (Défense) : il porte bien plus loin.' : '.');
+  }
   if (boss !== 'croiseur' || aDefenseAerienne(state)) return null;
   const stade = state.evo.stage >= ORGANS.meduse.stage;
   return 'Tu n\u2019as aucune défense antiaérienne : le Croiseur passera sans mal. Pose des aiguillons près du cerveau'
@@ -143,6 +160,7 @@ export function bossConseilAerien(state: GameState, boss: HumanId): string | nul
 /** Alerte à l'arrivée du boss. */
 export function bossArrivee(boss: HumanId): string {
   if (boss === 'rouleau') return 'Le Rouleau-forge avance !';
+  if (boss === 'gyrodyne') return 'Le Gyrodyne-faucheur est sur nous !';
   return boss === 'mecha' ? 'Le Mécha-goliath entre en jeu !' : boss === 'zeppelin' ? 'Le Zeppelin-forteresse est au-dessus de nous !' : 'Le Croiseur aérien est sur nous !';
 }
 

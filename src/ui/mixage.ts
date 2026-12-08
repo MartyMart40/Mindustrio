@@ -61,6 +61,7 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   // Zeppelin : sifflement discret, bombes sourdes et fréquentes (sous les alertes)
   zepSiffle: 0.85,
   rouleauSifflet: 0.9,
+  gyroAlerte: 0.85, gyroRafale: 0.8, gyroRotor: 0.7,
   zepBombe: 0.75,
   // lance-ciel : fwoump grave et sec, fréquent (plusieurs organes), sous les alertes
   fwoump: 0.7,
