@@ -16,6 +16,7 @@ import { BASE_MODS, CREATURES, DIFFICULTIES, ORGANS, PALIERS_V, SERPENT, WAVES }
 import { fortressPhaseOf, garrisonMax, seedTargets } from './scale';
 import { assainirVessies } from './vessie';
 import { assainirFanaux } from './fanal';
+import { assainirEntites, assainirNombres, stockSain } from './saveSain';
 import { emptyStock } from './stock';
 import type { Chunk, CreatureId, GameState, ItemId, Segment } from './types';
 import { tkey } from './types';
@@ -52,17 +53,21 @@ function packSegments(segs: Map<number, Segment>): number[] {
 
 function unpackSegments(v: number[]): Map<number, Segment> {
   const segs = new Map<number, Segment>();
+  if (!Array.isArray(v)) return segs; // liste abîmée : plus de segments (le cerveau reste)
   for (let i = 0; i + SEG_FIELDS <= v.length; i += SEG_FIELDS) {
     const x = v[i], y = v[i + 1];
+    // un segment dont la position ou la vie est abîmée (null, texte, NaN) est écarté ; les autres champs numériques reprennent une valeur sûre
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isFinite(v[i + 3]) || !Number.isFinite(v[i + 4]) || v[i + 4] <= 0) continue;
+    const nb = (k: number, d: number): number => (Number.isFinite(v[i + k]) ? v[i + k] : d);
     let parent = v[i + 2];
     if (parent <= -2 && parent >= -5) {
       const d = (-2 - parent) * 2;
       parent = tkey(x + PARENT_DIRS[d], y + PARENT_DIRS[d + 1]);
     }
     const g: Segment = {
-      x, y, parent, hp: v[i + 3], maxHp: v[i + 4], flowed: v[i + 5], level: v[i + 6],
-      item: v[i + 7] < 0 ? null : ITEM_CODES[v[i + 7]] ?? null, progress: v[i + 8], rooted: v[i + 9] === 1,
-      absorbTimer: v[i + 10], connected: false, organ: 0, rr: v[i + 11],
+      x, y, parent: Number.isFinite(parent) ? parent : -1, hp: Math.min(v[i + 3], v[i + 4]), maxHp: v[i + 4], flowed: nb(5, 0), level: nb(6, 1),
+      item: v[i + 7] < 0 ? null : ITEM_CODES[v[i + 7]] ?? null, progress: nb(8, 0), rooted: v[i + 9] === 1,
+      absorbTimer: nb(10, 0), connected: false, organ: 0, rr: nb(11, 0),
     };
     const flag = v[i + 12];
     if ((flag & 3) === 1) g.auto = true;
@@ -111,11 +116,16 @@ export function deserialize(text: string): GameState {
     throw new Error('Sauvegarde incompatible');
   }
   raw.version = SAVE_VERSION;
+  if (!Number.isFinite(raw.planet) || raw.planet < 1) raw.planet = 1; // planète abîmée : la première
   if (!Array.isArray(raw.chunks)) raw.chunks = [];
   const chunks = new Map<string, Chunk>();
-  for (const [cx, cy, diff] of raw.chunks as [number, number, number[]][]) {
-    const c = generateChunk(raw.seed, cx, cy, raw.planet ?? 1);
-    for (let i = 0; i < diff.length; i += 2) {
+  for (const entree of raw.chunks as unknown[]) {
+    if (!Array.isArray(entree)) continue;
+    const [cx, cy, diff] = entree as [number, number, number[]];
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Array.isArray(diff)) continue; // morceau abîmé : régénéré depuis la graine au besoin
+    const c = generateChunk(raw.seed, cx, cy, raw.planet);
+    for (let i = 0; i + 1 < diff.length; i += 2) {
+      if (!Number.isInteger(diff[i]) || diff[i] < 0 || diff[i] >= c.nodeAmount.length || !Number.isFinite(diff[i + 1])) continue;
       const v = diff[i + 1], amount = v & 0xffff, kind = v >>> 16;
       c.nodeAmount[diff[i]] = amount;
       if (kind !== 0) c.nodeKind[diff[i]] = kind;
@@ -133,6 +143,7 @@ export function deserialize(text: string): GameState {
   state.creatures = map(raw.creatures);
   state.humans = map(raw.humans);
   state.outposts = map(raw.outposts);
+  assainirEntites(state); // entités tronquées, de type inconnu ou sans position : écartées
   // sim-07 : une sauvegarde d'avant la garnison finie reçoit une réserve pleine, et la forteresse ouverte la phase de sa vie
   for (const p of state.outposts.values()) {
     if (p.kind !== 'bastion' && p.kind !== 'forteresse') continue;
@@ -150,7 +161,7 @@ export function deserialize(text: string): GameState {
   for (const job of state.growth) if (job.id > maxId) maxId = job.id;
   state.nextId = Number.isFinite(raw.nextId) && raw.nextId > maxId ? raw.nextId : maxId + 1;
   state.gameOver = raw.gameOver === true;
-  const evo = raw.evo ?? {};
+  const evo = raw.evo !== null && typeof raw.evo === 'object' ? raw.evo : {};
   state.evo = {
     stage: Number.isFinite(evo.stage) ? evo.stage : 1, done: Array.isArray(evo.done) ? evo.done : [], levels: evo.levels ?? {},
     mods: { ...BASE_MODS, ...evo.mods }, crossWater: evo.crossWater === true, crossRock: evo.crossRock === true,
@@ -158,17 +169,17 @@ export function deserialize(text: string): GameState {
   const diff = DIFFICULTIES[raw.difficulty as keyof typeof DIFFICULTIES] ?? DIFFICULTIES.normal;
   state.waves = {
     number: 1, phase: 'calme', timer: Math.round(WAVES.firstDelay * diff.calm), dir: 0, alerte: 0, queue: [], spawnTimer: 0,
-    ...raw.waves,
+    ...(raw.waves !== null && typeof raw.waves === 'object' ? raw.waves : {}),
   };
   if (!Array.isArray(state.waves.queue)) state.waves.queue = [];
-  if (!raw.brain || !Number.isFinite(raw.brain.hp)) throw new Error('Sauvegarde incompatible');
+  if (!raw.brain || typeof raw.brain !== 'object' || !Number.isFinite(raw.brain.hp)) throw new Error('Sauvegarde incompatible');
   state.tapis = new Set();
   state.organAt = new Map();
   state.events = [];
   state.fx = [];
   // anciennes sauvegardes : les champs ajoutés depuis prennent leur valeur par défaut
-  state.stock = { ...emptyStock(), ...raw.stock };
-  const stats = raw.stats ?? {};
+  state.stock = stockSain(raw.stock);
+  const stats = raw.stats !== null && typeof raw.stats === 'object' ? raw.stats : {};
   state.stats = {
     absorbed: { ...emptyStock(), ...stats.absorbed },
     produced: { ...emptyStock(), ...stats.produced },
@@ -194,8 +205,9 @@ export function deserialize(text: string): GameState {
   if (!Array.isArray(raw.sites)) { state.sites = []; seedSites(state); }
   state.career = {
     planets: 0, waves: 0, humansKilled: 0, outpostsDestroyed: 0, animalsEaten: 0, segmentsGrown: 0, ticks: 0,
-    ...raw.career,
+    ...(raw.career !== null && typeof raw.career === 'object' ? raw.career : {}),
   };
+  assainirNombres(state); // nombres abîmés (null, négatifs, textes), listes et états annexes douteux
   // sauvegarde d'avant les organes de traitement sur le tapis : digesteurs et glandes greffés sur un
   // segment restent où ils sont et puisent désormais dans le stock (leur ancien tampon est oublié)
   for (const o of state.organs.values()) {

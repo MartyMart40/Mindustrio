@@ -1002,7 +1002,13 @@ export class Hud {
   private cat = ''; private catBtns = new Map<string, HTMLButtonElement>();
 
   private usage(): Record<string, number> {
-    try { return JSON.parse(window.localStorage.getItem(USAGE_KEY) || '{}') as Record<string, number>; } catch { return {}; }
+    try {
+      const o = JSON.parse(window.localStorage.getItem(USAGE_KEY) || '{}') as unknown;
+      const u: Record<string, number> = {};
+      // un stockage abîmé (null, tableau, nombres douteux) repart de zéro
+      if (o !== null && typeof o === 'object' && !Array.isArray(o)) for (const [k, v] of Object.entries(o)) if (typeof v === 'number' && Number.isFinite(v) && v > 0) u[k] = v;
+      return u;
+    } catch { return {}; }
   }
   private bumpUsage(organ: OrganId): void {
     const u = this.usage(); u[organ] = (u[organ] || 0) + 1;
@@ -2015,7 +2021,7 @@ export class Hud {
     const planet = (state as { planet?: number }).planet || 1;
     const score = (planet - 1) * 1000 + waves;
     let best = { score: 0, waves: 0, planet: 1 };
-    try { const r = JSON.parse(window.localStorage.getItem('voracine.record') || 'null'); if (r && typeof r.score === 'number') best = r; } catch { /* rien */ }
+    try { const r = JSON.parse(window.localStorage.getItem('voracine.record') || 'null'); if (r && typeof r.score === 'number' && Number.isFinite(r.score) && typeof r.waves === 'number' && Number.isFinite(r.waves) && typeof r.planet === 'number' && Number.isFinite(r.planet)) best = r; } catch { /* rien */ }
     if (waves <= 0 && planet <= 1 && best.score <= 0) { this.defeatRecord.textContent = ''; this.defeatRecord.classList.remove('vx-new'); return; }
     if (score > best.score) {
       this.defeatRecord.textContent = 'Nouveau record personnel : ' + waves + (waves > 1 ? ' assauts survécus' : ' assaut survécu') + (planet > 1 ? ' sur la planète ' + planet : '') + '.';
