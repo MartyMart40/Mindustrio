@@ -45,7 +45,7 @@ import { DECALE_VISEE_PX, PEINTURE_ARME_MS, PEINTURE_MAX, boutonAnnulerLot, defi
 import { vibre } from './vibre';
 import { LINE_SNAP_TILES, countSubtree, isGhostConfirm, pickRemovable, poseText, removalText, snapFree } from './pose';
 import type { Retrait } from './pose';
-import { commandeConsigne, consigneModel, consignesAuxAutres } from './consignes';
+import { commandeConsigne, commandeDrapeauGeneral, commandeDrapeauPropre, consigneModel, consignesAuxAutres } from './consignes';
 import { avertissementEpargne, cibleOrgane, conseilTropCher, nonPayable } from './epargneUi';
 import { nomCible, raisonRefus } from '../sim/epargne';
 import { AUTO, planRemplacer, pointDuCamp } from '../sim/auto';
@@ -862,7 +862,7 @@ export function mount(root: HTMLElement): void {
     carteGalactique: () => carte.ouvrir(),
     setSpeed, selectTool, leverDrapeau, goto, showTypes, seeType, clearFocus,
     epargner, epargneAnnuler, epargneLancer,
-    closeInspect, fichePush, fichePont, nextDeposit, nextTrouble, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, doGoal, ficheSame, ficheCopyPlan, fichePastePlan, ficheNextPlan,
+    closeInspect, fichePush, fichePont, nextDeposit, nextTrouble, ficheNext, ficheRemove, ficheOrder, ficheOrderAll, ficheDrapeau, doGoal, ficheSame, ficheCopyPlan, fichePastePlan, ficheNextPlan,
     ficheTune: () => { const o = sel && sel.organ ? game.organs.get(sel.organ) : undefined; if (o) openTune(o); },
     buy: (id) => { const r = command({ type: 'evoluer', id }, true); hud.refreshEvolution(game); return r; },
     newGame: (d, seed) => newGame(seed, d, true, true),
@@ -1263,6 +1263,8 @@ export function mount(root: HTMLElement): void {
   let pontCible: Pt | null = null;
   /** Ruche flottante : organe qu'on mène (0 : aucun) et point choisi (confirmé par la barre ou par un second toucher) */
   let rucheVise = 0;
+  /** pose du drapeau propre d'une couveuse : id de la couveuse (0 : pas en pose) ; un toucher sur la carte le plante */
+  let drapeauVise = 0;
   let rucheCible: Pt | null = null;
   /** Arche volante : vrai quand on vise où la mener, et point choisi (confirmé par la barre ou par un second toucher) */
   let archeVise = false;
@@ -1275,7 +1277,7 @@ export function mount(root: HTMLElement): void {
   let cycloneCible: Pt | null = null;
   /** bac à sable : ce que le prochain toucher sur la carte fait apparaître (reste armé jusqu'à « Terminé ») */
   let bacVise: Visee | null = null;
-  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; colle = null; pontVise = 0; pontCible = null; rucheVise = 0; rucheCible = null; archeVise = false; archeCible = null; krakenVise = false; krakenCible = null; cycloneVise = false; cycloneCible = null; bacVise = null; };
+  const clearPending = (): void => { clearProposal(); ghost = null; removal = null; remKey = ''; geste = null; colle = null; pontVise = 0; pontCible = null; rucheVise = 0; rucheCible = null; drapeauVise = 0; archeVise = false; archeCible = null; krakenVise = false; krakenCible = null; cycloneVise = false; cycloneCible = null; bacVise = null; };
   /** « Lancer le pont » : ferme la fiche et attend la tuile de l'autre rive. */
   function fichePont(): void {
     const s = sel;
@@ -1770,6 +1772,18 @@ export function mount(root: HTMLElement): void {
     if (game.gameOver) return;
     if (colle) { colle.at = { x: t0.x, y: t0.y }; colle.key = ''; return; }
     if (pontVise) { actPont(t0); return; }
+    if (drapeauVise) {
+      // un toucher plante (ou déplace) le drapeau propre de la couveuse, puis la fiche revient
+      const id = drapeauVise;
+      if (command(commandeDrapeauPropre(id, t0)).ok) {
+        drapeauVise = 0;
+        hud.say('Drapeau de la couveuse planté : ses créatures en Chasse et en Assaut s’y rassemblent.', 'good', 'cmd:drapeau-couveuse');
+        sfx.play('uiValide');
+        const lines = selLinesNow();
+        if (lines) hud.showFiche(ficheModel(lines));
+      }
+      return;
+    }
     if (rucheVise) { actRuche(t0); return; }
     if (archeVise) { actArche(t0); return; }
     if (krakenVise) { actKraken(t0); return; }
@@ -1987,7 +2001,7 @@ export function mount(root: HTMLElement): void {
     const lines = selLinesNow();
     if (!lines) { closeInspect(); return null; }
     if (s.tuning) { if (!tune.openId) { sel = null; overlay.selected = null; } return lines; }
-    if (s.fresh || n % FICHE_REFRESH_FRAMES === 0) {
+    if (drapeauVise === 0 && (s.fresh || n % FICHE_REFRESH_FRAMES === 0)) {
       hud.showFiche(ficheModel(lines));
       if (s.fresh) { s.fresh = false; ensureVisible(s.organ ? s.wx : s.tx + 0.5, s.organ ? s.wy : s.ty + 0.5, !!s.force); }
     }
@@ -2083,6 +2097,25 @@ export function mount(root: HTMLElement): void {
     sfx.play('ui');
     const lines = selLinesNow();
     if (lines) hud.showFiche(ficheModel(lines));
+  }
+  /** « Envoyer au drapeau » : retour au drapeau général, ou passage en mode pose du drapeau propre. */
+  function ficheDrapeau(mode: 'poser' | 'general'): void {
+    const s = sel;
+    if (!s || !s.organ) return;
+    if (mode === 'general') {
+      if (!command(commandeDrapeauGeneral(s.organ)).ok) return;
+      sfx.play('ui');
+      const lines = selLinesNow();
+      if (lines) hud.showFiche(ficheModel(lines));
+      return;
+    }
+    const id = s.organ, garde = s;
+    selectTool({ kind: 'aucun' });
+    clearPending();
+    hud.hideFiche();
+    // la couveuse reste sélectionnée : son trait vers le drapeau se voit pendant la pose
+    sel = garde; overlay.selected = { x: garde.wx, y: garde.wy, r: 0.62 };
+    drapeauVise = id;
   }
   /** « Appliquer aux autres » : une commande de consigne par organe qui diffère. */
   function ficheOrderAll(): void {
@@ -2401,9 +2434,10 @@ export function mount(root: HTMLElement): void {
     }
     if (k === 'Escape') {
       if (hud.close()) return;
+      if (drapeauVise) { clearPending(); const lines = selLinesNow(); if (lines) hud.showFiche(ficheModel(lines)); return; }
       if (sel || tune.openId) { closeInspect(); return; }
       // d'abord la proposition ou le choix du départ, puis l'outil
-      if (proposal || picking || ghost || removal || geste || colle || pontVise || rucheVise || archeVise || krakenVise || cycloneVise || bacVise) { clearPending(); return; }
+      if (proposal || picking || ghost || removal || geste || colle || pontVise || rucheVise || drapeauVise || archeVise || krakenVise || cycloneVise || bacVise) { clearPending(); return; }
       if (bacPanel.ouvert) { bacPanel.fermer(); return; }
       selectTool({ kind: 'aucun' });
       return;
@@ -3553,7 +3587,7 @@ export function mount(root: HTMLElement): void {
     // simulation à pas fixe : la vitesse effective ralentit ou arrête le temps pendant la pose
     const eff = effectiveSpeed(speed, {
       tool: tool.kind !== 'aucun',
-      pending: !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || rucheVise !== 0 || archeVise || krakenVise || cycloneVise || tune.openId !== 0,
+      pending: !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || rucheVise !== 0 || drapeauVise !== 0 || archeVise || krakenVise || cycloneVise || tune.openId !== 0,
       tracing: !!down && down.mode === 'trace',
       pref: getPref('pose') as PosePref,
       assault: game.waves.phase === 'assaut',
@@ -3660,6 +3694,9 @@ export function mount(root: HTMLElement): void {
       const po = game.organs.get(pontVise);
       if (game.gameOver || !po || po.pont !== undefined || tool.kind !== 'aucun') { pontVise = 0; pontCible = null; }
     }
+    if (drapeauVise && (game.gameOver || !game.organs.has(drapeauVise) || tool.kind !== 'aucun')) drapeauVise = 0;
+    overlay.organeSel = sel?.organ ? sel.organ : undefined;
+    overlay.viseDrapeau = drapeauVise ? { id: drapeauVise, to: overlay.hover } : null;
     if (rucheVise) {
       const ro = game.organs.get(rucheVise);
       if (game.gameOver || !ro || ro.ruche === undefined || tool.kind !== 'aucun') { rucheVise = 0; rucheCible = null; }
@@ -3758,7 +3795,7 @@ export function mount(root: HTMLElement): void {
       }
     }
     // pendant un tracé au doigt ou une proposition, l'étiquette du dessin et la barre suffisent : pas d'infobulle
-    const noTip = !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || rucheVise !== 0 || archeVise || krakenVise || cycloneVise || (!!down && down.mode === 'trace' && down.type === 'touch') || btnDrag || (!!down && down.mode === 'peinture');
+    const noTip = !!proposal || !!ghost || !!removal || !!geste || !!colle || pontVise !== 0 || rucheVise !== 0 || drapeauVise !== 0 || archeVise || krakenVise || cycloneVise || (!!down && down.mode === 'trace' && down.type === 'touch') || btnDrag || (!!down && down.mode === 'peinture');
     // « Montrer » : la pastille suit, et le voile s'efface après FOCUS_MS (temps réel)
     if (overlay.focus && now > overlay.focus.until) clearFocus();
     hud.showFocus(overlay.focus ? focusInfo : '');
@@ -3789,6 +3826,7 @@ export function mount(root: HTMLElement): void {
           else bar = proposalText(proposal.plan, game.stock.biomasse);
         }
         else if (pontVise) { bar = barrePont(game, pontVise, pontCible); onOk = confirmPont; onNo = clearPending; }
+        else if (drapeauVise) { bar = { text: 'Touche un point de la carte pour y planter le drapeau de cette couveuse.', ok: true, action: 'Annuler' }; onOk = clearPending; onNo = clearPending; }
         else if (rucheVise) { bar = barreRuche(game, rucheVise, rucheCible); onOk = confirmRuche; onNo = clearPending; }
         else if (archeVise) { bar = barreArche(game, archeCible); onOk = confirmArche; onNo = clearPending; }
         else if (krakenVise) { bar = barreKraken(game, krakenCible); onOk = confirmKraken; onNo = clearPending; }

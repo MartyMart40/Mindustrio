@@ -195,6 +195,8 @@ export interface FicheActions {
   remove(): void;
   /** consigne d'une couveuse ou d'une matrice : ce qui éclot et / ou la posture */
   order(hatch?: CreatureId, posture?: PostureId): void;
+  /** « Envoyer au drapeau » : 'poser' passe en mode pose du drapeau propre, 'general' le retire */
+  drapeau(mode: 'poser' | 'general'): void;
   /** applique la consigne affichée à toutes les autres couveuses (ou matrices) */
   orderAll(): void;
   /** objectif d'épargne : la méga-bibitte choisie en éclosion */
@@ -313,6 +315,16 @@ export class Fiche {
       bt.addEventListener('click', () => this.act.order(undefined, p.id));
     }
     h('p', 'vx-ord-desc', c.desc, b);
+    const r3 = row('Envoyer au drapeau', b);
+    const bg = h('button', 'vx-btn vx-ord-btn' + (!c.drapeau.propre ? ' vx-on' : ''), 'Drapeau général', r3);
+    bg.setAttribute('aria-pressed', !c.drapeau.propre ? 'true' : 'false');
+    bg.title = 'Les créatures de cette couveuse suivent le drapeau général (outil Ralliement).';
+    bg.addEventListener('click', () => this.act.drapeau('general'));
+    const bp = h('button', 'vx-btn vx-ord-btn' + (c.drapeau.propre ? ' vx-on' : ''), c.drapeau.poser, r3);
+    bp.setAttribute('aria-pressed', c.drapeau.propre ? 'true' : 'false');
+    bp.title = 'Touche un point de la carte : seules les créatures de cette couveuse s’y rallient.';
+    bp.addEventListener('click', () => this.act.drapeau('poser'));
+    h('p', 'vx-ord-desc', c.drapeau.texte, b);
     if (c.epargne) {
       const ep = c.epargne;
       const bt = h('button', 'vx-btn vx-ord-btn vx-ord-epargne' + (ep.actif ? ' vx-on' : ''), ep.actif ? 'Épargne en cours : ' + ep.nom : 'Épargner pour : ' + ep.nom, b);
@@ -340,7 +352,7 @@ export class Fiche {
     const fresh = this.el.hidden || m.subject !== this.subject;
     if (fresh) { this.subject = m.subject; this.expanded = false; this.key = ''; this.ico.textContent = ''; if (m.organ) this.ico.appendChild(this.act.icon(m.organ)); this.ico.hidden = !m.organ; }
     this.el.hidden = false;
-    const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove, m.annulable || '', m.same ? 's' : '', m.copier || '', m.coller || '', m.autrePlan ? 'a' : '', m.pousser ? 'p' : '', m.pont || '', m.orders ? m.orders.resume + m.orders.autres + m.orders.postures.map((p) => p.id + p.actif).join() + m.orders.eclosion.map((e) => e.id + e.actif + (e.verrou ? 'v' : '')).join() + (m.orders.epargne ? 'e' + m.orders.epargne.cible.id + m.orders.epargne.actif : '') : ''].join('|');
+    const key = [m.title, m.hp ? m.hp.cur + '/' + m.hp.max : '', m.status ? m.status.cls + m.status.t : '', m.desc, m.more.join('\n'), m.next, m.tune, m.codex, m.remove, m.annulable || '', m.same ? 's' : '', m.copier || '', m.coller || '', m.autrePlan ? 'a' : '', m.pousser ? 'p' : '', m.pont || '', m.orders ? m.orders.resume + m.orders.autres + m.orders.drapeau.propre + m.orders.drapeau.general + m.orders.postures.map((p) => p.id + p.actif).join() + m.orders.eclosion.map((e) => e.id + e.actif + (e.verrou ? 'v' : '')).join() + (m.orders.epargne ? 'e' + m.orders.epargne.cible.id + m.orders.epargne.actif : '') : ''].join('|');
     if (key === this.key) return;
     this.key = key;
     this.isOrgan = !!m.organ;

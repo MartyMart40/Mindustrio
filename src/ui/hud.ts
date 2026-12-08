@@ -132,6 +132,8 @@ export interface HudActions {
   /** consigne d'une couveuse ou d'une matrice (éclosion et / ou posture) */
   ficheOrder(hatch?: CreatureId, posture?: PostureId): void;
   ficheOrderAll(): void;
+  /** « Envoyer au drapeau » d'une couveuse : poser son drapeau (mode pose) ou revenir au drapeau général */
+  ficheDrapeau(mode: 'poser' | 'general'): void;
   /** objectif d'épargne : choisir la cible, annuler, lancer quand tout est réuni (la raison d'un refus est déjà montrée par l'interface) */
   epargner(cible: CibleEpargne): void;
   epargneAnnuler(): void;
@@ -391,6 +393,7 @@ export class Hud {
       remove: () => this.act.ficheRemove(),
       order: (hatch, posture) => this.act.ficheOrder(hatch, posture),
       orderAll: () => this.act.ficheOrderAll(),
+      drapeau: (m) => this.act.ficheDrapeau(m),
       same: () => this.act.ficheSame(),
       push: () => this.act.fichePush(),
       pont: () => { if (this.act.fichePont) this.act.fichePont(); },

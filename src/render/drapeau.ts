@@ -4,9 +4,9 @@
  * et un cercle pointillé du rayon d'effet. Dessiné en repère monde (une unité = une tuile). Rien ici ne touche la simulation.
  * Effets réduits (`calm`) : la membrane et le cercle sont figés. Qualité basse (`lowDetail`) : ni nervures ni voile du cercle.
  */
-import type { Pt } from '../sim/types';
+import type { CreatureId, Pt } from '../sim/types';
 import { RAYON_RALLIEMENT } from '../sim/ralliement';
-import { OUTLINE } from './shapes';
+import { OUTLINE, drawCreature } from './shapes';
 import { teinter as tc } from './teintes';
 
 type Ctx = CanvasRenderingContext2D;
@@ -21,6 +21,8 @@ export interface OptionsDrapeau {
   calm: boolean; lowDetail: boolean; zoom: number; time: number;
   /** 1 : posé ; moins : aperçu translucide */
   alpha: number;
+  /** drapeau propre d'une couveuse : couleur de la membrane (celle de la créature qui éclot) */
+  teinte?: string;
 }
 
 /** Décalage vertical (tuiles) de la membrane à l'abscisse relative u (0 à 1) : nul à la hampe, croît vers le bord libre ; nul en Effets réduits. */
@@ -88,7 +90,7 @@ export function dessinerDrapeau(g: Ctx, cx: number, cy: number, o: OptionsDrapea
     g.lineTo(x, y);
   }
   g.closePath();
-  g.fillStyle = tc('rgba(212,72,140,0.94)'); g.fill();
+  g.fillStyle = o.teinte !== undefined ? o.teinte : tc('rgba(212,72,140,0.94)'); g.fill();
   g.strokeStyle = OUTLINE; g.lineWidth = 0.055; g.stroke();
   if (!fin && !o.lowDetail) {
     // nervures de la membrane
@@ -108,6 +110,46 @@ export function dessinerRalliement(g: Ctx, p: Pt, o: OptionsDrapeau): void {
   const cx = p.x + 0.5, cy = p.y + 0.5;
   dessinerCercleRalliement(g, cx, cy, o);
   dessinerDrapeau(g, cx, cy, o);
+}
+
+/** Échelle du drapeau propre d'une couveuse (plus petit que le général). */
+const ECHELLE_PROPRE = 0.62;
+
+export interface OptionsDrapeauPropre extends OptionsDrapeau {
+  /** couveuse sélectionnée : un trait la relie au drapeau et le cercle d'effet apparaît */
+  relie: { x: number; y: number } | null;
+  creature: CreatureId;
+  /** teinte de la créature qui éclot */
+  couleur: string;
+}
+
+/**
+ * Drapeau propre d'une couveuse, posé sur la tuile `p` : plus petit que le général, membrane et petite icône à la
+ * teinte de la créature qui éclot. Sélectionnée, la couveuse (`o.relie`) lui est reliée par un trait discret.
+ */
+export function dessinerDrapeauPropre(g: Ctx, p: Pt, o: OptionsDrapeauPropre): void {
+  const cx = p.x + 0.5, cy = p.y + 0.5;
+  const px = 1 / Math.max(1, o.zoom);
+  if (o.relie !== null) {
+    g.save();
+    g.globalAlpha = o.alpha * 0.55; g.lineCap = 'round';
+    g.strokeStyle = OUTLINE; g.lineWidth = 3 * px;
+    g.beginPath(); g.moveTo(o.relie.x, o.relie.y); g.lineTo(cx, cy); g.stroke();
+    g.strokeStyle = o.couleur; g.lineWidth = 1.5 * px; g.globalAlpha = o.alpha * 0.9;
+    g.setLineDash([6 * px, 6 * px]); if (!o.calm) g.lineDashOffset = -o.time * 10 * px;
+    g.beginPath(); g.moveTo(o.relie.x, o.relie.y); g.lineTo(cx, cy); g.stroke();
+    g.restore();
+    dessinerCercleRalliement(g, cx, cy, { ...o, alpha: o.alpha * 0.55, lowDetail: true });
+  }
+  g.save();
+  g.translate(cx, cy); g.scale(ECHELLE_PROPRE, ECHELLE_PROPRE);
+  dessinerDrapeau(g, 0, 0, { ...o, zoom: o.zoom * ECHELLE_PROPRE, teinte: o.couleur });
+  g.restore();
+  // petite icône de la créature qui éclot, au pied de la hampe
+  g.save();
+  g.globalAlpha = o.alpha;
+  drawCreature(g, o.creature, cx + 0.3, cy + 0.42, 0.32, 0, 0, o.couleur);
+  g.restore();
 }
 
 /** Icône de la barre d'outils : hampe en os et fanion de chair, centrés sur (x, y), u pixels par unité. */

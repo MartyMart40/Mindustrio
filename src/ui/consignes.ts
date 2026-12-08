@@ -19,7 +19,11 @@ export interface ChoixEclosion { id: CreatureId; name: string; cout: string; act
 export interface ChoixPosture { id: PostureId; name: string; actif: boolean }
 /** « Épargner pour : Serpent céleste » sur la fiche d'un couveur : la méga-bibitte choisie, et si l'épargne la vise déjà. */
 export interface EpargneFiche { cible: CibleEpargne; nom: string; actif: boolean }
+/** « Envoyer au drapeau » : suit le drapeau général (propre faux) ou le drapeau posé pour cette couveuse. */
+export interface DrapeauFiche { propre: boolean; general: boolean; poser: string; texte: string }
 export interface ConsigneModel {
+  /** choix du drapeau suivi par les créatures de cet organe */
+  drapeau: DrapeauFiche;
   /** méga-bibitte choisie en éclosion : bouton « Épargner pour » (absent pour une créature ordinaire ou une cible impossible) */
   epargne?: EpargneFiche;
   /** les créatures possibles ; vide ou une seule : pas de choix à proposer */
@@ -60,7 +64,13 @@ export function consigneModel(o: Organ, autres = 0, etat?: GameState): ConsigneM
   parts.push('Posture : ' + POSTURES[post].name + '.');
   const nom = def.name.toLowerCase();
   const tous = autres <= 0 ? '' : autres === 1 ? 'Appliquer à l’autre ' + nom : 'Appliquer aux ' + autres + ' autres ' + nom + 's';
-  const model: ConsigneModel = { eclosion, postures, resume: parts.join(' '), desc: POSTURES[post].desc, autres, tous };
+  const propre = o.drapeau !== undefined;
+  const drapeau: DrapeauFiche = {
+    propre, general: etat?.ralliement !== undefined, poser: propre ? 'Déplacer son drapeau' : 'Poser son drapeau',
+    texte: propre ? 'Ses créatures en Chasse et en Assaut suivent le drapeau de cette couveuse.'
+      : etat?.ralliement !== undefined ? 'Ses créatures en Chasse et en Assaut suivent le drapeau général.' : 'Aucun drapeau : comportement habituel de la posture.',
+  };
+  const model: ConsigneModel = { drapeau, eclosion, postures, resume: parts.join(' '), desc: POSTURES[post].desc, autres, tous };
   if (etat !== undefined && cur !== undefined) {
     const c = cibleCreature(cur);
     // proposé si la cible est valable (ou déjà choisie) : pas devant un Serpent encore verrouillé ni une méga déjà en vie
@@ -93,3 +103,8 @@ export function commandeConsigne(id: number, hatch?: CreatureId, posture?: Postu
   if (posture !== undefined) c.posture = posture;
   return c;
 }
+
+/** Commande « Envoyer au drapeau général » : retire le drapeau propre. */
+export function commandeDrapeauGeneral(id: number): Command { return { type: 'drapeauCouveuse', id, pt: null }; }
+/** Commande de pose du drapeau propre sur une tuile. */
+export function commandeDrapeauPropre(id: number, t: { x: number; y: number }): Command { return { type: 'drapeauCouveuse', id, pt: { x: t.x, y: t.y } }; }

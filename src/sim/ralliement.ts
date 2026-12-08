@@ -4,8 +4,8 @@
  * rayon RALLIEMENT.radius (humains, avant-postes, bastions, forteresses). Garde et Patrouille des lignes l'ignorent ;
  * le repli des blessés reste prioritaire (voir combat.ts).
  */
-import { RALLIEMENT } from '../content/content';
-import type { CmdResult, GameState, Pt } from './types';
+import { ORGANS, RALLIEMENT } from '../content/content';
+import type { CmdResult, GameState, Organ, Pt } from './types';
 
 /** Un drapeau est sain si ses deux coordonnées sont des entiers finis. */
 export function ralliementSain(p: unknown): p is Pt {
@@ -23,6 +23,25 @@ export function setRalliement(state: GameState, pt: Pt | null): CmdResult {
   if (!ralliementSain(pt)) return { ok: false, reason: 'Point de ralliement invalide.' };
   state.ralliement = { x: pt.x, y: pt.y };
   return { ok: true };
+}
+
+/** Commande 'drapeauCouveuse' : `pt` pose ou déplace le drapeau propre de la couveuse (ou matrice) `id`, `null` le retire (ses créatures suivent de nouveau le drapeau général). */
+export function setDrapeauCouveuse(state: GameState, id: number, pt: Pt | null): CmdResult {
+  const o = state.organs.get(id);
+  if (!o || ORGANS[o.type].spawn === undefined) return { ok: false, reason: 'Seules les couveuses et les matrices ont un drapeau propre.' };
+  if (pt === null) {
+    if (o.drapeau === undefined) return { ok: false, reason: 'Aucun drapeau propre à retirer.' };
+    delete o.drapeau;
+    return { ok: true };
+  }
+  if (!ralliementSain(pt)) return { ok: false, reason: 'Point de ralliement invalide.' };
+  o.drapeau = { x: pt.x, y: pt.y };
+  return { ok: true };
+}
+
+/** Le drapeau propre d'un organe (sa tuile), ou undefined : il passe avant le drapeau général pour ses créatures. */
+export function drapeauPropre(o: Organ | undefined): Pt | undefined {
+  return o?.drapeau;
 }
 
 /** Centre du drapeau en coordonnées de monde (milieu de la tuile), ou null. */

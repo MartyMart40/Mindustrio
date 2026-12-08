@@ -29,7 +29,7 @@ import { tickMeteores } from './meteores';
 import { seedSites, tickSites } from './sites';
 import { adapter, tickMilieu } from './milieu';
 import { setOrders } from './orders';
-import { setRalliement } from './ralliement';
+import { setDrapeauCouveuse, setRalliement } from './ralliement';
 import { epargner, lancerEpargne, tickEpargne } from './epargne';
 import { actionBac, tickBac } from './bac';
 import { WAVES } from '../content/content';
@@ -136,6 +136,7 @@ export function applyCommand(state: GameState, cmd: Command): CmdResult {
     case 'surregime': return overdrive(state);
     case 'consigne': return setOrders(state, cmd.id, cmd.hatch, cmd.posture); // sim-06
     case 'ralliement': return setRalliement(state, cmd.pt);
+    case 'drapeauCouveuse': return setDrapeauCouveuse(state, cmd.id, cmd.pt);
     case 'pont': return lancerPont(state, cmd.id, cmd.x, cmd.y);
     case 'ruche': return deplacerRuche(state, cmd.id, cmd.x, cmd.y);
     case 'arche': return deplacerArche(state, cmd.x, cmd.y);

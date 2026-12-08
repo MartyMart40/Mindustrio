@@ -5,7 +5,7 @@ import { ANIMALS, ARBRE, BOSS, BRAIN, CREATURES, CREATURE_RULES, HUMANS, ITEMS, 
 import { forceMeteo, teinteCycle } from './cielMath';
 import type { TeinteCycle } from './cielMath';
 import { CHUNK, NodeKind, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
-import type { CmdResult, Creature, CreatureId, Fx, GameState, HumanId, GrowthPlan, Human, ItemId, OrganId, Pt, Segment } from '../sim/types';
+import type { CmdResult, Creature, CreatureId, Fx, GameState, HumanId, GrowthPlan, Human, ItemId, Organ, OrganId, Pt, Segment } from '../sim/types';
 import { brainR, lashRange, organSector } from './brain';
 import { assaultRoute, routeVersion } from '../sim/path';
 import { Camera } from './camera';
@@ -68,7 +68,8 @@ import type { ViseArche } from './arche';
 import { filamentsActifs, phaseSoin } from '../sim/meduseCeleste';
 import { dessinerRuches, dessinerViseeRuche, hauteurEnvol } from './ruche';
 import type { ViseRuche } from './ruche';
-import { dessinerRalliement } from './drapeau';
+import { hatchOf } from '../sim/orders';
+import { dessinerRalliement, dessinerDrapeauPropre } from './drapeau';
 import type { OptionsDrapeau } from './drapeau';
 import { ARBRE_DIM, drawArbreLoin, drawArbreMonde, drawArbreRuine } from './arbre';
 import { dessinerOuvrieres } from './ouvrieres';
@@ -179,6 +180,10 @@ export interface Overlay {
   viseRuche?: ViseRuche | null;
   /** outil Ralliement en main : la tuile survolée, où le drapeau serait posé */
   viseRalliement?: Pt | null;
+  /** couveuse sélectionnée (id) : son drapeau propre lui est relié par un trait */
+  organeSel?: number;
+  /** pose du drapeau propre d'une couveuse : l'organe et la tuile survolée */
+  viseDrapeau?: { id: number; to: Pt | null } | null;
   /** Arche volante : visée en cours (trajectoire vers la tuile survolée), ou null */
   viseArche?: ViseArche | null;
   /** Kraken des lacs : visée en cours (trajectoire vers la tuile d'eau survolée), ou null */
@@ -675,6 +680,23 @@ export class Renderer {
       if (rl !== undefined && rl.x > x0 - 10 && rl.x < x1 + 10 && rl.y > y0 - 10 && rl.y < y1 + 10) dessinerRalliement(g, rl, od);
       const vr = ov.viseRalliement;
       if (vr && (rl === undefined || rl.x !== vr.x || rl.y !== vr.y)) { od.alpha = 0.45; od.calm = true; dessinerRalliement(g, vr, od); }
+    }
+    // drapeaux propres des couveuses (voir sim/ralliement.ts), et aperçu pendant la pose
+    {
+      const od: OptionsDrapeau = { calm: this.calm || this.reduced, lowDetail: this.lowDetail, zoom: z, time, alpha: 1 };
+      const pose = (o: Organ, p: Pt, alpha: number, relie: boolean): void => {
+        const cr = hatchOf(o);
+        if (cr === undefined) return;
+        const cd = CREATURES[cr];
+        dessinerDrapeauPropre(g, p, { ...od, alpha, relie: relie ? { x: o.x + 0.5, y: o.y + 0.5 } : null, creature: cr, couleur: couleurAmi(this.pal, cr, cd.color) });
+      };
+      for (const o of state.organs.values()) {
+        const d = o.drapeau;
+        if (d === undefined || !(d.x > x0 - 10 && d.x < x1 + 10 && d.y > y0 - 10 && d.y < y1 + 10)) continue;
+        pose(o, d, 1, ov.organeSel === o.id || ov.viseDrapeau?.id === o.id);
+      }
+      const vd = ov.viseDrapeau;
+      if (vd && vd.to) { const vo = state.organs.get(vd.id); if (vo) pose(vo, vd.to, 0.45, true); }
     }
     if (ov.viseRuche) dessinerViseeRuche(g, state, ov.viseRuche, time, this.calm || this.reduced);
     if (ov.viseArche) dessinerViseeArche(g, state, ov.viseArche, time, this.calm || this.reduced);

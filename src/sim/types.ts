@@ -236,6 +236,8 @@ export interface Organ {
   posture?: PostureId;
   /** sim-06 : couveuse, matrice : créature à faire éclore (absent = OrganDef.spawn), parmi OrganDef.spawns. */
   hatch?: CreatureId;
+  /** couveuse, matrice : drapeau propre (tuile). Ses créatures en Chasse et en Assaut le suivent à la place du drapeau général ; absent : drapeau général. */
+  drapeau?: Pt;
   /** cocon royal : vrai quand la longue couvaison du Serpent céleste a eu lieu (l'éclosion suit). */
   couve?: boolean;
   /** nid de méduse-sentinelle : la méduse qu'il garde (absente avant sa première naissance). */
@@ -1019,6 +1021,8 @@ export type Command =
   | { type: 'consigne'; id: number; hatch?: CreatureId; posture?: PostureId }
   /** drapeau de ralliement : pose (ou déplace) l'unique drapeau sur la tuile `pt`, ou le lève avec `pt: null`. */
   | { type: 'ralliement'; pt: Pt | null }
+  /** drapeau propre d'une couveuse ou d'une matrice : pose (ou déplace) sur la tuile `pt`, ou le retire avec `pt: null` (retour au drapeau général). */
+  | { type: 'drapeauCouveuse'; id: number; pt: Pt | null }
   /** pont aérien : le ballon de l'organe `id` part vers la tuile (x, y), sur l'autre rive. */
   | { type: 'pont'; id: number; x: number; y: number }
   /** ruche flottante : l'organe `id` dérive vers la tuile (x, y). */

@@ -7,7 +7,7 @@ import { nueeSaine } from './nueemere';
 import { epargneSaine } from './epargne';
 import { ralliementSain } from './ralliement';
 import { assainirChutes } from './zeppelin';
-import { BASE_MODS, CREATURES, DIFFICULTIES, PALIERS_V, SERPENT, WAVES } from '../content/content';
+import { BASE_MODS, CREATURES, DIFFICULTIES, ORGANS, PALIERS_V, SERPENT, WAVES } from '../content/content';
 import { fortressPhaseOf, garrisonMax, seedTargets } from './scale';
 import { emptyStock } from './stock';
 import type { Chunk, CreatureId, GameState, ItemId, Segment } from './types';
@@ -251,6 +251,8 @@ export function deserialize(text: string): GameState {
   if (state.epargne !== undefined && !epargneSaine(state.epargne)) delete state.epargne;
   // drapeau de ralliement : absent d'une ancienne sauvegarde ; un drapeau abîmé est levé
   if (state.ralliement !== undefined && !ralliementSain(state.ralliement)) delete state.ralliement;
+  // drapeaux propres des couveuses : absents d'une ancienne sauvegarde ; un drapeau abîmé (ou sur un organe qui n'éclot pas) est retiré
+  for (const o of state.organs.values()) if (o.drapeau !== undefined && (!ralliementSain(o.drapeau) || ORGANS[o.type]?.spawn === undefined)) delete o.drapeau;
   // sauvegarde d'avant la croissance du cerveau : il prend la taille de son stade
   if (raw.brain.r === undefined) {
     state.brain.r = 1;

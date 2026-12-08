@@ -590,6 +590,8 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     ['Lever', 'retouche le drapeau, ou « Lever le drapeau » dans le bandeau de l’outil'],
     ['Effet', 'les créatures en Chasse et en Assaut, sans ennemi à portée immédiate, convergent vers le drapeau et attaquent tout humain, avant-poste, bastion ou forteresse à moins de ' + RALLIEMENT.radius + ' tuiles (le cercle pointillé). Les méga-bibittes et les volantes obéissent aussi'],
     ['Ce qui l’ignore', 'Garde et Patrouille des lignes gardent leur rôle. Une créature blessée qui se replie rentre d’abord à son foyer'],
+    ['Un drapeau par couveuse', 'fiche d’une couveuse ou d’une matrice, Consigne, « Envoyer au drapeau » : « Drapeau général » (par défaut) ou « Poser son drapeau », puis un point de la carte. Seules les créatures écloses de cette couveuse le suivent, à la place du drapeau général, avec le même rayon d’effet'],
+    ['Son drapeau', 'plus petit que le général, à la teinte et à l’icône de la créature qui éclot ; un trait discret le relie à sa couveuse quand elle est sélectionnée. Reviens à « Drapeau général » pour le retirer ; si la couveuse est détruite, son drapeau disparaît avec elle'],
   ]);
 
   // ------------------------------------------------------------ météo, biomes et colonies

@@ -17,7 +17,7 @@ import { biomeRules, fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, r
 import { defiMult } from './defi';
 import { weatherMult } from './weather';
 import { tickMeduses } from './meduse';
-import { RAYON_RALLIEMENT, RAYON_POURSUITE, RAYON_CONTACT, rayonOutpostRalliement } from './ralliement';
+import { drapeauPropre, RAYON_RALLIEMENT, RAYON_POURSUITE, RAYON_CONTACT, rayonOutpostRalliement } from './ralliement';
 import { ruchePatrouille, tickRuches } from './ruche';
 import { tickArche } from './arche';
 import { convoyArrived, convoyDied, nearestTruck } from './convoi';
@@ -587,8 +587,7 @@ function tickCreatures(state: GameState): void {
   const occ = new Map<number, Mobile>();
   const R = CREATURE_RULES;
   // drapeau de ralliement (centre de sa tuile) : suivi par les créatures en Chasse et en Assaut
-  const flag = state.ralliement;
-  const rlx = flag !== undefined ? flag.x + 0.5 : 0, rly = flag !== undefined ? flag.y + 0.5 : 0;
+  const general = state.ralliement;
   const poursuite2 = RAYON_POURSUITE * RAYON_POURSUITE, contact2 = RAYON_CONTACT * RAYON_CONTACT;
   // sim-06 : alarme encore fraîche (escorte)
   const al = state.alarm;
@@ -653,6 +652,9 @@ function tickCreatures(state: GameState): void {
     }
 
     // suit le drapeau : Chasse ou Assaut (le repli est déjà passé), hors spores de l'Arbre-monde
+    // un drapeau propre à la couveuse mère passe avant le drapeau général
+    const flag = drapeauPropre(home) ?? general;
+    const rlx = flag !== undefined ? flag.x + 0.5 : 0, rly = flag !== undefined ? flag.y + 0.5 : 0;
     const ralliee = flag !== undefined && (posture === 'chasse' || posture === 'siege') && c.ttl === undefined && def.hunter !== true;
     let h: Human | undefined = c.target ? state.humans.get(c.target) : undefined;
     if (h && (h.hp <= 0 || (!def.hitsAir && !isGround(h)))) h = undefined;
