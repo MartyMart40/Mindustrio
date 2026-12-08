@@ -404,10 +404,12 @@ export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   | 'lanceflammes'
   // brouillage de phéromones : coupe drapeaux et postures autour de lui (voir BROUILLEUR)
   | 'brouilleur'
-  // BOSS : marcheur géant et énorme volant
-  | 'mecha' | 'croiseur' | 'zeppelin'
+  // BOSS : voir BossId
+  | BossId
   // convoi de ravitaillement : camion blindé (jamais tiré dans un assaut, voir convoi.ts)
   | 'camion';
+/** Identifiants des boss humains (ceux dont HUMANS[id].boss est vrai : voir `estBoss` dans content.ts). Ajouter un boss : l'ajouter ici. */
+export type BossId = 'mecha' | 'croiseur' | 'zeppelin';
 export interface Human {
   id: number; type: HumanId; x: number; y: number;
   hp: number; maxHp: number; cooldown: number;

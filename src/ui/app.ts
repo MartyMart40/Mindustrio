@@ -2,7 +2,7 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
-import { ARCHE, METEO, METEO_WARN, ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { ARCHE, METEO, METEO_WARN, ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, estBoss, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CibleEpargne, CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, Organ, OrganId, PostureId, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
@@ -3523,7 +3523,7 @@ export function mount(root: HTMLElement): void {
     let bestD = 0.75 * 0.75, found = false;
     let unit: TipLine[] = [];
     for (const u of game.humans.values()) {
-      if (u.type === 'mecha' || u.type === 'croiseur' || u.type === 'zeppelin') {
+      if (estBoss(u.type)) {
         if ((u.x - wx) * (u.x - wx) + (u.y - wy) * (u.y - wy) < (u.type === 'zeppelin' ? 6.5 * 6.5 : 3.6 * 3.6)) {
           found = true; bestD = 0;
           unit = [{ t: HUMANS[u.type].name + ' (BOSS)', cls: 'vx-tip-h' }, { t: hp(u.hp, u.maxHp), cls: 'vx-tip-dim' }, { t: HUMANS[u.type].desc ?? '', cls: 'vx-tip-bad' }];

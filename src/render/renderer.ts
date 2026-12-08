@@ -2863,7 +2863,7 @@ export class Renderer {
   /** Contraste élevé : anneau clair sous un ennemi pour le détacher du terrain. */
   private anneauEnnemi(x: number, y: number, type: string): void {
     const g = this.g;
-    const r = type === 'mecha' ? 3.4 : type === 'croiseur' ? 3.8 : type === 'zeppelin' ? 3.6 : type === 'titan' ? 1.6 : type === 'marcheur' || type === 'barge' ? 0.85 : 0.5;
+    const r = estBoss(type as HumanId) ? rayonHumain(type as HumanId) : type === 'titan' ? 1.6 : type === 'marcheur' || type === 'barge' ? 0.85 : 0.5;
     g.strokeStyle = this.pal.contourEnnemi!; g.lineWidth = this.pal.largeurEnnemi;
     g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
   }

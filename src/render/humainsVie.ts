@@ -5,6 +5,7 @@
  * tests/render/humainsVie.test.ts les vérifient. Rien ici ne touche la simulation.
  */
 import type { HumanId } from '../sim/types';
+import { estBoss } from '../content/content';
 
 const TAU = Math.PI * 2;
 
@@ -98,7 +99,7 @@ export function courbeTouche(age: number): number {
 }
 /** Vrai si le type peut clignoter et reculer sous les coups : pas les boss ni le titan (touchés sans cesse). */
 export function reagitAuxCoups(type: HumanId): boolean {
-  return type !== 'mecha' && type !== 'croiseur' && type !== 'zeppelin' && type !== 'titan';
+  return !estBoss(type) && type !== 'titan';
 }
 /** Recul (tuiles) d'une unité touchée à intensité k, selon son gabarit. */
 export function reculTouche(type: HumanId, k: number): number {

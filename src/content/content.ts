@@ -3,7 +3,7 @@
  * Les durées sont en tics (TPS = 30 par seconde), les distances en tuiles.
  */
 import { NodeKind, TPS } from '../sim/types';
-import type { AnimalId, Cost, CreatureId, Difficulty, DoctrineId, IncidentId, HumanId, ItemId, MeteoId, OrganId, Mods, PostureId, SiteKind } from '../sim/types';
+import type { AnimalId, Cost, CreatureId, Difficulty, DoctrineId, IncidentId, HumanId, BossId, ItemId, MeteoId, OrganId, Mods, PostureId, SiteKind } from '../sim/types';
 
 export const GAME_NAME = 'Voracine';
 
@@ -1035,6 +1035,8 @@ export interface HumanDef {
   /** contre-mesure aux noctules : tire une fusée éclairante la nuit quand un volant approche (voir FUSEE et sim/fusee.ts). */
   fusee?: boolean;
 }
+/** Vrai pour un boss (HUMANS[t].boss) : barre de vie, annonce, butin et haut fait. */
+export function estBoss(t: HumanId): t is BossId { return HUMANS[t].boss === true; }
 export const HUMANS: Record<HumanId, HumanDef> = {
   // BOSS : voir BOSS plus bas (calendrier, canon, bombardement, récompenses)
   mecha: {
@@ -1202,7 +1204,7 @@ export const BOSS = {
     force: 0,
   },
   /** récompense à la chute (ressources rares). */
-  reward: {
+  reward: <Record<BossId, Cost>>{
     mecha: { or: 400, chitine: 300, methane: 300, neurogel: 200, ichor: 40 } as Cost,
     croiseur: { or: 300, chitine: 400, methane: 400, neurogel: 300, ichor: 40 } as Cost,
     zeppelin: { or: 500, chitine: 500, methane: 500, neurogel: 400, ichor: 60, fer: 300 } as Cost,

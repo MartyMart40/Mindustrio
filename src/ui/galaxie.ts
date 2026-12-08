@@ -6,6 +6,7 @@
  * on ne fait que lire le contenu (biomes, météo, boss).
  */
 import { BOSS, HUMANS, METEO, biomeOf } from '../content/content';
+import type { BossId } from '../sim/types';
 import { bossOf, MECHA_ASSAUT_MIN, MECHA_STADE } from '../sim/waves';
 import { regleLignes } from './regles';
 import { TAP_DELAI } from './sequenceMonde';
@@ -59,7 +60,7 @@ export function rayonPlanete(n: number): number {
 
 // ------------------------------------------------------------------ biome, boss, état
 
-export type BossId = 'mecha' | 'croiseur' | 'zeppelin';
+export type { BossId };
 
 /** Identifiant du biome de la planète n. */
 export function biomePlanete(n: number): string { return biomeOf(Math.max(1, n)).id; }

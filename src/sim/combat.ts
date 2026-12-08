@@ -45,7 +45,7 @@ import { damageSegment } from './tentacles';
 import { denseOf } from './dense';
 import { lancerChute, tickChutesZep } from './zeppelin';
 import { tickLanceCiel, tickLances } from './lanceCiel';
-import type { Creature, CreatureId, Fx, GameState, Human, HumanId, Organ, Outpost, PostureId, TargetRef } from './types';
+import type { BossId, Creature, CreatureId, Fx, GameState, Human, HumanId, Organ, Outpost, PostureId, TargetRef } from './types';
 import { TPS, tkey, tkeyX, tkeyY } from './types';
 
 /** rayon de vision des humains (tuiles). */
@@ -2124,7 +2124,7 @@ function cleanup(state: GameState): void {
     }
     if (HUMANS[h.type].boss === true) {
       // un boss tombé : grosse récompense en matières rares, versée tout de suite
-      const reward = BOSS.reward[h.type as 'mecha' | 'croiseur' | 'zeppelin'];
+      const reward = BOSS.reward[h.type as BossId];
       gain(state, reward);
       if (h.type === 'zeppelin') lancerChute(state, h); // il s'embrase et s'écrase lentement
       (state.bossSlain ??= []).push(h.type);

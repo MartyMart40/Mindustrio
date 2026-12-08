@@ -11,7 +11,7 @@ import { TPS } from '../sim/types';
 import { estFragment } from '../sim/meteores';
 import { bossOf, MECHA_STADE } from '../sim/waves';
 import { planetTrait } from '../sim/scale';
-import type { AnimalId, CibleEpargne, Cost, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
+import type { AnimalId, BossId, CibleEpargne, Cost, CreatureId, HumanId, ItemId, OrganId } from '../sim/types';
 import { brainSize } from '../render/brain';
 import { drawSiteIcon } from '../render/sites';
 import { h } from './dom';
@@ -567,7 +567,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Chute', 'à sa mort il s’embrase et s’écrase lentement en diagonale, puis laisse ' + Z.debris + ' tas de ferraille (gisements de fer) autour du point d’impact.']);
     }
     if (d.desc) rows.push(['Tactique', d.desc]);
-    if (d.boss) rows.push(['Récompense', costWords(BOSS.reward[id as 'mecha' | 'croiseur' | 'zeppelin']) + ', versés à sa chute, et un haut fait']);
+    if (d.boss) rows.push(['Récompense', costWords(BOSS.reward[id as BossId]) + ', versés à sa chute, et un haut fait']);
     facts(e, rows);
   }
   const eo = entry(hu, null, 'Avant-poste', 'Structure fixe');

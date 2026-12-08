@@ -8,6 +8,7 @@
  * donc chaque mode a ses propres lutins.
  */
 import type { HumanId } from '../sim/types';
+import { estBoss } from '../content/content';
 import type { ModeCouleurs } from './couleurs';
 import { drawHuman } from './shapes';
 import { ZEP_DEMI } from './zeppelinDessin';
@@ -64,10 +65,8 @@ export function estDangereux(type: HumanId): boolean {
   return estBoss(type) || type === 'titan' || type === 'artilleur' || type === 'incinerateur' || type === 'lanceflammes';
 }
 
-/** Les boss : Mécha-goliath, Croiseur aérien et Zeppelin-forteresse. */
-export function estBoss(type: HumanId): boolean {
-  return type === 'mecha' || type === 'croiseur' || type === 'zeppelin';
-}
+/** Les boss (HUMANS[type].boss). */
+export { estBoss };
 
 /** Les trois types de riposte aux armes du joueur : lance-filets (volants), chien renifleur (fouisseuses), chasseur de colosses (mégas). */
 export function estRiposte(type: HumanId): boolean {

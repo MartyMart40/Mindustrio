@@ -2,12 +2,12 @@
  * Boss humains côté interface : barre de vie du haut de l'écran, annonces, alertes (logique pure, sans DOM).
  * Le Mécha-goliath et le Croiseur aérien viennent de BOSS (content.ts) ; la simulation décide de leur calendrier.
  */
-import { BOSS, CREATURES, HUMANS, ITEMS, MEDUSE, ORGANS } from '../content/content';
+import { BOSS, estBoss, CREATURES, HUMANS, ITEMS, MEDUSE, ORGANS } from '../content/content';
 import { bossDe, MECHA_ASSAUT_MIN, MECHA_STADE } from '../sim/waves';
 import type { Cost, GameState, HumanId } from '../sim/types';
 
 /** Vrai pour un type de boss. */
-export function estBossType(id: HumanId): boolean { return HUMANS[id].boss === true; }
+export function estBossType(id: HumanId): boolean { return estBoss(id); }
 
 export interface BossBarre {
   type: HumanId;

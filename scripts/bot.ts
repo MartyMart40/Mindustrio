@@ -15,7 +15,7 @@ import { garrisonMax } from '../src/sim/scale';
 import { assaultRoute } from '../src/sim/path';
 import { ECONOMY, MILIEU, OVERDRIVE, PULSIONS } from '../src/content/content';
 import { adaptOffer, adaptPending } from '../src/sim/milieu';
-import { BOSS, BRAIN, CONQUEST, CORPSE_BIOMASS, CREATURES, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
+import { BOSS, estBoss, BRAIN, CONQUEST, CORPSE_BIOMASS, CREATURES, EVOLUTIONS, HUMANS, NODES, ORGANS, SWARM, TENTACLE } from '../src/content/content';
 import type { CreatureId, PostureId } from '../src/sim/types';
 import { economieAdvice } from '../src/ui/economie';
 import { planUsine } from '../src/sim/auto';
@@ -1709,7 +1709,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   }
   if (journalBoss && i % (15 * TPS) === 0) {
     for (const h of s.humans.values()) {
-      if (h.type !== 'mecha' && h.type !== 'croiseur' && h.type !== 'zeppelin') continue;
+      if (!estBoss(h.type)) continue;
       let cre = 0, hum = 0, def = 0;
       for (const c of s.creatures.values()) if (c.hp > 0) cre++;
       for (const o of s.humans.values()) if (Math.hypot(o.x - h.x, o.y - h.y) < 25) hum++;

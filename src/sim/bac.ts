@@ -4,7 +4,7 @@
  * partie (`state.bac` porte les réglages). Hors bac à sable (`state.bac` absent) rien d'ici ne s'exécute : le déterminisme
  * d'une partie normale est inchangé. Les hauts faits, le record personnel et le défi ne comptent pas (voir l'interface).
  */
-import { CREATURES, HUMANS, KRAKEN, METEO, ORGANS } from '../content/content';
+import { CREATURES, HUMANS, estBoss, KRAKEN, METEO, ORGANS } from '../content/content';
 import { spawnCreature, spawnHuman } from './combat';
 import { tailleLac } from './kraken';
 import { forcerEclipse } from './eclipse';
@@ -12,7 +12,7 @@ import { forcerPluie } from './meteores';
 import { placeOrgan } from './organs';
 import { rand } from './rng';
 import { noterMega } from './serpent';
-import type { BacAct, CmdResult, CreatureId, GameState, ItemId } from './types';
+import type { BacAct, BossId, CmdResult, CreatureId, GameState, ItemId } from './types';
 import { Terrain } from './types';
 import { imposerMeteo } from './weather';
 import { terrainAt } from './world';
@@ -43,8 +43,8 @@ export function creaturesBac(): CreatureId[] {
 }
 
 /** Les boss humains (Mécha-goliath, Croiseur aérien, Zeppelin-forteresse). */
-export function bossBac(): ('mecha' | 'croiseur' | 'zeppelin')[] {
-  return (Object.keys(HUMANS) as (keyof typeof HUMANS)[]).filter((id) => HUMANS[id].boss === true) as ('mecha' | 'croiseur' | 'zeppelin')[];
+export function bossBac(): BossId[] {
+  return (Object.keys(HUMANS) as (keyof typeof HUMANS)[]).filter(estBoss);
 }
 
 /** Les humains rares qu'on peut poser à la main, hors boss (ceux dont la définition porte `bac`). */
