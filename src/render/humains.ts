@@ -156,7 +156,14 @@ export function phaseHumain(id: number): number { return ((id * 2654435761) % 10
 export function lutinServi(d: number): boolean { return d >= 6 && d <= 96; }
 
 /** Silhouette de la vue éloignée : points (x, y) du contour, dans une case unité, facteur de rayon. */
-export function contourLointain(type: HumanId): number[] {
+export function contourLointain(type: HumanId): readonly number[] {
+  let c = CONTOURS.get(type);
+  if (c === undefined) { c = contourBrut(type); CONTOURS.set(type, c); }
+  return c;
+}
+/** une seule liste de points par type (la vue éloignée la relit pour chaque humain, à chaque image) */
+const CONTOURS = new Map<HumanId, number[]>();
+function contourBrut(type: HumanId): number[] {
   switch (FORMES[type]) {
     case 'coureur': return [1.2, 0, -0.8, 0.5, -0.4, 0, -0.8, -0.5];
     case 'lanceFlammes': return [0.9, 0.9, -0.9, 0.9, -0.9, -0.9, 0.9, -0.9];

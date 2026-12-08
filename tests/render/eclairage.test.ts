@@ -96,6 +96,30 @@ describe('choix des lumières', () => {
     expect(t.n).toBe(2);
     expect(t.liste.slice(0, 2).some((l) => l.graine === 1)).toBe(false);
   });
+  it('même sélection et même ordre que le tri complet, sans perdre ni dupliquer d\'objet du lot', () => {
+    const genres = ['cerveau', 'organe', 'veine', 'bibitte', 'humain', 'eclair'] as const;
+    let sd = 12345;
+    const rnd = (): number => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    for (let essai = 0; essai < 40; essai++) {
+      const t = new TamponLumieres();
+      const n = 5 + Math.floor(rnd() * 200), cap = 1 + Math.floor(rnd() * 80);
+      for (let i = 0; i < n; i++) t.ajouter(genres[Math.floor(rnd() * genres.length)], Math.floor(rnd() * 12) * 20 - 20, Math.floor(rnd() * 12) * 20 - 20, 10 + rnd() * 30, 1, 0, 0, i);
+      // référence : visibles dans l'ordre de compaction, tri stable décroissant, tronqué au plafond
+      const copie = t.liste.slice(0, n).map((l) => ({ ...l }));
+      const vis: typeof copie = [];
+      const tmp = t.liste.slice(0, n);
+      let m = 0;
+      for (let i = 0; i < n; i++) if (visible(tmp[i], 200, 200)) { const x = tmp[m]; tmp[m] = tmp[i]; tmp[i] = x; m++; }
+      for (let i = 0; i < m; i++) vis.push({ ...tmp[i] });
+      const ref = vis.map((l, i) => ({ l, i, s: Math.fround(scoreLumiere(l, 200, 200)) })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, cap).map((e) => e.l.graine);
+      const avant = new Set(t.liste);
+      const k = t.choisir(200, 200, cap);
+      expect(k).toBe(Math.min(m, cap));
+      expect(t.liste.slice(0, k).map((l) => l.graine)).toEqual(ref);
+      expect(new Set(t.liste).size).toBe(avant.size);
+      void copie;
+    }
+  });
   it('plafond nul ou tampon vide : aucune lumière', () => {
     const t = new TamponLumieres();
     expect(t.choisir(100, 100, 5)).toBe(0);
