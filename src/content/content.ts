@@ -545,9 +545,9 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   },
   // nuit : la Noctule, chauve-souris organique qui dort sous le perchoir le jour et chasse en essaim la nuit
   perchoir: {
-    name: 'Perchoir', desc: 'Une branche creuse de chair, qui pend sur le tapis. Elle fait éclore des noctules, des chauves-souris organiques fragiles et rapides : le jour elles dorment suspendues sous la branche, inactives et à l’abri des tirs ; la nuit elles s’envolent en essaim, chassent les humains isolés ou sans lumière, et rentrent au perchoir à l’aube. Elles suivent les postures et les drapeaux de ralliement, mais seulement la nuit. Les projecteurs des bastions, les phares des camions et celui du Zeppelin les éblouissent et les font fuir.',
+    name: 'Perchoir', desc: 'Une branche creuse de chair, qui pend sur le tapis. Elle fait éclore des noctules, des chauves-souris organiques fragiles et rapides : le jour elles dorment suspendues sous la branche, inactives et à l’abri des tirs ; la nuit elles s’envolent en essaim, chassent les humains isolés ou sans lumière, et rentrent au perchoir à l’aube. Elles suivent les postures et les drapeaux de ralliement, mais seulement la nuit. Les projecteurs des bastions, les phares des camions, celui du Zeppelin et les fusées éclairantes des soldats les éblouissent et les font fuir.',
     cost: { biomasse: 140, chitine: 35 }, hp: 240, color: '#8a6fb8', stage: 2, place: 'tapis', buildTicks: 5 * TPS,
-    spawn: 'noctule', spawnTicks: 11 * TPS, spawnCost: { biomasse: 32, chitine: 1 }, brood: 6, spawns: ['noctule'],
+    spawn: 'noctule', spawnTicks: 16 * TPS, spawnCost: { biomasse: 40, chitine: 1 }, brood: 5, spawns: ['noctule'],
     perchoir: true,
   },
   // nuit : le Fanal, lumière-leurre qui détourne les humains vers un piège
@@ -722,10 +722,10 @@ export const CREATURES: Record<CreatureId, CreatureDef> = {
     cost: { biomasse: 420, chitine: 90, or: 40, methane: 30 },
     desc: 'Grande ombrelle translucide qui dérive lentement au-dessus de ta colonie, sans jamais attaquer. Toutes les quelques secondes elle soigne un peu les organes et les créatures proches, et ses filaments paralysent un court instant les humains à pied qu’elle frôle. Fragile : les tireurs la visent comme tout ce qui vole. Trois au plus à la fois.' },
   // nuit : la Noctule du Perchoir (dort le jour, chasse la nuit)
-  noctule: { name: 'Noctule', hp: 40, damage: 9, cooldown: 12, range: 1.1, speed: 5.8, color: '#8a6fb8', aggro: 80, flying: true, hitsAir: false,
-    noctule: true, vsPost: 0.3, weight: 0.6, cap: 14, hatchTicks: 8 * TPS,
-    cost: { biomasse: 32, chitine: 1 },
-    desc: 'Chauve-souris organique aux ailes de membrane, fragile mais très rapide. Le jour elle dort suspendue sous son Perchoir, inactive et hors d’atteinte des tirs. La nuit elle s’envole en essaim et chasse les humains : elle frappe bien plus fort ceux qui sont isolés ou dans le noir, et ne s’en prend jamais aux structures. Elle suit les postures et le drapeau de ralliement, mais seulement la nuit, et rentre au Perchoir à l’aube. Les projecteurs des bastions et de la forteresse, les phares des camions et le projecteur du Zeppelin l’éblouissent : elle fuit la lumière. Quatorze au plus.' },
+  noctule: { name: 'Noctule', hp: 40, damage: 9, cooldown: 18, range: 1.1, speed: 5.8, color: '#8a6fb8', aggro: 80, flying: true, hitsAir: false,
+    noctule: true, vsPost: 0.3, weight: 0.6, cap: 10, hatchTicks: 8 * TPS,
+    cost: { biomasse: 40, chitine: 1 },
+    desc: 'Chauve-souris organique aux ailes de membrane, fragile mais très rapide. Le jour elle dort suspendue sous son Perchoir, inactive et hors d’atteinte des tirs. La nuit elle s’envole en essaim et chasse les humains : elle frappe bien plus fort ceux qui sont isolés ou dans le noir, et ne s’en prend jamais aux structures. Elle suit les postures et le drapeau de ralliement, mais seulement la nuit, et rentre au Perchoir à l’aube. Les projecteurs des bastions et de la forteresse, les phares des camions, le projecteur du Zeppelin et les fusées éclairantes des soldats l’éblouissent : elle lâche sa proie et fuit la lumière. Dix au plus.' },
   // Arbre-monde : volée de spores gratuites, qui s'éteignent d'elles-mêmes (ARBRE.volee)
   spore: { name: 'Spore ailée', hp: 26, damage: 5, cooldown: 10, range: 1.1, speed: 5.4, color: '#ffd0f0', aggro: 30, hitsAir: true, flying: true, weight: 0,
     desc: "Petite graine ailée lâchée par l’Arbre-monde : gratuite, elle fonce sur les humains proches puis s’éteint au bout d’une trentaine de secondes. Fragile, mais la volée est nombreuse.",
@@ -855,7 +855,8 @@ export const NOCTULE = {
 export const FANAL = { cap: 2, rayon: 9, calme: 20 * TPS, fenetre: 4 * TPS, seuil: 0.12, noctule: 1.3, veille: 22, lueur: 5.5 };
 
 /**
- * FUSÉE ÉCLAIRANTE : contre-mesure humaine aux noctules (voir NOCTULE), tirée par le lance-filets. À partir de la planète `planete`, la nuit
+ * FUSÉE ÉCLAIRANTE : contre-mesure humaine aux noctules (voir NOCTULE), tirée par les soldats et les lance-filets (HUMANS.fusee : les lance-filets seuls, rares et loin du
+ * combat, en tiraient trop peu pour changer une nuit). À partir de la planète `planete`, la nuit
  * seulement, quand une créature volante éveillée passe à moins de `detect` tuiles de lui, il tire une fusée : elle monte `montee` tics
  * (de `haut` tuiles), éclate `decalage` tuiles plus loin vers la créature puis éclaire `rayon` tuiles pendant `eclat` tics en descendant
  * lentement (elle ne tombe que de `chute` de sa hauteur). Dans sa lumière les noctules sont éblouies (comme sous un projecteur) et les
@@ -1043,7 +1044,7 @@ export const HUMANS: Record<HumanId, HumanDef> = {
   },
   /** colosse des assauts de boss (tous les 10 assauts). */
   titan:        { name: 'Titan',        hp: 4500, damage: 50, cooldown: 40, range: 5.5, speed: 0.6, color: '#1f3fa8', flying: false, cost: 80, fromWave: 10, vsStructure: 1.5, desc: 'Colosse blindé qui mène les grands assauts : il abat un organe en quelques coups.' },
-  soldat:       { name: 'Soldat',       hp: 35,  damage: 3,  cooldown: 15, range: 4,   speed: 1.5, color: '#5fb0ff', flying: false, cost: 1,  fromWave: 1,  vsStructure: 1, desc: 'Fantassin ordinaire : il marche vers le cerveau et tire sur ce qu’il croise.' },
+  soldat:       { name: 'Soldat',       hp: 35,  damage: 3,  cooldown: 15, range: 4,   speed: 1.5, color: '#5fb0ff', flying: false, cost: 1,  fromWave: 1,  vsStructure: 1, fusee: true, desc: 'Fantassin ordinaire : il marche vers le cerveau et tire sur ce qu’il croise. La nuit, il tire une fusée éclairante quand une créature volante approche.' },
   incinerateur: { name: 'Incinérateur', hp: 70,  damage: 6,  cooldown: 6,  range: 1.8, speed: 1.2, color: '#ff9a3c', flying: false, cost: 3,  fromWave: 3,  vsStructure: 1.5, desc: 'Lance-flammes à courte portée, redoutable contre tes tentacules et tes parois.' },
   drone:        { name: 'Drone',        hp: 40,  damage: 3,  cooldown: 10, range: 5,   speed: 2.6, color: '#9fe8ff', flying: true,  cost: 4,  fromWave: 7,  vsStructure: 1, desc: 'Machine volante : elle passe au-dessus des parois, seuls les aiguillons l’atteignent.' },
   marcheur:     { name: 'Marcheur',     hp: 480, damage: 30, cooldown: 45, range: 5.5, speed: 0.8, color: '#3d6fd9', flying: false, cost: 12, fromWave: 8,  vsStructure: 1.5, desc: 'Machine de guerre lente et lourde, qui encaisse beaucoup et frappe fort.' },
