@@ -10,10 +10,10 @@ export type RGB = [number, number, number];
 export type DetailKind =
   | 'tuft' | 'flower' | 'pebble' | 'crack' | 'glowcrack' | 'puddle' | 'reed' | 'moss' | 'scree'
   | 'snow' | 'leaf' | 'fern' | 'mushroom' | 'ash' | 'ember' | 'dust' | 'scar' | 'drytuft'
-  | 'ripple' | 'mud' | 'strata' | 'litter';
+  | 'ripple' | 'mud' | 'strata' | 'litter' | 'scum';
 
 /** Silhouette des arbres d'un biome. */
-export type TreeShape = 'round' | 'conifer' | 'acacia' | 'canopy' | 'mangrove' | 'dead' | 'charred';
+export type TreeShape = 'round' | 'conifer' | 'acacia' | 'canopy' | 'mangrove' | 'dead' | 'charred' | 'swamp';
 
 export interface DetailRule {
   kind: DetailKind;
@@ -101,6 +101,17 @@ const STYLES: Record<string, BiomeStyle> = {
       { kind: 'glowcrack', p: 0.05, clump: true },
       { kind: 'ember', p: 0.02, clump: true },
       { kind: 'pebble', p: 0.03, clump: false },
+    ],
+  },
+  // marais toxique : vase brun-vert, algues vives, roseaux, arbres morts et quelques palétuviers, brume jaunâtre
+  toxique: {
+    accent: [96, 104, 48], accentAmt: 0.55, tone: [84, 82, 40], foam: [176, 208, 110], haze: [128, 164, 58, 0.14], tree: 'swamp',
+    details: [
+      { kind: 'scum', p: 0.07, clump: true },
+      { kind: 'reed', p: 0.13, clump: true },
+      { kind: 'puddle', p: 0.04, clump: true },
+      { kind: 'moss', p: 0.08, clump: true },
+      { kind: 'mud', p: 0.07, clump: true },
     ],
   },
   // banquise : neige blanche, ombres bleutées, éclats de glace

@@ -61,6 +61,9 @@ function shapedTree(shape: string, x: number, y: number, r: number, hh: number, 
       if (!lod) { circ(tLight, x - k * 0.2, y - k * 0.75, k * 0.3); circ(tLight, x - k * 0.7, y - k * 0.1, k * 0.24); }
       break;
     }
+    case 'swamp': // marais toxique : surtout des arbres morts, quelques palétuviers fatigués
+      shapedTree(hh < 0.62 ? 'dead' : 'mangrove', x, y, r, hh, lod, tShadow, tDark, tMid, tLight);
+      break;
     case 'mangrove':
       if (!lod) ell(tShadow, x + 0.06, y + r * 0.5, r * 1.5, r * 1.05);
       circ(tDark, x - r * 0.95, y + r * 0.75, r * 0.32); circ(tDark, x + r * 0.95, y + r * 0.75, r * 0.32); circ(tDark, x, y + r * 0.9, r * 0.3);

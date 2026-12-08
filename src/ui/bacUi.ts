@@ -67,7 +67,7 @@ export function resumeBac(planete: number, stade: number, graine: number, second
   return 'Bac à sable\nPlanète ' + planete + (biome ? ', ' + biome : '') + '\nStade ' + (STAGE_NAMES[stade] || stade) + '\n' + duree(secondes) + ' de jeu\nGraine ' + graine;
 }
 
-const METEOS: MeteoId[] = ['poussiere', 'cendres', 'crue', 'orage', 'blizzard', 'eruption'];
+const METEOS: MeteoId[] = ['poussiere', 'cendres', 'crue', 'orage', 'blizzard', 'eruption', 'miasmes'];
 
 /** Ce que le panneau demande à l'application. */
 export interface BacActions {

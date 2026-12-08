@@ -58,6 +58,11 @@ export const DECORS: Record<BiomeId, Decor> = {
     a: { type: 'lowpass', freq: 95, q: 1.4, lfo: 0.07, prof: 0.55, glisse: 0.3, niveau: 1.7 },
     b: { type: 'bandpass', freq: 3400, q: 1.8, lfo: 7.5, prof: 1, glisse: 0.2, niveau: 0.16 },
   },
+  // marais toxique : eau lourde et stagnante, bulles qui crèvent par intervalles, bourdonnement de moustiques
+  toxique: {
+    a: { type: 'lowpass', freq: 240, q: 1.1, lfo: 0.06, prof: 0.45, glisse: 0.25, niveau: 1.1 },
+    b: { type: 'bandpass', freq: 520, q: 7, lfo: 0.9, prof: 1, glisse: 0.5, niveau: 0.42 },
+  },
   // vent glacé qui siffle sur la neige, souffle long et aigu
   banquise: {
     a: { type: 'bandpass', freq: 640, q: 0.8, lfo: 0.06, prof: 0.7, glisse: 0.45, niveau: 1.1 },

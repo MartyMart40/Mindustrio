@@ -1490,6 +1490,10 @@ export interface BiomeRules {
   lave?: boolean;
   /** volcan : Chaleur, les organes à moins de VOLCAN.chaleur.rayon tuiles de la lave produisent plus mais perdent des PV */
   chaleur?: boolean;
+  /** marais toxique : vase qui ralentit, bulles de gaz et nuages toxiques (voir TOXIQUE) */
+  vase?: boolean;
+  /** marais toxique : brouillard bas qui réduit la portée de tir des humains (voir TOXIQUE.brume) */
+  brouillard?: boolean;
 }
 /**
  * Glace de la banquise : sur une plaque de glace, les humains à pied filent `vitesse` fois plus vite mais ratent
@@ -1524,6 +1528,23 @@ export const ERUPTION = {
   n: { min: 6, max: 9 }, zone: 24, zoneMin: 7, ombre: Math.round(1.5 * TPS), chute: Math.round(1.1 * TPS),
   rayon: 2.3, organe: 0.1, segment: 30, humain: 40, poste: 0.04, creature: 25,
 };
+/**
+ * Marais toxique (planètes 13, 26...). Vase : une part `vase.part` du sol, où les humains à pied marchent `vase.humain` fois
+ * moins vite (vitesse multipliée) et les créatures au sol `vase.creature`. Bulles de gaz : une cellule de `gaz.cellule` tuiles
+ * en porte une avec la probabilité `gaz.proba`, posée sur de la vase, jamais à moins de `gaz.distMin` tuiles de l'origine ;
+ * tous les `periode` tics (tirage propre à chaque bulle) elle gonfle `gaz.gonfle` tics puis éclate en un nuage toxique qui
+ * dure `gaz.nuage` tics (`gaz.nuageMiasmes` pendant la météo Miasmes) : les humains à pied dans le rayon `gaz.rayon` perdent
+ * `gaz.humain` pv toutes les `gaz.ecart` tics. La colonie (organes, tentacules, créatures) y résiste. Brouillard bas : un champ
+ * lisse (voir brumeAt) ; au plus épais, la portée de tir des humains à pied est multipliée par `1 - brume.reduc`.
+ */
+export const TOXIQUE = {
+  vase: { part: 0.3, humain: 0.7, creature: 0.88 },
+  gaz: {
+    cellule: 16, proba: 0.3, distMin: 22, periode: [15 * TPS, 26 * TPS] as [number, number], gonfle: Math.round(1.5 * TPS),
+    nuage: 6 * TPS, nuageMiasmes: 9 * TPS, rayon: 2.6, ecart: 15, humain: 1,
+  },
+  brume: { reduc: 0.3, echelle: 22 },
+};
 export const BIOMES: Biome[] = [
   { id: 'prairie', name: 'Prairie', desc: 'Plaines tempérées, bosquets et rivières. Le monde où tout commence.',
     palette: { sol: '#3a4b28', sol2: '#44572d', roche: '#6e6c64', eau: '#2a5a82', arbre: '#58b03c' },
@@ -1557,6 +1578,10 @@ export const BIOMES: Biome[] = [
     palette: { sol: '#2a2528', sol2: '#352e33', roche: '#4a3c42', eau: '#e8531c', arbre: '#3a302c' },
     water: 0.4, rock: -0.015, forest: 0.4, treeRich: 2.2, oreRich: 1.6, oreFreq: 1.25, oreDist: 0.95,
     regles: { nom: 'Chaleur', lave: true, chaleur: true, meteo: 'eruption' } },
+  { id: 'toxique', name: 'Marais toxique', desc: "Une eau verte et stagnante, des roseaux, des nénuphars et des arbres morts. La vase ralentit les humains à pied de 30 % (et un peu tes créatures au sol), des bulles de gaz éclatent en nuages toxiques qui blessent les humains mais épargnent ta colonie, et un brouillard bas réduit leur portée de tir jusqu’à 30 %. Les bastions y sont 15 % plus solides. Parfois, les miasmes montent : le brouillard s’épaissit et les nuages durent plus longtemps.",
+    palette: { sol: '#25382c', sol2: '#2c4333', roche: '#4b5446', eau: '#305626', arbre: '#4a5a34' },
+    water: -0.05, rock: 0.03, forest: 0.9, treeRich: 0.9, oreRich: 0.95, oreFreq: 0.9, oreDist: 1,
+    regles: { nom: 'Vase et miasmes', vase: true, brouillard: true, bastionHp: 1.15, meteo: 'miasmes' } },
 ];
 // ============================================================ météo et caractère des colonies (sim-08)
 /**
@@ -1581,6 +1606,8 @@ export const METEO: Record<MeteoId, MeteoDef> = {
     duree: 50 * TPS, pause: [6 * 60 * TPS, 9 * 60 * TPS], effets: { humanSpeed: 0.75, waterFlow: 2 } },
   eruption: { name: 'Éruption', desc: "Le volcan s’éveille : le ciel vire au rouge, la cendre tombe, et des bombes de lave s’abattent autour de ta colonie. Une ombre rouge grossit à l’endroit de l’impact un peu avant la chute : le souffle blesse organes, tentacules, humains et bastions. Les humains voient un peu moins loin.",
     duree: 40 * TPS, pause: [8 * 60 * TPS, 12 * 60 * TPS], effets: { vision: 0.8 } },
+  miasmes: { name: 'Miasmes', desc: "Le marais exhale : un brouillard épais monte, les humains ne voient plus qu’à 60 % et les nuages de gaz durent 50 % plus longtemps. Tes créatures flairent moins loin et tes tentacules poussent un peu moins vite.",
+    duree: 45 * TPS, pause: [5 * 60 * TPS, 8 * 60 * TPS], effets: { vision: 0.6, aggro: 0.7, growth: 0.85 } },
   blizzard: { name: 'Blizzard', desc: 'Le vent glacé aveugle tout le monde : les humains ne voient plus qu’à moitié, tes créatures aussi, et les humains à pied avancent 20 % moins vite.',
     duree: 40 * TPS, pause: [4 * 60 * TPS, 6 * 60 * TPS], effets: { vision: 0.5, aggro: 0.5, humanSpeed: 0.8 } },
   orage: { name: 'Orage', desc: 'La pluie battante réduit un peu la vision des humains, et la foudre tombe au hasard autour du cerveau : elle blesse un humain ou un bastion, abîme un organe ou un tentacule (et en coupe parfois un). Il faut parfois choisir où ne pas bâtir.',
@@ -1629,7 +1656,7 @@ export const CARACTERES: CaractereDef[] = [
 /**
  * Biome de la planète numéro `planet` (1 = prairie, puis les six premiers en boucle). La banquise prend chaque
  * septième planète (7, 14...) ; le volcan prend chaque onzième (11, 22...), la banquise gardant la priorité quand les deux
- * tombent ensemble (77...) : toutes les autres gardent le biome qu'elles avaient avant leur arrivée,
+ * tombent ensemble (77...) ; le marais toxique prend chaque treizième (13, 26...), après les deux autres (91, 143...) : toutes les autres gardent le biome qu'elles avaient avant leur arrivée,
  * pour que les sauvegardes existantes se rechargent sur le même monde.
  */
 export const BIOMES_BOUCLE = 6;
@@ -1637,6 +1664,7 @@ export function biomeOf(planet: number): Biome {
   const n = Math.max(1, Math.floor(planet));
   if (n % 7 === 0) return BIOMES[BIOMES_BOUCLE];
   if (n % 11 === 0) return BIOMES[BIOMES_BOUCLE + 1]; // le volcan (la banquise garde la priorité : 77, 154...)
+  if (n % 13 === 0) return BIOMES[BIOMES_BOUCLE + 2]; // le marais toxique (banquise et volcan gardent la priorité : 91, 143...)
   return BIOMES[(n - 1) % BIOMES_BOUCLE];
 }
 

@@ -149,6 +149,7 @@ export function couvertMeteo(kind: string | undefined, force: number): number {
     case 'blizzard': return Math.min(1, force);
     case 'poussiere': return Math.min(1, force * 0.8);
     case 'crue': return Math.min(1, force * 0.6);
+    case 'miasmes': return Math.min(1, force * 0.5);
     default: return 0;
   }
 }
@@ -202,9 +203,9 @@ export function forceArc(tick: number, kind: string | undefined, until: number, 
 /** Pollen doré : prairie seulement, de jour. */
 export function pollenDuBiome(biome: string): boolean { return biome === 'prairie'; }
 
-/** Lucioles : biomes avec lacs et forêts (pas de steppe, de cendres ni de banquise). */
+/** Lucioles : biomes avec lacs et forêts, marais toxique compris (pas de steppe, de cendres, de volcan ni de banquise). */
 export function luciolesDuBiome(biome: string): boolean {
-  return biome === 'prairie' || biome === 'marais' || biome === 'jungle' || biome === 'massif';
+  return biome === 'prairie' || biome === 'marais' || biome === 'jungle' || biome === 'massif' || biome === 'toxique';
 }
 
 export function pollenForce(biome: string, nuit: number, couvert: number): number {

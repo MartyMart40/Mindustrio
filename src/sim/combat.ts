@@ -6,12 +6,13 @@
  */
 import { outpostFell } from './sites';
 import { arbreOrgane as arbreOrganeProche, arbreRef, arbreSiege } from './arbre';
-import { BALISTE, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { BALISTE, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, TOXIQUE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
 import { hash2, rand } from './rng';
-import { glaceAt } from './world';
+import { porteeBrouillard } from './toxique';
+import { glaceAt, vaseAt } from './world';
 import { FAR, nearestFooting, nextStep, pathOpen, solid, stepX, stepY, walkDistance } from './path';
 import { biomeRules, fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, reprisalDamage, reprisalLevel, traitOf } from './scale';
 import { defiMult } from './defi';
@@ -590,6 +591,7 @@ function tickCreatures(state: GameState): void {
   const flag = state.ralliement;
   const rlx = flag !== undefined ? flag.x + 0.5 : 0, rly = flag !== undefined ? flag.y + 0.5 : 0;
   const poursuite2 = RAYON_POURSUITE * RAYON_POURSUITE, contact2 = RAYON_CONTACT * RAYON_CONTACT;
+  const vaseCreatures = biomeRules(state).vase === true; // marais toxique
   // sim-06 : alarme encore fraîche (escorte)
   const al = state.alarm;
   const alarm = al !== undefined && state.tick >= al.tick && state.tick - al.tick < R.alarmTicks ? al : undefined;
@@ -606,6 +608,8 @@ function tickCreatures(state: GameState): void {
       if (--c.harpon <= 0) delete c.harpon;
       else spd *= 1 - (HUMANS.chasseur.harpon?.slow ?? 0.5);
     }
+    // marais toxique : la vase freine un peu les créatures au sol
+    if (vaseCreatures && !def.flying && vaseAt(state.seed, state.planet, Math.floor(c.x), Math.floor(c.y))) spd *= TOXIQUE.vase.creature;
     // Kraken des lacs : il nage et saisit sans passer par la chasse, le repli ni les postures de marche (voir kraken.ts)
     if (def.kraken === true) {
       krakenTic(state, c, allHumans, state.organs.get(c.home ?? 0)?.posture ?? 'chasse', mult, siegeMult, spd);
@@ -1542,6 +1546,7 @@ function tickHumans(state: GameState): void {
   const sight = weatherMult(state, 'vision') * defiMult(state, 'vision');
   const grounded = weatherMult(state, 'fly') === 0;
   const verglas = biomeRules(state).glace === true; // banquise : plaques de glace
+  const marais = biomeRules(state).vase === true; // marais toxique : vase qui ralentit, brouillard qui raccourcit les tirs
   const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
   const occ = new Map<number, Mobile>();
   for (const h of state.humans.values()) {
@@ -1624,7 +1629,7 @@ function tickHumans(state: GameState): void {
     let gx = bx, gy = by, inRange = false;
     if (h.target && locate(state, h.target, h.x, h.y)) {
       gx = tgX; gy = tgY;
-      inRange = tgD <= def.range;
+      inRange = tgD <= (marais && !def.flying ? def.range * porteeBrouillard(state, h.x, h.y) : def.range);
     }
 
     if (inRange && h.target) {
@@ -1687,6 +1692,7 @@ function tickHumans(state: GameState): void {
       if (h.gel !== undefined) speed *= TEMPETE.gel.vitesse; // éclair givré de la Reine des tempêtes
       if (footSpeed !== 1 && !def.flying) speed *= footSpeed;
       if (verglas && !def.flying && glaceAt(state.seed, state.planet, Math.floor(h.x), Math.floor(h.y))) speed *= GLACE.vitesse;
+      if (marais && !def.flying && vaseAt(state.seed, state.planet, Math.floor(h.x), Math.floor(h.y))) speed *= TOXIQUE.vase.humain; // marais toxique : la vase
       if (slow > 0 && !def.flying && state.tapis.has(tkey(Math.floor(h.x), Math.floor(h.y)))) speed *= Math.max(0, 1 - slow);
       if (h.dest !== undefined && !h.target) {
         // convoi : tout droit vers sa destination, sans s'occuper du joueur tant qu'on ne le gêne pas

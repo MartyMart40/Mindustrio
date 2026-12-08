@@ -27,6 +27,7 @@ export function gainsMeteo(kind: MeteoId | undefined, force: number): GainsMeteo
   else if (kind === 'cendres') { g.grondement = 0.8 * f; }
   else if (kind === 'blizzard') { g.vent = 1; g.sable = 0.35 * f; }
   else if (kind === 'eruption') { g.grondement = 1 * f; g.sable = 0.25 * f; }
+  else if (kind === 'miasmes') { g.grondement = 0.3 * f; g.vent = 0.25 * f; }
   else if (kind === 'orage') { g.pluie = 0.75 * f; g.grondement = 0.22 * f; }
   else { g.pluie = 0.4 * f; }
   return g;

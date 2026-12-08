@@ -404,6 +404,10 @@ export class Sfx {
         this.tone('sine', 58, 36, 2.4, v * 2.6);
         this.tone('sine', 43, 32, 2.8, v * 1.6, 0.3);
         this.noise('lowpass', 280, 80, 2.0, v * 1.6, 0.1);
+      } else if (kind === 'miasmes') {
+        this.tone('sine', 150, 90, 0.5, v * 1.2);
+        this.tone('sine', 190, 110, 0.45, v * 0.9, 0.3);
+        this.noise('lowpass', 260, 140, 1.4, v * 1.0, 0.1);
       } else if (kind === 'orage') {
         this.tone('sine', 70, 48, 1.8, v * 2);
         this.noise('lowpass', 500, 120, 1.6, v * 1.4, 0.15);

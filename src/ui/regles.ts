@@ -3,7 +3,7 @@
  * météo, héritage. Logique pure, sans DOM : le HUD, le panneau Domination, le bilan et le codex
  * s'en servent. Tout est en français, sans tiret long.
  */
-import { EVOLUTIONS, GLACE, METEO, METEO_WARN, VOLCAN, biomeOf } from '../content/content';
+import { EVOLUTIONS, GLACE, METEO, METEO_WARN, TOXIQUE, VOLCAN, biomeOf } from '../content/content';
 import type { BiomeRules, CaractereDef } from '../content/content';
 import { legacyOf } from '../sim/evolution';
 import { biomeRules, traitOf } from '../sim/scale';
@@ -31,6 +31,8 @@ export function regleLignes(r: BiomeRules | undefined): string[] {
   if (r.glace === true) out.push('Sur la glace, les humains à pied filent ' + pct(GLACE.vitesse) + ' % plus vite mais ratent ' + Math.round(GLACE.rate * 100) + ' % de leurs tirs.');
   if (r.lave === true) out.push('Les coulées de lave sont infranchissables pour tout le monde et brûlent les humains et les tentacules qui les longent.');
   if (r.chaleur === true) out.push('Chaleur : les organes à moins de ' + VOLCAN.chaleur.rayon + ' tuiles de la lave produisent ' + pct(VOLCAN.chaleur.prod) + ' % de plus, mais perdent lentement des PV.');
+  if (r.vase === true) out.push('Vase : les humains à pied avancent ' + Math.round((1 - TOXIQUE.vase.humain) * 100) + ' % moins vite sur la vase, tes créatures au sol ' + Math.round((1 - TOXIQUE.vase.creature) * 100) + ' % moins vite. Des bulles de gaz éclatent en nuages toxiques : les humains y perdent des PV, ta colonie y résiste.');
+  if (r.brouillard === true) out.push('Brouillard bas : la portée de tir des humains à pied baisse jusqu’à ' + Math.round(TOXIQUE.brume.reduc * 100) + ' % dans les nappes les plus épaisses.');
   if (r.meteo !== undefined) out.push('Météo : ' + METEO[r.meteo].name + '.');
   return out;
 }
@@ -76,7 +78,7 @@ export function premierePhrase(t: string): string {
 export const caracteresTexte = (cs: CaractereDef[]): [string, string][] => cs.map((c): [string, string] => [c.name, c.desc]);
 
 // ------------------------------------------------------------ météo
-const COURT: Record<MeteoId, string> = { poussiere: 'Poussière', cendres: 'Cendres', crue: 'Crue', orage: 'Orage', blizzard: 'Blizzard', eruption: 'Éruption' };
+const COURT: Record<MeteoId, string> = { poussiere: 'Poussière', cendres: 'Cendres', crue: 'Crue', orage: 'Orage', blizzard: 'Blizzard', eruption: 'Éruption', miasmes: 'Miasmes' };
 const EFFET: Record<MeteoId, string> = {
   poussiere: 'portées réduites, rien ne vole.',
   cendres: 'tout pousse au ralenti, les morts rendent double.',
@@ -84,6 +86,7 @@ const EFFET: Record<MeteoId, string> = {
   orage: 'la foudre frappe au hasard, les humains voient moins loin.',
   blizzard: 'plus personne ne voit loin, les humains ralentissent.',
   eruption: 'des bombes de lave tombent, une ombre rouge les annonce.',
+  miasmes: 'brouillard épais, les nuages de gaz durent plus longtemps.',
 };
 
 export interface MeteoBadge { etat: 'annonce' | 'actif'; kind: MeteoId | 'meteores'; text: string; title: string }
@@ -139,6 +142,7 @@ export const VOILE: Record<MeteoId, string> = {
   orage: 'rgba(28, 38, 64, 0.2)',
   blizzard: 'rgba(226, 238, 250, 0.22)',
   eruption: 'rgba(190, 52, 24, 0.11)',
+  miasmes: 'rgba(110, 150, 70, 0.16)',
 };
 
 /**

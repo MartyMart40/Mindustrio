@@ -5,7 +5,7 @@
  */
 import { CHUNK, ckey, NodeKind, tkey, Terrain } from '../sim/types';
 import type { Chunk, GameState } from '../sim/types';
-import { fumerollesDuMorceau, generateChunk, glaceAt, obsidienneAt } from '../sim/world';
+import { bullesDuMorceau, fumerollesDuMorceau, generateChunk, glaceAt, obsidienneAt, vaseAt } from '../sim/world';
 import { biomeOf } from '../content/content';
 import { biomeStyle } from './palette';
 import { ajouterFixes, remplirFixes } from './ambiance';
@@ -222,6 +222,14 @@ function drawDetail(g: CanvasRenderingContext2D, kind: DetailKind, x: number, y:
       g.moveTo(x - 4, y + 4); g.quadraticCurveTo(x, y + 2, x + 3, y + 4);
       g.stroke();
       g.strokeStyle = 'rgba(30,12,6,0.25)'; g.beginPath(); g.moveTo(x - 5, y + 1.6); g.quadraticCurveTo(x - 1, y - 1, x + 2, y + 1.6); g.stroke();
+      break;
+    }
+    case 'scum': {
+      // film d'algues vertes sur l'eau croupie : une plaque irrégulière, quelques grosses bulles claires
+      g.fillStyle = 'rgba(150,176,52,0.3)';
+      g.beginPath(); g.ellipse(x, y, 4.6 + hh * 3, 2.7 + hh * 1.4, hh * 3, 0, TAU); g.ellipse(x + 3.2, y + 1.6, 2.8, 1.7, 0.5, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(214,232,120,0.4)';
+      g.beginPath(); g.arc(x - 1, y - 0.6, 0.9, 0, TAU); g.arc(x + 2.2, y + 0.9, 0.7, 0, TAU); g.fill();
       break;
     }
     case 'mud': {
@@ -515,6 +523,8 @@ export class ChunkCache {
     if (this.biomeId === 'banquise') this.drawGlace(g, ox, oy, gt);
     // 3c. volcan : champs d'obsidienne (verre noir) et cratères des fumerolles
     if (this.biomeId === 'volcan') this.drawObsidienne(g, ox, oy, gt);
+    // 3d. marais toxique : nappes de vase, puis bulles de gaz (le sol d'une bulle est nu, voir drawBulles)
+    if (this.biomeId === 'toxique') this.drawVase(g, ox, oy, gt);
     // 4. eau
     if (hasWater) this.drawWater(g, ox, oy, G, gt);
     // 4b. volcan : coulées de lave
@@ -700,7 +710,8 @@ export class ChunkCache {
       depthBuf[j * SG + i] = best;
     }
     const sh = this.eauShallow, dp = this.eauB;
-    const jolie = this.jolie, murk = jolie && this.biomeId === 'marais';
+    const jolie = this.jolie, murk = jolie && (this.biomeId === 'marais' || this.biomeId === 'toxique');
+    const tox = this.biomeId === 'toxique';
     this.paintField(ox, oy, (i, j, wx, wy, out) => {
       const d = depthBuf[j * SG + i];
       const t = d === 0 ? 0 : Math.min(1, Math.max(0, (d - 1) / 2.4));
@@ -710,7 +721,8 @@ export class ChunkCache {
       if (murk) {
         // eau trouble : vers un vert-brun de vase, plus fort en profondeur
         const q = 0.12 + 0.22 * this.vnoise(wx / 5 + 31, wy / 5 - 8, s + 10) + 0.1 * t;
-        out[0] += (50 * m - out[0]) * q; out[1] += (74 * m - out[1]) * q; out[2] += (52 * m - out[2]) * q;
+        if (tox) { out[0] += (70 * m - out[0]) * q; out[1] += (92 * m - out[1]) * q; out[2] += (30 * m - out[2]) * q; }
+        else { out[0] += (50 * m - out[0]) * q; out[1] += (74 * m - out[1]) * q; out[2] += (52 * m - out[2]) * q; }
       }
     });
     g.save();
@@ -736,8 +748,8 @@ export class ChunkCache {
           for (let q = 0; q < 4; q++) lent.rect(x + (hash2(wx, wy, s + 177 + q) - 0.5) * 9, y + (hash2(wx, wy, s + 181 + q) - 0.5) * 6, 2.2, 1.6);
         }
       }
-      g.fillStyle = 'rgba(30,46,18,0.2)'; g.fill(vase);
-      g.fillStyle = 'rgba(150,180,80,0.5)'; g.fill(lent);
+      g.fillStyle = tox ? 'rgba(34,44,10,0.28)' : 'rgba(30,46,18,0.2)'; g.fill(vase);
+      g.fillStyle = tox ? 'rgba(190,206,70,0.55)' : 'rgba(150,180,80,0.5)'; g.fill(lent);
     }
     // quelques reflets, loin des rives
     g.strokeStyle = `rgba(${f[0]},${f[1]},${f[2]},0.2)`; g.lineWidth = 1;
@@ -922,6 +934,61 @@ export class ChunkCache {
     g.restore();
   }
 
+  /**
+   * Nappes de vase du marais toxique : une boue brun-vert luisante, liseré sombre au sud-est et reflet jaunâtre au nord-ouest,
+   * quelques ronds de bulles figées et des traces de pas. Cuit dans la texture (la brume et les nuages sont animés, voir toxique.ts).
+   */
+  private drawVase(g: CanvasRenderingContext2D, ox: number, oy: number, gt: (lx: number, ly: number) => number): void {
+    const s = this.seed, W = CHUNK + 6;
+    const vs = iceBuf;
+    for (let ly = -3; ly < CHUNK + 3; ly++) for (let lx = -3; lx < CHUNK + 3; lx++) {
+      vs[(ly + 3) * W + lx + 3] = gt(lx, ly) === Terrain.Sol && vaseAt(s, this.planet, ox + lx, oy + ly) ? 1 : 0;
+    }
+    const at = (lx: number, ly: number): number => (lx < -3 || ly < -3 || lx >= CHUNK + 3 || ly >= CHUNK + 3 ? 0 : (vs[(ly + 3) * W + lx + 3] === 1 ? 1 : 0));
+    let any = false;
+    for (let ly = -1; ly <= CHUNK && !any; ly++) for (let lx = -1; lx <= CHUNK; lx++) if (at(lx, ly)) { any = true; break; }
+    if (!any) return;
+    const path = this.shapePath((lx, ly) => at(lx, ly), 1, ox, oy);
+    g.save();
+    g.fillStyle = 'rgba(66,58,28,0.7)'; g.fill(path);
+    g.clip(path);
+    // dégradé : plus sombre et plus humide au centre, plus clair et verdâtre au bord
+    g.fillStyle = 'rgba(30,34,12,0.3)';
+    g.fill(this.doubled(path, 6, 6), 'evenodd');
+    g.fillStyle = 'rgba(176,176,84,0.28)';
+    g.fill(this.doubled(path, -3, -3), 'evenodd');
+    g.fillStyle = 'rgba(20,18,8,0.34)';
+    g.fill(this.doubled(path, 2, 2), 'evenodd');
+    const rond = new Path2D(), reflet = new Path2D(), trace = new Path2D();
+    for (let ly = -1; ly <= CHUNK; ly++) for (let lx = -1; lx <= CHUNK; lx++) {
+      if (!at(lx, ly)) continue;
+      const wx = ox + lx, wy = oy + ly;
+      const h = hash2(wx, wy, s + 141);
+      const px = lx * TP, py = ly * TP;
+      if (h < 0.22) {
+        const x = px + 3 + hash2(wx, wy, s + 142) * 10, y = py + 3 + hash2(wx, wy, s + 143) * 10, r = 1.6 + h * 9;
+        rond.moveTo(x + r, y); rond.ellipse(x, y, r, r * 0.7, 0, 0, TAU);
+        reflet.moveTo(x - r * 0.5, y - r * 0.2); reflet.lineTo(x - r * 0.1, y - r * 0.5);
+      }
+      if (h > 0.86) {
+        const x = px + hash2(wx, wy, s + 144) * TP, y = py + hash2(wx, wy, s + 145) * TP;
+        trace.moveTo(x, y); trace.quadraticCurveTo(x + 5, y - 2, x + 9, y + 1);
+      }
+    }
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(16,16,6,0.45)'; g.lineWidth = 1.2; g.stroke(rond);
+    g.strokeStyle = 'rgba(214,220,120,0.5)'; g.lineWidth = 0.9; g.stroke(reflet);
+    g.strokeStyle = 'rgba(14,12,6,0.3)'; g.lineWidth = 1.6; g.stroke(trace);
+    g.restore();
+    // bulles de gaz du morceau : un petit cratère de boue où elles naissent
+    const bulles = bullesDuMorceau(s, this.planet, Math.floor(ox / CHUNK), Math.floor(oy / CHUNK));
+    for (const b of bulles) {
+      const x = (b.x - ox + 0.5) * TP, y = (b.y - oy + 0.5) * TP;
+      g.fillStyle = 'rgba(40,36,14,0.55)'; g.beginPath(); g.ellipse(x, y + 1, 0.42 * TP, 0.3 * TP, 0, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(120,128,50,0.5)'; g.beginPath(); g.ellipse(x, y, 0.3 * TP, 0.2 * TP, 0, 0, TAU); g.fill();
+    }
+  }
+
   /** Taches de terre humide et petits cailloux le long des rives et de la roche, puis cailloux et feuilles du sol nu. */
   private drawBords(g: CanvasRenderingContext2D, state: GameState, cx: number, cy: number, gt: (lx: number, ly: number) => number): void {
     const s = this.seed, ox = cx * CHUNK, oy = cy * CHUNK;
@@ -941,7 +1008,7 @@ export class ChunkCache {
     // sol nu : quelques cailloux (avec ombre) et feuilles mortes selon le biome
     const ch = this.chunk(state, cx, cy);
     const id = this.biomeId;
-    const feuilles = id === 'prairie' || id === 'marais' || id === 'jungle';
+    const feuilles = id === 'prairie' || id === 'marais' || id === 'jungle' || id === 'toxique';
     const cailloux = id === 'massif' ? 0.03 : id === 'cendres' ? 0.015 : 0.022;
     const nu = (x: number, y: number): boolean => ch.nodeKind[(y - oy) * CHUNK + (x - ox)] === 0;
     const l = semerSol(type, nu, ox, oy, CHUNK, s, feuilles, cailloux);

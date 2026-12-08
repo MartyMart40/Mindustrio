@@ -542,7 +542,7 @@ export interface WaveState {
 }
 
 /** sim-08 : épisodes météo des biomes. */
-export type MeteoId = 'poussiere' | 'cendres' | 'crue' | 'orage' | 'blizzard' | 'eruption';
+export type MeteoId = 'poussiere' | 'cendres' | 'crue' | 'orage' | 'blizzard' | 'eruption' | 'miasmes';
 export type DoctrineId = 'standard' | 'raid' | 'incendie' | 'aerien' | 'blindes' | 'siege' | 'tenaille';
 export type IncidentId = 'commando' | 'convoi' | 'largage';
 export interface Incident {
@@ -749,6 +749,8 @@ export type SimEvent =
   | { type: 'foudre'; x: number; y: number; cible: 'humain' | 'bastion' | 'organe' | 'segment' | 'sol' }
   /** volcan : une fumerolle jaillit en (x, y) ; une bombe de lave tombe en (x, y). */
   | { type: 'fumerolle'; x: number; y: number }
+  /** marais toxique : une bulle de gaz éclate en (x, y) (naissance du nuage toxique). */
+  | { type: 'bulleGaz'; x: number; y: number }
   | { type: 'bombeLave'; x: number; y: number }
   /** sim-08 : une évolution héritée se réveille (gratuite ; un événement 'evolution' l'accompagne). */
   | { type: 'heritage'; id: string }
