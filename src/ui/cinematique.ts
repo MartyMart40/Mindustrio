@@ -30,6 +30,17 @@ export interface SwarmOpts {
   /** fin de séquence (réussie ou non) : rétablit la vitesse */
   end(): void;
 }
+/**
+ * Tant qu'une cinématique est à l'écran (`actif`), le jeu ne reçoit aucune touche (comme pendant le récapitulatif de planète) : l'écouteur,
+ * posé en capture, arrête la propagation. La touche garde son effet par défaut (Tab, Entrée sur un bouton). Renvoie la fonction qui le retire.
+ */
+export function bloquerClavier(cible: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>, actif: () => boolean): () => void {
+  const onKey = (e: Event): void => { if (actif()) e.stopPropagation(); };
+  cible.addEventListener('keydown', onKey, { capture: true });
+  cible.addEventListener('keyup', onKey, { capture: true });
+  return () => { cible.removeEventListener('keydown', onKey, { capture: true }); cible.removeEventListener('keyup', onKey, { capture: true }); };
+}
+
 /** Chute du cerveau-mère au lancement d'une partie neuve (voir chute.ts et chuteDessin.ts). */
 export interface ChuteOpts extends Omit<ParamsChute, 'chrono' | 'leger'> {
   /** bruitages : 'chute' au départ, 'impact' au choc (pas en Effets réduits) */
@@ -142,6 +153,8 @@ export class Cinematique {
   private grayed = false;
   private onTap: (() => void) | null = null;
   private chuteFin = new RappelFinChute();
+  /** retire le filtre de touches posé par mount() (voir bloquerClavier) */
+  private debloquerClavier: () => void = () => {};
   /** nombre de séquences lancées (outil d'essai) */
   started = 0;
 
@@ -169,6 +182,7 @@ export class Cinematique {
   private mount(cls: string): HTMLElement {
     this.cancel();
     this.started++;
+    this.debloquerClavier = bloquerClavier(window, () => this.layer !== null);
     const layer = h('div', 'vc-layer ' + cls, undefined, this.root);
     const stop = (e: Event): void => { e.stopPropagation(); if (e.cancelable && !(e.target as HTMLElement).closest('button')) e.preventDefault(); };
     for (const t of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'touchstart', 'touchmove', 'contextmenu', 'wheel']) layer.addEventListener(t, stop, { passive: false });
@@ -200,6 +214,8 @@ export class Cinematique {
     this.upd.clear();
     if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = 0; }
     this.onTap = null;
+    this.debloquerClavier();
+    this.debloquerClavier = () => {};
     this.dropCanvas();
     if (this.layer) { this.layer.remove(); this.layer = null; }
     this.chuteFin.declenche(); // une chute coupée (autre partie chargée, autre séquence) rend quand même la main à la simulation

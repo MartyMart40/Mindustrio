@@ -15,6 +15,7 @@ import { drawMeduseCeleste } from './meduseCeleste';
 import type { EtatCeleste } from './meduseCeleste';
 import { drawNoctule, RAYON_NOCTULE } from './noctuleDessin';
 import { dessinerFanal } from './fanalDessin';
+import { BALISE } from './brouillage';
 import type { EtatNoctule } from './noctuleDessin';
 import type { EtatTempete } from './tempeteDessin';
 import type { EtatSerpent } from './serpentDessin';
@@ -2283,42 +2284,46 @@ function drawHumanBase(g: Ctx, type: HumanId, x: number, y: number, u: number, a
       break;
     }
     case 'brouilleur': {
-      // technicien à antenne : gilet clair, casque à écouteurs, boîtier émetteur sur le dos, antenne parabolique à pointe qui pulse
+      // technicien à antenne, lisible de loin : gilet de la couleur de l'unité, casque clair à gros écouteurs, boîtier émetteur sur le dos
+      // et un long mât à barre transversale dont le bulbe (clignotant, voir balise de brouillage.ts) fait la silhouette
       const c = Math.cos(ang), s = Math.sin(ang);
       const P = (fx: number, fy: number): [number, number] => [x + (fx * c - fy * s) * u, y + (fx * s + fy * c) * u];
-      g.lineJoin = 'round';
-      g.fillStyle = '#c9ced6';
-      poly(g, x, y, [0.26, 0.2, -0.14, 0.24, -0.18, 0, -0.14, -0.24, 0.26, -0.2], u, ang); g.fill(); g.stroke();
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      // mât (sous le corps) : trait sombre épais, barre transversale, deux haubans
+      const [m0x, m0y] = P(-0.3, 0), [m1x, m1y] = P(BALISE.fx, 0);
+      const [b0x, b0y] = P(BALISE.fx + 0.16, -0.2), [b1x, b1y] = P(BALISE.fx + 0.16, 0.2);
+      g.strokeStyle = '#0a1420'; g.lineWidth = 0.13 * u;
+      g.beginPath(); g.moveTo(m0x, m0y); g.lineTo(m1x, m1y); g.moveTo(b0x, b0y); g.lineTo(b1x, b1y); g.stroke();
+      g.strokeStyle = '#e6e9f0'; g.lineWidth = 0.065 * u;
+      g.beginPath(); g.moveTo(m0x, m0y); g.lineTo(m1x, m1y); g.moveTo(b0x, b0y); g.lineTo(b1x, b1y); g.stroke();
+      g.lineCap = 'butt'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
+      // gilet de la couleur de l'unité, large aux épaules
       g.fillStyle = col;
-      poly(g, x, y, [0.16, 0.2, 0.04, 0.23, 0.04, 0.13, 0.16, 0.12], u, ang); g.fill();
-      poly(g, x, y, [0.16, -0.2, 0.04, -0.23, 0.04, -0.13, 0.16, -0.12], u, ang); g.fill();
-      // boîtier émetteur dorsal
+      poly(g, x, y, [0.28, 0.24, -0.16, 0.27, -0.2, 0, -0.16, -0.27, 0.28, -0.24], u, ang); g.fill(); g.stroke();
       g.fillStyle = '#3a3f4c';
-      poly(g, x, y, [-0.1, 0.15, -0.34, 0.15, -0.34, -0.15, -0.1, -0.15], u, ang); g.fill(); g.stroke();
-      // antenne vue du dessus : une parabole à trois rayons, sa pointe pulse
-      const [ax, ay] = P(-0.36, 0);
-      g.fillStyle = '#e6e9f0';
-      disc(g, ax, ay, 0.2 * u); g.fill(); g.stroke();
-      g.strokeStyle = col; g.lineWidth = 0.04 * u;
-      g.beginPath();
-      for (let k = 0; k < 3; k++) { const a = ang + k * (TAU / 3) + 0.5; g.moveTo(ax, ay); g.lineTo(ax + Math.cos(a) * 0.18 * u, ay + Math.sin(a) * 0.18 * u); }
-      g.stroke();
-      g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
-      const pulse = fin ? 0.5 + 0.5 * Math.sin(t * 8) : 0.7;
-      g.fillStyle = `rgba(255,255,255,${(0.55 + 0.45 * pulse).toFixed(2)})`;
-      disc(g, ax, ay, 0.06 * u); g.fill();
+      poly(g, x, y, [0.04, 0.2, 0.04, 0.12, 0.2, 0.13, 0.2, 0.2], u, ang); g.fill();
+      poly(g, x, y, [0.04, -0.2, 0.04, -0.12, 0.2, -0.13, 0.2, -0.2], u, ang); g.fill();
+      // boîtier émetteur dorsal, d'où part le mât
+      g.fillStyle = '#3a3f4c';
+      poly(g, x, y, [-0.1, 0.16, -0.36, 0.16, -0.36, -0.16, -0.1, -0.16], u, ang); g.fill(); g.stroke();
+      g.fillStyle = col;
+      const [lx, ly] = P(-0.23, 0.08); disc(g, lx, ly, 0.035 * u); g.fill();
+      // bulbe au bout du mât : la couleur de l'unité cerclée de sombre ; le clignotement vient d'une surcouche vivante
+      const [ax, ay] = P(BALISE.fx, 0);
+      g.fillStyle = col;
+      disc(g, ax, ay, 0.085 * u); g.fill(); g.stroke();
       if (fin) {
         // deux arcs d'ondes derrière l'antenne
         g.strokeStyle = col; g.lineWidth = 0.035 * u; g.lineCap = 'round';
-        for (const r of [0.3, 0.42]) { g.beginPath(); g.arc(ax, ay, r * u, ang + Math.PI - 0.55, ang + Math.PI + 0.55); g.stroke(); }
+        for (const r of [0.14, 0.22]) { g.beginPath(); g.arc(ax, ay, r * u, ang + Math.PI - 0.7, ang + Math.PI + 0.7); g.stroke(); }
         g.lineCap = 'butt'; g.strokeStyle = '#0a1420'; g.lineWidth = 0.05 * u;
       }
-      // tête : casque gris, deux écouteurs de la couleur de l'unité
+      // tête : casque clair, deux gros écouteurs de la couleur de l'unité
       const [hx, hy] = P(0.1, 0);
-      g.fillStyle = '#8d949e';
-      disc(g, hx, hy, 0.13 * u); g.fill(); g.stroke();
+      g.fillStyle = '#e4e8ee';
+      disc(g, hx, hy, 0.14 * u); g.fill(); g.stroke();
       g.fillStyle = col;
-      for (const side of [-1, 1]) { const [ex, ey] = P(0.1, side * 0.15); disc(g, ex, ey, 0.06 * u); g.fill(); }
+      for (const side of [-1, 1]) { const [ex, ey] = P(0.1, side * 0.16); disc(g, ex, ey, 0.075 * u); g.fill(); g.stroke(); }
       break;
     }
     case 'renifleur': {

@@ -87,3 +87,39 @@ export function dessinerSigne(g: Ctx, x: number, y: number, haut: number, time: 
   g.strokeStyle = `rgba(${c.trait},1)`; g.lineWidth = 0.05; trace();
   g.restore();
 }
+
+// ---------------------------------------------------------------- balise de l'antenne du technicien
+/** Bout du mât du Brouilleur dans son repère (tuiles, x vers l'avant de l'unité) : le lutin y dessine le bulbe, la balise y clignote. */
+export const BALISE = { fx: -0.72, fy: 0 };
+/** Période du clignotement de la balise (secondes). */
+export const BALISE_PERIODE = 1.1;
+
+/**
+ * Intensité (0 à 1) de la balise à l'instant `time` : un éclat bref, puis un creux sombre. Constante (éclat moyen) quand
+ * rien ne doit bouger (Effets réduits, qualité Basse) pour que l'antenne reste affirmée sans clignoter.
+ */
+export function eclatBalise(time: number, fixe: boolean): number {
+  if (fixe) return 0.6;
+  const p = ((time / BALISE_PERIODE) % 1 + 1) % 1;
+  return p < 0.22 ? 1 - p / 0.22 * 0.35 : 0.2 + 0.45 * Math.max(0, 1 - (p - 0.22) / 0.3);
+}
+
+/**
+ * Éclat du bulbe d'antenne d'un Brouilleur en (x, y), de cap `ang`, à l'échelle `echelle` (variation individuelle) : un halo
+ * de la couleur de l'unité et un cœur clair, par-dessus le lutin. Dessin seulement. `fixe` : pas de clignotement.
+ */
+export function dessinerBalise(g: Ctx, x: number, y: number, ang: number, echelle: number, time: number, col: string, fixe: boolean, style: Style): void {
+  const k = eclatBalise(time, fixe);
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const bx = x + (BALISE.fx * c - BALISE.fy * s) * echelle, by = y + (BALISE.fx * s + BALISE.fy * c) * echelle;
+  g.save();
+  if (style !== 'encre') g.globalCompositeOperation = 'lighter';
+  g.globalAlpha = (style === 'encre' ? 0.55 : 0.5) * k;
+  g.fillStyle = col;
+  g.beginPath(); g.arc(bx, by, (0.2 + 0.06 * k) * echelle, 0, TAU); g.fill();
+  g.globalAlpha = 0.5 + 0.5 * k;
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = style === 'encre' ? '#3a2c1e' : '#fffbe0';
+  g.beginPath(); g.arc(bx, by, 0.045 * echelle, 0, TAU); g.fill();
+  g.restore();
+}

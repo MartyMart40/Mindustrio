@@ -380,6 +380,7 @@ export interface Extras {
   noctuleEclos?: number;
   vessieAbattus?: number;
   tireursEteints?: number;
+  fanalTues?: number;
   ralliementChutes?: number;
   gazTues?: number;
 }
@@ -412,6 +413,7 @@ export function chiffresExtras(x: Extras | undefined): Chiffre[] {
     ['Noctules écloses', entier(e.noctuleEclos)],
     ['Volants abattus par les vessies', entier(e.vessieAbattus)],
     ['Lance-filets éteints sous leur fusée', entier(e.tireursEteints)],
+    ['Tués près d’un fanal allumé', entier(e.fanalTues)],
     ['Chutes au drapeau', entier(e.ralliementChutes)],
     ['Tués par le gaz', entier(e.gazTues)],
   ];
@@ -425,6 +427,7 @@ const MENTIONS: { seuil: number; valeur: (e: Extras) => number; titre: string; t
   { seuil: 20, valeur: (e) => entier(e.noctuleTues), titre: 'Seigneur de la nuit', texte: 'Les noctules ont fait le plus gros du travail : les humains ont appris à craindre le noir.' },
   { seuil: 20, valeur: (e) => entier(e.noctuleEclos), titre: 'Gardien du Perchoir', texte: 'Tant de noctules écloses que le plafond du Perchoir s’en plaignait.' },
   { seuil: 5, valeur: (e) => entier(e.tireursEteints), titre: 'Souffleur de bougies', texte: 'Tu éteins les lance-filets au moment où leur fusée les éclaire : un peu de lumière, beaucoup de regret.' },
+  { seuil: 25, valeur: (e) => entier(e.fanalTues), titre: 'Gardien du phare', texte: 'Les humains ont suivi la lueur du fanal jusque dans tes épines : un phare, mais pour les imprudents.' },
   { seuil: 10, valeur: (e) => entier(e.vessieAbattus), titre: 'Maître des nuages', texte: 'Les vessies ont fait pleuvoir des volants : le ciel te doit une fière chandelle.' },
   { seuil: 30, valeur: (e) => entier(e.gazTues), titre: 'Chimiste du marais', texte: 'Ça sentait mauvais, ça a très bien marché.' },
   { seuil: 3, valeur: (e) => entier(e.ralliementChutes), titre: 'Porte-drapeau', texte: 'Là où ton drapeau flottait, les bastions tombaient comme des quilles.' },

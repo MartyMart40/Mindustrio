@@ -565,7 +565,7 @@ export function mount(root: HTMLElement): void {
       const recap = construireRecap({
         planete, biome, tics: game.tick, tps: TPS, assauts: Math.max(0, (game.waves.number || 1) - 1), tues: game.stats.humansKilled || 0,
         bastions: cs.bastions, bastionsTotal: cs.bastionsTotal, biomasse: game.stats.absorbed.biomasse || 0, journal, record: lireRecords()[String(planete)],
-        extras: { noctuleTues: game.noctuleTues, noctuleEclos: game.noctuleEclos, vessieAbattus: game.vessieAbattus, tireursEteints: game.tireursEteints, ralliementChutes: game.ralliementChutes, gazTues: game.gazTues },
+        extras: { noctuleTues: game.noctuleTues, noctuleEclos: game.noctuleEclos, vessieAbattus: game.vessieAbattus, tireursEteints: game.tireursEteints, fanalTues: game.fanalTues, ralliementChutes: game.ralliementChutes, gazTues: game.gazTues },
       });
       const style = normStyle(getPref('style'));
       hud.close();

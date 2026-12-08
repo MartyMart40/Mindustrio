@@ -940,6 +940,8 @@ export const HAUTS_FAITS_NEUFS = {
   noctuleTues: 100, noctuleOmbre: 25, noctuleEclos: 20, nuitNoctules: 5,
   /** lance-filets abattus sous la lumière d'une fusée, volants abattus par les vessies-sentinelles */
   tireursEteints: 3, vessieAbattus: 15,
+  /** fanal : humains tués à portée d'un fanal allumé */
+  fanalTues: 40,
 };
 
 /** sim-06 : consignes des couveuses et matrices (Organ.posture ; absent = 'chasse'). */

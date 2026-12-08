@@ -62,7 +62,7 @@ import { Forts, PROJECTEURS } from './forts';
 import { capProjecteur, genreFort } from './fortsMath';
 import { Eclairage } from './eclairage';
 import { normStyle, paramsStyle, styleCourant } from './style';
-import { dessinerOndes, dessinerSigne } from './brouillage';
+import { dessinerBalise, dessinerOndes, dessinerSigne } from './brouillage';
 import type { OptionsBrouillage } from './brouillage';
 import { estBrouille, zonesBrouillage } from '../sim/brouilleur';
 import type { Style } from './style';
@@ -3179,6 +3179,7 @@ export class Renderer {
         g.restore();
       } else if (img >= 0) drawHuman(g, h.type, x + rx, y + pose.dy + ry, vr.echelle, ha[i] + pose.rot, tempsImage(h.type, img), col, !this.lowDetail, this.neige, img, vr.casque);
       else drawHuman(g, h.type, x, y + pose.dy, vr.echelle, ha[i] + pose.rot, time, col, !this.lowDetail, this.neige, -1, vr.casque);
+      if (h.type === 'brouilleur') dessinerBalise(g, x + rx, y + pose.dy + ry, ha[i] + pose.rot, vr.echelle, time, col, this.calm || this.reduced || this.lowDetail, styleCourant());
       if (h.type === 'zeppelin') surcoucheZeppelin(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail, col);
       if (h.par !== undefined) parachute(g, x, y + ry, Math.min(1, 1 - h.par / BOSS.zeppelin.descent + 0.3), col);
       if (tirAge < 0.08) this.eclairBouche(h.type, x + rx, y + pose.dy + ry, ha[i] + pose.rot, courbeEclair(tirAge));

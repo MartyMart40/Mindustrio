@@ -28,7 +28,7 @@ const ICONES: Record<string, string> = {
   'seigneur-des-abysses': '≋', 'escadrille': '➤', 'creatures-30': '❃',
   'sous-la-banniere': '⚑', 'un-drapeau-par-nid': '⚑', 'seigneur-de-la-vase': '≈', 'respire-un-bon-coup': '☁', 'infirmiere-des-nuees': '✚',
   'colere-du-ciel': 'ϟ', 'tir-au-pigeon': '↟', 'zen-sous-les-balles': '◧',
-  'chasse-de-nuit': '☾', 'ombre-mortelle': '◗', 'aube-au-complet': '☀', 'grande-nichee': '❂', 'derniere-lueur': '✧', 'pluie-de-filaments': '⌇',
+  'chasse-de-nuit': '☾', 'ombre-mortelle': '◗', 'aube-au-complet': '☀', 'grande-nichee': '❂', 'derniere-lueur': '✧', 'pluie-de-filaments': '⌇', 'piege-a-lumiere': '❉',
 };
 /** Icône d'un haut fait (par défaut une étoile). */
 export const iconeHautFait = (id: string): string => ICONES[id] ?? '✦';
@@ -97,6 +97,7 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'grande-nichee', nom: 'Grande nichée', description: 'Fais éclore ' + NEUFS.noctuleEclos + ' noctules dans tes Perchoirs.', test: (s) => (s.noctuleEclos ?? 0) >= NEUFS.noctuleEclos, progres: (s) => compteur(s.noctuleEclos, NEUFS.noctuleEclos) },
   { id: 'derniere-lueur', nom: 'Dernière lueur', description: 'Abats ' + NEUFS.tireursEteints + ' lance-filets pendant qu’une fusée éclairante brûle au-dessus d’eux.', test: (s) => (s.tireursEteints ?? 0) >= NEUFS.tireursEteints, progres: (s) => compteur(s.tireursEteints, NEUFS.tireursEteints) },
   { id: 'pluie-de-filaments', nom: 'Pluie de filaments', description: 'Abats ' + NEUFS.vessieAbattus + ' volants humains avec les filaments de tes Vessies-sentinelles.', test: (s) => (s.vessieAbattus ?? 0) >= NEUFS.vessieAbattus, progres: (s) => compteur(s.vessieAbattus, NEUFS.vessieAbattus) },
+  { id: 'piege-a-lumiere', nom: 'Piège à lumière', description: 'Tue ' + NEUFS.fanalTues + ' humains attirés par la lueur d’un Fanal allumé.', test: (s) => (s.fanalTues ?? 0) >= NEUFS.fanalTues, progres: (s) => compteur(s.fanalTues, NEUFS.fanalTues) },
   { id: 'creatures-30', nom: 'Grouillement', description: 'Réunis 30 créatures en vie.', test: (s) => s.creatures.size >= 30 },
 ];
 
