@@ -229,6 +229,9 @@ export interface PontVol { tx: number; ty: number; t: number; n: number; p: numb
 /** Grappe d'épines du lance-ciel en vol : part de (x0, y0), retombe sur (x1, y1) (suit la cible `tid` tant qu'elle vit) ; `t` tics écoulés sur `dur`, `d` dégâts. */
 export interface Lance { x0: number; y0: number; x1: number; y1: number; t: number; dur: number; tid: number; d: number }
 
+/** Fusée éclairante en vol (voir sim/fusee.ts) : part de (x0, y0), éclate en (x, y) ; `t` tics écoulés depuis le tir. */
+export interface Fusee { x0: number; y0: number; x: number; y: number; t: number }
+
 export interface Organ {
   id: number; type: OrganId;
   x: number; y: number;
@@ -427,6 +430,8 @@ export interface Human {
   hunt?: number;
   /** sim-06 : vrai s'il est à plus de CREATURE_RULES.leash tuiles du tapis (les créatures en chasse ne le poursuivent pas) ; absent = à recalculer. */
   far?: boolean;
+  /** lance-filets : tic avant lequel il ne peut pas tirer de fusée éclairante (recharge). Absent : prête. */
+  fus?: number;
   /** Reine des tempêtes : tics restants de gel (éclair givré en blizzard), il marche bien plus lentement ; absent : pas gelé. */
   gel?: number;
   /** nuée : tics restants de ralentissement (piqûre de moucheron) ; absent ou 0 : marche normalement. */
@@ -710,6 +715,9 @@ export type SimEvent =
   /** lance-ciel : une grappe part de (x, y) vers (tx, ty) ; elle touche en l'air en (x, y) (zep : sur le Zeppelin). */
   | { type: 'lanceCiel'; x: number; y: number; tx: number; ty: number }
   | { type: 'lanceImpact'; x: number; y: number; zep: boolean }
+  /** fusée éclairante : un lance-filets la tire de (x, y) vers (tx, ty) ; elle éclate en (x, y). */
+  | { type: 'fuseeTir'; x: number; y: number; tx: number; ty: number }
+  | { type: 'fuseePop'; x: number; y: number }
   | { type: 'epuise'; x: number; y: number; kind: NodeKind }
   | { type: 'ichor'; x: number; y: number }
   | { type: 'avantPosteDetruit'; x: number; y: number }
@@ -1022,6 +1030,8 @@ export interface GameState {
   flaques?: Flaque[];
   /** lance-flammes : terrain qui brûle (absent : aucun ; voir sim/lanceFlammes.ts). */
   braises?: Flaque[];
+  /** fusées éclairantes humaines en l'air (absent : aucune ; voir sim/fusee.ts). */
+  fusees?: Fusee[];
   /** lance-ciel : grappes d'épines en vol (absent : aucune ; voir sim/lanceCiel.ts). */
   lances?: Lance[];
   /** ruche flottante : plus grande distance (tuiles) franchie depuis une souche, pour le haut fait « Ciel peuplé ». */

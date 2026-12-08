@@ -534,6 +534,18 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       T('sawtooth', 70 * r, 55 * r, 0.26, 0.03 * vol, 0, 0.04);
       C('highpass', 3800, 2800, 0.24, 0.03 * vol, 0.04, 1, 1.6);
       break;
+    case 'fuseeSiffle':
+      // fusée éclairante qui part : sifflement fin qui monte, un souffle de poudre qui crépite
+      T('sine', 900 * r, 2600 * r, 0.7, 0.06 * vol, 0, 0.03);
+      T('triangle', 1350 * r, 3100 * r, 0.6, 0.025 * vol, 0.04, 0.03);
+      N('highpass', 2600, 4200, 0.65, 0.035 * vol, 0.02, 1.4);
+      break;
+    case 'fuseePop':
+      // éclatement : « pop » sec, un souffle bref et une note claire qui retombe (la lumière qui s'allume)
+      T('sine', 420 * r, 130 * r, 0.1, 0.2 * vol, 0, 0.004);
+      N('bandpass', 2400 * r, 1200, 0.08, 0.08 * vol, 0, 1.2);
+      T('sine', 3200 * r, 2100 * r, 0.25, 0.03 * vol, 0.04, 0.01);
+      break;
     case 'dard':
       // dard : sifflement fin qui plonge, petit claquement à l'impact
       T('sine', 1900 * r, 520 * r, 0.16, 0.07 * vol);

@@ -2,6 +2,7 @@ import { assainirEscadrille } from './escadrille';
 import { assainirBraises } from './lanceFlammes';
 import { assainirMeduseCeleste } from './meduseCeleste';
 import { assainirNoctules } from './noctule';
+import { assainirFusees } from './fusee';
 import { assainirLances } from './lanceCiel';
 import { krakenSain } from './kraken';
 import { tempeteSain } from './tempete';
@@ -241,6 +242,7 @@ export function deserialize(text: string): GameState {
   assainirEscadrille(state);
   assainirBraises(state); // lance-flammes : braises abîmées écartées ; une ancienne sauvegarde n'en a pas
   assainirMeduseCeleste(state);
+  assainirFusees(state); // fusées éclairantes : abîmées écartées, plafond rétabli ; absentes avant la planète 2
   assainirNoctules(state); // noctules : sommeil et éblouissement abîmés écartés ; une ancienne sauvegarde n'en a pas
   // lance-ciel : grappes en vol et visée abîmées sont écartées ; une ancienne sauvegarde n'en a pas
   assainirLances(state);

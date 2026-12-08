@@ -6,7 +6,7 @@
  */
 import { outpostFell } from './sites';
 import { arbreOrgane as arbreOrganeProche, arbreRef, arbreSiege } from './arbre';
-import { BALISTE, LANCEFLAMMES, NOCTULE, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, TOXIQUE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
+import { BALISTE, FUSEE, LANCEFLAMMES, NOCTULE, CONVOI, ESCADRILLE, SERPENT, TEMPETE, GLACE, TOXIQUE, WAVES, BOSS, BRAIN, MEDUSE, CONQUEST, CORPSE_BIOMASS, CORPSE_REACH, CREATURE_RULES, CREATURES, HUMANS, ORGANS, OUTPOST, RIPOSTE, TACTICS, humanHitsAir } from '../content/content';
 import type { HumanDef } from '../content/content';
 import { damageBrain } from './evolution';
 import { damageOrgan, sectorRadius } from './organs';
@@ -33,7 +33,8 @@ import { krakenTic } from './kraken';
 import { tempeteTic } from './tempete';
 import { nueeMereTic } from './nueemere';
 import { meduseCelesteTic } from './meduseCeleste';
-import { bonusNoctule, lumieres, lumiereSur, noctuleEblouie, noctuleJour } from './noctule';
+import { bonusNoctule, estNuit, lumieres, lumiereSur, noctuleEblouie, noctuleJour } from './noctule';
+import { tickFusees } from './fusee';
 import type { Lumiere } from './noctule';
 import { bonusMarque, lacherBombe, tickEscadrille, tirEsquive } from './escadrille';
 import { canAfford, deliver, gain, pay } from './stock';
@@ -2169,6 +2170,7 @@ export function tickCombat(state: GameState): void {
   if (state.lances !== undefined) tickLances(state, allHumans);
   if (state.braises !== undefined) tickBraises(state, voisinsCreatures, planetScale(state).enemy);
   tickHumans(state);
+  if (state.planet >= FUSEE.planete) tickFusees(state, allHumans, () => estNuit(state));
   tickOutposts(state);
   cleanup(state);
   tickChutesZep(state);

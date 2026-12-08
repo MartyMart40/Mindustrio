@@ -1,7 +1,7 @@
 /**
  * Rendu du monde sur le canvas principal. Lecture seule de l'état.
  */
-import { ANIMALS, ARBRE, BOSS, BRAIN, CREATURES, CREATURE_RULES, HUMANS, ITEMS, ITEM_ORDER, METEO, METEO_WARN, ORGANS, TENTACLE, biomeOf } from '../content/content';
+import { ANIMALS, ARBRE, BOSS, BRAIN, CREATURES, CREATURE_RULES, FUSEE, HUMANS, ITEMS, ITEM_ORDER, METEO, METEO_WARN, ORGANS, TENTACLE, biomeOf } from '../content/content';
 import { forceMeteo, teinteCycle } from './cielMath';
 import type { TeinteCycle } from './cielMath';
 import { CHUNK, NodeKind, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
@@ -69,6 +69,8 @@ import { dessinerArche, dessinerViseeArche, hauteurArche } from './arche';
 import type { ViseArche } from './arche';
 import { filamentsActifs, phaseSoin } from '../sim/meduseCeleste';
 import { estEblouie } from '../sim/noctule';
+import { drawFusee, intensiteFusee, posEclat } from './fuseeDessin';
+import { fuseeAllumee, hauteurFusee, positionFusee } from '../sim/fusee';
 import { dessinerRuches, dessinerViseeRuche, hauteurEnvol } from './ruche';
 import type { ViseRuche } from './ruche';
 import { dessinerVessies, hauteurVessie } from './vessie';
@@ -905,6 +907,21 @@ export class Renderer {
         const [px, py, len] = list[i];
         t.ajouter('projecteur', sx(ox + px), sy(oy + py), len * 1.05 * z, 0.95, capProjecteur(ctt, o.id * 7 + i), 0.27, o.id + i);
         t.ajouter('projecteur', sx(ox + px), sy(oy + py), 1.8 * z, 0.8, 0, 0, o.id + i);
+      }
+    }
+    // fusées éclairantes : la flaque de lumière sur le sol, et une lueur à l'éclat (ou à la tête de la fusée qui monte)
+    if (state.fusees !== undefined) {
+      const calmeF = this.calm || this.reduced;
+      for (const f of state.fusees) {
+        if (f.x < x0 - 8 || f.x > x1 + 8 || f.y < y0 - 8 || f.y > y1 + 8) continue;
+        if (fuseeAllumee(f)) {
+          const k = intensiteFusee(f), e = posEclat(f, time, calmeF);
+          t.ajouter('projecteur', sx(f.x), sy(f.y), FUSEE.rayon * 1.05 * z, 0.9 * k, 0, 0, f.x * 3 + f.y);
+          t.ajouter('feu', sx(e.x), sy(e.y - e.haut), 2.6 * z, 0.8 * k, 0, 0, f.y * 3 + f.x);
+        } else {
+          const p = positionFusee(f);
+          t.ajouter('feu', sx(p.x), sy(p.y - hauteurFusee(f)), 2 * z, 0.7, 0, 0, f.x + f.y);
+        }
       }
     }
     // feux et explosions
@@ -2996,6 +3013,12 @@ export class Renderer {
     if (state.bombes !== undefined) {
       const tb = this.calm || this.reduced ? 0 : time;
       for (const b of state.bombes) if (b.x1 > x0 - 4 && b.x1 < x1 + 4 && b.y1 > y0 - 6 && b.y1 < y1 + 4) drawBombe(g, b, tb);
+    }
+    // fusées éclairantes : au-dessus des unités (le haut de l'écran est « en l'air »)
+    if (state.fusees !== undefined) {
+      const tf = this.calm || this.reduced ? 0 : time;
+      const of = { style: styleCourant(), calme: this.calm || this.reduced, simple: this.lowDetail };
+      for (const f of state.fusees) if (f.x > x0 - 8 && f.x < x1 + 8 && f.y > y0 - 12 && f.y < y1 + 8) drawFusee(g, f, tf, of);
     }
     // humains : ombre portée et socle clair sous chaque unité au sol, repère discret des plus dangereux
     const list: Human[] = [], hx: number[] = [], hy: number[] = [], ha: number[] = [];

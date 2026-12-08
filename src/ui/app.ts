@@ -2667,6 +2667,14 @@ export function mount(root: HTMLElement): void {
           sfx.play('fwoump', vue ? 1 : 0.3, Math.max(-1, Math.min(1, (sxv / Math.max(1, cam.w)) * 2 - 1)));
           break;
         }
+        case 'fuseeTir':
+        case 'fuseePop': {
+          // sifflement du départ, pop de l'éclatement : plus discrets hors de la vue, placés selon leur position à l'écran
+          const sxv = cam.sx(ev.x), syv = cam.sy(ev.y);
+          const vue = sxv >= 0 && sxv <= cam.w && syv >= 0 && syv <= cam.h;
+          sfx.play(ev.type === 'fuseeTir' ? 'fuseeSiffle' : 'fuseePop', vue ? 1 : 0.25, Math.max(-1, Math.min(1, (sxv / Math.max(1, cam.w)) * 2 - 1)));
+          break;
+        }
         case 'bombeImpact': {
           const sxv = cam.sx(ev.x), syv = cam.sy(ev.y);
           const vue = sxv >= 0 && sxv <= cam.w && syv >= 0 && syv <= cam.h;
