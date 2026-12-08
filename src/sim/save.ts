@@ -280,6 +280,13 @@ export function deserialize(text: string): GameState {
     if (typeof h.sx !== 'number' || typeof h.sy !== 'number' || !Number.isFinite(h.sx) || !Number.isFinite(h.sy)) { h.sx = h.x; h.sy = h.y; }
     for (const k of ['cd2', 'cd3', 'cdp', 'cdn', 'al', 'st', 'goal'] as const) if (!Number.isFinite(h[k] ?? 0)) delete h[k];
   }
+  // Pompe-vampire : la cuve, le blindage et la phase d'un exemplaire abîmé sont reconstitués (une cuve illisible est vide : elle ne prend plus rien)
+  for (const h of state.humans.values()) if (h.type === 'pompe') {
+    if (!(Array.isArray(h.cuve) && h.cuve.length === 6 && h.cuve.every((v) => Number.isFinite(v) && v >= 0))) { if ((h.cd3 ?? 0) === 1 || h.cd3 === 2) h.cuve = [0, 0, 0, 0, 0, 0]; else delete h.cuve; }
+    if (!Number.isFinite(h.hp0 ?? 0)) h.hp0 = h.hp;
+    if (!Number.isFinite(h.bq ?? 0)) h.bq = h.maxHp * BOSS.pompe.blindage * BOSS.pompe.banque;
+    for (const k of ['cd2', 'cd3', 'cdp', 'cdn'] as const) if (!Number.isFinite(h[k] ?? 0)) delete h[k];
+  }
   if (state.megasEclos !== undefined) state.megasEclos = Array.isArray(raw.megasEclos) ? (raw.megasEclos as unknown[]).filter((v): v is CreatureId => typeof v === 'string' && v in CREATURES) : undefined;
   // bac à sable : seuls les réglages connus sont gardés (un état abîmé redevient un bac à sable neutre)
   if (state.bac !== undefined) {

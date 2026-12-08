@@ -45,8 +45,9 @@ import { branchesFragiles, damageSegment } from './tentacles';
 import { denseOf } from './dense';
 import { lancerChute, tickChutesZep } from './zeppelin';
 import { phareAllume, phareExposee, phareLanterneVive } from './phare';
+import { pompeAspirer, pompeCuve, pompePleine, pompePlanter } from './pompe';
 import { tickLanceCiel, tickLances } from './lanceCiel';
-import type { BossId, Creature, CreatureId, Fx, GameState, Human, HumanId, Organ, Outpost, PostureId, TargetRef } from './types';
+import type { BossId, Cost, Creature, CreatureId, Fx, GameState, Human, HumanId, ItemId, Organ, Outpost, PostureId, TargetRef } from './types';
 import { TPS, tkey, tkeyX, tkeyY } from './types';
 
 /** rayon de vision des humains (tuiles). */
@@ -122,6 +123,8 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
     } else if (type === 'phare') {
       h.cd2 = BOSS.phare.balayage; h.cd3 = 0; h.cdp = BOSS.phare.cadence; h.cdn = BOSS.phare.tenue; h.al = 0; h.st = 0; h.goal = 0; h.hp0 = hp; h.bq = hp * BOSS.phare.plafond * BOSS.phare.banque;
       h.nac = [Math.round(hp * BOSS.phare.lanterne)]; h.sx = x; h.sy = y;
+    } else if (type === 'pompe') {
+      h.cd2 = 0; h.cd3 = 0; h.cdp = TPS; h.cdn = BOSS.pompe.tenue; h.hp0 = hp; h.bq = hp * BOSS.pompe.blindage * BOSS.pompe.banque; h.sx = x; h.sy = y;
     } else if (type === 'gyrodyne') {
       h.cd2 = 0; h.cd3 = 0; h.cdp = 0; h.cdn = BOSS.gyrodyne.tenue; h.drops = 0; h.hp0 = hp; h.sx = hp * BOSS.gyrodyne.plafond * BOSS.gyrodyne.banque;
       gyroLigne(state, h);
@@ -1881,6 +1884,91 @@ function phareStep(state: GameState, h: Human, def: HumanDef, enemy: number, occ
   separate(occ, h, h.id, state, true);
 }
 
+/**
+ * Pompe-vampire : blindage. La perte de vie depuis le dernier passage est plafonnée par une réserve qui se remplit de maxHp * blindage par seconde (au plus
+ * `banque` secondes de ce flux) ; le surplus est dissipé. Un combat dure ainsi toujours quelque temps, quelle que soit la défense du joueur.
+ */
+function pompeAbsorbe(h: Human): void {
+  const P = BOSS.pompe;
+  const prev = h.hp0 ?? h.hp;
+  const flux = h.maxHp * P.blindage / TPS;
+  const banque = Math.min(h.maxHp * P.blindage * P.banque, (h.bq ?? 0) + flux);
+  let perte = prev - h.hp;
+  if (perte > 0) {
+    perte = Math.min(perte, banque);
+    h.bq = banque - perte;
+    h.hp = prev - perte;
+  } else h.bq = banque;
+  h.hp0 = h.hp;
+}
+
+/**
+ * Pompe-vampire : camion-citerne qui roule jusqu'à BOSS.pompe.plante tuiles du cerveau, s'y plante, puis aspire une fois par seconde une part du stock (biomasse,
+ * fer, chitine) vers sa cuve (plafond par matière, jamais de famine : voir pompe.ts). Cuve pleine (ou après `aspire` tics), elle ferme ses vannes puis repart
+ * avec ; détruite avant, elle rend `rendu` de sa cuve. Elle ne tire jamais et ne touche ni au cerveau ni aux organes.
+ */
+function pompeStep(state: GameState, h: Human, def: HumanDef, occ: Map<number, Mobile>, footSpeed: number): void {
+  const P = BOSS.pompe;
+  pompeAbsorbe(h);
+  const b = state.brain;
+  const bx = b.x + 0.5, by = b.y + 0.5;
+  const dB = Math.hypot(bx - h.x, by - h.y);
+  let speed = def.speed / TPS * footSpeed * (dB > P.transitDist ? P.transit : 1);
+  if (h.slow !== undefined) speed *= 1 - STING.slow;
+  if (h.gel !== undefined) speed *= TEMPETE.gel.vitesse;
+  if (h.cd3 !== 3 && dB < P.engage && (h.cdn = (h.cdn ?? P.tenue) - 1) <= 0) {
+    h.cd3 = 3;
+    state.events.push({ type: 'bossRepart', boss: h.type, x: h.x, y: h.y });
+    return;
+  }
+  if (h.cd3 === 3) {
+    // départ : cap droit loin du cerveau, puis elle disparaît avec sa cuve (ni mort ni butin)
+    const ex = h.x - bx, ey = h.y - by, el = Math.max(1e-6, Math.hypot(ex, ey));
+    h.x += (ex / el) * speed * 1.5; h.y += (ey / el) * speed * 1.5;
+    if (el > P.engage + 25) { state.humans.delete(h.id); fx(state, 'mort', h.x, h.y, h.x, h.y, 8, true); }
+    return;
+  }
+  if (h.cd3 === 0 && dB <= P.plante) {
+    // plantation : elle mesure le stock du joueur et ouvre les vannes
+    h.cd3 = 1; h.cd2 = P.aspire; h.cdp = TPS;
+    pompePlanter(h, state.stock);
+    state.events.push({ type: 'pompePlante', x: h.x, y: h.y });
+    fx(state, 'mort', h.x, h.y, h.x, h.y, 10, true, 'pompe');
+  }
+  if (h.cd3 === 1) {
+    // aspiration : une fois par seconde, jusqu'au plafond de chaque matière ou à la fin du temps imparti
+    if (--(h.cdp as number) <= 0) {
+      h.cdp = TPS;
+      const pris = pompeAspirer(h, state.stock);
+      if (Object.keys(pris).length > 0) state.events.push({ type: 'pompeAspire', x: h.x, y: h.y, tx: bx, ty: by, pris });
+    }
+    if (--(h.cd2 as number) <= 0 || pompePleine(h)) {
+      h.cd3 = 2; h.cd2 = P.fermeture;
+      state.events.push({ type: 'pompePleine', x: h.x, y: h.y });
+    }
+  } else if (h.cd3 === 2) {
+    // vannes qui se ferment : la cuve est pleine, elle va repartir avec
+    if (--(h.cd2 as number) <= 0) {
+      h.cd3 = 3;
+      state.events.push({ type: 'bossRepart', boss: h.type, x: h.x, y: h.y });
+    }
+  }
+  // marche : le champ de distance mène au cerveau ; plantée, elle ne bouge plus
+  if (h.cd3 === 0) {
+    let tx = bx, ty = by;
+    if (nextStep(state, h.x, h.y)) { tx = stepX; ty = stepY; }
+    const dx = tx - h.x, dy = ty - h.y, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > 1e-6) {
+      const step = Math.min(speed, d);
+      const nx = h.x + (dx / d) * step, ny = h.y + (dy / d) * step;
+      const bl = blockerAt(state, nx, ny, h.x, h.y);
+      if (bl === 0 && (solid(state, nx, ny) || !solid(state, h.x, h.y))) { h.x = nx; h.y = ny; }
+      else if (bl !== 0 && (state.tick + h.id) % 30 === 0) damageOrgan(state, bl, P.murs); // une paroi lui barre la route : ses tuyaux la rongent
+    }
+  }
+  separate(occ, h, h.id, state, true);
+}
+
 /** Un organe du joueur tiré au hasard (rng.ts) parmi ceux qui sont finis, ou null. */
 function organeAuHasard(state: GameState): { x: number; y: number; id: number } | null {
   let n = 0;
@@ -2096,6 +2184,7 @@ function tickHumans(state: GameState): void {
       if (role === 'zeppelin') { zeppelinStep(state, h, def, enemy); continue; }
       if (role === 'gyrodyne') { gyrodyneStep(state, h, def, enemy); continue; }
       if (role === 'phare') { phareStep(state, h, def, enemy, occ, footSpeed); continue; }
+      if (role === 'pompe') { pompeStep(state, h, def, occ, footSpeed); continue; }
       if (role === 'moissonneuse') { moissonneuseStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'rouleau') { rouleauStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'mecha') mechaCannon(state, h);
@@ -2570,6 +2659,7 @@ function cleanup(state: GameState): void {
     if (h.type === 'gyrodyne' && h.hp <= 0) gyroAbsorbe(h); // le blindage dissipe d'abord le surplus de ce tic
     if (h.type === 'moissonneuse' && h.hp <= 0) moissonAbsorbe(h);
     if (h.type === 'phare' && h.hp <= 0) phareAbsorbe(state, h);
+    if (h.type === 'pompe' && h.hp <= 0) pompeAbsorbe(h);
     if (h.type === 'rouleau' && h.hp <= 0) rouleauAbsorbe(h); // les dégâts de ce tic passent d'abord par le blindage (ou la soupape)
     if (h.type === 'zeppelin' && h.hp <= 0) zeppelinAbsorbe(state, h); // les dégâts de ce tic vont d'abord aux nacelles
     if (h.hp > 0) continue;
@@ -2591,6 +2681,14 @@ function cleanup(state: GameState): void {
       // un boss tombé : grosse récompense en matières rares, versée tout de suite
       const reward = BOSS.reward[h.type as BossId];
       gain(state, reward);
+      if (h.type === 'pompe') {
+        // la cuve éclate : une bonne part du liquide volé retourne au stock
+        const rendu: Cost = {};
+        const cuve = pompeCuve(h);
+        for (const k of Object.keys(cuve) as ItemId[]) rendu[k] = (cuve[k] as number) * BOSS.pompe.rendu;
+        gain(state, rendu);
+        state.events.push({ type: 'pompeRend', x: h.x, y: h.y, rendu });
+      }
       if (h.type === 'zeppelin') lancerChute(state, h); // il s'embrase et s'écrase lentement
       (state.bossSlain ??= []).push(h.type);
       state.events.push({ type: 'bossTombe', boss: h.type, x: h.x, y: h.y, reward });

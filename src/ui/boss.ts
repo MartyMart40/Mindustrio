@@ -6,6 +6,7 @@ import { BOSS, estBoss, CREATURES, HUMANS, ITEMS, MEDUSE, ORGANS } from '../cont
 import { bossDe, bossOf, MECHA_ASSAUT_MIN, MECHA_STADE } from '../sim/waves';
 import { branchesFragiles } from '../sim/tentacles';
 import { phareExposee, phareLanterneVive } from '../sim/phare';
+import { pompePlafondMatiere, pompeRemplissage } from '../sim/pompe';
 import { estNuit } from '../sim/noctule';
 import type { Cost, GameState, HumanId, Pt } from '../sim/types';
 
@@ -27,6 +28,8 @@ export interface BossBarre {
   nacelles: number[];
   /** Rouleau-forge : phase du cycle (« blindé » ou « soupape ouverte ») ; Gyrodyne-faucheur : sa phase ; Tour-phare : « faisceau allumé », « lanterne exposée » ou « lanterne brisée » ; vide pour les autres boss. */
   etat: string;
+  /** Pompe-vampire : remplissage de la cuve, de 0 (vide) à 1 (pleine) ; null pour les autres boss. */
+  cuve: number | null;
 }
 
 /** Gyrodyne-faucheur : mot affiché dans la barre selon sa phase (0 approche, 1 alerte, 2 passe, 3 stationnaire, 4 retrait, 5 départ). */
@@ -48,32 +51,37 @@ function etatPhare(h: { cd3?: number; nac?: number[]; goal?: number }): string {
   return h.goal !== undefined && h.goal > 0 ? 'faisceau capté par un fanal' : 'faisceau allumé';
 }
 
+/** Pompe-vampire : mot affiché dans la barre selon son état (cd3 : 0 en route, 1 plantée : elle aspire, 2 cuve pleine, 3 départ). */
+function etatPompe(h: { cd3?: number }): string {
+  return h.cd3 === 1 ? 'aspire ton stock' : h.cd3 === 2 ? 'cuve pleine' : h.cd3 === 3 ? 'repart' : 'en route';
+}
+
 /** Boss à afficher dans la barre d'en haut : le plus costaud des boss vivants, ou null. Pur. */
 export function bossBarre(state: GameState): BossBarre | null {
-  let best: { type: HumanId; hp: number; maxHp: number; nac?: number[]; etat: string } | null = null;
+  let best: { type: HumanId; hp: number; maxHp: number; nac?: number[]; etat: string; cuve: number | null } | null = null;
   let n = 0;
   for (const h of state.humans.values()) {
     if (h.hp <= 0 || !estBossType(h.type)) continue;
     n++;
-    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac, etat: h.type === 'rouleau' ? (h.cd3 === 1 ? 'soupape ouverte' : 'blindé') : h.type === 'gyrodyne' ? ETAT_GYRODYNE[h.cd3 ?? 0] ?? '' : h.type === 'moissonneuse' ? etatMoissonneuse(h) : h.type === 'phare' ? etatPhare(h) : '' };
+    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac, etat: h.type === 'rouleau' ? (h.cd3 === 1 ? 'soupape ouverte' : 'blindé') : h.type === 'gyrodyne' ? ETAT_GYRODYNE[h.cd3 ?? 0] ?? '' : h.type === 'moissonneuse' ? etatMoissonneuse(h) : h.type === 'phare' ? etatPhare(h) : h.type === 'pompe' ? etatPompe(h) : '', cuve: h.type === 'pompe' ? (h.cuve === undefined ? 0 : pompeRemplissage(h)) : null };
   }
   if (best === null) return null;
   const frac = Math.max(0, Math.min(1, best.maxHp > 0 ? best.hp / best.maxHp : 0));
   const nacelles = best.nac === undefined ? [] : best.nac.map((v) => Math.max(0, Math.min(1, v / Math.max(1, best.maxHp * (best.type === 'phare' ? BOSS.phare.lanterne : BOSS.zeppelin.nacelleHp)))));
-  return { type: best.type, nom: HUMANS[best.type].name, frac, pct: Math.max(1, Math.ceil(frac * 100)), autres: n - 1, critique: frac < 0.25, nacelles, etat: best.etat };
+  return { type: best.type, nom: HUMANS[best.type].name, frac, pct: Math.max(1, Math.ceil(frac * 100)), autres: n - 1, critique: frac < 0.25, nacelles, etat: best.etat, cuve: best.cuve };
 }
 
 /**
  * Prochain assaut de boss à partir de l'assaut courant (inclus s'il est en calme), ou null s'il n'y en a pas dans les 40 prochains.
  * Le boss de l'assaut annoncé est celui décidé par la simulation ; les suivants sont prévus d'après le stade actuel. `sansMecha` :
- * saute le Mécha-goliath ; `sansRouleau` : saute les boss d'épreuve (Rouleau-forge, Gyrodyne-faucheur, Moissonneuse-trancheuse, Tour-phare). Pur.
+ * saute le Mécha-goliath ; `sansRouleau` : saute les boss d'épreuve (Rouleau-forge, Gyrodyne-faucheur, Moissonneuse-trancheuse, Tour-phare, Pompe-vampire). Pur.
  */
 export function bossProchain(state: GameState, sansMecha = false, sansRouleau = false): { boss: HumanId; assaut: number } | null {
   const w = state.waves;
   const from = w.phase === 'assaut' ? w.number + 1 : w.number;
   for (let n = from; n < from + 40; n++) {
     const b = bossDe(state, n);
-    if (b !== null && !(sansMecha && b === 'mecha') && !(sansRouleau && (b === 'rouleau' || b === 'gyrodyne' || b === 'moissonneuse' || b === 'phare'))) return { boss: b, assaut: n };
+    if (b !== null && !(sansMecha && b === 'mecha') && !(sansRouleau && (b === 'rouleau' || b === 'gyrodyne' || b === 'moissonneuse' || b === 'phare' || b === 'pompe'))) return { boss: b, assaut: n };
   }
   return null;
 }
@@ -85,7 +93,9 @@ export const PREAVIS_BOSS_ASSAUTS = 3;
  * Premier assaut où un boss peut venir sur une planète : le Mécha-goliath, dès l'assaut qui suit le dixième, une fois la
  * colonie au stade MECHA_STADE (l'assaut 10 est ordinaire). Pur.
  */
-export function premierBoss(_planet: number): { boss: HumanId; assaut: number } {
+export function premierBoss(planet: number): { boss: HumanId; assaut: number } {
+  // il ne vient jamais juste à côté d'un autre boss du calendrier (la Pompe-vampire de l'assaut 10 le repousse à l'assaut 12 dès la planète 4)
+  for (let n = MECHA_ASSAUT_MIN; n < MECHA_ASSAUT_MIN + 4; n++) if (bossOf(planet, n, MECHA_STADE) === 'mecha') return { boss: 'mecha', assaut: n };
   return { boss: 'mecha', assaut: MECHA_ASSAUT_MIN };
 }
 
@@ -118,6 +128,11 @@ export function preavisBoss(planet: number, stade: number, numero: number, mecha
     const ciel = stade >= ORGANS.lanceciel.stage ? ', et un lance-ciel (Défense) dès que tu peux' : '';
     return { id: 'boss-preavis:gyrodyne:' + planet, texte: 'Un ' + HUMANS.gyrodyne.name + ' survolera l’assaut ' + G.assaut + ' : un hélicoptère que seule ta défense antiaérienne peut toucher. Pose dès maintenant 2 ou 3 aiguillons près du cerveau' + ciel + '. Sans cela il fauchera tes tentacules et repartira sans mal.' };
   }
+  // Pompe-vampire : l'épreuve de l'économie, trois assauts avant : défendre pour l'abattre vite, garder un revenu solide, savoir ce qu'on risque
+  const Pv = BOSS.pompe;
+  if (Pv.force === 0 && bossOf(planet, Pv.assaut) === 'pompe' && numero < Pv.assaut && numero >= Pv.assaut - PREAVIS_BOSS_ASSAUTS && !vu('boss-preavis:pompe:' + planet)) {
+    return { id: 'boss-preavis:pompe:' + planet, texte: 'Une ' + HUMANS.pompe.name + ' viendra à l’assaut ' + Pv.assaut + ' : plantée à ' + Pv.plante + ' tuiles du cerveau, elle aspire ton stock (au plus ' + Math.round(Pv.plafond * 100) + ' % de ta biomasse, de ton fer et de ta chitine, jamais jusqu’à la famine). Renforce ta défense autour du cerveau pour l’abattre vite : sa cuve te rend alors ' + Math.round(Pv.rendu * 100) + ' % de ce qu’elle a pris. Garde un revenu solide : une réserve bien fournie encaisse la perte, et le surplus inutile vaut mieux dépensé en organes avant son arrivée.' };
+  }
   const p = premierBoss(planet);
   if (mechaDone || numero >= p.assaut || numero < p.assaut - PREAVIS_BOSS_ASSAUTS || vu('boss-preavis:' + planet)) return null;
   const nom = HUMANS[p.boss].name;
@@ -129,6 +144,7 @@ export function preavisBoss(planet: number, stade: number, numero: number, mecha
 
 /** Phrase d'annonce d'un boss, pour le panneau Assaut et la notification. */
 export function bossAnnonce(boss: HumanId, assaut: number): string {
+  if (boss === 'pompe') return 'Assaut ' + assaut + ' : la Pompe-vampire approche. Épreuve : ton économie. Elle se plante près du cerveau et aspire ton stock vers sa cuve (jauge verte) : abats-la avant que la cuve soit pleine pour en récupérer l’essentiel.';
   if (boss === 'phare') return 'Assaut ' + assaut + ' : la Tour-phare approche. Épreuve : la nuit et le Fanal. Son faisceau révèle et fragilise ce qu’il éclaire ; un Fanal allumé le détourne, et sa lanterne s’expose quand elle surchauffe : tire dessus.';
   if (boss === 'moissonneuse') return 'Assaut ' + assaut + ' : la Moissonneuse-trancheuse approche. Épreuve : ton réseau de tentacules. Elle tranche les branches sans second chemin (trait rouge sur sa cible) : boucle ton réseau et défends tes branches.';
   if (boss === 'gyrodyne') return 'Assaut ' + assaut + ' : le Gyrodyne-faucheur approche. Épreuve : ta première défense antiaérienne. Il fauche en passes (ligne rouge au sol), seuls aiguillons et lance-ciel l’atteignent.';
@@ -140,6 +156,7 @@ export function bossAnnonce(boss: HumanId, assaut: number): string {
 
 /** Résumé d'un boss pour la ligne d'état du panneau Assaut. */
 export function bossResume(boss: HumanId): string {
+  if (boss === 'pompe') return 'la Pompe-vampire mène la charge : elle se plante et aspire ton stock par un tuyau vert jusqu’au cerveau. Abats-la avant que sa cuve soit pleine.';
   if (boss === 'phare') return 'la Tour-phare mène la charge : son faisceau balaie tes organes et renforce l’escorte. Un Fanal allumé le détourne ; abats la lanterne quand elle surchauffe.';
   if (boss === 'moissonneuse') return 'la Moissonneuse-trancheuse mène la charge : elle vise et tranche tes branches les plus fragiles (trait rouge au sol). Un second chemin les sauve.';
   if (boss === 'gyrodyne') return 'le Gyrodyne-faucheur mène la charge : passes de mitraillage sur une ligne rouge, puis il plane sur le cerveau. Seule ta défense antiaérienne le touche.';
@@ -152,6 +169,7 @@ export function bossResume(boss: HumanId): string {
 
 /** Conseil court d'affrontement, affiché une fois. */
 export function bossConseil(boss: HumanId): string {
+  if (boss === 'pompe') return 'La Pompe-vampire ne tire pas : elle roule jusqu’à ' + BOSS.pompe.plante + ' tuiles du cerveau, se plante et aspire une fois par seconde une part de ton stock (biomasse, fer, chitine) vers sa cuve de verre, un long tuyau vert la reliant au cerveau. Elle ne prend jamais plus de ' + Math.round(BOSS.pompe.plafond * 100) + ' % de ce que tu avais à son arrivée (' + BOSS.pompe.plafondAbs + ' par matière au plus), et jamais sous ' + BOSS.pompe.plancherBio + ' de biomasse : pas de famine à cause d’elle. La jauge verte sous sa barre montre sa cuve. Abats-la avant qu’elle soit pleine : à sa chute, ' + Math.round(BOSS.pompe.rendu * 100) + ' % de la cuve te revient, plus un butin. Cuve pleine, elle ferme ses vannes et repart avec tout. Pour t’en protéger : une défense forte autour du cerveau, et un revenu qui remplace vite ce qu’elle prend.';
   if (boss === 'phare') return 'La Tour-phare roule lentement vers ton cerveau, sans jamais le toucher. Son grand faisceau (tache de ' + BOSS.phare.rayon + ' tuiles) glisse d’organe en organe : ce qu’il éclaire rougit, encaisse ' + Math.round(BOSS.zeppelin.litMult * 100) + ' % des dégâts pendant ' + Math.round(BOSS.phare.lit / 30) + ' s et reçoit les tirs de son canon-lampe ; les soldats dans la lumière frappent ' + Math.round((BOSS.phare.bonus - 1) * 100) + ' % plus fort et les noctules éblouies fuient. Tant que sa lanterne tient, la tour ne subit que ' + Math.round(BOSS.phare.fuite * 100) + ' % des dégâts (le reste va à la lanterne, sous sa lentille). Toutes les ' + Math.round((BOSS.phare.balayage + BOSS.phare.extinction) / 30) + ' s, elle s’arrête et surchauffe ' + Math.round(BOSS.phare.extinction / 30) + ' s : faisceau éteint, lanterne rouge et exposée, qui encaisse bien plus. Contre-jeu : la nuit, un Fanal allumé à moins de ' + BOSS.phare.leurre + ' tuiles capte son faisceau et l’arrête à ' + BOSS.phare.arret + ' tuiles de lui (de jour il reste inerte) ; ailleurs, concentre le tir sur la lanterne quand elle surchauffe. Une fois la lanterne brisée, plus de lumière du tout : la tour n’est plus qu’une cible, et tes noctules reprennent la nuit.';
   if (boss === 'moissonneuse') return 'La Moissonneuse-trancheuse ne tire pas et ne touche ni au cerveau ni aux organes : elle choisit la branche qui nourrit le plus d’organes sans second chemin, marche droit dessus (trait rouge pulsé au sol, anneau rouge sur la branche) et la tranche. Au plus ' + BOSS.moissonneuse.coupesMinute + ' coupes par minute ; toutes les ' + BOSS.moissonneuse.serie + ' coupes sa scie surchauffe ' + Math.round(BOSS.moissonneuse.surchauffe / 30) + ' s (vapeur blanche) : elle s’arrête et subit ' + Math.round(BOSS.moissonneuse.ouvert * 100) + ' % des dégâts, frappe alors. Contre-jeu : boucle ton réseau (un second tentacule qui touche la branche la sauve), place des défenses le long des branches, et laisse la cicatrisation recoller les coupes : elle rebranche les plaies calmes quand la Moissonneuse est partie.';
   if (boss === 'gyrodyne') return 'Le Gyrodyne-faucheur vole : les parois ne l’arrêtent pas, seuls l’aiguillon, le lance-ciel, la méduse-sentinelle et tes créatures volantes le touchent. Une ligne rouge au sol annonce chaque passe de mitraillage, ' + Math.round(BOSS.gyrodyne.alerte / 30) + ' s avant : il fauche tout ce qui s’y trouve. Entre deux passes il plane ' + Math.round(BOSS.gyrodyne.stationne / 30) + ' s au-dessus du cerveau, à portée de tes aiguillons : c’est là qu’il encaisse. Sans défense aérienne, il repart de lui-même au bout de ' + Math.round(BOSS.gyrodyne.tenue / 30) + ' s.';
@@ -195,6 +213,7 @@ export function bossConseilAerien(state: GameState, boss: HumanId): string | nul
 
 /** Alerte à l'arrivée du boss. */
 export function bossArrivee(boss: HumanId): string {
+  if (boss === 'pompe') return 'La Pompe-vampire est sur nous : elle va aspirer ton stock !';
   if (boss === 'phare') return 'La Tour-phare balaie la nuit de son faisceau !';
   if (boss === 'moissonneuse') return 'La Moissonneuse-trancheuse avance !';
   if (boss === 'rouleau') return 'Le Rouleau-forge avance !';
@@ -226,6 +245,24 @@ export function bossConseilReseau(state: GameState, boss: HumanId): string | nul
   const f = branchesFragiles(state, null, 1, BOSS.moissonneuse.distMin);
   if (f.length === 0 || f[0].redondante || f[0].organes < 3) return null;
   return 'Ton réseau n’a aucun second chemin : la branche en (' + f[0].x + ', ' + f[0].y + ') nourrit ' + f[0].organes + ' organes et la Moissonneuse-trancheuse la visera. Fais toucher un second tentacule à cette branche, pour que la coupe ne laisse rien orphelin.';
+}
+
+/**
+ * Conseil conditionnel de la Pompe-vampire : ce qu'elle peut prendre au plus au stock actuel (au plus `plafond` de chaque matière, jamais plus de `plafondAbs`, jamais
+ * la dernière réserve de biomasse), pour que le joueur sache ce qu'il risque et ce qu'il pourrait dépenser avant. Null pour un autre boss. Pur.
+ */
+export function bossConseilStock(state: GameState, boss: HumanId): string | null {
+  if (boss !== 'pompe') return null;
+  const P = BOSS.pompe;
+  const parts: string[] = [];
+  let total = 0;
+  for (const m of P.matieres) {
+    const dispo = Math.max(0, state.stock[m] - (m === 'biomasse' ? P.plancherBio : 0));
+    const v = Math.min(pompePlafondMatiere(state.stock[m]), dispo);
+    if (v >= 1) { parts.push(Math.round(v) + ' ' + ITEMS[m].name.toLowerCase()); total += v; }
+  }
+  if (total < 50) return 'Ton stock est presque vide : la Pompe-vampire n’aura presque rien à aspirer. Profite de ton revenu pour construire pendant qu’elle s’éloigne.';
+  return 'La Pompe-vampire pourrait te prendre jusqu’à ' + parts.join(', ') + ' (le quart de ton stock actuel, plafonné). Pour en perdre moins : dépense l’excédent en organes ou en évolutions avant qu’elle se plante, et abats-la vite, sa cuve te rendra ' + Math.round(P.rendu * 100) + ' % de ce qu’elle aura pris.';
 }
 
 /**

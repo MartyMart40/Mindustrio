@@ -320,7 +320,7 @@ export class Hud {
   private rateEl!: HTMLElement; private bioChip!: HTMLElement;
   private famineEl!: HTMLElement; private famineText!: HTMLElement; private famineKey = '';
   /** barre de vie de boss, en haut de l'écran pendant le combat */
-  private bossEl!: HTMLElement; private bossName!: HTMLElement; private bossFill!: HTMLElement; private bossPct!: HTMLElement; private bossNac!: HTMLElement; private bossKey = '';
+  private bossEl!: HTMLElement; private bossName!: HTMLElement; private bossFill!: HTMLElement; private bossPct!: HTMLElement; private bossNac!: HTMLElement; private bossCuve!: HTMLElement; private bossCuveFill!: HTMLElement; private bossKey = '';
   private soundBtn!: HTMLButtonElement; private prodBtn!: HTMLButtonElement; private codexBtn!: HTMLButtonElement;
   private toolKey = '?';
   private modeEl!: HTMLElement; private modeRhythm!: HTMLElement; private modeRhythmLong!: HTMLElement; private modeRhythmShort!: HTMLElement; private modeH = 0; private modePose!: HTMLButtonElement; private lastSlow = 'ralenti'; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
@@ -498,6 +498,10 @@ export class Hud {
     // Zeppelin : une pastille par nacelle-canon (pleine tant qu'elle tient, creuse une fois détruite)
     this.bossNac = h('span', 'vx-boss-nac', undefined, this.bossEl);
     this.bossNac.hidden = true;
+    // Pompe-vampire : jauge verte de la cuve (ce qu'elle a aspiré)
+    this.bossCuve = h('span', 'vx-boss-cuve', undefined, this.bossEl);
+    this.bossCuve.hidden = true;
+    this.bossCuveFill = h('i', undefined, undefined, this.bossCuve);
     this.bossPct = h('b', 'vx-boss-pct', '', this.bossEl);
     this.under = h('div', 'vx-under', undefined, this.head);
 
@@ -3515,7 +3519,7 @@ export class Hud {
       return;
     }
     if (this.bossEl.hidden) this.bossEl.hidden = false;
-    const key = b.type + ':' + b.etat + ':' + b.pct + ':' + b.autres + ':' + b.nacelles.map((v) => Math.ceil(v * 4)).join('');
+    const key = b.type + ':' + b.etat + ':' + b.pct + ':' + b.autres + ':' + b.nacelles.map((v) => Math.ceil(v * 4)).join('') + ':' + (b.cuve === null ? '' : Math.round(b.cuve * 50));
     if (key === this.bossKey) return;
     this.bossKey = key;
     if (this.bossNac.hidden !== (b.nacelles.length === 0)) this.bossNac.hidden = b.nacelles.length === 0;
@@ -3533,6 +3537,12 @@ export class Hud {
         ? vivantes + ' nacelle' + (vivantes > 1 ? 's' : '') + '-canon encore en état : l’enveloppe est protégée. Chaque nacelle détruite lui retire une capacité (bombes, parachutistes, projecteur, canons).'
         : 'Toutes les nacelles sont tombées : l’enveloppe est à nu.';
     }
+    if (this.bossCuve.hidden !== (b.cuve === null)) this.bossCuve.hidden = b.cuve === null;
+    if (b.cuve !== null) {
+      this.bossCuveFill.style.width = (b.cuve * 100).toFixed(0) + '%';
+      this.bossCuve.title = 'Cuve de la Pompe-vampire : ' + Math.round(b.cuve * 100) + ' % pleine. Détruis-la avant qu’elle soit pleine pour récupérer l’essentiel de ce qu’elle t’a pris.';
+      setClass(this.bossCuve, 'vx-pleine', b.cuve >= 0.999);
+    }
     setText(this.bossName, b.nom + (b.etat !== '' ? ' (' + b.etat + ')' : '') + (b.autres > 0 ? ' +' + b.autres : ''));
     setText(this.bossPct, b.pct + ' %');
     this.bossFill.style.width = (b.frac * 100).toFixed(1) + '%';
@@ -3543,6 +3553,7 @@ export class Hud {
     setClass(this.bossEl, 'vx-gyrodyne', b.type === 'gyrodyne');
     setClass(this.bossEl, 'vx-moissonneuse', b.type === 'moissonneuse');
     setClass(this.bossEl, 'vx-phare', b.type === 'phare');
+    setClass(this.bossEl, 'vx-pompe', b.type === 'pompe');
     setClass(this.bossEl, 'vx-soupape', b.etat === 'soupape ouverte' || b.etat === 'scie surchauffée' || b.etat === 'lanterne exposée');
     setClass(this.bossEl, 'vx-protege', b.nacelles.some((v) => v > 0));
     this.bossEl.setAttribute('aria-valuenow', String(b.pct));
