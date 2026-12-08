@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 113,
+    titre: 'Nouveau boss : la Régie-antenne',
+    date: '2026-12-08',
+    points: [
+      'Dès la planète 5, assaut 4 : la Régie-antenne déploie une grande antenne qui brouille tes créatures dans un cercle bleu de 10 tuiles (plus de drapeau ni de posture) et coordonne son escorte.',
+      'Épreuve : le drapeau de ralliement. Regroupe ta meute hors du cercle, puis lance-la quand l’antenne se replie pour recharger (7 s toutes les 21 s). Tes défenses fixes ne sont jamais brouillées. Elle ne touche pas le cerveau.',
+    ],
+  },
+  {
     version: 112,
     titre: 'L’ADN',
     date: '2026-12-08',
@@ -52,15 +61,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     date: '2026-12-08',
     points: [
       'Une petite histoire ouvre chaque nouvelle partie, à faire défiler avec « Suivant » (Échap pour la passer). Lis-la jusqu’au bout.',
-    ],
-  },
-  {
-    version: 107,
-    titre: 'Nouveau boss : la Moissonneuse-trancheuse',
-    date: '2026-12-08',
-    points: [
-      'Planète 1 assaut 13, planète 2 assaut 15 : la Moissonneuse-trancheuse ignore tes organes et tranche tes tentacules, en visant la branche qui nourrit le plus d’organes sans second chemin.',
-      'Épreuve : boucle ton réseau. Pendant le préavis, des losanges montrent les branches fragiles. Les coupes se réparent, et elle surchauffe après chaque série (dégâts reçus x1,5). Jamais deux assauts de boss de suite.',
     ],
   },
 ];
