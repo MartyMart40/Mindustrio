@@ -7,6 +7,8 @@ import {
   BRAIN, CREATURES, DIGEST, DIGESTS, EVOLUTIONS, GAME_NAME, HUMANS, RECIPES, ITEMS, ITEM_ORDER, ORGANS, ORGAN_ORDER, RALLIEMENT, STAGE_NAMES, TENTACLE,
 } from '../content/content';
 import type { EvolutionDef } from '../content/content';
+import { categorieEvo, categorieRepliee, compteurCategorie, evolutionsParCategorie, memoriserCategorie } from './categoriesEvo';
+import type { CategorieEvoId } from './categoriesEvo';
 import { NodeKind, TPS } from '../sim/types';
 import type { CmdResult, Cost, CreatureId, Difficulty, GameState, HumanId, ItemId, OrganId, PostureId } from '../sim/types';
 import { canEvolve, evolutionCost, methaneBudget } from '../sim/evolution';
@@ -239,6 +241,7 @@ interface EvoCard {
   def: EvolutionDef; root: HTMLElement; name: HTMLElement; costBox: HTMLElement; status: HTMLElement;
   btn: HTMLButtonElement; costKey: string; meth: HTMLElement; lien?: HTMLButtonElement;
 }
+interface CatEvoUi { id: CategorieEvoId; btn: HTMLButtonElement; body: HTMLElement; count: HTMLElement; badge: HTMLElement; sec: HTMLElement; total: number; key: string; regler?: (replie: boolean) => void }
 interface VoieBox { voie: string; head: HTMLElement; note: HTMLElement; box: HTMLElement; tag: HTMLElement; stade: number }
 
 interface ToolBtn { tool: Tool; btn: HTMLButtonElement; note: HTMLElement; chips: Map<ItemId, HTMLElement> | null; organ: OrganId | null; name: string; desc: string; cost: Cost | null; costEl?: HTMLElement; lockEl?: HTMLElement }
@@ -304,7 +307,7 @@ export class Hud {
   private tipEl!: HTMLElement;
   private modal!: HTMLElement;
   private garde!: GardeFocus; private dernierPanneau: HTMLElement | null = null;
-  private evoPanel!: HTMLElement; private evoCards: EvoCard[] = []; private evoStage!: HTMLElement; private voieBoxes: VoieBox[] = [];
+  private evoPanel!: HTMLElement; private evoCards: EvoCard[] = []; private evoStage!: HTMLElement; private voieBoxes: VoieBox[] = []; private catsEvo: CatEvoUi[] = [];
   private evoNow!: HTMLElement; private evoNowKey = ''; private voieArme: { id: string; timer: number } | null = null;
   private meteoEl!: HTMLElement; private veilEl!: HTMLElement; private meteoKey = '';
   private menuPanel!: HTMLElement; private menuStatus!: HTMLElement; private menuText!: HTMLTextAreaElement;
@@ -1504,45 +1507,63 @@ export class Hud {
       btn.addEventListener('blur', () => { if (this.voieArme && this.voieArme.id === def.id) this.desarmerVoie(); });
       this.evoCards.push({ def, root: card, name, costBox, status, btn, costKey: '', meth, lien: lienCarte });
     };
-    // la progression principale : les stades, en grand
-    const stages = EVOLUTIONS.filter((e) => e.toStage).sort((a, b) => (a.toStage || 0) - (b.toStage || 0));
-    if (stages.length) {
-      h('h3', 'vx-stages-title', 'Stades : le cerveau grandit', this.evoPanel);
-      h('p', 'vx-hint', 'Chaque stade fait grossir le cerveau-mère : plus de racines, plus de vie, de nouveaux organes et de nouvelles évolutions.', this.evoPanel);
-      const sg = h('div', 'vx-stages', undefined, this.evoPanel);
-      for (const def of stages) mkCard(sg, def, true);
-    }
-    // les voies exclusives : une paire de cartes par stade, avec son état (prise, fermée)
-    {
-      const groups = voiesStatiques();
-      if (groups.length) {
-        h('h3', 'vx-stages-title vx-voies-title', 'Voies : un choix par stade', this.evoPanel);
-        h('p', 'vx-hint', 'À chaque stade, deux voies s’excluent : choisis-en une seule. L’autre se ferme sur cette planète. Les voies ne se transmettent pas à l’essaimage.', this.evoPanel);
-        const wrap = h('div', 'vx-voies', undefined, this.evoPanel);
-        for (const g of groups) {
+    // les évolutions par catégorie : en-tête (bouton), compteur « acquises / total », corps repliable
+    for (const g of evolutionsParCategorie(EVOLUTIONS)) {
+      const sec = h('section', 'vx-evo-cat vx-evo-cat-' + g.cat.id, undefined, this.evoPanel);
+      const hd = h('h3', 'vx-evo-cat-h', undefined, sec);
+      const btnCat = h('button', 'vx-evo-cat-btn', undefined, hd) as HTMLButtonElement;
+      btnCat.type = 'button';
+      const fleche = h('span', 'vx-evo-cat-fleche', undefined, btnCat);
+      fleche.setAttribute('aria-hidden', 'true');
+      h('span', 'vx-evo-cat-nom', g.cat.nom, btnCat);
+      const resume = h('span', 'vx-evo-cat-resume', g.cat.resume, btnCat);
+      const badge = h('span', 'vx-evo-cat-badge', '', btnCat);
+      const count = h('span', 'vx-evo-cat-count', '', btnCat);
+      const body = h('div', 'vx-evo-cat-body', undefined, sec);
+      body.id = 'vx-evo-cat-' + g.cat.id;
+      btnCat.setAttribute('aria-controls', body.id);
+      const ui: CatEvoUi = { id: g.cat.id, btn: btnCat, body, count, badge, sec, total: g.defs.length, key: '' };
+      const regler = (replie: boolean): void => {
+        body.hidden = replie;
+        btnCat.setAttribute('aria-expanded', replie ? 'false' : 'true');
+        setClass(sec, 'vx-replie', replie);
+      };
+      ui.regler = regler;
+      regler(categorieRepliee(this.stockage(), g.cat.id));
+      btnCat.addEventListener('click', () => {
+        const r = !body.hidden;
+        regler(r);
+        memoriserCategorie(this.stockage(), g.cat.id, r);
+      });
+      void resume;
+      this.catsEvo.push(ui);
+      if (g.cat.id === 'stades') {
+        h('p', 'vx-hint', 'Chaque stade fait grossir le cerveau-mère : plus de racines, plus de vie, de nouveaux organes et de nouvelles évolutions.', body);
+        const sg = h('div', 'vx-stages', undefined, body);
+        for (const def of g.defs.sort((x, y) => (x.toStage || 0) - (y.toStage || 0))) mkCard(sg, def, true);
+      } else if (g.cat.id === 'voies') {
+        // les voies exclusives : une paire de cartes par stade, avec son état (prise, fermée)
+        h('p', 'vx-hint', 'À chaque stade, deux voies s’excluent : choisis-en une seule. L’autre se ferme sur cette planète. Les voies ne se transmettent pas à l’essaimage.', body);
+        const wrap = h('div', 'vx-voies', undefined, body);
+        for (const gv of voiesStatiques()) {
           const box = h('section', 'vx-voie', undefined, wrap);
-          box.setAttribute('aria-label', g.titre);
-          const head = h('div', 'vx-voie-head', g.titre, box);
+          box.setAttribute('aria-label', gv.titre);
+          const head = h('div', 'vx-voie-head', gv.titre, box);
           head.tabIndex = -1;
           const tag = h('span', 'vx-voie-etat', '', head);
           const note = h('p', 'vx-voie-note', 'Un seul choix. Il ferme l’autre voie sur cette planète.', box);
-          this.voieBoxes.push({ voie: g.voie, head, note, box, tag, stade: g.stade });
+          this.voieBoxes.push({ voie: gv.voie, head, note, box, tag, stade: gv.stade });
           const pair = h('div', 'vx-voie-pair', undefined, box);
-          g.ids.forEach((id, i) => {
+          gv.ids.forEach((id, i) => {
             if (i > 0) h('span', 'vx-voie-or', 'ou', pair);
             const def = EVOLUTIONS.find((e) => e.id === id);
             if (def) mkCard(pair, def, false);
           });
         }
+      } else {
+        const grid = h('div', 'vx-evo-grid', undefined, body);
+        for (const def of g.defs) mkCard(grid, def, false);
       }
-    }
-    const grid = h('div', 'vx-evo-grid', undefined, this.evoPanel);
-    for (const br of BRANCHES) {
-      const defs = EVOLUTIONS.filter((e) => e.branch === br.id && !e.toStage && !VOIE_IDS.has(e.id));
-      if (!defs.length) continue;
-      const col = h('section', 'vx-evo-col', undefined, grid);
-      h('h3', undefined, br.name, col);
-      for (const def of defs) mkCard(col, def, false);
     }
 
     // ---- domination, écran de départ
@@ -3335,10 +3356,14 @@ export class Hud {
     if (conf) conf.hidden = true;
   }
 
+  private stockage(): Storage | null { try { return window.localStorage; } catch { return null; } }
+
   /** Fait défiler jusqu'à la paire de voies demandée et y place le focus clavier (sans le voler au toucher). */
   private allerAuChoix(voie: string): void {
     const bx = this.voieBoxes.find((x) => x.voie === voie);
     if (!bx) return;
+    const cv = this.catsEvo.find((c) => c.id === 'voies');
+    if (cv && cv.body.hidden) { cv.regler?.(false); memoriserCategorie(this.stockage(), 'voies', false); }
     try { bx.head.scrollIntoView({ block: 'start', behavior: this.reduceMotion() ? 'auto' : 'smooth' }); } catch { bx.head.scrollIntoView(); }
     try { bx.head.focus({ preventScroll: true }); } catch { /* rien */ }
   }
@@ -3466,6 +3491,17 @@ export class Hud {
       if (c.btn.disabled !== !can) c.btn.disabled = !can;
       if (can && !done) achetables.push(c);
       if (!can && this.voieArme && this.voieArme.id === def.id) this.desarmerVoie();
+    }
+    for (const cu of this.catsEvo) {
+      const cs = this.evoCards.filter((c) => categorieEvo(c.def) === cu.id);
+      const acq = cs.filter((c) => (state.evo.levels[c.def.id] || 0) > 0 && (c.def.maxLevel === undefined || (state.evo.levels[c.def.id] || 0) >= c.def.maxLevel) || (!c.def.repeatable && state.evo.done.includes(c.def.id))).length;
+      const dispo = achetables.filter((c) => categorieEvo(c.def) === cu.id).length;
+      const k = acq + '|' + dispo;
+      if (k === cu.key) continue;
+      cu.key = k;
+      setText(cu.count, compteurCategorie(acq, cu.total));
+      setText(cu.badge, dispo > 0 ? dispo + (dispo > 1 ? ' disponibles' : ' disponible') : '');
+      cu.badge.hidden = dispo === 0;
     }
     this.updateEvoNow(state, vue, achetables);
   }
