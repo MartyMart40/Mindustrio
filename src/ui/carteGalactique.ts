@@ -59,6 +59,8 @@ export class CarteGalactique {
   private root: HTMLElement;
   private hooks: CarteHooks;
   private layer: HTMLElement | null = null;
+  /** l'élément qui avait le focus avant l'ouverture de la carte (rendu à la fermeture) */
+  private avant: HTMLElement | null = null;
   private cv: HTMLCanvasElement | null = null;
   private g: CanvasRenderingContext2D | null = null;
   private dessin: DessinGalaxie | null = null;
@@ -98,7 +100,9 @@ export class CarteGalactique {
 
   // ------------------------------------------------------------ montage
   private monter(voyage: boolean): HTMLElement {
+    const actif = this.layer ? this.avant : document.activeElement;
     this.demonter();
+    if (actif instanceof HTMLElement && actif !== document.body) this.avant = actif;
     const style = this.hooks.style(), mode = this.hooks.mode();
     const layer = h('div', 'vg-layer vg-' + style + (mode === 'contraste' ? ' vg-contraste' : '') + (voyage ? ' vg-voyage' : ''), undefined, this.root);
     layer.style.setProperty('--vg-rose', couleurColonie(style));
@@ -122,6 +126,9 @@ export class CarteGalactique {
     window.removeEventListener('keydown', this.onKey, true);
     if (this.layer) { this.layer.remove(); try { this.hooks.nappe(false); } catch { /* rien */ } }
     this.layer = null; this.cv = null; this.g = null; this.fiche = null;
+    const avant = this.avant; this.avant = null;
+    // le focus revient là où il était (bouton du Menu ou de l'accueil), s'il existe encore à l'écran
+    if (avant && avant.isConnected && !avant.closest('[hidden]')) avant.focus({ preventScroll: true });
     this.ptrs.clear();
     this.enVoyage = false; this.frameVoyage = null;
   }
@@ -184,6 +191,7 @@ export class CarteGalactique {
     h('p', undefined, 'Glisse pour explorer, pince ou molette pour zoomer, touche une planète.', tt);
     const x = h('button', 'vx-btn vx-close', 'Fermer', tete);
     x.addEventListener('click', () => { this.hooks.son('ui'); this.fermer(); });
+    x.focus({ preventScroll: true });
     const zoom = h('div', 'vg-zoom', undefined, layer);
     const bouton = (txt: string, label: string, fn: () => void): void => {
       const b = h('button', 'vx-btn', txt, zoom);

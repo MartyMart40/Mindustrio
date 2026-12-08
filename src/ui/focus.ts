@@ -97,6 +97,8 @@ export class GardeFocus {
     if (!this.actif) return;
     const t = e.target as HTMLElement | null;
     if (!t || this.modal.contains(t)) return;
+    // la carte galactique est une fenêtre à part, posée par-dessus : son focus n'est pas à ramener
+    if (t.closest('.vg-layer')) return;
     const cible = focalisables(this.actif)[0];
     if (cible) cible.focus({ preventScroll: true });
   }
