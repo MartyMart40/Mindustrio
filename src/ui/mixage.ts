@@ -41,6 +41,11 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   criVolant: 0.85,
   rugissement: 0.9,
   stridule: 0.8,
+  // noctule : cris aigus brefs (réveil de l’essaim, éclosion, éblouissement) et froissement d’ailes très discret, sous les alertes
+  noctuleReveil: 0.8,
+  noctuleAiles: 0.6,
+  noctuleEbloui: 0.75,
+  noctuleEclot: 0.85,
   // Arche volante : battement grave en fond, envol solennel (un peu plus fort, rare)
   archeAiles: 0.9,
   archeEnvol: 1.4,
@@ -69,7 +74,7 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
 export const SONS_ALERTE: readonly string[] = ['assaut', 'alerte', 'repousse', 'stade', 'conquete', 'mega', 'serpent', 'krakenGronde', 'boss', 'bossChute', 'arbre'];
 
 /** Bruitages fréquents (tir, absorption, mort, pose...), jamais plus forts que les alertes. */
-export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'bossPas', 'bossCanon', 'ui', 'tonnerre', 'tempeteEclair', 'criRampant', 'criVolant', 'rugissement', 'stridule', 'archeAiles', 'ruche', 'dard', 'libelluleBourdon', 'bombeChute', 'bombePloc', 'zepSiffle', 'zepBombe', 'fwoump', 'flamme', 'krakenClaque'];
+export const SONS_FREQUENTS: readonly string[] = ['pousse', 'organe', 'retire', 'absorbe', 'tir', 'tirHumain', 'acide', 'mort', 'pose', 'explosion', 'surgit', 'bombe', 'nuee', 'bossPas', 'bossCanon', 'ui', 'tonnerre', 'tempeteEclair', 'criRampant', 'criVolant', 'rugissement', 'stridule', 'archeAiles', 'ruche', 'dard', 'libelluleBourdon', 'noctuleReveil', 'noctuleAiles', 'noctuleEbloui', 'noctuleEclot', 'bombeChute', 'bombePloc', 'zepSiffle', 'zepBombe', 'fwoump', 'flamme', 'krakenClaque'];
 
 /** Facteur de gain d'un bruitage, borné entre 0 et 4 (un nom inconnu vaut 1). */
 export function echelleSfx(nom: string): number {

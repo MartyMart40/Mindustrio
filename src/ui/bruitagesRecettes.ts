@@ -478,6 +478,35 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       T('sine', 2480 * r, 2620 * r, 0.3, 0.012 * vol, 0.1);
       N('bandpass', 3400, 4200, 0.4, 0.02 * vol, 0.02, 3);
       break;
+    case 'noctuleReveil': {
+      // l’essaim se réveille à la tombée de la nuit : une volée de cris très aigus et brefs, qui plongent, décalés au hasard
+      for (let i = 0; i < 4; i++) {
+        const d = 0.03 + i * 0.075 + va.u[i % 3] * 0.04, f = (5600 + i * 520 + va.u[(i + 1) % 3] * 700) * r;
+        T('sine', f, f * 0.58, 0.07, 0.05 * vol, d, 0.005);
+        T('triangle', f * 1.5, f * 0.9, 0.05, 0.018 * vol, d + 0.005, 0.004);
+      }
+      N('bandpass', 2400, 1500, 0.22, 0.02 * vol, 0.02, 1.4, 0.04);
+      break;
+    }
+    case 'noctuleAiles':
+      // froissement d’ailes de cuir : souffle mat qui claque deux fois, très discret
+      N('bandpass', 700 * r, 1300 * r, 0.12, 0.05 * vol, 0, 1.6, 0.03);
+      N('bandpass', 1300 * r, 800 * r, 0.1, 0.04 * vol, 0.13, 1.6, 0.025);
+      C('highpass', 3200, 2400, 0.1, 0.02 * vol, 0.04, 1, 1.4);
+      break;
+    case 'noctuleEbloui':
+      // éblouie : un petit cri perçant qui s’étrangle, la lumière qui la frappe
+      T('sine', 7400 * r, 3000 * r, 0.1, 0.08 * vol, 0, 0.004);
+      T('triangle', 5200 * r, 2400 * r, 0.08, 0.03 * vol, 0.02, 0.004);
+      N('highpass', 5000, 3000, 0.05, 0.02 * vol, 0.01);
+      break;
+    case 'noctuleEclot':
+      // éclosion au perchoir : petit « plop » mouillé, puis le premier cri qui monte
+      T('sine', 240 * r, 110 * r, 0.09, 0.2 * vol, 0, 0.006);
+      N('lowpass', 800, 260, 0.08, 0.06 * vol);
+      T('sine', 2800 * r, 5600 * r, 0.12, 0.06 * vol, 0.09, 0.01);
+      T('triangle', 4200 * r, 6400 * r, 0.08, 0.02 * vol, 0.12, 0.008);
+      break;
     case 'bombeChute':
       // bombe d'acide qui tombe : sifflement qui plonge et un souffle fin
       T('sine', 2300 * r, 360 * r, 0.62, 0.1 * vol);

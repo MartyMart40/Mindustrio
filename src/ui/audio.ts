@@ -28,6 +28,8 @@ export type SfxName =
   | 'pousse' | 'organe' | 'retire' | 'absorbe' | 'tir' | 'tirHumain' | 'acide' | 'mort'
   | 'assaut' | 'repousse' | 'cerveau' | 'evolution' | 'stade' | 'defaite' | 'refus' | 'famine' | 'croissance' | 'jonction' | 'essaim' | 'bastion' | 'forteresse' | 'conquete' | 'ui' | 'pose' | 'alerte' | 'gain' | 'explosion' | 'site' | 'debarque' | 'conseil' | 'coupe' | 'avantPoste' | 'adaptation' | 'mega' | 'surgit' | 'bombe' | 'nuee' | 'boss' | 'bossChute' | 'bossPas' | 'bossCanon' | 'arbre' | 'chute' | 'impact' | 'serpent'
   | 'criRampant' | 'criVolant' | 'rugissement' | 'stridule' | 'ruche' | 'dard'
+  // noctule (chauve-souris du Perchoir) : cris aigus du réveil de l’essaim, froissement d’ailes, petit cri d’éblouissement, éclosion
+  | 'noctuleReveil' | 'noctuleAiles' | 'noctuleEbloui' | 'noctuleEclot'
   // escadrille : bourdonnement aigu de la libellule irisée, sifflement de chute et « ploc » acide de la bombe du scarabée
   | 'libelluleBourdon' | 'bombeChute' | 'bombePloc'
   // carte galactique : souffle de la comète de spores entre deux planètes
@@ -55,7 +57,7 @@ const MAX_COUCHES = 22;
 const DUREE_COMPTEE_MS = 600;
 const ALERTES = new Set<string>(SONS_ALERTE);
 /** sons dont un groupe simultané s'enrichit de couches (courts et fréquents) */
-const RICHES = new Set<SfxName>(['tir', 'tirHumain', 'mort', 'acide', 'explosion', 'dard', 'fwoump', 'stridule', 'criRampant', 'criVolant', 'bombe', 'bombePloc', 'zepBombe', 'surgit']);
+const RICHES = new Set<SfxName>(['tir', 'tirHumain', 'mort', 'acide', 'explosion', 'dard', 'fwoump', 'stridule', 'criRampant', 'criVolant', 'noctuleEbloui', 'bombe', 'bombePloc', 'zepBombe', 'surgit']);
 /** intervalle minimal (ms) entre deux sons du même nom */
 const GAP: Record<SfxName, number> = {
   pousse: 70, organe: 120, retire: 120, absorbe: 260, tir: 75, tirHumain: 95, acide: 200, mort: 110,
@@ -64,6 +66,7 @@ const GAP: Record<SfxName, number> = {
   boss: 6000, bossChute: 6000, bossPas: 700, bossCanon: 1500, arbre: 8000, chute: 4000, impact: 4000, serpent: 2500,
   criRampant: 450, criVolant: 450, rugissement: 1500, stridule: 260, ruche: 2000, dard: 220,
   libelluleBourdon: 900, bombeChute: 300, bombePloc: 150,
+  noctuleReveil: 3500, noctuleAiles: 1600, noctuleEbloui: 320, noctuleEclot: 700,
   krakenGronde: 3500, krakenClaque: 220, tempeteEclair: 420, tempeteVent: 1800,
   archeAiles: 2200, archeEnvol: 6000,
   zepSiffle: 1200, zepBombe: 90,

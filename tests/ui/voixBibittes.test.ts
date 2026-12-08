@@ -4,7 +4,7 @@ import { ECHELLE_SFX, PARTS_ESSAIM, PIC_ASSAUT, PIC_ESSAIM, SONS_ALERTE, SONS_FR
 import { GAIN_BUS } from '../../src/ui/musique';
 import { autoriseDepart } from '../../src/ui/sonVariation';
 import {
-  ECART_RUGISSEMENT_MS, SANS_CRI_ECLOSION, chanceStridulation, compterVisibles, courbeDensite, criEclosion, entreEnCombat,
+  ECART_AILES_MS, ECART_RUGISSEMENT_MS, SANS_CRI_ECLOSION, changementNoctule, peutFroisser, volumeReveil, chanceStridulation, compterVisibles, courbeDensite, criEclosion, entreEnCombat,
   familleDe, gainsEssaim, hauteurStridulation, niveauGlobalEssaim, niveauRonron, peutRugir, type BibitteVue, type Cadre,
 } from '../../src/ui/voixBibittesMath';
 
@@ -145,5 +145,32 @@ describe('mixage des voix de bibittes', () => {
     expect(PARTS_ESSAIM.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(1);
     expect(PIC_ESSAIM).toBeLessThan(PIC_ASSAUT);
     expect(PIC_ESSAIM).toBeLessThanOrEqual(GAIN_BUS);
+  });
+});
+
+describe('voix des noctules', () => {
+  it('le réveil et l’éblouissement sont détectés une seule fois', () => {
+    expect(changementNoctule({ perche: true, ebloui: false }, { perche: false, ebloui: false })).toBe('reveil');
+    expect(changementNoctule({ perche: false, ebloui: false }, { perche: false, ebloui: true })).toBe('eblouie');
+    expect(changementNoctule({ perche: false, ebloui: true }, { perche: false, ebloui: true })).toBeNull();
+    expect(changementNoctule({ perche: true, ebloui: false }, { perche: true, ebloui: false })).toBeNull();
+  });
+  it('le cri de réveil croît avec l’essaim sans dépasser 1', () => {
+    expect(volumeReveil(0)).toBe(0);
+    expect(volumeReveil(1)).toBeLessThan(volumeReveil(6));
+    expect(volumeReveil(14)).toBeLessThanOrEqual(1);
+  });
+  it('le froissement est espacé et demande une noctule éveillée', () => {
+    expect(peutFroisser(10000, 0, 0)).toBe(false);
+    expect(peutFroisser(1000, 0, 3)).toBe(false);
+    expect(peutFroisser(ECART_AILES_MS, 0, 3)).toBe(true);
+  });
+  it('les sons de noctule sont mixés sous les alertes et limités par son', async () => {
+    const { maxParSon } = await import('../../src/ui/niveauxSfx');
+    for (const n of ['noctuleReveil', 'noctuleAiles', 'noctuleEbloui', 'noctuleEclot']) {
+      expect(SONS_FREQUENTS).toContain(n);
+      expect(echelleSfx(n)).toBeLessThanOrEqual(1);
+      expect(maxParSon(n)).toBeLessThanOrEqual(2);
+    }
   });
 });

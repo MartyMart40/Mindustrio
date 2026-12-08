@@ -389,12 +389,13 @@ describe('rendu', () => {
   it('qualité Basse : moins de traits (plus de festons ni de doigts)', () => {
     expect(dessin(0.3, { noctule: { detail: false } }).length).toBeLessThan(dessin(0.3, { noctule: { detail: true } }).length);
   });
-  it('chaque style a son dessin (halo additif en Néon seulement)', () => {
+  it('chaque style a son dessin (halo additif en Néon et en Classique la nuit, jamais en Encre)', () => {
     const a = dessin(0.3, { noctule: { nuit: 1 } });
     fixerStyle('neon'); const n = dessin(0.3, { noctule: { nuit: 1 } });
     fixerStyle('encre'); const e = dessin(0.3, { noctule: { nuit: 1 } });
     expect(new Set([a, n, e]).size).toBe(3);
     expect(n).toContain('lighter');
+    expect(a).toContain('lighter');
     expect(e).not.toContain('lighter');
   });
   it('le Perchoir a sa forme dédiée, qui respire, et les modes de couleurs une teinte', () => {
