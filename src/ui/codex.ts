@@ -488,7 +488,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     const up2 = EVOLUTIONS.find((e) => e.toStage === n);
     const e = entry(st, null, 'Stade ' + n + ', ' + STAGE_NAMES[n]);
     if (up2) {
-      h('p', 'vx-cx-desc', up2.desc.replace(/ Débloque [^.]*\.$/, ''), e);
+      h('p', 'vx-cx-desc', up2.desc, e);
       const cost = h('div', 'vx-cx-cost', undefined, e);
       h('span', 'vx-label', 'Coût du passage', cost);
       costChips(cost, up2.cost);

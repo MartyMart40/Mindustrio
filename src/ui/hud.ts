@@ -2,6 +2,7 @@
  * Interface : bandeau du haut, barre d'outils, panneaux, messages.
  * Tout le DOM est construit une fois puis mis à jour sur place.
  */
+import { descAffichee, organesDuStade } from './stades';
 import {
   BRAIN, CREATURES, DIGEST, DIGESTS, EVOLUTIONS, GAME_NAME, HUMANS, RECIPES, ITEMS, ITEM_ORDER, ORGANS, ORGAN_ORDER, RALLIEMENT, STAGE_NAMES, TENTACLE,
 } from '../content/content';
@@ -1451,7 +1452,7 @@ export class Hud {
       const card = h('div', big ? 'vx-card vx-stage-card' : 'vx-card', undefined, parent);
       let lienCarte: HTMLButtonElement | undefined;
       const name = h('div', 'vx-card-name', def.name, card);
-      h('div', 'vx-card-desc', def.desc, card);
+      h('div', 'vx-card-desc', descAffichee(def), card);
       if (big && def.toStage) {
         const n = def.toStage;
         const sz = brainSize(n), prev = brainSize(n - 1);
@@ -1465,7 +1466,7 @@ export class Hud {
           if (sz.tapis) row('Tapis vivant', 'rayon ' + sz.tapis + ' autour du cerveau');
           row('Fouet', 'portée ' + num(sz.lash) + ' tuiles');
         }
-        const organs = ORGAN_ORDER.filter((o) => ORGANS[o].stage === n).map((o) => ORGANS[o].name.toLowerCase());
+        const organs = organesDuStade(n);
         if (organs.length) row('Organes', organs.join(', '));
         const evos = EVOLUTIONS.filter((e) => e.stage === n && !e.toStage).map((e) => e.name);
         if (evos.length) row('Évolutions', evos.length + ' : ' + evos.join(', '));

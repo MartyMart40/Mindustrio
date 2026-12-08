@@ -1488,11 +1488,11 @@ export const STAGE_NAMES = ['', 'Larve', 'Racine', 'Ganglion', 'Cortex'];
 export const EVOLUTIONS: EvolutionDef[] = [
   // --- stades : il faut avoir TROUVÉ et consommé la bonne matière pour passer au suivant
   { id: 'stade2', branch: 'cerveau', name: 'Stade Racine', stage: 1, toStage: 2, cost: { biomasse: 300, fer: 60 },
-    desc: "Le fer durcit tes tissus. Débloque le digesteur, la glande de synthèse, la paroi osseuse et l’aiguillon." },
+    desc: "Le fer durcit tes tissus." },
   { id: 'stade3', branch: 'cerveau', name: 'Stade Ganglion', stage: 2, toStage: 3, cost: { biomasse: 1800, fer: 500, or: 700, chitine: 600 },
-    desc: "L’or relie tes nerfs, la chitine les protège. Débloque la couveuse, la matrice et le cracheur d’acide." },
+    desc: "L’or relie tes nerfs, la chitine les protège." },
   { id: 'stade4', branch: 'cerveau', name: 'Stade Cortex', stage: 3, toStage: 4, cost: { biomasse: 3500, chitine: 600, neurogel: 1500, methane: 700, ichor: 60 },
-    desc: "L’ichor éveille le cerveau-mère. Débloque le vortex et les mutations sans fin." },
+    desc: "L’ichor éveille le cerveau-mère." },
 
   // --- voies exclusives (sim-03) : une paire par stade, on n'en prend qu'une
   { id: 'voie_ronces', branch: 'tentacules', name: 'Ronces', stage: 2, voie: 'stade2', excludes: ['voie_mycose'],
