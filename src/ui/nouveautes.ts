@@ -11,6 +11,16 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 96,
+    titre: 'Production et Évolution plus claires',
+    date: '2026-12-08',
+    points: [
+      'Production : une phrase en tête dit quelle matière baisse, pourquoi et qui la consomme, avec un bouton vers l’organe en cause. Soldes réels par seconde, matières à sec en premier.',
+      'Évolution : un bandeau « Maintenant » montre ce qui est achetable et les choix de Voie ouverts, et une Voie se confirme en deux temps, car l’autre se ferme.',
+      'Téléphone : l’interface prend moins de place en portrait, les noctules gardent leur silhouette de chauve-souris en vue éloignée, et la zone du Brouilleur se voit la nuit.',
+    ],
+  },
+  {
     version: 95,
     titre: 'Garder ma progression',
     date: '2026-12-08',
@@ -56,15 +66,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'La première fois que tu croises une nouveauté (Brouilleur, fusée, éclipse, noctules, lance-flammes, nuage toxique, cristaux, Fanal), une courte bulle l’explique, avec un bouton vers sa fiche du Codex. Une seule fois par nouveauté, jamais pendant le tutoriel.',
       'Menu, section Confort : « Revoir les conseils » les fait réapparaître. Au clavier, un seul Échap ferme le Menu, et Espace active le bouton choisi dans une fenêtre.',
-    ],
-  },
-  {
-    version: 90,
-    titre: 'Équilibre de la nuit',
-    date: '2026-12-08',
-    points: [
-      'Les soldats tirent eux aussi des fusées éclairantes la nuit : une noctule éblouie lâche sa proie, fuit la lumière et ne mord plus. Le Perchoir est tempéré (dix noctules au plus, éclosions plus lentes, morsures moins rapides) : il ne gagne plus la planète 3 à lui seul.',
-      'Portraits du codex recadrés (noctule, fanal, vessie), virgules décimales partout, et quelques textes corrigés.',
     ],
   },
 ];
