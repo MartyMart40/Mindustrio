@@ -7,6 +7,7 @@
  */
 import './recap.css';
 import { h } from './dom';
+import { boucleTab } from './focus';
 import type { Style } from '../render/style';
 import { court, courbe, frise, graduationsTemps, releveProche, resumeTexte, tempsCourt } from './recapPlanete';
 import type { Journal, LigneFrise, Recap } from './recapPlanete';
@@ -50,7 +51,10 @@ export class EcranRecap {
   private retracer: (() => void) | null = null;
   private onKey = (e: KeyboardEvent): void => {
     // le jeu ne reçoit aucune touche tant que l'écran est là (Espace relancerait le temps) ; Tab et Entrée gardent leur rôle
-    if (this.layer) e.stopPropagation();
+    if (!this.layer) return;
+    e.stopPropagation();
+    // fenêtre modale : Tab boucle entre Partager et Continuer, il ne passe pas à l'interface cachée derrière
+    if (e.type === 'keydown' && e.key === 'Tab') boucleTab(e, this.layer);
   };
   private onResize = (): void => { if (this.retracer) this.retracer(); };
 

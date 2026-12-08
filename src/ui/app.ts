@@ -84,6 +84,7 @@ import { barreVessie, conseilStadeVessie, conseilVessie, libelleVessie, lignesVe
 import { PICK_FAIL, isConfirmTap, pickOrigin, planLabelText, prefereCerveau, proposalText } from './pousse';
 import type { Proposition } from './pousse';
 import { stalePointerIds } from './pointeurs';
+import { toucheSeuleFermeEncart } from './focus';
 import { ASSAULT_MAX_SPEED, SPEEDS, effectiveSpeed, glideAt, nextSpeed, shakeScale } from './rythme';
 import type { Glide, PosePref } from './rythme';
 import { CHUNK, NodeKind } from '../sim/types';
@@ -144,7 +145,7 @@ const MAX_TICKS_PER_FRAME = 12;
 /** en départ automatique, le cerveau est préféré s'il ne coûte pas plus que ce nombre de tuiles en plus */
 const BRAIN_BONUS = 4;
 
-interface TestHook { readonly proposal: Proposition | null; readonly overlay: Overlay; readonly state: GameState; readonly cam: Camera; readonly tool: Tool; readonly renderer: Renderer; readonly juice: Juice; readonly carte: CarteGalactique; readonly recap: EcranRecap; readonly cine: { readonly busy: boolean; readonly rafs: number; readonly gray: boolean; readonly started: number }; readonly quality: number; readonly perf: { draw: number; draws: number; tick: number; ticks: number; frame: number; frames: number }; setSpeed(n: number): void; newGame(seed?: number): void }
+interface TestHook { readonly proposal: Proposition | null; readonly overlay: Overlay; readonly state: GameState; readonly cam: Camera; readonly tool: Tool; readonly renderer: Renderer; readonly juice: Juice; readonly carte: CarteGalactique; readonly recap: EcranRecap; readonly cine: { readonly busy: boolean; readonly rafs: number; readonly gray: boolean; readonly started: number }; readonly quality: number; readonly speed: number; readonly perf: { draw: number; draws: number; tick: number; ticks: number; frame: number; frames: number }; setSpeed(n: number): void; newGame(seed?: number): void; newBac(planete: number, stade: number, seed?: number): void }
 /** données conservées par le rechargement à chaud de la page publiée */
 interface HotData { save?: string; speed?: number }
 interface HotApi { snapshot?(fn: () => HotData): void; ready?(fn: (data?: HotData | null) => void): void; data?: HotData | null }
@@ -2479,6 +2480,8 @@ export function mount(root: HTMLElement): void {
     if (tg && (tg.tagName === 'TEXTAREA' || tg.tagName === 'INPUT')) { if (e.key === 'Escape') tg.blur(); return; }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' && (undo || undoOrg || undoRet)) { e.preventDefault(); if (undo) undoPush(); else if (undoRet) undoRetrait(); else undoOrgane(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // l’encart « Pour commencer » retient le jeu en pause : au clavier, une touche le referme (Espace, Entrée et Échap ne font alors que cela)
+    if (hud.dismissIntroKey(e.key) && toucheSeuleFermeEncart(e.key)) { if (!(e.key === 'Enter' && tg && tg.tagName === 'BUTTON')) e.preventDefault(); return; }
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (session.actif) {
       // mode photo : Échap quitte, les touches de déplacement bougent la vue, le reste est ignoré
@@ -4157,9 +4160,11 @@ export function mount(root: HTMLElement): void {
     cine,
     carte,
     recap: recapUi,
+    get speed() { return speed; },
     get quality() { return qualitySettings(getPref('qualite'), qIndex).resolution; },
     setSpeed,
     newGame: (seed?: number) => newGame(seed),
+    newBac: (planete: number, stade: number, seed?: number) => newBac(planete, stade, seed),
   };
 
   requestAnimationFrame(frame);

@@ -29,7 +29,7 @@ const GARDE_DEFENSE = { attente: 10 };
 import { defenseAdvice } from './defense';
 import type { DefenseAdvice } from './defense';
 import { DominationPanel, StartScreen, planetName, targetList } from './planet';
-import { GardeFocus, marquerDialogue } from './focus';
+import { GardeFocus, marquerDialogue, toucheFermeEncart } from './focus';
 import { FondTitre } from './ecranTitre';
 import { conquestStatus } from '../sim/planet';
 import { marchSeconds } from '../sim/path';
@@ -772,6 +772,13 @@ export class Hud {
     // le premier toucher, où qu'il tombe, referme l'encart
     const close = (): void => { if (this.root.querySelector('.vc-chute')) return; /* le toucher qui saute la chute n'est pas pour l'encart */ this.root.removeEventListener('pointerdown', close, true); if (this.open !== 'accueil') window.setTimeout(() => this.dismissIntro(), 0); else this.root.addEventListener('pointerdown', close, true); };
     this.root.addEventListener('pointerdown', close, true);
+  }
+
+  /** Une touche du clavier referme l’encart de départ, comme le premier toucher. Vrai si elle l’a fermé. */
+  dismissIntroKey(key: string): boolean {
+    if (!this.introEl || this.open === 'accueil' || !toucheFermeEncart(key) || this.root.querySelector('.vc-chute')) return false;
+    this.dismissIntro();
+    return true;
   }
 
   /** Une jonction de tentacules vient d'aboutir (pour l'objectif guidé). */
