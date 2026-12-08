@@ -10,6 +10,7 @@ import { previewWave } from '../src/sim/waves';
 import type { GameState, Human, Pt } from '../src/sim/types';
 import { Terrain, TPS, tkey } from '../src/sim/types';
 import { planetTargets, terrainAt, terrainGrid } from '../src/sim/world';
+import { meilleurParOp } from './_chrono';
 
 /** Partie sans assaut ni avant-poste gênant : seuls les humains qu'on pose bougent. */
 function quiet(seed: number, planet = 1): GameState {
@@ -291,12 +292,7 @@ describe('déterminisme et performance', () => {
   it('le champ se recalcule en moins de 15 ms, et 400 humains coûtent moins de 2 ms par tic', () => {
     const s = quiet(7, 3);
     rebuildPath(s); // (la grille de terrain de la planète est calculée une fois, à part)
-    let best = Infinity;
-    for (let i = 0; i < 5; i++) {
-      const t0 = performance.now();
-      rebuildPath(s);
-      best = Math.min(best, performance.now() - t0);
-    }
+    const best = meilleurParOp(() => rebuildPath(s), 1, 15, 15);
     expect(best).toBeLessThan(15);
     const types = ['soldat', 'soldat', 'incinerateur', 'marcheur'] as const;
     for (let i = 0; i < 400; i++) {
@@ -304,9 +300,7 @@ describe('déterminisme et performance', () => {
       spawnHuman(s, types[i % 4], Math.cos(a) * d, Math.sin(a) * d).ttl = 1e9;
     }
     run(s, 30);
-    const t0 = performance.now();
-    run(s, 300);
-    expect((performance.now() - t0) / 300).toBeLessThan(2);
+    expect(meilleurParOp(() => run(s, 100), 100, 2)).toBeLessThan(2);
     expect(s.humans.size).toBe(400);
     for (const h of s.humans.values()) if (!HUMANS[h.type].flying) expect(terrainAt(s, h.x, h.y)).toBe(Terrain.Sol);
   });

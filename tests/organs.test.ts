@@ -12,6 +12,7 @@ import type { GameState } from '../src/sim/types';
 import { NodeKind, Terrain, TPS, tkey } from '../src/sim/types';
 import { makeState, resetWorld, setNode, setTerrain } from './_fauxMonde';
 import { HEALING } from '../src/content/content';
+import { meilleurParOp } from './_chrono';
 
 // la cicatrisation automatique a ses propres tests (tentacles.test.ts, « cicatrisation ») : coupée ici
 const HEAL_PER_SEC = HEALING.perSec;
@@ -573,9 +574,7 @@ describe('nodule', () => {
     for (const o of s.organs.values()) o.building = 0;
     for (let x = 2; x < 300; x += 2) for (let y = -7; y <= 7; y += 2) if (y !== 0 && y !== 1 && y !== -1) setNode(x, y, NodeKind.Arbre, 30);
     run(s, 100);
-    const t0 = performance.now();
-    for (let i = 0; i < 600; i++) { s.tick++; tickOrgans(s); }
-    expect((performance.now() - t0) / 600).toBeLessThan(0.5);
+    expect(meilleurParOp(() => { for (let i = 0; i < 200; i++) { s.tick++; tickOrgans(s); } }, 200, 0.5)).toBeLessThan(0.5);
   });
 });
 

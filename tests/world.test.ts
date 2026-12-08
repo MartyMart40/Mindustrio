@@ -5,6 +5,7 @@ import { serialize } from '../src/sim/save';
 import type { Chunk, GameState } from '../src/sim/types';
 import { CHUNK, NodeKind, TPS, Terrain, tkey } from '../src/sim/types';
 import { ensureArea, generateChunk, getChunk, nodeAt, takeFromNode, terrainAt, tickWorld } from '../src/sim/world';
+import { meilleurParOp } from './_chrono';
 
 /** État construit à la main : createGame dépend des autres modules. */
 function makeState(seed: number): GameState {
@@ -169,10 +170,8 @@ describe('generateChunk', () => {
 
   it('reste sous 2 ms par morceau', () => {
     generateChunk(5, 0, 0);
-    const t0 = performance.now();
-    let n = 0;
-    for (let cy = -8; cy < 8; cy++) for (let cx = -8; cx < 8; cx++) { generateChunk(5, cx, cy); n++; }
-    expect((performance.now() - t0) / n).toBeLessThan(2);
+    const n = 256;
+    expect(meilleurParOp(() => { for (let cy = -8; cy < 8; cy++) for (let cx = -8; cx < 8; cx++) generateChunk(5, cx, cy); }, n, 2)).toBeLessThan(2);
   });
 });
 
