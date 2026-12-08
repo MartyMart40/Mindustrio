@@ -27,7 +27,7 @@ import { couvertMeteo } from './ambianceCielMath';
 import { etatBiome, nouvelEtatBiome } from './ambianceBiomeMath';
 import type { EntreeBiome } from './ambianceBiomeMath';
 import { AmbianceBiome } from './ambianceBiomeDessin';
-import type { PointsEau } from './ambianceBiomeDessin';
+import type { PointsBiome } from './ambianceBiomeDessin';
 
 /** Échelle du calque (part des pixels CSS) : tout est doux, la demi-résolution suffit. */
 const ECHELLE = 0.5;
@@ -35,6 +35,9 @@ const TAU = Math.PI * 2;
 /** Capacités des points d'ancrage (eau, forêt) repérés autour de la vue. */
 const SPOTS_MAX = 20;
 const EAU_MAX = 12;
+/** Points de roche (crêtes du massif) */
+const ROCHE_MAX = 10;
+const ROCHE = 1;
 /** Pas de la grille d'échantillonnage des tuiles et période de relevé, secondes. */
 const RELEVE_S = 1.5;
 
@@ -175,7 +178,7 @@ export class AmbianceCiel {
   private lutins = new Map<Style, Lutins>();
   private etat: EtatCiel = nouvelEtatCiel();
   private entree: EntreeCiel = { biome: '', planet: 1, tick: 0, nuit: 0, phase: null, meteo: undefined, meteoForce: 0, fin: 0, contraste: false };
-  /** ambiances propres à un biome (cendres, banquise, marais, steppe) : voir ambianceBiomeDessin.ts */
+  /** ambiances propres à un biome (cendres, banquise, marais, steppe, massif, jungle) : voir ambianceBiomeDessin.ts */
   private biome = new AmbianceBiome();
   private etatB = nouvelEtatBiome();
   private entreeB: EntreeBiome = { biome: '', nuit: 0, couvert: 0, meteo: undefined, meteoForce: 0, contraste: false };
@@ -200,7 +203,10 @@ export class AmbianceCiel {
   private ay = new Float32Array(EAU_MAX);
   private nEau = 0;
   private eauPart = 0;
-  private pointsEau: PointsEau = { x: this.ax, y: this.ay, n: 0 };
+  private rx = new Float32Array(ROCHE_MAX);
+  private ry = new Float32Array(ROCHE_MAX);
+  private nRoche = 0;
+  private pointsEau: PointsBiome = { x: this.ax, y: this.ay, n: 0, fx: this.sx, fy: this.sy, fn: 0, rx: this.rx, ry: this.ry, rn: 0 };
   private releveT = -99;
   private releveX = 0;
   private releveY = 0;
@@ -247,17 +253,26 @@ export class AmbianceCiel {
    * Relève, autour de la vue, les tuiles d'eau et de forêt (quelques dizaines de points au plus) : lucioles et
    * nappes de brouillard s'y accrochent. Tous les 1,5 s ou quand la vue a bougé ; une grille de 20 colonnes au plus.
    */
-  private releve(state: GameState, cam: Camera, time: number, veutForet: boolean): void {
+  private releve(state: GameState, cam: Camera, time: number, veutForet: boolean, veutRoche: boolean): void {
     const bouge = Math.abs(cam.x - this.releveX) + Math.abs(cam.y - this.releveY) > 3 || cam.zoom !== this.releveZ;
     if (!bouge && time - this.releveT < RELEVE_S && time >= this.releveT) return;
     this.releveT = time; this.releveX = cam.x; this.releveY = cam.y; this.releveZ = cam.zoom;
     const x0 = cam.wx(0) - 2, x1 = cam.wx(cam.w) + 2, y0 = cam.wy(0) - 2, y1 = cam.wy(cam.h) + 2;
     const pas = Math.max(3, Math.ceil((x1 - x0) / 20));
-    let nS = 0, nE = 0, vus = 0, eaux = 0, total = 0;
+    let nS = 0, nE = 0, nR = 0, vus = 0, eaux = 0, total = 0, roches = 0;
     for (let y = Math.floor(y0); y < y1; y += pas) {
       for (let x = Math.floor(x0); x < x1; x += pas) {
         total++;
-        const eau = terrainAt(state, x, y) === 2;
+        const terr = terrainAt(state, x, y);
+        const eau = terr === 2;
+        if (veutRoche && terr === ROCHE) {
+          roches++;
+          if (nR < ROCHE_MAX) { this.rx[nR] = x + 0.5; this.ry[nR] = y + 0.5; nR++; } else {
+            const j = Math.floor(hash01(roches * 7 + 31) * roches);
+            if (j < ROCHE_MAX) { this.rx[j] = x + 0.5; this.ry[j] = y + 0.5; }
+          }
+          continue;
+        }
         let arbre = false;
         if (!eau && veutForet) { const n = nodeAt(state, x, y); arbre = n !== null && n.kind === NodeKind.Arbre; }
         if (!eau && !arbre) continue;
@@ -276,7 +291,7 @@ export class AmbianceCiel {
         }
       }
     }
-    this.nSpots = nS; this.nEau = nE;
+    this.nSpots = nS; this.nEau = nE; this.nRoche = nR;
     this.eauPart = total > 0 ? eaux / total : 0;
   }
 
@@ -318,9 +333,11 @@ export class AmbianceCiel {
     g.clearRect(0, 0, w, h);
     // temps d'animation : figé en Effets réduits (aurores immobiles)
     const t = r.fige ? 3.7 : time;
-    const veutRelever = (s.brume > 0.01 && r.brouillard === 2) || s.lucioles > 0.01 || sb.brumeMarais > 0.01;
-    if (veutRelever) this.releve(state, cam, time, s.lucioles > 0.01);
-    if (sb.actif) { this.pointsEau.n = this.nEau; this.biome.dessiner(g, cam, w, h, t, style, sb, r.fige, this.pointsEau); }
+    const veutForet = s.lucioles > 0.01 || sb.champis > 0.01 || sb.luciolesPlus > 0.01;
+    const veutRoche = sb.brumeCrete > 0.01;
+    const veutRelever = (s.brume > 0.01 && r.brouillard === 2) || veutForet || sb.brumeMarais > 0.01 || veutRoche;
+    if (veutRelever) this.releve(state, cam, time, veutForet, veutRoche);
+    if (sb.actif) { this.pointsEau.n = this.nEau; this.pointsEau.fn = this.nSpots; this.pointsEau.rn = this.nRoche; this.biome.dessiner(g, cam, w, h, t, style, sb, r.fige, this.pointsEau); }
     if (s.etoiles > 0.01) this.etoiles(g, L, w, h, cam, t, s.etoiles, style, r.fige, r.etoiles);
     if (s.aurore > 0.01) this.aurore(g, L, w, h, cam, t, s.aurore * fs.vif, fs.trait);
     if (s.filante) { const f = etoileFilante(time, this.fil); if (f.actif) this.filante(g, L, w, h, f, s.etoiles); }
