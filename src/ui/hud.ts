@@ -234,6 +234,8 @@ const MAP_KEY = 'voracine.carte';
 /** Durée (ms) pendant laquelle la colonne de vue reste dépliée hors outil, avant de rendre la place à la barre rapide. */
 const CORNER_OPEN_MS = 8000;
 const OBJ_KEY = 'voracine.voirObjectifs';
+/** Durée (ms) pendant laquelle un objectif nouveau reste affiché en entier avant de se réduire à une ligne (portrait). */
+const OBJ_NEUF_MS = 20000;
 /** Hauteur gardée libre au-dessus de la barre d'outils au cadrage de départ : celle du tiroir d'organes ouvert (une rangée de cartes). */
 const TIROIR_RESERVE_PX = 104;
 const PULSION_KEY = 'voracine.pulsionVue';
@@ -306,6 +308,8 @@ export class Hud {
   private pausedEl!: HTMLElement; private fadeEl!: HTMLElement; private cornerOpen = false; private cornerKey = ''; private cornerOpenAt = 0;
   private lastSpeed = 1;
   private objKey = '';
+  /** Horloge (ms) du dernier changement d’objectif ou de conseil : en portrait, la pastille se réduit à une ligne quand plus rien n’y est nouveau. */
+  private objNeufAt = 0;
   private toasts!: HTMLElement; private msgs!: HTMLElement;
   private modalTimer = 0;
   private lastState: GameState | null = null;
@@ -2786,6 +2790,7 @@ export class Hud {
     this.updateWave(state);
     this.updateOverdrive(state);
     this.updateObjectives(state);
+    setClass(this.objPanel, 'vx-calme', performance.now() - this.objNeufAt > OBJ_NEUF_MS);
     this.updateGuide(state, tool);
     if (this.open === 'evolution') this.updateEvolution(state);
     if (this.open === 'production') this.updateProduction(state);
@@ -3069,6 +3074,7 @@ export class Hud {
     if (key === this.objKey) return;
     const first = this.objKey === '';
     this.objKey = key;
+    this.objNeufAt = performance.now();
     setText(this.objCount, n + '/' + list.length);
     const next = currentIndex(list, done);
     this.objective = adv || (next >= 0 ? list[next] : null);

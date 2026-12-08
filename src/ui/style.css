@@ -1762,3 +1762,45 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-stage-card.vx-card-done .vx-card-name { font-size: calc(16px * var(--ts, 1)); }
 .vx-stage-card .vx-voie-lien { margin-bottom: 6px; }
 .vx-stage-card.vx-card-done .vx-card-foot { margin-top: 2px; }
+
+/* ---------------------------------------------------------------- portrait : interface plus serrée (recette couverture d’écran)
+   Cibles tactiles ramenées de 44 à 40 px (jamais en dessous), marges et espaces réduits, minicarte plus petite,
+   pastilles secondaires compactes, panneau Objectifs sur une ligne quand rien n’y est nouveau (voir OBJ_NEUF_MS).
+   Rien ne change à l’ordinateur ni en paysage téléphone. */
+@media (max-width: 560px) and (min-height: 521px) {
+  .vx-root { --hit: 40px; --row: 40px; --strip: 30px; }
+  .vx-head { top: calc(4px + var(--sat)); left: calc(4px + var(--sal)); right: calc(4px + var(--sar)); gap: 3px; }
+  .vx-top { gap: 3px 4px; }
+  .vx-top > * { min-height: 40px; }
+  /* la bande de stock ne prend que la largeur de son contenu (elle défile au doigt si elle déborde) */
+  .vx-top > .vx-stock { padding: 0 8px; flex: 0 1 auto; max-width: 100%; }
+  .vx-side { gap: 3px; }
+  .vx-controls .vx-btn { min-height: 40px; min-width: 40px; }
+  .vx-controls .vx-btn-evo { padding-left: 7px; padding-right: 7px; }
+  /* pastilles secondaires (Journal, Soucis, Adaptation, pulsion) : 34 px visibles, zone de toucher de 40 px (pseudo-élément invisible) ; Assaut et Surrégime gardent 40 px */
+  .vx-side > .vx-dompill { position: relative; min-height: 34px; font-size: calc(12px * var(--ts, 1)); padding: 2px 7px; gap: 4px; }
+  .vx-side > .vx-dompill::after { content: ''; position: absolute; left: 0; right: 0; top: -3px; bottom: -3px; }
+  .vx-side > .vx-dompill .vx-dom-ico { width: 9px; height: 9px; }
+  .vx-side > .vx-over { min-height: 40px; padding-left: 7px; padding-right: 7px; }
+  .vx-wave .vx-pill-head { padding: 2px 7px; gap: 5px; font-size: calc(12px * var(--ts, 1)); }
+  .vx-pill-head { min-height: 40px; }
+  /* objectifs : une seule ligne (compte et consigne tronquée) tant que rien n’y est nouveau ; un appui la déplie */
+  .vx-obj.vx-calme:not(.vx-unfolded) > .vx-pill-head { display: flex; align-items: center; min-height: 40px; padding: 2px 22px 2px 8px; gap: 6px; }
+  .vx-obj.vx-calme:not(.vx-unfolded) .vx-obj-title { display: block; margin: 0; flex: none; }
+  .vx-obj.vx-calme:not(.vx-unfolded) .vx-obj-title .vx-h { display: none; }
+  .vx-obj.vx-calme:not(.vx-unfolded) .vx-obj-text { display: block; flex: 1 1 0; min-width: 0; overflow: hidden; }
+  .vx-obj.vx-calme:not(.vx-unfolded) .vx-obj-line, .vx-obj.vx-calme:not(.vx-unfolded).vx-has-step .vx-obj-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: calc(12px * var(--ts, 1)); }
+  .vx-obj.vx-calme:not(.vx-unfolded) .vx-obj-step { display: none; }
+  .vx-obj > .vx-obj-go { min-height: 40px; min-width: 40px; }
+  /* colonne de vue : boutons et minicarte plus petits */
+  .vx-corner { bottom: calc(70px + var(--sab) + var(--modeoff, 0px)); gap: 4px; right: calc(4px + var(--sar)); }
+  .vx-cam { gap: 3px; }
+  .vx-cam .vx-cam-organes { width: 40px; height: 40px; }
+  .vx-minimap { padding: 3px; }
+  .vx-minimap-canvas { width: 84px; height: 84px; }
+  .vx-rapide { gap: 4px; right: calc(3px + var(--sar)); bottom: calc(126px + var(--sab) + var(--modeoff, 0px)); }
+  .vx-rapide-btn { width: 40px; height: 40px; min-width: 40px; }
+  .vx-rapide-btn .vx-icon { width: 28px; height: 28px; }
+  .vx-toolbar { bottom: calc(4px + var(--sab)); }
+  .vx-toolbar > .vx-tool { height: 54px; }
+}
