@@ -1491,7 +1491,7 @@ function croiseurStep(state: GameState, h: Human, def: HumanDef, enemy: number):
  * Gyrodyne-faucheur : ligne de la prochaine passe de mitraillage, centrée près du cerveau (à moins de 3 tuiles de côté), sans aucun hasard :
  * le cap tourne de 137 degrés à chaque passe, le décalage dépend du numéro de passe et de l'identifiant. Écrit dans (bx, by, ba) : départ et cap.
  */
-function gyroLigne(state: GameState, h: Human): void {
+export function gyroLigne(state: GameState, h: Human): void {
   const G = BOSS.gyrodyne;
   const k = h.drops ?? 0;
   const a = (((k * 137 + h.id * 53) % 360) * Math.PI) / 180;
