@@ -8,6 +8,7 @@ import { TPS } from '../sim/types';
 import type { Cost, CreatureId, ItemId, OrganId } from '../sim/types';
 import { ITEM_ORDER, ITEMS } from '../content/content';
 import { fmt, h, num, setClass, setText } from './dom';
+import { isCoarse } from './confort';
 import { costChips, costWords, icon } from './widgets';
 
 /** Clé de mémoire (localStorage) : la fiche repliée en barre de titre. */
@@ -16,6 +17,10 @@ export const FICHE_OUTIL_KEY = 'voracine.ficheOutil.replie';
 export const FICHE_OUTIL_DETAILS_KEY = 'voracine.ficheOutil.details';
 /** Part de la hauteur d'écran que la fiche courte ne dépasse pas. */
 export const FICHE_COURTE_MAX = 0.22;
+/** Hauteur de la fiche (px) à la souris : au-delà, le corps défile au lieu de cacher la carte. */
+export const FICHE_PC_MAX_PX = 170;
+/** Rappel sous le nom de l'organe en main, après une pose, à la souris. */
+export const ASTUCE_LACHER = 'Clic droit ou Échap pour lâcher l’outil';
 /** Délai avant de ranger la fiche quand la souris quitte la carte survolée (le temps d'atteindre la fiche), en ms. */
 export const FICHE_OUTIL_DELAI_MS = 280;
 
@@ -152,12 +157,14 @@ export class FicheOutil {
   readonly el: HTMLElement;
   private head: HTMLElement; private ico: HTMLElement; private nom: HTMLElement; private role: HTMLElement;
   private body: HTMLElement; private desc: HTMLElement; private cout: HTMLElement; private manqueEl: HTMLElement; private verrou: HTMLElement; private facts: HTMLElement;
-  private plie: HTMLButtonElement; private codex: HTMLButtonElement;
+  private astuce: HTMLElement; private plie: HTMLButtonElement; private codex: HTMLButtonElement;
   private id: OrganId | null = null;
   private chips: Map<ItemId, HTMLElement> | null = null;
   private replie: boolean;
   private choisi: OrganId | null = null; private apercu: OrganId | null = null;
   private cle = '';
+  /** repli décidé par la fiche après une première pose (jamais écrit en mémoire) et rappel « lâcher l'outil » */
+  private repliAuto = false; private poseFaite = false;
   private court = false; private details: boolean; private det: HTMLButtonElement;
 
   constructor(parent: HTMLElement, private cats: (id: OrganId) => string, private ouvrirCodex: (id: OrganId) => void) {
@@ -173,13 +180,15 @@ export class FicheOutil {
     const idEl = h('span', 'vx-fo-id', undefined, this.head);
     this.nom = h('b', 'vx-fo-name', '', idEl);
     this.role = h('span', 'vx-fo-role', '', idEl);
+    this.astuce = h('span', 'vx-fo-astuce', ASTUCE_LACHER, idEl);
+    this.astuce.hidden = true;
     this.codex = h('button', 'vx-btn vx-fo-codex', 'Codex', this.head);
     this.codex.type = 'button';
     this.codex.title = 'Ouvrir la fiche de cet organe dans le Codex';
     this.codex.addEventListener('click', () => { if (this.id) this.ouvrirCodex(this.id); });
     this.plie = h('button', 'vx-btn vx-fo-fold', undefined, this.head);
     this.plie.type = 'button';
-    this.plie.addEventListener('click', () => this.setReplie(!this.replie));
+    this.plie.addEventListener('click', () => this.setReplie(!this.isReplie()));
     this.body = h('div', 'vx-fo-body', undefined, this.el);
     this.desc = h('p', 'vx-fo-desc', '', this.body);
     const ligneCout = h('div', 'vx-fo-line', undefined, this.body);
@@ -203,10 +212,25 @@ export class FicheOutil {
 
   get shown(): boolean { return !this.el.hidden; }
   get organe(): OrganId | null { return this.id; }
-  isReplie(): boolean { return this.replie; }
+  /** Vrai si le corps de la fiche est masqué : choix du joueur, ou repli automatique après une pose (sauf aperçu d'une carte). */
+  isReplie(): boolean { return this.replie || (this.repliAuto && !this.apercu); }
+
+  /**
+   * Un organe vient d'être posé avec l'outil en main : à la souris, la fiche se replie en titre pour libérer la carte
+   * et rappelle comment lâcher l'outil. Un joueur qui a lui-même déplié la fiche (clé replie à 0) ou ouvert « Détails » garde sa fiche.
+   */
+  poseReussie(id: OrganId): void {
+    if (id !== this.choisi || this.court || isCoarse()) return;
+    this.poseFaite = true;
+    let choixDeplie = false;
+    try { choixDeplie = window.localStorage.getItem(FICHE_OUTIL_KEY) === '0' || window.localStorage.getItem(FICHE_OUTIL_DETAILS_KEY) === '1'; } catch { /* stockage indisponible */ }
+    if (!choixDeplie) this.repliAuto = true;
+    this.appliquerReplie();
+  }
 
   setReplie(v: boolean): void {
     this.replie = v;
+    this.repliAuto = false;
     try { window.localStorage.setItem(FICHE_OUTIL_KEY, v ? '1' : '0'); } catch { /* stockage indisponible */ }
     this.appliquerReplie();
   }
@@ -230,17 +254,31 @@ export class FicheOutil {
     setClass(this.el, 'vx-fo-court', this.court);
   }
   private appliquerReplie(): void {
-    this.body.hidden = this.replie;
-    setClass(this.el, 'vx-fo-replie', this.replie);
-    this.plie.textContent = this.replie ? 'Déplier' : 'Replier';
-    this.plie.setAttribute('aria-expanded', String(!this.replie));
-    this.plie.title = this.replie ? 'Déplier la fiche d’outil' : 'Replier la fiche d’outil (elle reste en barre de titre)';
+    const r = this.isReplie();
+    if (this.body.hidden !== r) this.body.hidden = r;
+    setClass(this.el, 'vx-fo-replie', r);
+    const t = r ? 'Déplier' : 'Replier';
+    if (this.plie.textContent !== t) this.plie.textContent = t;
+    this.plie.setAttribute('aria-expanded', String(!r));
+    const montrer = this.poseFaite && !this.apercu && this.choisi !== null && !isCoarse();
+    if (this.astuce.hidden === montrer) this.astuce.hidden = !montrer;
+    this.plie.title = r ? 'Déplier la fiche d’outil' : 'Replier la fiche d’outil (elle reste en barre de titre)';
   }
 
   /** L'organe en main (null : aucun). */
-  setChoisi(id: OrganId | null): void { this.choisi = id; }
+  setChoisi(id: OrganId | null): void {
+    if (id === this.choisi) return;
+    this.choisi = id;
+    // un autre organe (ou plus d'outil) : la fiche reprend sa taille et le rappel repart de zéro
+    this.repliAuto = false; this.poseFaite = false;
+    this.appliquerReplie();
+  }
   /** L'organe survolé, ciblé au clavier ou pressé longuement (null : aucun). Il passe avant celui en main. */
-  setApercu(id: OrganId | null): void { this.apercu = id; }
+  setApercu(id: OrganId | null): void {
+    if (id === this.apercu) return;
+    this.apercu = id;
+    this.appliquerReplie();
+  }
   get apercuId(): OrganId | null { return this.apercu; }
   /** L'organe que la fiche montre. */
   courant(): OrganId | null { return this.apercu ?? this.choisi; }

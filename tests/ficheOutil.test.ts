@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { ORGANS, ORGAN_ORDER, STAGE_NAMES } from '../src/content/content';
 import { TPS } from '../src/sim/types';
 import { num } from '../src/ui/dom';
-import { FICHE_COURTE_MAX, chiffresCles, cibleTouchee, lieuDePose, ligneRole, manque, organesSansRole, retraitDroit, ROLE_ORGANE, texteVerrou } from '../src/ui/ficheOutil';
+import { ASTUCE_LACHER, FICHE_COURTE_MAX, FICHE_PC_MAX_PX, chiffresCles, cibleTouchee, lieuDePose, ligneRole, manque, organesSansRole, retraitDroit, ROLE_ORGANE, texteVerrou } from '../src/ui/ficheOutil';
 
 const tous = (): string[] => {
   const out: string[] = [];
@@ -105,5 +105,14 @@ describe('fiche d’outil', () => {
     expect(src).toMatch(/FICHE_OUTIL_DETAILS_KEY = 'voracine\.ficheOutil\.details'/);
     expect(FICHE_COURTE_MAX).toBeLessThanOrEqual(0.22);
     expect(src).toMatch(/vx-fo-det/);
+  });
+});
+
+describe('rappel pour lâcher l’outil', () => {
+  it('dit les deux gestes de la souris, sans tiret ni apostrophe droite', () => {
+    expect(ASTUCE_LACHER).toContain('Clic droit');
+    expect(ASTUCE_LACHER).toContain('Échap');
+    expect(ASTUCE_LACHER).not.toMatch(/[\u2014\u2013'-]/);
+    expect(FICHE_PC_MAX_PX).toBeLessThanOrEqual(180);
   });
 });

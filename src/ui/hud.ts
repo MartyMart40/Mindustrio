@@ -68,7 +68,7 @@ import type { CibleEpargne } from '../sim/types';
 import { ORGAN_CATS, Trouver, soucis, soucisTexte } from './trouver';
 import { LIBELLE_GISEMENT } from './gisements';
 import { CODEX_FLASH_MS, Fiche, TOOL_HOLD_MS } from './fiche';
-import { FICHE_OUTIL_DELAI_MS, FICHE_COURTE_MAX, FICHE_OUTIL_RESERVE_PX, FicheOutil, ROLE_ORGANE, retraitDroit } from './ficheOutil';
+import { FICHE_OUTIL_DELAI_MS, FICHE_COURTE_MAX, FICHE_OUTIL_RESERVE_PX, FICHE_PC_MAX_PX, FicheOutil, ROLE_ORGANE, retraitDroit } from './ficheOutil';
 import type { FicheModel } from './fiche';
 import { VOIE_IDS, raisonExclue, voiesStatiques, voiesVue } from './voies';
 import { VOILE, meteoBadge } from './regles';
@@ -1119,6 +1119,8 @@ export class Hud {
   }
   /** Fiche d'outil : l'organe survolé, ciblé au clavier ou pressé longuement. */
   private apercuOutil(organ: OrganId): void { window.clearTimeout(this.foTimer); this.fo.setApercu(organ); }
+  /** Un organe vient d'être posé avec l'outil en main : la fiche d'outil se replie en titre (à la souris). */
+  fichePoseReussie(organ: OrganId): void { this.fo.poseReussie(organ); }
   /** Range l'aperçu après un court délai (le temps d'atteindre la fiche à la souris). */
   private finApercuOutil(organ: OrganId, delai = FICHE_OUTIL_DELAI_MS): void {
     window.clearTimeout(this.foTimer);
@@ -1137,7 +1139,8 @@ export class Hud {
     const haut = Math.max(0, this.insets().free.t - 14);
     const dispo = rr.height - bas - haut - 8;
     const cap = this.fo.isCourt() ? FICHE_COURTE_MAX : window.innerWidth <= 560 ? 0.34 : 0.42;
-    const hmax = Math.min(dispo, rr.height * cap);
+    // à la souris, la fiche ne dépasse jamais une hauteur raisonnable : son corps défile au lieu de cacher la carte
+    const hmax = Math.min(dispo, rr.height * cap, window.innerWidth >= 900 && !isCoarse() ? FICHE_PC_MAX_PX : Infinity);
     // les boutons de vue et la barre rapide restent libres : la fiche s'arrête avant leur bord gauche
     const h = Math.min(this.fo.el.offsetHeight, Math.max(44, hmax));
     const bandeBas = rr.bottom - bas, bandeHaut = bandeBas - h;

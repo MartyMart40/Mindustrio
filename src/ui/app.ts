@@ -659,7 +659,7 @@ export function mount(root: HTMLElement): void {
     if (r.ok && entame !== null) hud.toast(entame, 'info', undefined, 'epargne-entame');
     if (r.ok) { undo = null; undoOrg = null; undoRet = null; } // une autre action commence : le bouton « Annuler la pousse » s'efface (grow() le rearme)
     if (!r.ok && !quiet) { hud.toast(r.reason || 'Action impossible.', 'bad', undefined, 'cmd:' + (r.reason || '')); sfx.play('refus'); }
-    else if (r.ok && cmd.type === 'organe') { sfx.play('organe'); juice.placed(cmd.x, cmd.y, cmd.organ); }
+    else if (r.ok && cmd.type === 'organe') { sfx.play('organe'); juice.placed(cmd.x, cmd.y, cmd.organ); hud.fichePoseReussie(cmd.organ); }
     // un retrait voulu n'est pas une perte
     if (r.ok && cmd.type === 'retirer') losses.sync(game);
     if (r.ok && cmd.type !== 'evoluer') hud.dismissIntro();
