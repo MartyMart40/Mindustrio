@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 121,
+    titre: 'Nouveau boss : le Portique-largueur',
+    date: '2026-12-09',
+    points: [
+      'Dès la planète 4, à l’assaut 22 : une grue à portique géante qui largue des escouades autour de ton cerveau. Des anneaux rouges au sol montrent où les conteneurs tomberont, 5 s avant : 2 fronts, puis 3, puis 4. Une fois vide, elle s’arrête et encaisse 150 % des dégâts. Elle ne touche jamais au cerveau.',
+      'Rouleau-forge mieux préparé : dès l’assaut 2, un préavis chiffré (4 épines et 2 parois du côté de l’attaque), une consigne avec le côté et le geste dans Objectifs, puis pendant le combat « attends la soupape » et « frappe maintenant ». À la souris, tous les textes disent « clique ».',
+    ],
+  },
+  {
     version: 120,
     titre: 'Un meilleur premier contact',
     date: '2026-12-09',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Des Fossiles génétiques (os ambrés qui luisent) sont cachés loin du cerveau : 3 par planète au début, plus ensuite. Relie-y un tentacule 20 s pour gagner 4 ADN. Triangle ambre sur la minimap et flèche au bord de l’écran.',
       'L’ADN des boss, bastions, forteresses et antennes est un peu réduit en échange : l’exploration rapporte autant que la conquête.',
-    ],
-  },
-  {
-    version: 115,
-    titre: 'Des assauts qui brassent',
-    date: '2026-12-08',
-    points: [
-      'Les assauts grossissent par le nombre plutôt que par le blindage : environ deux à trois fois plus d’humains vers les assauts 10 à 15, mais des humains moins coriaces (au plus 40 % de vie en plus d’une planète à l’autre). Les premiers assauts restent doux.',
-      'Plus ton ADN monte, plus les humains envoient de monde (2 % par rang). Au plus 240 humains à la fois, et chaque assaut sort en environ 70 s.',
     ],
   },
 ];
