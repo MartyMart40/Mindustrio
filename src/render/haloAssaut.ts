@@ -56,6 +56,7 @@ export class HaloAssaut {
   private cle = '';
   private grad: CanvasGradient[] = [];
   private depth = 0;
+  private coul = '255,90,70';
   private readonly parts: [number, number, number, number] = [0, 0, 0, 0];
 
   dessiner(g: CanvasRenderingContext2D, humans: ReadonlyMap<number, Human>, cam: CamLike, couleur: string, time: number, calme: boolean): void {
@@ -84,6 +85,7 @@ export class HaloAssaut {
     const a0 = this.k * HALO_ALPHA * (calme ? 1 : 0.9 + 0.1 * Math.sin(time * 2.2));
     if (a0 < 0.015) return;
     this.preparer(g, cam.w, cam.h, couleur);
+    this.coul = rgb(couleur);
     const p = partsBords(this.ux, this.uy, this.parts);
     const w = cam.w, h = cam.h, d = this.depth, gr = this.grad;
     for (let i = 0; i < 4; i++) {
@@ -96,6 +98,41 @@ export class HaloAssaut {
       else if (i === 2) g.fillRect(0, 0, w, d);
       else g.fillRect(0, h - d, w, d);
     }
+    g.globalAlpha = 1;
+    // repères de forme : des chevrons « < > ^ v » pointés vers le bord menacé, à contour sombre et clair. La lueur seule (rouge très pâle) se perd la nuit, chez un
+    // daltonien, ou sur un fond rouge ; les chevrons se lisent sans la teinte. Fixes en Effets réduits (`calme`), ils battent un peu vers le bord sinon.
+    const glisse = calme ? 0 : (0.5 + 0.5 * Math.sin(time * 3)) * 5;
+    const base = Math.min(1, a0 / HALO_ALPHA);
+    for (let i = 0; i < 4; i++) {
+      const ca = Math.min(1, 0.5 + 0.6 * base) * p[i];
+      if (ca < 0.12) continue;
+      this.chevrons(g, i, w, h, d, ca, glisse, this.coul);
+    }
+  }
+
+  /** Une rangée de chevrons sur le bord i (0 gauche, 1 droite, 2 haut, 3 bas), pointés vers l'extérieur. Opacité `a`, décalage `dec` vers le bord en pixels. */
+  private chevrons(g: CanvasRenderingContext2D, i: number, w: number, h: number, d: number, a: number, dec: number, c: string): void {
+    const horiz = i >= 2; // bord haut ou bas : la rangée court en x
+    const L = horiz ? w : h;
+    const n = Math.max(3, Math.min(9, Math.floor(L / 72)));
+    const s = Math.max(10, Math.min(16, d * 0.14)); // demi-taille d'un chevron
+    const dedans = Math.max(14, d * 0.22) - dec; // distance du bord à la pointe
+    const sg = i === 0 || i === 2 ? -1 : 1; // sens vers l'extérieur sur l'axe du bord
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    const trace = (): void => {
+      g.beginPath();
+      for (let j = 0; j < n; j++) {
+        const m = ((j + 0.5) / n) * L;
+        // pointe à `dedans` du bord, branches reculées vers l'intérieur
+        const bord = i === 0 ? dedans : i === 1 ? w - dedans : i === 2 ? dedans : h - dedans;
+        const arriere = bord - sg * s * 0.9; // retrait des branches, du côté de l'écran
+        if (horiz) { g.moveTo(m - s, arriere); g.lineTo(m, bord); g.lineTo(m + s, arriere); }
+        else { g.moveTo(arriere, m - s); g.lineTo(bord, m); g.lineTo(arriere, m + s); }
+      }
+    };
+    g.globalAlpha = a * 0.75; g.strokeStyle = 'rgb(18,4,8)'; g.lineWidth = 9; trace(); g.stroke();
+    g.globalAlpha = a; g.strokeStyle = 'rgb(' + c + ')'; g.lineWidth = 5.5; trace(); g.stroke();
+    g.globalAlpha = a * 0.85; g.strokeStyle = 'rgb(255,236,226)'; g.lineWidth = 2; trace(); g.stroke();
     g.globalAlpha = 1;
   }
 

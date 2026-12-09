@@ -10,12 +10,15 @@ function humain(id: number, x: number, y: number, extra: Partial<Human> = {}): H
 /** Faux contexte 2D : note les rectangles remplis et l'opacité au moment du remplissage. */
 function fauxContexte() {
   const rects: { x: number; y: number; w: number; h: number; a: number }[] = [];
+  const traits: number[] = [];
   const g = {
-    globalAlpha: 1, fillStyle: null as unknown,
+    globalAlpha: 1, fillStyle: null as unknown, strokeStyle: null as unknown, lineWidth: 1, lineCap: '', lineJoin: '',
+    beginPath() { /* rien */ }, moveTo() { /* rien */ }, lineTo() { /* rien */ },
+    stroke() { traits.push(this.globalAlpha); },
     createLinearGradient: () => ({ addColorStop: () => { /* rien */ } }),
     fillRect(x: number, y: number, w: number, h: number) { rects.push({ x, y, w, h, a: this.globalAlpha }); },
   };
-  return { g: g as unknown as CanvasRenderingContext2D, rects };
+  return { g: g as unknown as CanvasRenderingContext2D, rects, traits };
 }
 
 const cam = { x: 0, y: 0, zoom: 20, w: 400, h: 800 };
@@ -77,6 +80,18 @@ describe('halo d\'assaut : dessin', () => {
     const droit = f.rects.filter((r) => r.x > 0);
     expect(droit.length).toBeGreaterThan(0);
     expect(f.rects.filter((r) => r.x === 0 && r.w < cam.w).length).toBe(0); // pas de bord gauche
+  });
+  it('des chevrons de forme accompagnent la lueur (lisibles sans la couleur), sans dépasser l\'opacité 1, et sans rien quand la foule est dans le champ', () => {
+    const h = new HaloAssaut();
+    const f = fauxContexte();
+    const foule = new Map<number, Human>();
+    for (let i = 0; i < 240; i++) foule.set(i, humain(i, 40 + (i % 5), (i % 9) - 4));
+    for (let t = 0; t < 40; t++) h.dessiner(f.g, foule, cam, '#e8407c', 1 + t * 0.1, true);
+    expect(f.traits.length).toBeGreaterThan(0);
+    for (const a of f.traits) { expect(a).toBeGreaterThan(0); expect(a).toBeLessThanOrEqual(1); }
+    const vide = fauxContexte();
+    new HaloAssaut().dessiner(vide.g, new Map(), cam, '#e8407c', 1, true);
+    expect(vide.traits.length).toBe(0);
   });
 });
 

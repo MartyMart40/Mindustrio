@@ -8,6 +8,7 @@
  * antenne repliée, le cercle s'éteint et un anneau rouge dit « lance la meute »). Tout est calculé depuis le temps de l'écran et l'état du boss : aucun
  * tirage au sort.
  */
+import { anneauDanger } from './signauxBoss';
 import { BOSS } from '../content/content';
 import type { Human } from '../sim/types';
 import { regieAntenneVive, regieDeployee, regieRepliee } from '../sim/regie';
@@ -147,7 +148,10 @@ export function souRegie(g: Ctx, h: Human, x: number, y: number, time: number, c
   if (regieDeployee(h)) {
     g.fillStyle = 'rgba(110,170,255,0.07)';
     g.beginPath(); g.arc(x, y, R, 0, TAU); g.fill();
-    g.strokeStyle = 'rgba(140,200,255,0.8)'; g.lineWidth = 0.14;
+    // bord de la zone : un trait plein sombre dessous (il se lit de nuit et sur l'herbe claire), puis le pointillé bleu
+    g.strokeStyle = 'rgba(10,18,40,0.45)'; g.lineWidth = 0.3;
+    g.beginPath(); g.arc(x, y, R, 0, TAU); g.stroke();
+    g.strokeStyle = 'rgba(160,210,255,0.95)'; g.lineWidth = 0.14;
     g.setLineDash([0.7, 0.45]); g.lineDashOffset = -t * 0.8;
     g.beginPath(); g.arc(x, y, R, 0, TAU); g.stroke();
     g.setLineDash([]);
@@ -176,6 +180,7 @@ export function souRegie(g: Ctx, h: Human, x: number, y: number, time: number, c
       if ((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y) > R * R) continue;
       n++;
       g.beginPath(); g.arc(p.x, p.y, 0.62, 0, TAU); g.stroke();
+      g.beginPath(); g.moveTo(p.x - 0.62, p.y - 0.62 - 0.12); g.lineTo(p.x, p.y - 0.62 - 0.42); g.lineTo(p.x + 0.62, p.y - 0.62 - 0.12); g.stroke(); // chevron « renforcé » au-dessus
     }
   } else if (regieRepliee(h)) {
     g.strokeStyle = 'rgba(170,175,190,0.4)'; g.lineWidth = 0.08;
@@ -183,9 +188,6 @@ export function souRegie(g: Ctx, h: Human, x: number, y: number, time: number, c
     g.beginPath(); g.arc(x, y, R, 0, TAU); g.stroke();
     g.setLineDash([]);
     const pulse = calm ? 0.8 : 0.6 + 0.4 * Math.sin(t * 9);
-    g.strokeStyle = 'rgba(255,60,40,' + (0.45 + 0.4 * pulse).toFixed(3) + ')'; g.lineWidth = 0.16;
-    g.beginPath(); g.arc(x, y, 2.6 + 0.2 * pulse, 0, TAU); g.stroke();
-    g.fillStyle = 'rgba(255,80,60,' + (0.08 + 0.1 * pulse).toFixed(3) + ')';
-    g.beginPath(); g.arc(x, y, 2.6, 0, TAU); g.fill();
+    anneauDanger(g, x, y, 2.6 + 0.2 * pulse, pulse, 'expose'); // « elle est exposée » : flèches vers l'antenne (voir signauxBoss.ts)
   }
 }

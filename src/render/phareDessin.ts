@@ -10,6 +10,7 @@
 import { BOSS } from '../content/content';
 import type { GameState, Human } from '../sim/types';
 import { phareAllume, phareExposee, phareLanterneVive } from '../sim/phare';
+import { anneauDanger, contourDouble, coulDanger, hachuresDisque } from './signauxBoss';
 import { shade } from './shapes';
 
 type Ctx = CanvasRenderingContext2D;
@@ -208,12 +209,14 @@ export function souPhare(g: Ctx, h: Human, x: number, y: number, time: number, c
       g.beginPath();
       g.moveTo(x + nx * 0.12, y + ny * 0.12); g.lineTo(sx + nx * P.rayon * 0.35, sy + ny * P.rayon * 0.35);
       g.lineTo(sx - nx * P.rayon * 0.35, sy - ny * P.rayon * 0.35); g.lineTo(x - nx * 0.12, y - ny * 0.12); g.closePath(); g.fill();
-      if (!calm) {
-        g.strokeStyle = 'rgba(255,250,225,' + (0.12 + 0.2 * nuit).toFixed(3) + ')'; g.lineWidth = 0.09;
-        for (const s of [-1, 1]) {
-          const w = 0.88 + 0.06 * Math.sin(t * 3 + s);
-          g.beginPath(); g.moveTo(x + nx * 0.25 * s, y + ny * 0.25 * s); g.lineTo(sx + nx * P.rayon * w * s, sy + ny * P.rayon * w * s); g.stroke();
-        }
+      // bords du cône : un trait net, sombre dessous et clair dessus, qui dessine le faisceau sans la couleur (le voile seul se perd en plein jour)
+      g.lineCap = 'round';
+      for (const s of [-1, 1]) {
+        const w = calm ? 0.94 : 0.9 + 0.04 * Math.sin(t * 3 + s);
+        const bord = (): void => { g.beginPath(); g.moveTo(x + nx * 0.25 * s, y + ny * 0.25 * s); g.lineTo(sx + nx * P.rayon * w * s, sy + ny * P.rayon * w * s); };
+        g.strokeStyle = 'rgba(40,30,10,0.4)'; g.lineWidth = 0.2; bord(); g.stroke();
+        g.strokeStyle = 'rgba(255,248,214,' + (0.45 + 0.4 * nuit).toFixed(3) + ')'; g.lineWidth = 0.09;
+        g.setLineDash([0.9, 0.4]); g.lineDashOffset = -t * 1.2; bord(); g.stroke(); g.setLineDash([]);
       }
     }
     const sp = lutinSpot();
@@ -223,23 +226,27 @@ export function souPhare(g: Ctx, h: Human, x: number, y: number, time: number, c
       g.globalAlpha = 1;
     }
     // la tache : anneau pointillé qui tourne
-    g.strokeStyle = 'rgba(255,236,170,' + (0.35 + 0.3 * nuit).toFixed(3) + ')'; g.lineWidth = 0.1;
+    g.strokeStyle = 'rgba(40,30,10,0.4)'; g.lineWidth = 0.22;
+    g.beginPath(); g.arc(sx, sy, P.rayon, 0, TAU); g.stroke();
+    g.strokeStyle = 'rgba(255,236,170,' + (0.55 + 0.3 * nuit).toFixed(3) + ')'; g.lineWidth = 0.1;
     g.setLineDash([0.5, 0.35]); g.lineDashOffset = -t * 1.5;
     g.beginPath(); g.arc(sx, sy, P.rayon, 0, TAU); g.stroke();
     g.setLineDash([]);
-    // humains dans la lumière : anneau doré (ils frappent plus fort)
-    g.strokeStyle = 'rgba(255,214,90,0.85)'; g.lineWidth = 0.11;
+    // humains dans la lumière : double anneau (sombre dessous, doré dessus) et quatre repères en croix (ils frappent plus fort)
     for (let i = 0; i < humains.length; i++) {
       const p = humains[i];
-      if ((p.x - sx) * (p.x - sx) + (p.y - sy) * (p.y - sy) <= P.rayon * P.rayon) { g.beginPath(); g.arc(p.x, p.y, 0.62, 0, TAU); g.stroke(); }
+      if ((p.x - sx) * (p.x - sx) + (p.y - sy) * (p.y - sy) <= P.rayon * P.rayon) {
+        g.strokeStyle = 'rgba(40,30,10,0.6)'; g.lineWidth = 0.22; g.beginPath(); g.arc(p.x, p.y, 0.62, 0, TAU); g.stroke();
+        g.strokeStyle = 'rgba(255,214,90,0.95)'; g.lineWidth = 0.11; g.beginPath(); g.arc(p.x, p.y, 0.62, 0, TAU); g.stroke();
+        g.beginPath();
+        for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; g.moveTo(p.x + Math.cos(a) * 0.62, p.y + Math.sin(a) * 0.62); g.lineTo(p.x + Math.cos(a) * 0.9, p.y + Math.sin(a) * 0.9); }
+        g.stroke();
+      }
     }
   } else if (phareExposee(h) && !partie(h)) {
-    // lanterne surchauffée, faisceau éteint : l'anneau rouge qui pulse dit « tire sur la lanterne »
+    // lanterne surchauffée, faisceau éteint : l'anneau d'alerte à flèches vers la tour dit « tire sur la lanterne » (voir signauxBoss.ts)
     const pulse = calm ? 0.8 : 0.6 + 0.4 * Math.sin(t * 9);
-    g.strokeStyle = 'rgba(255,60,40,' + (0.45 + 0.4 * pulse).toFixed(3) + ')'; g.lineWidth = 0.16;
-    g.beginPath(); g.arc(x, y, 2.4 + 0.2 * pulse, 0, TAU); g.stroke();
-    g.fillStyle = 'rgba(255,80,60,' + (0.08 + 0.1 * pulse).toFixed(3) + ')';
-    g.beginPath(); g.arc(x, y, 2.4, 0, TAU); g.fill();
+    anneauDanger(g, x, y, 2.4 + 0.2 * pulse, pulse, 'expose');
   }
 }
 
@@ -263,9 +270,13 @@ export function organesEclaires(g: Ctx, state: GameState, time: number, calm: bo
     if (++n > 80) break;
     const p = calm ? 0.8 : 0.6 + 0.4 * Math.sin(t * 7 + o.id * 0.9);
     const cx = o.x + 0.5, cy = o.y + 0.5;
-    g.fillStyle = 'rgba(255,70,40,' + (0.14 + 0.1 * p).toFixed(3) + ')';
+    g.fillStyle = coulDanger(0.14 + 0.1 * p);
     g.beginPath(); g.arc(cx, cy, 0.78, 0, TAU); g.fill();
-    g.strokeStyle = 'rgba(255,92,50,' + (0.45 + 0.4 * p).toFixed(3) + ')'; g.lineWidth = 0.1;
-    g.beginPath(); g.arc(cx, cy, 0.78 + 0.08 * p, 0, TAU); g.stroke();
+    if (n <= 12) hachuresDisque(g, cx, cy, 0.78, 0.4, 0.3); // (hachures : au plus douze organes, le clip coûte)
+    // organe éclairé : double contour épais en trait plein (la forme, pas seulement le rouge)
+    const rond = (): void => { g.beginPath(); g.arc(cx, cy, 0.78 + 0.08 * p, 0, TAU); };
+    contourDouble(g, 0.1, rond);
+    g.strokeStyle = coulDanger(0.6 + 0.4 * p); g.lineWidth = 0.1;
+    rond(); g.stroke();
   }
 }
