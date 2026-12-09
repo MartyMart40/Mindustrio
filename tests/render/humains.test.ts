@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HUMANS } from '../../src/content/content';
 import type { HumanId } from '../../src/sim/types';
 import {
-  balancementMarche, contourLointain, demiLutin, estDangereux, estRiposte, formeHumain, lutinServi, phaseHumain,
+  balancementMarche, contourLointain, demiLutin, estBoss, estDangereux, estRiposte, formeHumain, lutinServi, phaseHumain,
   poseMarche, rayonHalo, rayonHumain, rayonLointain, reperDanger,
 } from '../../src/render/humains';
 import { MODES_COULEURS } from '../../src/render/couleurs';
@@ -31,6 +31,16 @@ describe('silhouettes des humains', () => {
     }
     const contours = new Set(TYPES.map((t) => contourLointain(t).join()));
     expect(contours.size).toBe(TYPES.length);
+  });
+  it('la silhouette éloignée d\'un boss garde la taille de son corps (ni le double, ni la moitié)', () => {
+    for (const t of TYPES.filter(estBoss)) {
+      const c = contourLointain(t);
+      let ext = 0;
+      for (let k = 0; k < c.length; k += 2) ext = Math.max(ext, Math.hypot(c[k], c[k + 1]));
+      const taille = ext * rayonLointain(t);
+      expect(taille, t).toBeLessThanOrEqual(demiLutin(t) * 1.15);
+      expect(taille, t).toBeGreaterThanOrEqual(demiLutin(t) * 0.55);
+    }
   });
   it('les lutins servent entre 6 et 96 pixels par tuile', () => {
     expect(lutinServi(5)).toBe(false);

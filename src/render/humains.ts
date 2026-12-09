@@ -224,19 +224,22 @@ function contourBrut(type: HumanId): number[] {
   }
 }
 
-/** Rayon de la silhouette éloignée (tuiles) : un peu plus petit que le corps, pour rester net. */
+/**
+ * Rayon de la silhouette éloignée (tuiles) : un peu plus petit que le corps, pour rester net. Le contour de la Régie, de la Pompe, du Phare, de la Moissonneuse, du Gyrodyne et du
+ * Portique est déjà écrit en tuiles (demi-longueur du corps) : leur rayon est donc proche de 1 (à 2,5 ils s'affichaient deux fois trop grands dès qu'on dézoomait).
+ */
 export function rayonLointain(type: HumanId): number {
   const f = FORMES[type];
   if (f === 'goliath') return 3.2;
   if (f === 'croiseur') return 3.6;
   if (f === 'zeppelin') return 3.4;
   if (f === 'rouleau') return 2.3;
-  if (f === 'moissonneuse') return 2.4;
-  if (f === 'phare') return 2.3;
-  if (f === 'pompe') return 2.5;
-  if (f === 'regie') return 2.5;
-  if (f === 'portique') return 2.7;
-  if (f === 'gyrodyne') return 2.6;
+  if (f === 'moissonneuse') return 1.0;
+  if (f === 'phare') return 1.05;
+  if (f === 'pompe') return 1.0;
+  if (f === 'regie') return 0.85;
+  if (f === 'portique') return 1.0;
+  if (f === 'gyrodyne') return 1.05;
   if (f === 'camion') return 0.62;
   return f === 'colosse' ? 1.5 : f === 'marcheur' || f === 'aeronef' ? 0.7 : f === 'mortier' ? 0.5 : f === 'coureur' ? 0.32 : 0.38;
 }
