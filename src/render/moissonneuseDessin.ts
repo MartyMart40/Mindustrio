@@ -10,6 +10,7 @@
 import type { Human } from '../sim/types';
 import { tkeyX, tkeyY } from '../sim/types';
 import { shade } from './shapes';
+import { anneauDanger, bandeDanger } from './signauxBoss';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -143,10 +144,7 @@ export function surcoucheMoissonneuse(g: Ctx, h: Human, x: number, y: number, an
   if (chaud) {
     const pulse = calm ? 0.8 : 0.65 + 0.35 * Math.sin(t * 12);
     // la scie rougeoie : c'est le moment de frapper
-    g.fillStyle = 'rgba(255,60,40,' + (0.22 + 0.25 * pulse).toFixed(3) + ')';
-    g.beginPath(); g.arc(sx, sy, MOISSON_SCIE + 0.35, 0, TAU); g.fill();
-    g.strokeStyle = 'rgba(255,235,210,' + (0.5 * pulse).toFixed(3) + ')'; g.lineWidth = 0.1;
-    g.beginPath(); g.arc(sx, sy, MOISSON_SCIE + 0.12, 0, TAU); g.stroke();
+    anneauDanger(g, sx, sy, MOISSON_SCIE + 0.35, pulse, 'expose');
     // vapeur blanche et fumée noire
     const n = fin ? 10 : 6;
     for (let i = 0; i < n; i++) {
@@ -191,16 +189,9 @@ export function sousMoissonneuse(g: Ctx, h: Human, x: number, y: number, time: n
   if (h.goal !== undefined && h.goal >= 0 && !surchauffe(h) && !partie(h)) {
     const tx = tkeyX(h.goal) + 0.5, ty = tkeyY(h.goal) + 0.5;
     const pulse = calm ? 0.8 : 0.6 + 0.4 * Math.sin(t * 10);
-    g.strokeStyle = 'rgba(255,30,20,' + (0.3 + 0.2 * pulse).toFixed(3) + ')'; g.lineWidth = 0.7;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(tx, ty); g.stroke();
-    g.strokeStyle = 'rgba(255,210,190,' + (0.6 + 0.3 * pulse).toFixed(3) + ')'; g.lineWidth = 0.16;
-    g.setLineDash([0.6, 0.4]); g.lineDashOffset = -t * 3;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(tx, ty); g.stroke();
-    g.setLineDash([]);
-    g.strokeStyle = 'rgba(255,60,40,' + (0.5 + 0.4 * pulse).toFixed(3) + ')'; g.lineWidth = 0.16;
-    g.beginPath(); g.arc(tx, ty, 0.9 + 0.2 * pulse, 0, TAU); g.stroke();
-    g.fillStyle = 'rgba(255,80,60,' + (0.25 + 0.3 * pulse).toFixed(3) + ')';
-    g.beginPath(); g.arc(tx, ty, 0.55, 0, TAU); g.fill();
+    // bande de danger (bords épais, chevrons vers la branche), puis la cible au pied de la branche : anneau hachuré à croix
+    bandeDanger(g, x, y, tx, ty, 0.7, pulse, t);
+    anneauDanger(g, tx, ty, 0.9 + 0.2 * pulse, pulse, 'zone');
   }
   g.restore();
 }

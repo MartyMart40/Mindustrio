@@ -10,6 +10,7 @@
 import { BOSS } from '../content/content';
 import type { Human } from '../sim/types';
 import { shade } from './shapes';
+import { bandeDanger, coulDanger, croixVisee, hachuresDisque } from './signauxBoss';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -140,17 +141,14 @@ export function sousGyrodyne(g: Ctx, h: Human, x: number, y: number, time: numbe
     const ex = h.bx + Math.cos(h.ba) * G.longueur, ey = h.by + Math.sin(h.ba) * G.longueur;
     const pulse = calm ? 0.8 : 0.6 + 0.4 * Math.sin(t * 12);
     g.lineCap = 'round';
-    g.strokeStyle = 'rgba(255,30,20,' + (0.34 + 0.2 * pulse).toFixed(3) + ')'; g.lineWidth = G.rayon * 2.2;
-    g.beginPath(); g.moveTo(a0x, a0y); g.lineTo(ex, ey); g.stroke();
-    g.strokeStyle = 'rgba(255,210,190,' + (0.7 + 0.3 * pulse).toFixed(3) + ')'; g.lineWidth = 0.2;
-    g.setLineDash([0.7, 0.45]); g.lineDashOffset = -t * 4;
-    g.beginPath(); g.moveTo(a0x, a0y); g.lineTo(ex, ey); g.stroke();
-    g.setLineDash([]);
-    g.fillStyle = 'rgba(255,80,60,' + (0.4 + 0.4 * pulse).toFixed(3) + ')';
+    // bande de danger à bords épais et chevrons dans le sens de la passe (voir signauxBoss.ts), puis un marqueur d'arrivée : cible à croix
+    bandeDanger(g, a0x, a0y, ex, ey, G.rayon * 2.2, pulse, t);
+    g.fillStyle = coulDanger(0.4 + 0.4 * pulse);
     g.beginPath(); g.arc(ex, ey, 0.45, 0, TAU); g.fill();
+    croixVisee(g, ex, ey, 0.9, 1);
     // projecteurs rouges sous le ventre : deux disques de lumière sur le sol
-    g.fillStyle = 'rgba(255,50,40,' + (0.18 + 0.16 * pulse).toFixed(3) + ')';
-    for (const dy of [-0.9, 0.9]) { g.beginPath(); g.arc(sx + 0.6, sy + dy, 1.1, 0, TAU); g.fill(); }
+    g.fillStyle = coulDanger(0.18 + 0.16 * pulse);
+    for (const dy of [-0.9, 0.9]) { g.beginPath(); g.arc(sx + 0.6, sy + dy, 1.1, 0, TAU); g.fill(); hachuresDisque(g, sx + 0.6, sy + dy, 1.1, 0.3, 0.4); }
   }
   // souffle du rotor : anneaux de poussière qui s'élargissent depuis le point sous l'appareil
   const n = calm ? 2 : 3;

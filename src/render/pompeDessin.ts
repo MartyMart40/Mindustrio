@@ -10,6 +10,7 @@
 import type { Human } from '../sim/types';
 import { pompeRemplissage } from '../sim/pompe';
 import { shade } from './shapes';
+import { coulDanger, voyant } from './signauxBoss';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -168,8 +169,8 @@ export function surcouchePompe(g: Ctx, h: Human, x: number, y: number, ang: numb
   const vx = 1.62, vy = 0;
   if (h.cd3 === 1 || h.cd3 === 2) {
     const clign = h.cd3 === 2 ? 1 : calm ? 0.8 : 0.5 + 0.5 * Math.sin(t * 9);
-    g.fillStyle = h.cd3 === 2 ? 'rgba(255,60,40,' + (0.5 + 0.3 * clign).toFixed(3) + ')' : 'rgba(150,255,110,' + (0.4 + 0.5 * clign).toFixed(3) + ')';
-    g.beginPath(); g.arc(vx, vy, 0.5, 0, TAU); g.fill();
+    // la forme dit l'état : disque vert (aspiration en cours), triangle d'avertissement rouge (vannes en fermeture)
+    voyant(g, vx, vy, 0.46, h.cd3 === 2, h.cd3 === 2 ? coulDanger(0.7 + 0.3 * clign) : 'rgba(150,255,110,' + (0.55 + 0.45 * clign).toFixed(3) + ')');
   }
   if (h.cd3 === 3) { g.fillStyle = 'rgba(10,12,20,0.3)'; g.beginPath(); g.roundRect(-2.8, -1.4, 5.5, 2.8, 0.3); g.fill(); }
   g.restore();

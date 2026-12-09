@@ -6,6 +6,7 @@
  * et ondes du sifflet à la soupape, lueur de la soupape) se trace en direct par-dessus (`surcoucheRouleau`) : tout y est calculé
  * depuis le temps de l'écran, sans aucun tirage au sort.
  */
+import { anneauDanger, coulDanger } from './signauxBoss';
 import { BOSS } from '../content/content';
 import type { Human } from '../sim/types';
 import { shade } from './shapes';
@@ -110,8 +111,15 @@ export function surcoucheRouleau(g: Ctx, h: Human, x: number, y: number, ang: nu
   if (!ouverte(h)) {
     // chauffe : lueur de la soupape qui monte, fumée noire de la cheminée (monte vers le haut de l'écran en dérivant)
     const [sx, sy] = P(SOUPAPE_X, 0);
-    g.fillStyle = 'rgba(255,70,40,' + (0.12 + 0.5 * p * p).toFixed(3) + ')';
+    g.fillStyle = coulDanger(0.12 + 0.5 * p * p);
     g.beginPath(); g.arc(sx, sy, 0.5 + 0.35 * p, 0, TAU); g.fill();
+    // la chauffe se lit aussi à la forme : un anneau sombre fin qui se garnit de graduations (quatre, puis huit) à mesure que la soupape monte
+    g.strokeStyle = 'rgba(22,6,10,0.7)'; g.lineWidth = 0.07;
+    g.beginPath(); g.arc(sx, sy, 0.62 + 0.35 * p, 0, TAU); g.stroke();
+    const grad = p > 0.5 ? 8 : p > 0.15 ? 4 : 0;
+    g.beginPath();
+    for (let i = 0; i < grad; i++) { const a = (i / grad) * TAU; g.moveTo(sx + Math.cos(a) * (0.62 + 0.35 * p), sy + Math.sin(a) * (0.62 + 0.35 * p)); g.lineTo(sx + Math.cos(a) * (0.95 + 0.35 * p), sy + Math.sin(a) * (0.95 + 0.35 * p)); }
+    g.stroke();
     const [cx, cy] = P(CHEMINEE_X, 0);
     const n = fin ? 7 : 4;
     for (let i = 0; i < n; i++) {
@@ -124,9 +132,9 @@ export function surcoucheRouleau(g: Ctx, h: Human, x: number, y: number, ang: nu
     const [sx, sy] = P(SOUPAPE_X, 0);
     const pulse = calm ? 0.8 : 0.65 + 0.35 * Math.sin(t * 14);
     // halo rouge vif autour de la soupape : c'est là qu'il faut frapper
-    g.fillStyle = 'rgba(255,80,50,' + (0.3 + 0.3 * pulse).toFixed(3) + ')';
-    g.beginPath(); g.arc(sx, sy, 0.95, 0, TAU); g.fill();
-    g.strokeStyle = 'rgba(255,230,200,' + (0.55 * pulse).toFixed(3) + ')'; g.lineWidth = 0.1;
+    // soupape ouverte : anneau d'alerte à flèches vers la soupape, plus l'anneau blanc du sifflet (voir signauxBoss.ts)
+    anneauDanger(g, sx, sy, 0.95, pulse, 'expose');
+    g.strokeStyle = 'rgba(255,230,200,' + (0.3 + 0.3 * pulse).toFixed(3) + ')'; g.lineWidth = 0.1;
     g.beginPath(); g.arc(sx, sy, 0.62, 0, TAU); g.stroke();
     // panache de vapeur blanche, haute et large
     const n = fin ? 12 : 7;

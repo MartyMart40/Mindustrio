@@ -13,6 +13,7 @@ import { BOSS } from '../content/content';
 import type { Human } from '../sim/types';
 import { portiqueDecharge, portiqueFronts } from '../sim/portique';
 import { shade } from './shapes';
+import { anneauDanger, contourDouble, coulDanger, coulProgres, voyant } from './signauxBoss';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -134,8 +135,11 @@ export function surcouchePortique(g: Ctx, h: Human, x: number, y: number, ang: n
       g.strokeStyle = 'rgba(30,34,40,0.8)'; g.lineWidth = 0.05;
       for (const [cx, cy] of [[-0.85, -0.4], [0.85, -0.4], [0.85, 0.4], [-0.85, 0.4]]) { g.beginPath(); g.moveTo(0, 0); g.lineTo(cx, cy); g.stroke(); }
       if (annonce) {
-        g.strokeStyle = 'rgba(255,60,40,' + (0.35 + 0.55 * clin).toFixed(3) + ')'; g.lineWidth = 0.1;
-        g.beginPath(); g.roundRect(-1.04, -0.52, 2.08, 1.04, 0.1); g.stroke();
+        // liseré clignotant : double contour épais, et un trait plein même en Effets réduits (il ne dépend pas du clignotement)
+        const cadre = (): void => { g.beginPath(); g.roundRect(-1.04, -0.52, 2.08, 1.04, 0.1); };
+        contourDouble(g, 0.1, cadre, 0.5 + 0.5 * clin);
+        g.strokeStyle = coulDanger(0.55 + 0.45 * clin); g.lineWidth = 0.1;
+        cadre(); g.stroke();
       }
     } else {
       // palonnier vide : un cadre gris et quatre coins
@@ -151,8 +155,8 @@ export function surcouchePortique(g: Ctx, h: Human, x: number, y: number, ang: n
   const gg = vide ? Math.round(50 + 30 * clin) : Math.round(150 + 40 * clin);
   g.fillStyle = 'rgba(255,' + gg + ',30,' + (0.18 + 0.2 * clin).toFixed(3) + ')';
   g.beginPath(); g.arc(0, 0, 0.7, 0, TAU); g.fill();
-  g.fillStyle = 'rgb(255,' + gg + ',40)';
-  g.beginPath(); g.arc(0, 0, 0.22, 0, TAU); g.fill();
+  // la forme dit l'état : disque (chargé) ou triangle d'avertissement (déchargé, exposé)
+  voyant(g, 0, 0, vide ? 0.34 : 0.22, vide, 'rgb(255,' + gg + ',40)');
   if (fin && !calm) {
     g.strokeStyle = 'rgba(255,230,160,' + (0.4 + 0.4 * clin).toFixed(3) + ')'; g.lineWidth = 0.07;
     g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(t * 6) * 0.9, Math.sin(t * 6) * 0.9); g.stroke();
@@ -186,10 +190,8 @@ export function souPortique(g: Ctx, h: Human, x: number, y: number, time: number
   if (partie(h)) return;
   const pulse = calm ? 0.8 : 0.6 + 0.4 * Math.sin(t * 9);
   if (portiqueDecharge(h)) {
-    g.strokeStyle = 'rgba(255,60,40,' + (0.45 + 0.4 * pulse).toFixed(3) + ')'; g.lineWidth = 0.16;
-    g.beginPath(); g.arc(x, y, 3.6 + 0.2 * pulse, 0, TAU); g.stroke();
-    g.fillStyle = 'rgba(255,80,60,' + (0.07 + 0.09 * pulse).toFixed(3) + ')';
-    g.beginPath(); g.arc(x, y, 3.6, 0, TAU); g.fill();
+    // vide et exposé : anneau d'alerte à flèches vers le portique, sorti du châssis (4,2 tuiles de demi-côté) pour se voir (voir signauxBoss.ts)
+    anneauDanger(g, x, y, 4.7 + 0.2 * pulse, pulse, 'expose');
     return;
   }
   const pts = h.pts;
@@ -198,19 +200,27 @@ export function souPortique(g: Ctx, h: Human, x: number, y: number, time: number
   const progres = Math.max(0, Math.min(1, 1 - (h.cd2 ?? 0) / marque));
   for (let i = 0; i + 1 < pts.length; i += 2) {
     const px = pts[i], py = pts[i + 1];
-    // trait pointillé du portique au point
-    g.strokeStyle = 'rgba(255,90,60,0.4)'; g.lineWidth = 0.08;
-    g.setLineDash([0.3, 0.35]); g.lineDashOffset = -t * 2.5;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(px, py); g.stroke();
+    // trait pointillé du portique au point : un trait sombre dessous pour le lire sur l'herbe claire comme la nuit
+    const tir = (): void => { g.beginPath(); g.moveTo(x, y); g.lineTo(px, py); };
     g.setLineDash([]);
-    // voile et anneau de la zone d'atterrissage
-    g.fillStyle = 'rgba(255,60,40,' + (0.06 + 0.1 * progres).toFixed(3) + ')';
-    g.beginPath(); g.arc(px, py, 2.4, 0, TAU); g.fill();
-    g.strokeStyle = 'rgba(255,70,50,' + (0.55 + 0.35 * pulse).toFixed(3) + ')'; g.lineWidth = 0.14;
-    g.beginPath(); g.arc(px, py, 2.4, 0, TAU); g.stroke();
-    // arc de progression
-    g.strokeStyle = 'rgba(255,230,120,0.95)'; g.lineWidth = 0.2;
-    g.beginPath(); g.arc(px, py, 1.8, -Math.PI / 2, -Math.PI / 2 + TAU * progres); g.stroke();
+    g.strokeStyle = 'rgba(22,6,10,0.4)'; g.lineWidth = 0.2; tir(); g.stroke();
+    g.strokeStyle = coulDanger(0.55); g.lineWidth = 0.1;
+    g.setLineDash([0.3, 0.35]); g.lineDashOffset = -t * 2.5;
+    tir(); g.stroke();
+    g.setLineDash([]);
+    // zone d'atterrissage : anneau hachuré, tirets radiaux et croix de visée
+    anneauDanger(g, px, py, 2.4, pulse, 'zone', 0.75 + 0.25 * progres);
+    // arc de progression : trait sombre épais dessous, jaune dessus, repères aux quarts et pastille à l'extrémité (un cadran qui se remplit)
+    const fin = -Math.PI / 2 + TAU * progres;
+    const arc = (): void => { g.beginPath(); g.arc(px, py, 1.8, -Math.PI / 2, fin); };
+    if (progres > 0.005) {
+      g.strokeStyle = 'rgba(22,6,10,0.85)'; g.lineWidth = 0.4; arc(); g.stroke();
+      g.strokeStyle = coulProgres(0.98); g.lineWidth = 0.22; arc(); g.stroke();
+    }
+    g.strokeStyle = 'rgba(22,6,10,0.8)'; g.lineWidth = 0.08;
+    for (let q = 0; q < 4; q++) { const a = -Math.PI / 2 + q * Math.PI / 2; g.beginPath(); g.moveTo(px + Math.cos(a) * 1.55, py + Math.sin(a) * 1.55); g.lineTo(px + Math.cos(a) * 2.05, py + Math.sin(a) * 2.05); g.stroke(); }
+    g.fillStyle = coulProgres(1); g.strokeStyle = 'rgba(22,6,10,0.9)'; g.lineWidth = 0.08;
+    g.beginPath(); g.arc(px + Math.cos(fin) * 1.8, py + Math.sin(fin) * 1.8, 0.2, 0, TAU); g.fill(); g.stroke();
     // ombre du conteneur qui descend : grande et pâle au début, nette à l'arrivée
     const e = 1.7 - 0.7 * progres;
     g.save();
@@ -222,7 +232,7 @@ export function souPortique(g: Ctx, h: Human, x: number, y: number, time: number
     g.restore();
     // chevrons qui convergent vers le point
     if (!calm) {
-      g.strokeStyle = 'rgba(255,120,80,0.7)'; g.lineWidth = 0.09;
+      g.strokeStyle = coulDanger(0.85); g.lineWidth = 0.1;
       for (let k = 0; k < 4; k++) {
         const a = (k / 4) * TAU + Math.PI / 4, d = 3.2 - 0.9 * ((t * 1.6 + k * 0.25) % 1);
         const cx = px + Math.cos(a) * d, cy = py + Math.sin(a) * d;
