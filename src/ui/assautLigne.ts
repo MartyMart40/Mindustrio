@@ -5,6 +5,7 @@
  */
 import { coupures, vautLaPeine } from '../sim/auto';
 import type { GameState } from '../sim/types';
+import { COURT_BOSS } from './bossGuide';
 import { DEFENSE, type DefenseAdvice } from './defense';
 import type { Objective } from './objectives';
 
@@ -19,6 +20,8 @@ export interface LigneAssaut {
 const COURT: Record<string, string> = {
   'boss-rouleau-blinde': 'Blindé : tiens les parois, attends la soupape',
   'boss-rouleau-soupape': 'Soupape ouverte : frappe maintenant',
+  // les autres boss : une forme courte par phase (bossGuide.ts, 45 caractères au plus)
+  ...COURT_BOSS,
 };
 
 /** Organes inactifs et segments coupés du réseau, comme les compte le conseil de défense (rien sous le seuil). */
