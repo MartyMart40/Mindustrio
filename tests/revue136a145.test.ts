@@ -106,9 +106,12 @@ describe('Boss qui repart : le conseil suit le boss', () => {
   it('les boss volants gardent le conseil antiaérien, les autres boss au sol ne l’ont pas', () => {
     expect(bossRepartTexte('gyrodyne')).toMatch(/antiaérienne/);
     expect(bossRepartTexte('zeppelin')).toMatch(/antiaérienne/);
-    for (const b of ['regie', 'phare', 'moissonneuse'] as const) expect(bossRepartTexte(b)).not.toMatch(/antiaérienne/);
+    for (const b of ['regie', 'phare', 'moissonneuse', 'excavatrice'] as const) expect(bossRepartTexte(b)).not.toMatch(/antiaérienne/);
+    expect(bossRepartTexte('excavatrice')).toContain(HUMANS.excavatrice.name);
+    expect(bossRepartTexte('excavatrice')).toContain('pas de butin');
+    expect(bossRepartTexte('excavatrice')).toMatch(/bourre/);
     const tiret = new RegExp('[' + String.fromCharCode(0x2013) + String.fromCharCode(0x2014) + ']');
-    for (const b of ['portique', 'gyrodyne', 'regie'] as const) expect(bossRepartTexte(b)).not.toMatch(tiret);
+    for (const b of ['portique', 'gyrodyne', 'regie', 'excavatrice'] as const) expect(bossRepartTexte(b)).not.toMatch(tiret);
   });
 });
 

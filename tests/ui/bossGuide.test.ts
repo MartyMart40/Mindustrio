@@ -9,6 +9,7 @@ import { TPS, tkey } from '../../src/sim/types';
 import type { GameState, HumanId, Organ } from '../../src/sim/types';
 import { COURT_BOSS, COURT_MAX, conseilBoss, estConsigneCombat } from '../../src/ui/bossGuide';
 import { ligneAssaut } from '../../src/ui/assautLigne';
+import { num } from '../../src/ui/dom';
 
 const TIRET = new RegExp('[' + String.fromCharCode(0x2013) + String.fromCharCode(0x2014) + ']');
 const POINTAGE = /\b(touche|touchez|toucher|clique|cliquez|cliquer|appuie)\b/i;
@@ -53,6 +54,9 @@ const PHASES: [HumanId, string, Record<string, unknown>, boolean][] = [
   ['pompe', 'boss-pompe-route', { cd3: 0 }, true],
   ['pompe', 'boss-pompe-plantee', { cd3: 1 }, true],
   ['pompe', 'boss-pompe-pleine', { cd3: 2 }, true],
+  ['excavatrice', 'boss-excavatrice-route', { cd3: 0 }, true],
+  ['excavatrice', 'boss-excavatrice-creuse', { cd3: 1 }, true],
+  ['excavatrice', 'boss-excavatrice-bourree', { cd3: 2 }, true],
   ['gyrodyne', 'boss-gyrodyne-sansdca', { cd3: 0 }, false],
   ['gyrodyne', 'boss-gyrodyne-vol', { cd3: 0 }, true],
   ['gyrodyne', 'boss-gyrodyne-passe', { cd3: 1 }, true],
@@ -73,7 +77,7 @@ describe('conseilBoss', () => {
     const s = partie(true);
     boss(s, 'rouleau', { cd3: 0 });
     expect(conseilBoss(s)).toBeNull();
-    for (const t of ['portique', 'phare', 'regie', 'pompe', 'moissonneuse'] as HumanId[]) { boss(s, t, { cd3: 3 }); expect(conseilBoss(s), t).toBeNull(); }
+    for (const t of ['portique', 'phare', 'regie', 'pompe', 'moissonneuse', 'excavatrice'] as HumanId[]) { boss(s, t, { cd3: 3 }); expect(conseilBoss(s), t).toBeNull(); }
     boss(s, 'gyrodyne', { cd3: 5 });
     expect(conseilBoss(s)).toBeNull();
   });
@@ -119,6 +123,15 @@ describe('conseilBoss', () => {
     expect(texte('phare', { cd3: 1 })).toContain(Math.round(BOSS.phare.ouvert * 100) + ' %');
     expect(texte('regie', { cd3: 1 })).toContain(Math.round(BOSS.regie.ouvert * 100) + ' %');
     expect(texte('moissonneuse', { cd3: 2 })).toContain(Math.round(BOSS.moissonneuse.ouvert * 100) + ' %');
+    expect(texte('excavatrice', { cd3: 1 })).toContain(Math.round(BOSS.excavatrice.blinde * 100) + ' %');
+    const creuse = partie(true);
+    boss(creuse, 'excavatrice', { cd3: 1 });
+    expect(conseilBoss(creuse)!.step(OUTIL, false)).toContain(num(BOSS.excavatrice.rayon) + ' tuiles');
+    expect(conseilBoss(creuse)!.step(OUTIL, false)).toContain(Math.round(BOSS.excavatrice.creuse / TPS) + ' s');
+    expect(texte('excavatrice', { cd3: 2 })).toContain(Math.round(BOSS.excavatrice.ouvert * 100) + ' %');
+    const route = partie(true);
+    boss(route, 'excavatrice', { cd3: 0 });
+    expect(conseilBoss(route)!.step(OUTIL, false)).toContain(BOSS.excavatrice.proche + ' et ' + BOSS.excavatrice.portee + ' tuiles');
     expect(texte('mecha', {})).toContain(BOSS.mecha.cannonRange + ' tuiles');
     const s = partie(true);
     boss(s, 'gyrodyne', { cd3: 3 });

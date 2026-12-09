@@ -278,6 +278,7 @@ export function bossConseilAerien(state: GameState, boss: HumanId): string | nul
  * (un boss au sol, comme le Portique-largueur, se frappe quand il s'expose).
  */
 export function bossRepartTexte(boss: HumanId): string {
+  if (boss === 'excavatrice') return HUMANS[boss].name + ' s’éloigne avec sa benne, sans avoir été abattue : pas de butin, et la récolte détournée est perdue. Envoie ta meute et concentre tes tirs sur elle quand sa roue se bourre : arrêtée, elle encaisse bien plus.';
   const debut = HUMANS[boss].name + ' s’éloigne, sans avoir été abattu : pas de butin. ';
   if (boss === 'portique') return debut + 'Lance ta meute et concentre tes tirs sur lui quand il est déchargé : vide, il s’arrête et encaisse bien plus.';
   return debut + (HUMANS[boss].flying ? 'Une défense antiaérienne plus solide aurait pu le terrasser.' : 'Plus de dégâts concentrés sur lui, quand il s’expose, auraient pu le terrasser.');
