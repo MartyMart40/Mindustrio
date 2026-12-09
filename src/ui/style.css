@@ -1944,3 +1944,22 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 }
 .vx-fo-det { align-self: flex-start; min-height: 40px; padding: 0 12px; font-size: calc(13px * var(--ts, 1)); }
 .vx-fo-det[hidden], .vx-fo-facts[hidden] { display: none; }
+
+/* ---------------------------------------------------------------- portrait, boss à l'écran : le HUD du haut tient en deux rangées (~110 px, ~150 px avec le Surrégime)
+   La ligne du boss porte nom, vie et humains restants ; les pastilles secondaires (Assaut, Domination, Journal, Soucis, Pulsion) se rangent,
+   la bannière et les notifications passent en bas, au-dessus de la barre d'outils. Les cibles restent à 40 px au moins. */
+.vx-boss-hum { display: none; }
+@media (max-width: 560px) and (min-height: 521px) {
+  .vx-head:has(.vx-boss:not([hidden])) { gap: 2px; }
+  .vx-boss { gap: 6px; padding: 3px 8px; }
+  .vx-boss-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: calc(13px * var(--ts, 1)); }
+  .vx-boss-bar { min-width: 48px; }
+  .vx-boss-pct { min-width: 2.8em; font-size: calc(13px * var(--ts, 1)); }
+  .vx-boss-hum { display: block; flex: none; font: 700 calc(12px * var(--ts, 1))/1 var(--font); color: #ffd9c4; white-space: nowrap; }
+  .vx-head:has(.vx-boss:not([hidden])) .vx-side > .vx-dompill:not(.vx-over) { display: none !important; }
+  .vx-head:has(.vx-boss:not([hidden])) .vx-under { gap: 0; }
+  .vx-head:has(.vx-boss:not([hidden])) .vx-side { gap: 3px; }
+  .vx-head:has(.vx-boss:not([hidden])) .vx-side > .vx-over { min-height: 40px; }
+  .vx-head:has(.vx-boss:not([hidden])) .vx-msgs { position: fixed; left: calc(6px + var(--sal)); right: calc(58px + var(--sar)); bottom: calc(118px + var(--sab) + var(--modeoff, 0px)); width: auto; padding-right: 0; align-items: flex-start; }
+  .vx-head:has(.vx-boss:not([hidden])) .vx-toasts { width: min(250px, 100%); }
+}

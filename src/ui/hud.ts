@@ -322,7 +322,7 @@ export class Hud {
   private rateEl!: HTMLElement; private bioChip!: HTMLElement;
   private famineEl!: HTMLElement; private famineText!: HTMLElement; private famineKey = '';
   /** barre de vie de boss, en haut de l'écran pendant le combat */
-  private bossEl!: HTMLElement; private bossName!: HTMLElement; private bossFill!: HTMLElement; private bossPct!: HTMLElement; private bossNac!: HTMLElement; private bossCuve!: HTMLElement; private bossCuveFill!: HTMLElement; private bossKey = '';
+  private bossEl!: HTMLElement; private bossName!: HTMLElement; private bossFill!: HTMLElement; private bossPct!: HTMLElement; private bossHum!: HTMLElement; private bossNac!: HTMLElement; private bossCuve!: HTMLElement; private bossCuveFill!: HTMLElement; private bossKey = '';
   private soundBtn!: HTMLButtonElement; private prodBtn!: HTMLButtonElement; private codexBtn!: HTMLButtonElement;
   private toolKey = '?';
   private modeEl!: HTMLElement; private modeRhythm!: HTMLElement; private modeRhythmLong!: HTMLElement; private modeRhythmShort!: HTMLElement; private modeH = 0; private modePose!: HTMLButtonElement; private lastSlow = 'ralenti'; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
@@ -505,6 +505,8 @@ export class Hud {
     this.bossCuve.hidden = true;
     this.bossCuveFill = h('i', undefined, undefined, this.bossCuve);
     this.bossPct = h('b', 'vx-boss-pct', '', this.bossEl);
+    // portrait : les humains restants de l'assaut vivent sur la ligne du boss (la pastille « Assaut » se range alors)
+    this.bossHum = h('span', 'vx-boss-hum', '', this.bossEl);
     this.under = h('div', 'vx-under', undefined, this.head);
 
     const status = h('div', 'vx-status vx-panel', undefined, top);
@@ -3586,7 +3588,8 @@ export class Hud {
       return;
     }
     if (this.bossEl.hidden) this.bossEl.hidden = false;
-    const key = b.type + ':' + b.etat + ':' + b.pct + ':' + b.autres + ':' + b.nacelles.map((v) => Math.ceil(v * 4)).join('') + ':' + (b.cuve === null ? '' : Math.round(b.cuve * 50));
+    const restants = state.waves.phase === 'assaut' ? state.waves.queue.length + state.humans.size : 0;
+    const key = restants + '|' + b.type + ':' + b.etat + ':' + b.pct + ':' + b.autres + ':' + b.nacelles.map((v) => Math.ceil(v * 4)).join('') + ':' + (b.cuve === null ? '' : Math.round(b.cuve * 50));
     if (key === this.bossKey) return;
     this.bossKey = key;
     if (this.bossNac.hidden !== (b.nacelles.length === 0)) this.bossNac.hidden = b.nacelles.length === 0;
@@ -3612,6 +3615,8 @@ export class Hud {
     }
     setText(this.bossName, b.nom + (b.etat !== '' ? ' (' + b.etat + ')' : '') + (b.autres > 0 ? ' +' + b.autres : ''));
     setText(this.bossPct, b.pct + ' %');
+    setText(this.bossHum, restants > 0 ? restants + (restants > 1 ? ' humains' : ' humain') : '');
+    this.bossHum.title = restants > 0 ? restants + (restants > 1 ? ' humains restants' : ' humain restant') + ' dans l’assaut' : '';
     this.bossFill.style.width = (b.frac * 100).toFixed(1) + '%';
     setClass(this.bossEl, 'vx-critique', b.critique);
     setClass(this.bossEl, 'vx-croiseur', b.type === 'croiseur');
