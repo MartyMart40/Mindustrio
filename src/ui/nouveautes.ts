@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 122,
+    titre: 'Fiche d’outil discrète',
+    date: '2026-12-09',
+    points: [
+      'À la souris, la fiche d’outil se replie en barre de titre dès ta première pose et rappelle « Clic droit ou Échap pour lâcher l’outil ». La carte autour du cerveau reste dégagée. Si tu l’as dépliée toi-même, elle reste dépliée.',
+      'En vue éloignée, six boss (Portique, Régie, Pompe, Phare, Moissonneuse, Gyrodyne) avaient une silhouette 2 à 4 fois trop grande : ils ont repris leur vraie taille.',
+    ],
+  },
+  {
     version: 121,
     titre: 'Nouveau boss : le Portique-largueur',
     date: '2026-12-09',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'L’assaut du Mécha-goliath et celui du Croiseur ne sont plus doublés : leur escorte est plus raisonnable, et le Mécha a 24 000 PV au lieu de 30 000. Ils restent de vraies épreuves.',
       'Planète 1 plus vivante (assauts plus fournis, Moissonneuse à l’assaut 11), planètes 7 et 8 un peu adoucies. Au bot : aucune défaite sur 64 parties de 90 min, contre 8 avant.',
-    ],
-  },
-  {
-    version: 116,
-    titre: 'Fossiles génétiques',
-    date: '2026-12-09',
-    points: [
-      'Des Fossiles génétiques (os ambrés qui luisent) sont cachés loin du cerveau : 3 par planète au début, plus ensuite. Relie-y un tentacule 20 s pour gagner 4 ADN. Triangle ambre sur la minimap et flèche au bord de l’écran.',
-      'L’ADN des boss, bastions, forteresses et antennes est un peu réduit en échange : l’exploration rapporte autant que la conquête.',
     ],
   },
 ];
