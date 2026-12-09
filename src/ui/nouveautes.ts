@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 118,
+    titre: 'Plus confortable au téléphone',
+    date: '2026-12-09',
+    points: [
+      'Pendant un boss, le haut de l’écran est presque deux fois moins haut en portrait : la ligne du boss montre sa vie et les humains restants, les pastilles secondaires se rangent et les alertes passent en bas. En paysage aussi, la carte reste dégagée.',
+      'Fiche d’outil plus courte (en paysage, juste le titre quand tu tiens un organe), bouton « Annuler la pose » qui ne chevauche plus « Détails », outils jamais cachés par la barre du boss, petits boutons agrandis à 40 px.',
+    ],
+  },
+  {
     version: 117,
     titre: 'Boss mieux dosés',
     date: '2026-12-09',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Dès la planète 5, assaut 4 : la Régie-antenne déploie une grande antenne qui brouille tes créatures dans un cercle bleu de 10 tuiles (plus de drapeau ni de posture) et coordonne son escorte.',
       'Épreuve : le drapeau de ralliement. Regroupe ta meute hors du cercle, puis lance-la quand l’antenne se replie pour recharger (7 s toutes les 21 s). Tes défenses fixes ne sont jamais brouillées. Elle ne touche pas le cerveau.',
-    ],
-  },
-  {
-    version: 112,
-    titre: 'L’ADN',
-    date: '2026-12-08',
-    points: [
-      'Nouvelle matière rare, l’ADN (ambre) : bastions, forteresses, antennes, tous les boss, la relique « Gène fossile », les paliers et les convois en donnent, environ 40 par planète.',
-      'Dépense-le dans Évolution, catégorie ADN : 5 familles de défenses (Dards, Dards du ciel, Acides, Fouets, Carapaces), 5 rangs chacune, pour que tes défenses du début restent utiles. Les rangs et l’ADN non dépensé te suivent d’une planète à l’autre.',
     ],
   },
 ];

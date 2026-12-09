@@ -1320,6 +1320,9 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 /* paysage téléphone : la barre d'outils en colonne monte jusqu'à la rangée des pastilles dès que la barre du boss pousse celle-ci d'une rangée ; les pastilles se rangent à sa droite */
 @media (max-height: 520px) and (min-width: 561px) {
   .vx-root:has(.vx-boss:not([hidden])) .vx-side { margin-left: 130px; width: calc(100% - 130px); }
+  /* boss à l'écran : mêmes pastilles rangées qu'en portrait, humains restants sur la ligne du boss, la carte reste dégagée */
+  .vx-head:has(.vx-boss:not([hidden])) .vx-side > .vx-dompill:not(.vx-over) { display: none !important; }
+  .vx-boss .vx-boss-hum { display: block; flex: none; font: 700 calc(12px * var(--ts, 1))/1 var(--font); color: #ffd9c4; white-space: nowrap; }
 }
 
 /* droit à l'erreur : bouton « Annuler la pousse » au-dessus de la ligne d'outil */
