@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(127);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Signaux clairs, messages calmes', 'Chaque boss te dit quoi faire', 'Planète 1 : la fin qui brasse', 'Zeppelin plus tôt, boss qui sonnent', 'Une consigne pendant l’assaut', 'Fiche d’outil discrète']);
+    expect(NOUVEAUTES[0].version).toBe(128);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Nouveau boss : l’Excavatrice-pilleuse', 'Signaux clairs, messages calmes', 'Chaque boss te dit quoi faire', 'Planète 1 : la fin qui brasse', 'Zeppelin plus tôt, boss qui sonnent', 'Une consigne pendant l’assaut']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {

@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 128,
+    titre: 'Nouveau boss : l’Excavatrice-pilleuse',
+    date: '2026-12-09',
+    points: [
+      'Dès la planète 3, à l’assaut 12 : une excavatrice géante qui ne vise pas ton cerveau mais ta récolte. Elle va creuser là où tes racines récoltent (de 12 à 60 tuiles), encadre sa cible d’équerres jaunes, puis détourne la récolte dans sa benne, blindée. Quand sa roue se bourre, elle s’arrête 6 s et encaisse 150 % des dégâts. Abattue, elle rend toute sa benne.',
+      'Le Mécha-goliath anticipé vient désormais à l’assaut 17 dès la planète 3. En paysage au téléphone, les messages se placent hors du cerveau. Rendu de près 11 à 16 % plus rapide.',
+    ],
+  },
+  {
     version: 127,
     titre: 'Signaux clairs, messages calmes',
     date: '2026-12-09',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Pendant un assaut, le panneau Objectifs se range mais une ligne courte reste affichée : la consigne du boss en plein combat (« Soupape ouverte : frappe maintenant »), une branche coupée à rebrancher, sinon ton objectif en cours.',
       'Sur grand écran, le titre de l’objectif n’est plus coupé : il passe sur deux ou trois lignes.',
-    ],
-  },
-  {
-    version: 122,
-    titre: 'Fiche d’outil discrète',
-    date: '2026-12-09',
-    points: [
-      'À la souris, la fiche d’outil se replie en barre de titre dès ta première pose et rappelle « Clic droit ou Échap pour lâcher l’outil ». La carte autour du cerveau reste dégagée. Si tu l’as dépliée toi-même, elle reste dépliée.',
-      'En vue éloignée, six boss (Portique, Régie, Pompe, Phare, Moissonneuse, Gyrodyne) avaient une silhouette 2 à 4 fois trop grande : ils ont repris leur vraie taille.',
     ],
   },
 ];
