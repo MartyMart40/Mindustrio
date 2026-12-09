@@ -71,7 +71,10 @@ export interface BossAttendu { id: BossId; nom: string; assaut: number; stade?: 
 /** Les boss humains attendus sur la planète n, avec le premier assaut où chacun vient (dans l'ordre d'arrivée). */
 export function bossPlanete(n: number): BossAttendu[] {
   // le Mécha-goliath vient dès l'assaut qui suit le dixième, une fois le stade 4 atteint (la simulation en décide en cours de partie)
-  const vus: BossAttendu[] = [{ id: 'mecha', nom: HUMANS.mecha.name, assaut: MECHA_ASSAUT_MIN, stade: MECHA_STADE }];
+  // (il ne vient jamais juste à côté d'un autre boss du calendrier : il attend l'assaut libre suivant)
+  let premier = MECHA_ASSAUT_MIN;
+  while (premier < MECHA_ASSAUT_MIN + 4 && bossOf(Math.max(1, n), premier, MECHA_STADE) !== 'mecha') premier++;
+  const vus: BossAttendu[] = [{ id: 'mecha', nom: HUMANS.mecha.name, assaut: premier, stade: MECHA_STADE }];
   for (let a = 1; a <= 80 && vus.length < 8; a++) {
     const b = bossOf(Math.max(1, n), a);
     if (b !== 'croiseur' && b !== 'zeppelin' && b !== 'rouleau' && b !== 'gyrodyne' && b !== 'moissonneuse' && b !== 'phare' && b !== 'pompe' && b !== 'regie') continue;

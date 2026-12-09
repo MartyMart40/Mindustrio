@@ -1041,7 +1041,7 @@ export function estBoss(t: HumanId): t is BossId { return HUMANS[t].boss === tru
 export const HUMANS: Record<HumanId, HumanDef> = {
   // BOSS : voir BOSS plus bas (calendrier, canon, bombardement, récompenses)
   mecha: {
-    name: 'Mécha-goliath', hp: 30000, damage: 38, cooldown: 7, range: 3.4, speed: 0.38, color: '#2c4aa0', flying: false, cost: 0, fromWave: 10, vsStructure: 1.6,
+    name: 'Mécha-goliath', hp: 24000, damage: 38, cooldown: 7, range: 3.4, speed: 0.38, color: '#2c4aa0', flying: false, cost: 0, fromWave: 10, vsStructure: 1.6,
     role: 'mecha', boss: true, vision: 17, splash: 2,
     desc: 'Boss : marcheur géant, lent comme une montagne. Son canon lourd détruit un organe par tir, de très loin. De près, son lance-flammes brûle tentacules et créatures. Le premier vient à l’assaut qui suit ton arrivée au stade 4 (au plus tard à l’assaut 30), puis il revient tous les 20 assauts à partir du 30e, annoncé à l’avance.',
   },
@@ -1056,7 +1056,7 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     desc: 'Boss d’épreuve : hélicoptère d’attaque à deux rotors, le premier boss volant. Il vole vite et ne se pose jamais : il fauche en passes de mitraillage (ligne rouge au sol deux secondes avant) les tentacules, organes et créatures sous sa trajectoire, puis plane au-dessus du cerveau, puis s’éloigne hors de portée. Seule ta défense antiaérienne (aiguillons, lance-ciel, méduses, créatures volantes) peut l’atteindre. Sans elle, il finit par repartir de lui-même après avoir fait des dégâts. Répétition avant le Croiseur aérien.',
   },
   moissonneuse: {
-    name: 'Moissonneuse-trancheuse', hp: 19000, damage: 0, cooldown: 30, range: 0, speed: 1.4, color: '#d9801c', flying: false, cost: 0, fromWave: 13, vsStructure: 1,
+    name: 'Moissonneuse-trancheuse', hp: 19000, damage: 0, cooldown: 30, range: 0, speed: 1.4, color: '#d9801c', flying: false, cost: 0, fromWave: 11, vsStructure: 1,
     role: 'moissonneuse', boss: true, vision: 6,
     desc: 'Boss d’épreuve : moissonneuse-batteuse monstrueuse à scie circulaire orange. Elle choisit la branche la plus fragile de ton réseau (celle qui nourrit le plus d’organes sans second chemin), marche droit dessus, la tranche et en cherche une autre ; sa cible est marquée d’un trait rouge au sol. Elle ne s’en prend ni au cerveau ni aux organes : seulement aux tentacules, et sa scie surchauffe après quelques coupes. Enseigne à boucler son réseau et à défendre ses branches.',
   },
@@ -1174,19 +1174,23 @@ export const BALISTE = { check: 3 * TPS, range: 22, damage: 500, cooldown: 12 * 
 
 /**
  * BOSS humains. Mécha-goliath : le premier à l'assaut qui suit l'arrivée au stade 4 (jamais à l'assaut 10, ordinaire), puis aux assauts 30, 50...
- * (un assaut de boss sur deux ; escorte au budget doublé) ; Croiseur aérien : assauts 20, 40...
+ * (un assaut de boss sur deux ; escorte au budget majoré de BOSS.mecha.budget) ; Croiseur aérien : assauts 20, 40...
  * et, dès la planète croiseurPlanet, aussi aux assauts 15, 35, 55... Un boss s'ajoute à la file hors budget et
  * remplace un titan de l'escorte. Chacun a une récompense versée à sa chute.
  */
 export const BOSS = {
   /** période des assauts de boss (la même que celle des titans). */
   every: 10,
+  /** multiplicateur du budget des assauts multiples de 10 (Croiseur) : moins que le double d'avant, pour ne pas écraser la colonie. */
+  budgetDizaine: 1.25,
   croiseurPlanet: 3,
   /** planète à partir de laquelle le Zeppelin remplace le Croiseur aux assauts 35, 55, 75... (jamais sur les planètes 1 à 3). */
   zeppelinPlanet: 4,
   /** séjour maximal (tics) avant repli : bien plus long que celui d'un humain ordinaire. */
   stayTicks: 700 * TPS,
   mecha: {
+    /** multiplicateur du budget de l'assaut du Mécha-goliath (était 2 : l'assaut 12 écrasait la biomasse avant l'arrivée du boss). */
+    budget: 1.2,
     /** canon lourd : portée (tuiles), tics entre deux tirs, premier tir après l'arrivée. */
     cannonRange: 17, cannonEvery: 5 * TPS, cannonFirst: 4 * TPS,
     /** le canon préfère les organes de défense : leur distance compte pour cette part. */
@@ -1288,7 +1292,7 @@ export const BOSS = {
     /** assaut ordinaire d'escorte : part du budget normal. */
     escorte: 0.3,
     /** planète -> assaut où elle vient (les autres planètes : jamais ; le Croiseur tient l'assaut 15 dès la planète 3). */
-    assauts: <Record<number, number>>{ 1: 13, 2: 15 },
+    assauts: <Record<number, number>>{ 1: 11, 2: 13 },
     /** assaut forcé par le bot (--x-moissonneuse) : 0 = aucun. */
     force: 0,
   },
@@ -1461,7 +1465,7 @@ export const WAVES = {
   spawnMargin: 26,
   /** budget = base + parAssaut * numero + alerte * parAlerte */
   budgetBase: 4, budgetPerWave: 1.6, budgetPerAlerte: 0.05,
-  rampStart: 0.45, rampPerWave: 0.11,
+  rampStart: 0.6, rampPerWave: 0.10,
   /**
    * Étape 3 (ADN) : le nombre plutôt que la robustesse. Le budget se coupe en deux : `lourdPart` pour les unités lourdes
    * (coût `lourdCout` ou plus), le reste, multiplié par la « foule », pour les légers. foule = (1 + parAssaut n) x (1 + parPlanete (p-1))
@@ -1870,9 +1874,10 @@ export const PLANET_STEP = { enemy: 0.10, budget: 0.2, richness: 0.25, hp: 0.05,
 /**
  * Correction du budget des assauts, planète par planète (multiplicateur sur l'échelle linéaire ci-dessus), posée
  * d'après les mesures du bot (12 graines, 60 min, scripts/bot.ts --planete=N) : sans elle la courbe de défaites
- * était 8 % (planète 2), 33 %, 33 %, 50 %, 92 % : un plateau en 4 et une marche en 6. Les planètes 1 à 3 et 5 gardent l'échelle linéaire.
+ * était 8 % (planète 2), 33 %, 33 %, 50 %, 92 % : un plateau en 4 et une marche en 6. Réglage d'équilibre (audit 64 parties, 90 min) : la planète 1 est
+ * un peu relevée (trop calme après 30 min), la 3 allégée, la 6 presque linéaire, les 7 et 8 allégées pour lisser la marche. La planète 2 et la 5 gardent l'échelle linéaire.
  */
-export const PLANET_BUDGET_AJUST: Record<number, number> = { 4: 1.06, 6: 0.92 };
+export const PLANET_BUDGET_AJUST: Record<number, number> = { 1: 1.12, 3: 0.95, 4: 1.06, 6: 0.96, 7: 0.93, 8: 0.9 };
 
 // ------------------------------------------------------------ gènes
 /**

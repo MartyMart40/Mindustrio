@@ -24,27 +24,31 @@ describe('calendrier des boss', () => {
     for (const n of [30, 50, 70]) expect(bossOf(1, n), 'assaut ' + n).toBe('mecha');
     for (const n of [20, 40, 60]) expect(bossOf(1, n), 'assaut ' + n).toBe('croiseur');
     for (let n = 1; n <= 10; n++) expect(bossOf(1, n), 'assaut ' + n).toBe(n === 5 ? 'rouleau' : null); // (le Rouleau-forge, boss d'épreuve des planètes 1 et 2)
-    for (const n of [11, 12, 15, 19, 21, 25, 35, 39]) expect(bossOf(1, n), 'assaut ' + n).toBeNull();
+    for (const n of [12, 13, 15, 19, 21, 25, 35, 39]) expect(bossOf(1, n), 'assaut ' + n).toBeNull();
+    expect(bossOf(1, 11), 'assaut 11').toBe('moissonneuse'); // (boss d'épreuve de la planète 1)
   });
   it('l\'assaut 10 est ordinaire, même au stade 4 ou plus', () => {
     for (const stade of [1, 3, 4, 5]) for (const done of [false, true]) expect(bossOf(1, 10, stade, done), 'stade ' + stade).toBeNull();
   });
   it('le premier Mécha vient au premier assaut après le 10 non multiple de 10, au stade 4 ou plus', () => {
-    expect(bossOf(1, 11, 4)).toBe('mecha');
-    expect(bossOf(1, 11, 5)).toBe('mecha');
-    expect(bossOf(1, 15, 4)).toBe('mecha');
-    expect(bossOf(1, 18, 4)).toBe('mecha');
+    // planète 3 : aucun boss d'épreuve à côté de l'assaut 11
+    expect(bossOf(3, 11, 4)).toBe('mecha');
+    expect(bossOf(3, 11, 5)).toBe('mecha');
+    expect(bossOf(3, 18, 4)).toBe('mecha');
     // ni juste avant ni juste après le Croiseur de l'assaut 20 : il attend l'assaut 22
     for (const n of [19, 21]) expect(bossOf(1, n, 4), 'assaut ' + n).toBeNull();
     expect(bossOf(1, 22, 4)).toBe('mecha');
-    // jamais juste avant ni juste après la Moissonneuse-trancheuse (assaut 13 de la planète 1) : le Mécha attend
-    for (const n of [12, 14]) expect(bossOf(1, n, 4), 'assaut ' + n).toBeNull();
-    expect(bossOf(1, 13, 4)).toBe('moissonneuse');
-    expect(bossOf(1, 11, 3)).toBeNull();
+    // planète 1 : jamais juste avant ni juste après la Moissonneuse-trancheuse (assaut 11) : le Mécha attend l'assaut 13
+    expect(bossOf(1, 11, 4)).toBe('moissonneuse');
+    expect(bossOf(1, 12, 4)).toBeNull();
+    expect(bossOf(1, 13, 4)).toBe('mecha');
+    expect(bossOf(1, 15, 4)).toBe('mecha');
+    expect(bossOf(1, 11, 3)).toBe('moissonneuse');
+    expect(bossOf(1, 13, 3)).toBeNull();
     expect(bossOf(1, 12, 1)).toBeNull();
-    expect(bossOf(1, 11)).toBeNull();
+    expect(bossOf(1, 13)).toBeNull();
     // le Mécha anticipé ne revient jamais une fois venu
-    for (let n = 11; n <= 29; n++) if (n % 10 !== 0 && n !== 13) expect(bossOf(1, n, 5, true), 'assaut ' + n).toBeNull();
+    for (let n = 11; n <= 29; n++) if (n % 10 !== 0 && n !== 11) expect(bossOf(1, n, 5, true), 'assaut ' + n).toBeNull();
     // les boss suivants sont inchangés
     for (const n of [30, 50]) expect(bossOf(1, n, 5, true), 'assaut ' + n).toBe('mecha');
     expect(bossOf(1, 20, 5, true)).toBe('croiseur');
@@ -52,7 +56,7 @@ describe('calendrier des boss', () => {
     expect(bossOf(1, 30, 3, false)).toBe('mecha');
   });
   it('sur les planètes difficiles, un Croiseur de plus aux assauts 15, 35, 55', () => {
-    expect(bossOf(BOSS.croiseurPlanet - 1, 15)).toBe('moissonneuse'); // (la planète 2 a la Moissonneuse-trancheuse à l'assaut 15)
+    expect(bossOf(BOSS.croiseurPlanet - 1, 15)).toBeNull(); // (la planète 2 a la Moissonneuse-trancheuse à l'assaut 13)
     for (const n of [15, 35, 55]) expect(bossOf(BOSS.croiseurPlanet, n), 'assaut ' + n).toBe('croiseur');
     expect(bossOf(BOSS.croiseurPlanet, 25)).toBeNull();
     expect(bossOf(3, 10)).toBeNull(); // (l'assaut 10 est ordinaire avant la planète 4)
@@ -90,9 +94,9 @@ describe('apparition, aperçu et annonce', () => {
     expect(boss).toBeDefined();
     expect(boss!.maxHp).toBeGreaterThanOrEqual(HUMANS.mecha.hp);
   });
-  it('assaut 10 normal ; Mécha à 11 au stade 4 avec escorte au budget doublé ; pas de Mécha avant le stade 4', () => {
+  it('assaut 10 normal ; Mécha à 11 au stade 4 avec escorte au budget majoré (BOSS.mecha.budget) ; pas de Mécha avant le stade 4', () => {
     const file = (n: number, stade: number, fait = false): { queue: string[]; s: GameState } => {
-      const s = avantAssaut(n, 1, 6);
+      const s = avantAssaut(n, 3, 6);
       s.evo.stage = stade; s.waves.mechaDone = fait; s.waves.alerte = 40;
       s.waves.timer = 1;
       for (let i = 0; i < 2 * TPS && s.waves.phase === 'calme'; i++) tick(s);
@@ -107,11 +111,11 @@ describe('apparition, aperçu et annonce', () => {
     const sans = file(11, 3);
     expect(sans.queue).not.toContain('mecha');
     expect(sans.s.waves.mechaDone).toBe(false);
-    // budget doublé pour l'escorte du Mécha anticipé : bien plus d'unités que l'assaut ordinaire de même numéro
-    expect(onze.queue.length).toBeGreaterThan(sans.queue.length * 1.5);
+    // budget majoré de BOSS.mecha.budget pour l’escorte du Mécha anticipé : plus d’unités que l’assaut ordinaire de même numéro
+    expect(onze.queue.length).toBeGreaterThan(sans.queue.length * 1.1);
   });
   it('le Mécha anticipé ne vient qu\'une fois ; à 30 s\'il n\'est jamais venu', () => {
-    const a = avantAssaut(11); a.evo.stage = 4;
+    const a = avantAssaut(11, 3); a.evo.stage = 4;
     a.waves.timer = 1; tick(a);
     expect(a.waves.queue).toContain('mecha');
     expect(a.waves.mechaDone).toBe(true);
@@ -129,7 +133,7 @@ describe('apparition, aperçu et annonce', () => {
     expect(c.waves.queue).toContain('mecha');
   });
   it('le boss est décidé une fois à l\'annonce : le stade qui change ensuite ne le change plus', () => {
-    const s = avantAssaut(11); s.evo.stage = 3;
+    const s = avantAssaut(11, 3); s.evo.stage = 3;
     s.waves.timer = 5 * TPS;
     for (let i = 0; i < 2 * TPS && s.waves.drawnFor !== 11; i++) tick(s);
     expect(s.waves.drawnFor).toBe(11);
@@ -142,7 +146,7 @@ describe('apparition, aperçu et annonce', () => {
     expect(s.waves.queue).not.toContain('mecha');
     expect(s.waves.mechaDone).toBe(false);
     // et à l'inverse : décidé Mécha au stade 4, il reste Mécha si le stade ne bouge pas, et l'annonce le dit
-    const t = avantAssaut(11); t.evo.stage = 4;
+    const t = avantAssaut(11, 3); t.evo.stage = 4;
     t.waves.timer = 5 * TPS;
     const annonces: string[] = [];
     for (let i = 0; i < 2 * TPS && t.waves.drawnFor !== 11; i++) {
@@ -168,7 +172,7 @@ describe('apparition, aperçu et annonce', () => {
 
 describe('sauvegarde et déterminisme', () => {
   it('mechaDone et le boss décidé traversent une sauvegarde ; une vieille sauvegarde le déduit du numéro d\'assaut', () => {
-    const s = avantAssaut(11); s.evo.stage = 4;
+    const s = avantAssaut(11, 3); s.evo.stage = 4;
     s.waves.timer = 5 * TPS;
     for (let i = 0; i < 2 * TPS && s.waves.drawnFor !== 11; i++) tick(s);
     expect(s.waves.boss).toBe('mecha');

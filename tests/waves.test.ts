@@ -92,7 +92,7 @@ describe('assauts', () => {
     for (let i = 0; i < 40; i++) addSegment(s, 3 + i, 0, true);
     expect(cost(startWave(s, 2))).toBeGreaterThan(cost(q2));
     // assaut de boss
-    expect(cost(startWave(makeState(), 20))).toBeGreaterThan(1.7 * cost(startWave(makeState(), 19)));
+    expect(cost(startWave(makeState(), 20))).toBeGreaterThan(1.15 * cost(startWave(makeState(), 19))); // (BOSS.budgetDizaine)
     // l'assaut 10 n'a plus de boss : son budget n'est pas doublé
     expect(cost(startWave(makeState(), 10))).toBeLessThan(1.3 * cost(startWave(makeState(), 9)));
     // jamais de type avant son assaut
@@ -217,7 +217,7 @@ describe('assauts', () => {
     const q10 = startWave(makeState(), 10);
     expect(count(q10)).toBe(0);
     expect(q10).not.toContain('mecha'); // l'assaut 10 est ordinaire
-    const stade4 = makeState(); stade4.evo.stage = 4;
+    const stade4 = makeState(); stade4.evo.stage = 4; stade4.planet = 3; // (planète 3 : pas de Moissonneuse à l'assaut 11)
     const q11 = startWave(stade4, 11);
     expect(count(q11)).toBe(0);
     expect(q11[q11.length - 1]).toBe('mecha'); // le premier Mécha anticipé, une fois le stade 4 atteint
@@ -230,7 +230,8 @@ describe('assauts', () => {
     expect(q30.slice(-3)).toEqual(['titan', 'titan', 'mecha']);
     // hors budget : le reste de la file est le même tirage que sans boss
     const rest = q11.slice(0, -1);
-    expect(cost(rest)).toBeGreaterThan(1.7 * cost(startWave(makeState(), 9)));
+    const ordinaire = makeState(); ordinaire.planet = 3;
+    expect(cost(rest)).toBeGreaterThan(1.1 * cost(startWave(ordinaire, 11))); // (BOSS.mecha.budget)
     // jamais dans le tirage ordinaire, même avec un budget énorme
     for (const n of [9, 11, 14, 16, 19, 21, 25, 39]) {
       const s = makeState(n);
@@ -252,6 +253,7 @@ describe('assauts', () => {
     s.waves.phase = 'assaut';
     expect(previewWave(s).titan).toBe(1);
     expect(previewWave(s).croiseur).toBe(1);
+    s.planet = 3; // (planète 3 : pas de Moissonneuse à l'assaut 11)
     s.waves.number = 9; s.waves.phase = 'calme';
     expect(previewWave(s).mecha).toBe(0);
     s.waves.number = 10; s.waves.phase = 'assaut'; s.evo.stage = 3; // le prochain est le 11, avant le stade 4 : pas de Mécha

@@ -1,7 +1,7 @@
 // Planètes, difficulté, gènes, biomes, essaimage : sur le vrai monde.
 import { planetTrait } from '../src/sim/scale';
 import { describe, expect, it } from 'vitest';
-import { BASE_MODS, BIOMES, BIOMES_BOUCLE, BRAIN, CONQUEST, DIFFICULTIES, GENES, HUMANS, PLANET_STEP, SWARM, WAVES, biomeOf } from '../src/content/content';
+import { BASE_MODS, BIOMES, BIOMES_BOUCLE, BRAIN, CONQUEST, DIFFICULTIES, GENES, HUMANS, PLANET_BUDGET_AJUST, PLANET_STEP, SWARM, WAVES, biomeOf } from '../src/content/content';
 import { spawnCreature } from '../src/sim/combat';
 import { nodeAt, terrainAt } from '../src/sim/world';
 import type { Outpost } from '../src/sim/types';
@@ -81,7 +81,7 @@ describe('biomes et génération', () => {
 describe('difficulté et échelle', () => {
   it('planetScale : difficulté x planète, chaque planète est nettement plus dure et plus riche', () => {
     const s = createGame(1);
-    expect(planetScale(s)).toEqual({ enemy: 1, hp: 1, budget: 1, richness: 1 }); // (étape 3 : hp, la vie des humains, est séparée des dégâts)
+    expect(planetScale(s)).toEqual({ enemy: 1, hp: 1, budget: PLANET_BUDGET_AJUST[1], richness: 1 }); // (étape 3 : hp, la vie des humains, est séparée des dégâts)
     const p2 = createGame(1, { planet: 2 });
     expect(planetScale(p2).enemy).toBeGreaterThanOrEqual(1.1);
     expect(planetScale(p2).budget).toBeGreaterThanOrEqual(1.15);
@@ -96,14 +96,15 @@ describe('difficulté et échelle', () => {
     const brutal = createGame(1, { difficulty: 'brutal' });
     const calme = createGame(1, { difficulty: 'paisible' });
     expect(planetScale(brutal).enemy).toBe(DIFFICULTIES.brutal.enemy);
-    expect(planetScale(calme).budget).toBe(DIFFICULTIES.paisible.budget);
+    expect(planetScale(calme).budget).toBeCloseTo(DIFFICULTIES.paisible.budget * PLANET_BUDGET_AJUST[1], 10);
   });
-  it('le budget des assauts croît à chaque planète (4 et 6 corrigées d’après les mesures du bot), les planètes 1 à 3 et 5 gardent l’échelle linéaire', () => {
+  it('le budget des assauts croît à chaque planète (1, 3, 4, 6, 7 et 8 corrigées d’après les mesures du bot), les planètes 2 et 5 gardent l’échelle linéaire', () => {
     const budget = (n: number): number => planetScale(createGame(1, { planet: n })).budget;
     for (let n = 1; n < 8; n++) expect(budget(n + 1)).toBeGreaterThan(budget(n));
-    for (const n of [1, 2, 3, 5]) expect(budget(n)).toBe(1 + PLANET_STEP.budget * (n - 1));
+    for (const n of [2, 5]) expect(budget(n)).toBe(1 + PLANET_STEP.budget * (n - 1));
+    for (const n of [1, 3, 7, 8]) expect(budget(n)).toBeCloseTo((1 + PLANET_STEP.budget * (n - 1)) * PLANET_BUDGET_AJUST[n], 10);
     expect(budget(4)).toBeCloseTo((1 + PLANET_STEP.budget * 3) * 1.06, 10);
-    expect(budget(6)).toBeCloseTo((1 + PLANET_STEP.budget * 5) * 0.92, 10);
+    expect(budget(6)).toBeCloseTo((1 + PLANET_STEP.budget * 5) * 0.96, 10);
   });
   it('agit réellement : vie des humains, taille des assauts, durée du répit', () => {
     const normal = createGame(3), brutal = createGame(3, { difficulty: 'brutal' }), calme = createGame(3, { difficulty: 'paisible' }), p3 = createGame(3, { planet: 3 });

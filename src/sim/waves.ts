@@ -109,7 +109,7 @@ function bossFixe(planet: number, n: number): HumanId | null {
   if (Rg.force === 0 && planet >= Rg.planeteMin && n === Rg.assaut) return 'regie';
   // Tour-phare : l'épreuve de la nuit et du Fanal, dès la planète 3, à l'assaut 6 (ni un multiple de 10, ni 15 mod 20 ; à deux assauts du Gyrodyne 8, loin du Mécha anticipé qui ne vient qu'après le 10)
   if (T.force === 0 && planet >= T.planeteMin && n === T.assaut) return 'phare';
-  // Moissonneuse-trancheuse : l'épreuve du réseau, à l'assaut 13 de la planète 1 et 15 de la planète 2 (jamais à côté du Rouleau 5, du Gyrodyne 8, du Croiseur 15 dès la
+  // Moissonneuse-trancheuse : l'épreuve du réseau, à l'assaut 11 de la planète 1 et 13 de la planète 2 (jamais à côté du Rouleau 5, du Gyrodyne 8, du Croiseur 15 dès la
   // planète 3 ni du Croiseur 20) ; un assaut forcé d'un autre boss (bot) garde la priorité
   const M = BOSS.moissonneuse;
   if (M.force > 0 ? n === M.force : M.assauts[planet] === n && n !== BOSS.zeppelin.force) return 'moissonneuse';
@@ -150,7 +150,7 @@ export function computeAlerte(state: GameState): number {
     * Math.max(0, state.evo.mods.stealth ?? 1); // sim-03 : Symbiose
 }
 
-/** Budget de l'assaut numéro n pour ce niveau d'alerte (doublé aux assauts de boss). */
+/** Budget de l'assaut numéro n pour ce niveau d'alerte (majoré aux assauts du Mécha et aux multiples de 10). */
 function budgetFor(n: number, alerte: number, boss: HumanId | null): number {
   // les premiers assauts sont adoucis : la colonie met du temps à prendre la menace au sérieux
   const ramp = Math.min(1, WAVES.rampStart + WAVES.rampPerWave * n);
@@ -161,7 +161,7 @@ function budgetFor(n: number, alerte: number, boss: HumanId | null): number {
   if (boss === 'regie') return Math.floor(b * BOSS.regie.escorte); // épreuve : assaut ordinaire, escorte réduite
   if (boss === 'pompe') return Math.floor(b * BOSS.pompe.escorte); // l'assaut 10 n'est pas doublé : escorte réduite
   if (boss === 'gyrodyne') return Math.floor(b * BOSS.gyrodyne.escorte); // épreuve : assaut ordinaire, escorte réduite
-  return Math.floor(boss !== null && (boss === 'mecha' || n % BOSS.every === 0) ? b * 2 : b); // (l'assaut 10 n'a plus de boss : il n'est pas doublé)
+  return Math.floor(boss === 'mecha' ? b * BOSS.mecha.budget : boss !== null && n % BOSS.every === 0 ? b * BOSS.budgetDizaine : b); // (l'assaut 10 n'a plus de boss : il n'est pas doublé)
 }
 
 /** Nombre de méga-bibittes vivantes. */

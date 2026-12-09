@@ -66,7 +66,7 @@ describe('boss : contenu', () => {
     }
     expect(HUMANS.croiseur.flying).toBe(true);
     expect(HUMANS.mecha.flying).toBe(false);
-    expect(HUMANS.mecha.hp).toBeGreaterThanOrEqual(25000);
+    expect(HUMANS.mecha.hp).toBeGreaterThanOrEqual(24000);
   });
 });
 

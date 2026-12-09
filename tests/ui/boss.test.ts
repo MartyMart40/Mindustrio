@@ -57,14 +57,14 @@ describe('annonce du prochain boss', () => {
     expect(bossProchain(s)).toEqual({ boss: 'rouleau', assaut: 5 });
     expect(bossProchain(s, false, true)).toEqual({ boss: 'croiseur', assaut: 20 });
     s.waves.number = 5; s.waves.phase = 'assaut';
-    expect(bossProchain(s)).toEqual({ boss: 'moissonneuse', assaut: 13 });
+    expect(bossProchain(s)).toEqual({ boss: 'moissonneuse', assaut: 11 });
     s.waves.phase = 'calme';
     s.waves.number = 10;
-    expect(bossProchain(s)).toEqual({ boss: 'moissonneuse', assaut: 13 });
+    expect(bossProchain(s)).toEqual({ boss: 'moissonneuse', assaut: 11 });
     s.waves.phase = 'assaut';
-    expect(bossProchain(s)).toEqual({ boss: 'moissonneuse', assaut: 13 });
-    s.waves.number = 12; s.waves.phase = 'calme';
-    expect(bossProchain(s)).toEqual({ boss: 'moissonneuse', assaut: 13 });
+    expect(bossProchain(s)).toEqual({ boss: 'moissonneuse', assaut: 11 });
+    s.waves.number = 11; s.waves.phase = 'assaut';
+    expect(bossProchain(s)).toEqual({ boss: 'croiseur', assaut: 20 });
     s.waves.number = 13; s.waves.phase = 'assaut';
     expect(bossProchain(s)).toEqual({ boss: 'croiseur', assaut: 20 });
     s.planet = BOSS.croiseurPlanet;
@@ -72,18 +72,18 @@ describe('annonce du prochain boss', () => {
     expect(bossProchain(s)).toEqual({ boss: 'croiseur', assaut: 15 });
   });
   it('le Mécha anticipé : au stade 4 il est le prochain boss (assaut 11), sauf s’il est déjà venu ; décidé à l’annonce, il y reste', () => {
-    const s = partie();
+    const s = partie(); s.planet = 3; // (planète 3 : aucun boss d'épreuve à côté de l'assaut 11)
     s.evo.stage = 4; s.waves.number = 10; s.waves.phase = 'assaut';
     expect(bossProchain(s)).toEqual({ boss: 'mecha', assaut: 11 });
-    expect(bossProchain(s, true)).toEqual({ boss: 'moissonneuse', assaut: 13 });
+    expect(bossProchain(s, true)).toEqual({ boss: 'croiseur', assaut: 20 }); // (le Mécha anticipé, pas encore venu, prendrait aussi l'assaut 15 : sauté)
     s.waves.mechaDone = true;
-    expect(bossProchain(s)).toEqual({ boss: 'moissonneuse', assaut: 13 });
+    expect(bossProchain(s)).toEqual({ boss: 'croiseur', assaut: 15 });
     // annoncé sans boss (stade 3 au tirage), le stade 4 venu ensuite ne change pas l'assaut annoncé
     const t = partie();
-    t.waves.number = 11; t.waves.phase = 'calme'; t.waves.drawnFor = 11; t.waves.boss = null; t.evo.stage = 4;
-    // (il ne viendrait pas juste avant la Moissonneuse-trancheuse de l'assaut 13 : il attend)
-    expect(bossProchain(t)).toEqual({ boss: 'moissonneuse', assaut: 13 });
-    expect(bossProchain(t, false, true)).toEqual({ boss: 'mecha', assaut: 15 });
+    t.waves.number = 13; t.waves.phase = 'calme'; t.waves.drawnFor = 13; t.waves.boss = null; t.evo.stage = 4;
+    // (planète 1 : l'assaut 13 est décidé sans boss ; le stade 4 venu ensuite ne le change pas, le Mécha vient à l'assaut libre suivant)
+    expect(bossProchain(t)).toEqual({ boss: 'mecha', assaut: 14 });
+    expect(bossProchain(t, true)).toEqual({ boss: 'croiseur', assaut: 20 });
   });
   it('les textes sont en français, sans tiret long, et nomment le boss', () => {
     for (const id of ['mecha', 'croiseur'] as HumanId[]) {
@@ -169,7 +169,8 @@ describe('sons des boss', () => {
 
 describe('préavis du premier boss', () => {
   it('le premier boss possible est le Mécha, à l’assaut qui suit le dixième', () => {
-    for (const p of [1, 2, 3]) expect(premierBoss(p)).toEqual({ boss: 'mecha', assaut: 11 });
+    for (const p of [2, 3]) expect(premierBoss(p)).toEqual({ boss: 'mecha', assaut: 11 });
+    expect(premierBoss(1)).toEqual({ boss: 'mecha', assaut: 13 }); // (la Moissonneuse-trancheuse tient l'assaut 11 : le Mécha attend l'assaut 13)
     for (const p of [4, 5, 7]) expect(premierBoss(p)).toEqual({ boss: 'mecha', assaut: 12 }); // (la Pompe-vampire tient l'assaut 10 : le Mécha attend l'assaut 12)
   });
   it('préavis seulement dans les assauts qui précèdent le premier Mécha, et tant qu’il n’est pas venu', () => {
@@ -190,10 +191,10 @@ describe('préavis du premier boss', () => {
     expect(a.texte).not.toContain('case');
   });
   it('l’indicateur d’assaut suivant signale le boss', () => {
-    const s = partie();
+    const s = partie(); s.planet = 3;
     s.waves.phase = 'calme';
     s.waves.number = 10;
-    expect(bossProchain(s, false, true)).toEqual({ boss: 'croiseur', assaut: 20 });
+    expect(bossProchain(s, false, true)).toEqual({ boss: 'croiseur', assaut: 15 });
     s.evo.stage = 4; s.waves.drawnFor = 10; s.waves.boss = null;
     expect(bossProchain(s)).toEqual({ boss: 'mecha', assaut: 11 });
   });

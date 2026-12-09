@@ -147,7 +147,7 @@ describe('Rouleau-forge : interface', () => {
     expect(preavisBoss(1, 2, 4)?.texte).not.toMatch(TIRET);
     expect(preavisBoss(3, 2, 4)?.id).toBe('boss-preavis:phare:3'); // (la planète 3 n'a plus de Rouleau : la Tour-phare s'annonce à sa place)
     expect(preavisBoss(9, 2, 4)?.id).toBe('boss-preavis:phare:9');
-    expect(preavisBoss(1, 2, 8)?.id).toBe('boss-preavis:1');
+    expect(preavisBoss(1, 2, 8)?.id).toBe('boss-preavis:moissonneuse:1'); // (la Moissonneuse-trancheuse de l'assaut 11 s'annonce trois assauts avant)
   });
   it('la barre de vie indique la phase du cycle', () => {
     const s = partie();

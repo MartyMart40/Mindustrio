@@ -59,9 +59,9 @@ function moisson(s: GameState, x: number, y: number): Human {
 }
 
 describe('Moissonneuse-trancheuse : calendrier', () => {
-  it('assaut 13 de la planète 1, assaut 15 de la planète 2, jamais ailleurs', () => {
-    expect(M.assauts).toEqual({ 1: 13, 2: 15 });
-    for (const [p, n] of [[1, 13], [2, 15]]) expect(bossOf(p, n, 3, true), 'planète ' + p).toBe('moissonneuse');
+  it('assaut 11 de la planète 1, assaut 13 de la planète 2, jamais ailleurs', () => {
+    expect(M.assauts).toEqual({ 1: 11, 2: 13 });
+    for (const [p, n] of [[1, 11], [2, 13]]) expect(bossOf(p, n, 3, true), 'planète ' + p).toBe('moissonneuse');
     for (const p of [1, 2, 3, 4, 5, 8]) for (let n = 1; n <= 80; n++) if (M.assauts[p] !== n) expect(bossOf(p, n, 3, true), 'P' + p + ' assaut ' + n).not.toBe('moissonneuse');
   });
   it('jamais deux boss de suite sur les planètes 1 et 2, au stade 3 comme au stade 4 (le Mécha anticipé une fois venu)', () => {
@@ -82,11 +82,13 @@ describe('Moissonneuse-trancheuse : calendrier', () => {
     expect(bossOf(2, 8, 3, true)).toBe('gyrodyne');
     expect(bossOf(3, 15, 3, true)).toBe('croiseur');
     for (const p of [1, 2]) expect(bossOf(p, 20, 3, true)).toBe('croiseur');
-    expect(bossOf(1, 11, 4, false)).toBe('mecha');
     // le Mécha anticipé attend s'il tomberait juste avant ou après elle
     expect(bossOf(1, 12, 4, false)).toBeNull();
-    expect(bossOf(1, 14, 4, false)).toBeNull();
-    expect(bossOf(1, 15, 4, false)).toBe('mecha');
+    expect(bossOf(1, 13, 4, false)).toBe('mecha');
+    expect(bossOf(2, 11, 4, false)).toBe('mecha');
+    expect(bossOf(2, 12, 4, false)).toBeNull();
+    expect(bossOf(2, 14, 4, false)).toBeNull();
+    expect(bossOf(2, 15, 4, false)).toBe('mecha');
   });
   it('c’est un boss, au sol, sans arme, dont la récompense est versée à sa chute', () => {
     expect(HUMANS.moissonneuse.boss).toBe(true);
@@ -308,20 +310,20 @@ describe('Moissonneuse-trancheuse : sauvegarde et déterminisme', () => {
 
 describe('Moissonneuse-trancheuse : interface', () => {
   it('textes français, sans tiret long, avec l’épreuve et le conseil', () => {
-    const textes = [bossAnnonce('moissonneuse', 13), bossResume('moissonneuse'), bossConseil('moissonneuse'), bossArrivee('moissonneuse'), bossChute('moissonneuse', BOSS.reward.moissonneuse), HUMANS.moissonneuse.name, HUMANS.moissonneuse.desc ?? ''];
+    const textes = [bossAnnonce('moissonneuse', 11), bossResume('moissonneuse'), bossConseil('moissonneuse'), bossArrivee('moissonneuse'), bossChute('moissonneuse', BOSS.reward.moissonneuse), HUMANS.moissonneuse.name, HUMANS.moissonneuse.desc ?? ''];
     for (const t of textes) { expect(t.length).toBeGreaterThan(5); expect(t).not.toMatch(TIRET); expect(t).not.toContain('case'); }
-    expect(bossAnnonce('moissonneuse', 13)).toContain('Épreuve');
-    expect(bossAnnonce('moissonneuse', 13)).toContain('boucle ton réseau');
+    expect(bossAnnonce('moissonneuse', 11)).toContain('Épreuve');
+    expect(bossAnnonce('moissonneuse', 11)).toContain('boucle ton réseau');
     expect(bossConseil('moissonneuse')).toContain('second tentacule');
   });
   it('préavis trois assauts avant qui dit « boucle ton réseau », planètes 1 et 2', () => {
-    for (const n of [10, 11, 12]) expect(preavisBoss(1, 3, n)?.id, 'P1 ' + n).toBe('boss-preavis:moissonneuse:1');
-    for (const n of [12, 13, 14]) expect(preavisBoss(2, 3, n)?.id, 'P2 ' + n).toBe('boss-preavis:moissonneuse:2');
-    expect(preavisBoss(1, 3, 12)?.texte).toContain('boucle ton réseau');
-    expect(preavisBoss(1, 3, 12)?.texte).toContain('orange');
-    expect(preavisBoss(1, 3, 12)?.texte).not.toMatch(TIRET);
-    expect(preavisBoss(1, 3, 13)).toBeNull();
-    expect(preavisBoss(3, 3, 12)).toBeNull();
+    for (const n of [8, 9, 10]) expect(preavisBoss(1, 3, n)?.id, 'P1 ' + n).toBe('boss-preavis:moissonneuse:1');
+    for (const n of [10, 11, 12]) expect(preavisBoss(2, 3, n)?.id, 'P2 ' + n).toBe('boss-preavis:moissonneuse:2');
+    expect(preavisBoss(1, 3, 10)?.texte).toContain('boucle ton réseau');
+    expect(preavisBoss(1, 3, 10)?.texte).toContain('orange');
+    expect(preavisBoss(1, 3, 10)?.texte).not.toMatch(TIRET);
+    expect(preavisBoss(1, 3, 11)?.id).not.toBe('boss-preavis:moissonneuse:1');
+    expect(preavisBoss(3, 3, 10)?.id ?? '').not.toContain('moissonneuse');
   });
   it('la barre de vie indique l’état de la scie', () => {
     const s = partie();
@@ -346,7 +348,7 @@ describe('Moissonneuse-trancheuse : interface', () => {
     reseau(s);
     s.waves.phase = 'calme'; s.waves.number = 3;
     expect(branchesFragilesIndice(s)).toEqual([]);
-    s.waves.number = 11; s.waves.drawnFor = 11;
+    s.waves.number = 9; s.waves.drawnFor = 9;
     expect(bossProchain(s)?.boss).toBe('moissonneuse');
     expect(branchesFragilesIndice(s).length).toBeGreaterThan(0);
   });
