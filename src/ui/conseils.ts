@@ -3,12 +3,13 @@
  * Direct, encart « Pour commencer »). Ne touche ni à la sauvegarde, ni aux hauts faits, ni aux records.
  */
 import type { Bulles } from './bulles';
+import { ADN_KEYS } from './adnAide';
 import { DIRECT_VU_KEY } from './tactile';
 
 /** Clé localStorage : l'encart « Pour commencer » a été montré. */
 export const INTRO_KEY = 'voracine.intro';
 /** Les mémoires « vu une fois » effacées en plus des bulles. */
-export const CONSEILS_KEYS: readonly string[] = [DIRECT_VU_KEY, INTRO_KEY];
+export const CONSEILS_KEYS: readonly string[] = [DIRECT_VU_KEY, INTRO_KEY, ...ADN_KEYS];
 export const CONSEILS_REVUS = 'Les conseils réapparaîtront.';
 
 export interface StockageConseils { removeItem?(k: string): void }

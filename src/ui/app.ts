@@ -24,6 +24,8 @@ import { AUCUN_GISEMENT, LIBELLE_AUTRE, estGisement, genreDeCible, gisementSuiva
 import type { Gisement } from '../sim/gisements';
 import { TuneSheet, idleReason, organRate, tunable, tuneSummary } from './reglage';
 import { markDone, tutorialActive, uiState, unguardedNodule } from './objectives';
+import { ADN_FOSSILE_KEY, ADN_PREMIER_KEY, ADN_RANG_KEY, aideVue, fossileProche, noterAide, texteFossileCapte, texteFossileProche, textePremierAdn, textePremierRang } from './adnAide';
+import { rangsAdn } from '../sim/adn';
 import { warning } from './defense';
 import { Losses, waveSummary } from './pertes';
 import { GROUPE_ANNULE, waveShort } from './messages';
@@ -3239,7 +3241,8 @@ export function mount(root: HTMLElement): void {
           } else if (ev.kind === 'couvain') hud.toast('Couvain conquis : des créatures éclosent à ton service.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
           else if (ev.kind === 'fossile') {
             hud.toast('Fossile génétique : +' + SITE_RULES.fossile.adn + ' ADN fossile.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
-            adviseOnce('conseil-fossile-capte', 'Conseil : l’ADN fossile s’achète en rangs d’organes dans le panneau Évolution, catégorie ADN. Il reste des fossiles à trouver, loin du cerveau.');
+            // le premier ADN est expliqué une fois (où le dépenser) ; les captures suivantes disent seulement qu’il en reste
+            if (!aidePremierAdn()) adviseOnce('conseil-fossile-capte', texteFossileCapte());
           } else if (ev.kind === 'cocon') hud.toast('Le colosse naît du cocon : il partira aux sièges.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
           else hud.toast('Antenne détruite : répit allongé. Butin absorbé.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
           writeSave();
@@ -3379,17 +3382,42 @@ export function mount(root: HTMLElement): void {
   // bulles de découverte : une explication la première fois (par joueur), file d'attente, jamais pendant tutoriel, récap ou cinématique
   const bulles = new Bulles();
   const enVueMonde = (x: number, y: number): boolean => { const sx = cam.sx(x), sy = cam.sy(y); return sx >= 0 && sx <= cam.w && sy >= 0 && sy <= cam.h; };
-  function pomperBulles(): void {
+  /** Premier ADN du joueur : un toast qui dit où le dépenser, une seule fois (mémoire du joueur). Vrai s'il vient de s'afficher. */
+  function aidePremierAdn(): boolean {
+    let st: Storage | null = null;
+    try { st = window.localStorage; } catch { st = null; }
+    if (game.gameOver || tutorialActive(game) || game.stock.adn < 1 || aideVue(st, ADN_PREMIER_KEY)) return false;
+    noterAide(st, ADN_PREMIER_KEY);
+    hud.toast(textePremierAdn(game.stock.adn), 'good', undefined, 'conseil:adn', false, 'critique', undefined, { label: 'Évolution', run: () => hud.ouvrirAdn() });
+    return true;
+  }
+
+  /** Les aides de l'ADN : premier ADN, premier fossile en vue ou proche, premier rang acheté. Appelée environ 4 fois par seconde. */
+  function aidesAdn(): void {
     if (game.gameOver) return;
-    // premier fossile génétique en vue : un conseil léger, une seule fois (jamais pendant le tutoriel)
-    if (!tutorialActive(game) && !uiState(game).done.includes('conseil-fossile-vu')) {
-      for (const q of game.sites ?? []) {
-        if (q.kind === 'fossile' && !q.done && enVueMonde(q.x + 0.5, q.y + 0.5)) {
-          adviseOnce('conseil-fossile-vu', 'Un fossile génétique luit sur la carte : relie-le avec un tentacule pendant ' + Math.round(SITES.fossile.captureTicks / TPS) + ' secondes pour gagner ' + SITE_RULES.fossile.adn + ' ADN fossile.');
-          break;
-        }
+    let st: Storage | null = null;
+    try { st = window.localStorage; } catch { st = null; }
+    if (rangsAdn(game.evo.mods) > 0 && !aideVue(st, ADN_RANG_KEY)) {
+      // sauvegarde d'avant ces aides : des rangs sont déjà là, on ne l'explique pas comme une nouveauté
+      const connu = aideVue(st, ADN_PREMIER_KEY);
+      noterAide(st, ADN_RANG_KEY); noterAide(st, ADN_PREMIER_KEY);
+      if (connu) hud.toast(textePremierRang(), 'info', undefined, 'conseil:adn-rang', false, 'critique');
+    }
+    aidePremierAdn();
+    // premier fossile génétique en vue ou proche : un conseil léger avec un renvoi vers lui (jamais pendant le tutoriel)
+    if (!tutorialActive(game) && !aideVue(st, ADN_FOSSILE_KEY) && !uiState(game).done.includes('conseil-fossile-vu')) {
+      const q = fossileProche(game, enVueMonde);
+      if (q !== null) {
+        noterAide(st, ADN_FOSSILE_KEY);
+        markDone(game, 'conseil-fossile-vu');
+        hud.toast(texteFossileProche(), 'info', { x: q.x + 0.5, y: q.y + 0.5 }, 'conseil');
       }
     }
+  }
+
+  function pomperBulles(): void {
+    if (game.gameOver) return;
+    aidesAdn();
     const now = performance.now();
     const vol = bulles.enCours();
     if (vol !== null && hud.toastAffichee('conseil:bulle-' + vol)) bulles.confirmer(now);

@@ -457,7 +457,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
 
   // ------------------------------------------------------------ ADN : familles d'organes (rangs calculés depuis ADN et EVOLUTIONS)
   const adn = section(body, nav, body, 'ADN : familles d’organes');
-  h('p', 'vx-cx-desc', 'L’ADN fossile s’achète en rangs, de 1 à 5, pour cinq familles d’organes (panneau Évolution, catégorie ADN). Chaque rang est permanent : il reste d’une planète à l’autre, comme l’ADN non dépensé. En échange, les humains s’adaptent : ' + Math.round(ADN.parRang * 100) + ' % de foule en plus par rang acquis.', adn);
+  h('p', 'vx-cx-desc', 'L’ADN fossile s’achète en rangs, de 1 à 5, pour cinq familles d’organes (panneau Évolution, catégorie ADN). Un premier rang coûte ' + ADN.cout + ' ADN (un fossile génétique suffit) et les Dards comme les Fouets sont ouverts dès le premier stade. Chaque rang est permanent : il reste d’une planète à l’autre, comme l’ADN non dépensé. En échange, les humains s’adaptent : ' + Math.round(ADN.parRang * 100) + ' % de foule en plus par rang acquis.', adn);
   for (const fid of FAMILLES_ADN) {
     const f = ADN.familles[fid];
     const e = entry(adn, dotIcon(ITEMS.adn.color), f.nom, 'Dès le stade ' + STAGE_NAMES[f.stade]);

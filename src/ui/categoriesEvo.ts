@@ -15,7 +15,7 @@ export const CATEGORIES_EVO: readonly CategorieEvo[] = [
   { id: 'cerveau', nom: 'Cerveau et économie', resume: 'Digestion, entretien, régénération' },
   { id: 'croissance', nom: 'Croissance et réseau', resume: 'Racines, flux, franchissements' },
   { id: 'defense', nom: 'Défense', resume: 'Organes plus portants et plus solides' },
-  { id: 'adn', nom: 'ADN', resume: 'Rangs par famille d’organes, gardés d’une planète à l’autre' },
+  { id: 'adn', nom: 'ADN', resume: 'Dépense l’ADN (carré ambre) : rangs par famille d’organes, gardés d’une planète à l’autre' },
   { id: 'creatures', nom: 'Créatures', resume: 'Meutes, couvées, bibittes' },
   { id: 'sansfin', nom: 'Mutations sans fin', resume: 'Améliorations répétables, sans plafond' },
 ];
