@@ -1041,7 +1041,7 @@ export function estBoss(t: HumanId): t is BossId { return HUMANS[t].boss === tru
 export const HUMANS: Record<HumanId, HumanDef> = {
   // BOSS : voir BOSS plus bas (calendrier, canon, bombardement, récompenses)
   mecha: {
-    name: 'Mécha-goliath', hp: 24000, damage: 38, cooldown: 7, range: 3.4, speed: 0.38, color: '#2c4aa0', flying: false, cost: 0, fromWave: 10, vsStructure: 1.6,
+    name: 'Mécha-goliath', hp: 24000, damage: 38, cooldown: 7, range: 3.4, speed: 0.46, color: '#2c4aa0', flying: false, cost: 0, fromWave: 10, vsStructure: 1.6,
     role: 'mecha', boss: true, vision: 17, splash: 2,
     desc: 'Boss : marcheur géant, lent comme une montagne. Son canon lourd détruit un organe par tir, de très loin. De près, son lance-flammes brûle tentacules et créatures. Le premier vient à l’assaut qui suit ton arrivée au stade 4 (au plus tard à l’assaut 30), puis il revient tous les 20 assauts à partir du 30e, annoncé à l’avance.',
   },
@@ -1203,7 +1203,7 @@ export const BOSS = {
     /** multiplicateur du budget de l'assaut du Mécha-goliath (était 2 : l'assaut 12 écrasait la biomasse avant l'arrivée du boss). */
     budget: 1.2,
     /** canon lourd : portée (tuiles), tics entre deux tirs, premier tir après l'arrivée. */
-    cannonRange: 17, cannonEvery: 5 * TPS, cannonFirst: 4 * TPS,
+    cannonRange: 17, cannonEvery: 6 * TPS, cannonFirst: 4 * TPS,
     /** le canon préfère les organes de défense : leur distance compte pour cette part. */
     cannonPrefer: 0.45,
     /** lance-flammes : dégâts de zone aux créatures au sol autour du boss, en part de ses dégâts. */
@@ -1532,7 +1532,7 @@ export const WAVES = {
    */
   foule: { lourdPart: 0.30, lourdCout: 8, parAssaut: 0.10, parPlanete: 0.20, vivantsMax: 240, finSecondes: 70, minEvery: 5,
     /** Planète 1 seulement, seconde moitié : à partir de l’assaut `depuis`, la foule des légers gagne `parAssaut` par assaut de plus (jusqu’à x`plafond`), et le répit qui suit est multiplié par `calm` (avant, rien ne change). */
-    fin1: { depuis: 8, parAssaut: 0.42, plafond: 2.4, calm: 0.6 } },
+    fin1: { depuis: 8, parAssaut: 0.30, plafond: 1.8, calm: 0.6 } },
   /** poids de l'alerte. */
   alerte: { perRooted: 1.2, treeFactor: 0.04, perOrgan: 1, perCreature: 1, perStage: 20, perEvolution: 4, perMinute: 2, perOutpostKilled: 15 },
   /** sim-02 : incidents surprise entre deux assauts. */
