@@ -26,10 +26,15 @@ function disqueDansVue(cx: number, cy: number, r: number, x0: number, y0: number
   return dx * dx + dy * dy <= r * r;
 }
 
-/** Vrai si une marque au sol de ce boss (Régie, Gyrodyne, Phare) touche la vue [x0, x1] x [y0, y1]. Faux pour tout autre humain. */
-export function marquesBossDansVue(h: Human, x0: number, y0: number, x1: number, y1: number): boolean {
+/**
+ * Vrai si une marque au sol de ce boss (Régie, Gyrodyne, Phare, Pompe plantée) touche la vue [x0, x1] x [y0, y1]. Faux pour tout autre humain.
+ * (bx, by) : le cerveau, où aboutit le tuyau de la Pompe (sans lui, la Pompe n'a pas de marque).
+ */
+export function marquesBossDansVue(h: Human, x0: number, y0: number, x1: number, y1: number, bx?: number, by?: number): boolean {
   const m = MARQUE_BOSS_MARGE;
   if (h.cd3 === 3) return false;
+  // Pompe plantée (elle aspire ou ferme ses vannes) : son tuyau court jusqu'au cerveau, et la bague de succion l'entoure
+  if (h.type === 'pompe') return (h.cd3 === 1 || h.cd3 === 2) && bx !== undefined && by !== undefined && segmentDansVue(h.x, h.y, bx, by, m, x0, y0, x1, y1);
   if (h.type === 'regie') return (regieDeployee(h) || regieRepliee(h)) && disqueDansVue(h.x, h.y, BOSS.regie.rayon + m, x0, y0, x1, y1);
   if (h.type === 'gyrodyne') {
     const ph = h.cd3 ?? 0;

@@ -3338,8 +3338,8 @@ export class Renderer {
     for (let i = 0; i < list.length; i++) if (list[i].type === 'portique') souPortique(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced);
     // (un portique hors champ : ses anneaux de largage, posés autour du cerveau, se dessinent quand même)
     if (bossVu) for (const h of state.humans.values()) if (h.type === 'portique' && !list.includes(h) && marquesPortiqueDansVue(h, x0, y0, x1, y1)) souPortique(g, h, h.x, h.y, tZ, this.calm || this.reduced);
-    // (Régie, Gyrodyne, Phare hors champ : leur cercle, leur ligne de passe ou leur faisceau touchent pourtant la vue)
-    if (bossVu) for (const h of state.humans.values()) if (!list.includes(h) && marquesBossDansVue(h, x0, y0, x1, y1)) this.marquesBossHors(g, state, h, tZ, h.x, h.y, list, hx, hy);
+    // (Régie, Gyrodyne, Phare, Pompe hors champ : leur cercle, leur ligne de passe, leur faisceau ou leur tuyau touchent pourtant la vue)
+    if (bossVu) for (const h of state.humans.values()) if (!list.includes(h) && marquesBossDansVue(h, x0, y0, x1, y1, state.brain.x + 0.5, state.brain.y + 0.5)) this.marquesBossHors(g, state, h, tZ, h.x, h.y, list, hx, hy);
     for (let i = 0; i < list.length; i++) if (list[i].type === 'pompe') souPompe(g, list[i], hx[i], hy[i], state.brain.x + 0.5, state.brain.y + 0.5, tZ, this.calm || this.reduced);
     for (let i = 0; i < list.length; i++) if (list[i].type === 'gyrodyne') sousGyrodyne(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced);
     const chZ = state.chutesZep;
@@ -3656,7 +3656,7 @@ export class Renderer {
   /** Marques au sol d'un boss (Régie, Gyrodyne, Phare) posé à (x, y) : sert hors champ en vue rapprochée (`list` : humains dessinés, `hx`, `hy` leurs positions) et en vue éloignée (liste nulle : les humains de la vue, non interpolés). */
   private marquesBossHors(g: CanvasRenderingContext2D, state: GameState, h: Human, t: number, x: number, y: number, list: Human[] | null, hx: number[] | null, hy: number[] | null): void {
     const gens: { x: number; y: number }[] = [];
-    if (h.type !== 'gyrodyne') {
+    if (h.type !== 'gyrodyne' && h.type !== 'pompe') {
       if (list !== null && hx !== null && hy !== null) { for (let j = 0; j < list.length; j++) if (!estBoss(list[j].type)) gens.push({ x: hx[j], y: hy[j] }); }
       else for (const o of state.humans.values()) if (!estBoss(o.type)) gens.push({ x: o.x, y: o.y });
     }
@@ -3664,6 +3664,7 @@ export class Renderer {
     if (h.type === 'regie') souRegie(g, h, x, y, t, calm, gens);
     else if (h.type === 'gyrodyne') sousGyrodyne(g, h, x, y, t, calm);
     else if (h.type === 'phare') { organesEclaires(g, state, t, calm); souPhare(g, h, x, y, t, calm, this.nuitDe(state), gens); }
+    else if (h.type === 'pompe') souPompe(g, h, x, y, state.brain.x + 0.5, state.brain.y + 0.5, t, calm);
   }
 
   /** Vue éloignée : une forme simple par unité, regroupées par couleur. */
@@ -3687,10 +3688,10 @@ export class Renderer {
       if (h.type !== 'portique') continue;
       if ((h.x >= x0 - 4 && h.x <= x1 + 4 && h.y >= y0 - 4 && h.y <= y1 + 4) || marquesPortiqueDansVue(h, x0, y0, x1, y1)) { lerp(h.id, h.x, h.y); souPortique(g, h, lx, ly, this.calm || this.reduced ? 0 : time, this.calm || this.reduced); }
     }
-    // Régie, Gyrodyne, Phare : cercle de brouillage, ligne de passe, faisceau, de loin aussi (le boss lui-même peut être hors champ)
+    // Régie, Gyrodyne, Phare, Pompe : cercle de brouillage, ligne de passe, faisceau, tuyau, de loin aussi (le boss lui-même peut être hors champ)
     for (const h of state.humans.values()) {
-      if (h.type !== 'regie' && h.type !== 'gyrodyne' && h.type !== 'phare') continue;
-      if (!((h.x >= x0 - 4 && h.x <= x1 + 4 && h.y >= y0 - 4 && h.y <= y1 + 4) || marquesBossDansVue(h, x0, y0, x1, y1))) continue;
+      if (h.type !== 'regie' && h.type !== 'gyrodyne' && h.type !== 'phare' && h.type !== 'pompe') continue;
+      if (!((h.x >= x0 - 4 && h.x <= x1 + 4 && h.y >= y0 - 4 && h.y <= y1 + 4) || marquesBossDansVue(h, x0, y0, x1, y1, state.brain.x + 0.5, state.brain.y + 0.5))) continue;
       lerp(h.id, h.x, h.y);
       this.marquesBossHors(g, state, h, this.calm || this.reduced ? 0 : time, lx, ly, null, null, null);
     }
