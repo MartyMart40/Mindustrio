@@ -1972,6 +1972,10 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-head:has(.vx-boss:not([hidden])) .vx-side > .vx-over { min-height: 40px; }
   .vx-head:has(.vx-boss:not([hidden])) .vx-msgs { position: fixed; left: calc(6px + var(--sal)); right: calc(58px + var(--sar)); bottom: calc(118px + var(--sab) + var(--modeoff, 0px)); width: auto; padding-right: 0; align-items: flex-start; }
   .vx-head:has(.vx-boss:not([hidden])) .vx-toasts { width: min(250px, 100%); }
+  /* le cerveau est là où iraient les notifications : elles passent de l'autre côté (en bas hors boss, sous la barre du haut pendant un boss) */
+  .vx-head:not(:has(.vx-boss:not([hidden]))) .vx-msgs.vx-msgs-inverse { position: fixed; left: calc(6px + var(--sal)); right: calc(58px + var(--sar)); bottom: calc(118px + var(--sab) + var(--modeoff, 0px)); width: auto; padding-right: 0; align-items: flex-start; }
+  .vx-head:not(:has(.vx-boss:not([hidden]))) .vx-msgs.vx-msgs-inverse .vx-toasts { width: min(250px, 100%); }
+  .vx-head:has(.vx-boss:not([hidden])) .vx-msgs.vx-msgs-inverse { position: static; width: auto; padding-right: 0; align-items: flex-end; }
 }
 .vx-fo-astuce { font-size: calc(12.5px * var(--ts, 1)); line-height: 1.25; color: var(--flesh-hi); font-style: italic; overflow-wrap: anywhere; }
 .vx-fo-astuce[hidden] { display: none; }

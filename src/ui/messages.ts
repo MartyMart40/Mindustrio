@@ -27,7 +27,7 @@ export const OBJECTIF_GAP_MS = 20000;
 export const LIFE_BASE_MS = 3500;
 export const LIFE_PER_CHAR_MS = 55;
 export const LIFE_MIN_MS = 4500;
-export const LIFE_MAX_MS = 9000;
+export const LIFE_MAX_MS = 11000;
 /** Fenêtre de regroupement d'un même groupe (ms). */
 export const GROUP_WINDOW_MS = 20000;
 /** Nombre d'entrées gardées dans le journal. */
@@ -41,6 +41,15 @@ export const QUEUE_MAX = 3;
 export const QUEUE_TTL_MS = 30000;
 /** Longueur au-delà de laquelle un texte de notification est trop long (pour les tests de textes). */
 export const TOAST_TEXT_MAX = 60;
+/** Notifications visibles en même temps pendant un assaut sur ordinateur : le combat demande les yeux, le reste attend. */
+export const TOAST_MAX_ASSAUT = 2;
+/** Longueur au-delà de laquelle une notification est abrégée à l'écran (le texte entier reste au journal). */
+export const TOAST_ABREGE_MAX = 140;
+/** Messages reportés au calme : combien en montrer au retour du calme, et combien de temps ils restent valables (ms). */
+export const CALME_MONTRES_MAX = 2;
+export const CALME_TTL_MS = 300000;
+/** Priorité d'un message qui porte un bouton d'action (premier ADN, bulle du Codex) : il passe avant les autres au retour du calme, c'est le conseil qu'on ne doit pas perdre. */
+export const PRIO_ACTION = 4;
 
 /**
  * Durées d'affichage : tout est en temps réel (performance.now et setTimeout du navigateur), jamais en tics de jeu.
@@ -90,6 +99,17 @@ export function peutAttendre(level: Level, group: string | undefined): boolean {
   if (level !== 'critique') return false;
   if (group === undefined) return true;
   return !GROUPES_IMMEDIATS.some((g) => group === g || group.startsWith(g + ':'));
+}
+
+/**
+ * Vrai si un message peut attendre la fin de l'assaut : une info (capture, adaptation, pulsion, palier, stade, objectif...),
+ * un conseil ou un haut fait. Jamais un message critique (cerveau attaqué, boss, préavis, défaite proche), jamais la réponse à
+ * un geste, jamais le droit à l'erreur (« annule »). Le message reste au journal ; il est montré au calme suivant.
+ */
+export function reportableAuCalme(level: Level, group: string | undefined): boolean {
+  if (group !== undefined && (group === GROUPE_ANNULE || group.startsWith(GROUPE_ANNULE + ':'))) return false;
+  if (estPatient(group)) return true;
+  return level === 'info';
 }
 
 /** Niveau de chaque groupe. Un groupe « a:b » prend le niveau de « a » ; « epuise* » est de niveau combat. */
@@ -148,11 +168,16 @@ export interface RouteCtx {
   mode: string;
   /** âge (ms) de la notification visible la plus récente ; absent ou Infinity : aucune */
   youngestAge?: number;
+  /** un assaut est en cours : les messages sans urgence attendent le calme suivant */
+  assaut?: boolean;
+  /** notifications visibles au plus en même temps sur ordinateur (défaut : TOAST_MAX_DESKTOP) */
+  max?: number;
 }
 
 export type Route =
   | { to: 'journal' }
   | { to: 'defer' }
+  | { to: 'calme' }
   | { to: 'toast'; merge: false }
   | { to: 'toast'; merge: true; n: number; firstAt: number };
 
@@ -179,6 +204,8 @@ export class Router {
       if (!all) return { to: 'journal' };
       eff = 'info';
     }
+    // en plein assaut : ce qui n'est pas urgent attend le calme suivant (il reste au journal en attendant)
+    if (ctx.assaut && reportableAuCalme(level, group)) return { to: 'calme' };
     // conseil ou haut fait : jamais perdu au journal, jamais par-dessus un message tout juste affiché (téléphone)
     if (ctx.phone && peutAttendre(eff, group)) {
       const age = ctx.youngestAge ?? Infinity;
@@ -214,7 +241,7 @@ export class Router {
     if (now - this.lastInfo < MIN_GAP_MS) return { to: 'journal' };
     if (ctx.phone && (ctx.banner || ctx.visible >= TOAST_MAX_PHONE)) return { to: 'journal' };
     // ordinateur : plafond de notifications simultanées, une info de plus attend au journal plutôt que d'en chasser une qu'on lit
-    if (!ctx.phone && ctx.visible >= TOAST_MAX_DESKTOP) return { to: 'journal' };
+    if (!ctx.phone && ctx.visible >= (ctx.max ?? TOAST_MAX_DESKTOP)) return { to: 'journal' };
     this.stamps.push(now);
     this.lastInfo = now;
     if (objectif) this.lastObjectif = now;
@@ -265,6 +292,50 @@ export class FileAttente<T> {
   size(): number { return this.q.length; }
 
   clear(): void { this.q = []; }
+}
+
+// ---------------------------------------------------------------- texte abrégé et messages reportés
+
+/**
+ * Texte montré à l'écran : un message long garde sa première phrase (ou ses premiers mots) et le reste va au journal,
+ * qui garde le texte entier. Un texte déjà court est rendu tel quel.
+ */
+export function abregeToast(text: string, max: number = TOAST_ABREGE_MAX): { court: string; abrege: boolean } {
+  if (text.length <= max) return { court: text, abrege: false };
+  // dernière fin de phrase qui tient, sinon dernier espace qui tient
+  let cut = -1;
+  for (let i = 0; i < Math.min(text.length - 1, max); i++) {
+    const c = text[i];
+    if ((c === '.' || c === '!' || c === '?') && text[i + 1] === ' ') cut = i + 1;
+  }
+  if (cut >= 40) return { court: text.slice(0, cut), abrege: true };
+  const sp = text.lastIndexOf(' ', max - 1);
+  const fin = sp >= 40 ? sp : max - 1;
+  return { court: text.slice(0, fin).replace(/[ ,;:(]+$/, '') + '…', abrege: true };
+}
+
+interface Reporte<T> { item: T; prio: number; at: number }
+
+/**
+ * Messages reportés pendant un assaut : un seul par famille (le plus récent remplace l'ancien : « Pulsion en cours » puis
+ * « La pulsion est passée » ne font plus qu'un), les plus prioritaires d'abord au calme suivant, les périmés jetés.
+ */
+export class FileCalme<T> {
+  private m = new Map<string, Reporte<T>>();
+
+  push(item: T, famille: string, prio: number, now: number): void { this.m.delete(famille); this.m.set(famille, { item, prio, at: now }); }
+
+  size(): number { return this.m.size; }
+
+  /** Au plus `n` messages (priorité décroissante, puis le plus récent) ; tout le reste est abandonné (il est au journal). */
+  vider(now: number, n: number = CALME_MONTRES_MAX): T[] {
+    const l = Array.from(this.m.values()).filter((e) => now - e.at <= CALME_TTL_MS);
+    this.m.clear();
+    l.sort((a, b) => b.prio - a.prio || b.at - a.at);
+    return l.slice(0, n).map((e) => e.item);
+  }
+
+  clear(): void { this.m.clear(); }
 }
 
 // ---------------------------------------------------------------- journal

@@ -53,7 +53,7 @@ import { NOUVEAUTES, dateFr, marquerVue, nouveauAVoir, type Nouveaute } from './
 import { analyserProd, bilanOrganes, debitSigne, infobulleBiomasse, pireLigne, soldeBiomasse, texteSolde } from './bilanProd';
 import { colorDot, costChips, fmtK, icon, neg, num, refusedMatters } from './widgets';
 import { surregimeVisible } from './pile';
-import { FileAttente, Journal, LIFE_MAX_MS, familleGroupe, MIN_READ_MS, Router, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, estPatient, levelOf, messageLife, prioriteFile } from './messages';
+import { FileAttente, FileCalme, Journal, LIFE_MAX_MS, PRIO_ACTION, abregeToast, familleGroupe, MIN_READ_MS, Router, TOAST_MAX_ASSAUT, TOAST_MAX_DESKTOP, TOAST_MAX_PHONE, estPatient, levelOf, messageLife, prioriteFile } from './messages';
 import type { JournalFilter, Kind, Level } from './messages';
 import { causesDefaite, conseilDefaite } from './fin';
 import { buildConfort, getPref, isCoarse, majConfort, setPref } from './confort';
@@ -143,6 +143,8 @@ export interface HudActions {
   showGoal(): void;
   /** centre la vue sur l'attaque en cours */
   seeAttack(): void;
+  /** position du cerveau à l'écran, en pixels (centre et rayon visuel) : les notifications s'écartent de lui ; absent : pas d'écartement */
+  brainEcran?(): { x: number; y: number; r: number } | null;
   /** centre la vue sur le meilleur point de la route de l'assaut pour poser une défense */
   seeRoute(): void;
   /** ouvre la fiche de réglage de l’organe d’identifiant `id`, à défaut du premier organe de ce type */
@@ -377,6 +379,11 @@ export class Hud {
   /** messages qui attendent la fin d'une bannière ou la lecture du message affiché (file, voir messages.ts) */
   private deferred = new FileAttente<{ text: string; kind: Kind; goto?: { x: number; y: number }; group?: string; short: boolean; action?: ToastAction }>();
   private drainTimer = 0;
+  /** messages sans urgence reportés pendant l'assaut, montrés au calme suivant (ils sont déjà au journal) */
+  private reporte = new FileCalme<{ text: string; kind: Kind; goto?: { x: number; y: number }; group?: string; short: boolean; action?: ToastAction }>();
+  private enAssaut = false;
+  /** instant (ms) de la dernière bannière, et dernier contrôle de la place des notifications par rapport au cerveau */
+  private bannerAt = -Infinity; private placeAt = 0;
   /** instant (ms) où la notification la plus récente est apparue */
   private lastShownAt = -Infinity;
   /** ligne d'outil : messages de geste, au-dessus de la barre d'outils */
@@ -2380,6 +2387,7 @@ export class Hud {
     this.router.reset();
     this.journal.clear();
     this.deferred.clear(); window.clearTimeout(this.drainTimer);
+    this.reporte.clear(); this.enAssaut = false; this.bannerAt = -Infinity;
     this.clearSay();
     this.refreshBell(0);
     if (this.open === 'journal') this.renderJournal();
@@ -2415,16 +2423,26 @@ export class Hud {
     this.refreshBell(before);
     if (this.open === 'journal') this.renderJournal();
     const fam = familleGroupe(group);
+    // doublon : « Boss en jeu » juste après la bannière qui dit déjà « le boss avance » (avec le même « Voir ») reste au journal
+    if (group === 'boss' && kind === 'bad' && now - this.bannerAt < 1500) return;
+    // texte long : sa première phrase à l'écran, le texte entier au journal (une notification à bouton garde son texte)
+    const aff = action ? text : abregeToast(text).court;
     const route = this.router.decide(lv, group, now, {
       phone: this.toastPhone(), banner: this.bannerEl.classList.contains('vx-show'), visible: this.liveToasts().length,
+      assaut: this.enAssaut, max: this.toastMax(),
       live: (g) => { const l = this.lastToast.get(g); return !!l && l.el.isConnected && !l.el.classList.contains('vx-out'); },
       mode: getPref('messages'),
       youngestAge: this.liveToasts().length ? now - this.lastShownAt : Infinity,
     });
     if (route.to === 'journal') return;
+    if (route.to === 'calme') {
+      // en plein assaut : rien d'urgent à l'écran, le message attend le calme (une seule fois par famille, le plus récent)
+      this.reporte.push({ text: aff, kind, goto, group, short, action }, fam || 'sans-groupe', action ? PRIO_ACTION : prioriteFile(group), now);
+      return;
+    }
     if (route.to === 'defer') {
       if (group && !estPatient(group)) this.deferred.dropGroup(group);
-      this.deferred.push({ text, kind, goto, group, short, action }, group, prioriteFile(group), now);
+      this.deferred.push({ text: aff, kind, goto, group, short, action }, group, prioriteFile(group), now);
       this.drain();
       return;
     }
@@ -2433,18 +2451,58 @@ export class Hud {
       if (last) {
         const el = last.el as ToastEl;
         // le NOUVEAU texte s'affiche, avec le compteur, sans relancer l'animation d'entrée ni prolonger la durée
-        (el.querySelector('.vx-toast-text') as HTMLElement).textContent = text + ' (x' + route.n + ')';
-        el.title = text;
+        (el.querySelector('.vx-toast-text') as HTMLElement).textContent = aff + ' (x' + route.n + ')';
+        el.title = aff;
         if (goto) el._goto = goto;
-        this.scheduleToast(el, Math.max(400, Math.min(messageLife(text.length), last.firstAt + LIFE_MAX_MS - now)));
+        this.scheduleToast(el, Math.max(400, Math.min(messageLife(aff.length), last.firstAt + LIFE_MAX_MS - now)));
         return;
       }
     }
-    this.showToast(text, kind, goto, group, short, action);
+    this.showToast(aff, kind, goto, group, short, action);
   }
 
   /** Vrai si la notification de ce groupe est à l'écran en ce moment (et non perdue ou encore en file). */
   toastAffichee(group: string): boolean { const l = this.lastToast.get(familleGroupe(group) as string); return !!l && l.el.isConnected && !l.el.classList.contains('vx-out'); }
+
+  /**
+   * Portrait : les notifications (et la bannière) ne couvrent jamais le cerveau. Si leur place du moment mord sur lui, elles passent
+   * de l'autre côté de l'écran (haut ou bas) quand la place y est meilleure. Sans notification à l'écran, rien à faire.
+   */
+  private placerMsgs(): void {
+    if (!this.act.brainEcran || !(window.innerWidth <= 560 && window.innerHeight > 520)) return;
+    const els = this.liveToasts();
+    if (this.bannerEl.classList.contains('vx-show')) els.push(this.bannerEl);
+    if (!els.length) return;
+    const b = this.act.brainEcran();
+    if (!b) return;
+    const mord = (): number => {
+      let m = 0;
+      for (const e of els) {
+        const r = e.getBoundingClientRect();
+        const dx = Math.max(r.left - b.x, 0, b.x - r.right), dy = Math.max(r.top - b.y, 0, b.y - r.bottom);
+        m = Math.max(m, b.r - Math.hypot(dx, dy));
+      }
+      return m;
+    };
+    const avant = mord();
+    if (avant <= 2) return;
+    this.msgs.classList.toggle('vx-msgs-inverse');
+    if (mord() >= avant) this.msgs.classList.toggle('vx-msgs-inverse');
+  }
+
+  /**
+   * Passage assaut / calme : au retour du calme, les messages reportés pendant l'assaut (capture, adaptation, conseil...)
+   * passent par la file, un à la fois, au plus CALME_MONTRES_MAX ; le reste est déjà au journal.
+   */
+  private suivreAssaut(state: GameState): void {
+    const as = state.waves.phase === 'assaut' && !state.gameOver;
+    if (as === this.enAssaut) return;
+    this.enAssaut = as;
+    if (as) return;
+    const now = performance.now();
+    for (const m of this.reporte.vider(now)) this.deferred.push(m, m.group, m.action ? PRIO_ACTION : prioriteFile(m.group), now);
+    this.drain();
+  }
 
   private liveToasts(): HTMLElement[] { return Array.from(this.toasts.children).filter((c) => !c.classList.contains('vx-out')) as HTMLElement[]; }
 
@@ -2475,13 +2533,14 @@ export class Hud {
     const fam = familleGroupe(group);
     if (fam) { this.lastToast.set(fam, { el, firstAt: now }); this.router.noteShown(fam, now); }
     this.scheduleToast(el, action ? Math.max(LIFE_MAX_MS, 15000) : messageLife(text.length));
+    this.placerMsgs();
   }
 
   /** Téléphone : largeur sous 900 px ou hauteur sous 520 px. */
   private toastPhone(): boolean { return !(this.root.clientWidth >= 900 && this.root.clientHeight > 520); }
 
   /** Nombre de notifications visibles en même temps. */
-  private toastMax(): number { return this.toastPhone() ? TOAST_MAX_PHONE : TOAST_MAX_DESKTOP; }
+  private toastMax(): number { return this.toastPhone() ? TOAST_MAX_PHONE : this.enAssaut ? TOAST_MAX_ASSAUT : TOAST_MAX_DESKTOP; }
 
   private scheduleToast(el: ToastEl, life: number): void {
     window.clearTimeout(el._t1); window.clearTimeout(el._t2);
@@ -2750,6 +2809,7 @@ export class Hud {
       this.refreshBell(before);
       if (this.open === 'journal') this.renderJournal();
     }
+    this.bannerAt = performance.now();
     this.bannerEl.textContent = '';
     h('span', undefined, text, this.bannerEl);
     if (see) {
@@ -2764,6 +2824,7 @@ export class Hud {
     this.bannerEl.classList.remove('vx-show');
     void this.bannerEl.offsetWidth;
     this.bannerEl.classList.add('vx-show');
+    this.placerMsgs();
     window.clearTimeout(this.bannerTimer);
     this.bannerTimer = window.setTimeout(() => this.hideBanner(), 5200);
   }
@@ -2917,6 +2978,8 @@ export class Hud {
       }
     }
     this.lastState = state;
+    this.suivreAssaut(state);
+    { const t = performance.now(); if (t - this.placeAt > 500) { this.placeAt = t; this.placerMsgs(); } }
     this.updateBoss(state);
     this.updateMeteo(state);
     this.updateSoucis(state);
@@ -3666,10 +3729,10 @@ export class Hud {
   private updateBoss(state: GameState): void {
     const b = bossBarre(state);
     if (b === null) {
-      if (!this.bossEl.hidden) { this.bossEl.hidden = true; this.bossKey = ''; }
+      if (!this.bossEl.hidden) { this.bossEl.hidden = true; this.bossKey = ''; this.msgs.classList.remove('vx-msgs-inverse'); this.placerMsgs(); }
       return;
     }
-    if (this.bossEl.hidden) this.bossEl.hidden = false;
+    if (this.bossEl.hidden) { this.bossEl.hidden = false; this.msgs.classList.remove('vx-msgs-inverse'); this.placerMsgs(); }
     const restants = state.waves.phase === 'assaut' ? state.waves.queue.length + state.humans.size : 0;
     const key = restants + '|' + b.type + ':' + b.etat + ':' + b.pct + ':' + b.autres + ':' + b.nacelles.map((v) => Math.ceil(v * 4)).join('') + ':' + (b.cuve === null ? '' : Math.round(b.cuve * 50));
     if (key === this.bossKey) return;
