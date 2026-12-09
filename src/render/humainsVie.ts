@@ -152,6 +152,7 @@ export function echellePoussiere(type: HumanId): number {
     case 'pompe': return 2.2;
     case 'regie': return 2.2;
     case 'portique': return 2.4;
+    case 'excavatrice': return 2.4;
     default: return 0;
   }
 }

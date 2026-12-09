@@ -69,15 +69,19 @@ describe('annonce du prochain boss', () => {
     expect(bossProchain(s)).toEqual({ boss: 'croiseur', assaut: 20 });
     s.planet = BOSS.croiseurPlanet;
     s.waves.number = 11;
+    expect(bossProchain(s)).toEqual({ boss: 'excavatrice', assaut: 12 }); // (dès la planète 3 : l'Excavatrice-pilleuse)
+    s.waves.number = 12;
     expect(bossProchain(s)).toEqual({ boss: 'croiseur', assaut: 15 });
   });
-  it('le Mécha anticipé : au stade 4 il est le prochain boss (assaut 11), sauf s’il est déjà venu ; décidé à l’annonce, il y reste', () => {
-    const s = partie(); s.planet = 3; // (planète 3 : aucun boss d'épreuve à côté de l'assaut 11)
+  it('le Mécha anticipé : au stade 4 il est le prochain boss (assaut 17 sur la planète 3), sauf s’il est déjà venu ; décidé à l’annonce, il y reste', () => {
+    const s = partie(); s.planet = 3; // (planète 3 : l'Excavatrice-pilleuse tient l'assaut 12, le Croiseur le 15 : le premier assaut libre est le 17)
     s.evo.stage = 4; s.waves.number = 10; s.waves.phase = 'assaut';
-    expect(bossProchain(s)).toEqual({ boss: 'mecha', assaut: 11 });
-    expect(bossProchain(s, true)).toEqual({ boss: 'croiseur', assaut: 20 }); // (le Mécha anticipé, pas encore venu, prendrait aussi l'assaut 15 : sauté)
+    expect(bossProchain(s)).toEqual({ boss: 'excavatrice', assaut: 12 });
+    s.waves.number = 15;
+    expect(bossProchain(s)).toEqual({ boss: 'mecha', assaut: 17 });
+    expect(bossProchain(s, true)).toEqual({ boss: 'croiseur', assaut: 20 });
     s.waves.mechaDone = true;
-    expect(bossProchain(s)).toEqual({ boss: 'croiseur', assaut: 15 });
+    expect(bossProchain(s)).toEqual({ boss: 'croiseur', assaut: 20 });
     // annoncé sans boss (stade 3 au tirage), le stade 4 venu ensuite ne change pas l'assaut annoncé
     const t = partie();
     t.waves.number = 13; t.waves.phase = 'calme'; t.waves.drawnFor = 13; t.waves.boss = null; t.evo.stage = 4;
@@ -169,23 +173,25 @@ describe('sons des boss', () => {
 
 describe('préavis du premier boss', () => {
   it('le premier boss possible est le Mécha, à l’assaut qui suit le dixième', () => {
-    for (const p of [2, 3]) expect(premierBoss(p)).toEqual({ boss: 'mecha', assaut: 11 });
+    expect(premierBoss(2)).toEqual({ boss: 'mecha', assaut: 11 });
     expect(premierBoss(1)).toEqual({ boss: 'mecha', assaut: 13 }); // (la Moissonneuse-trancheuse tient l'assaut 11 : le Mécha attend l'assaut 13)
-    for (const p of [4, 5, 7]) expect(premierBoss(p)).toEqual({ boss: 'mecha', assaut: 12 }); // (la Pompe-vampire tient l'assaut 10 : le Mécha attend l'assaut 12)
+    for (const p of [3, 4, 5, 7]) expect(premierBoss(p)).toEqual({ boss: 'mecha', assaut: 17 }); // (l'Excavatrice-pilleuse tient l'assaut 12, le Croiseur le 15 : le Mécha attend l'assaut 17)
   });
   it('préavis seulement dans les assauts qui précèdent le premier Mécha, et tant qu’il n’est pas venu', () => {
     expect(preavisBoss(5, 3, 7)?.id).toBe('boss-preavis:gyrodyne:5'); // (le préavis du Gyrodyne-faucheur, assaut 8)
     expect(preavisBoss(5, 3, 8)).not.toBeNull();
-    expect(preavisBoss(5, 3, 11)).not.toBeNull();
+    expect(preavisBoss(5, 3, 11)?.id).toBe('boss-preavis:excavatrice:5'); // (le préavis de l'Excavatrice-pilleuse, assaut 12)
     expect(preavisBoss(5, 3, 12)).toBeNull();
-    expect(preavisBoss(3, 3, 11)).toBeNull();
-    expect(preavisBoss(3, 4, 9, true)).toBeNull();
+    expect(preavisBoss(5, 3, 16)?.id).toBe('boss-preavis:5'); // (le Mécha, attendu à l'assaut 17)
+    expect(preavisBoss(5, 3, 17)).toBeNull();
+    expect(preavisBoss(3, 3, 12)).toBeNull();
+    expect(preavisBoss(3, 4, 8, true)).toBeNull();
   });
   it('texte : attendre le stade 4 au stade 3, assaut 11 au stade 4, identifiant par planète', () => {
-    const a = preavisBoss(3, 3, 8)!;
+    const a = preavisBoss(3, 3, 14)!;
     expect(a.texte).toBe('Un Mécha-goliath viendra à l’assaut qui suivra ton arrivée au stade 4 : vise le stade 4 et garde des créatures en réserve.');
     expect(a.id).toBe('boss-preavis:3');
-    expect(preavisBoss(3, 4, 8)!.texte).toBe('Un Mécha-goliath accompagnera l’assaut 11 : garde des créatures en réserve.');
+    expect(preavisBoss(3, 4, 14)!.texte).toBe('Un Mécha-goliath accompagnera l’assaut 17 : garde des créatures en réserve.');
     expect(preavisBoss(2, 3, 8)!.id).not.toBe(a.id);
     expect(a.texte).not.toMatch(TIRET);
     expect(a.texte).not.toContain('case');
@@ -196,6 +202,8 @@ describe('préavis du premier boss', () => {
     s.waves.number = 10;
     expect(bossProchain(s, false, true)).toEqual({ boss: 'croiseur', assaut: 15 });
     s.evo.stage = 4; s.waves.drawnFor = 10; s.waves.boss = null;
-    expect(bossProchain(s)).toEqual({ boss: 'mecha', assaut: 11 });
+    expect(bossProchain(s)).toEqual({ boss: 'excavatrice', assaut: 12 });
+    s.waves.number = 16; s.waves.drawnFor = 16;
+    expect(bossProchain(s)).toEqual({ boss: 'mecha', assaut: 17 });
   });
 });

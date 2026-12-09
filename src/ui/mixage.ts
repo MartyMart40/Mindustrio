@@ -67,7 +67,7 @@ export const ECHELLE_SFX: Readonly<Record<string, number>> = {
   pompePlante: 0.9, pompeAspire: 0.7, pompeRend: 0.9, regieRepli: 0.8, regieAntenne: 0.9,
   // signatures d'arrivée des boss d'épreuve : discrètes, elles accompagnent le grondement générique du boss
   arriveRouleau: 0.6, arriveGyro: 0.6, arriveMoisson: 0.6, arrivePhare: 0.55, arrivePompe: 0.6, arriveRegie: 0.55, arrivePortique: 0.65,
-  portiqueBip: 0.7, portiqueImpact: 0.85, phareFaisceau: 0.6,
+  portiqueBip: 0.7, portiqueImpact: 0.85, phareFaisceau: 0.6, arriveExcav: 0.6, excavCreuse: 0.75, excavBourrage: 0.85,
   zepBombe: 0.75,
   // lance-ciel : fwoump grave et sec, fréquent (plusieurs organes), sous les alertes
   fwoump: 0.7,

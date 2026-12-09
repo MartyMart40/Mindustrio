@@ -219,7 +219,7 @@ describe('assauts', () => {
     expect(count(q10)).toBe(0);
     expect(q10).not.toContain('mecha'); // l'assaut 10 est ordinaire
     const stade4 = makeState(); stade4.evo.stage = 4; stade4.planet = 3; // (planète 3 : pas de Moissonneuse à l'assaut 11)
-    const q11 = startWave(stade4, 11);
+    const q11 = startWave(stade4, 17); // (l'Excavatrice-pilleuse tient l'assaut 12, le Croiseur le 15 : premier assaut libre, le 17)
     expect(count(q11)).toBe(0);
     expect(q11[q11.length - 1]).toBe('mecha'); // le premier Mécha anticipé, une fois le stade 4 atteint
     const q20 = startWave(makeState(), 20);
@@ -257,7 +257,7 @@ describe('assauts', () => {
     s.planet = 3; // (planète 3 : pas de Moissonneuse à l'assaut 11)
     s.waves.number = 9; s.waves.phase = 'calme';
     expect(previewWave(s).mecha).toBe(0);
-    s.waves.number = 10; s.waves.phase = 'assaut'; s.evo.stage = 3; // le prochain est le 11, avant le stade 4 : pas de Mécha
+    s.waves.number = 16; s.waves.phase = 'assaut'; s.evo.stage = 3; // le prochain est le 17 (premier assaut libre après l'Excavatrice 12 et le Croiseur 15), avant le stade 4 : pas de Mécha
     expect(previewWave(s).mecha).toBe(0);
     s.evo.stage = 4;
     expect(previewWave(s).mecha).toBe(1);

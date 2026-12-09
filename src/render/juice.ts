@@ -405,6 +405,26 @@ export class Juice {
         if (this.vis(ev.x, ev.y, 14)) this.shake(2);
         break;
       }
+      case 'excavVise': {
+        // l'excavatrice choisit une racine : une onde jaune sur la racine visée
+        this.ring(ev.tx, ev.ty, 0.5, 3.2, 0.9, C_TERRE2, 0.3, true);
+        break;
+      }
+      case 'excavPlante': {
+        // la roue descend : onde de terre, gerbe, un tremblement bref (rien en Effets réduits)
+        this.ring(ev.x, ev.y, 0.6, 5, 0.9, C_TERRE, 0.3, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 22, 0.7, 3.4, 0.9, 0.15, C_TERRE, C_TERRE2, 3);
+        if (this.vis(ev.x, ev.y, 14)) this.shake(2);
+        break;
+      }
+      case 'excavBourrage': {
+        // la roue se bourre : onde rouge, c'est la fenêtre
+        this.ring(ev.x, ev.y, 0.6, 6, 1.0, C_ROUGE, 0.3, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 14, 0.5, 2.4, 0.8, 0.12, C_TERRE, C_TERRE2, 3);
+        break;
+      }
       case 'pompePlante': {
         // la Pompe-vampire se plante : onde de choc verte, gerbe de terre, un tremblement bref (rien en Effets réduits)
         this.ring(ev.x, ev.y, 0.6, 7, 1.0, C_BIO, 0.3, true);

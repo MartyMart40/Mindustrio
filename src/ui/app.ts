@@ -138,7 +138,7 @@ import { suiviAssautVide, suivreAssautReplie } from './replie';
 import { Hud, nodeLabel } from './hud';
 import { TOOL_KEYS, TOUCHES_ACTIONS, TOUCHES_PANNEAUX, TOUCHES_VUE, directionCurseur } from './raccourcis';
 import { sonsBoss } from './sonsBoss';
-import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien, bossConseilReseau, bossConseilNuit, bossConseilStock, bossConseilRalliement, branchesFragilesIndice, recompenseTexte } from './boss';
+import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien, bossConseilReseau, bossConseilNuit, bossConseilStock, bossConseilRalliement, bossConseilRecolte, branchesFragilesIndice, recompenseTexte } from './boss';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
 import { CONSEIL_CONVOI, GROUPE_CONVOI, aDesBibittesDAttaque, convoiAnnonceJournal, convoiAnnonceTexte, convoiArriveTexte, convoiBilan, convoiCamionTexte } from './convoi';
@@ -3020,6 +3020,7 @@ export function mount(root: HTMLElement): void {
             { const nu = bossConseilNuit(game, ev.boss); if (nu !== null) adviseOnce('boss-nuit', nu); }
             { const ra = bossConseilRalliement(game, ev.boss); if (ra !== null) adviseOnce('boss-ralliement', ra); }
             { const st = bossConseilStock(game, ev.boss); if (st !== null) adviseOnce('boss-stock', st); }
+            { const rc = bossConseilRecolte(game, ev.boss); if (rc !== null) adviseOnce('boss-recolte', rc); }
             { const dca = bossConseilAerien(game, ev.boss); if (dca !== null) adviseOnce(ev.boss === 'gyrodyne' ? 'boss-dca-gyrodyne' : 'boss-dca', dca); }
             sfx.play('alerte');
           }
@@ -3133,6 +3134,21 @@ export function mount(root: HTMLElement): void {
         case 'gyroRage':
           hud.toast('Le Gyrodyne-faucheur fume : il est presque à terre, mais il accélère ses passes.', 'good', { x: ev.x, y: ev.y }, 'boss-rage');
           break;
+        case 'excavVise':
+          // l'excavatrice choisit une racine : cadre jaune au sol, le temps de sortir la défendre
+          adviseOnce('excav-vise', 'Quatre équerres jaunes au sol : l’Excavatrice-pilleuse roule vers cette racine pour y creuser. Tant qu’elle creuse, les racines autour d’elle ne te livrent plus rien. Envoie ta meute là-bas avec le drapeau de ralliement, ou pose des épines à côté.');
+          break;
+        case 'excavPlante':
+          hud.toast('L’Excavatrice-pilleuse creuse : les racines dans le cercle hachuré ne te livrent plus rien, leur récolte part dans sa benne.', 'bad', { x: ev.x, y: ev.y }, 'excav-plante');
+          break;
+        case 'excavBourrage':
+          // la roue se bourre : l'excavatrice est arrêtée et exposée, c'est le moment de lancer la meute
+          adviseOnce('excav-bourrage', 'La roue de l’Excavatrice-pilleuse est bourrée : flèche relevée, trappe ouverte, triangles rouges pointés vers elle. Elle est arrêtée ' + Math.round(BOSS.excavatrice.bourrage / TPS) + ' s et subit ' + Math.round(BOSS.excavatrice.ouvert * 100) + ' % des dégâts : frappe maintenant.');
+          hud.toast('Roue bourrée : l’Excavatrice-pilleuse est exposée, frappe maintenant !', 'good', { x: ev.x, y: ev.y }, 'excav-bourrage');
+          break;
+        case 'excavRend':
+          { const t = recompenseTexte(ev.rendu); if (t !== '') hud.toast('La benne de l’Excavatrice-pilleuse se renverse : ' + t + ' te reviennent.', 'good', { x: ev.x, y: ev.y }, 'excav-rend'); }
+          break;
         case 'portiqueMarque':
           // le portique annonce ses points de largage : anneaux rouges au sol, quelques secondes pour réagir
           adviseOnce('portique-marque', 'Des anneaux rouges au sol : le Portique-largueur va lâcher une escouade sur chaque point dans ' + Math.round(BOSS.portique.marque / TPS) + ' s, sur plusieurs côtés de ton cerveau. Déplace ton drapeau de ralliement vers le front le plus faible, puis lance ta meute sur le portique quand il est vide.');
@@ -3163,6 +3179,7 @@ export function mount(root: HTMLElement): void {
           break;
         case 'bossRepart':
           hud.banner(HUMANS[ev.boss].name + ' repart', false);
+          if (ev.boss === 'excavatrice') { hud.toast('L’Excavatrice-pilleuse repart avec sa benne : la récolte qu’elle a détournée est perdue. Des épines près de tes racines, ou une meute envoyée sur elle quand sa roue se bourre, l’auraient abattue.', 'info', { x: ev.x, y: ev.y }, 'boss'); break; }
           if (ev.boss === 'pompe') { hud.toast('La Pompe-vampire repart avec sa cuve : ce qu’elle a aspiré est perdu. Plus de défense autour du cerveau l’aurait abattue à temps.', 'info', { x: ev.x, y: ev.y }, 'boss'); break; }
           hud.toast(HUMANS[ev.boss].name + ' s’éloigne, sans avoir été abattu : pas de butin. Une défense antiaérienne plus solide aurait pu le terrasser.', 'info', { x: ev.x, y: ev.y }, 'boss');
           break;

@@ -57,7 +57,7 @@ export function courbeEcretage(n = 2049): Float32Array<ArrayBuffer> {
 export const MAX_PAR_SON: Readonly<Record<string, number>> = {
   assaut: 1, repousse: 1, alerte: 1, defaite: 1, essaim: 1, conquete: 1, stade: 1, forteresse: 1, bastion: 1, famine: 1, croissance: 1,
   mega: 1, serpent: 1, rugissement: 2, krakenGronde: 1, boss: 1, bossChute: 1, arbre: 1, archeEnvol: 1, archeAiles: 1,
-  tempeteVent: 1, ruche: 1, comete: 1, eclipse: 1, chute: 1, impact: 1, debarque: 1, zepSiffle: 2, rouleauSifflet: 1, gyroAlerte: 1, gyroRafale: 1, gyroRotor: 1, moissonScie: 1, moissonCoupe: 2, moissonSurchauffe: 1, phareBourdon: 1, phareExtinction: 1, phareLanterne: 2, pompePlante: 1, pompeAspire: 1, pompeRend: 2, regieRepli: 1, regieAntenne: 2, arriveRouleau: 1, arriveGyro: 1, arriveMoisson: 1, arrivePhare: 1, arrivePompe: 1, arriveRegie: 1, arrivePortique: 1, portiqueBip: 1, portiqueImpact: 2, phareFaisceau: 1, libelluleBourdon: 2,
+  tempeteVent: 1, ruche: 1, comete: 1, eclipse: 1, chute: 1, impact: 1, debarque: 1, zepSiffle: 2, rouleauSifflet: 1, gyroAlerte: 1, gyroRafale: 1, gyroRotor: 1, moissonScie: 1, moissonCoupe: 2, moissonSurchauffe: 1, phareBourdon: 1, phareExtinction: 1, phareLanterne: 2, pompePlante: 1, pompeAspire: 1, pompeRend: 2, regieRepli: 1, regieAntenne: 2, arriveRouleau: 1, arriveGyro: 1, arriveMoisson: 1, arrivePhare: 1, arrivePompe: 1, arriveRegie: 1, arrivePortique: 1, portiqueBip: 1, portiqueImpact: 2, arriveExcav: 1, excavCreuse: 1, excavBourrage: 1, phareFaisceau: 1, libelluleBourdon: 2,
   // noctules : un seul cri de réveil et un seul froissement à la fois, deux petits cris d’éblouissement, une éclosion
   noctuleReveil: 1, noctuleAiles: 1, noctuleEbloui: 2, noctuleEclot: 1,
   // brouilleur : un seul grésillement à la fois
