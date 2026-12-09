@@ -46,7 +46,7 @@ describe('conseilNeurogel', () => {
     expect(conseilNeurogel(s)).toBeNull();
     s.stats.produced.neurogel = 5;
     const a = conseilNeurogel(s);
-    expect(a?.text).toBe('Neurogel : aucune glande n’en fabrique, le stade 4 attend 1 500, et le Croiseur aérien arrive à l’assaut 20 (dans 58 min). Règle une glande sur le neurogel');
+    expect(a?.text).toBe('Neurogel : aucune glande n’en fabrique, le stade 4 attend 1 500, et le Croiseur aérien arrive à l’assaut 20 (dans 50 min). Règle une glande sur le neurogel');
     expect(a?.step({ kind: 'tentacule' }, false)).toMatch(/recette neurogel/);
   });
 

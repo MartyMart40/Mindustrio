@@ -80,7 +80,7 @@ export { TOOL_KEYS };
 import { montrerZoneCopie, partagerDepuisClic } from './partage';
 import { modDe, nombreEspaces, resteDefi, scoreDe, texteDePartage } from '../sim/defi';
 import type { InfoDefiAccueil, ResultatDefi } from './defiJour';
-import { bossBarre, bossProchain, bossResume } from './boss';
+import { bossBarre, bossProchain, bossResume, humainsRestantsHorsBoss } from './boss';
 import { decoderProgression } from './progression';
 import type { Entrees } from './progression';
 
@@ -3670,7 +3670,7 @@ export class Hud {
       return;
     }
     if (this.bossEl.hidden) this.bossEl.hidden = false;
-    const restants = state.waves.phase === 'assaut' ? state.waves.queue.length + state.humans.size : 0;
+    const restants = humainsRestantsHorsBoss(state);
     const key = restants + '|' + b.type + ':' + b.etat + ':' + b.pct + ':' + b.autres + ':' + b.nacelles.map((v) => Math.ceil(v * 4)).join('') + ':' + (b.cuve === null ? '' : Math.round(b.cuve * 50));
     if (key === this.bossKey) return;
     this.bossKey = key;
