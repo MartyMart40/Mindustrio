@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(125);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Planète 1 : la fin qui brasse', 'Zeppelin plus tôt, boss qui sonnent', 'Une consigne pendant l’assaut', 'Fiche d’outil discrète', 'Nouveau boss : le Portique-largueur', 'Un meilleur premier contact']);
+    expect(NOUVEAUTES[0].version).toBe(126);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Chaque boss te dit quoi faire', 'Planète 1 : la fin qui brasse', 'Zeppelin plus tôt, boss qui sonnent', 'Une consigne pendant l’assaut', 'Fiche d’outil discrète', 'Nouveau boss : le Portique-largueur']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {

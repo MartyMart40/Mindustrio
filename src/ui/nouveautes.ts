@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 126,
+    titre: 'Chaque boss te dit quoi faire',
+    date: '2026-12-09',
+    points: [
+      'Pendant un combat, chaque boss a sa consigne selon sa phase, même pastille Objectifs fermée : « Largage imminent : renforce sous les anneaux », « Lanterne exposée : frappe maintenant », « Pompe plantée : abats-la pour tout récupérer », « Passe annoncée : meute hors de la ligne »…',
+      'L’ADN se découvre mieux : message au premier ADN avec un bouton vers la catégorie ADN, mot « ADN » dans la barre de ressources, pastille ambre sur le premier rang achetable, conseil quand un Fossile génétique est proche.',
+    ],
+  },
+  {
     version: 125,
     titre: 'Planète 1 : la fin qui brasse',
     date: '2026-12-09',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Dès la planète 4, à l’assaut 22 : une grue à portique géante qui largue des escouades autour de ton cerveau. Des anneaux rouges au sol montrent où les conteneurs tomberont, 5 s avant : 2 fronts, puis 3, puis 4. Une fois vide, elle s’arrête et encaisse 150 % des dégâts. Elle ne touche jamais au cerveau.',
       'Rouleau-forge mieux préparé : dès l’assaut 2, un préavis chiffré (4 épines et 2 parois du côté de l’attaque), une consigne avec le côté et le geste dans Objectifs, puis pendant le combat « attends la soupape » et « frappe maintenant ». À la souris, tous les textes disent « clique ».',
-    ],
-  },
-  {
-    version: 120,
-    titre: 'Un meilleur premier contact',
-    date: '2026-12-09',
-    points: [
-      'L’encart « Pour commencer » s’affiche enfin après l’histoire, avec le jeu en pause et les gestes de base. Le « ? » ouvre le Codex sur les règles utiles au début plutôt que sur des choses pas encore vues.',
-      'À la souris, les consignes disent « clique » et non plus « touche ». Les cartes de stade nomment la matière qui manque. Les ombres des nuages se dessinent environ trois fois plus vite.',
     ],
   },
 ];
