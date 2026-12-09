@@ -1,6 +1,6 @@
 /** Sites de la carte, paliers et pluriel des unités : logique d'interface sans DOM. */
 import { describe, expect, it } from 'vitest';
-import { PALIERS, HUMANS, SITES, BOONS } from '../../src/content/content';
+import { PALIERS, HUMANS, SITES, SITE_RULES, BOONS } from '../../src/content/content';
 import { createGame } from '../../src/sim/sim';
 import { paliersStatus } from '../../src/sim/sites';
 import { nearestOpenSite, siteLines, siteNear, siteProgress } from '../../src/render/sites';
@@ -30,6 +30,21 @@ describe('sites de la carte', () => {
     expect(n).not.toBeNull();
     q.done = true;
     expect(nearestOpenSite(s, s.brain.x, s.brain.y)).not.toBe(q);
+  });
+
+  it('la fiche d’un fossile génétique annonce l’ADN, et le repère de bord le distingue des autres sites', () => {
+    const s = createGame(3);
+    const f = (s.sites ?? []).find((q) => q.kind === 'fossile');
+    expect(f).toBeDefined();
+    const lines = siteLines(s, f!);
+    expect(lines[0].t).toBe(SITES.fossile.name);
+    expect(lines.some((l) => l.t.includes('+' + SITE_RULES.fossile.adn + ' ADN'))).toBe(true);
+    expect(lines.some((l) => /relié/.test(l.t))).toBe(true);
+    expect(nearestOpenSite(s, s.brain.x, s.brain.y, true)?.kind).toBe('fossile');
+    expect(nearestOpenSite(s, s.brain.x, s.brain.y)?.kind).not.toBe('fossile');
+    f!.done = true;
+    expect(siteLines(s, f!).some((l) => /Vidé/.test(l.t))).toBe(true);
+    for (const l of lines) expect(l.t).not.toMatch(NO_DASH);
   });
 
   it('aucun tiret long dans les fiches ni les paliers', () => {

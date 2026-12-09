@@ -90,7 +90,7 @@ export function calculerScore(state: GameState): DefiScore {
   const biomasse = Math.floor(state.stats.absorbed.biomasse || 0);
   const humains = state.stats.humansKilled * 10;
   let n = 0;
-  for (const s of state.sites ?? []) if (s.done) n++;
+  for (const s of state.sites ?? []) if (s.done && s.kind !== 'fossile') n++;
   const sites = n * 500;
   const stade = Math.max(0, state.evo.stage - 1) * 1000;
   return { total: biomasse + humains + sites + stade, biomasse, humains, sites, stade };

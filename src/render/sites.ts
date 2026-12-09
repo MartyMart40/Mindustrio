@@ -3,7 +3,7 @@
  * barre de capture, repère au bord de l'écran, points de mini-carte et fiche d'infobulle.
  * Les données viennent de state.sites (voir src/sim/sites.ts) ; rien ici ne modifie l'état.
  */
-import { BOONS, SITES } from '../content/content';
+import { BOONS, SITES, SITE_RULES } from '../content/content';
 import { tkey } from '../sim/types';
 import type { GameState, Site, SiteKind } from '../sim/types';
 import { OUTLINE, shade } from './shapes';
@@ -17,6 +17,7 @@ export const SITE_COLORS: Record<SiteKind, string> = {
   couvain: '#e59bff',
   cocon: '#8a4fd8',
   antenne: '#5fb0ff',
+  fossile: '#ffb454',
 };
 
 /** Pourcentage de capture entier (0..100). */
@@ -58,7 +59,11 @@ export function siteLines(state: GameState, site: Site): SiteLine[] {
     out.push({ t: site.done ? 'Détruite : le répit entre les assauts est plus long' : def.desc, cls: site.done ? 'ok' : 'dim' });
     return out;
   }
-  if (site.kind === 'relique' && site.boon !== undefined && BOONS[site.boon] !== undefined) {
+  if (site.kind === 'fossile') {
+    out.push({ t: '+' + SITE_RULES.fossile.adn + ' ADN fossile, une seule fois', cls: 'ok' });
+    out.push({ t: site.done ? 'Vidé : l’ADN est dans ta réserve' : def.desc, cls: 'dim' });
+    if (site.done) return out;
+  } else if (site.kind === 'relique' && site.boon !== undefined && BOONS[site.boon] !== undefined) {
     const b = BOONS[site.boon];
     out.push({ t: 'Bienfait : ' + b.name, cls: 'ok' });
     out.push({ t: b.desc, cls: 'dim' });
@@ -75,11 +80,11 @@ export function siteLines(state: GameState, site: Site): SiteLine[] {
   return out;
 }
 
-/** Site non capturé le plus proche du cerveau (pour le repère de bord), ou null. */
-export function nearestOpenSite(state: GameState, x: number, y: number): Site | null {
+/** Site non capturé le plus proche du cerveau (pour le repère de bord), ou null. `fossile` : parmi les fossiles génétiques seulement ; sinon, tous les autres sites. */
+export function nearestOpenSite(state: GameState, x: number, y: number, fossile = false): Site | null {
   let best: Site | null = null, bd = Infinity;
   for (const s of state.sites ?? []) {
-    if (s.done) continue;
+    if (s.done || (s.kind === 'fossile') !== fossile) continue;
     const d = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y);
     if (d < bd) { bd = d; best = s; }
   }
@@ -163,6 +168,54 @@ function drawCocon(g: Ctx, x: number, y: number, k: number, t: number, done: boo
   g.beginPath(); g.ellipse(x, y, (0.2 + frac * 0.35) * k, (0.3 + frac * 0.45) * k, 0, 0, TAU); g.fill();
 }
 
+/** Fossile génétique : un ossement ambré à moitié sorti de la terre, avec un halo qui respire (grisé une fois vidé). */
+function drawFossile(g: Ctx, x: number, y: number, k0: number, t: number, done: boolean): void {
+  const k = k0 * 1.3;
+  const amb = done ? '#8a7c66' : SITE_COLORS.fossile;
+  if (!done) {
+    const p = 0.5 + Math.sin(t * 2.6) * 0.5;
+    g.fillStyle = 'rgba(255,180,84,' + (0.16 + p * 0.14) + ')';
+    disc(g, x, y, (1.5 + p * 0.2) * k); g.fill();
+    g.fillStyle = 'rgba(255,226,160,' + (0.1 + p * 0.1) + ')';
+    disc(g, x, y, 0.8 * k); g.fill();
+  }
+  g.fillStyle = 'rgba(0,0,0,0.3)';
+  g.beginPath(); g.ellipse(x + 0.1 * k, y + 0.45 * k, 0.95 * k, 0.28 * k, 0, 0, TAU); g.fill();
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  // monticule de terre
+  g.fillStyle = done ? '#4a4034' : '#5c4630';
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.07 * k;
+  g.beginPath(); g.ellipse(x - 0.05 * k, y + 0.36 * k, 1.0 * k, 0.26 * k, 0, 0, TAU); g.fill(); g.stroke();
+  // côtes : arches étroites et bien séparées qui sortent du sol
+  const arche = (cx: number): void => { g.beginPath(); g.ellipse(cx, y + 0.32 * k, 0.15 * k, 0.55 * k, 0, Math.PI, TAU); g.stroke(); };
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.17 * k;
+  for (let i = -2; i <= 1; i++) arche(x + (i + 0.5) * 0.3 * k);
+  g.strokeStyle = amb; g.lineWidth = 0.08 * k;
+  for (let i = -2; i <= 1; i++) arche(x + (i + 0.5) * 0.3 * k);
+  // épine dorsale
+  g.strokeStyle = OUTLINE; g.lineWidth = 0.16 * k;
+  g.beginPath(); g.moveTo(x - 0.8 * k, y + 0.32 * k); g.lineTo(x + 0.5 * k, y + 0.32 * k); g.stroke();
+  g.strokeStyle = shade(amb, 1.2); g.lineWidth = 0.07 * k;
+  g.beginPath(); g.moveTo(x - 0.8 * k, y + 0.32 * k); g.lineTo(x + 0.5 * k, y + 0.32 * k); g.stroke();
+  // crâne : crâne rond, museau, orbite sombre
+  g.fillStyle = amb; g.strokeStyle = OUTLINE; g.lineWidth = 0.07 * k;
+  g.beginPath(); g.ellipse(x + 0.8 * k, y + 0.12 * k, 0.28 * k, 0.26 * k, 0, 0, TAU); g.fill(); g.stroke();
+  g.beginPath(); g.rect(x + 0.9 * k, y + 0.16 * k, 0.34 * k, 0.15 * k); g.fill(); g.stroke();
+  g.fillStyle = '#1a0f08';
+  g.beginPath(); g.arc(x + 0.82 * k, y + 0.08 * k, 0.075 * k, 0, TAU); g.fill();
+  g.lineCap = 'butt';
+  if (!done) {
+    // brins d'étincelles qui montent
+    g.fillStyle = '#ffe2a0';
+    for (let i = 0; i < 3; i++) {
+      const ph = (t * 0.45 + i * 0.33) % 1;
+      g.globalAlpha = (1 - ph) * 0.9;
+      g.beginPath(); g.arc(x + (i - 1) * 0.5 * k + Math.sin(t * 2 + i) * 0.08 * k, y - 0.1 * k - ph * 1.1 * k, 0.045 * k, 0, TAU); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+}
+
 /** Antenne humaine : bunker bas, mât, parabole, feu rouge qui clignote, ondes. Distincte d'un bastion. */
 export function drawAntenne(g: Ctx, x: number, y: number, u: number, level: number, t: number): void {
   const a = 1.1 * u;
@@ -209,6 +262,7 @@ export function drawSiteIcon(g: Ctx, kind: SiteKind, x: number, y: number, u: nu
   if (kind === 'relique') drawRelique(g, x, y, u, 0.4, false);
   else if (kind === 'couvain') drawCouvain(g, x, y, u, 0.4, false);
   else if (kind === 'cocon') drawCocon(g, x, y, u, 0.4, false, 0.3);
+  else if (kind === 'fossile') drawFossile(g, x, y, u, 0.4, false);
   else drawAntenne(g, x, y, u, 2, 0.1);
 }
 
@@ -241,6 +295,7 @@ export function drawSites(g: Ctx, state: GameState, x0: number, y0: number, x1: 
     }
     if (s.kind === 'relique') drawRelique(g, x, y, k, t, s.done);
     else if (s.kind === 'couvain') drawCouvain(g, x, y, k, t, s.done);
+    else if (s.kind === 'fossile') drawFossile(g, x, y, k, t, s.done);
     else drawCocon(g, x, y, k, t, s.done, frac);
     if (!s.done && frac > 0) {
       // arc de progression autour du site et barre sous le marqueur
@@ -261,10 +316,10 @@ export interface EdgeRect { l: number; t: number; r: number; b: number }
  */
 export function drawSiteArrow(
   g: Ctx, state: GameState, cam: { x: number; y: number; sx(x: number): number; sy(y: number): number }, f: EdgeRect,
-  taken: { sx: number; sy: number }[], hidden: boolean,
+  taken: { sx: number; sy: number }[], hidden: boolean, fossile = false,
 ): { sx: number; sy: number; wx: number; wy: number } | null {
   if (hidden || state.gameOver) return null;
-  const s = nearestOpenSite(state, cam.x, cam.y);
+  const s = nearestOpenSite(state, cam.x, cam.y, fossile);
   if (s === null) return null;
   const wx = s.x + 0.5, wy = s.y + 0.5;
   const px = cam.sx(wx), py = cam.sy(wy);
@@ -327,6 +382,7 @@ export function drawMinimapSites(canvas: HTMLCanvasElement, state: GameState, ra
     g.beginPath();
     if (s.kind === 'relique') { g.moveTo(px, py - r * 1.3); g.lineTo(px + r, py); g.lineTo(px, py + r * 1.3); g.lineTo(px - r, py); }
     else if (s.kind === 'antenne') { g.rect(px - r, py - r, r * 2, r * 2); }
+    else if (s.kind === 'fossile') { g.moveTo(px, py - r * 1.3); g.lineTo(px + r * 1.2, py + r * 0.9); g.lineTo(px - r * 1.2, py + r * 0.9); }
     else g.arc(px, py, r, 0, TAU);
     g.closePath(); g.stroke(); g.fill();
     if (s.kind === 'cocon' && !s.done) { g.fillStyle = '#0a0a10'; g.beginPath(); g.arc(px, py, r * 0.4, 0, TAU); g.fill(); }

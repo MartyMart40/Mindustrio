@@ -95,6 +95,7 @@ function sources(id: ItemId): string[] {
   if (OUTPOST.loot[id]) out.push('Butin d’un avant-poste humain détruit (' + OUTPOST.loot[id] + ')');
   if (SITE_RULES.antenne.loot[id]) out.push('Butin d’une antenne humaine détruite (' + SITE_RULES.antenne.loot[id] + ')');
   if (id === 'adn') {
+    out.push('Fossile génétique sur la carte (' + SITE_RULES.fossile.adn + ' chacun, ' + SITE_RULES.fossile.base + ' à ' + SITE_RULES.fossile.max + ' par planète)');
     out.push('Bastion détruit (' + CONQUEST.bastion.loot.adn + ' chacun), forteresse détruite (' + CONQUEST.fortress.loot.adn + ')');
     out.push('Paliers : ' + PALIERS.filter((q) => q.reward.adn).map((q) => q.name + ' (' + q.reward.adn + ')').join(', '));
     out.push('Pulsions : ' + PULSIONS.filter((q) => q.reward.adn).map((q) => q.name + ' (' + q.reward.adn + ')').join(', '));
@@ -849,16 +850,21 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
 
   // ------------------------------------------------------------ sites de la carte
   const si = section(body, nav, body, 'Sites de la carte');
-  const sk: ('relique' | 'couvain' | 'cocon' | 'antenne')[] = ['relique', 'couvain', 'cocon', 'antenne'];
+  const sk: ('relique' | 'couvain' | 'cocon' | 'antenne' | 'fossile')[] = ['relique', 'couvain', 'cocon', 'antenne', 'fossile'];
   for (const kind of sk) {
     const d = SITES[kind];
     const e = entry(si, icon((g, x, y, u) => drawSiteIcon(g, kind, x, y, u * 0.6), 96), d.name,
       kind === 'antenne' ? 'À détruire' : 'À capturer : ' + Math.round(d.captureTicks / TPS) + ' s de lien');
     h('p', 'vx-hint', d.desc, e);
+    if (kind === 'fossile') facts(e, [
+      ['ADN gagné', SITE_RULES.fossile.adn + ' chacun, une seule fois'],
+      ['Combien', SITE_RULES.fossile.base + ' sur la planète 1, un de plus toutes les ' + SITE_RULES.fossile.parPlanetes + ' planètes, jusqu’à ' + SITE_RULES.fossile.max],
+      ['Où', 'de ' + SITE_RULES.fossile.distMin + ' à ' + SITE_RULES.fossile.distMax + ' tuiles du cerveau, loin des bastions : il faut explorer'],
+    ]);
   }
   const eb = entry(si, null, 'Bienfaits des reliques', 'Un par relique, valable toute la planète');
   facts(eb, Object.keys(BOONS).map((id): [string, string] => [BOONS[id].name, BOONS[id].desc]));
-  h('p', 'vx-hint', 'Les sites sont à ' + SITE_RULES.distMin + ' à ' + SITE_RULES.distMax + ' tuiles du cerveau. Un repère au bord de l’écran montre le plus proche non capturé.', si);
+  h('p', 'vx-hint', 'Les sites sont à ' + SITE_RULES.distMin + ' à ' + SITE_RULES.distMax + ' tuiles du cerveau. Un repère au bord de l’écran montre le plus proche non capturé, un autre (ambre) le fossile génétique le plus proche.', si);
 
   // ------------------------------------------------------------ commandes
   const cm = section(body, nav, body, 'Commandes');

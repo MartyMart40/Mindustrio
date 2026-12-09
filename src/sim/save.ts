@@ -22,7 +22,7 @@ import type { Chunk, CreatureId, GameState, ItemId, Segment } from './types';
 import { tkey } from './types';
 import { growBrain, rebuildDerived } from './tentacles';
 import { generateChunk, planetTargets } from './world';
-import { migrateOldSave, migratePaliersV, seedSites } from './sites';
+import { migrateOldSave, migratePaliersV, seedFossils, seedSites } from './sites';
 
 /**
  * Version du format. 2 : segments compactés (voir packSegments). Les sauvegardes de version 1
@@ -205,6 +205,7 @@ export function deserialize(text: string): GameState {
   state.paliers = Array.isArray(raw.paliers) ? raw.paliers : [];
   state.calmBonus = Number.isFinite(raw.calmBonus) ? raw.calmBonus : 1;
   if (!Array.isArray(raw.sites)) { state.sites = []; seedSites(state); }
+  else if ((state.sites ?? []).length > 0) seedFossils(state); // sauvegarde d’avant les fossiles génétiques : la planète reçoit les siens
   // ADN : la relique « Poche d'ichor » est devenue « Gène fossile » (même place dans l'ordre des bienfaits)
   state.boons = (state.boons ?? []).map((b: string) => (b === 'b_ichor' ? 'b_adn' : b));
   for (const site of state.sites ?? []) if (site.boon === 'b_ichor') site.boon = 'b_adn';

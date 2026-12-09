@@ -2,7 +2,7 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
-import { ARCHE, FANAL, METEO, METEO_WARN, ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, BOSS, estBoss, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
+import { ARCHE, FANAL, METEO, METEO_WARN, ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITES, SITE_RULES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, BOSS, estBoss, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CibleEpargne, CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, Organ, OrganId, PostureId, Pt } from '../sim/types';
 import { canSwarm } from '../sim/planet';
@@ -3240,7 +3240,10 @@ export function mount(root: HTMLElement): void {
             const b = ev.boon !== undefined ? BOONS[ev.boon] : undefined;
             hud.toast('Relique conquise' + (b ? ' : ' + b.name + '.' : '.'), 'good', { x: ev.x, y: ev.y }, 'site-capture', false, undefined, 'Relique conquise' + (b ? ' : ' + b.name + '. ' + b.desc : '.'));
           } else if (ev.kind === 'couvain') hud.toast('Couvain conquis : des créatures éclosent à ton service.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
-          else if (ev.kind === 'cocon') hud.toast('Le colosse naît du cocon : il partira aux sièges.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
+          else if (ev.kind === 'fossile') {
+            hud.toast('Fossile génétique : +' + SITE_RULES.fossile.adn + ' ADN fossile.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
+            adviseOnce('conseil-fossile-capte', 'Conseil : l’ADN fossile s’achète en rangs d’organes dans le panneau Évolution, catégorie ADN. Il reste des fossiles à trouver, loin du cerveau.');
+          } else if (ev.kind === 'cocon') hud.toast('Le colosse naît du cocon : il partira aux sièges.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
           else hud.toast('Antenne détruite : répit allongé. Butin absorbé.', 'good', { x: ev.x, y: ev.y }, 'site-capture');
           writeSave();
           break;
@@ -3381,6 +3384,15 @@ export function mount(root: HTMLElement): void {
   const enVueMonde = (x: number, y: number): boolean => { const sx = cam.sx(x), sy = cam.sy(y); return sx >= 0 && sx <= cam.w && sy >= 0 && sy <= cam.h; };
   function pomperBulles(): void {
     if (game.gameOver) return;
+    // premier fossile génétique en vue : un conseil léger, une seule fois (jamais pendant le tutoriel)
+    if (!tutorialActive(game) && !uiState(game).done.includes('conseil-fossile-vu')) {
+      for (const q of game.sites ?? []) {
+        if (q.kind === 'fossile' && !q.done && enVueMonde(q.x + 0.5, q.y + 0.5)) {
+          adviseOnce('conseil-fossile-vu', 'Un fossile génétique luit sur la carte : relie-le avec un tentacule pendant ' + Math.round(SITES.fossile.captureTicks / TPS) + ' secondes pour gagner ' + SITE_RULES.fossile.adn + ' ADN fossile.');
+          break;
+        }
+      }
+    }
     const now = performance.now();
     const vol = bulles.enCours();
     if (vol !== null && hud.toastAffichee('conseil:bulle-' + vol)) bulles.confirmer(now);

@@ -1,5 +1,5 @@
 // Joueur automatique, pour mesurer l'équilibrage :
-//   npx vite-node scripts/bot.ts [graine] [minutes] [--quiet] [--check] [--difficulte=paisible|normal|brutal] [--planete=N] [--sans-siege] [--nouveautes] [--mesures] [--sans-adn] [--x-adn=N]
+//   npx vite-node scripts/bot.ts [graine] [minutes] [--quiet] [--check] [--difficulte=paisible|normal|brutal] [--planete=N] [--sans-siege] [--nouveautes] [--mesures] [--sans-adn] [--x-adn=N] [--sans-fossiles]
 // Il joue « correctement » sans plus : il dévore les arbres proches, relie le fer puis l'or,
 // pose digesteurs et glandes sur le tapis, passe les stades, pose ses défenses autour du cerveau et
 // taille les branches mortes. La dernière ligne (RESUME ...) sert aux tableaux de mesures.
@@ -1023,6 +1023,7 @@ function verify(i: number): void {
 }
 let lastAbs = 0, lastTrees = 0, lastGold = '';
 let siteCaptures = 0;
+const fossilesCaptes = new Map<number, number>();
 /** convoi de ravitaillement : annoncés, camions détruits, camions arrivés, convois pillés en entier (le bot ne les attaque jamais lui-même). */
 const convoiStats = { annonces: 0, tues: 0, arrives: 0, pilles: 0 };
 let megaBorn = 0;
@@ -1472,10 +1473,13 @@ function reachSites(net: Net): void {
   if (s.growth.length >= 5 || !s.sites || process.argv.includes('--sans-sites')) return;
   const bio = s.stock.biomasse;
   if (bio <= 400) return;
-  let best: Site | null = null, bestFrom: Pt = { x: 0, y: 0 }, bd = 45 * 45;
+  let best: Site | null = null, bestFrom: Pt = { x: 0, y: 0 }, bd = Infinity;
   for (const site of s.sites) {
     if (site.done || site.kind === 'antenne') continue;
     if (site.kind === 'cocon' && bio <= 2500) continue;
+    // fossile génétique (ADN) : loin du cerveau, le bot accepte une pousse plus longue (et seulement avec une réserve confortable)
+    if (site.kind === 'fossile' && (bio <= 700 || process.argv.includes('--sans-fossiles'))) continue;
+    const lim0 = site.kind === 'fossile' ? 150 * 150 : 45 * 45;
     const k = tkey(site.x, site.y);
     const lim = aimed.get(k);
     if (lim === -1 || (lim !== undefined && s.tick <= lim)) continue;
@@ -1484,12 +1488,17 @@ function reachSites(net: Net): void {
     for (let dy = -1; dy <= 1 && !touched; dy++) for (let dx = -1; dx <= 1; dx++) if (s.segments.has(tkey(site.x + dx, site.y + dy))) { touched = true; break; }
     if (touched) continue;
     const near = nearestFrom(net, site);
-    if (near.d2 < bd) { bd = near.d2; best = site; bestFrom = near.from; }
+    if (near.d2 < lim0 && near.d2 < bd) { bd = near.d2; best = site; bestFrom = near.from; }
   }
   if (best === null) return;
   const k = tkey(best.x, best.y);
   const plan = planGrowth(s, bestFrom, best);
   const end = plan.path[plan.path.length - 1];
+  if (best.kind === 'fossile' && plan.ok && plan.path.length > 0 && (end.x !== best.x || end.y !== best.y) && bio - plan.cost >= 300) {
+    // fossile au-delà de la portée d'une pousse (maxPath) : on avance par étapes, la suivante part du bout du tentacule
+    if (push(bestFrom, end, 'site')) aimed.set(k, s.tick + plan.path.length * TENTACLE.growTicks + 5 * TPS);
+    return;
+  }
   if (plan.path.length === 0 || end.x !== best.x || end.y !== best.y) {
     const f = (failures.get(k) ?? 0) + 1;
     failures.set(k, f);
@@ -1760,7 +1769,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
     else if (e.type === 'krakenNoie') kra.noyes++;
     else if (e.type === 'krakenFouet') kra.fouets++;
     else if (e.type === 'arbreVolee') arb.spores += e.n;
-    else if (e.type === 'siteCapture') { journal.push(`P${s.planet} site ${e.kind} ${now(i)}`); siteCaptures++; }
+    else if (e.type === 'siteCapture') { journal.push(`P${s.planet} site ${e.kind} ${now(i)}`); siteCaptures++; if (e.kind === 'fossile') fossilesCaptes.set(s.planet, (fossilesCaptes.get(s.planet) ?? 0) + 1); }
   }
   for (const e of s.events) {
     if (e.type === 'convoiAnnonce') convoiStats.annonces++;
@@ -1856,7 +1865,7 @@ console.log(`VAGUES graine ${seed} | humains par assaut : ${[...vag].map(([k, v]
   const f3 = (n: number): string => n.toFixed(3);
   console.log(`PERF graine ${seed} | par tic (ms) : moy ${f3(tout.moy)} p95 ${f3(tout.p95)} max ${f3(tout.max)} | dernier tiers : moy ${f3(fin.moy)} p95 ${f3(fin.p95)} max ${f3(fin.max)}`);
   const rangs = Object.keys(s.evo.levels).filter((k) => k.startsWith('adn_')).map((k) => `${k.slice(4)} ${s.evo.levels[k]}`).join(' ') || 'aucun';
-  console.log(`ADN graine ${seed} | gagné par planète : ${[...adnGain].map(([p, v]) => `P${p} ${v}`).join(' ') || 'aucun'} | premier rang ${adnPremier < 0 ? 'jamais' : adnPremier.toFixed(1) + ' min'} | en stock ${s.stock.adn} | rangs (planète ${s.planet}) : ${rangs}`);
+  console.log(`ADN graine ${seed} | gagné par planète : ${[...adnGain].map(([p, v]) => `P${p} ${v}`).join(' ') || 'aucun'} | premier rang ${adnPremier < 0 ? 'jamais' : adnPremier.toFixed(1) + ' min'} | en stock ${s.stock.adn} | fossiles captés : ${[...fossilesCaptes].map(([p, v]) => `P${p} ${v}`).join(" ") || "aucun"} | rangs (planète ${s.planet}) : ${rangs}`);
 }
 console.log(`DOCTRINES graine ${seed} | ${Object.entries(raids.doctrines).map(([k, v]) => `${k} ${v}`).join(' ')} | incidents ${Object.entries(raids.incidents).map(([k, v]) => `${k} ${v}`).join(' ') || 'aucun'} | convois pillés ${raids.pille}`);
 if (debit) console.log('DEBIT graine ' + seed + ' | ' + debitParStade.map((l, k) => { if (!l.length) return ''; const t = [...l].sort((a, b) => a - b); return 'stade ' + k + ' moy ' + Math.round(l.reduce((a, b) => a + b, 0) / l.length) + ' p90 ' + t[Math.floor(t.length * 0.9)] + ' max ' + t[t.length - 1] + ' (' + l.length + ' min)'; }).filter((x) => x).join(' | '));
