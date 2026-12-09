@@ -148,6 +148,12 @@ export interface OptsOmbres {
 
 const tampon: Nuage[] = [];
 
+/** Tampon basse résolution : les nuages sont des taches floues, on les compose en petit puis on étire une seule fois. */
+let tamponBas: HTMLCanvasElement | null = null;
+/** diamètre minimal, en pixels du tampon, d'un nuage composé en basse résolution */
+const PX_MIN_NUAGE = 48;
+const FACTEUR_MAX = 4;
+
 /** Pose les ombres dans le repère monde courant (une tuile = une unité). Retourne le nombre de nuages dessinés. */
 export function dessinerOmbresNuages(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, time: number, o: OptsOmbres): number {
   if (!ombresActives(o.qualite, o.contraste, o.nuit)) return 0;
@@ -156,6 +162,46 @@ export function dessinerOmbresNuages(g: CanvasRenderingContext2D, x0: number, y0
   if (n === 0) return 0;
   const k = p.alpha * lumiereJour(o.nuit) * (o.calme ? 0.8 : 1);
   const prec = g.globalAlpha;
+  // Un nuage mesure des dizaines de tuiles : de près, il couvre l'écran entier et sa copie coûte cher en remplissage.
+  // On compose donc les nuages dans un tampon réduit d'un facteur f, puis on l'étire d'un coup sur l'écran.
+  const m = g.getTransform();
+  let plusPetit = Infinity;
+  for (let i = 0; i < n; i++) { const d = 2 * Math.min(tampon[i].rx, tampon[i].ry); if (d < plusPetit) plusPetit = d; }
+  const f = Math.max(1, Math.min(FACTEUR_MAX, Math.floor(plusPetit * m.a / PX_MIN_NUAGE)));
+  const cv = g.canvas;
+  if (f > 1 && typeof document !== 'undefined' && cv.width > 0 && cv.height > 0) {
+    const bw = Math.ceil(cv.width / f), bh = Math.ceil(cv.height / f);
+    let t = tamponBas;
+    if (!t) { t = document.createElement('canvas'); tamponBas = t; }
+    if (t.width !== bw || t.height !== bh) { t.width = bw; t.height = bh; }
+    const tg = t.getContext('2d');
+    if (tg) {
+      tg.setTransform(1, 0, 0, 1, 0, 0);
+      tg.globalAlpha = 1;
+      tg.clearRect(0, 0, bw, bh);
+      tg.setTransform(m.a / f, 0, 0, m.d / f, m.e / f, m.f / f);
+      let ok = true;
+      for (let i = 0; i < n; i++) {
+        const c = tampon[i], s = lutin(c.forme, p.rgb);
+        if (!s) { ok = false; break; }
+        tg.globalAlpha = Math.min(1, k * c.a);
+        tg.drawImage(s, c.x - c.rx, c.y - c.ry, c.rx * 2, c.ry * 2);
+      }
+      if (ok) {
+        g.save();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.globalAlpha = 1;
+        // sans lissage : l'étirement lissé est très lent sans GPU, et les nuages sont déjà des dégradés très doux
+        const lisse = g.imageSmoothingEnabled;
+        g.imageSmoothingEnabled = false;
+        g.drawImage(t, 0, 0, bw, bh, 0, 0, bw * f, bh * f);
+        g.imageSmoothingEnabled = lisse;
+        g.restore();
+        g.globalAlpha = prec;
+        return n;
+      }
+    }
+  }
   for (let i = 0; i < n; i++) {
     const c = tampon[i], s = lutin(c.forme, p.rgb);
     if (!s) break;
