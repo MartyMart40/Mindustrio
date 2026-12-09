@@ -35,6 +35,7 @@ import { avecEclipse, cycleForce, forceMeteo, teinteCycle } from '../render/ciel
 import { eclipseEnCours, forceEclipse } from '../sim/eclipse';
 import { normStyle, paramsStyle } from '../render/style';
 import { niveauBourgeon } from '../render/bourgeon';
+import { PosPrecedentes } from '../render/posPrecedentes';
 import { qualiteEvo } from '../render/evolutionVisuelle';
 import { AmbianceCiel } from '../render/ambianceCiel';
 import { niveauAmbianceCiel } from '../render/ambianceCielMath';
@@ -229,10 +230,11 @@ export function mount(root: HTMLElement): void {
   /** numéro du dernier assaut annoncé une minute à l'avance */
   let warnedWave = 0;
 
+  const posPrec = new PosPrecedentes();
   const overlay: Overlay = {
     hover: null, plan: null, planFrom: null, planTo: null, planLabel: '', planFixed: false, planFinger: null, dragLabel: null, organ: null, ghost: null, colle: null, gestePlans: null, removeAt: null, organCheck: null,
     removeKeys: null, removeOrgan: 0, rangeOrgan: 0, selected: null, focus: null,
-    prevX: new Map(), prevY: new Map(), alpha: 1, waveLabel: '',
+    prevX: posPrec.x, prevY: posPrec.y, alpha: 1, waveLabel: '',
     origin: null, originBrain: false, brainRange: false, rangeAt: null, goal: null, alertAt: null, armed: null, safeTop: 70, safeBottom: 80, sideW: 0, sideBottom: 70, cornerH: 0, showRoute: false, routeHints: false, showWave: false, free: null,
   };
 
@@ -315,7 +317,7 @@ export function mount(root: HTMLElement): void {
     defeatShown = false;
     acc = 0;
     version++;
-    overlay.prevX.clear(); overlay.prevY.clear();
+    posPrec.clear();
     overlay.plan = null; overlay.planFrom = null; overlay.removeKeys = null; overlay.removeOrgan = 0;
     overlay.origin = null; overlay.originBrain = false;
     previewKey = '';
@@ -3854,11 +3856,10 @@ export function mount(root: HTMLElement): void {
   let lacJeu: GameState | null = null;
 
   function snapshot(): void {
-    const px = overlay.prevX, py = overlay.prevY;
-    px.clear(); py.clear();
-    for (const u of game.humans.values()) { px.set(u.id, u.x); py.set(u.id, u.y); }
-    for (const u of game.creatures.values()) { px.set(u.id, u.x); py.set(u.id, u.y); }
-    for (const u of game.animals.values()) { px.set(u.id, u.x); py.set(u.id, u.y); }
+    posPrec.clear();
+    for (const u of game.humans.values()) posPrec.set(u.id, u.x, u.y);
+    for (const u of game.creatures.values()) posPrec.set(u.id, u.x, u.y);
+    for (const u of game.animals.values()) posPrec.set(u.id, u.x, u.y);
   }
 
   function frame(now: number): void {

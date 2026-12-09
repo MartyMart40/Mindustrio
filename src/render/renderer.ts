@@ -56,6 +56,7 @@ import { phareAllume, phareExposee, phareLanterneVive } from '../sim/phare';
 import { VARIANTE_NEUTRE, couleurDouille, couleurVariante, courbeTouche, avanceDouille, opaciteDouille, echellePoussiere, reagitAuxCoups, reculTouche, suspensionCamion, varianteHumain } from './humainsVie';
 import type { Suspension } from './humainsVie';
 import { HumanSprites, estBoss, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger, reperDangerMemo } from './humains';
+import { LutinsTournes } from './lutinsTournes';
 import type { ReperDanger } from './humains';
 import { HaloAssaut } from './haloAssaut';
 import { SilhouettesLoin } from './silhouettesLoin';
@@ -126,6 +127,8 @@ import type { ResolveurCouleurs } from './tracesDessin';
 const TAU = Math.PI * 2;
 /** Humains visibles à partir desquels l'écran est une foule : on y saute les détails qu'on ne distingue plus (poussière des petites machines). */
 const FOULE_HUMAINS = 60;
+/** à partir de ce nombre d'humains visibles, les lutins sont posés pré-tournés par paliers de 22,5 degrés (voir lutinsTournes.ts) */
+const FOULE_LUTINS_TOURNES = 120;
 
 export interface Overlay {
   /** tuile survolée, ou null */
@@ -168,8 +171,8 @@ export interface Overlay {
   /** ce que la fiche d'inspection montre : anneau clair fixe à quatre coins (centre en tuiles, rayon), ou null */
   selected: { x: number; y: number; r: number } | null;
   /** interpolation des unités : positions avant le dernier tic et fraction 0..1 */
-  prevX: Map<number, number>;
-  prevY: Map<number, number>;
+  prevX: { get(id: number): number | undefined };
+  prevY: { get(id: number): number | undefined };
   alpha: number;
   /** affiche la flèche de direction de l'assaut */
   waveLabel: string;
@@ -373,6 +376,7 @@ export class Renderer {
   private cacheCerveau = new CacheCerveau();
   /** lutins des humains par type et par couleur (voir humains.ts) */
   private humSprites = new HumanSprites();
+  private humTournes = new LutinsTournes();
   /** repères de danger de la foule, regroupés par style (un tracé chacun) : vidé à chaque image */
   private readonly reperes = new Map<ReperDanger, Path2D>();
   /** silhouettes de la vue éloignée en lutins, et leurs poses de l'image (canvas, x, y, w, h, échelle : six cases par unité) */
@@ -647,7 +651,7 @@ export class Renderer {
     this.chunks.beginFrame();
     const lichensOn = this.lichensActifs();
     this.decor.beginFrame();
-    this.sprites.beginFrame(); this.humSprites.beginFrame(); this.silLoin.beginFrame(); this.escSprites.beginFrame();
+    this.sprites.beginFrame(); this.humSprites.beginFrame(); this.humTournes.beginFrame(); this.silLoin.beginFrame(); this.escSprites.beginFrame();
     this.chunks.scanTapis(state);
 
     const x0 = cam.wx(0), y0 = cam.wy(0), x1 = cam.wx(cam.w), y1 = cam.wy(cam.h);
@@ -3198,6 +3202,7 @@ export class Renderer {
     const mode = this.pal.mode;
     // foule : les repères de danger ordinaires (anneau orangé ou menthe) sont regroupés en un tracé par style, sous les lutins
     const foule = list.length >= FOULE_HUMAINS;
+    const fouleTournee = droit && list.length >= FOULE_LUTINS_TOURNES;
     let reperes: Map<ReperDanger, Path2D> | null = null;
     for (let i = 0; i < list.length; i++) {
       const h = list[i];
@@ -3276,12 +3281,22 @@ export class Renderer {
       if (droit && hs.get(h.type, col, tm.a, !this.lowDetail, img, vr.casque)) {
         // lutin pré-rendu tourné vers l'est : posé avec cap et balancement (une image clé de la planche si animé)
         const S = hs.size / (Math.round(tm.a * 2) / 2) * vr.echelle;
+        const pre = fouleTournee && !estBoss(h.type) ? this.humTournes.get(hs.canvas!, hs.sx, hs.size, img, LutinsTournes.palier(ha[i] + pose.rot)) : null;
+        if (pre !== null) {
+          // foule : copie déjà tournée au palier voisin, posée sans rotation à pixel entier
+          const Wd = pre.w * (S / hs.size) * tm.a;
+          g.setTransform(1, 0, 0, 1, Math.round(tm.e + (x + rx) * tm.a - Wd / 2), Math.round(tm.f + (y + pose.dy + ry) * tm.a - Wd / 2));
+          g.drawImage(pre.canvas, 0, 0, pre.w, pre.w, 0, 0, Wd, Wd);
+          if (tk > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.7 * tk; g.drawImage(pre.canvas, 0, 0, pre.w, pre.w, 0, 0, Wd, Wd); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
+          g.setTransform(tm);
+        } else {
         // un seul setTransform (translation, rotation, échelle de base) au lieu de save, translate, rotate, restore par unité
         const th = ha[i] + pose.rot, ca = Math.cos(th) * tm.a, sa = Math.sin(th) * tm.a;
         g.setTransform(ca, sa, -sa, ca, tm.e + (x + rx) * tm.a, tm.f + (y + pose.dy + ry) * tm.a);
         g.drawImage(hs.canvas!, hs.sx, 0, hs.size, hs.size, -S / 2, -S / 2, S, S);
         if (tk > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.7 * tk; g.drawImage(hs.canvas!, hs.sx, 0, hs.size, hs.size, -S / 2, -S / 2, S, S); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
         g.setTransform(tm);
+        }
       } else if (img >= 0) drawHuman(g, h.type, x + rx, y + pose.dy + ry, vr.echelle, ha[i] + pose.rot, tempsImage(h.type, img), col, !this.lowDetail, this.neige, img, vr.casque);
       else drawHuman(g, h.type, x, y + pose.dy, vr.echelle, ha[i] + pose.rot, time, col, !this.lowDetail, this.neige, -1, vr.casque);
       if (h.type === 'brouilleur') dessinerBalise(g, x + rx, y + pose.dy + ry, ha[i] + pose.rot, vr.echelle, time, col, this.calm || this.reduced || this.lowDetail, styleCourant());
