@@ -55,7 +55,10 @@ import { posChute } from '../sim/zeppelin';
 import { phareAllume, phareExposee, phareLanterneVive } from '../sim/phare';
 import { VARIANTE_NEUTRE, couleurDouille, couleurVariante, courbeTouche, avanceDouille, opaciteDouille, echellePoussiere, reagitAuxCoups, reculTouche, suspensionCamion, varianteHumain } from './humainsVie';
 import type { Suspension } from './humainsVie';
-import { HumanSprites, estBoss, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger } from './humains';
+import { HumanSprites, estBoss, balancementMarche, contourLointain, poseMarche, phaseHumain, rayonHalo, rayonHumain, rayonLointain, reperDanger, reperDangerMemo } from './humains';
+import type { ReperDanger } from './humains';
+import { HaloAssaut } from './haloAssaut';
+import { SilhouettesLoin } from './silhouettesLoin';
 import { couleurAmi, couleurEnnemi, couleurMatiere, couleurVenin, eclaircir, normMode, paletteCouleurs } from './couleurs';
 import type { PaletteCouleurs } from './couleurs';
 import { getPref } from '../ui/confort';
@@ -121,6 +124,8 @@ import { Traces, reglagesTraces } from './traces';
 import type { ResolveurCouleurs } from './tracesDessin';
 
 const TAU = Math.PI * 2;
+/** Humains visibles à partir desquels l'écran est une foule : on y saute les détails qu'on ne distingue plus (poussière des petites machines). */
+const FOULE_HUMAINS = 60;
 
 export interface Overlay {
   /** tuile survolée, ou null */
@@ -368,6 +373,13 @@ export class Renderer {
   private cacheCerveau = new CacheCerveau();
   /** lutins des humains par type et par couleur (voir humains.ts) */
   private humSprites = new HumanSprites();
+  /** repères de danger de la foule, regroupés par style (un tracé chacun) : vidé à chaque image */
+  private readonly reperes = new Map<ReperDanger, Path2D>();
+  /** silhouettes de la vue éloignée en lutins, et leurs poses de l'image (canvas, x, y, w, h, échelle : six cases par unité) */
+  private readonly silLoin = new SilhouettesLoin();
+  private readonly posesLoin: (HTMLCanvasElement | number)[] = [];
+  /** halo rouge au bord de l'écran, du côté d'où arrive la masse (voir haloAssaut.ts) */
+  private readonly haloAssaut = new HaloAssaut();
   /** lutins de l'escadrille de l'Aérodrome : libellule irisée, scarabée, flaque d'acide (voir escadrille.ts) */
   private escSprites = new LutinsEscadrille();
   /** angles de visée lissés des lance-ciel (voir lanceCielDessin.ts) */
@@ -635,7 +647,7 @@ export class Renderer {
     this.chunks.beginFrame();
     const lichensOn = this.lichensActifs();
     this.decor.beginFrame();
-    this.sprites.beginFrame(); this.humSprites.beginFrame(); this.escSprites.beginFrame();
+    this.sprites.beginFrame(); this.humSprites.beginFrame(); this.silLoin.beginFrame(); this.escSprites.beginFrame();
     this.chunks.scanTapis(state);
 
     const x0 = cam.wx(0), y0 = cam.wy(0), x1 = cam.wx(cam.w), y1 = cam.wy(cam.h);
@@ -772,6 +784,7 @@ export class Renderer {
     this.drawPlanLabels(cam, ov);
     this.drawDragLabel(cam, ov);
     this.drawTargetArrows(state, cam, ov);
+    if (!ov.hideTargets && !this.skip.has('unit')) this.haloAssaut.dessiner(g, state.humans, cam, this.pal.barre.bas, time, this.calm || this.reduced);
     const sa = drawSiteArrow(g, state, cam, this.freeRect(cam, ov), this.arrowHits, !!ov.hideTargets);
     if (sa) { this.arrowHits.push(sa); this.addObst(sa.sx - 9, sa.sy - 9, sa.sx + 9, sa.sy + 9); }
     const sf = drawSiteArrow(g, state, cam, this.freeRect(cam, ov), this.arrowHits, !!ov.hideTargets, true);
@@ -3183,6 +3196,24 @@ export class Renderer {
     const droit = tm.b === 0 && tm.c === 0 && tm.a === tm.d;
     const reg = { calm: this.calm, reduced: this.reduced, lowDetail: this.lowDetail };
     const mode = this.pal.mode;
+    // foule : les repères de danger ordinaires (anneau orangé ou menthe) sont regroupés en un tracé par style, sous les lutins
+    const foule = list.length >= FOULE_HUMAINS;
+    let reperes: Map<ReperDanger, Path2D> | null = null;
+    for (let i = 0; i < list.length; i++) {
+      const h = list[i];
+      if (h.type === 'zeppelin' || estBoss(h.type)) continue;
+      const rep = reperDangerMemo(h.type, mode);
+      if (rep === null) continue;
+      reperes ??= this.reperes;
+      let pa = reperes.get(rep);
+      if (pa === undefined) { pa = new Path2D(); reperes.set(rep, pa); }
+      const r = rayonHalo(h.type);
+      pa.moveTo(hx[i] + r, hy[i]); pa.arc(hx[i], hy[i], r, 0, TAU);
+    }
+    if (reperes !== null) {
+      for (const [rep, pa] of reperes) { g.globalAlpha = rep.alpha; g.strokeStyle = rep.couleur; g.lineWidth = rep.largeur; g.stroke(pa); }
+      g.globalAlpha = 1; reperes.clear();
+    }
     for (let i = 0; i < list.length; i++) {
       const h = list[i], x = hx[i], y = hy[i];
       if (this.pal.contourEnnemi) this.anneauEnnemi(x, y, h.type);
@@ -3191,7 +3222,7 @@ export class Renderer {
         g.save(); g.globalAlpha = 0.22; g.strokeStyle = '#ffe8a0'; g.lineWidth = Math.max(0.03, 1 / this.zoomNow); g.setLineDash([0.25, 0.3]);
         g.beginPath(); g.arc(x, y, HUMANS.renifleur.reveal ?? 7, 0, TAU); g.stroke(); g.restore();
       }
-      const rep = reperDanger(h.type, mode);
+      const rep = h.type === 'zeppelin' || estBoss(h.type) ? reperDangerMemo(h.type, mode) : null; // les autres : déjà tracés en groupe plus haut
       if (rep) {
         g.globalAlpha = rep.alpha; g.strokeStyle = rep.couleur; g.lineWidth = rep.largeur;
         g.beginPath();
@@ -3238,17 +3269,19 @@ export class Renderer {
       if (moving && (h.type === 'camion' || animMarche)) {
         // poussière derrière les machines qui roulent ou marchent (blanche sur la neige) ; le camion en laisse aussi en Basse
         const ep = echellePoussiere(h.type);
-        if (ep > 0) this.convoi.poussiere(g, x, y, ha[i], h.id, time, this.zoomNow, this.calm || this.reduced, this.lowDetail, ep, this.neige ? '#dfe8f0' : '#b9a98a');
+        // foule : la poussière des petites machines ne se voit plus, on n'en garde qu'une sur trois (les grosses et les boss gardent la leur)
+        if (ep > 0 && (!foule || ep >= 2 || h.id % 3 === 0)) this.convoi.poussiere(g, x, y, ha[i], h.id, time, this.zoomNow, this.calm || this.reduced, this.lowDetail, ep, this.neige ? '#dfe8f0' : '#b9a98a');
       }
       if (this.neige && moving && !HUMANS[h.type].flying && !estBoss(h.type)) this.pas.note(h.id, x, y, ha[i], time);
       if (droit && hs.get(h.type, col, tm.a, !this.lowDetail, img, vr.casque)) {
         // lutin pré-rendu tourné vers l'est : posé avec cap et balancement (une image clé de la planche si animé)
         const S = hs.size / (Math.round(tm.a * 2) / 2) * vr.echelle;
-        g.save();
-        g.translate(x + rx, y + pose.dy + ry); g.rotate(ha[i] + pose.rot);
+        // un seul setTransform (translation, rotation, échelle de base) au lieu de save, translate, rotate, restore par unité
+        const th = ha[i] + pose.rot, ca = Math.cos(th) * tm.a, sa = Math.sin(th) * tm.a;
+        g.setTransform(ca, sa, -sa, ca, tm.e + (x + rx) * tm.a, tm.f + (y + pose.dy + ry) * tm.a);
         g.drawImage(hs.canvas!, hs.sx, 0, hs.size, hs.size, -S / 2, -S / 2, S, S);
-        if (tk > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.7 * tk; g.drawImage(hs.canvas!, hs.sx, 0, hs.size, hs.size, -S / 2, -S / 2, S, S); }
-        g.restore();
+        if (tk > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.7 * tk; g.drawImage(hs.canvas!, hs.sx, 0, hs.size, hs.size, -S / 2, -S / 2, S, S); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
+        g.setTransform(tm);
       } else if (img >= 0) drawHuman(g, h.type, x + rx, y + pose.dy + ry, vr.echelle, ha[i] + pose.rot, tempsImage(h.type, img), col, !this.lowDetail, this.neige, img, vr.casque);
       else drawHuman(g, h.type, x, y + pose.dy, vr.echelle, ha[i] + pose.rot, time, col, !this.lowDetail, this.neige, -1, vr.casque);
       if (h.type === 'brouilleur') dessinerBalise(g, x + rx, y + pose.dy + ry, ha[i] + pose.rot, vr.echelle, time, col, this.calm || this.reduced || this.lowDetail, styleCourant());
@@ -3500,23 +3533,34 @@ export class Renderer {
       // repli vers le foyer : anneau clair, lisible aussi en vue éloignée
       if (c.retreat) { const q = get('#8fe0ff'); const rr = r + 0.35; q.moveTo(x + rr, y); q.arc(x, y, rr, 0, TAU); retreatRings.push([x, y, rr]); }
     }
+    // la nuit, le contour sombre se perd dans le sol : un liseré clair dessous détache chaque unité (comme en vue rapprochée)
+    const rime = this.nuitDe(state) > 0.35;
+    const sil = this.silLoin, pose = this.posesLoin;
+    pose.length = 0;
+    const tm = g.getTransform(), droit = tm.b === 0 && tm.c === 0 && tm.a === tm.d;
     for (const h of state.humans.values()) {
       if (h.x < x0 - 2 || h.x > x1 + 2 || h.y < y0 - 2 || h.y > y1 + 2) continue;
       lerp(h.id, h.x, h.y); const x = lx, y = ly;
       const titan = h.type === 'titan' || estBoss(h.type);
       const r = Math.max(rayonLointain(h.type), PX_MIN_LOIN_HUMAIN / this.zoomNow);
-      const p = get(couleurEnnemi(this.pal, h.type, HUMANS[h.type].color));
-      // une silhouette propre à chaque type, lisible même de loin ; pointe vers l'est
-      const pts = contourLointain(h.type);
-      for (let k = 0; k < pts.length; k += 2) { if (k === 0) p.moveTo(x + pts[0] * r, y + pts[1] * r); else p.lineTo(x + pts[k] * r, y + pts[k + 1] * r); }
-      p.closePath();
+      const col = couleurEnnemi(this.pal, h.type, HUMANS[h.type].color);
+      // les unités ordinaires : silhouette pré-rendue, posée sur le pixel (un drawImage au lieu d'un contour et d'un remplissage à tracer)
+      if (!titan && droit && sil.get(h.type, col, this.pal.contourEnnemi, rime, r, tm.a, this.zoomNow)) {
+        const k = tm.a / sil.dq;
+        pose.push(sil.canvas!, Math.round(tm.a * x + tm.e - sil.cx * k), Math.round(tm.a * y + tm.f - sil.cy * k), sil.w, sil.h, sil.dq);
+      } else {
+        const p = get(col);
+        // une silhouette propre à chaque type, lisible même de loin ; pointe vers l'est
+        const pts = contourLointain(h.type);
+        for (let k = 0; k < pts.length; k += 2) { if (k === 0) p.moveTo(x + pts[0] * r, y + pts[1] * r); else p.lineTo(x + pts[k] * r, y + pts[k + 1] * r); }
+        p.closePath();
+      }
       if (titan) { const q = get('#ff7a3c'); const rq = estBoss(h.type) ? 1.1 : 0.5; q.moveTo(x + rq, y); q.arc(x, y, rq, 0, TAU); }
-      const rep = reperDanger(h.type, this.pal.mode);
+      const rep = reperDangerMemo(h.type, this.pal.mode);
       if (rep) { let a2 = dangers.get(rep.couleur); if (!a2) { a2 = new Path2D(); dangers.set(rep.couleur, a2); } const rh = r + 0.2; a2.moveTo(x + rh, y); a2.arc(x, y, rh, 0, TAU); }
     }
     const ce = this.pal.contourEnnemi;
     // la nuit, le contour sombre se perd dans le sol : un liseré clair dessous détache chaque unité (comme en vue rapprochée)
-    const rime = this.nuitDe(state) > 0.35;
     if (rime) {
       g.save(); g.lineJoin = 'round'; g.strokeStyle = 'rgba(236,224,255,0.62)'; g.lineWidth = (ce ? 0.16 : 0.09) + 1.5 / this.zoomNow;
       for (const [col, p] of batch) { if (col === '#8fe0ff' || col === '#ff5a3c') continue; g.stroke(p); }
@@ -3525,6 +3569,14 @@ export class Renderer {
     }
     g.strokeStyle = ce ?? '#0a0a10'; g.lineWidth = ce ? 0.16 : 0.09;
     for (const [col, p] of batch) { if (col === '#8fe0ff' || col === '#ff5a3c') continue; g.fillStyle = col; g.stroke(p); g.fill(p); }
+    if (pose.length > 0) {
+      // silhouettes pré-rendues : posées sur le pixel (comme les lutins d'organes), au-dessus des bibittes
+      for (let i = 0; i < pose.length; i += 6) {
+        const k = tm.a / (pose[i + 5] as number);
+        g.drawImage(pose[i] as HTMLCanvasElement, ((pose[i + 1] as number) - tm.e) / tm.a, ((pose[i + 2] as number) - tm.f) / tm.a, (pose[i + 3] as number) * k / tm.a, (pose[i + 4] as number) * k / tm.a);
+      }
+      pose.length = 0;
+    }
     if (chauves) { g.fillStyle = te(couleurAmi(this.pal, 'noctule', CREATURES.noctule.color)); g.lineJoin = 'round'; g.stroke(chauves); g.fill(chauves); }
     if (segments) { g.save(); g.globalAlpha = 0.45; g.lineWidth = Math.max(0.06, 1 / this.zoomNow); g.stroke(segments); g.restore(); }
     const meche = batch.get('#ff5a3c');
