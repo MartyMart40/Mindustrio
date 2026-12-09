@@ -2208,7 +2208,7 @@ function portiqueStep(state: GameState, h: Human, def: HumanDef, occ: Map<number
             const a = rand(state) * Math.PI * 2, r = 0.4 + rand(state) * 1.2;
             spawnHuman(state, t, pts[i] + Math.cos(a) * r, pts[i + 1] + Math.sin(a) * r);
           }
-          state.events.push({ type: 'portiqueLargue', x: pts[i], y: pts[i + 1] });
+          if (place) state.events.push({ type: 'portiqueLargue', x: pts[i], y: pts[i + 1] }); // rien n'est largué au-delà de la foule : ni son ni impact
         }
         if (place && pts.length > 0) state.events.push({ type: 'debarquement', x: pts[0], y: pts[1], n: (pts.length / 2) * portiqueEscouade(k).length });
         delete h.pts;

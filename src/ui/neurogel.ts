@@ -50,7 +50,11 @@ export function secondesAvantAssaut(state: GameState, n: number): number {
   const diff = (DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal).calm;
   const repit = (WAVES.calm / TPS) * diff * (state.evo.mods.calm ?? 1) * (state.calmBonus ?? 1);
   const courant = w.phase === 'assaut' ? 0 : w.timer / TPS;
-  return courant + Math.max(0, n - w.number) * (repit + NEUROGEL.dureeAssaut);
+  // planète 1 : le répit qui suit l'assaut `depuis` (et les suivants) est raccourci (WAVES.foule.fin1.calm), comme dans la sim
+  const F = WAVES.foule.fin1, p1 = (state.planet ?? 1) === 1;
+  let total = courant;
+  for (let j = w.number; j < n; j++) total += repit * (p1 && j >= F.depuis ? F.calm : 1) + NEUROGEL.dureeAssaut;
+  return total;
 }
 
 /** Glandes reliées : débit réel de celles réglées sur le neurogel, et les autres (candidates au changement de recette). */

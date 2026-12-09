@@ -14,6 +14,15 @@ import { TPS } from '../sim/types';
 import type { Cost, GameState, HumanId, Pt } from '../sim/types';
 import { ROULEAU_GUIDE } from './rouleauGuide';
 
+/** Humains de l'assaut encore à abattre, boss exclus (la barre du boss les compte à part) : file d'attente et vivants, 0 hors assaut. Pur. */
+export function humainsRestantsHorsBoss(state: GameState): number {
+  if (state.waves.phase !== 'assaut') return 0;
+  let n = 0;
+  for (const t of state.waves.queue) if (!estBoss(t)) n++;
+  for (const h of state.humans.values()) if (!estBoss(h.type)) n++;
+  return n;
+}
+
 /** Vrai pour un type de boss. */
 export function estBossType(id: HumanId): boolean { return estBoss(id); }
 
@@ -138,7 +147,7 @@ export function preavisBoss(planet: number, stade: number, numero: number, mecha
   // Rouleau-forge : le tout premier boss, annoncé trois assauts avant (son id est propre à la planète)
   const R = BOSS.rouleau;
   if (R.force === 0 && bossOf(planet, R.assaut) === 'rouleau' && numero < R.assaut && numero >= R.assaut - PREAVIS_BOSS_ASSAUTS && !vu('boss-preavis:rouleau:' + planet)) {
-    return { id: 'boss-preavis:rouleau:' + planet, texte: 'Un ' + HUMANS.rouleau.name + ' accompagnera l’assaut ' + R.assaut + ' : pose ' + ROULEAU_GUIDE.epines + ' épines et ' + ROULEAU_GUIDE.parois + ' parois du côté de l’attaque, et frappe quand sa soupape s’ouvre.' };
+    return { id: 'boss-preavis:rouleau:' + planet, texte: 'Un ' + HUMANS.rouleau.name + ' accompagnera l’assaut ' + R.assaut + ' : pose ' + ROULEAU_GUIDE.epines + ' épines' + (stade >= (ORGANS.paroi.stage || 1) ? ' et ' + ROULEAU_GUIDE.parois + ' parois' : '') + ' du côté de l’attaque, et frappe quand sa soupape s’ouvre.' };
   }
   // Moissonneuse-trancheuse : l'épreuve du réseau, trois assauts avant ; pendant ces assauts les branches fragiles sont marquées en orange sur la carte
   const M = BOSS.moissonneuse;

@@ -39,7 +39,7 @@ export class SilhouettesLoin {
   get(type: HumanId, col: string, ce: string | null, rime: boolean, r: number, d: number, zoom: number): boolean {
     if (!(d >= D_MIN && d <= D_MAX)) return false;
     const dq = Math.round(d * 2) / 2;
-    const key = type + col + (ce ?? '') + (rime ? 'n' : 'j') + dq;
+    const key = type + col + (ce ?? '') + (rime ? 'n' : 'j') + dq + ':' + Math.round(r * dq); // le rayon en pixels entre dans la clé (il change avec le zoom et la taille minimale à l'écran)
     let s = this.m.get(key);
     if (s === undefined) {
       const pts = contourLointain(type);
