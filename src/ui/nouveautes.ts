@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 120,
+    titre: 'Un meilleur premier contact',
+    date: '2026-12-09',
+    points: [
+      'L’encart « Pour commencer » s’affiche enfin après l’histoire, avec le jeu en pause et les gestes de base. Le « ? » ouvre le Codex sur les règles utiles au début plutôt que sur des choses pas encore vues.',
+      'À la souris, les consignes disent « clique » et non plus « touche ». Les cartes de stade nomment la matière qui manque. Les ombres des nuages se dessinent environ trois fois plus vite.',
+    ],
+  },
+  {
     version: 119,
     titre: 'Des foules plus fluides',
     date: '2026-12-09',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Les assauts grossissent par le nombre plutôt que par le blindage : environ deux à trois fois plus d’humains vers les assauts 10 à 15, mais des humains moins coriaces (au plus 40 % de vie en plus d’une planète à l’autre). Les premiers assauts restent doux.',
       'Plus ton ADN monte, plus les humains envoient de monde (2 % par rang). Au plus 240 humains à la fois, et chaque assaut sort en environ 70 s.',
-    ],
-  },
-  {
-    version: 114,
-    titre: 'ADN : effets de foule',
-    date: '2026-12-08',
-    points: [
-      'Rangs 3 et 5 de l’ADN : l’épine tire à travers 2 puis 4 humains alignés, l’aiguillon touche 3 puis 5 volants, la flaque du cracheur s’élargit, le fouet frappe en arc 4 puis 6 humains, et la paroi pique ceux qui la frappent.',
-      'Chaque effet se voit : trait doré qui traverse la file, éclats cyan vers les volants, flaque cernée d’un anneau.',
     ],
   },
 ];
