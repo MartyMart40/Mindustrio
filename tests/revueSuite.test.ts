@@ -15,7 +15,7 @@ import { secondesAvantAssaut } from '../src/ui/neurogel';
 
 const TIRET = new RegExp('[' + String.fromCharCode(0x2013) + String.fromCharCode(0x2014) + ']');
 
-function seul(s: GameState, type: 'regie' | 'gyrodyne' | 'phare' | 'portique' | 'excavatrice', x: number, y: number): Human {
+function seul(s: GameState, type: 'regie' | 'gyrodyne' | 'phare' | 'portique' | 'excavatrice' | 'pompe', x: number, y: number): Human {
   s.waves.timer = 1e9;
   const h = spawnHuman(s, type, x, y);
   for (const o of [...s.humans.values()]) if (o.id !== h.id) s.humans.delete(o.id);
@@ -83,6 +83,20 @@ describe('marques au sol des boss : elles touchent la vue même quand le boss es
     h.cd3 = 2;
     expect(marquesBossDansVue(h, 6, -5, 14, 5)).toBe(true);
     expect(marquesBossDansVue(h, 40, -5, 50, 5)).toBe(false);
+  });
+  it('Pompe plantée : le tuyau jusqu’au cerveau touche la vue, la pompe étant hors champ ; en route ou partie, rien', () => {
+    const s = createGame(4, { planet: 5 });
+    const h = seul(s, 'pompe', 14, 0);
+    h.cd3 = 1;
+    // vue de 10 x 10 centrée sur le cerveau (0, 0) : la pompe est à 14 tuiles, le tuyau y entre
+    expect(marquesBossDansVue(h, -5, -5, 5, 5, 0, 0)).toBe(true);
+    expect(marquesBossDansVue(h, -5, 40, 5, 50, 0, 0)).toBe(false);
+    // sans la position du cerveau, pas de marque
+    expect(marquesBossDansVue(h, -5, -5, 5, 5)).toBe(false);
+    h.cd3 = 0;
+    expect(marquesBossDansVue(h, -5, -5, 5, 5, 0, 0)).toBe(false);
+    h.cd3 = 3;
+    expect(marquesBossDansVue(h, -5, -5, 5, 5, 0, 0)).toBe(false);
   });
   it('un humain ordinaire n’a jamais de marque de boss', () => {
     const s = createGame(4, { planet: 5 });
