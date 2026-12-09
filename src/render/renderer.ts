@@ -50,7 +50,7 @@ import { sousMoissonneuse, surcoucheMoissonneuse } from './moissonneuseDessin';
 import { ombrePhare, organesEclaires, souPhare, surcouchePhare } from './phareDessin';
 import { souPompe, surcouchePompe } from './pompeDessin';
 import { souRegie, surcoucheRegie } from './regieDessin';
-import { souPortique, surcouchePortique } from './portiqueDessin';
+import { marquesPortiqueDansVue, souPortique, surcouchePortique } from './portiqueDessin';
 import { sousGyrodyne, surcoucheGyrodyne, GYRO_ROTOR } from './gyrodyneDessin';
 import { posChute } from '../sim/zeppelin';
 import { phareAllume, phareExposee, phareLanterneVive } from '../sim/phare';
@@ -3184,6 +3184,8 @@ export class Renderer {
       souRegie(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced, gens);
     }
     for (let i = 0; i < list.length; i++) if (list[i].type === 'portique') souPortique(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced);
+    // (un portique hors champ : ses anneaux de largage, posés autour du cerveau, se dessinent quand même)
+    if (bossVu) for (const h of state.humans.values()) if (h.type === 'portique' && !list.includes(h) && marquesPortiqueDansVue(h, x0, y0, x1, y1)) souPortique(g, h, h.x, h.y, tZ, this.calm || this.reduced);
     for (let i = 0; i < list.length; i++) if (list[i].type === 'pompe') souPompe(g, list[i], hx[i], hy[i], state.brain.x + 0.5, state.brain.y + 0.5, tZ, this.calm || this.reduced);
     for (let i = 0; i < list.length; i++) if (list[i].type === 'gyrodyne') sousGyrodyne(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced);
     const chZ = state.chutesZep;
@@ -3513,6 +3515,11 @@ export class Renderer {
       if (px === undefined || py === undefined || Math.abs(x - px) > 2 || Math.abs(y - py) > 2) { lx = x; ly = y; return; }
       lx = px + (x - px) * a; ly = py + (y - py) * a;
     };
+    // Portique-largueur : ses marques au sol (anneaux de largage autour du cerveau, anneau rouge quand il est vide) se lisent aussi de loin, sous les unités
+    for (const h of state.humans.values()) {
+      if (h.type !== 'portique') continue;
+      if ((h.x >= x0 - 4 && h.x <= x1 + 4 && h.y >= y0 - 4 && h.y <= y1 + 4) || marquesPortiqueDansVue(h, x0, y0, x1, y1)) { lerp(h.id, h.x, h.y); souPortique(g, h, lx, ly, this.calm || this.reduced ? 0 : time, this.calm || this.reduced); }
+    }
     for (const an of state.animals.values()) {
       if (an.x < x0 - 1 || an.x > x1 + 1 || an.y < y0 - 1 || an.y > y1 + 1) continue;
       lerp(an.id, an.x, an.y); const x = lx, y = ly;

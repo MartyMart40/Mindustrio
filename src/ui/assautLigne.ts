@@ -24,6 +24,9 @@ const COURT: Record<string, string> = {
   ...COURT_BOSS,
 };
 
+/** L’objectif « pose une épine » pendant l’assaut : l’avertissement « attaquent bientôt » de la liste n’a plus de sens une fois l’assaut commencé (même phrase que la pastille). */
+export const EPINE_EN_ASSAUT = 'L’assaut est en cours : pose une épine sur le tapis vivant';
+
 /** Organes inactifs et segments coupés du réseau, comme les compte le conseil de défense (rien sous le seuil). */
 function coupe(state: GameState): number | null {
   let cut = 0;
@@ -46,6 +49,6 @@ export function ligneAssaut(state: GameState, conseil: DefenseAdvice | null, obj
   if (conseil && conseil.id.startsWith('boss-')) return { texte: COURT[conseil.id] || conseil.text, genre: 'boss' };
   const organes = coupe(state);
   if (organes !== null) return { texte: 'Branche coupée : rebranche-la' + (organes ? ' (' + organes + (organes > 1 ? ' organes inactifs' : ' organe inactif') + ')' : ''), genre: 'coupure' };
-  if (objectif) return { texte: objectif.text, genre: 'objectif' };
+  if (objectif) return { texte: objectif.id === 'epine' ? EPINE_EN_ASSAUT : objectif.text, genre: 'objectif' };
   return null;
 }
