@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 123,
+    titre: 'Une consigne pendant l’assaut',
+    date: '2026-12-09',
+    points: [
+      'Pendant un assaut, le panneau Objectifs se range mais une ligne courte reste affichée : la consigne du boss en plein combat (« Soupape ouverte : frappe maintenant »), une branche coupée à rebrancher, sinon ton objectif en cours.',
+      'Sur grand écran, le titre de l’objectif n’est plus coupé : il passe sur deux ou trois lignes.',
+    ],
+  },
+  {
     version: 122,
     titre: 'Fiche d’outil discrète',
     date: '2026-12-09',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Pendant un boss, le haut de l’écran est presque deux fois moins haut en portrait : la ligne du boss montre sa vie et les humains restants, les pastilles secondaires se rangent et les alertes passent en bas. En paysage aussi, la carte reste dégagée.',
       'Fiche d’outil plus courte (en paysage, juste le titre quand tu tiens un organe), bouton « Annuler la pose » qui ne chevauche plus « Détails », outils jamais cachés par la barre du boss, petits boutons agrandis à 40 px.',
-    ],
-  },
-  {
-    version: 117,
-    titre: 'Boss mieux dosés',
-    date: '2026-12-09',
-    points: [
-      'L’assaut du Mécha-goliath et celui du Croiseur ne sont plus doublés : leur escorte est plus raisonnable, et le Mécha a 24 000 PV au lieu de 30 000. Ils restent de vraies épreuves.',
-      'Planète 1 plus vivante (assauts plus fournis, Moissonneuse à l’assaut 11), planètes 7 et 8 un peu adoucies. Au bot : aucune défaite sur 64 parties de 90 min, contre 8 avant.',
     ],
   },
 ];
