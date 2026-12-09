@@ -1,6 +1,6 @@
 /**
  * Guide de combat des boss autres que le Rouleau-forge (voir rouleauGuide.ts, dont c’est le modèle) : une consigne selon la phase du boss vivant,
- * lue en lecture seule dans l’état de la simulation (portique.ts, regie.ts, phare.ts, cd3 du Gyrodyne et de la Moissonneuse, nacelles du Zeppelin).
+ * lue en lecture seule dans l’état de la simulation (portique.ts, regie.ts, phare.ts, excavatrice.ts, cd3 du Gyrodyne et de la Moissonneuse, nacelles du Zeppelin).
  * Logique pure, sans DOM : le HUD l’affiche comme un conseil de défense (famille « boss- »), la ligne d’assaut en prend la forme courte (COURT_BOSS).
  * Les textes longs reprennent les constantes de BOSS (content.ts) : aucun chiffre écrit à la main.
  */
@@ -14,6 +14,7 @@ import { TPS } from '../sim/types';
 import type { GameState, Human } from '../sim/types';
 import { estBossType, aDefenseAerienne } from './boss';
 import type { DefenseAdvice } from './defense';
+import { num } from './dom';
 
 /** Longueur maximale d’une forme courte (la ligne d’assaut tient sur une ligne de téléphone). */
 export const COURT_MAX = 45;
@@ -33,6 +34,9 @@ export const COURT_BOSS: Record<string, string> = {
   'boss-pompe-route': 'Pompe en route : renforce le cerveau',
   'boss-pompe-plantee': 'Pompe plantée : abats-la pour tout récupérer',
   'boss-pompe-pleine': 'Cuve pleine : elle repart avec ton stock',
+  'boss-excavatrice-route': 'Excavatrice en route : défends la racine',
+  'boss-excavatrice-creuse': 'Elle creuse, blindée : défends tes racines',
+  'boss-excavatrice-bourree': 'Roue bourrée : frappe maintenant',
   'boss-gyrodyne-sansdca': 'Sans antiaérien : pose des aiguillons',
   'boss-gyrodyne-passe': 'Passe annoncée : meute hors de la ligne',
   'boss-gyrodyne-plane': 'Il plane : tire en l’air maintenant',
@@ -117,6 +121,16 @@ function consigneDe(state: GameState, h: Human): Consigne | null {
         'La cuve est pleine : la Pompe ferme ses vannes et repart. L’abattre avant son départ te rend ' + pc(P.rendu) + ' de la cuve.');
       return c('boss-pompe-route', 'Pompe en route : renforce autour du cerveau',
         'Elle se plante à ' + P.plante + ' tuiles du cerveau et aspire ton stock. Une défense forte autour du cerveau l’abattra vite.');
+    }
+    case 'excavatrice': {
+      const E = BOSS.excavatrice;
+      if (cd3 === 3) return null;
+      if (cd3 === 2) return c('boss-excavatrice-bourree', 'Roue bourrée : frappe maintenant (' + pc(E.ouvert) + ' des dégâts)',
+        'La roue de l’Excavatrice-pilleuse est bloquée ' + sec(E.bourrage) + ' s : arrêtée, flèche relevée, elle encaisse bien plus. Lance ta meute sur elle et concentre tes tirs ; abattue, sa benne te rend tout.');
+      if (cd3 === 1) return c('boss-excavatrice-creuse', 'Elle creuse, blindée (' + pc(E.blinde) + ' des dégâts) : racines bloquées dans le cercle',
+        'Roue baissée pendant ' + sec(E.creuse) + ' s, l’Excavatrice-pilleuse ne subit que ' + pc(E.blinde) + ' des dégâts : les racines dans le cercle hachuré (' + num(E.rayon) + ' tuiles) ne te livrent plus rien, leur récolte part dans sa benne. Garde ta meute prête pour le bourrage de la roue.');
+      return c('boss-excavatrice-route', 'Excavatrice en route : défends la racine encadrée de jaune',
+        'L’Excavatrice-pilleuse roule vers une racine qui récolte (quatre équerres jaunes au sol), entre ' + E.proche + ' et ' + E.portee + ' tuiles du cerveau. Pose des épines près de cette racine ou tiens ta meute prête, avant qu’elle se plante pour creuser.');
     }
     case 'gyrodyne': {
       const G = BOSS.gyrodyne;

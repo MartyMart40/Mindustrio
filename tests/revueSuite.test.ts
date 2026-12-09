@@ -15,7 +15,7 @@ import { secondesAvantAssaut } from '../src/ui/neurogel';
 
 const TIRET = new RegExp('[' + String.fromCharCode(0x2013) + String.fromCharCode(0x2014) + ']');
 
-function seul(s: GameState, type: 'regie' | 'gyrodyne' | 'phare' | 'portique', x: number, y: number): Human {
+function seul(s: GameState, type: 'regie' | 'gyrodyne' | 'phare' | 'portique' | 'excavatrice', x: number, y: number): Human {
   s.waves.timer = 1e9;
   const h = spawnHuman(s, type, x, y);
   for (const o of [...s.humans.values()]) if (o.id !== h.id) s.humans.delete(o.id);
@@ -58,6 +58,31 @@ describe('marques au sol des boss : elles touchent la vue même quand le boss es
     h.cd3 = 0; h.sx = 60; h.sy = 0;
     expect(marquesBossDansVue(h, 25, -5, 35, 5)).toBe(true);
     expect(marquesBossDansVue(h, 25, 30, 35, 40)).toBe(false);
+  });
+  it('Excavatrice : équerres de la racine visée, cercle de creusage, anneau de la roue bourrée', () => {
+    const s = createGame(4, { planet: 5 });
+    const E = BOSS.excavatrice;
+    const h = seul(s, 'excavatrice', 0, 0);
+    // en route sans cible : rien
+    h.cd3 = 0; h.goal = 0;
+    expect(marquesBossDansVue(h, -5, -5, 5, 5)).toBe(false);
+    // racine visée à 40 tuiles à l'est : les équerres touchent une vue qui l'entoure, le boss étant loin hors champ
+    h.goal = 1; h.bx = 40.5; h.by = 0.5;
+    expect(marquesBossDansVue(h, 34, -6, 46, 6)).toBe(true);
+    expect(h.x < 34 - 4).toBe(true);
+    expect(marquesBossDansVue(h, 34, 30, 46, 40)).toBe(false);
+    expect(marquesBossDansVue(h, 60, -6, 72, 6)).toBe(false);
+    // la cible reste visée mais le boss part : rien
+    h.cd3 = 3;
+    expect(marquesBossDansVue(h, 34, -6, 46, 6)).toBe(false);
+    // elle creuse : le cercle hachuré de `rayon` tuiles atteint une vue dont le bord est dans le cercle
+    h.cd3 = 1; h.goal = 1;
+    expect(marquesBossDansVue(h, E.rayon - 2, -5, E.rayon + 8, 5)).toBe(true);
+    expect(marquesBossDansVue(h, E.rayon + MARQUE_BOSS_MARGE + 2, -5, E.rayon + MARQUE_BOSS_MARGE + 12, 5)).toBe(false);
+    // roue bourrée : l'anneau rouge et les triangles autour d'elle
+    h.cd3 = 2;
+    expect(marquesBossDansVue(h, 6, -5, 14, 5)).toBe(true);
+    expect(marquesBossDansVue(h, 40, -5, 50, 5)).toBe(false);
   });
   it('un humain ordinaire n’a jamais de marque de boss', () => {
     const s = createGame(4, { planet: 5 });
@@ -127,6 +152,13 @@ describe('barre du boss : le compteur ne compte que les autres humains', () => {
     expect(humainsRestantsHorsBoss(s)).toBe(1);
     s.waves.queue = ['soldat', 'soldat', 'rouleau'];
     expect(humainsRestantsHorsBoss(s)).toBe(3);
+  });
+  it('l’Excavatrice-pilleuse est un boss : elle n’entre pas dans le compte des humains restants', () => {
+    const s = assaut();
+    spawnHuman(s, 'excavatrice', s.brain.x + 30, s.brain.y);
+    expect(humainsRestantsHorsBoss(s)).toBe(0);
+    s.waves.queue = ['soldat', 'excavatrice'];
+    expect(humainsRestantsHorsBoss(s)).toBe(1);
   });
   it('hors assaut : zéro', () => {
     const s = assaut();

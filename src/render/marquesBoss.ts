@@ -1,5 +1,5 @@
 /**
- * Marques au sol des boss (cercle de brouillage de la Régie, ligne de passe du Gyrodyne, faisceau du Phare) : elles s'étendent loin du boss lui-même.
+ * Marques au sol des boss (cercle de brouillage de la Régie, ligne de passe du Gyrodyne, faisceau du Phare, équerres et cercle de creusage de l'Excavatrice) : elles s'étendent loin du boss lui-même.
  * `marquesBossDansVue` dit si l'une d'elles touche la vue, pour les dessiner même quand le boss est hors champ (le joueur regarde alors son cerveau) et
  * aussi en vue éloignée, comme `marquesPortiqueDansVue` pour le Portique. Pur.
  */
@@ -7,6 +7,7 @@ import { BOSS } from '../content/content';
 import type { Human } from '../sim/types';
 import { phareAllume, phareExposee } from '../sim/phare';
 import { regieDeployee, regieRepliee } from '../sim/regie';
+import { excavatriceBourree, excavatriceCreuse, excavatriceVisee } from '../sim/excavatrice';
 
 /** Marge (tuiles) autour d'une marque : traits, anneaux, voile. */
 export const MARQUE_BOSS_MARGE = 3;
@@ -26,7 +27,7 @@ function disqueDansVue(cx: number, cy: number, r: number, x0: number, y0: number
   return dx * dx + dy * dy <= r * r;
 }
 
-/** Vrai si une marque au sol de ce boss (Régie, Gyrodyne, Phare) touche la vue [x0, x1] x [y0, y1]. Faux pour tout autre humain. */
+/** Vrai si une marque au sol de ce boss (Régie, Gyrodyne, Phare, Excavatrice) touche la vue [x0, x1] x [y0, y1]. Faux pour tout autre humain. */
 export function marquesBossDansVue(h: Human, x0: number, y0: number, x1: number, y1: number): boolean {
   const m = MARQUE_BOSS_MARGE;
   if (h.cd3 === 3) return false;
@@ -41,6 +42,13 @@ export function marquesBossDansVue(h: Human, x0: number, y0: number, x1: number,
   if (h.type === 'phare') {
     if (phareAllume(h) && h.sx !== undefined && h.sy !== undefined) return segmentDansVue(h.x, h.y, h.sx, h.sy, BOSS.phare.rayon * 1.05 + m, x0, y0, x1, y1);
     if (phareExposee(h)) return disqueDansVue(h.x, h.y, 2.6 + m, x0, y0, x1, y1);
+  }
+  if (h.type === 'excavatrice') {
+    if (excavatriceCreuse(h)) return disqueDansVue(h.x, h.y, BOSS.excavatrice.rayon + m, x0, y0, x1, y1);
+    if (excavatriceBourree(h)) return disqueDansVue(h.x, h.y, 5.6 + m, x0, y0, x1, y1);
+    const c = excavatriceVisee(h);
+    // racine visée : le pointillé depuis l'excavatrice, les équerres (1,45 + 0,7 tuile) et le chevron qui descend au-dessus (2,5 tuiles)
+    return c !== null && segmentDansVue(h.x, h.y, c.x, c.y, 2.6 + m, x0, y0, x1, y1);
   }
   return false;
 }

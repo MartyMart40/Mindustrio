@@ -7,13 +7,14 @@
  * et le gyrophare. Trois poses, reconnaissables à la forme seule (mode daltonisme) : EN ROUTE, flèche courte et roue immobile ; ELLE CREUSE, flèche longue, roue qui
  * tourne, gerbe de terre et tapis en marche ; ROUE BOURRÉE, flèche relevée de travers, roue arrêtée et engorgée, trappe ouverte sur le flanc et triangle d'alerte.
  * Sous les unités (`souExcavatrice`) : la racine visée est encadrée par quatre équerres de chantier et reliée par un pointillé ; pendant le creusement, un cercle
- * hachuré montre la zone où les racines ne livrent plus rien ; roue bourrée, un anneau rouge qui pulse et quatre triangles pointés vers elle : c'est le moment de frapper.
+ * hachuré montre la zone où les racines ne livrent plus rien ; roue bourrée, l'anneau d'alerte à flèches pointées vers elle (signauxBoss.ts, rose vermillon en daltonisme) : c'est le moment de frapper.
  * Tout est calculé depuis le temps de l'écran et l'état du boss : aucun tirage au hasard.
  */
 import { BOSS } from '../content/content';
 import type { Human } from '../sim/types';
 import { excavatriceBourree, excavatriceCreuse, excavatriceRemplissage, excavatriceVisee } from '../sim/excavatrice';
 import { shade } from './shapes';
+import { anneauDanger, contourDouble, coulDanger, coulProgres } from './signauxBoss';
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -184,7 +185,7 @@ export function surcoucheExcavatrice(g: Ctx, h: Human, x: number, y: number, ang
   g.restore();
   if (bourree) {
     // trappe de curage ouverte sur le flanc droit : un volet rabattu, l'intérieur rouge, et un triangle d'alerte (forme, pas seulement couleur)
-    g.fillStyle = 'rgba(255,60,40,' + (0.6 + 0.35 * clin).toFixed(3) + ')'; g.strokeStyle = CONTOUR; g.lineWidth = 0.06;
+    g.fillStyle = coulDanger(0.6 + 0.35 * clin); g.strokeStyle = CONTOUR; g.lineWidth = 0.06;
     g.beginPath(); g.roundRect(-0.75, 0.55, 1.1, 0.6, 0.08); g.fill(); g.stroke();
     g.fillStyle = '#c9a227';
     g.beginPath(); g.moveTo(-0.75, 1.15); g.lineTo(0.35, 1.15); g.lineTo(0.5, 1.75); g.lineTo(-0.9, 1.75); g.closePath(); g.fill(); g.stroke();
@@ -212,15 +213,10 @@ export function surcoucheExcavatrice(g: Ctx, h: Human, x: number, y: number, ang
   g.restore();
 }
 
-/** Une équerre de chantier (deux traits à angle droit) au coin (cx, cy), ouverte vers le centre. */
-function equerre(g: Ctx, cx: number, cy: number, sx: number, sy: number, l: number): void {
-  g.beginPath(); g.moveTo(cx - sx * l, cy); g.lineTo(cx, cy); g.lineTo(cx, cy - sy * l); g.stroke();
-}
-
 /**
  * Sous les unités. En route avec une racine visée : un pointillé de l'excavatrice à la racine, et quatre équerres jaunes qui encadrent la racine (elles se resserrent
  * en battant), avec un chevron qui descend dessus. Elle creuse : un cercle hachuré brun de `rayon` tuiles (les racines dedans ne livrent plus rien) et un arc clair qui
- * se vide jusqu'au bourrage. Roue bourrée : un anneau rouge qui pulse et quatre triangles pleins pointés vers elle (frappe maintenant), l'arc se vide jusqu'au redémarrage.
+ * se vide jusqu'au bourrage. Roue bourrée : l'anneau d'alerte de signauxBoss.ts (flèches pleines pointées vers elle : frappe maintenant), l'arc se vide jusqu'au redémarrage. Les teintes de danger et de progression suivent le mode daltonisme.
  */
 export function souExcavatrice(g: Ctx, h: Human, x: number, y: number, time: number, calm: boolean): void {
   const t = calm ? 0 : time;
@@ -229,23 +225,10 @@ export function souExcavatrice(g: Ctx, h: Human, x: number, y: number, time: num
   const pulse = calm ? 0.8 : 0.6 + 0.4 * Math.sin(t * 9);
   if (excavatriceBourree(h)) {
     const reste = Math.max(0, Math.min(1, (h.cd2 ?? 0) / E.bourrage));
-    g.fillStyle = 'rgba(255,80,60,' + (0.07 + 0.09 * pulse).toFixed(3) + ')';
-    g.beginPath(); g.arc(x, y, 3.5, 0, TAU); g.fill();
-    g.strokeStyle = 'rgba(255,60,40,' + (0.45 + 0.4 * pulse).toFixed(3) + ')'; g.lineWidth = 0.16;
-    g.beginPath(); g.arc(x, y, 3.5 + 0.2 * pulse, 0, TAU); g.stroke();
-    g.strokeStyle = 'rgba(255,230,120,0.95)'; g.lineWidth = 0.2;
+    // anneau d'alerte à flèches pleines pointées vers elle (double contour, hachures : lisible sans la couleur), et l'arc de temps restant en jaune de progression
+    anneauDanger(g, x, y, 3.5 + 0.2 * pulse, pulse, 'expose');
+    g.strokeStyle = coulProgres(0.95); g.lineWidth = 0.2; g.lineCap = 'round';
     g.beginPath(); g.arc(x, y, 3.05, -Math.PI / 2, -Math.PI / 2 + TAU * reste); g.stroke();
-    // quatre triangles pleins pointés vers elle : le signal de la fenêtre, lisible sans la couleur
-    g.fillStyle = 'rgba(255,90,60,' + (0.7 + 0.3 * pulse).toFixed(3) + ')'; g.strokeStyle = 'rgba(20,10,8,0.9)'; g.lineWidth = 0.1;
-    for (let k = 0; k < 4; k++) {
-      const a = (k / 4) * TAU + Math.PI / 4, d = 5.0 - 0.4 * pulse;
-      const cx = x + Math.cos(a) * d, cy = y + Math.sin(a) * d;
-      g.beginPath();
-      g.moveTo(cx - Math.cos(a) * 0.95, cy - Math.sin(a) * 0.95);
-      g.lineTo(cx + Math.cos(a + 2.1) * 0.75, cy + Math.sin(a + 2.1) * 0.75);
-      g.lineTo(cx + Math.cos(a - 2.1) * 0.75, cy + Math.sin(a - 2.1) * 0.75);
-      g.closePath(); g.fill(); g.stroke();
-    }
     return;
   }
   if (excavatriceCreuse(h)) {
@@ -262,14 +245,14 @@ export function souExcavatrice(g: Ctx, h: Human, x: number, y: number, time: num
       const a = (k / 16) * TAU + (calm ? 0 : t * 0.15);
       g.beginPath(); g.moveTo(x + Math.cos(a) * E.rayon, y + Math.sin(a) * E.rayon); g.lineTo(x + Math.cos(a + 0.12) * (E.rayon - 0.55), y + Math.sin(a + 0.12) * (E.rayon - 0.55)); g.stroke();
     }
-    g.strokeStyle = 'rgba(255,240,180,0.9)'; g.lineWidth = 0.18;
+    g.strokeStyle = coulProgres(0.9); g.lineWidth = 0.18;
     g.beginPath(); g.arc(x, y, E.rayon - 0.9, -Math.PI / 2, -Math.PI / 2 + TAU * reste); g.stroke();
     return;
   }
   const c = excavatriceVisee(h);
   if (c === null) return;
   // pointillé de l'excavatrice à la racine visée
-  g.strokeStyle = 'rgba(255,200,70,0.55)'; g.lineWidth = 0.1;
+  g.strokeStyle = coulProgres(0.55); g.lineWidth = 0.1;
   g.setLineDash([0.4, 0.4]); g.lineDashOffset = -t * 2.5;
   g.beginPath(); g.moveTo(x, y); g.lineTo(c.x, c.y); g.stroke();
   g.setLineDash([]);
@@ -277,13 +260,14 @@ export function souExcavatrice(g: Ctx, h: Human, x: number, y: number, time: num
   const e = 1.25 + 0.2 * pulse;
   g.fillStyle = 'rgba(255,190,60,0.12)';
   g.beginPath(); g.rect(c.x - e, c.y - e, e * 2, e * 2); g.fill();
-  g.strokeStyle = 'rgba(20,14,6,0.85)'; g.lineWidth = 0.3;
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) equerre(g, c.x + sx * e, c.y + sy * e, sx, sy, 0.7);
-  g.strokeStyle = 'rgba(255,205,70,0.98)'; g.lineWidth = 0.17;
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) equerre(g, c.x + sx * e, c.y + sy * e, sx, sy, 0.7);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const equerres = (): void => { g.beginPath(); for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const cx = c.x + sx * e, cy = c.y + sy * e; g.moveTo(cx - sx * 0.7, cy); g.lineTo(cx, cy); g.lineTo(cx, cy - sy * 0.7); } };
+  contourDouble(g, 0.17, equerres);
+  g.strokeStyle = coulProgres(0.98); g.lineWidth = 0.17;
+  equerres(); g.stroke();
   // chevron qui descend sur la racine : « elle vient creuser ici »
   const p = calm ? 0.5 : (t * 1.4) % 1;
-  g.strokeStyle = 'rgba(255,225,120,' + (0.95 - 0.5 * p).toFixed(3) + ')'; g.lineWidth = 0.16;
+  g.strokeStyle = coulProgres(0.95 - 0.5 * p); g.lineWidth = 0.16;
   for (let k = 0; k < 2; k++) {
     const cy = c.y - 2.5 + p * 0.7 + k * 0.5;
     g.beginPath(); g.moveTo(c.x - 0.45, cy); g.lineTo(c.x, cy + 0.4); g.lineTo(c.x + 0.45, cy); g.stroke();

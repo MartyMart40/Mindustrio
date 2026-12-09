@@ -1,16 +1,17 @@
-// Sauvegarde prise à n'importe quel moment d'un combat de boss (Rouleau, Gyrodyne, Moissonneuse, Phare, Pompe, Régie, Portique, Zeppelin) :
+// Sauvegarde prise à n'importe quel moment d'un combat de boss (Rouleau, Gyrodyne, Moissonneuse, Phare, Pompe, Régie, Portique, Zeppelin, Excavatrice) :
 // rechargée, elle doit rester identique à la partie qui continue (état entier) ; une sauvegarde abîmée reste jouable ; l'export VORACINE1 passe.
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { BOSS } from '../src/content/content';
+import { BOSS, NODES } from '../src/content/content';
 import { deserialize, serialize } from '../src/sim/save';
 import { createGame, tick } from '../src/sim/sim';
-import { TPS } from '../src/sim/types';
+import { TPS, tkey } from '../src/sim/types';
+import { nodeAt } from '../src/sim/world';
 import type { GameState, Human } from '../src/sim/types';
 import { SAVE_PRINCIPALE_KEY } from '../src/ui/defiJour';
 import { decoderProgression, encoderProgression } from '../src/ui/progression';
 
-const NOMS = ['rouleau', 'gyrodyne', 'moissonneuse', 'phare', 'pompe', 'regie', 'portique', 'zeppelin'] as const;
+const NOMS = ['rouleau', 'gyrodyne', 'moissonneuse', 'phare', 'pompe', 'regie', 'portique', 'zeppelin', 'excavatrice'] as const;
 type Nom = (typeof NOMS)[number];
 
 /** JSON canonique : l'ordre d'insertion des propriétés n'est pas de l'état. */
@@ -22,10 +23,44 @@ const empreinte = (s: GameState): string => canon(JSON.parse(serialize(s)));
 
 afterEach(() => { for (const n of NOMS) (BOSS[n] as { force: number }).force = 0; });
 
+/**
+ * L'Excavatrice vise des racines qui récoltent entre `proche` et `portee` tuiles du cerveau, reliées à lui : on tire un tentacule droit (coudé) du cerveau jusqu'au gisement le
+ * mieux garni de chaque quadrant (d'où qu'elle arrive, une racine est de son côté du cerveau). Les gisements sont riches et les segments blindés (l'escorte ne coupe rien) : la benne se remplit pendant tout le combat.
+ */
+function racinesAPiller(s: GameState): void {
+  const bx = s.brain.x + 0.5, by = s.brain.y + 0.5, E = BOSS.excavatrice;
+  const tous: { x: number; y: number; amount: number; q: number }[] = [];
+  for (let y = s.brain.y - 61; y <= s.brain.y + 61; y++) for (let x = s.brain.x - 61; x <= s.brain.x + 61; x++) {
+    const d = Math.hypot(x + 0.5 - bx, y + 0.5 - by), n = nodeAt(s, x, y);
+    if (d >= E.proche + 4 && d <= E.portee - 4 && n !== null && n.amount > 3 && NODES[n.kind] !== undefined && E.matieres.includes(NODES[n.kind].item)) {
+      tous.push({ x, y, amount: n.amount, q: (x >= s.brain.x ? 1 : 0) + (y >= s.brain.y ? 2 : 0) });
+    }
+  }
+  tous.sort((a, b) => b.amount - a.amount || a.x - b.x || a.y - b.y);
+  const choisis: typeof tous = [];
+  for (const t of tous) if (!choisis.some((c) => c.q === t.q)) choisis.push(t);
+  expect(choisis.length, 'racines posées pour l’Excavatrice').toBeGreaterThanOrEqual(2);
+  for (const t of choisis) {
+    // chemin : le long de x puis de y, de la tuile voisine du cerveau jusqu'au gisement
+    const chemin: { x: number; y: number }[] = [];
+    let x = s.brain.x + 1, y = s.brain.y;
+    chemin.push({ x, y });
+    while (x !== t.x) { x += Math.sign(t.x - x); chemin.push({ x, y }); }
+    while (y !== t.y) { y += Math.sign(t.y - y); chemin.push({ x, y }); }
+    chemin.forEach((c, i) => {
+      if (s.segments.has(tkey(c.x, c.y))) return;
+      const dernier = i === chemin.length - 1;
+      s.segments.set(tkey(c.x, c.y), { x: c.x, y: c.y, parent: i === 0 ? -1 : tkey(chemin[i - 1].x, chemin[i - 1].y), hp: 1e7, maxHp: 1e7, flowed: 0, level: 1, item: null, progress: 0, rooted: dernier, absorbTimer: 0, connected: true, organ: 0, rr: 0 });
+    });
+  }
+  s.dirty = true;
+}
+
 /** Une partie réelle où le boss est forcé à l'assaut 30 (même mécanisme que --x-<boss> du bot) ; le cerveau est blindé pour que le combat dure. */
 function partie(nom: Nom): GameState {
   for (const n of NOMS) (BOSS[n] as { force: number }).force = n === nom ? 30 : 0;
-  const s = createGame(4, { planet: 1 });
+  const s = createGame(4, { planet: nom === 'excavatrice' ? 3 : 1 });
+  if (nom === 'excavatrice') racinesAPiller(s);
   s.waves.number = 30; s.waves.phase = 'calme'; s.waves.timer = 2;
   s.brain.maxHp = 1e7; s.brain.hp = 1e7;
   s.stock.biomasse = 900; s.stock.fer = 400; s.stock.chitine = 300;
@@ -135,6 +170,35 @@ describe('sauvegarde abîmée en plein combat de boss : jouable, sans exception'
       }
     }, 600000);
   }
+  it('Excavatrice : phase inconnue, cible illisible, benne démesurée ou négative sont ramenées à des valeurs saines', () => {
+    const s = partie('excavatrice');
+    for (let i = 0; i < 4000 && !(lui(s, 'excavatrice')?.cd3 === 1 && (lui(s, 'excavatrice')?.drops ?? 0) > 2); i++) tick(s);
+    const h0 = lui(s, 'excavatrice')!;
+    expect(h0.cd3, 'elle creuse').toBe(1);
+    const sain = serialize(s);
+    const charge = (champ: string, v: unknown): Human => lui(deserialize(abimer(sain, 'excavatrice', champ, v)), 'excavatrice')!;
+    expect(charge('cd3', 99).cd3).toBe(0);
+    expect(charge('cd3', null).cd3).toBe(0);
+    expect(charge('cd2', 1e12).cd2).toBeLessThanOrEqual(2 * Math.max(BOSS.excavatrice.creuse, BOSS.excavatrice.bourrage));
+    expect(charge('goal', 7).goal).toBe(0);
+    expect(charge('goal', undefined).goal).toBe(0);
+    expect(charge('ba', 1e12).ba).toBe(BOSS.excavatrice.portee);
+    expect(charge('ba', -7).ba).toBe(0);
+    expect(charge('drops', -7).drops).toBe(0);
+    expect(charge('bombs', null).bombs).toBe(0);
+    expect(charge('cdn', 1e12).cdn).toBe(BOSS.excavatrice.tenue);
+    expect(charge('cdp', undefined).cdp).toBe(BOSS.excavatrice.godet);
+    expect(charge('cuve', [1e12, -5, 3, 0, 0]).cuve).toEqual([BOSS.excavatrice.benneMax, 0, 3, 0, 0]);
+    expect(charge('cuve', 'abc').cuve).toEqual(BOSS.excavatrice.matieres.map(() => 0));
+    expect(charge('cuve', [1, 2]).cuve).toEqual(BOSS.excavatrice.matieres.map(() => 0));
+    // racine visée (phase en route) mais coordonnées perdues : elle en choisira une autre
+    const route = JSON.parse(sain) as { humans: { v: [number, Record<string, unknown>][] } };
+    const e = route.humans.v.find(([, x]) => x.type === 'excavatrice')![1];
+    e.cd3 = 0; e.goal = 1; e.bx = null; e.by = null;
+    const g = lui(deserialize(JSON.stringify(route)), 'excavatrice')!;
+    expect(g.goal).toBe(0);
+    for (const v of [g.bx, g.by]) expect(v === undefined || Number.isFinite(v)).toBe(true);
+  }, 600000);
   it('un boss dont plusieurs champs sont abîmés à la fois reste jouable', () => {
     for (const nom of NOMS) {
       const s = partie(nom);
