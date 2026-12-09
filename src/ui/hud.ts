@@ -26,6 +26,7 @@ import { texteVolume } from './volumes';
 import { buildCodex, organFacts } from './codex';
 import { etatSurregime } from './siege';
 import { currentIndex, evaluate, markDone, nextStep, objectiveList, texteDirect, tutorialActive, uiState } from './objectives';
+import { ligneAssaut, type LigneAssaut } from './assautLigne';
 import { OBJECTIFS_SIEGE, siegeAdvice } from './conquete';
 import type { Objective } from './objectives';
 import { economieAdvice } from './economie';
@@ -281,6 +282,7 @@ export class Hud {
   private waveHurry!: HTMLElement;
   private modeRoute!: HTMLButtonElement;
   private waveComp!: HTMLElement; private wavePanel!: HTMLElement; private waveCompKey = '';
+  private objFlash!: HTMLElement; private flashTick = -999; private flashKey = '';
   private objPanel!: HTMLElement; private objList!: HTMLElement; private objCount!: HTMLElement;
   /** objectif courant (le premier non accompli), ou null quand tout est fait */
   objective: Objective | null = null;
@@ -727,6 +729,9 @@ export class Hud {
     this.objDo.addEventListener('click', () => { o.root.classList.remove('vx-unfolded'); this.act.doGoal(); });
     h('p', 'vx-rule', 'Règle clé : rien ne pousse sans biomasse. Absorbe des arbres et dévore la faune avant de t’étendre.', o.body);
     this.objList = h('ul', 'vx-obj-list', undefined, o.body);
+    // pendant un assaut la pastille se range : cette ligne garde la consigne la plus utile, sans bouton ni geste
+    this.objFlash = h('div', 'vx-obj-flash', undefined, side);
+    this.objFlash.hidden = true;
   }
 
   private buildCorner(minimap: HTMLCanvasElement): void {
@@ -3011,6 +3016,7 @@ export class Hud {
     this.updateObjectives(state);
     setClass(this.objPanel, 'vx-calme', performance.now() - this.objNeufAt > OBJ_NEUF_MS);
     this.updateGuide(state, tool);
+    this.updateAssautLigne(state);
     if (this.open === 'evolution') this.updateEvolution(state);
     if (this.open === 'production') this.updateProduction(state);
     if (this.open === 'organes') this.trouver.update(state);
@@ -3337,6 +3343,25 @@ export class Hud {
       h('span', undefined, list[i].text, li);
       shown++;
     }
+  }
+
+  /** La ligne d'assaut : visible seulement quand la pastille Objectifs est rangée par l'assaut (voir updateWave). */
+  private updateAssautLigne(state: GameState): void {
+    const ranged = state.waves.phase === 'assaut' && !tutorialActive(state) && this.objShown && !state.gameOver;
+    if (!ranged) { if (!this.objFlash.hidden) { this.objFlash.hidden = true; this.flashKey = ''; } return; }
+    if (!this.objFlash.hidden && Math.abs(state.tick - this.flashTick) < 15) return;
+    this.flashTick = state.tick;
+    let l: LigneAssaut | null = null;
+    try { l = ligneAssaut(state, this.advice, this.advice ? null : this.objective); } catch { l = null; }
+    if (!l) { if (!this.objFlash.hidden) this.objFlash.hidden = true; return; }
+    const key = l.genre + '|' + l.texte;
+    if (key !== this.flashKey) {
+      this.flashKey = key;
+      this.objFlash.dataset.k = l.genre;
+      setText(this.objFlash, l.texte);
+      this.objFlash.title = l.texte;
+    }
+    if (this.objFlash.hidden) this.objFlash.hidden = false;
   }
 
   /**
