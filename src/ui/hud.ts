@@ -970,7 +970,9 @@ export class Hud {
     // rien à montrer et déjà caché : pas de lecture de mise en page (offsetHeight force un calcul à chaque image)
     if (!p && this.undoKey === '') return;
     const mode = this.modeEl.classList.contains('vx-show') ? this.modeEl.offsetHeight + 6 : 0;
-    const bottom = 'calc(' + ((this.sideBar() ? 6 : this.toolbar.offsetHeight + 12) + mode) + 'px + var(--sab))';
+    // la fiche d'outil occupe la place juste au-dessus du bandeau : le bouton se pose au-dessus d'elle, jamais sur son bouton « Détails »
+    const fiche = this.fo.shown ? this.fo.el.offsetHeight + 6 : 0;
+    const bottom = 'calc(' + ((this.sideBar() ? 6 : this.toolbar.offsetHeight + 12) + mode + fiche) + 'px + var(--sab))';
     // le tiroir d'organes ouvert recouvrirait ses cartes : le bouton se range, et revient à la fermeture
     const cache = this.cat !== '';
     const key = p ? p.text + '|' + p.secs + '|' + bottom + '|' + (cache ? 'c' : '') : '';
@@ -2941,7 +2943,7 @@ export class Hud {
     if (mh !== this.modeH) { this.modeH = mh; this.root.style.setProperty('--modeoff', mh + 'px'); }
     this.placerColonneTiroir();
     this.fo.setChoisi(tool.kind === 'organe' ? tool.organ : null);
-    this.fo.setCourt(window.innerWidth <= 560 && !this.fo.apercuId && tool.kind === 'organe');
+    this.fo.setCourt((window.innerWidth <= 560 || (window.innerHeight <= 520 && isCoarse())) && !this.fo.apercuId && tool.kind === 'organe');
     { const rm = (state.evo.mods as { organRange?: number }).organRange;
       this.fo.rafraichir({ stock: state.stock, stade: state.evo.stage, portee: typeof rm === 'number' && rm > 0 ? rm : 1 });
       this.placerFicheOutil(); }

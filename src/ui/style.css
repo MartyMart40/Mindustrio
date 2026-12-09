@@ -926,7 +926,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 
 /* paliers et bienfaits (panneau Domination) */
 .vx-pal { margin-top: 10px; border: 1px solid var(--edge-soft); border-radius: 8px; padding: 6px 10px; background: var(--panel-2); }
-.vx-pal > summary { cursor: pointer; font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: var(--ink); min-height: 32px; display: flex; align-items: center; }
+.vx-pal > summary { cursor: pointer; font-size: calc(13px * var(--ts, 1)); font-weight: 700; color: var(--ink); min-height: 40px; display: flex; align-items: center; }
 .vx-pal h4 { margin: 10px 0 6px; font-size: calc(12px * var(--ts, 1)); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-dim); }
 .vx-pal-list { display: flex; flex-direction: column; gap: 6px; }
 .vx-pal-row { display: flex; flex-direction: column; gap: 3px; padding: 7px 9px; border-left: 3px solid var(--edge-soft); border-radius: 6px; font-size: calc(12.5px * var(--ts, 1)); line-height: 1.35; color: var(--ink-dim); background: rgba(0, 0, 0, 0.18); }
@@ -1317,6 +1317,11 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-mode > .vx-label { display: none; }
 }
 
+/* paysage téléphone : la barre d'outils en colonne monte jusqu'à la rangée des pastilles dès que la barre du boss pousse celle-ci d'une rangée ; les pastilles se rangent à sa droite */
+@media (max-height: 520px) and (min-width: 561px) {
+  .vx-root:has(.vx-boss:not([hidden])) .vx-side { margin-left: 130px; width: calc(100% - 130px); }
+}
+
 /* droit à l'erreur : bouton « Annuler la pousse » au-dessus de la ligne d'outil */
 .vx-undo { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(76px + var(--sab)); z-index: 7; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; max-width: calc(100% - 12px - var(--sal) - var(--sar)); padding: 4px 12px; border-radius: 10px; border: 1px solid var(--flesh-hi); background: rgba(40, 14, 38, 0.95); color: var(--ink); font-size: calc(13px * var(--ts, 1)); font-weight: 600; line-height: 1.2; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); cursor: pointer; }
 .vx-undo[hidden] { display: none; }
@@ -1696,7 +1701,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-bac .vx-hint { margin: 4px 0 6px; font-size: calc(11.5px * var(--ts, 1)); }
 .vx-bac-body { overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .vx-bac-sec { border-top: 1px solid var(--edge-soft); padding: 4px 0 6px; }
-.vx-bac-sec > summary { cursor: pointer; padding: 5px 0; font-size: calc(11px * var(--ts, 1)); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint); }
+.vx-bac-sec > summary { cursor: pointer; padding: 12px 0; font-size: calc(11px * var(--ts, 1)); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint); }
 .vx-bac-grid { display: flex; flex-wrap: wrap; gap: 5px; }
 .vx-bac-btn { min-height: 36px; padding: 4px 9px; font-size: calc(12.5px * var(--ts, 1)); white-space: normal; text-align: left; }
 .vx-bac-mega { border-color: var(--violet); }
@@ -1901,7 +1906,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-fo-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .vx-fo-name { font-size: calc(15px * var(--ts, 1)); font-weight: 700; line-height: 1.2; color: var(--flesh-hi); overflow-wrap: anywhere; }
 .vx-fo-role { font-size: calc(12.5px * var(--ts, 1)); line-height: 1.25; color: var(--ink-dim); overflow-wrap: anywhere; }
-.vx-fo-head .vx-btn { flex: none; min-height: 36px; padding: 0 10px; font-size: calc(13px * var(--ts, 1)); }
+.vx-fo-head .vx-btn { flex: none; min-height: 40px; padding: 0 10px; font-size: calc(13px * var(--ts, 1)); }
 .vx-fo-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 5px; }
 .vx-fo-body[hidden] { display: none; }
 .vx-fo-desc { margin: 0; font-size: calc(13.5px * var(--ts, 1)); line-height: 1.35; color: var(--ink); overflow-wrap: anywhere; }
@@ -1924,6 +1929,12 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-root:has(.vx-fo:not([hidden])) .vx-replie-btn { display: none; }
   .vx-fo-facts { grid-template-columns: 1fr 1fr; }
 }
+/* paysage au doigt : l'écran fait à peine 340 px de haut, la fiche d'un organe en main se réduit à son titre (la description reste sous « ? » du bandeau et dans le Codex) */
+@media (max-height: 520px) and (min-width: 561px) and (pointer: coarse) {
+  .vx-fo-court .vx-fo-body, .vx-fo-court .vx-fo-fold { display: none; }
+  /* tiroir ouvert : ses cartes disent déjà le nom, le rôle et le coût, la fiche de l'organe en main s'efface (l'aperçu au toucher long reste) */
+  .vx-root:has(.vx-tray.vx-show) .vx-fo-court { display: none; }
+}
 @media (max-width: 560px) {
   .vx-root:has(.vx-fo:not([hidden])) .vx-replie-btn { display: none; }
   .vx-fo { padding: 5px 7px 6px; }
@@ -1931,5 +1942,5 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-fo-desc, .vx-fo-facts, .vx-fo-line { font-size: calc(12.5px * var(--ts, 1)); }
   .vx-fo-facts { grid-template-columns: 1fr; gap: 2px; }
 }
-.vx-fo-det { align-self: flex-start; min-height: 36px; padding: 0 12px; font-size: calc(13px * var(--ts, 1)); }
+.vx-fo-det { align-self: flex-start; min-height: 40px; padding: 0 12px; font-size: calc(13px * var(--ts, 1)); }
 .vx-fo-det[hidden], .vx-fo-facts[hidden] { display: none; }
