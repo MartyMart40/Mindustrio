@@ -26,7 +26,7 @@ import { texteVolume } from './volumes';
 import { buildCodex, organFacts } from './codex';
 import { etatSurregime } from './siege';
 import { currentIndex, evaluate, markDone, nextStep, objectiveList, texteDirect, tutorialActive, uiState } from './objectives';
-import { ligneAssaut, type LigneAssaut } from './assautLigne';
+import { EPINE_EN_ASSAUT, ligneAssaut, type LigneAssaut } from './assautLigne';
 import { OBJECTIFS_SIEGE, siegeAdvice } from './conquete';
 import type { Objective } from './objectives';
 import { economieAdvice } from './economie';
@@ -3328,7 +3328,7 @@ export class Hud {
     this.objective = adv || (next >= 0 ? list[next] : null);
     // l'avertissement « bientôt » n'a plus de sens quand l'assaut a déjà commencé
     const enCours = state.waves.phase === 'assaut' && !adv && next >= 0 && list[next].id === 'epine';
-    this.texteAvecOutil(this.objLine, adv ? adv.text : enCours ? 'L’assaut est en cours : pose une épine sur le tapis vivant' : next >= 0 ? list[next].text : 'Tout est accompli. La planète est à toi.');
+    this.texteAvecOutil(this.objLine, adv ? adv.text : enCours ? EPINE_EN_ASSAUT : next >= 0 ? list[next].text : 'Tout est accompli. La planète est à toi.');
     this.objGo.hidden = !(this.objective && (this.objective.cible || (adv && adv.voir)));
     this.objVoir = adv && adv.voir ? adv.voir : null;
     if (!first) for (const o of fresh) this.toast(o.text, 'good', undefined, 'objectif:' + o.text, true);

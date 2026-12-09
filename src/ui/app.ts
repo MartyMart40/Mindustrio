@@ -138,7 +138,7 @@ import { suiviAssautVide, suivreAssautReplie } from './replie';
 import { Hud, nodeLabel } from './hud';
 import { TOOL_KEYS, TOUCHES_ACTIONS, TOUCHES_PANNEAUX, TOUCHES_VUE, directionCurseur } from './raccourcis';
 import { sonsBoss } from './sonsBoss';
-import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien, bossConseilReseau, bossConseilNuit, bossConseilStock, bossConseilRalliement, branchesFragilesIndice, recompenseTexte } from './boss';
+import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien, bossConseilReseau, bossConseilNuit, bossConseilStock, bossConseilRalliement, bossRepartTexte, branchesFragilesIndice, recompenseTexte } from './boss';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
 import { CONSEIL_CONVOI, GROUPE_CONVOI, aDesBibittesDAttaque, convoiAnnonceJournal, convoiAnnonceTexte, convoiArriveTexte, convoiBilan, convoiCamionTexte } from './convoi';
@@ -3164,7 +3164,7 @@ export function mount(root: HTMLElement): void {
         case 'bossRepart':
           hud.banner(HUMANS[ev.boss].name + ' repart', false);
           if (ev.boss === 'pompe') { hud.toast('La Pompe-vampire repart avec sa cuve : ce qu’elle a aspiré est perdu. Plus de défense autour du cerveau l’aurait abattue à temps.', 'info', { x: ev.x, y: ev.y }, 'boss'); break; }
-          hud.toast(HUMANS[ev.boss].name + ' s’éloigne, sans avoir été abattu : pas de butin. Une défense antiaérienne plus solide aurait pu le terrasser.', 'info', { x: ev.x, y: ev.y }, 'boss');
+          hud.toast(bossRepartTexte(ev.boss), 'info', { x: ev.x, y: ev.y }, 'boss');
           break;
         case 'zepAlerte':
           // les bombes se détachent : sifflement, et une alerte au journal la première fois
