@@ -928,6 +928,7 @@ export function mount(root: HTMLElement): void {
     tuneFirst: (type, id) => { let cible: Organ | undefined; for (const o of game.organs.values()) if (o.type === type && (id === undefined || o.id === id)) { cible = o; break; } if (!cible && id !== undefined) for (const o of game.organs.values()) if (o.type === type) { cible = o; break; } if (cible) { hud.close(); goto(cible.x, cible.y); tune.open(cible); tune.update(game); } },
     showGoal: () => { if (goal) { voirBut(); } else hud.toast('Rien de précis à montrer pour cet objectif.', 'info', undefined, 'but'); },
     seeAttack,
+    brainEcran: () => (game ? { x: cam.sx(game.brain.x), y: cam.sy(game.brain.y), r: (brainR(game) + 1) * cam.zoom } : null),
     seeRoute: () => { const s = renderer.routeSpots[0]; if (s) goto(s.x, s.y); else hud.toast('La route de l’assaut ne croise pas encore ton tapis.', 'info', undefined, 'route'); },
     resume: () => { if (speed === 0 && game && !game.gameOver) setSpeed(lastSpeed || 1); },
     getVolume: () => sfx.volume,

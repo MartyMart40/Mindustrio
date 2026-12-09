@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 // @ts-ignore pas de types Node dans ce projet
 import { readFileSync } from 'node:fs';
 import { refusedMatters, toastLife } from '../../src/ui/widgets';
+import { LIFE_MAX_MS } from '../../src/ui/messages';
 
 const TIRET = new RegExp(String.fromCharCode(8212) + '|' + String.fromCharCode(8211));
 
 describe('notifications', () => {
-  it('durées : selon la longueur, de 4,5 s à 9 s', () => {
+  it('durées : selon la longueur, de 4,5 s à 11 s', () => {
     expect(toastLife('Court.')).toBe(4500);
     expect(toastLife('x'.repeat(60))).toBe(3500 + 55 * 60);
-    expect(toastLife('x'.repeat(400))).toBe(9000);
+    expect(toastLife('x'.repeat(400))).toBe(LIFE_MAX_MS);
   });
   it('un refus nomme la matière qui manque', () => {
     expect(refusedMatters('Pas assez de biomasse.')).toEqual(['biomasse']);

@@ -70,7 +70,7 @@ export function icon(draw: (g: CanvasRenderingContext2D, x: number, y: number, u
   return c;
 }
 
-/** Durée d'affichage d'une notification selon la longueur du texte (voir messages.ts : de 4,5 s à 9 s). */
+/** Durée d'affichage d'une notification selon la longueur du texte (voir messages.ts : de 4,5 s à 11 s). */
 export function toastLife(text: string): number {
   return messageLife(text.length);
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BUDGET_PER_MIN, FileAttente, GROUP_LEVEL, GROUP_WINDOW_MS, JOURNAL_MAX, Journal, LIFE_MAX_MS, LIFE_MIN_MS, MIN_GAP_MS, MIN_READ_MS, OBJECTIF_GAP_MS, QUEUE_MAX, QUEUE_TTL_MS, Router,
-  TOAST_TEXT_MAX, estPatient, peutAttendre, prioriteFile, levelOf, messageLife, waveShort,
+  BUDGET_PER_MIN, CALME_MONTRES_MAX, FileAttente, FileCalme, GROUP_LEVEL, GROUP_WINDOW_MS, JOURNAL_MAX, Journal, LIFE_MAX_MS, LIFE_MIN_MS, MIN_GAP_MS, MIN_READ_MS, OBJECTIF_GAP_MS, QUEUE_MAX, QUEUE_TTL_MS, Router,
+  TOAST_ABREGE_MAX, TOAST_MAX_ASSAUT, TOAST_TEXT_MAX, abregeToast, estPatient, peutAttendre, prioriteFile, reportableAuCalme, levelOf, messageLife, waveShort,
 } from '../../src/ui/messages';
 import type { RouteCtx } from '../../src/ui/messages';
 import { PREFS, defaultPref } from '../../src/ui/confort';
@@ -221,5 +221,70 @@ describe('textes', () => {
       expect(p.choices.map((c) => c.value)).toContain(defaultPref(p.key, false));
     }
     expect(TIRET.test(waveShort(5, { organs: 1, cuts: 2 }))).toBe(false);
+  });
+});
+
+describe('assaut : ce qui n’est pas urgent attend le calme', () => {
+  const A = (o: Partial<RouteCtx> = {}): RouteCtx => ctx({ assaut: true, ...o });
+  it('capture, adaptation, pulsion, stade, objectif, conseil et haut fait sont reportés', () => {
+    for (const g of ['site-capture', 'adapt', 'pulsion', 'stade', 'palier', 'objectif:x', 'heritage']) expect(new Router().decide('info', g, 0, A()).to).toBe('calme');
+    expect(new Router().decide('critique', 'conseil:adn', 0, A()).to).toBe('calme');
+    expect(new Router().decide('critique', 'haut-fait', 0, A({ phone: false })).to).toBe('calme');
+  });
+  it('les messages critiques passent toujours', () => {
+    for (const g of ['cerveau', 'boss', 'boss:annonce', 'preavis', 'debarque', 'poche', 'quota', 'bilan']) expect(new Router().decide('critique', g, 0, A()).to).toBe('toast');
+    expect(new Router().decide('critique', 'cerveau', 0, A({ visible: 1, youngestAge: 50 })).to).toBe('toast');
+  });
+  it('le droit à l’erreur et le combat gardent leur route', () => {
+    expect(new Router().decide('info', 'annule:pousse', 0, A()).to).toBe('toast');
+    expect(new Router().decide('combat', 'coupe', 0, A()).to).toBe('journal');
+    expect(new Router().decide('combat', 'coupe', 0, A({ mode: 'tous' })).to).toBe('toast');
+  });
+  it('hors assaut rien ne change', () => {
+    expect(new Router().decide('info', 'site-capture', 0, ctx()).to).toBe('toast');
+    expect(reportableAuCalme('critique', 'cerveau')).toBe(false);
+    expect(reportableAuCalme('info', undefined)).toBe(true);
+  });
+  it('ordinateur : le plafond de l’assaut s’applique aux infos', () => {
+    expect(TOAST_MAX_ASSAUT).toBe(2);
+    expect(new Router().decide('info', 'ichor', 0, ctx({ phone: false, visible: 2, max: TOAST_MAX_ASSAUT })).to).toBe('journal');
+    expect(new Router().decide('info', 'ichor', 0, ctx({ phone: false, visible: 1, max: TOAST_MAX_ASSAUT })).to).toBe('toast');
+  });
+});
+
+describe('messages reportés au calme', () => {
+  it('un seul par famille, le plus récent', () => {
+    const f = new FileCalme<string>();
+    f.push('Pulsion : faim', 'pulsion', 3, 0);
+    f.push('La pulsion est passée', 'pulsion', 3, 5000);
+    expect(f.size()).toBe(1);
+    expect(f.vider(6000)).toEqual(['La pulsion est passée']);
+    expect(f.size()).toBe(0);
+  });
+  it('au plus CALME_MONTRES_MAX, le plus prioritaire d’abord, les périmés jetés', () => {
+    const f = new FileCalme<string>();
+    f.push('haut fait', 'haut-fait', 1, 0);
+    f.push('capture', 'site-capture', 3, 100);
+    f.push('conseil', 'conseil:x', 2, 200);
+    expect(CALME_MONTRES_MAX).toBe(2);
+    expect(f.vider(1000)).toEqual(['capture', 'conseil']);
+    f.push('vieux', 'a', 3, 0);
+    expect(f.vider(10 * 60000)).toEqual([]);
+  });
+});
+
+describe('texte abrégé', () => {
+  it('un texte court reste tel quel', () => {
+    expect(abregeToast('Assaut 4 repoussé sans perte')).toEqual({ court: 'Assaut 4 repoussé sans perte', abrege: false });
+  });
+  it('un texte long garde sa première phrase, sinon ses premiers mots, et reste sous la limite', () => {
+    const long = 'Une Régie-antenne brouillera l’assaut 4 : antenne déployée, elle coupe le drapeau. Pose ton drapeau hors du cercle, puis frappe quand elle se replie, sinon tu perds tout.';
+    const a = abregeToast(long);
+    expect(a.abrege).toBe(true);
+    expect(a.court).toBe('Une Régie-antenne brouillera l’assaut 4 : antenne déployée, elle coupe le drapeau.');
+    const sans = abregeToast('mot '.repeat(80));
+    expect(sans.court.length).toBeLessThanOrEqual(TOAST_ABREGE_MAX);
+    expect(sans.court.endsWith('…')).toBe(true);
+    expect(TIRET.test(a.court)).toBe(false);
   });
 });
