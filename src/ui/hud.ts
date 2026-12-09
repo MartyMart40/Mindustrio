@@ -14,6 +14,7 @@ import { NodeKind, TPS } from '../sim/types';
 import type { CmdResult, Cost, CreatureId, Difficulty, GameState, HumanId, ItemId, OrganId, PostureId } from '../sim/types';
 import { canEvolve, evolutionCost, methaneBudget } from '../sim/evolution';
 import { rangsAdn } from '../sim/adn';
+import { ADN_RANG_KEY, LIGNE_MAINTENANT_ADN, PASTILLE_ADN, aideVue } from './adnAide';
 import { ligneMethane } from './methane';
 import type { LigneMethane } from './methane';
 import { previewWave } from '../sim/waves';
@@ -546,6 +547,7 @@ export class Hud {
       colorDot(dot, id);
       const num = h('b', undefined, '0', chip);
       if (id === 'biomasse') { this.bioChip = chip; this.rateEl = h('em', 'vx-rate', '', chip); }
+      if (id === 'adn') h('em', 'vx-rate vx-chip-nom', 'ADN', chip); // la seule matière rare dont le carré ne dit pas le nom
       this.stockEls.set(id, { chip, num });
     }
 
@@ -3486,10 +3488,32 @@ export class Hud {
     try { bx.head.focus({ preventScroll: true }); } catch { /* rien */ }
   }
 
+  /** Ouvre le panneau Évolution déplié sur la catégorie ADN (bouton du toast du premier ADN, ligne « Maintenant »). */
+  ouvrirAdn(): void {
+    if (this.open !== 'evolution') this.toggle('evolution');
+    const go = (): void => this.allerALAdn();
+    go();
+    window.requestAnimationFrame(go);
+  }
+
+  private allerALAdn(): void {
+    const c = this.catsEvo.find((x) => x.id === 'adn');
+    if (!c) return;
+    if (c.body.hidden) { c.regler?.(false); memoriserCategorie(this.stockage(), 'adn', false); }
+    try { c.btn.scrollIntoView({ block: 'start', behavior: this.reduceMotion() ? 'auto' : 'smooth' }); } catch { c.btn.scrollIntoView(); }
+    try { c.btn.focus({ preventScroll: true }); } catch { /* rien */ }
+  }
+
+  /** Vrai tant qu'aucun rang d'ADN n'a jamais été acheté par ce joueur (c'est la mémoire du joueur, pas celle de la partie). */
+  private adnJamaisAchete(state: GameState): boolean {
+    return rangsAdn(state.evo.mods) === 0 && !aideVue(this.stockage(), ADN_RANG_KEY);
+  }
+
   /** Bandeau « Maintenant » : le choix exclusif ouvert, puis ce qui est achetable. Ne reconstruit le DOM que si le texte change. */
   private updateEvoNow(state: GameState, vue: ReturnType<typeof voiesVue>, achetables: EvoCard[]): void {
     const ouverts = vue.filter((g) => g.stade <= state.evo.stage && !g.choisie && g.options.every((o) => o.etat === 'libre'));
-    const key = ouverts.map((g) => g.voie).join(',') + '|' + achetables.map((c) => c.def.id).join(',');
+    const adnNeuf = this.adnJamaisAchete(state) && achetables.some((c) => categorieEvo(c.def) === 'adn');
+    const key = ouverts.map((g) => g.voie).join(',') + '|' + achetables.map((c) => c.def.id).join(',') + '|' + (adnNeuf ? 'adn' : '');
     if (key === this.evoNowKey) return;
     this.evoNowKey = key;
     const el = this.evoNow;
@@ -3505,8 +3529,15 @@ export class Hud {
       go.addEventListener('click', () => this.allerAuChoix(g.voie));
     }
     const stades = achetables.filter((c) => c.def.toStage);
-    const autres = achetables.filter((c) => !c.def.toStage && !VOIE_IDS.has(c.def.id));
+    const autres = achetables.filter((c) => !c.def.toStage && !VOIE_IDS.has(c.def.id) && !(adnNeuf && categorieEvo(c.def) === 'adn'));
     if (stades.length) h('div', 'vx-now-row', 'Tu peux évoluer : ' + stades.map((c) => c.def.name).join(', ') + '.', el);
+    if (adnNeuf) {
+      const row = h('div', 'vx-now-row vx-now-choix', undefined, el);
+      h('span', undefined, LIGNE_MAINTENANT_ADN, row);
+      const go = h('button', 'vx-btn vx-now-go', 'Aller à l’ADN', row);
+      go.type = 'button';
+      go.addEventListener('click', () => this.allerALAdn());
+    }
     if (autres.length) h('div', 'vx-now-row', autres.length + (autres.length > 1 ? ' mutations achetables' : ' mutation achetable') + ' : ' + autres.slice(0, 4).map((c) => c.def.name).join(', ') + (autres.length > 4 ? ', …' : '') + '.', el);
   }
 
@@ -3615,11 +3646,14 @@ export class Hud {
       const cs = this.evoCards.filter((c) => categorieEvo(c.def) === cu.id);
       const acq = cs.filter((c) => (state.evo.levels[c.def.id] || 0) > 0 && (c.def.maxLevel === undefined || (state.evo.levels[c.def.id] || 0) >= c.def.maxLevel) || (!c.def.repeatable && state.evo.done.includes(c.def.id))).length;
       const dispo = achetables.filter((c) => categorieEvo(c.def) === cu.id).length;
-      const k = acq + '|' + dispo;
+      const neuf = cu.id === 'adn' && dispo > 0 && this.adnJamaisAchete(state);
+      const k = acq + '|' + dispo + '|' + (neuf ? 'n' : '');
       if (k === cu.key) continue;
       cu.key = k;
       setText(cu.count, compteurCategorie(acq, cu.total));
-      setText(cu.badge, dispo > 0 ? dispo + (dispo > 1 ? ' disponibles' : ' disponible') : '');
+      // l'ADN jamais dépensé : un repère plus parlant que « disponibles », jusqu'au premier rang acheté
+      setText(cu.badge, neuf ? PASTILLE_ADN + ' achetable' : dispo > 0 ? dispo + (dispo > 1 ? ' disponibles' : ' disponible') : '');
+      setClass(cu.badge, 'vx-evo-cat-neuf', neuf);
       cu.badge.hidden = dispo === 0;
     }
     this.updateEvoNow(state, vue, achetables);
