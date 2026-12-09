@@ -790,7 +790,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-mode-x::before, .vx-mode-x::after { left: 10px; right: 10px; top: 18px; }
   .vx-tune { left: calc(134px + var(--sal)); right: calc(52px + var(--sar)); bottom: calc(6px + var(--sab)); }
   .vx-paused { top: 50%; }
-  .vx-intro { left: calc(50% + 34px); }
+  .vx-intro { left: calc(50% + 34px); width: min(520px, calc(100% - 234px)); }
   /* pastilles : une seule ligne, l'objectif à la suite des boutons */
   /* (même sur un grand téléphone de plus de 900 px de large : la colonne du grand écran descendrait sur la barre d'outils) */
   .vx-side, .vx-side:has(.vx-unfolded) { flex-direction: row; max-width: 100%; width: 100%; flex-wrap: wrap; position: relative; }
@@ -1576,7 +1576,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-boss-nac[hidden] { display: none; }
 .vx-boss-nac i { display: block; width: 14px; height: 14px; border-radius: 4px; border: 2px solid #ffcf4a; background: rgba(255, 207, 74, calc(0.25 + 0.65 * var(--nac, 1))); }
 .vx-boss-nac i.vx-mort { background: transparent; border-color: rgba(255, 255, 255, 0.3); border-style: dashed; }
-.vx-boss-name { flex: none; font: 800 calc(14px * var(--ts, 1))/1.1 var(--display); letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
+.vx-boss-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 800 calc(14px * var(--ts, 1))/1.1 var(--display); letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap; }
 .vx-boss-bar { flex: 1; min-width: 60px; height: 16px; border-radius: 8px; background: rgba(0, 0, 0, 0.7); border: 1px solid rgba(255, 255, 255, 0.35); overflow: hidden; }
 .vx-boss-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(180deg, #ff9a4a, #d8381c); transition: width 0.25s linear; }
 .vx-boss.vx-croiseur .vx-boss-bar i { background: linear-gradient(180deg, #ffe27a, #d89a1c); }
@@ -1840,7 +1840,7 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 .vx-now-title { display: block; margin-bottom: 3px; color: var(--ok); text-transform: uppercase; letter-spacing: 0.06em; font-size: calc(11.5px * var(--ts, 1)); }
 .vx-now-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 2px 0; }
 .vx-now-choix { color: var(--flesh-hi); font-weight: 700; }
-.vx-now-go { min-height: 36px; background: #2f4a1a; border-color: var(--ok); }
+.vx-now-go { min-height: 40px; background: #2f4a1a; border-color: var(--ok); }
 .vx-voies { display: flex; flex-direction: column; }
 .vx-voie[data-etat="ouvert"] { border-color: var(--ok); border-width: 2px; background: rgba(143, 209, 79, 0.08); }
 .vx-voie[data-etat="fait"] { opacity: 0.85; }
@@ -1995,4 +1995,9 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
 /* portrait, boss à l'écran : la ligne se range à côté du Surrégime (même rangée) pour ne pas relever le HUD du haut ; seule, elle ne prend qu'une rangée de 24 px */
 @media (max-width: 560px) and (min-height: 521px) {
   .vx-head:has(.vx-boss:not([hidden])) .vx-side > .vx-obj-flash { flex: 1 1 0; min-width: 0; order: 9; align-self: center; }
+}
+
+/* iPhone SE couché (375 px de haut) : neuf outils en deux colonnes de 44 px montaient sous la seconde rangée de pastilles ; à 40 px la colonne s'arrête juste dessous */
+@media (max-height: 400px) and (min-width: 561px) {
+  .vx-toolbar > .vx-tool { height: 40px; }
 }

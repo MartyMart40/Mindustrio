@@ -326,7 +326,7 @@ export class Hud {
   private rateEl!: HTMLElement; private bioChip!: HTMLElement;
   private famineEl!: HTMLElement; private famineText!: HTMLElement; private famineKey = '';
   /** barre de vie de boss, en haut de l'écran pendant le combat */
-  private bossEl!: HTMLElement; private bossName!: HTMLElement; private bossFill!: HTMLElement; private bossPct!: HTMLElement; private bossHum!: HTMLElement; private bossNac!: HTMLElement; private bossCuve!: HTMLElement; private bossCuveFill!: HTMLElement; private bossKey = '';
+  private bossNomKey = ''; private bossEl!: HTMLElement; private bossName!: HTMLElement; private bossFill!: HTMLElement; private bossPct!: HTMLElement; private bossHum!: HTMLElement; private bossNac!: HTMLElement; private bossCuve!: HTMLElement; private bossCuveFill!: HTMLElement; private bossKey = '';
   private soundBtn!: HTMLButtonElement; private prodBtn!: HTMLButtonElement; private codexBtn!: HTMLButtonElement;
   private toolKey = '?';
   private modeEl!: HTMLElement; private modeRhythm!: HTMLElement; private modeRhythmLong!: HTMLElement; private modeRhythmShort!: HTMLElement; private modeH = 0; private modePose!: HTMLButtonElement; private lastSlow = 'ralenti'; private modeName!: HTMLElement; private modeDesc!: HTMLElement; private modeCost!: HTMLElement;
@@ -591,7 +591,7 @@ export class Hud {
   private refreshSound(): void {
     const m = this.act.isMuted();
     this.soundBtn.innerHTML = m ? SOUND_OFF : SOUND_ON;
-    this.soundBtn.title = m ? 'Son coupé : cliquer pour le rétablir' : 'Couper le son';
+    this.soundBtn.title = m ? 'Son coupé : ' + gesteMot('inf') + ' pour le rétablir' : 'Couper le son';
     this.soundBtn.setAttribute('aria-label', m ? 'Rétablir le son' : 'Couper le son');
     setClass(this.soundBtn, 'vx-muted', m);
     if (this.menuSound) this.menuSound.textContent = m ? 'Son : coupé' : 'Son : activé';
@@ -1196,7 +1196,7 @@ export class Hud {
     this.toolbar = bar;
     // vue libre : toujours en tête
     this.freeBtn = h('button', 'vx-tool vx-tool-free', undefined, bar);
-    this.freeBtn.title = 'Vue libre : glisser déplace la vue, un clic examine (Échap)';
+    this.freeBtn.title = 'Vue libre : glisser déplace la vue, ' + (isCoarse() ? 'un toucher' : 'un clic') + ' examine (Échap)';
     this.freeBtn.setAttribute('aria-label', 'Vue libre');
     const fi = h('span', 'vx-icon', undefined, this.freeBtn);
     fi.innerHTML = ICON_HAND;
@@ -3659,9 +3659,17 @@ export class Hud {
       this.bossCuve.title = 'Cuve de la Pompe-vampire : ' + Math.round(b.cuve * 100) + ' % pleine. Détruis-la avant qu’elle soit pleine pour récupérer l’essentiel de ce qu’elle t’a pris.';
       setClass(this.bossCuve, 'vx-pleine', b.cuve >= 0.999);
     }
-    setText(this.bossName, b.nom + (b.etat !== '' ? ' (' + b.etat + ')' : '') + (b.autres > 0 ? ' +' + b.autres : ''));
     setText(this.bossPct, b.pct + ' %');
     setText(this.bossHum, restants > 0 ? restants + (restants > 1 ? ' humains' : ' humain') : '');
+    // nom et état (« Rouleau-forge (blindé) ») ; si la ligne est trop étroite (téléphone), le nom seul vaut mieux qu'un état coupé en « (SOUP… » (l'état reste dans l'infobulle et la ligne de consigne)
+    const plein = b.nom + (b.etat !== '' ? ' (' + b.etat + ')' : '') + (b.autres > 0 ? ' +' + b.autres : '');
+    const nomKey = plein + '|' + restants + '|' + b.pct.toString().length + '|' + window.innerWidth;
+    if (nomKey !== this.bossNomKey) {
+      this.bossNomKey = nomKey;
+      setText(this.bossName, plein);
+      if (b.etat !== '' && this.bossName.scrollWidth > this.bossName.clientWidth + 1) setText(this.bossName, b.nom + (b.autres > 0 ? ' +' + b.autres : ''));
+      this.bossName.title = plein;
+    }
     this.bossHum.title = restants > 0 ? restants + (restants > 1 ? ' humains restants' : ' humain restant') + ' dans l’assaut' : '';
     this.bossFill.style.width = (b.frac * 100).toFixed(1) + '%';
     setClass(this.bossEl, 'vx-critique', b.critique);
