@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 116,
+    titre: 'Fossiles génétiques',
+    date: '2026-12-09',
+    points: [
+      'Des Fossiles génétiques (os ambrés qui luisent) sont cachés loin du cerveau : 3 par planète au début, plus ensuite. Relie-y un tentacule 20 s pour gagner 4 ADN. Triangle ambre sur la minimap et flèche au bord de l’écran.',
+      'L’ADN des boss, bastions, forteresses et antennes est un peu réduit en échange : l’exploration rapporte autant que la conquête.',
+    ],
+  },
+  {
     version: 115,
     titre: 'Des assauts qui brassent',
     date: '2026-12-08',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Dès la planète 4, assaut 10 : la Pompe-vampire se plante près de ta colonie et aspire ta biomasse, ton fer et ta chitine dans sa cuve de verre. Elle n’attaque rien.',
       'Épreuve : l’économie sous pression. Abats-la avant que la cuve soit pleine : elle éclate et te rend 75 % de ce qu’elle a pris. Son vol est plafonné et ne peut jamais t’affamer. Haut fait « Cuve percée ».',
-    ],
-  },
-  {
-    version: 110,
-    titre: 'Fiche d’organe toujours visible',
-    date: '2026-12-08',
-    points: [
-      'Choisir un organe (ou le survoler, le viser au clavier, l’appuyer longuement au doigt) affiche sa fiche au-dessus du tiroir : description entière, coût et ce qui manque, dégâts, cadence, portée, vie, lieu de pose, et un bouton Codex.',
-      'Chaque bouton du tiroir dit son rôle en quelques mots. Sur téléphone, avec un organe en main, la fiche reste courte et « Détails » montre les chiffres.',
     ],
   },
 ];
