@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 124,
+    titre: 'Zeppelin plus tôt, boss qui sonnent',
+    date: '2026-12-09',
+    points: [
+      'Le Zeppelin-forteresse arrive désormais à l’assaut 24 (puis 44, 64…) dès la planète 4, vers 95 min de jeu : on le voit enfin dans une vraie partie. Le Croiseur garde ses assauts.',
+      'Chaque boss d’épreuve a sa signature sonore à l’arrivée : chenille du Rouleau, rotor du Gyrodyne, scie de la Moissonneuse, lampe du Phare, gorgée de la Pompe, parasites de la Régie, poutre du Portique. Trois bips annoncent le largage du Portique, puis un fracas de tôle.',
+    ],
+  },
+  {
     version: 123,
     titre: 'Une consigne pendant l’assaut',
     date: '2026-12-09',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Les grosses foules d’humains se dessinent environ deux fois plus vite en vue éloignée, et nettement plus vite de près quand plus de 120 humains sont à l’écran. Utile au téléphone quand l’assaut déferle.',
       'Une lueur rouge discrète au bord de l’écran indique d’où arrive la masse des humains hors champ. Elle grandit avec leur nombre.',
-    ],
-  },
-  {
-    version: 118,
-    titre: 'Plus confortable au téléphone',
-    date: '2026-12-09',
-    points: [
-      'Pendant un boss, le haut de l’écran est presque deux fois moins haut en portrait : la ligne du boss montre sa vie et les humains restants, les pastilles secondaires se rangent et les alertes passent en bas. En paysage aussi, la carte reste dégagée.',
-      'Fiche d’outil plus courte (en paysage, juste le titre quand tu tiens un organe), bouton « Annuler la pose » qui ne chevauche plus « Détails », outils jamais cachés par la barre du boss, petits boutons agrandis à 40 px.',
     ],
   },
 ];
