@@ -1,5 +1,5 @@
 // Joueur automatique, pour mesurer l'équilibrage :
-//   npx vite-node scripts/bot.ts [graine] [minutes] [--quiet] [--check] [--difficulte=paisible|normal|brutal] [--planete=N] [--sans-siege] [--nouveautes] [--mesures] [--sans-adn] [--x-adn=N] [--sans-fossiles]
+//   npx vite-node scripts/bot.ts [graine] [minutes] [--quiet] [--check] [--difficulte=paisible|normal|brutal] [--planete=N] [--sans-siege] [--nouveautes] [--mesures] [--sans-adn] [--x-adn=N] [--sans-fossiles] [--debutant=suit|ignore]
 // Il joue « correctement » sans plus : il dévore les arbres proches, relie le fer puis l'or,
 // pose digesteurs et glandes sur le tapis, passe les stades, pose ses défenses autour du cerveau et
 // taille les branches mortes. La dernière ligne (RESUME ...) sert aux tableaux de mesures.
@@ -32,6 +32,8 @@ import { ancrePlusProche } from '../src/sim/ruche';
 import { racinesArche } from '../src/sim/arche';
 import { ARCHE, BROUILLEUR, FUSEE, MOBILISATION, NOCTULE, RUCHE } from '../src/content/content';
 import { vessieEnVol } from '../src/sim/vessie';
+import { defenseAdvice, defenseReport } from '../src/ui/defense';
+import { conseilRouleau } from '../src/ui/rouleauGuide';
 /** --sans-brouilleur : le Brouilleur ne vient jamais (comparaison d'équilibrage). */
 if (process.argv.includes('--sans-brouilleur')) BROUILLEUR.planete = 1e9;
 /** --x-brouilleur-inerte : il vient mais son brouillage est de rayon nul (isole l'effet du brouillage de celui de la composition des assauts). */
@@ -39,6 +41,17 @@ if (process.argv.includes('--x-brouilleur-inerte')) BROUILLEUR.rayon = 0;
 /** --x-brouilleur : le Brouilleur vient dès l'assaut 4 et bien plus souvent (essai de contrainte : le bot ne pose pas de drapeau, ses postures sont celles du jeu). */
 if (process.argv.includes('--x-brouilleur')) { HUMANS.brouilleur.fromWave = 4; BROUILLEUR.poids = 4; }
 
+/**
+ * --debutant[=suit|ignore] : un joueur modeste (essai d'équilibrage du premier boss). Il réfléchit toutes les --deb-cadence=N tics (120 : 4 s, au lieu de 1 s),
+ * ne taille pas ses branches, n'ouvre que deux expéditions à la fois, ne fait ni siège ni nouveautés, ne règle pas les postures des couveuses (elles chassent seules),
+ * ne répond pas aux humains un à un, ne tient que ce que disent les objectifs (une couveuse, un aiguillon, une matrice, un nid), et pose ses épines autour du cerveau sans regarder d'où vient l'assaut (jusqu'à --deb-epines=a,b : a + b x assaut, 2,1 par défaut).
+ * « suit » : il lit aussi les consignes de défense du guide (conseil de renfort, remplacement, consigne du Rouleau-forge) et les applique après 20 à 40 s de réaction
+ * (selon la graine et la consigne), une pose toutes les 6 s. « ignore » : il ne lit pas ces consignes. Le reste (économie, stades) est celui du bot, au ralenti.
+ */
+const debutantArg = process.argv.find((a) => a === '--debutant' || a.startsWith('--debutant='));
+const debutant: 'suit' | 'ignore' | null = debutantArg === undefined ? null : debutantArg.split('=')[1] === 'ignore' ? 'ignore' : 'suit';
+const debCadence = Number(process.argv.find((a) => a.startsWith('--deb-cadence='))?.split('=')[1] ?? 120);
+const debEpinesArg = (process.argv.find((a) => a.startsWith('--deb-epines='))?.split('=')[1] ?? '2,1').split(',').map(Number);
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const quiet = process.argv.includes('--quiet');
 const seed = Number(args[0] ?? 1), minutes = Number(args[1] ?? 30);
@@ -570,9 +583,9 @@ function placerAbysse(): boolean {
   if (applyCommand(s, { type: 'organe', organ: 'abysse', x: bx, y: by }).ok) { kra.poses++; return true; }
   return false;
 }
-function placeNear(type: OrganId, spread = 0.6, rayon = 15): boolean {
+function placeNear(type: OrganId, spread = 0.6, rayon = 15, angle?: number): boolean {
   if (s.evo.stage < ORGANS[type].stage) return false;
-  const a = frontDir();
+  const a = angle ?? frontDir();
   let bx = 0, by = 0, bs = -Infinity;
   for (let y = -rayon; y <= rayon; y++) for (let x = -rayon; x <= rayon; x++) {
     const sc = (x * Math.cos(a) + y * Math.sin(a)) - Math.hypot(x, y) * spread;
@@ -581,6 +594,34 @@ function placeNear(type: OrganId, spread = 0.6, rayon = 15): boolean {
   }
   if (bs === -Infinity) return false;
   return applyCommand(s, { type: 'organe', organ: type, x: bx, y: by }).ok;
+}
+
+// ------------------------------------------------------------ joueur débutant (--debutant)
+/** Épines voulues autour du cerveau par le débutant, selon l'assaut. */
+const debEpines = (): number => Math.min(40, debEpinesArg[0] + debEpinesArg[1] * s.waves.number);
+/** Angle de la prochaine épine du débutant : tout autour du cerveau (angle d'or), sans regarder d'où vient l'assaut. */
+const debAngle = (): number => nearBrain('epine') * 2.39996;
+const debVu = new Map<string, number>();
+let debProchain = 0;
+/** Réaction du débutant à une consigne : 20 à 40 s, selon la graine et la consigne. */
+function debDelai(id: string): number {
+  let h = seed * 31;
+  for (let k = 0; k < id.length; k++) h = (h * 33 + id.charCodeAt(k)) % 100003;
+  return (20 + (h % 21)) * TPS;
+}
+/** Le profil « suit » : la consigne de défense affichée (celle du Rouleau-forge passe devant, comme dans le HUD), appliquée après le délai de réaction. */
+function debGuide(): void {
+  if (debutant !== 'suit' || s.gameOver) return;
+  let a = null as ReturnType<typeof conseilRouleau>;
+  try { a = conseilRouleau(s) ?? defenseAdvice(s, { net: 10 }); } catch { a = null; }
+  if (a === null || !['def-renforcer', 'def-remplacer', 'boss-rouleau-prepare'].includes(a.id)) { debVu.clear(); return; }
+  for (const k of [...debVu.keys()]) if (k !== a.id) debVu.delete(k);
+  if (!debVu.has(a.id)) debVu.set(a.id, s.tick);
+  if (s.tick - (debVu.get(a.id) as number) < debDelai(a.id) || s.tick < debProchain) return;
+  let type = a.outil as OrganId | undefined;
+  if (a.id === 'def-renforcer') { const r = defenseReport(s); if (r !== null) type = r.epinesShort > 0 ? 'epine' : 'aiguillon'; }
+  if (type === undefined || !(type in ORGANS)) return;
+  if (placeNear(type, 0.6, 15, a.id === 'boss-rouleau-prepare' ? s.waves.dir : frontDir())) debProchain = s.tick + 6 * TPS;
 }
 
 /**
@@ -1309,12 +1350,14 @@ function think(i: number): void {
   }
 
   // --- défense : réactive d'abord, puis un socle autour du cerveau qui suit les assauts
-  defend(reserve);
+  if (!debutant) defend(reserve);
+  debGuide();
   const rich = bio > 700;
   // socle minimal, même en période d'économie : quelques épines du côté annoncé, des aiguillons contre les drones
   const epines = nearBrain('epine');
-  if (epines < Math.min(26, 6 + wave) && bio > (ecoLignes ? 450 : 110)) placeNear('epine');
-  if (nearBrain('aiguillon') < Math.min(8, wave - 4) && bio > (ecoLignes ? 450 : 150) && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
+  if (debutant) { if (epines < debEpines() && bio > 110) placeNear('epine', 0.6, 15, debAngle()); }
+  else if (epines < Math.min(26, 6 + wave) && bio > (ecoLignes ? 450 : 110)) placeNear('epine');
+  if (nearBrain('aiguillon') < Math.min(debutant ? 1 : 8, wave - 4) && bio > (ecoLignes ? 450 : 150) && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
   // mycéliums : un revenu durable, à l'abri près du cerveau, que les assauts ne rasent pas
   // (rendement décroissant : on s'arrête quand le suivant rapporterait moins de 0.15/s)
   // (avec le rendement décroissant de sim-04, activé : on s'arrêterait quand le suivant rapporte moins de 0.15/s)
@@ -1326,17 +1369,17 @@ function think(i: number): void {
   // poche de réserve : le stock approche du seuil de pourrissement
   if (stage >= 3 && bio > 0.8 * rotAt && count('poche') < 4 && canAffordCost(ORGANS.poche.cost, reserve)) placeNear('poche', 1.4);
   // des nids autour du cerveau (ils rebranchent et soignent), et deux couveuses dont les rampants chassent les rôdeurs
-  if (stage >= 2 && nearBrain('nid') < (stage >= 3 ? 3 : 2) && bio > 170 && canAffordCost(ORGANS.nid.cost)) placeNear('nid', 0.35 + 0.5 * nearBrain('nid'));
-  if (stage >= 3 && nearBrain('couveuse') < 2 && bio > 200 && canAffordCost(ORGANS.couveuse.cost)) placeNear('couveuse', 1.2);
+  if (stage >= 2 && nearBrain('nid') < (debutant ? 1 : stage >= 3 ? 3 : 2) && bio > 170 && canAffordCost(ORGANS.nid.cost)) placeNear('nid', 0.35 + 0.5 * nearBrain('nid'));
+  if (stage >= 3 && nearBrain('couveuse') < (debutant ? 1 : 2) && bio > 200 && canAffordCost(ORGANS.couveuse.cost)) placeNear('couveuse', 1.2);
   if (!saving || finPartie) {
   // (à partir du stade 3, le confort passe après les lignes lointaines : méthane, ichor)
   // (--eco : au stade 3 et plus, 800 de biomasse restent toujours au stock : c'est elle qui refait les défenses pendant un boss)
   const spare = stage >= 3 ? (eco ? 800 : 260) : 90;
-  if (epines < Math.min(rich ? 60 : 36, 3 + wave * 2 + (rich ? 20 : 0)) && bio > spare) placeNear('epine');
+  if (!debutant && epines < Math.min(rich ? 60 : 36, 3 + wave * 2 + (rich ? 20 : 0)) && bio > spare) placeNear('epine');
   // les aiguillons collés au cerveau : c'est lui que les drones visent
-  if (count('aiguillon') < Math.min(16, wave - 3) && bio > spare + 40 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
+  if (count('aiguillon') < Math.min(debutant ? 1 : 16, wave - 3) && bio > spare + 40 && canAffordCost(ORGANS.aiguillon.cost, reserve)) placeNear('aiguillon', 1.6);
   if (stage >= 3) {
-    if (nearBrain('couveuse') < 3 && bio > 400 && canAffordCost(ORGANS.couveuse.cost, reserve)) placeNear('couveuse', 1.2);
+    if (nearBrain('couveuse') < (debutant ? 1 : 3) && bio > 400 && canAffordCost(ORGANS.couveuse.cost, reserve)) placeNear('couveuse', 1.2);
     if (nearBrain('matrice') < 1 && bio > 600 && canAffordCost(ORGANS.matrice.cost, reserve)) placeNear('matrice', 1.2);
     if (ouvrieres && count('ouvrieres') < 2 && bio > 250 && canAffordCost(ORGANS.ouvrieres.cost, reserve)) placeNear('ouvrieres', 3);
     if (meduse && count('meduse') < 3 && bio > 350 && canAffordCost(ORGANS.meduse.cost, reserve)) placeNear('meduse', 1.2);
@@ -1351,13 +1394,13 @@ function think(i: number): void {
     if (ailes) {
       if (nearBrain('ruche') < 2 && bio > 500 && canAffordCost(ORGANS.ruche.cost, reserve)) placeNear('ruche', 1.4);
     }
-    if (count('cracheur') < Math.min(10, Math.floor(wave / 3)) && st.methane > 30 + (reserve.methane ?? 0) && bio > spare && canAffordCost(ORGANS.cracheur.cost, reserve)) placeNear('cracheur', 0.8);
+    if (!debutant && count('cracheur') < Math.min(10, Math.floor(wave / 3)) && st.methane > 30 + (reserve.methane ?? 0) && bio > spare && canAffordCost(ORGANS.cracheur.cost, reserve)) placeNear('cracheur', 0.8);
   }
   }
 
   // --- pousse : chaque matière a sa propre pousse, les arbres passent quand la biomasse manque
   const r = 26 + Math.floor(min) * 4;
-  const free = (): boolean => s.growth.length < 5;
+  const free = (): boolean => s.growth.length < (debutant ? 2 : 5);
   const ferTotal = st.fer + st.minerai_fer;
   const orTotal = st.or + st.minerai_or;
   // les arbres sont l'affaire des nodules ; le bot ne fait que les amener près des bosquets
@@ -1391,10 +1434,10 @@ function think(i: number): void {
   if (free() && stage >= 3 && live(T.EventMethane) < (finPartie && st.methane < ch4Vise ? 6 : ch4Events) && st.methane < Math.max(600, ch4Vise + 200) && bio > 150 && (!eco || recentSpend('k4') < 2000)) grow(net, T.EventMethane, scanned, 0, 0, 30, BIT.biomasse);
 
   if (i % 60 === 0) reachSites(net);
-  if (i % 60 === 0) setPostures();
-  if (nouveautes) nouveautesBot(i, reserve);
+  if (i % 60 === 0 && !debutant) setPostures();
+  if (nouveautes && !debutant) nouveautesBot(i, reserve);
   // (fin de partie : le siège attend, la biomasse va à la merveille)
-  if (i % 60 === 0 && !finPartie && !avantBoss) siege(net, reserve);
+  if (i % 60 === 0 && !finPartie && !avantBoss && !debutant) siege(net, reserve);
   if (siegeLog && i % (5 * 60 * TPS) === 0) {
     const t = siegeTarget();
     if (t) {
@@ -1409,7 +1452,7 @@ function think(i: number): void {
       console.log(`SIEGE ${min.toFixed(0)} min ${t.kind} d${Math.hypot(t.x, t.y).toFixed(0)} hp ${t.hp | 0}/${t.maxHp} | réseau à ${Math.sqrt(near.d2).toFixed(0)} | camp ${camp} | créatures proches ${cre}/${s.creatures.size} | garnison ${t.reserve ?? pool}/${pool} phase ${t.phase ?? 1} bombardes ${bombs} | bio ${s.stock.biomasse | 0} chit ${s.stock.chitine | 0} or ${s.stock.or | 0} ch4 ${s.stock.methane | 0} | humains ${s.humans.size}`);
     }
   }
-  if (i % 90 === 0) prune(net);
+  if (i % 90 === 0 && !debutant) prune(net);
 
   // planète conquise : on essaime vers la suivante avec le premier gène proposé
   // (avec un drapeau de méga, on ne quitte pas la planète avant d'avoir atteint l'objectif)
@@ -1804,7 +1847,7 @@ for (let i = 0; i < total && !s.gameOver; i++) {
   s.events.length = 0;
   if (s.organs.size < organs) stats.organsLost += organs - s.organs.size;
   if (s.brain.famine && i % TPS === 0) stats.famine++;
-  if (i % 30 === 0) think(i);
+  if (i % (debutant ? debCadence : 30) === 0) think(i);
   adnPrev = s.stock.adn;
   if (adnPremier < 0 && i % TPS === 0 && s.planet === planet0 && Object.keys(s.evo.levels).some((k) => k.startsWith('adn_'))) adnPremier = i / TPS / 60;
   if (traceFrom >= 0 && i >= traceFrom * 60 * TPS && i % (10 * TPS) === 0) {
