@@ -210,7 +210,7 @@ export class FicheOutil {
     try { window.localStorage.setItem(FICHE_OUTIL_KEY, v ? '1' : '0'); } catch { /* stockage indisponible */ }
     this.appliquerReplie();
   }
-  /** Version courte (portrait, organe en main) : les chiffres clés se déplient avec « Détails ». */
+  /** Version courte (téléphone, organe en main) : les chiffres clés se déplient avec « Détails ». */
   setCourt(v: boolean): void { this.court = v; this.appliquerDetails(); }
   isCourt(): boolean { return this.court; }
   setDetails(v: boolean): void {
@@ -221,6 +221,8 @@ export class FicheOutil {
   private appliquerDetails(): void {
     const masque = this.court && !this.details;
     if (this.facts.hidden !== masque) this.facts.hidden = masque;
+    // fiche courte : la description se lit aussi sous « Détails » (le tiroir et le bandeau d'outil disent déjà le rôle et le coût)
+    if (this.desc.hidden !== masque) this.desc.hidden = masque;
     if (this.det.hidden !== !this.court) this.det.hidden = !this.court;
     const t = this.details ? 'Moins' : 'Détails';
     if (this.det.textContent !== t) this.det.textContent = t;
