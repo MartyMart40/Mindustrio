@@ -55,6 +55,10 @@ export type SfxName =
   | 'pompePlante' | 'pompeAspire' | 'pompeRend'
   // Régie-antenne : l'antenne se replie (extinction de l'onde), l'antenne éclate
   | 'regieRepli' | 'regieAntenne'
+  // signatures d'arrivée des boss d'épreuve (courtes, sous le grondement générique du boss)
+  | 'arriveRouleau' | 'arriveGyro' | 'arriveMoisson' | 'arrivePhare' | 'arrivePompe' | 'arriveRegie' | 'arrivePortique'
+  // Portique-largueur : bip d'avertissement des anneaux, impact des conteneurs ; Tour-phare : trait du faisceau
+  | 'portiqueBip' | 'portiqueImpact' | 'phareFaisceau'
   // lance-ciel : « fwoump » grave et sec du tir d'une grappe d'épines
   | 'fwoump'
   // lance-flammes humain : souffle de flamme qui rugit et crépite
@@ -80,7 +84,7 @@ const ALERTES = new Set<string>(SONS_ALERTE);
 /** sons dont un groupe simultané s'enrichit de couches (courts et fréquents) */
 const RICHES = new Set<SfxName>(['tir', 'tirHumain', 'mort', 'acide', 'explosion', 'dard', 'fwoump', 'stridule', 'criRampant', 'criVolant', 'noctuleEbloui', 'bombe', 'bombePloc', 'zepBombe', 'surgit']);
 /** intervalle minimal (ms) entre deux sons du même nom */
-const GAP: Record<SfxName, number> = {
+export const GAP_SFX: Record<SfxName, number> = {
   pousse: 70, organe: 120, retire: 120, absorbe: 260, tir: 75, tirHumain: 95, acide: 200, mort: 110,
   assaut: 3000, repousse: 3000, cerveau: 700, evolution: 300, stade: 1000, defaite: 4000, refus: 250, famine: 6000, croissance: 1500, jonction: 400, essaim: 3000, bastion: 1500, forteresse: 3000, conquete: 3000,
   ui: 60, pose: 120, alerte: 3000, gain: 400, explosion: 120, site: 1200, debarque: 2500, conseil: 4000, coupe: 1200, avantPoste: 2000, adaptation: 1500, mega: 4000, surgit: 160, bombe: 110, nuee: 900,
@@ -91,6 +95,7 @@ const GAP: Record<SfxName, number> = {
   krakenGronde: 3500, krakenClaque: 220, tempeteEclair: 420, tempeteVent: 1800,
   archeAiles: 2200, archeEnvol: 6000,
   zepSiffle: 1200, zepBombe: 90, rouleauSifflet: 3000, gyroAlerte: 1800, gyroRafale: 1500, gyroRotor: 800, moissonScie: 700, moissonCoupe: 250, moissonSurchauffe: 2500, phareBourdon: 900, phareExtinction: 1800, phareLanterne: 600, pompePlante: 2500, pompeAspire: 900, pompeRend: 800, regieRepli: 2500, regieAntenne: 800,
+  arriveRouleau: 6000, arriveGyro: 6000, arriveMoisson: 6000, arrivePhare: 6000, arrivePompe: 6000, arriveRegie: 6000, arrivePortique: 6000, portiqueBip: 2500, portiqueImpact: 700, phareFaisceau: 700,
   fwoump: 130, flamme: 240, brouille: 1800, fuseeSiffle: 900, fuseePop: 900, fanalAllume: 1400, fanalEteint: 1400,
   comete: 3000, eclipse: 8000,
   uiOuvre: 90, uiFerme: 90, uiOutil: 70, uiValide: 150,
@@ -626,7 +631,7 @@ export class Sfx {
     const c = this.compteurs;
     const now = performance.now();
     const prev = this.last.get(name);
-    if (prev !== undefined && now - prev < GAP[name]) { c.refusIntervalle++; return; }
+    if (prev !== undefined && now - prev < GAP_SFX[name]) { c.refusIntervalle++; return; }
     const prio = PRIORITY.has(name);
     if (!prio && (b.vivants >= MAX_NOEUDS || b.couches >= MAX_COUCHES)) { c.refusNoeuds++; return; }
     const cat = categorieDe(name);

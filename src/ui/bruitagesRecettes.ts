@@ -611,6 +611,64 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       T('triangle', 82 * r, 74 * r, 0.7, 0.05 * vol, 0, 0.05);
       N('bandpass', 900, 700, 0.7, 0.02 * vol, 0, 2, 0.1);
       break;
+    case 'arriveRouleau':
+      // arrivée du Rouleau-forge : un grondement de chenille très grave et deux coups d'enclume sourds, 0,9 s
+      T('sine', 56 * r, 46 * r, 0.9, 0.07 * vol, 0, 0.08);
+      N('lowpass', 260, 120, 0.8, 0.05 * vol, 0, 0.7, 0.1);
+      T('triangle', 190 * r, 120 * r, 0.3, 0.05 * vol, 0.25, 0.004);
+      T('triangle', 170 * r, 105 * r, 0.3, 0.05 * vol, 0.55, 0.004);
+      break;
+    case 'arriveGyro':
+      // arrivée du Gyrodyne : des coups de rotor graves qui se rapprochent (de plus en plus serrés), 0,8 s
+      for (let k = 0; k < 5; k++) N('lowpass', 320, 190, 0.08, (0.03 + k * 0.012) * vol, k * (0.17 - k * 0.02), 1, 0.01);
+      T('triangle', 78 * r, 96 * r, 0.8, 0.04 * vol, 0, 0.1);
+      break;
+    case 'arriveMoisson':
+      // arrivée de la Moissonneuse : une scie qui monte en régime et mord, 0,7 s
+      T('sawtooth', 90 * r, 280 * r, 0.6, 0.035 * vol, 0, 0.1);
+      for (let k = 0; k < 6; k++) N('highpass', 3000, 2200, 0.03, 0.035 * vol, 0.2 + k * 0.07, 1, 0.002);
+      break;
+    case 'arrivePhare':
+      // arrivée de la Tour-phare : une lampe qui chauffe, deux notes pures en quinte qui montent, 0,8 s
+      T('sine', 220 * r, 440 * r, 0.8, 0.05 * vol, 0, 0.2);
+      T('sine', 330 * r, 660 * r, 0.7, 0.03 * vol, 0.1, 0.2);
+      N('bandpass', 2400, 3200, 0.6, 0.015 * vol, 0.1, 3, 0.2);
+      break;
+    case 'arrivePompe':
+      // arrivée de la Pompe-vampire : une gorgée visqueuse qui descend et des bulles, 0,7 s
+      T('sine', 170 * r, 80 * r, 0.5, 0.06 * vol, 0, 0.03);
+      N('bandpass', 700, 300, 0.6, 0.045 * vol, 0.05, 1.8, 0.05);
+      C('bandpass', 1100, 600, 0.4, 0.03 * vol, 0.2, 2, 0.8);
+      break;
+    case 'arriveRegie':
+      // arrivée de la Régie-antenne : parasites de radio, puis deux bips d'accroche aigus, 0,6 s
+      C('highpass', 3000, 2200, 0.3, 0.04 * vol, 0, 1.2, 2);
+      T('square', 1200 * r, 1200 * r, 0.08, 0.025 * vol, 0.3, 0.004);
+      T('square', 1600 * r, 1600 * r, 0.1, 0.025 * vol, 0.42, 0.004);
+      break;
+    case 'arrivePortique':
+      // arrivée du Portique : un claquement de rail, un choc de poutre qui descend et un grondement, 0,9 s
+      N('highpass', 2200, 1000, 0.06, 0.07 * vol, 0, 1, 0.002);
+      T('triangle', 210 * r, 90 * r, 0.5, 0.06 * vol, 0.02, 0.004);
+      T('sine', 62 * r, 44 * r, 0.9, 0.06 * vol, 0.05, 0.05);
+      break;
+    case 'portiqueBip':
+      // avertissement de largage : trois bips purs et nets (sine aiguë, ni le klaxon carré du Gyrodyne ni la sirène), 0,45 s
+      for (let k = 0; k < 3; k++) T('sine', 1480 * r, 1480 * r, 0.09, 0.07 * vol, k * 0.15, 0.004);
+      break;
+    case 'portiqueImpact':
+      // impact des conteneurs : un choc grave, un clang de tôle et la poussière qui retombe, 0,6 s
+      T('sine', 95 * r, 36 * r, 0.5, 0.14 * vol, 0, 0.004);
+      N('lowpass', 700, 200, 0.45, 0.08 * vol, 0, 0.7, 0.004);
+      T('triangle', 240 * r, 110 * r, 0.35, 0.05 * vol, 0.02, 0.004);
+      N('highpass', 2800, 1500, 0.12, 0.05 * vol, 0, 1, 0.002);
+      break;
+    case 'phareFaisceau':
+      // faisceau de la Tour-phare : un trait de lumière, une note fine qui file vers l'aigu et un grésillement, 0,35 s
+      T('sine', 900 * r, 2400 * r, 0.32, 0.05 * vol, 0, 0.02);
+      T('triangle', 450 * r, 1200 * r, 0.3, 0.02 * vol, 0.01, 0.02);
+      C('highpass', 3500, 3000, 0.25, 0.025 * vol, 0.03, 1, 2);
+      break;
     case 'zepSiffle':
       // sifflement des bombes qui se détachent : deux notes pures qui plongent, 1,4 s, et un souffle fin qui s'éteint
       T('sine', 2700 * r, 520 * r, 1.4, 0.08 * vol);

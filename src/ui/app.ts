@@ -137,6 +137,7 @@ import { ecrireMemoire, lireMemoire, verifier } from './hautsFaits';
 import { suiviAssautVide, suivreAssautReplie } from './replie';
 import { Hud, nodeLabel } from './hud';
 import { TOOL_KEYS, TOUCHES_ACTIONS, TOUCHES_PANNEAUX, TOUCHES_VUE, directionCurseur } from './raccourcis';
+import { sonsBoss } from './sonsBoss';
 import { preavisBoss, bossAnnonce, bossArrivee, bossChute, bossConseil, bossConseilAerien, bossConseilReseau, bossConseilNuit, bossConseilStock, bossConseilRalliement, branchesFragilesIndice, recompenseTexte } from './boss';
 import { PHASE_NOMS, garnison, phaseForteresse } from './siege';
 import { costWords, neg } from './widgets';
@@ -2628,6 +2629,8 @@ export function mount(root: HTMLElement): void {
       try { suiviRecap.evenement(releveRecap(), evenementDe(ev, game.tick / TPS, (g, id) => (g === 'stade' ? STAGE_NAMES[Number(id)] : g === 'boss' ? HUMANS[id as keyof typeof HUMANS]?.name : CREATURES[id as keyof typeof CREATURES]?.name) || id)); } catch { /* journal indisponible */ }
       juice.onEvent(ev, game);
       renderer.traces.depuisEvenement(ev);
+      // boss d'épreuve : signatures d'arrivée et sons de leurs moments clés (aiguillage pur dans sonsBoss.ts)
+      for (const sb of sonsBoss(ev, cam.x, cam.y)) sfx.play(sb.nom, sb.vol);
       switch (ev.type) {
         case 'assautDebut':
           if (!hud.waveHidden()) hud.banner('Assaut ' + ev.number + ' : les humains arrivent par ' + compass(game.waves.dir), true);
@@ -3099,12 +3102,10 @@ export function mount(root: HTMLElement): void {
           break;
         case 'rouleauSoupape':
           // la soupape siffle : il s'arrête et encaisse davantage, c'est le moment de frapper
-          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 60) sfx.play('rouleauSifflet');
           adviseOnce('rouleau-soupape', 'La soupape du Rouleau-forge est ouverte (vapeur blanche, sifflet) : il s’arrête et subit ' + Math.round(BOSS.rouleau.ouvert * 100) + ' % des dégâts pendant ' + Math.round(BOSS.rouleau.soupape / TPS) + ' s. Frappe maintenant, avec tout ce que tu as.');
           break;
         case 'phareExtinction':
           // la lanterne de la Tour-phare surchauffe : faisceau éteint, lanterne rouge, c'est le moment de tirer dessus
-          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 70) sfx.play('phareExtinction');
           adviseOnce('phare-extinction', 'La lanterne de la Tour-phare surchauffe : le faisceau est éteint, la tour s’arrête et la lanterne (anneau rouge) encaisse ' + Math.round(BOSS.phare.ouvert * 100) + ' % des coups au lieu de ' + Math.round(BOSS.phare.ferme * 100) + ' %. Frappe-la pendant ' + Math.round(BOSS.phare.extinction / TPS) + ' s : sans lanterne, plus de lumière.');
           break;
         case 'phareLeurre':
@@ -3112,7 +3113,6 @@ export function mount(root: HTMLElement): void {
           adviseOnce('phare-leurre', 'Ton Fanal a capté le faisceau de la Tour-phare : elle s’arrête près de lui et ne fragilise plus tes autres organes. Entoure-le d’épines et de noctules, et garde-le en vie (touché fort, il s’éteint ' + Math.round(FANAL.calme / TPS) + ' s).');
           break;
         case 'phareLanterne':
-          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 80) sfx.play('phareLanterne');
           adviseOnce('phare-lanterne', 'La lanterne de la Tour-phare est brisée : plus de faisceau, plus de canon-lampe, et la tour encaisse tous les coups. Achève-la.');
           break;
         case 'moissonVise':
@@ -3120,56 +3120,45 @@ export function mount(root: HTMLElement): void {
           adviseOnce('moissonneuse-vise', 'Un trait rouge relie la Moissonneuse-trancheuse à la branche qu’elle va trancher. Fais toucher un second tentacule à cette branche (une boucle la sauve), ou défends-la avec tes créatures et tes organes.');
           break;
         case 'moissonCoupe':
-          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 70) sfx.play('moissonCoupe');
           break;
         case 'moissonSurchauffe':
-          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 60) sfx.play('moissonSurchauffe');
           adviseOnce('moissonneuse-surchauffe', 'La scie de la Moissonneuse-trancheuse surchauffe (vapeur blanche) : elle s’arrête et subit ' + Math.round(BOSS.moissonneuse.ouvert * 100) + ' % des dégâts pendant ' + Math.round(BOSS.moissonneuse.surchauffe / TPS) + ' s. Frappe maintenant, avec tout ce que tu as.');
           break;
         case 'gyroAlerte':
           // ligne rouge au sol : la passe de mitraillage part dans deux secondes
-          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 70) sfx.play('gyroAlerte');
           adviseOnce('gyrodyne-alerte', 'Une ligne rouge au sol : le Gyrodyne-faucheur va mitrailler tout ce qui s’y trouve dans deux secondes. Éloigne tes créatures, et laisse tes aiguillons et lance-ciel le toucher quand il plane au-dessus du cerveau.');
           break;
         case 'gyroPasse':
-          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 60) sfx.play('gyroRafale');
           break;
         case 'gyroRage':
           hud.toast('Le Gyrodyne-faucheur fume : il est presque à terre, mais il accélère ses passes.', 'good', { x: ev.x, y: ev.y }, 'boss-rage');
           break;
         case 'portiqueMarque':
           // le portique annonce ses points de largage : anneaux rouges au sol, quelques secondes pour réagir
-          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 90) sfx.play('gyroAlerte');
           adviseOnce('portique-marque', 'Des anneaux rouges au sol : le Portique-largueur va lâcher une escouade sur chaque point dans ' + Math.round(BOSS.portique.marque / TPS) + ' s, sur plusieurs côtés de ton cerveau. Déplace ton drapeau de ralliement vers le front le plus faible, puis lance ta meute sur le portique quand il est vide.');
           break;
         case 'regieRepli':
           // l'antenne de la Régie se replie : brouillage coupé, la Régie est exposée, c'est le moment de lancer la meute
-          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 80) sfx.play('regieRepli');
           adviseOnce('regie-repli', 'L’antenne de la Régie se replie pour recharger : le brouillage est coupé (le cercle bleu s’éteint), la Régie s’arrête et la coque encaisse ' + Math.round(BOSS.regie.fuiteRepli * 100) + ' % des dégâts (anneau rouge). Lance ta meute dessus, ton drapeau de ralliement les regroupe !');
           break;
         case 'regieDeploie':
           hud.toast('L’antenne de la Régie se redéploie : le brouillage reprend dans le cercle bleu, drapeau et postures y sont coupés.', 'bad', { x: ev.x, y: ev.y }, 'regie-deploie');
           break;
         case 'regieAntenne':
-          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 90) sfx.play('regieAntenne');
           adviseOnce('regie-antenne', 'L’antenne de la Régie est brisée : plus de brouillage ni d’ordres, et la coque encaisse tous les coups. Achève-la.');
           break;
         case 'pompePlante':
           // la Pompe-vampire se plante : le sol tremble, les tuyaux plongent et la cuve s'ouvre
-          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 90) sfx.play('pompePlante');
           adviseOnce('pompe-plante', 'La Pompe-vampire s’est plantée près de ton cerveau : un tuyau vert l’y relie et sa cuve de verre va se remplir de ton stock. Plus tu l’abats vite, moins elle prend, et ' + Math.round(BOSS.pompe.rendu * 100) + ' % de sa cuve te revient à sa chute.');
           break;
         case 'pompeAspire':
-          if (Math.hypot(ev.tx - cam.x, ev.ty - cam.y) < 60) sfx.play('pompeAspire');
           adviseOnce('pompe-aspire', 'La Pompe-vampire aspire ton stock (les chiffres au-dessus du cerveau). Elle ne prend jamais plus de ' + Math.round(BOSS.pompe.plafond * 100) + ' % de ce que tu avais, ni ta dernière biomasse : la jauge verte sous sa barre montre sa cuve. Détruis-la avant qu’elle soit pleine.');
           break;
         case 'pompePleine':
-          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 80) sfx.play('rouleauSifflet');
           hud.toast('La cuve de la Pompe-vampire est pleine : elle ferme ses vannes et va repartir avec. Abats-la encore pour récupérer ce qu’elle a pris.', 'bad', { x: ev.x, y: ev.y }, 'pompe-pleine');
           break;
         case 'pompeRend':
           // la cuve éclate : une bonne part du stock volé revient
-          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 90) sfx.play('pompeRend');
           { const t = recompenseTexte(ev.rendu); if (t !== '') hud.toast('La cuve de la Pompe-vampire éclate : ' + t + ' te reviennent.', 'good', { x: ev.x, y: ev.y }, 'pompe-rend'); }
           break;
         case 'bossRepart':
