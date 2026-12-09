@@ -22,8 +22,8 @@ describe('journal des nouveautés', () => {
 
   it('la mise à jour la plus récente annonce Reine-mère et bibittes plus fortes, et il reste 6 entrées au plus', () => {
     expect(NOUVEAUTES.length).toBeLessThanOrEqual(6);
-    expect(NOUVEAUTES[0].version).toBe(116);
-    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Fossiles génétiques', 'Des assauts qui brassent', 'ADN : effets de foule', 'Nouveau boss : la Régie-antenne', 'L’ADN', 'Nouveau boss : la Pompe-vampire']);
+    expect(NOUVEAUTES[0].version).toBe(117);
+    expect(NOUVEAUTES.map((n) => n.titre)).toEqual(['Boss mieux dosés', 'Fossiles génétiques', 'Des assauts qui brassent', 'ADN : effets de foule', 'Nouveau boss : la Régie-antenne', 'L’ADN']);
   });
 
   it('les dates ne remontent jamais en descendant la liste', () => {

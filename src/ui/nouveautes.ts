@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 117,
+    titre: 'Boss mieux dosés',
+    date: '2026-12-09',
+    points: [
+      'L’assaut du Mécha-goliath et celui du Croiseur ne sont plus doublés : leur escorte est plus raisonnable, et le Mécha a 24 000 PV au lieu de 30 000. Ils restent de vraies épreuves.',
+      'Planète 1 plus vivante (assauts plus fournis, Moissonneuse à l’assaut 11), planètes 7 et 8 un peu adoucies. Au bot : aucune défaite sur 64 parties de 90 min, contre 8 avant.',
+    ],
+  },
+  {
     version: 116,
     titre: 'Fossiles génétiques',
     date: '2026-12-09',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Nouvelle matière rare, l’ADN (ambre) : bastions, forteresses, antennes, tous les boss, la relique « Gène fossile », les paliers et les convois en donnent, environ 40 par planète.',
       'Dépense-le dans Évolution, catégorie ADN : 5 familles de défenses (Dards, Dards du ciel, Acides, Fouets, Carapaces), 5 rangs chacune, pour que tes défenses du début restent utiles. Les rangs et l’ADN non dépensé te suivent d’une planète à l’autre.',
-    ],
-  },
-  {
-    version: 111,
-    titre: 'Nouveau boss : la Pompe-vampire',
-    date: '2026-12-08',
-    points: [
-      'Dès la planète 4, assaut 10 : la Pompe-vampire se plante près de ta colonie et aspire ta biomasse, ton fer et ta chitine dans sa cuve de verre. Elle n’attaque rien.',
-      'Épreuve : l’économie sous pression. Abats-la avant que la cuve soit pleine : elle éclate et te rend 75 % de ce qu’elle a pris. Son vol est plafonné et ne peut jamais t’affamer. Haut fait « Cuve percée ».',
     ],
   },
 ];
