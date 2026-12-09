@@ -24,6 +24,7 @@ import type { ReglagesAmbiance } from './ambiance';
 import { Eau, ZOOM_EAU } from './eau';
 import type { ReglagesEau } from './eau';
 import { OrganSprites, SHADOW } from './sprites';
+import { PetitsLutins } from './petitsLutins';
 import { dessinerYeux } from './evolutionCerveau';
 import { CacheCerveau, stadeStable } from './cerveauCache';
 import type { EvolutionCerveau } from './evolutionVisuelle';
@@ -110,7 +111,7 @@ import { ageFlash, couleurFragment, dessinerMeteores, fragmentLePlusProche, opac
 import type { CfgForts } from './forts';
 import { DUREE_DURCISSEMENT, alphaAssombri, alphaVert, entaillesVisibles, largeurTentacule, styleTentacule, type StyleTentacule } from './tentacules';
 import { amplitudeOrgane, echelleRespiration, frontRetour, phaseOrgane, pulsRetourAlpha, respire, vitesseRespiration } from './vie';
-import { OUTLINE, drawAnimal, drawCreature, drawMarquesBibitte, ombreEscadrille, rayonCreature, drawHuman, drawNode, drawOrgan } from './shapes';
+import { OUTLINE, drawAnimal, drawCreature, drawMarquesBibitte, ombreEscadrille, rayonCreature, drawHuman, drawNode, drawOrgan, aCorpsFige, drawOrganFixe, drawOrganAnime } from './shapes';
 import { AnglesLanceCiel, dessinerLance, kickLanceCiel } from './lanceCielDessin';
 import { FERME, LutinsEscadrille, VOL_ARME, VOL_VIDE, drawBombe, drawFlaque, drawMarque, estEscadrille } from './escadrille';
 import { purgerLutinsSerpent, rayonAnneauLointain } from './serpentDessin';
@@ -371,6 +372,10 @@ export class Renderer {
   }
   /** lutins des organes animés (voir OrganSprites) */
   private sprites = new OrganSprites();
+  /** paquets de matière et voyants d'état en petits lutins au pixel près (voir petitsLutins.ts) */
+  private petits = new PetitsLutins();
+  private pkZ = 0;
+  private pkStable = 0;
   /** évolution visuelle des organes : variante réutilisée d'un organe à l'autre (aucune allocation par image) */
   private evoV = varianteVide();
   /** évolution du cerveau : objet réutilisé d'une image à l'autre */
@@ -509,6 +514,20 @@ export class Renderer {
   private segsCanvas: HTMLCanvasElement | null = null;
   private segsAt = { ok: false, x: 0, y: 0, z: 0, w: 0, h: 0, fx: -1, cs: new Map<number, number>() };
   private coucheSegsOn = false;
+  /**
+   * Fond gelé (Haute) : tant que le sol et la couche des tentacules ne changent pas et que la caméra est immobile, les
+   * deux recopies plein écran (sol opaque, puis couche transparente, bien plus chère) sont remplacées par une seule,
+   * celle d'un canvas opaque qui les réunit. Le sol est alors recopié en différé (solPend) pour que la couche passe
+   * dessus sans rien dessiner entre les deux ; tout autre cas (gisements, traces, caméra en mouvement) recopie le sol
+   * tout de suite, comme avant. Rien ne change à l'écran : la recopie réunie donne les mêmes pixels.
+   */
+  private solRev = 0;
+  private segsRev = 0;
+  private solPend = false;
+  private solOff = { x: 0, y: 0 };
+  private fond: HTMLCanvasElement | null = null;
+  private fondKey = { ok: false, sr: -1, gr: -1, sx: 0, sy: 0, gx: 0, gy: 0, w: 0, h: 0 };
+  private fondVu = { sr: -1, gr: -1, sx: 0, sy: 0, gx: 0, gy: 0, n: 0 };
   /** morceaux de la zone de la couche : position, texture (null s'il n'y a pas de tentacule) et signature */
   private segLst = { n: 0, cx: [] as number[], cy: [] as number[], cv: [] as (HTMLCanvasElement | null)[], v: [] as number[] };
   private vue = { x: 0, y: 0, w: 0, h: 0, bouge: true };
@@ -653,12 +672,13 @@ export class Renderer {
     this.chunks.beginFrame();
     const lichensOn = this.lichensActifs();
     this.decor.beginFrame();
-    this.sprites.beginFrame(); this.humSprites.beginFrame(); this.humTournes.beginFrame(); this.silLoin.beginFrame(); this.escSprites.beginFrame();
+    this.petits.beginFrame(); this.sprites.beginFrame(); this.humSprites.beginFrame(); this.humTournes.beginFrame(); this.silLoin.beginFrame(); this.escSprites.beginFrame();
     this.chunks.scanTapis(state);
 
     const x0 = cam.wx(0), y0 = cam.wy(0), x1 = cam.wx(cam.w), y1 = cam.wy(cam.h);
     const lod = z < 11, far = z < 8.5;
     this.zoomNow = z;
+    if (z !== this.pkZ) { this.pkZ = z; this.pkStable = 0; } else this.pkStable++;
     this.alphaNow = ov.alpha;
     this.view[0] = x0; this.view[1] = y0; this.view[2] = x1; this.view[3] = y1;
     this.pace(state, time);
@@ -712,6 +732,7 @@ export class Renderer {
       const v = this.vue; v.x = cam.x; v.y = cam.y; v.w = cam.w; v.h = cam.h; v.bouge = bouge;
       this.coucheSegsOn = true;
       // le sol en cache n'est utilisé que sans couche sautée ; ailleurs, dessin direct comme avant
+      this.solPend = false;
       const sol = !this.lowDetail && !sk.has('terrain') && !sk.has('tapis') && !sk.has('trees') && this.solEnCache(state, cam, x0, y0, x1, y1, lod, far, bouge);
       if (!sol) {
         this.solAt.ok = false;
@@ -1311,6 +1332,7 @@ export class Renderer {
         this.drawSol(state, x0 - mg, y0 - mg, x1 + mg, y1 + mg, lod, far);
       } finally { this.g = g; }
       st.ok = true; st.x = cam.x; st.y = cam.y; st.z = z; st.w = W; st.h = H;
+      this.solRev++;
       st.cs.clear();
       // la zone de la vue est celle qui vient d'être dessinée (peut différer de la zone suivie ci-dessus)
       const ax0 = Math.floor((x0 - mg) / CHUNK), ay0 = Math.floor((y0 - mg) / CHUNK), ax1 = Math.floor((x1 + mg) / CHUNK), ay1 = Math.floor((y1 + mg) / CHUNK);
@@ -1318,6 +1340,7 @@ export class Renderer {
       ex = 0; ey = 0;
     } else if (nch > 0) {
       // peu de morceaux ont changé (tapis qui s'étend, arbre coupé) : seulement leur rectangle est refait
+      this.solRev++;
       const og = this.solCanvas!.getContext('2d', { alpha: false })!;
       this.g = og;
       try {
@@ -1339,12 +1362,29 @@ export class Renderer {
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
-    const cw = this.canvas.width, chh = this.canvas.height;
-    // recopie 1 pour 1, sans lissage (voir coucheSegs)
-    g.imageSmoothingEnabled = false;
-    g.drawImage(this.solCanvas!, M - Math.round(ex), M - Math.round(ey), cw, chh, 0, 0, cw, chh);
-    g.imageSmoothingEnabled = true;
+    this.solOff.x = M - Math.round(ex); this.solOff.y = M - Math.round(ey);
+    // recopie différée au profit du fond gelé (voir fond) : seulement quand la couche des tentacules suit
+    if (this.coucheSegsOn && !bouge && this.skip.size === 0) { this.solPend = true; return true; }
+    this.poserSol();
     return true;
+  }
+
+  /** Recopie 1 pour 1 du sol en cache sur l'écran, sans lissage (voir coucheSegs). */
+  private poserSol(): void {
+    const g = this.g, cw = this.canvas.width, chh = this.canvas.height;
+    this.solPend = false;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(this.solCanvas!, this.solOff.x, this.solOff.y, cw, chh, 0, 0, cw, chh);
+    g.imageSmoothingEnabled = true;
+  }
+
+  /** Recopie du sol restée en attente, avant de dessiner autre chose (le repère courant est gardé). */
+  private rendreSol(): void {
+    if (!this.solPend) return;
+    const g = this.g, tm = g.getTransform(), ga = g.globalAlpha;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+    this.poserSol();
+    g.setTransform(tm); g.globalAlpha = ga;
   }
 
   /** Le décor : tout ce qui ne change pas d'une image à l'autre, ou lentement. */
@@ -1371,11 +1411,14 @@ export class Renderer {
         others.push(kind, wx, wy, hash2(wx, wy, 77));
       }
     }
+    // gisements animés et traces : dessinés entre le sol et les tentacules, donc pas de fond gelé
+    if (this.solPend && (others.length > 0 || this.stains.length > 0 || sk.has('seg'))) this.rendreSol();
     for (let i = 0; i < others.length; i += 4) drawNode(g, others[i], others[i + 1] + 0.5, others[i + 2] + 0.5, 1, time, others[i + 3]);
 
     this.drawStains(time, x0, y0, x1, y1);
     if (!sk.has('seg')) this.drawSegments(state, x0, y0, x1, y1, time, lod);
     if (!sk.has('brain')) this.drawBrain(state, time);
+    this.rendreSol();
     if (!sk.has('org')) this.drawOrgans(state, x0, y0, x1, y1, time, ov);
   }
 
@@ -1746,6 +1789,7 @@ export class Renderer {
     const tex = this.segTex;
     // Haute qualité : les textures de tentacules sont réunies sur une couche hors écran (voir coucheSegs)
     const couche = !this.lowDetail && this.coucheSegsOn;
+    if (!couche) this.rendreSol();
     const mgc = couche ? SEGS_MARGE / (this.zoomNow * this.dpr) : 0;
     const ccx0 = Math.floor((x0 - 1 - mgc) / CHUNK), ccy0 = Math.floor((y0 - 1 - mgc) / CHUNK), ccx1 = Math.floor((x1 + 1 + mgc) / CHUNK), ccy1 = Math.floor((y1 + 1 + mgc) / CHUNK);
     const lc = this.segLst;
@@ -1960,6 +2004,7 @@ export class Renderer {
       if (v.bouge) {
         // caméra en mouvement : dessin direct des textures de la vue
         st.ok = false;
+        this.rendreSol();
         for (let i = 0; i < lc.n; i++) if (lc.cv[i] && lc.cx[i] >= vcx0 && lc.cx[i] <= vcx1 && lc.cy[i] >= vcy0 && lc.cy[i] <= vcy1) g.drawImage(lc.cv[i]!, lc.cx[i] * CHUNK, lc.cy[i] * CHUNK, CHUNK, CHUNK);
         return;
       }
@@ -1974,11 +2019,13 @@ export class Renderer {
       for (let i = 0; i < lc.n; i++) if (lc.cv[i]) og.drawImage(lc.cv[i]!, lc.cx[i] * CHUNK, lc.cy[i] * CHUNK, CHUNK, CHUNK);
       this.poserFixes(og, state, x0, y0, x1, y1);
       st.ok = true; st.x = v.x; st.y = v.y; st.z = z; st.w = W; st.h = H; st.fx = fx;
+      this.segsRev++;
       st.cs.clear();
       for (let i = 0; i < lc.n; i++) if (lc.v[i]) st.cs.set(segCle(lc.cx[i], lc.cy[i]), lc.v[i]);
     } else if (nch > 0) {
       // peu de morceaux ont changé : seulement leur rectangle est refait (texture, halo, socles, secteurs)
       const og = this.segsCanvas!.getContext('2d')!;
+      this.segsRev++;
       for (let i = 0; i < lc.n; i++) {
         const k = segCle(lc.cx[i], lc.cy[i]);
         if ((st.cs.get(k) || 0) === lc.v[i]) continue;
@@ -1998,10 +2045,52 @@ export class Renderer {
     const tm = g.getTransform();
     g.setTransform(1, 0, 0, 1, 0, 0);
     const cw = this.canvas.width, chh = this.canvas.height;
-    g.imageSmoothingEnabled = false;
-    g.drawImage(this.segsCanvas!, M - Math.round(ex), M - Math.round(ey), cw, chh, 0, 0, cw, chh);
-    g.imageSmoothingEnabled = true;
+    const gx = M - Math.round(ex), gy = M - Math.round(ey);
+    if (this.solPend) this.poserFond(gx, gy, cw, chh);
+    else {
+      g.imageSmoothingEnabled = false;
+      g.drawImage(this.segsCanvas!, gx, gy, cw, chh, 0, 0, cw, chh);
+      g.imageSmoothingEnabled = true;
+    }
     g.setTransform(tm);
+  }
+
+  /**
+   * Pose le sol (en attente) puis la couche des tentacules. Quand rien n'a changé depuis l'image d'avant (mêmes
+   * versions du sol et de la couche, mêmes décalages), les deux sont réunies une fois dans le fond, puis une seule
+   * recopie opaque suffit à chaque image.
+   */
+  private poserFond(gx: number, gy: number, cw: number, chh: number): void {
+    const g = this.g, so = this.solOff, k = this.fondKey, vu = this.fondVu;
+    const meme = vu.sr === this.solRev && vu.gr === this.segsRev && vu.sx === so.x && vu.sy === so.y && vu.gx === gx && vu.gy === gy;
+    vu.n = meme ? vu.n + 1 : 0;
+    vu.sr = this.solRev; vu.gr = this.segsRev; vu.sx = so.x; vu.sy = so.y; vu.gx = gx; vu.gy = gy;
+    const fait = k.ok && k.sr === vu.sr && k.gr === vu.gr && k.sx === so.x && k.sy === so.y && k.gx === gx && k.gy === gy && k.w === cw && k.h === chh;
+    if (!fait && vu.n < 1) {
+      // première image avec cet état : recopies séparées, comme avant (la caméra bouge peut-être encore)
+      this.poserSol();
+      g.imageSmoothingEnabled = false;
+      g.drawImage(this.segsCanvas!, gx, gy, cw, chh, 0, 0, cw, chh);
+      g.imageSmoothingEnabled = true;
+      return;
+    }
+    let f = this.fond;
+    if (!f) { f = document.createElement('canvas'); this.fond = f; }
+    if (!fait) {
+      if (f.width !== cw) f.width = cw;
+      if (f.height !== chh) f.height = chh;
+      const fg = f.getContext('2d', { alpha: false })!;
+      fg.setTransform(1, 0, 0, 1, 0, 0);
+      fg.globalAlpha = 1;
+      fg.imageSmoothingEnabled = false;
+      fg.drawImage(this.solCanvas!, so.x, so.y, cw, chh, 0, 0, cw, chh);
+      fg.drawImage(this.segsCanvas!, gx, gy, cw, chh, 0, 0, cw, chh);
+      k.ok = true; k.sr = vu.sr; k.gr = vu.gr; k.sx = so.x; k.sy = so.y; k.gx = gx; k.gy = gy; k.w = cw; k.h = chh;
+    }
+    this.solPend = false;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(f, 0, 0);
+    g.imageSmoothingEnabled = true;
   }
 
   /**
@@ -2072,7 +2161,8 @@ export class Renderer {
     const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
     const z = this.zoomNow;
     const far = z < 8.5;
-    const packets = new Map<ItemId, Path2D>();
+    // paquets de la vue : (x, y, niveau) par matière, posés à la fin (lutins au pixel près, ou tracés groupés)
+    const packets = new Map<ItemId, number[]>();
     const hurt = this.hurt;
     const vis = (x: number, y: number): boolean => x > x0 - 2 && x < x1 + 2 && y > y0 - 2 && y < y1 + 2;
     // vue lointaine (zoom < 11) : le trait de débit remplace les paquets, devenus illisibles
@@ -2104,7 +2194,7 @@ export class Renderer {
     }
     const flowAlpha = this.alphaNow;
     const flowSpeed = (state.evo && state.evo.mods && state.evo.mods.flowSpeed) || 1;
-    let act: Path2D | null = null, shine: Path2D | null = null;
+    let act: Path2D | null = null;
     const pcx0 = Math.floor((x0 - 2) / CHUNK), pcy0 = Math.floor((y0 - 2) / CHUNK), pcx1 = Math.floor((x1 + 2) / CHUNK), pcy1 = Math.floor((y1 + 2) / CHUNK);
     if (actOn || !noPackets) for (let cy = pcy0; cy <= pcy1; cy++) for (let cx = pcx0; cx <= pcx1; cx++) {
       const b = idx.buckets.get(segChunkKey(cx, cy));
@@ -2132,16 +2222,8 @@ export class Renderer {
         const f = Math.max(0, Math.min(1, pr / mt));
         this.packetPos(state, k, s, f, bx, by);
         let pp = packets.get(s.item);
-        if (!pp) { pp = new Path2D(); packets.set(s.item, pp); }
-        const X = this.qx, Y = this.qy;
-        const r = 0.115 + lv * 0.018;
-        if (!fine) pp.rect(X - r, Y - r, r * 2, r * 2);
-        else {
-          pp.moveTo(X + r, Y); pp.arc(X, Y, r, 0, TAU);
-          if (!shine) shine = new Path2D();
-          const hr = r * 0.34, hx = X - r * 0.35, hy = Y - r * 0.38;
-          shine.moveTo(hx + hr, hy); shine.arc(hx, hy, hr, 0, TAU);
-        }
+        if (!pp) { pp = []; packets.set(s.item, pp); }
+        pp.push(this.qx, this.qy, lv);
       }
     }
     g.lineCap = 'round'; g.lineJoin = 'round';
@@ -2186,17 +2268,7 @@ export class Renderer {
       }
       g.globalAlpha = 1;
     }
-    // paquets
-    g.lineWidth = this.pal.largeurPaquet; g.strokeStyle = this.pal.contourPaquet;
-    for (const item of ITEM_ORDER) {
-      const pp = packets.get(item);
-      if (!pp) continue;
-      const ic = couleurMatiere(this.pal, item, ITEMS[item].color);
-      g.fillStyle = fine ? satColor(ic) : ic;
-      g.fill(pp);
-      if (!this.lowDetail) g.stroke(pp);
-    }
-    if (shine) { g.fillStyle = 'rgba(255,255,255,0.75)'; g.fill(shine); }
+    if (packets.size) this.drawPaquets(g, packets, fine);
     if (hurt.length) {
       // segments abîmés : plus sombres, avec des entailles de près (deux tracés d'ombre et un d'entailles)
       const d1 = new Path2D(), d2 = new Path2D(), cuts = new Path2D();
@@ -2239,6 +2311,77 @@ export class Renderer {
       g.fillStyle = this.pal.barre.bas; g.fill(low);
       g.fillStyle = 'rgba(8,4,8,0.95)'; g.fill(tk);
       g.fillStyle = 'rgba(255,255,255,0.8)'; g.fill(tl);
+    }
+  }
+
+  /**
+   * Paquets de matière : un petit lutin par matière et par niveau, calé sur le pixel (le contour d'un cercle tracé
+   * en vectoriel coûte bien plus cher que sa recopie). Les tracés groupés d'avant servent tant que le zoom bouge
+   * (les lutins seraient refaits à chaque image) et pour les lutins que le budget de l'image n'a pas permis de faire.
+   * Rond avec reflet de près, carré simple entre deux, contour sauf en qualité réduite.
+   */
+  private drawPaquets(g: CanvasRenderingContext2D, packets: Map<ItemId, number[]>, fine: boolean): void {
+    const z = this.zoomNow;
+    const tm = g.getTransform();
+    const ta = tm.a;
+    const lutins = this.pkStable >= 4 && tm.b === 0 && tm.c === 0 && ta === tm.d && ta >= 4 && ta <= 400;
+    const lw = this.pal.largeurPaquet, contour = this.pal.contourPaquet, trait = !this.lowDetail;
+    g.lineWidth = lw; g.strokeStyle = contour;
+    const cv: (HTMLCanvasElement | null)[] = [null, null, null, null];
+    const sz = [0, 0, 0, 0];
+    // lutins à poser : (matière, indice) rangés par image, posés après les tracés groupés
+    const pose: { c: HTMLCanvasElement; s: number; xs: number[] }[] = [];
+    let shine: Path2D | null = null;
+    for (const item of ITEM_ORDER) {
+      const pp = packets.get(item);
+      if (!pp) continue;
+      const ic = couleurMatiere(this.pal, item, ITEMS[item].color);
+      const fc = fine ? satColor(ic) : ic;
+      let rest: Path2D | null = null;
+      let xs: number[][] | null = null;
+      if (lutins) {
+        for (let lv = 1; lv <= 3; lv++) {
+          const r = 0.115 + lv * 0.018;
+          const cle = 'pq|' + (fine ? 'r' : 'c') + '|' + lv + '|' + fc + '|' + contour + '|' + lw + '|' + (trait ? 1 : 0);
+          if (this.petits.get(cle, ta, r + lw / 2 + 0.03, (c) => {
+            c.fillStyle = fc; c.strokeStyle = contour; c.lineWidth = lw;
+            c.beginPath();
+            if (fine) c.arc(0, 0, r, 0, TAU); else c.rect(-r, -r, r * 2, r * 2);
+            c.fill();
+            if (trait) c.stroke();
+            if (fine) {
+              c.fillStyle = 'rgba(255,255,255,0.75)';
+              c.beginPath(); c.arc(-r * 0.35, -r * 0.38, r * 0.34, 0, TAU); c.fill();
+            }
+          })) { cv[lv] = this.petits.canvas; sz[lv] = this.petits.size; } else cv[lv] = null;
+        }
+        xs = [[], [], [], []];
+      }
+      for (let i = 0; i < pp.length; i += 3) {
+        const X = pp[i], Y = pp[i + 1], lv = pp[i + 2];
+        if (xs && cv[lv]) { xs[lv].push(Math.round(ta * X + tm.e) - sz[lv] / 2, Math.round(ta * Y + tm.f) - sz[lv] / 2); continue; }
+        const r = 0.115 + lv * 0.018;
+        if (!rest) rest = new Path2D();
+        if (!fine) rest.rect(X - r, Y - r, r * 2, r * 2);
+        else {
+          rest.moveTo(X + r, Y); rest.arc(X, Y, r, 0, TAU);
+          if (!shine) shine = new Path2D();
+          const hr = r * 0.34, hx = X - r * 0.35, hy = Y - r * 0.38;
+          shine.moveTo(hx + hr, hy); shine.arc(hx, hy, hr, 0, TAU);
+        }
+      }
+      if (rest) {
+        g.fillStyle = fc;
+        g.fill(rest);
+        if (trait) g.stroke(rest);
+      }
+      if (xs) for (let lv = 1; lv <= 3; lv++) if (xs[lv].length) pose.push({ c: cv[lv]!, s: sz[lv], xs: xs[lv] });
+    }
+    if (shine) { g.fillStyle = 'rgba(255,255,255,0.75)'; g.fill(shine); }
+    if (pose.length) {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      for (const p of pose) for (let i = 0; i < p.xs.length; i += 2) g.drawImage(p.c, p.xs[i], p.xs[i + 1]);
+      g.setTransform(tm);
     }
   }
 
@@ -2646,6 +2789,14 @@ export class Renderer {
             const px = Math.round(ta * x + te - S / 2), py = Math.round(ta * y + tf - S / 2);
             g.drawImage(sp.canvas!, sp.sx, sp.sy, S, S, (px - te) / ta, (py - tf) / ta, S / ta, S / ta);
           }
+        } else if (sp && sc === 1 && aCorpsFige(o.type) && this.pkStable >= 4 && ta >= 4 && ta <= 400
+          && this.petits.get('co|' + o.type + '|' + def.color + '|' + apparenceCourante() + '|' + this.pal.mode, ta, 0.55, (c) => drawOrganFixe(c, o.type, 0, 0, 1, def.color))) {
+          // nid, cracheur : corps figé en lutin calé sur le pixel, seul ce qui bouge reste tracé en direct
+          const S = this.petits.size;
+          g.setTransform(1, 0, 0, 1, 0, 0);
+          g.drawImage(this.petits.canvas!, Math.round(ta * x + te) - S / 2, Math.round(ta * y + tf) - S / 2);
+          g.setTransform(tm);
+          drawOrganAnime(g, o.type, x, y, 1, tAng, def.color);
         } else drawOrgan(g, o.type, x, y, sc, tAng, def.color, (o.type === 'pont' && o.pont !== undefined) || (o.type === 'ruchevol' && o.ruche !== undefined) || (o.type === 'vessie' && o.vessie !== undefined) ? 1 : 0); // pont, ruche : kick = ballon parti
       }
       if (def.maxRate && o.building <= 0) {
