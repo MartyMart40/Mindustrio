@@ -59,9 +59,9 @@ describe('Régie-antenne : calendrier', () => {
       }
     }
   });
-  it('la suite des boss des planètes 5 à 8 : Régie 4, Tour-phare 6, Gyrodyne 8, Pompe 10, Croiseur 15 et 20, Zeppelin 35 ; le Mécha anticipé garde l’assaut 12', () => {
+  it('la suite des boss des planètes 5 à 8 : Régie 4, Tour-phare 6, Gyrodyne 8, Pompe 10, Croiseur 15 et 20, Zeppelin 24 ; le Mécha anticipé garde l’assaut 12', () => {
     for (const p of [5, 6, 8]) {
-      const suite: [number, string][] = [[4, 'regie'], [6, 'phare'], [8, 'gyrodyne'], [10, 'pompe'], [15, 'croiseur'], [20, 'croiseur'], [35, 'zeppelin']];
+      const suite: [number, string][] = [[4, 'regie'], [6, 'phare'], [8, 'gyrodyne'], [10, 'pompe'], [15, 'croiseur'], [20, 'croiseur'], [24, 'zeppelin']];
       for (const [n, b] of suite) expect(bossOf(p, n, 3, true), 'P' + p + ' assaut ' + n).toBe(b);
       for (const n of [3, 5, 7, 9, 11, 12, 13, 14]) expect(bossOf(p, n, 3, true), 'P' + p + ' assaut ' + n).toBeNull();
       expect(bossOf(p, 12, 4, false)).toBe('mecha');

@@ -54,7 +54,7 @@ export const MECHA_ASSAUT_MIN = BOSS.every + 1;
  * avant, l'assaut 30 compte comme le premier. Ensuite, plus jamais de Mécha anticipé. Pour les annonces lointaines,
  * l'UI passe un stade inconnu : le Mécha anticipé est alors ignoré.
  * Aussi, sur les planètes difficiles (BOSS.croiseurPlanet et plus), aussi aux assauts 15, 35, 55... ; dès la planète
- * BOSS.zeppelinPlanet, le Zeppelin-forteresse prend la place du Croiseur aux assauts 35, 55, 75... (en alternance avec lui).
+ * BOSS.zeppelinPlanet, le Zeppelin-forteresse vient aux assauts 24, 44, 64... (BOSS.zeppelinAssaut puis tous les BOSS.zeppelinPeriode), entre deux Croiseurs.
  * `stade` : stade d'évolution de la colonie (absent : on ignore la condition de stade, pour les annonces lointaines). Pur.
  */
 export function bossOf(planet: number, n: number, stade?: number, mechaDone = false): HumanId | null {
@@ -94,6 +94,8 @@ function bossFixe(planet: number, n: number): HumanId | null {
   // Régie-antenne (bot : assaut forcé) : elle prend l'assaut demandé avant tout autre
   const Rg = BOSS.regie;
   if (Rg.force > 0 && n === Rg.force) return 'regie';
+  // Zeppelin-forteresse (bot : assaut forcé) : il prend l'assaut demandé avant tout autre, le Mécha anticipé compris
+  if (BOSS.zeppelin.force > 0 && n === BOSS.zeppelin.force) return 'zeppelin';
   // Portique-largueur (bot : assaut forcé) : il prend l'assaut demandé avant tout autre
   const Pq = BOSS.portique;
   if (Pq.force > 0 && n === Pq.force) return 'portique';
@@ -107,11 +109,11 @@ function bossFixe(planet: number, n: number): HumanId | null {
   const G = BOSS.gyrodyne;
   if (G.force > 0 ? n === G.force : planet >= G.planeteMin && n === G.assaut) return 'gyrodyne';
   // Régie-antenne : l'épreuve du drapeau de ralliement et des postures, dès la planète 5, à l'assaut 4 (voisine du Brouilleur ordinaire de ces planètes). Assauts occupés
-  // sur ces planètes : Tour-phare 6, Gyrodyne 8, Pompe 10, Croiseur 15 et 20, Zeppelin 35 ; le 4 n'est voisin d'aucun (3 et 5 sont ordinaires), et le Mécha anticipé (assaut 11
+  // sur ces planètes : Tour-phare 6, Gyrodyne 8, Pompe 10, Croiseur 15 et 20, Zeppelin 24 ; le 4 n'est voisin d'aucun (3 et 5 sont ordinaires), et le Mécha anticipé (assaut 11
   // et plus, jamais à côté d'un boss) n'y perd aucune de ses places
   if (Rg.force === 0 && planet >= Rg.planeteMin && n === Rg.assaut) return 'regie';
   // Portique-largueur : l'épreuve des plusieurs fronts, dès la planète 4, à l'assaut 22 (ni 21 ni 23 ne portent de boss : le Mécha anticipé l'évite, voir bossVoisin ;
-  // loin du Croiseur 20, du Mécha 30 et du Zeppelin 35, hors des multiples de 10 et de 15 mod 20)
+  // à cinq assauts du Zeppelin 24, loin du Croiseur 20 et du Mécha 30, hors des multiples de 10 et de 15 mod 20)
   if (Pq.force === 0 && planet >= Pq.planeteMin && n === Pq.assaut) return 'portique';
   // Tour-phare : l'épreuve de la nuit et du Fanal, dès la planète 3, à l'assaut 6 (ni un multiple de 10, ni 15 mod 20 ; à deux assauts du Gyrodyne 8, loin du Mécha anticipé qui ne vient qu'après le 10)
   if (T.force === 0 && planet >= T.planeteMin && n === T.assaut) return 'phare';
@@ -125,7 +127,7 @@ function bossFixe(planet: number, n: number): HumanId | null {
 /** Boss récurrents du calendrier (Zeppelin-forteresse, Mécha-goliath et Croiseur aérien des assauts multiples de 10, Croiseur des assauts 15 mod 20), que le Mécha anticipé précède. */
 function bossTardif(planet: number, n: number, stade: number | undefined): HumanId | null {
   const zep = BOSS.zeppelin.force > 0 && n === BOSS.zeppelin.force
-    || planet >= BOSS.zeppelinPlanet && n >= 35 && n % 20 === 15;
+    || planet >= BOSS.zeppelinPlanet && n >= BOSS.zeppelinAssaut && (n - BOSS.zeppelinAssaut) % BOSS.zeppelinPeriode === 0;
   if (zep && (stade === undefined || stade >= ZEPPELIN_STADE || BOSS.zeppelin.force > 0)) return 'zeppelin';
   if (n >= BOSS.every && n % BOSS.every === 0) return (n / BOSS.every) % 2 === 1 ? 'mecha' : 'croiseur';
   if (planet >= BOSS.croiseurPlanet && n >= 15 && n % 20 === 15) return 'croiseur';

@@ -1086,9 +1086,9 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     desc: 'Boss : énorme vaisseau qui plane au-dessus de tout. Il largue des soldats en route et bombarde une ligne entière. Seuls les aiguillons et les créatures qui touchent les volants l’atteignent. Il arrive à l’assaut 20 et tous les 20 assauts, et dès l’assaut 15 sur les planètes difficiles.',
   },
   zeppelin: {
-    name: 'Zeppelin-forteresse', hp: 52000, damage: 0, cooldown: 30, range: 0, speed: 0.3, color: '#b8a77c', flying: true, cost: 0, fromWave: 35, vsStructure: 1,
+    name: 'Zeppelin-forteresse', hp: 52000, damage: 0, cooldown: 30, range: 0, speed: 0.3, color: '#b8a77c', flying: true, cost: 0, fromWave: 24, vsStructure: 1,
     role: 'zeppelin', boss: true,
-    desc: 'Boss : dirigeable-forteresse, lent comme un nuage et très résistant. Il se place au-dessus de ta colonie, déroule des tapis de bombes (ombres d\u2019alerte au sol), largue des parachutistes derrière tes défenses et balaie la nuit d\u2019un projecteur qui rend les organes éclairés plus fragiles. Ses nacelles-canons (2 à 4) se détruisent une à une et chacune retire une capacité ; tant qu\u2019il en reste, l\u2019enveloppe encaisse à peine. Seuls les tirs antiaériens et les créatures volantes l\u2019atteignent : construis un Aérodrome ou des organes antiaériens. Il alterne avec le Croiseur dès la planète 4, à partir de l\u2019assaut 35.',
+    desc: 'Boss : dirigeable-forteresse, lent comme un nuage et très résistant. Il se place au-dessus de ta colonie, déroule des tapis de bombes (ombres d\u2019alerte au sol), largue des parachutistes derrière tes défenses et balaie la nuit d\u2019un projecteur qui rend les organes éclairés plus fragiles. Ses nacelles-canons (2 à 4) se détruisent une à une et chacune retire une capacité ; tant qu\u2019il en reste, l\u2019enveloppe encaisse à peine. Seuls les tirs antiaériens et les créatures volantes l\u2019atteignent : construis un Aérodrome ou des organes antiaériens. Il vient dès la planète 4, à l\u2019assaut 24 puis tous les 20 assauts, entre deux Croiseurs.',
   },
   /** colosse des assauts de boss (tous les 10 assauts). */
   titan:        { name: 'Titan',        hp: 4500, damage: 50, cooldown: 40, range: 5.5, speed: 0.6, color: '#1f3fa8', flying: false, cost: 80, fromWave: 10, vsStructure: 1.5, desc: 'Colosse blindé qui mène les grands assauts : il abat un organe en quelques coups.' },
@@ -1189,8 +1189,9 @@ export const BOSS = {
   /** multiplicateur du budget des assauts multiples de 10 (Croiseur) : moins que le double d'avant, pour ne pas écraser la colonie. */
   budgetDizaine: 1.25,
   croiseurPlanet: 3,
-  /** planète à partir de laquelle le Zeppelin remplace le Croiseur aux assauts 35, 55, 75... (jamais sur les planètes 1 à 3). */
+  /** planète à partir de laquelle le Zeppelin vient (jamais sur les planètes 1 à 3), à l'assaut zeppelinAssaut puis tous les zeppelinPeriode assauts (24, 44, 64...). Le 24 tombe vers 95 à 100 min en partie normale (le Portique 22 arrive vers 90 min) ; il est à deux assauts du Portique et à six du Mécha 30. */
   zeppelinPlanet: 4,
+  zeppelinAssaut: 24, zeppelinPeriode: 20,
   /** séjour maximal (tics) avant repli : bien plus long que celui d'un humain ordinaire. */
   stayTicks: 700 * TPS,
   mecha: {

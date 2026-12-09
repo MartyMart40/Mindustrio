@@ -77,7 +77,7 @@ describe('Tour-phare : calendrier', () => {
       expect(bossOf(p, 20, 3, true)).toBe('croiseur');
       expect(bossOf(p, 7, 3, true)).toBeNull();
     }
-    for (const p of [4, 5, 8]) expect(bossOf(p, 35, 3, true)).toBe('zeppelin');
+    for (const p of [4, 5, 8]) expect(bossOf(p, 24, 3, true)).toBe('zeppelin');
   });
   it('le Mécha anticipé attend s’il tomberait à côté du Croiseur 15 ou 20', () => {
     expect(bossOf(3, 14, 4, false)).toBeNull();

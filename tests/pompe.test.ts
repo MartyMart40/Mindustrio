@@ -67,9 +67,9 @@ describe('Pompe-vampire : calendrier', () => {
       }
     }
   });
-  it('la suite des boss des planètes 4 à 8 : Tour-phare 6, Gyrodyne 8, Pompe 10, Croiseur 15 et 20, Zeppelin 35', () => {
+  it('la suite des boss des planètes 4 à 8 : Tour-phare 6, Gyrodyne 8, Pompe 10, Croiseur 15 et 20, Zeppelin 24', () => {
     for (const p of [4, 5, 8]) {
-      const suite: [number, string][] = [[6, 'phare'], [8, 'gyrodyne'], [10, 'pompe'], [15, 'croiseur'], [20, 'croiseur'], [35, 'zeppelin']];
+      const suite: [number, string][] = [[6, 'phare'], [8, 'gyrodyne'], [10, 'pompe'], [15, 'croiseur'], [20, 'croiseur'], [24, 'zeppelin']];
       for (const [n, b] of suite) expect(bossOf(p, n, 3, true), 'P' + p + ' assaut ' + n).toBe(b);
       for (const n of [5, 7, 9, 11, 12, 13, 14]) expect(bossOf(p, n, 3, true), 'P' + p + ' assaut ' + n).toBeNull();
     }
