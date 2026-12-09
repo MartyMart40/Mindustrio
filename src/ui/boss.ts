@@ -10,6 +10,7 @@ import { pompePlafondMatiere, pompeRemplissage } from '../sim/pompe';
 import { regieAntenneVive, regieRepliee } from '../sim/regie';
 import { estNuit } from '../sim/noctule';
 import type { Cost, GameState, HumanId, Pt } from '../sim/types';
+import { ROULEAU_GUIDE } from './rouleauGuide';
 
 /** Vrai pour un type de boss. */
 export function estBossType(id: HumanId): boolean { return estBoss(id); }
@@ -123,7 +124,7 @@ export function preavisBoss(planet: number, stade: number, numero: number, mecha
   // Rouleau-forge : le tout premier boss, annoncé trois assauts avant (son id est propre à la planète)
   const R = BOSS.rouleau;
   if (R.force === 0 && bossOf(planet, R.assaut) === 'rouleau' && numero < R.assaut && numero >= R.assaut - PREAVIS_BOSS_ASSAUTS && !vu('boss-preavis:rouleau:' + planet)) {
-    return { id: 'boss-preavis:rouleau:' + planet, texte: 'Un ' + HUMANS.rouleau.name + ' accompagnera l’assaut ' + R.assaut + ' : prépare une seconde ligne de parois derrière la première, et garde des créatures en réserve pour sa soupape.' };
+    return { id: 'boss-preavis:rouleau:' + planet, texte: 'Un ' + HUMANS.rouleau.name + ' accompagnera l’assaut ' + R.assaut + ' : pose ' + ROULEAU_GUIDE.epines + ' épines et ' + ROULEAU_GUIDE.parois + ' parois du côté de l’attaque, et frappe quand sa soupape s’ouvre.' };
   }
   // Moissonneuse-trancheuse : l'épreuve du réseau, trois assauts avant ; pendant ces assauts les branches fragiles sont marquées en orange sur la carte
   const M = BOSS.moissonneuse;
