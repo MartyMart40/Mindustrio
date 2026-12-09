@@ -38,18 +38,18 @@ function portique(s: GameState, x: number, y: number): Human {
 function hors(s: GameState, h: Human): number { return [...s.humans.values()].filter((o) => o.id !== h.id).length; }
 
 describe('Portique-largueur : calendrier', () => {
-  it('assaut 25 dès la planète 4, ordinaire avant', () => {
+  it('assaut 22 dès la planète 4, ordinaire avant', () => {
     expect(P.planeteMin).toBe(4);
-    expect(P.assaut).toBe(25);
-    for (const p of [4, 5, 6, 7, 8, 9]) expect(bossOf(p, 25, 3, true), 'planète ' + p).toBe('portique');
-    for (const p of [1, 2, 3]) expect(bossOf(p, 25, 3, true), 'planète ' + p).not.toBe('portique');
-    for (const p of [4, 5, 6, 7, 8]) for (let n = 1; n <= 80; n++) if (n !== 25) expect(bossOf(p, n, 4, true), 'P' + p + ' assaut ' + n).not.toBe('portique');
+    expect(P.assaut).toBe(22);
+    for (const p of [4, 5, 6, 7, 8, 9]) expect(bossOf(p, 22, 3, true), 'planète ' + p).toBe('portique');
+    for (const p of [1, 2, 3]) expect(bossOf(p, 22, 3, true), 'planète ' + p).not.toBe('portique');
+    for (const p of [4, 5, 6, 7, 8]) for (let n = 1; n <= 80; n++) if (n !== 22) expect(bossOf(p, n, 4, true), 'P' + p + ' assaut ' + n).not.toBe('portique');
   });
-  it('les assauts 24 et 26 restent ordinaires, quel que soit le stade où le Mécha anticipé se déclenche', () => {
+  it('les assauts 21 et 23 restent ordinaires, quel que soit le stade où le Mécha anticipé se déclenche', () => {
     for (const p of [4, 5, 6, 7, 8]) {
       for (const stade of [undefined, 3, 4]) for (const mechaDone of [false, true]) {
-        expect(bossOf(p, 24, stade, mechaDone), 'P' + p + ' a24 stade ' + stade).toBeNull();
-        expect(bossOf(p, 26, stade, mechaDone), 'P' + p + ' a26 stade ' + stade).toBeNull();
+        expect(bossOf(p, 21, stade, mechaDone), 'P' + p + ' a21 stade ' + stade).toBeNull();
+        expect(bossOf(p, 23, stade, mechaDone), 'P' + p + ' a23 stade ' + stade).toBeNull();
       }
     }
   });
@@ -68,8 +68,8 @@ describe('Portique-largueur : calendrier', () => {
       }
     }
   });
-  it('la suite des boss de la planète 4 : Phare 6, Gyrodyne 8, Pompe 10, Croiseur 15 et 20, Portique 25, Zeppelin 35 ; le Mécha anticipé garde l’assaut 12', () => {
-    const suite: [number, string][] = [[6, 'phare'], [8, 'gyrodyne'], [10, 'pompe'], [15, 'croiseur'], [20, 'croiseur'], [25, 'portique'], [35, 'zeppelin']];
+  it('la suite des boss de la planète 4 : Phare 6, Gyrodyne 8, Pompe 10, Croiseur 15 et 20, Portique 22, Zeppelin 35 ; le Mécha anticipé garde l’assaut 12', () => {
+    const suite: [number, string][] = [[6, 'phare'], [8, 'gyrodyne'], [10, 'pompe'], [15, 'croiseur'], [20, 'croiseur'], [22, 'portique'], [35, 'zeppelin']];
     for (const [n, b] of suite) expect(bossOf(4, n, 3, true), 'assaut ' + n).toBe(b);
     expect(bossOf(4, 12, 4, false)).toBe('mecha');
     expect(bossOf(5, 4, 3, true)).toBe('regie');
@@ -82,8 +82,8 @@ describe('Portique-largueur : calendrier', () => {
     expect(BOSS.reward.portique.adn).toBeGreaterThan(0);
     expect(P.escorte).toBeLessThan(1);
   });
-  it('la carte de la planète 4 annonce le portique à l’assaut 25', () => {
-    expect(bossPlanete(4).find((b) => b.id === 'portique')?.assaut).toBe(25);
+  it('la carte de la planète 4 annonce le portique à l’assaut 22', () => {
+    expect(bossPlanete(4).find((b) => b.id === 'portique')?.assaut).toBe(22);
     expect(bossPlanete(3).some((b) => b.id === 'portique')).toBe(false);
   });
 });
@@ -257,24 +257,24 @@ describe('Portique-largueur : sauvegarde et déterminisme', () => {
 
 describe('Portique-largueur : interface', () => {
   it('textes français, sans tiret long, avec l’épreuve et le conseil', () => {
-    for (const t of [bossAnnonce('portique', 25), bossResume('portique'), bossConseil('portique'), bossArrivee('portique'), HUMANS.portique.desc ?? '']) {
+    for (const t of [bossAnnonce('portique', 22), bossResume('portique'), bossConseil('portique'), bossArrivee('portique'), HUMANS.portique.desc ?? '']) {
       expect(t.length).toBeGreaterThan(20);
       expect(t).not.toMatch(TIRET);
       expect(t).not.toContain("'");
     }
-    expect(bossAnnonce('portique', 25)).toContain('plusieurs fronts');
+    expect(bossAnnonce('portique', 22)).toContain('plusieurs fronts');
     expect(bossConseil('portique')).toContain('anneaux rouges');
   });
   it('préavis trois assauts avant, une fois par planète', () => {
-    for (const n of [22, 23, 24]) {
+    for (const n of [19, 20, 21]) {
       const pv = preavisBoss(4, 3, n, true, () => false);
       expect(pv?.id).toBe('boss-preavis:portique:4');
       expect(pv?.texte).toContain('plusieurs côtés');
       expect(pv?.texte).not.toMatch(TIRET);
     }
-    expect(preavisBoss(4, 3, 22, true, (id) => id === 'boss-preavis:portique:4')).toBeNull();
-    expect(preavisBoss(3, 3, 22, true, () => false)?.id).not.toBe('boss-preavis:portique:3');
-    expect(preavisBoss(4, 3, 21, true, () => false)?.id).not.toBe('boss-preavis:portique:4');
+    expect(preavisBoss(4, 3, 19, true, (id) => id === 'boss-preavis:portique:4')).toBeNull();
+    expect(preavisBoss(3, 3, 19, true, () => false)?.id).not.toBe('boss-preavis:portique:3');
+    expect(preavisBoss(4, 3, 18, true, () => false)?.id).not.toBe('boss-preavis:portique:4');
   });
   it('la barre de boss montre la phase', () => {
     const s = partie();
@@ -295,6 +295,6 @@ describe('Portique-largueur : interface', () => {
     s.waves.number = 21;
     s.waves.phase = 'calme';
     expect(bossProchain(s)?.boss).toBe('portique');
-    expect(bossProchain(s)?.assaut).toBe(25);
+    expect(bossProchain(s)?.assaut).toBe(22);
   });
 });

@@ -110,7 +110,7 @@ function bossFixe(planet: number, n: number): HumanId | null {
   // sur ces planètes : Tour-phare 6, Gyrodyne 8, Pompe 10, Croiseur 15 et 20, Zeppelin 35 ; le 4 n'est voisin d'aucun (3 et 5 sont ordinaires), et le Mécha anticipé (assaut 11
   // et plus, jamais à côté d'un boss) n'y perd aucune de ses places
   if (Rg.force === 0 && planet >= Rg.planeteMin && n === Rg.assaut) return 'regie';
-  // Portique-largueur : l'épreuve des plusieurs fronts, dès la planète 4, à l'assaut 25 (ni 24 ni 26 ne portent de boss : le Mécha anticipé l'évite, voir bossVoisin ;
+  // Portique-largueur : l'épreuve des plusieurs fronts, dès la planète 4, à l'assaut 22 (ni 21 ni 23 ne portent de boss : le Mécha anticipé l'évite, voir bossVoisin ;
   // loin du Croiseur 20, du Mécha 30 et du Zeppelin 35, hors des multiples de 10 et de 15 mod 20)
   if (Pq.force === 0 && planet >= Pq.planeteMin && n === Pq.assaut) return 'portique';
   // Tour-phare : l'épreuve de la nuit et du Fanal, dès la planète 3, à l'assaut 6 (ni un multiple de 10, ni 15 mod 20 ; à deux assauts du Gyrodyne 8, loin du Mécha anticipé qui ne vient qu'après le 10)

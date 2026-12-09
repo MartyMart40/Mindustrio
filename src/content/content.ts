@@ -1076,7 +1076,7 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     desc: 'Boss d’épreuve : semi-remorque de commandement hérissé de paraboles, sous une grande antenne. Antenne déployée, elle brouille les phéromones dans un large cercle autour d’elle (bien plus grand que celui d’un Brouilleur) : les créatures qui y entrent oublient le drapeau de ralliement et les postures, et ses humains y frappent plus fort, ordres coordonnés. Les défenses fixes ne sont jamais brouillées. Toutes les 21 s l’antenne se replie pour recharger : le brouillage cesse et la Régie s’expose. Contre-jeu : plante le drapeau de ralliement hors de la zone pour regrouper ta meute, puis lance-la dessus quand l’antenne se replie. Tant que l’antenne tient, la coque ne subit presque rien. Elle ne touche jamais au cerveau.',
   },
   portique: {
-    name: 'Portique-largueur', hp: 18000, damage: 0, cooldown: 30, range: 0, speed: 0.5, color: '#3f8f96', flying: false, cost: 0, fromWave: 25, vsStructure: 1,
+    name: 'Portique-largueur', hp: 18000, damage: 0, cooldown: 30, range: 0, speed: 0.5, color: '#3f8f96', flying: false, cost: 0, fromWave: 22, vsStructure: 1,
     role: 'portique', boss: true, vision: 6,
     desc: 'Boss d’épreuve : grue à portique géante sur quatre trains de roues, qui soulève des conteneurs d’escouades. Chargé, il roule blindé (conteneurs rouge, bleu et vert sous son pont) ; cinq secondes avant de les lâcher, des anneaux rouges marquent au sol, autour de ton cerveau, les points de largage : deux fronts d’abord, puis trois, puis quatre. Les conteneurs s’ouvrent d’un coup, chaque escouade part de son côté, puis le portique, vide, s’arrête et s’expose. Il ne tire pas et ne touche jamais au cerveau. Enseigne à tenir plusieurs fronts à la fois et à réagir vite : défenses sur tous les côtés, drapeau de ralliement déplacé sur le bon front, meute lancée sur lui quand il est vide.',
   },
@@ -1379,8 +1379,8 @@ export const BOSS = {
     plafond: 0.015, banque: 3, engage: 34, tenue: 150 * TPS,
     /** assaut ordinaire d'escorte : part du budget normal. */
     escorte: 0.2,
-    /** à partir de cette planète, et assaut où il vient (le 25 : ni 24 ni 26 ne portent de boss, le Mécha anticipé l'évite). */
-    planeteMin: 4, assaut: 25,
+    /** à partir de cette planète, et assaut où il vient (le 22 : ni 21 ni 23 ne portent de boss, le Mécha anticipé l'évite). */
+    planeteMin: 4, assaut: 22,
     /** assaut forcé par le bot (--x-portique) : 0 = aucun. */
     force: 0,
   },
