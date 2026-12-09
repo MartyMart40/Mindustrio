@@ -17,6 +17,7 @@ import { MOISSON_DEMI } from './moissonneuseDessin';
 import { PHARE_DEMI } from './phareDessin';
 import { POMPE_DEMI } from './pompeDessin';
 import { REGIE_DEMI } from './regieDessin';
+import { PORTIQUE_DEMI } from './portiqueDessin';
 import { GYRO_DEMI } from './gyrodyneDessin';
 import { FASES, tempsImage } from './animations';
 import { habillerLutin } from './styleLutin';
@@ -28,7 +29,7 @@ export type FormeHumain =
   | 'fantassin' | 'coureur' | 'lanceFlammes' | 'quadrirotor' | 'marcheur'
   | 'sapeur' | 'mortier' | 'colosse' | 'aeronef' | 'lanceur' | 'chien' | 'harponneur' | 'ignifuge' | 'antenne'
   // boss : marcheur géant (Mécha-goliath), énorme volant (Croiseur aérien)
-  | 'goliath' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'pompe' | 'regie'
+  | 'goliath' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'pompe' | 'regie' | 'portique'
   // convoi de ravitaillement : camion blindé
   | 'camion';
 
@@ -43,7 +44,7 @@ export interface ReglagesMarche {
 const FORMES: Record<HumanId, FormeHumain> = {
   soldat: 'fantassin', eclaireur: 'coureur', incinerateur: 'lanceFlammes', drone: 'quadrirotor',
   marcheur: 'marcheur', sapeur: 'sapeur', artilleur: 'mortier', titan: 'colosse', barge: 'aeronef', lancefilets: 'lanceur', renifleur: 'chien', chasseur: 'harponneur', lanceflammes: 'ignifuge', brouilleur: 'antenne',
-  mecha: 'goliath', croiseur: 'croiseur', zeppelin: 'zeppelin', rouleau: 'rouleau', gyrodyne: 'gyrodyne', moissonneuse: 'moissonneuse', phare: 'phare', pompe: 'pompe', regie: 'regie', camion: 'camion',
+  mecha: 'goliath', croiseur: 'croiseur', zeppelin: 'zeppelin', rouleau: 'rouleau', gyrodyne: 'gyrodyne', moissonneuse: 'moissonneuse', phare: 'phare', pompe: 'pompe', regie: 'regie', portique: 'portique', camion: 'camion',
 };
 export function formeHumain(type: HumanId): FormeHumain { return FORMES[type]; }
 
@@ -51,7 +52,7 @@ export function formeHumain(type: HumanId): FormeHumain { return FORMES[type]; }
 const RAYONS: Record<FormeHumain, number> = {
   fantassin: 0.44, coureur: 0.38, lanceFlammes: 0.5, quadrirotor: 0.5, marcheur: 0.85,
   sapeur: 0.46, mortier: 0.56, colosse: 1.6, aeronef: 0.85, lanceur: 0.5, chien: 0.4, harponneur: 0.52, ignifuge: 0.52, antenne: 0.48,
-  goliath: 3.4, croiseur: 3.8, zeppelin: 3.6, rouleau: 2.6, gyrodyne: 2.4, moissonneuse: 2.5, phare: 2.3, pompe: 2.5, regie: 2.5, camion: 0.62,
+  goliath: 3.4, croiseur: 3.8, zeppelin: 3.6, rouleau: 2.6, gyrodyne: 2.4, moissonneuse: 2.5, phare: 2.3, pompe: 2.5, regie: 2.5, portique: 2.7, camion: 0.62,
 };
 export function rayonHumain(type: HumanId): number { return RAYONS[FORMES[type]]; }
 
@@ -66,6 +67,7 @@ export function demiLutin(type: HumanId): number {
   if (f === 'phare') return PHARE_DEMI;
   if (f === 'pompe') return POMPE_DEMI;
   if (f === 'regie') return REGIE_DEMI;
+  if (f === 'portique') return PORTIQUE_DEMI;
   if (f === 'gyrodyne') return GYRO_DEMI;
   if (f === 'camion') return 1.0;
   if (f === 'antenne') return 0.95;
@@ -151,6 +153,7 @@ export function balancementMarche(type: HumanId, r: ReglagesMarche): Balancement
     case 'moissonneuse': b = { rot: 0.004, bob: 0.025, freq: 2.8 }; break;
     case 'phare': b = { rot: 0.002, bob: 0.015, freq: 2.2 }; break;
     case 'regie': b = { rot: 0.003, bob: 0.016, freq: 2.2 }; break;
+    case 'portique': b = { rot: 0.002, bob: 0.014, freq: 2.0 }; break;
     case 'pompe': b = { rot: 0.002, bob: 0.018, freq: 2.0 }; break;
     case 'gyrodyne': b = { rot: 0.004, bob: 0.05, freq: 2.6 }; break;
     case 'colosse': b = { rot: 0.012, bob: 0.015, freq: 5 }; break;
@@ -204,6 +207,7 @@ function contourBrut(type: HumanId): number[] {
     case 'zeppelin': return [1.9, 0, 1.4, 0.5, 0.4, 0.62, -0.8, 0.62, -1.1, 1.0, -1.35, 1.0, -1.15, 0.2, -1.15, -0.2, -1.35, -1.0, -1.1, -1.0, -0.8, -0.62, 0.4, -0.62, 1.4, -0.5];
     case 'gyrodyne': return [2.5, 0, 0.6, 1.05, -1.9, 0.5, -4.4, 0.95, -4.4, -0.95, -1.9, -0.5, 0.6, -1.05];
     case 'regie': return [3.1, 1.1, 3.1, -1.1, -3.0, -1.5, -3.0, 1.5];
+    case 'portique': return [3.5, 2.6, 3.5, -2.6, -3.5, -2.6, -3.5, 2.6];
     case 'pompe': return [3.1, 1.2, 3.1, -1.2, -2.9, -1.7, -2.9, 1.7];
     case 'phare': return [2.3, 1.1, 2.3, -1.1, 0, -2.2, -2.3, -1.1, -2.3, 1.1, 0, 2.2];
     case 'moissonneuse': return [3.9, 0, 3.4, 1.4, 1.5, 1.6, -2.7, 1.7, -2.7, -1.7, 1.5, -1.6, 3.4, -1.4];
@@ -231,6 +235,7 @@ export function rayonLointain(type: HumanId): number {
   if (f === 'phare') return 2.3;
   if (f === 'pompe') return 2.5;
   if (f === 'regie') return 2.5;
+  if (f === 'portique') return 2.7;
   if (f === 'gyrodyne') return 2.6;
   if (f === 'camion') return 0.62;
   return f === 'colosse' ? 1.5 : f === 'marcheur' || f === 'aeronef' ? 0.7 : f === 'mortier' ? 0.5 : f === 'coureur' ? 0.32 : 0.38;

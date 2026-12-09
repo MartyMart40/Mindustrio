@@ -55,7 +55,7 @@ const ECHELLE_CREATURE: Partial<Record<CreatureId, number>> = {
   behemoth: 0.36, colosse: 0.45, broyeur: 0.6, bombe: 1.15, rampant: 0.95, veilleur: 0.9, moucheron: 0.7,
 };
 const ECHELLE_HUMAIN: Partial<Record<HumanId, number>> = {
-  mecha: 0.12, rouleau: 0.24, moissonneuse: 0.22, phare: 0.2, pompe: 0.2, regie: 0.2, gyrodyne: 0.14, croiseur: 0.11, zeppelin: 0.085, titan: 0.26, marcheur: 0.5, barge: 0.5,
+  mecha: 0.12, rouleau: 0.24, moissonneuse: 0.22, phare: 0.2, pompe: 0.2, regie: 0.2, portique: 0.18, gyrodyne: 0.14, croiseur: 0.11, zeppelin: 0.085, titan: 0.26, marcheur: 0.5, barge: 0.5,
   lancefilets: 0.64, artilleur: 0.66, chasseur: 0.66, lanceflammes: 0.8, brouilleur: 0.85, camion: 0.72, drone: 0.8, incinerateur: 0.85,
 };
 /** Envergure de l'Arche en vol, marges comprises (tuiles) : son portrait tient dans la largeur du cadre. */

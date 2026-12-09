@@ -48,6 +48,7 @@ import { denseOf } from './dense';
 import { lancerChute, tickChutesZep } from './zeppelin';
 import { phareAllume, phareExposee, phareLanterneVive } from './phare';
 import { regieAntenneVive, regieDeployee, regieRepliee } from './regie';
+import { portiqueDecharge, portiqueEscouade, portiqueFronts, portiquePoints } from './portique';
 import { pompeAspirer, pompeCuve, pompePleine, pompePlanter } from './pompe';
 import { tickLanceCiel, tickLances } from './lanceCiel';
 import type { BossId, Cost, Creature, CreatureId, Fx, GameState, Human, HumanId, ItemId, Organ, Outpost, PostureId, TargetRef } from './types';
@@ -131,6 +132,8 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
     } else if (type === 'regie') {
       h.cd2 = BOSS.regie.deploie; h.cd3 = 0; h.cdn = BOSS.regie.tenue; h.hp0 = hp; h.bq = hp * BOSS.regie.plafond * BOSS.regie.banque;
       h.nac = [Math.round(hp * BOSS.regie.antenne)];
+    } else if (type === 'portique') {
+      h.cd2 = BOSS.portique.charge; h.cd3 = 0; h.cdn = BOSS.portique.tenue; h.drops = 0; h.hp0 = hp; h.bq = hp * BOSS.portique.plafond * BOSS.portique.banque; h.sx = x; h.sy = y;
     } else if (type === 'pompe') {
       h.cd2 = 0; h.cd3 = 0; h.cdp = TPS; h.cdn = BOSS.pompe.tenue; h.hp0 = hp; h.bq = hp * BOSS.pompe.blindage * BOSS.pompe.banque; h.sx = x; h.sy = y;
     } else if (type === 'gyrodyne') {
@@ -2135,6 +2138,104 @@ function regieStep(state: GameState, h: Human, def: HumanDef, occ: Map<number, M
   separate(occ, h, h.id, state, true);
 }
 
+/**
+ * Portique-largueur : absorption des dégâts reçus depuis le dernier passage. Blindage : la perte de vie est plafonnée par une réserve qui se remplit de maxHp * plafond par
+ * seconde (le surplus est dissipé). Chargé, il ne garde que `blinde` de la perte ; déchargé (arrêté, vide), il en subit `ouvert` fois.
+ */
+function portiqueAbsorbe(h: Human): void {
+  const P = BOSS.portique;
+  const prev = h.hp0 ?? h.hp;
+  const flux = h.maxHp * P.plafond / TPS;
+  const banque = Math.min(h.maxHp * P.plafond * P.banque, (h.bq ?? 0) + flux);
+  let perte = prev - h.hp;
+  if (perte > 0) {
+    perte = Math.min(perte, banque);
+    h.bq = banque - perte;
+    h.hp = Math.min(h.maxHp, prev - perte * (portiqueDecharge(h) ? P.ouvert : P.blinde));
+  } else h.bq = banque;
+  h.hp0 = h.hp;
+}
+
+/**
+ * Portique-largueur : grue à portique qui porte des conteneurs d'escouades. Il roule vers le cerveau (s'arrête à BOSS.portique.arret tuiles). À moins de `cycleDist` tuiles du
+ * cerveau, il alterne la phase chargée (`charge` tics : il avance, blindé ; `marque` tics avant la fin, les points de largage sont annoncés au sol, sur un cercle autour du
+ * cerveau) et la phase déchargée (`decharge` tics : à la fin de la charge les escouades débarquent à chaque point, puis il s'arrête, vide et exposé). Il ne touche jamais au cerveau.
+ */
+function portiqueStep(state: GameState, h: Human, def: HumanDef, occ: Map<number, Mobile>, footSpeed: number): void {
+  const P = BOSS.portique;
+  portiqueAbsorbe(h);
+  const b = state.brain;
+  const bx = b.x + 0.5, by = b.y + 0.5;
+  const dB = Math.hypot(bx - h.x, by - h.y);
+  let speed = def.speed / TPS * footSpeed * (dB > P.transitDist ? P.transit : 1); // en route, il roule vite ; au combat, lentement
+  if (h.slow !== undefined) speed *= 1 - STING.slow;
+  if (h.gel !== undefined) speed *= TEMPETE.gel.vitesse;
+  if (h.cd3 !== 3 && dB < P.engage && (h.cdn = (h.cdn ?? P.tenue) - 1) <= 0) {
+    h.cd3 = 3; delete h.pts;
+    state.events.push({ type: 'bossRepart', boss: h.type, x: h.x, y: h.y });
+    return;
+  }
+  if (h.cd3 === 3) {
+    // départ : cap droit loin du cerveau, puis il disparaît (ni mort ni butin)
+    const ex = h.x - bx, ey = h.y - by, el = Math.max(1e-6, Math.hypot(ex, ey));
+    h.x += (ex / el) * speed * 1.5; h.y += (ey / el) * speed * 1.5;
+    if (el > P.engage + 25) { state.humans.delete(h.id); fx(state, 'mort', h.x, h.y, h.x, h.y, 8, true); }
+    return;
+  }
+  // cycle : chargé, puis déchargé (seulement près du cerveau, là où le joueur défend)
+  if (dB < P.cycleDist) {
+    const k = h.drops ?? 0;
+    const reste = (h.cd2 as number) - 1;
+    h.cd2 = reste;
+    if (!portiqueDecharge(h)) {
+      if (reste <= P.marque && h.pts === undefined) {
+        // annonce : les points de largage sont posés au sol, sur des tuiles où l'escouade peut marcher
+        const brut = portiquePoints(bx, by, h.sx ?? h.x, h.sy ?? h.y, k);
+        h.pts = [];
+        for (let i = 0; i + 1 < brut.length; i += 2) {
+          let px = brut[i], py = brut[i + 1];
+          if (nearestFooting(state, px, py)) { px = stepX; py = stepY; }
+          h.pts.push(px, py);
+        }
+        state.events.push({ type: 'portiqueMarque', x: h.x, y: h.y, n: portiqueFronts(k) });
+      }
+      if (reste <= 0) {
+        // largage : une escouade à chaque point (rien si le monde est déjà trop peuplé), puis le portique est vide
+        const pts = h.pts ?? [];
+        const place = state.humans.size < P.foule;
+        for (let i = 0; i + 1 < pts.length; i += 2) {
+          if (place) for (const t of portiqueEscouade(k)) {
+            const a = rand(state) * Math.PI * 2, r = 0.4 + rand(state) * 1.2;
+            spawnHuman(state, t, pts[i] + Math.cos(a) * r, pts[i + 1] + Math.sin(a) * r);
+          }
+          state.events.push({ type: 'portiqueLargue', x: pts[i], y: pts[i + 1] });
+        }
+        if (place && pts.length > 0) state.events.push({ type: 'debarquement', x: pts[0], y: pts[1], n: (pts.length / 2) * portiqueEscouade(k).length });
+        delete h.pts;
+        h.drops = k + 1;
+        h.cd3 = 1; h.cd2 = P.decharge;
+        fx(state, 'mort', h.x, h.y, h.x, h.y, 10, true, 'portique');
+      }
+    } else if (reste <= 0) {
+      h.cd3 = 0; h.cd2 = P.charge;
+    }
+  }
+  // marche : le champ de distance mène au cerveau ; arrêté une fois déchargé, et une fois arrivé à `arret` tuiles
+  if (!portiqueDecharge(h) && dB > P.arret) {
+    let tx = bx, ty = by;
+    if (nextStep(state, h.x, h.y)) { tx = stepX; ty = stepY; }
+    const dx = tx - h.x, dy = ty - h.y, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > 1e-6) {
+      const step = Math.min(speed, d);
+      const nx = h.x + (dx / d) * step, ny = h.y + (dy / d) * step;
+      const bl = blockerAt(state, nx, ny, h.x, h.y);
+      if (bl === 0 && (solid(state, nx, ny) || !solid(state, h.x, h.y))) { h.x = nx; h.y = ny; }
+      else if (bl !== 0 && (state.tick + h.id) % 30 === 0) damageOrgan(state, bl, P.murs); // une paroi lui barre la route : il la ronge
+    }
+  }
+  separate(occ, h, h.id, state, true);
+}
+
 /** Un organe du joueur tiré au hasard (rng.ts) parmi ceux qui sont finis, ou null. */
 function organeAuHasard(state: GameState): { x: number; y: number; id: number } | null {
   let n = 0;
@@ -2353,6 +2454,7 @@ function tickHumans(state: GameState): void {
       if (role === 'phare') { phareStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'pompe') { pompeStep(state, h, def, occ, footSpeed); continue; }
       if (role === 'regie') { regieStep(state, h, def, occ, footSpeed); continue; }
+      if (role === 'portique') { portiqueStep(state, h, def, occ, footSpeed); continue; }
       if (role === 'moissonneuse') { moissonneuseStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'rouleau') { rouleauStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'mecha') mechaCannon(state, h);
@@ -2832,6 +2934,7 @@ function cleanup(state: GameState): void {
     if (h.type === 'phare' && h.hp <= 0) phareAbsorbe(state, h);
     if (h.type === 'pompe' && h.hp <= 0) pompeAbsorbe(h);
     if (h.type === 'regie' && h.hp <= 0) regieAbsorbe(state, h);
+    if (h.type === 'portique' && h.hp <= 0) portiqueAbsorbe(h);
     if (h.type === 'rouleau' && h.hp <= 0) rouleauAbsorbe(h); // les dégâts de ce tic passent d'abord par le blindage (ou la soupape)
     if (h.type === 'zeppelin' && h.hp <= 0) zeppelinAbsorbe(state, h); // les dégâts de ce tic vont d'abord aux nacelles
     if (h.hp > 0) continue;

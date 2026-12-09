@@ -1008,7 +1008,7 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'pompe' | 'regie' | 'camion';
+  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'pompe' | 'regie' | 'portique' | 'camion';
   /** bac à sable : peut être posé à la main (les boss le sont toujours). */
   bac?: boolean;
   /** boss : rare, annoncé à l'avance, barre de vie en haut de l'écran, grosse récompense à sa chute. */
@@ -1074,6 +1074,11 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     name: 'Régie-antenne', hp: 10000, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#5f7ea8', flying: false, cost: 0, fromWave: 4, vsStructure: 1,
     role: 'regie', boss: true, vision: 6,
     desc: 'Boss d’épreuve : semi-remorque de commandement hérissé de paraboles, sous une grande antenne. Antenne déployée, elle brouille les phéromones dans un large cercle autour d’elle (bien plus grand que celui d’un Brouilleur) : les créatures qui y entrent oublient le drapeau de ralliement et les postures, et ses humains y frappent plus fort, ordres coordonnés. Les défenses fixes ne sont jamais brouillées. Toutes les 21 s l’antenne se replie pour recharger : le brouillage cesse et la Régie s’expose. Contre-jeu : plante le drapeau de ralliement hors de la zone pour regrouper ta meute, puis lance-la dessus quand l’antenne se replie. Tant que l’antenne tient, la coque ne subit presque rien. Elle ne touche jamais au cerveau.',
+  },
+  portique: {
+    name: 'Portique-largueur', hp: 18000, damage: 0, cooldown: 30, range: 0, speed: 0.5, color: '#3f8f96', flying: false, cost: 0, fromWave: 25, vsStructure: 1,
+    role: 'portique', boss: true, vision: 6,
+    desc: 'Boss d’épreuve : grue à portique géante sur quatre trains de roues, qui soulève des conteneurs d’escouades. Chargé, il roule blindé (conteneurs rouge, bleu et vert sous son pont) ; cinq secondes avant de les lâcher, des anneaux rouges marquent au sol, autour de ton cerveau, les points de largage : deux fronts d’abord, puis trois, puis quatre. Les conteneurs s’ouvrent d’un coup, chaque escouade part de son côté, puis le portique, vide, s’arrête et s’expose. Il ne tire pas et ne touche jamais au cerveau. Enseigne à tenir plusieurs fronts à la fois et à réagir vite : défenses sur tous les côtés, drapeau de ralliement déplacé sur le bon front, meute lancée sur lui quand il est vide.',
   },
   croiseur: {
     name: 'Croiseur aérien', hp: 22000, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#4a5878', flying: true, cost: 0, fromWave: 15, vsStructure: 1,
@@ -1358,8 +1363,30 @@ export const BOSS = {
     /** assaut forcé par le bot (--x-regie) : 0 = aucun. */
     force: 0,
   },
+  /**
+   * Portique-largueur (boss d'épreuve des plusieurs fronts et de la réaction rapide, au sol, sans arme contre le cerveau). Il roule (vite en route : `transit` fois au-delà
+   * de `transitDist` tuiles du cerveau) jusqu'à `arret` tuiles du cerveau. À moins de `cycleDist` tuiles, il alterne : CHARGÉ (`charge` tics, blindé : il ne garde que `blinde`
+   * des dégâts, il avance) puis DÉCHARGÉ (`decharge` tics : il s'arrête, vide, et subit `ouvert` fois les dégâts). `marque` tics avant la fin de la charge, des anneaux rouges
+   * annoncent au sol les points de largage (sur un cercle de `anneau` tuiles autour du cerveau) ; à la fin, une escouade (`soldats` soldats, `incinerateurs` incinérateurs,
+   * et un marcheur dès le largage `marcheurDes`) débarque à chaque point. Nombre de fronts : `fronts` au premier largage, un de plus tous les `frontsPas` largages, au plus
+   * `frontsMax`. Blindage (`plafond` de sa vie maximale par seconde, réserve de `banque` secondes), départ après `tenue` tics à moins de `engage` tuiles du cerveau. Un mur
+   * lui barre la route : il le ronge (`murs`). Les escouades ne se posent jamais quand `foule` humains vivent déjà.
+   */
+  portique: {
+    charge: 16 * TPS, decharge: 8 * TPS, marque: 5 * TPS, cycleDist: 32, anneau: 14,
+    fronts: 2, frontsPas: 2, frontsMax: 4, soldats: 4, incinerateurs: 1, marcheurDes: 3,
+    blinde: 0.35, ouvert: 1.5, transit: 3, transitDist: 45, arret: 12, murs: 40, foule: 200,
+    plafond: 0.015, banque: 3, engage: 34, tenue: 150 * TPS,
+    /** assaut ordinaire d'escorte : part du budget normal. */
+    escorte: 0.2,
+    /** à partir de cette planète, et assaut où il vient (le 25 : ni 24 ni 26 ne portent de boss, le Mécha anticipé l'évite). */
+    planeteMin: 4, assaut: 25,
+    /** assaut forcé par le bot (--x-portique) : 0 = aucun. */
+    force: 0,
+  },
   /** récompense à la chute (ressources rares). */
   reward: <Record<BossId, Cost>>{
+    portique: { or: 500, chitine: 450, methane: 350, neurogel: 350, ichor: 50, adn: 4 } as Cost,
     regie: { or: 400, chitine: 400, methane: 300, neurogel: 300, ichor: 40, adn: 3 } as Cost,
     pompe: { or: 300, chitine: 300, neurogel: 200, adn: 3 } as Cost,
     phare: { or: 250, chitine: 250, methane: 200, neurogel: 200, ichor: 20, adn: 3 } as Cost,

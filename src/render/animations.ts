@@ -57,7 +57,7 @@ export type ModeAnim = 'pied' | 'pattes' | 'roues' | 'vol';
 const MODES: Record<HumanId, ModeAnim> = {
   soldat: 'pied', eclaireur: 'pied', incinerateur: 'pied', sapeur: 'pied', artilleur: 'pied', lancefilets: 'pied', chasseur: 'pied', lanceflammes: 'pied', brouilleur: 'pied',
   renifleur: 'pattes', marcheur: 'pattes', titan: 'pattes', mecha: 'pattes',
-  camion: 'roues', rouleau: 'roues', moissonneuse: 'roues', phare: 'roues', pompe: 'roues', regie: 'roues',
+  camion: 'roues', rouleau: 'roues', moissonneuse: 'roues', phare: 'roues', pompe: 'roues', regie: 'roues', portique: 'roues',
   drone: 'vol', barge: 'vol', croiseur: 'vol', zeppelin: 'vol', gyrodyne: 'vol',
 };
 export function modeAnim(type: HumanId): ModeAnim { return MODES[type]; }
@@ -66,7 +66,7 @@ export function modeAnim(type: HumanId): ModeAnim { return MODES[type]; }
 const FOULEE: Record<HumanId, number> = {
   soldat: 0.8, eclaireur: 1.3, incinerateur: 0.7, sapeur: 0.75, artilleur: 0.7, lancefilets: 0.75, chasseur: 0.75, lanceflammes: 0.6, brouilleur: 0.7,
   renifleur: 1.0, marcheur: 1.4, titan: 2.2, mecha: 2.6,
-  camion: 0.14, rouleau: 0.5, moissonneuse: 0.4, phare: 0.45, pompe: 0.42, regie: 0.4,
+  camion: 0.14, rouleau: 0.5, moissonneuse: 0.4, phare: 0.45, pompe: 0.42, regie: 0.4, portique: 0.45,
   drone: 0, barge: 0, croiseur: 0, zeppelin: 0, gyrodyne: 0,
 };
 export function fouleeHumain(type: HumanId): number { return FOULEE[type]; }
