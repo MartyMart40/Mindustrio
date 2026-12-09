@@ -34,7 +34,19 @@ export function siteSlice(x: number, y: number): number {
 
 export const siteCount = (planet: number): number => Math.min(SITE_RULES.max, SITE_RULES.base + Math.max(0, Math.floor(planet) - 1));
 
-let sitesMemo: { seed: number; planet: number; list: PlannedSite[] } | null = null;
+/** Nombre de fossiles génétiques d'une planète (voir SITE_RULES.fossile). */
+export const fossilCount = (planet: number): number => {
+  const r = SITE_RULES.fossile;
+  return Math.min(r.max, r.base + Math.floor((Math.max(1, Math.floor(planet)) - 1) / r.parPlanetes));
+};
+
+let sitesMemo: { seed: number; planet: number; list: PlannedSite[]; fossils: PlannedSite[] } | null = null;
+
+/** Emplacements des fossiles génétiques d'une planète (pur, mémorisé avec les sites). */
+export function planetFossils(seed: number, planet: number): PlannedSite[] {
+  planetSites(seed, planet);
+  return sitesMemo !== null ? sitesMemo.fossils : [];
+}
 
 /** Emplacements des sites d'une planète. PUR et mémorisé : aucun morceau de l'état n'est chargé. */
 export function planetSites(seed: number, planet: number): PlannedSite[] {
@@ -97,7 +109,27 @@ export function planetSites(seed: number, planet: number): PlannedSite[] {
   }
   let b = 0;
   for (const site of list) if (site.kind === 'relique') site.boon = boons[b++ % boons.length];
-  sitesMemo = { seed, planet: p, list };
+  // fossiles génétiques : APRÈS les sites (autres sels de hachage), donc les sites déjà posés ne bougent pas
+  const fossils: PlannedSite[] = [];
+  const fr = SITE_RULES.fossile;
+  const nf = fossilCount(p);
+  for (let i = 0; i < nf; i++) {
+    for (let a = 0; a < 120; a++) {
+      const ang = hash2(s, i * 128 + a, 210) * Math.PI * 2;
+      const d = fr.distMin + hash2(s, i * 128 + a, 211) * (fr.distMax - fr.distMin);
+      const x = Math.round(Math.cos(ang) * d), y = Math.round(Math.sin(ang) * d);
+      const dd = Math.hypot(x, y);
+      if (dd < fr.distMin || dd > fr.distMax || !free(x, y)) continue;
+      let ok = true;
+      for (const t of targets) if (Math.hypot(t.x - x, t.y - y) < SITE_RULES.targetClear) { ok = false; break; }
+      for (const o of list) if (Math.hypot(o.x - x, o.y - y) < fr.entre) { ok = false; break; }
+      for (const o of fossils) if (Math.hypot(o.x - x, o.y - y) < fr.entre) { ok = false; break; }
+      if (!ok) continue;
+      fossils.push({ kind: 'fossile', x, y });
+      break;
+    }
+  }
+  sitesMemo = { seed, planet: p, list, fossils };
   return list;
 }
 
@@ -121,6 +153,19 @@ export function seedSites(state: GameState): void {
     }
   });
   state.sites = sites;
+  seedFossils(state);
+}
+
+/**
+ * Ajoute les fossiles génétiques de la planète s'il n'y en a aucun dans l'état (début de partie, ou sauvegarde d'avant
+ * les fossiles). Idempotent : une sauvegarde qui en porte déjà (même captués) n'en reçoit pas de nouveaux.
+ */
+export function seedFossils(state: GameState): void {
+  const sites = state.sites ?? (state.sites = []);
+  if (sites.some((q) => q.kind === 'fossile')) return;
+  let id = 0;
+  for (const q of sites) if (q.id > id) id = q.id;
+  for (const f of planetFossils(state.seed, state.planet)) sites.push({ id: ++id, kind: 'fossile', x: f.x, y: f.y, progress: 0, done: false });
 }
 
 /** L'antenne a été détruite (appelé par combat.ts) : butin, répit plus long, site accompli. */
@@ -165,6 +210,8 @@ function capture(state: GameState, site: Site): void {
     site.timer = r.every;
   } else if (site.kind === 'cocon') {
     spawnCreature(state, 'colosse', site.x + 0.5, site.y + 0.5);
+  } else if (site.kind === 'fossile') {
+    gain(state, { adn: SITE_RULES.fossile.adn });
   }
   state.events.push(ev);
 }
@@ -207,7 +254,7 @@ export function palierValue(state: GameState, stat: PalierStat): number {
     case 'animalsEaten': return state.stats.animalsEaten;
     case 'segmentsGrown': return state.stats.segmentsGrown;
     case 'outpostsDestroyed': return state.stats.outpostsDestroyed;
-    case 'sitesCaptured': { let n = 0; for (const s of state.sites ?? []) if (s.done) n++; return n; }
+    case 'sitesCaptured': { let n = 0; for (const s of state.sites ?? []) if (s.done && s.kind !== 'fossile') n++; return n; }
     case 'wavesSurvived': return Math.max(0, state.waves.number - 1);
     case 'stage': return state.evo.stage;
     case 'bastions': return state.reprisal ?? 0;

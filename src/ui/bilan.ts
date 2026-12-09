@@ -60,7 +60,7 @@ export function planetReport(state: GameState): Bilan {
   if ((state.pulsions?.done ?? 0) >= MEDAILLES.pulsions) medailles.push('Sans relâche');
   if (state.stats.humansKilled > MEDAILLES.carnassier) medailles.push('Carnassier');
   const sites = state.sites ?? [];
-  if (sites.length > 0 && sites.every((q) => q.done)) medailles.push('Collectionneur');
+  if (sites.length > 0 && sites.every((q) => q.done || q.kind === 'fossile')) medailles.push('Collectionneur');
   if (state.stats.animalsEaten > MEDAILLES.glouton) medailles.push('Glouton');
   return { titre: planetName(state), lignes, medailles: medailles.slice(0, 3) };
 }

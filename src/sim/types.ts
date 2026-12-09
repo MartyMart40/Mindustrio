@@ -912,7 +912,7 @@ export interface Career {
 }
 
 // ---------------------------------------------------------------- sites de la carte (sim-05)
-export type SiteKind = 'relique' | 'couvain' | 'cocon' | 'antenne';
+export type SiteKind = 'relique' | 'couvain' | 'cocon' | 'antenne' | 'fossile';
 export interface Site {
   id: number; kind: SiteKind; x: number; y: number;
   /** relique : id du bienfait (table BOONS). */

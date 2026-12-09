@@ -1356,15 +1356,15 @@ export const BOSS = {
   },
   /** récompense à la chute (ressources rares). */
   reward: <Record<BossId, Cost>>{
-    regie: { or: 400, chitine: 400, methane: 300, neurogel: 300, ichor: 40, adn: 8 } as Cost,
-    pompe: { or: 300, chitine: 300, neurogel: 200, adn: 7 } as Cost,
-    phare: { or: 250, chitine: 250, methane: 200, neurogel: 200, ichor: 20, adn: 7 } as Cost,
-    moissonneuse: { or: 200, chitine: 200, methane: 150, neurogel: 100, adn: 6 } as Cost,
-    gyrodyne: { or: 200, chitine: 250, methane: 200, neurogel: 150, adn: 5 } as Cost,
-    rouleau: { or: 120, chitine: 120, neurogel: 60, adn: 4 } as Cost,
-    mecha: { or: 400, chitine: 300, methane: 300, neurogel: 200, ichor: 40, adn: 6 } as Cost,
-    croiseur: { or: 300, chitine: 400, methane: 400, neurogel: 300, ichor: 40, adn: 8 } as Cost,
-    zeppelin: { or: 500, chitine: 500, methane: 500, neurogel: 400, ichor: 60, fer: 300, adn: 12 } as Cost,
+    regie: { or: 400, chitine: 400, methane: 300, neurogel: 300, ichor: 40, adn: 3 } as Cost,
+    pompe: { or: 300, chitine: 300, neurogel: 200, adn: 3 } as Cost,
+    phare: { or: 250, chitine: 250, methane: 200, neurogel: 200, ichor: 20, adn: 3 } as Cost,
+    moissonneuse: { or: 200, chitine: 200, methane: 150, neurogel: 100, adn: 2 } as Cost,
+    gyrodyne: { or: 200, chitine: 250, methane: 200, neurogel: 150, adn: 2 } as Cost,
+    rouleau: { or: 120, chitine: 120, neurogel: 60, adn: 2 } as Cost,
+    mecha: { or: 400, chitine: 300, methane: 300, neurogel: 200, ichor: 40, adn: 3 } as Cost,
+    croiseur: { or: 300, chitine: 400, methane: 400, neurogel: 300, ichor: 40, adn: 3 } as Cost,
+    zeppelin: { or: 500, chitine: 500, methane: 500, neurogel: 400, ichor: 60, fer: 300, adn: 5 } as Cost,
   },
 };
 
@@ -2183,7 +2183,7 @@ export const CONQUEST = {
     /** patrouille vers le cerveau, à intervalle régulier, une fois le premier bastion détruit (et dès patrolFromWave). */
     patrol: 3, patrolTicks: 240 * TPS, patrolFromWave: 5,
     /** butin : les humains y gardent l'ichor qu'ils ont extrait (trois bastions paient l'essentiel du stade Cortex). */
-    loot: { fer: 200, or: 100, chitine: 60, ichor: 20, adn: 3 } as Cost,
+    loot: { fer: 200, or: 100, chitine: 60, ichor: 20, adn: 2 } as Cost,
   },
   fortress: {
     hp: 16000, range: 11, damage: 22, cooldown: 26, shots: 1, splash: 2,
@@ -2191,7 +2191,7 @@ export const CONQUEST = {
     patrol: 6, patrolTicks: 150 * TPS, patrolFromWave: 6,
     /** une garnison sur titanEvery sort avec un titan. */
     titanEvery: 4,
-    loot: { fer: 500, or: 300, chitine: 200, neurogel: 100, ichor: 20, adn: 8 } as Cost,
+    loot: { fer: 500, or: 300, chitine: 200, neurogel: 100, ichor: 20, adn: 4 } as Cost,
   },
   /** par bastion détruit : vie et dégâts des bastions restants et de la forteresse, budget des assauts, durée du répit. */
   reprisal: { hp: 0.15, damage: 0.2, budget: 0.12, calm: 0.96 },
@@ -2245,6 +2245,7 @@ export const SITES: Record<SiteKind, SiteDef> = {
   couvain: { name: 'Couvain fossile', desc: 'Des œufs dormants. Capturé, il éclôt sur place (6 rampants et 1 broyeur), puis en refait tant que ton réseau le touche.', captureTicks: 30 * TPS },
   cocon: { name: 'Cocon de colosse', desc: 'Un géant en gestation. Il faut le nourrir de 1500 de biomasse pendant 3 minutes : il naît alors, et part aux sièges avec la meute.', captureTicks: 180 * TPS, cost: { biomasse: 1500 } },
   antenne: { name: 'Antenne humaine', desc: 'Un relais de la colonie. Détruite, elle allonge de 20 % le répit entre deux assauts et rend du butin.', captureTicks: 0 },
+  fossile: { name: 'Fossile génétique', desc: 'Un ossement ambré qui luit dans la terre, chargé d’ADN fossile. Touche-le avec un tentacule relié pendant 20 secondes : il se vide d’un coup dans ta réserve, une seule fois. Les rangs d’ADN s’achètent dans le panneau Évolution.', captureTicks: 20 * TPS },
 };
 
 export const SITE_RULES = {
@@ -2259,9 +2260,16 @@ export const SITE_RULES = {
   /** cocon : la capture s'arrête si le stock de biomasse tombe sous ce seuil. */
   coconFloor: 100,
   /** antenne : vie, butin, allongement du répit. */
-  antenne: { hp: 1400, level: 2, loot: { fer: 150, or: 80, adn: 3 } as Cost, calm: 1.2 },
+  antenne: { hp: 1400, level: 2, loot: { fer: 150, or: 80, adn: 2 } as Cost, calm: 1.2 },
   /** progression perdue par seconde quand le lien est coupé (en tics). */
   decay: TPS / 2,
+  /**
+   * Fossiles génétiques (ADN) : en plus des sites ci-dessus, `base` sur la planète 1 puis un de plus toutes les `parPlanetes`
+   * planètes (jamais plus de `max`), chacun donne `adn` ADN fossile à la capture, une seule fois. Posés loin du cerveau
+   * (de `distMin` à `distMax` tuiles) pour inviter à explorer, à au moins `entre` tuiles les uns des autres et de tout autre
+   * site, et à `targetClear` tuiles d'un bastion (comme les autres sites).
+   */
+  fossile: { base: 3, parPlanetes: 5, max: 6, adn: 4, distMin: 55, distMax: 140, entre: 14 },
 };
 
 export interface BoonDef {

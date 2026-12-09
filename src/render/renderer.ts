@@ -774,6 +774,8 @@ export class Renderer {
     this.drawTargetArrows(state, cam, ov);
     const sa = drawSiteArrow(g, state, cam, this.freeRect(cam, ov), this.arrowHits, !!ov.hideTargets);
     if (sa) { this.arrowHits.push(sa); this.addObst(sa.sx - 9, sa.sy - 9, sa.sx + 9, sa.sy + 9); }
+    const sf = drawSiteArrow(g, state, cam, this.freeRect(cam, ov), this.arrowHits, !!ov.hideTargets, true);
+    if (sf) { this.arrowHits.push(sf); this.addObst(sf.sx - 9, sf.sy - 9, sf.sx + 9, sf.sy + 9); }
     this.flushLabels(cam, ov);
     this.eclairer(state, cam, ov, time);
     // flash doux de la tempête de la Reine (jamais en Effets réduits)

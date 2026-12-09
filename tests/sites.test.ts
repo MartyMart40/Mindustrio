@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOONS, CREATURES, TENTACLE, PALIERS, SITES, SITE_RULES } from '../src/content/content';
 import { deserialize, serialize } from '../src/sim/save';
-import { palierValue, paliersStatus, planetSites, siteCount, siteSlice, tickSites, outpostFell } from '../src/sim/sites';
+import { fossilCount, palierValue, paliersStatus, planetFossils, planetSites, seedFossils, siteCount, siteSlice, tickSites, outpostFell } from '../src/sim/sites';
 import { swarm, swarmOptions } from '../src/sim/planet';
 import { createGame, tick } from '../src/sim/sim';
 import { tickWaves } from '../src/sim/waves';
@@ -69,7 +69,7 @@ describe('placement', () => {
 
   it('createGame sème les sites et une antenne humaine', () => {
     const s = createGame(3);
-    expect(s.sites?.length).toBe(7);
+    expect(s.sites?.length).toBe(7 + fossilCount(1));
     const ant = [...s.outposts.values()].filter((o) => o.special === 'antenne');
     expect(ant.length).toBe(1);
     expect(ant[0].hp).toBe(SITE_RULES.antenne.hp);
@@ -317,7 +317,7 @@ describe('sauvegarde et essaimage', () => {
     // l'ancienne partie n'avait pas non plus l'antenne
     raw.outposts.v = raw.outposts.v.filter(([, o]: [number, { special?: string }]) => o.special !== 'antenne');
     const once = deserialize(JSON.stringify(raw));
-    expect(once.sites?.length).toBe(7);
+    expect(once.sites?.length).toBe(7 + fossilCount(1));
     expect(once.sites).toEqual(s.sites);
     expect(once.boons).toEqual([]);
     expect(once.paliers).toEqual([]);
@@ -339,12 +339,12 @@ describe('sauvegarde et essaimage', () => {
     const r = swarm(s, swarmOptions(s)[0]);
     expect(r.ok).toBe(true);
     expect(s.planet).toBe(2);
-    expect(s.sites?.length).toBe(8);
+    expect(s.sites?.length).toBe(8 + fossilCount(2));
     expect(s.sites?.every((x) => !x.done && x.progress === 0)).toBe(true);
     expect(s.boons).toEqual([]);
     expect(s.paliers).toEqual([]);
     expect(s.calmBonus).toBe(1);
-    expect(s.sites?.map((x) => [x.kind, x.x, x.y])).toEqual(planetSites(s.seed, 2).map((x) => [x.kind, x.x, x.y]));
+    expect(s.sites?.map((x) => [x.kind, x.x, x.y])).toEqual([...planetSites(s.seed, 2), ...planetFossils(s.seed, 2)].map((x) => [x.kind, x.x, x.y]));
   });
 });
 
@@ -359,5 +359,84 @@ describe('déterminisme et coût', () => {
     s.tick = TPS;
     tickSites(s);
     expect(r.progress).toBe(TPS);
+  });
+});
+
+describe('fossiles génétiques (ADN)', () => {
+  it('nombre : 3 sur la planète 1, un de plus toutes les 5 planètes, au plus 6', () => {
+    expect([1, 3, 5, 6, 10, 11, 16, 40].map(fossilCount)).toEqual([3, 3, 3, 4, 4, 5, 6, 6]);
+  });
+
+  it('placement pur, loin du cerveau, espacé, hors des cibles, sans toucher aux autres sites (30 graines)', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      for (const planet of [1, 4]) {
+        const a = planetFossils(seed, planet);
+        expect(planetFossils(seed, planet)).toEqual(a);
+        expect(a.length).toBeGreaterThanOrEqual(fossilCount(planet) - 1);
+        expect(a.length).toBeGreaterThanOrEqual(2);
+        const grid = terrainGrid(seed, planet);
+        const targets = planetTargets(seed, planet);
+        const autres = planetSites(seed, planet);
+        expect(autres.length).toBe(siteCount(planet));
+        for (const f of a) {
+          expect(f.kind).toBe('fossile');
+          const d = Math.hypot(f.x, f.y);
+          expect(d).toBeGreaterThanOrEqual(SITE_RULES.fossile.distMin);
+          expect(d).toBeLessThanOrEqual(SITE_RULES.fossile.distMax);
+          expect(grid.reach[(f.y + grid.r) * grid.size + f.x + grid.r]).toBe(1);
+          for (const t of targets) expect(Math.hypot(t.x - f.x, t.y - f.y)).toBeGreaterThanOrEqual(SITE_RULES.targetClear);
+          for (const o of autres) expect(Math.hypot(o.x - f.x, o.y - f.y)).toBeGreaterThanOrEqual(SITE_RULES.fossile.entre);
+          for (const g of a) if (g !== f) expect(Math.hypot(g.x - f.x, g.y - f.y)).toBeGreaterThanOrEqual(SITE_RULES.fossile.entre);
+        }
+      }
+    }
+  });
+
+  it('capture : 20 secondes de lien, +4 ADN, une seule fois', () => {
+    const s = createGame(3);
+    const f = find(s, 'fossile');
+    expect(f).toBeDefined();
+    const k = link(s, f);
+    const a0 = s.stock.adn;
+    seconds(s, 19);
+    expect(f.done).toBe(false);
+    expect(s.stock.adn).toBe(a0);
+    seconds(s, 1);
+    expect(f.done).toBe(true);
+    expect(s.stock.adn).toBe(a0 + SITE_RULES.fossile.adn);
+    expect(types(s, 'fossile')).toBe(1);
+    seconds(s, 60);
+    expect(s.stock.adn).toBe(a0 + SITE_RULES.fossile.adn);
+    expect(types(s, 'fossile')).toBe(1);
+    // le lien coupé ne reprend rien
+    s.segments.delete(k);
+    seconds(s, 5);
+    expect(s.stock.adn).toBe(a0 + SITE_RULES.fossile.adn);
+  });
+
+  it('un fossile ne compte pas comme un site de conquête (palier, score)', () => {
+    const s = createGame(3);
+    const f = find(s, 'fossile');
+    link(s, f);
+    s.paliers = PALIERS.map((p) => p.id);
+    seconds(s, 20);
+    expect(f.done).toBe(true);
+    expect(palierValue(s, 'sitesCaptured')).toBe(0);
+  });
+
+  it('une ancienne sauvegarde sans fossile en reçoit, une seule fois, sans bouger les autres sites', () => {
+    const s = createGame(3);
+    const raw = JSON.parse(serialize(s));
+    raw.sites = raw.sites.filter((q: Site) => q.kind !== 'fossile');
+    const old = raw.sites.slice();
+    const once = deserialize(JSON.stringify(raw));
+    expect(once.sites?.slice(0, old.length)).toEqual(old);
+    expect(once.sites?.filter((q) => q.kind === 'fossile').length).toBe(fossilCount(1));
+    expect(new Set(once.sites?.map((q) => q.id)).size).toBe(once.sites?.length);
+    expect(once.sites).toEqual(s.sites);
+    const n = once.sites?.length;
+    seedFossils(once);
+    expect(once.sites?.length).toBe(n);
+    expect(deserialize(serialize(once)).sites).toEqual(once.sites);
   });
 });

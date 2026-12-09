@@ -64,7 +64,7 @@ export function pulsionStatus(state: GameState): { def: PulsionDef; have: number
 
 function possible(state: GameState, def: PulsionDef): boolean {
   switch (def.stat) {
-    case 'sitesCaptured': return (state.sites ?? []).some((s) => !s.done);
+    case 'sitesCaptured': return (state.sites ?? []).some((s) => !s.done && s.kind !== 'fossile');
     case 'outpostsDestroyed': {
       for (const o of state.outposts.values()) if (o.kind !== 'bastion' && o.kind !== 'forteresse') return true;
       return false;
