@@ -17,6 +17,7 @@ import { fortressPhaseOf, garrisonMax, seedTargets } from './scale';
 import { assainirVessies } from './vessie';
 import { assainirFanaux } from './fanal';
 import { assainirEntites, assainirNombres, stockSain } from './saveSain';
+import { assainirBosses } from './saveBoss';
 import { emptyStock } from './stock';
 import type { Chunk, CreatureId, GameState, ItemId, Segment } from './types';
 import { tkey } from './types';
@@ -275,6 +276,7 @@ export function deserialize(text: string): GameState {
   assainirLances(state);
   // Zeppelin-forteresse : les épaves abîmées sont oubliées ; la vie des nacelles d'un Zeppelin abîmé est reconstituée
   assainirChutes(state);
+  assainirBosses(state); // boss en plein combat : minuteries, phases et points de passage abîmés reprennent leur valeur d'arrivée (avant les reconstitutions propres à chaque boss)
   for (const h of state.humans.values()) if (h.type === 'zeppelin' && !(Array.isArray(h.nac) && h.nac.every((v) => Number.isFinite(v)) && Number.isFinite(h.hp0 ?? 0))) { delete h.nac; delete h.hp0; }
   // Tour-phare : la vie de la lanterne, le blindage et la tache de lumière d'un exemplaire abîmé sont reconstitués
   for (const h of state.humans.values()) if (h.type === 'phare') {

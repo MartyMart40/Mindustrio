@@ -20,6 +20,7 @@ function garder<T>(m: Map<number, T>, types: Record<string, unknown> | null, vie
       && (types === null || (typeof o.type === 'string' && Object.prototype.hasOwnProperty.call(types, o.type)))
       && (!vie || (fini(o.hp) && fini(o.maxHp)));
     if (!ok) m.delete(id);
+    else if (o!.id !== id) o!.id = id; // l'identifiant de l'entité est sa clé dans la table (un id abîmé fausserait les cibles et les copies)
   }
 }
 
