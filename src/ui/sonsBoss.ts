@@ -11,7 +11,7 @@ export interface SonBoss { nom: SfxName; vol: number }
 /** Signature d'arrivée de chaque boss d'épreuve (le grondement générique `boss` joue en plus, ces sons restent en dessous). */
 export const SIGNATURE_ARRIVEE: Readonly<Partial<Record<BossId, SfxName>>> = {
   rouleau: 'arriveRouleau', gyrodyne: 'arriveGyro', moissonneuse: 'arriveMoisson', phare: 'arrivePhare',
-  pompe: 'arrivePompe', regie: 'arriveRegie', portique: 'arrivePortique',
+  pompe: 'arrivePompe', regie: 'arriveRegie', portique: 'arrivePortique', excavatrice: 'arriveExcav',
 };
 
 /** Un son par type d'événement : nom, volume, rayon d'écoute autour de la caméra, et point d'écoute (par défaut (x, y), ou la cible (tx, ty)). */
@@ -24,6 +24,9 @@ const REGLES: Readonly<Partial<Record<SimEvent['type'], Regle>>> = {
   gyroPasse: { nom: 'gyroRafale', vol: 1, rayon: 60 },
   portiqueMarque: { nom: 'portiqueBip', vol: 1, rayon: 90 },
   portiqueLargue: { nom: 'portiqueImpact', vol: 1, rayon: 90 },
+  excavPlante: { nom: 'excavCreuse', vol: 1, rayon: 90 },
+  excavBourrage: { nom: 'excavBourrage', vol: 1, rayon: 90 },
+  excavRend: { nom: 'pompeRend', vol: 1, rayon: 90 },
   phareExtinction: { nom: 'phareExtinction', vol: 1, rayon: 70 },
   phareRallume: { nom: 'phareFaisceau', vol: 0.6, rayon: 70 },
   phareTir: { nom: 'phareFaisceau', vol: 0.8, rayon: 70 },

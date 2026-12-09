@@ -9,6 +9,7 @@ import { phareExposee, phareLanterneVive } from '../sim/phare';
 import { pompePlafondMatiere, pompeRemplissage } from '../sim/pompe';
 import { regieAntenneVive, regieRepliee } from '../sim/regie';
 import { portiqueDecharge, portiqueFronts } from '../sim/portique';
+import { excavatriceBourree, excavatriceCible, excavatriceCreuse, excavatriceRemplissage } from '../sim/excavatrice';
 import { estNuit } from '../sim/noctule';
 import { TPS } from '../sim/types';
 import type { Cost, GameState, HumanId, Pt } from '../sim/types';
@@ -79,6 +80,14 @@ function etatPortique(h: { cd3?: number; pts?: number[]; drops?: number }): stri
   return h.pts !== undefined ? 'largage dans quelques secondes : ' + portiqueFronts(h.drops ?? 0) + ' fronts' : 'chargé, blindé';
 }
 
+/** Excavatrice-pilleuse : mot affiché dans la barre selon son état (cd3 : 0 en route, 1 elle creuse, 2 roue bourrée, 3 départ ; goal : 1 une racine visée). */
+function etatExcavatrice(h: { cd3?: number; goal?: number }): string {
+  if (h.cd3 === 3) return 'repart';
+  if (excavatriceBourree(h)) return 'roue bourrée, exposée';
+  if (excavatriceCreuse(h)) return 'creuse, blindée';
+  return h.goal === 1 ? 'vise une racine' : 'cherche une racine';
+}
+
 /** Pompe-vampire : mot affiché dans la barre selon son état (cd3 : 0 en route, 1 plantée : elle aspire, 2 cuve pleine, 3 départ). */
 function etatPompe(h: { cd3?: number }): string {
   return h.cd3 === 1 ? 'aspire ton stock' : h.cd3 === 2 ? 'cuve pleine' : h.cd3 === 3 ? 'repart' : 'en route';
@@ -91,7 +100,7 @@ export function bossBarre(state: GameState): BossBarre | null {
   for (const h of state.humans.values()) {
     if (h.hp <= 0 || !estBossType(h.type)) continue;
     n++;
-    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac, etat: h.type === 'rouleau' ? (h.cd3 === 1 ? 'soupape ouverte' : 'blindé') : h.type === 'gyrodyne' ? ETAT_GYRODYNE[h.cd3 ?? 0] ?? '' : h.type === 'moissonneuse' ? etatMoissonneuse(h) : h.type === 'phare' ? etatPhare(h) : h.type === 'pompe' ? etatPompe(h) : h.type === 'regie' ? etatRegie(h) : h.type === 'portique' ? etatPortique(h) : '', cuve: h.type === 'pompe' ? (h.cuve === undefined ? 0 : pompeRemplissage(h)) : null };
+    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac, etat: h.type === 'rouleau' ? (h.cd3 === 1 ? 'soupape ouverte' : 'blindé') : h.type === 'gyrodyne' ? ETAT_GYRODYNE[h.cd3 ?? 0] ?? '' : h.type === 'moissonneuse' ? etatMoissonneuse(h) : h.type === 'phare' ? etatPhare(h) : h.type === 'pompe' ? etatPompe(h) : h.type === 'regie' ? etatRegie(h) : h.type === 'portique' ? etatPortique(h) : h.type === 'excavatrice' ? etatExcavatrice(h) : '', cuve: h.type === 'pompe' ? (h.cuve === undefined ? 0 : pompeRemplissage(h)) : h.type === 'excavatrice' ? excavatriceRemplissage(h) : null };
   }
   if (best === null) return null;
   const frac = Math.max(0, Math.min(1, best.maxHp > 0 ? best.hp / best.maxHp : 0));
@@ -109,7 +118,7 @@ export function bossProchain(state: GameState, sansMecha = false, sansRouleau = 
   const from = w.phase === 'assaut' ? w.number + 1 : w.number;
   for (let n = from; n < from + 40; n++) {
     const b = bossDe(state, n);
-    if (b !== null && !(sansMecha && b === 'mecha') && !(sansRouleau && (b === 'rouleau' || b === 'gyrodyne' || b === 'moissonneuse' || b === 'phare' || b === 'pompe' || b === 'regie' || b === 'portique'))) return { boss: b, assaut: n };
+    if (b !== null && !(sansMecha && b === 'mecha') && !(sansRouleau && (b === 'rouleau' || b === 'gyrodyne' || b === 'moissonneuse' || b === 'phare' || b === 'pompe' || b === 'regie' || b === 'portique' || b === 'excavatrice'))) return { boss: b, assaut: n };
   }
   return null;
 }
@@ -123,7 +132,8 @@ export const PREAVIS_BOSS_ASSAUTS = 3;
  */
 export function premierBoss(planet: number): { boss: HumanId; assaut: number } {
   // il ne vient jamais juste à côté d'un autre boss du calendrier (la Pompe-vampire de l'assaut 10 le repousse à l'assaut 12 dès la planète 4)
-  for (let n = MECHA_ASSAUT_MIN; n < MECHA_ASSAUT_MIN + 4; n++) if (bossOf(planet, n, MECHA_STADE) === 'mecha') return { boss: 'mecha', assaut: n };
+  // (dès la planète 3, l'Excavatrice-pilleuse tient l'assaut 12 et le Croiseur le 15 : le premier assaut libre est le 17)
+  for (let n = MECHA_ASSAUT_MIN; n < MECHA_ASSAUT_MIN + 8; n++) if (bossOf(planet, n, MECHA_STADE) === 'mecha') return { boss: 'mecha', assaut: n };
   return { boss: 'mecha', assaut: MECHA_ASSAUT_MIN };
 }
 
@@ -134,6 +144,11 @@ export function premierBoss(planet: number): { boss: HumanId; assaut: number } {
  * l'arrivée au stade 4. Pur.
  */
 export function preavisBoss(planet: number, stade: number, numero: number, mechaDone = false, vu: (id: string) => boolean = () => false): { id: string; texte: string } | null {
+  // Excavatrice-pilleuse : l'épreuve de la récolte sous pression, trois assauts avant, avec la parade à poser
+  const Ex = BOSS.excavatrice;
+  if (Ex.force === 0 && bossOf(planet, Ex.assaut) === 'excavatrice' && numero < Ex.assaut && numero >= Ex.assaut - PREAVIS_BOSS_ASSAUTS && !vu('boss-preavis:excavatrice:' + planet)) {
+    return { id: 'boss-preavis:excavatrice:' + planet, texte: 'Une ' + HUMANS.excavatrice.name + ' viendra à l’assaut ' + Ex.assaut + ' : elle ne vise pas ton cerveau mais ta récolte. Elle se plante sur tes racines, entre ' + Ex.proche + ' et ' + Ex.portee + ' tuiles du cerveau, et tout ce qu’elles récoltent part dans sa benne. Pose dès maintenant quelques épines près des racines de cette zone, ou garde une meute prête à sortir (drapeau de ralliement) : sa roue se bourre toutes les ' + Math.round((Ex.creuse + Ex.bourrage) / TPS) + ' s, et elle encaisse alors bien plus.' };
+  }
   // Portique-largueur : l'épreuve des plusieurs fronts, trois assauts avant, avec la parade à poser
   const Pq = BOSS.portique;
   if (Pq.force === 0 && bossOf(planet, Pq.assaut) === 'portique' && numero < Pq.assaut && numero >= Pq.assaut - PREAVIS_BOSS_ASSAUTS && !vu('boss-preavis:portique:' + planet)) {
@@ -182,6 +197,7 @@ export function preavisBoss(planet: number, stade: number, numero: number, mecha
 
 /** Phrase d'annonce d'un boss, pour le panneau Assaut et la notification. */
 export function bossAnnonce(boss: HumanId, assaut: number): string {
+  if (boss === 'excavatrice') return 'Assaut ' + assaut + ' : l’Excavatrice-pilleuse approche. Épreuve : ta récolte sous pression. Elle se plante sur tes racines (la racine visée est encadrée de jaune) et détourne leur récolte vers sa benne : sors la défendre, et frappe quand sa roue se bourre.';
   if (boss === 'portique') return 'Assaut ' + assaut + ' : le Portique-largueur approche. Épreuve : plusieurs fronts à la fois. Des anneaux rouges annoncent où ses conteneurs tombent autour de ton cerveau : tiens tous les côtés, et frappe-le quand il est vide.';
   if (boss === 'regie') return 'Assaut ' + assaut + ' : la Régie-antenne approche. Épreuve : le drapeau de ralliement et les postures. Elle brouille tes créatures dans un grand cercle bleu et coordonne son escorte : regroupe ta meute avec un drapeau hors du cercle, et frappe quand l’antenne se replie.';
   if (boss === 'pompe') return 'Assaut ' + assaut + ' : la Pompe-vampire approche. Épreuve : ton économie. Elle se plante près du cerveau et aspire ton stock vers sa cuve (jauge verte) : abats-la avant que la cuve soit pleine pour en récupérer l’essentiel.';
@@ -196,6 +212,7 @@ export function bossAnnonce(boss: HumanId, assaut: number): string {
 
 /** Résumé d'un boss pour la ligne d'état du panneau Assaut. */
 export function bossResume(boss: HumanId): string {
+  if (boss === 'excavatrice') return 'l’Excavatrice-pilleuse pille ta récolte : elle va de racine en racine (cadre jaune au sol), de plus en plus près du cerveau. Meute sur elle quand sa roue se bourre ; abattue, sa benne te rend tout.';
   if (boss === 'portique') return 'le Portique-largueur mène la charge : il lâche des escouades sur plusieurs côtés à la fois (anneaux rouges au sol). Défends tous les côtés, puis meute sur lui quand il est vide.';
   if (boss === 'regie') return 'la Régie-antenne mène la charge : son antenne brouille drapeau et postures dans le cercle bleu. Ralliement hors du cercle, puis meute sur elle quand l’antenne se replie.';
   if (boss === 'pompe') return 'la Pompe-vampire mène la charge : elle se plante et aspire ton stock par un tuyau vert jusqu’au cerveau. Abats-la avant que sa cuve soit pleine.';
@@ -211,6 +228,7 @@ export function bossResume(boss: HumanId): string {
 
 /** Conseil court d'affrontement, affiché une fois. */
 export function bossConseil(boss: HumanId): string {
+  if (boss === 'excavatrice') return 'L’Excavatrice-pilleuse ne tire pas, ne détruit rien et ne s’approche jamais du cerveau : elle vise ta récolte. Elle roule vers la racine la plus proche d’elle (entre ' + BOSS.excavatrice.proche + ' et ' + BOSS.excavatrice.portee + ' tuiles du cerveau), encadrée de quatre équerres jaunes au sol, puis vers d’autres racines, toujours plus près du cerveau. Roue baissée (' + Math.round(BOSS.excavatrice.creuse / TPS) + ' s), elle creuse, blindée (' + Math.round(BOSS.excavatrice.blinde * 100) + ' % des dégâts) : les racines dans le cercle hachuré (' + BOSS.excavatrice.rayon + ' tuiles) ne te livrent plus rien, leur récolte part dans sa benne (jauge sous sa barre). Puis sa roue se bourre ' + Math.round(BOSS.excavatrice.bourrage / TPS) + ' s : flèche relevée, trappe ouverte, triangles rouges pointés vers elle, elle subit ' + Math.round(BOSS.excavatrice.ouvert * 100) + ' % des dégâts. Envoie ta meute à ce moment (drapeau de ralliement sur elle), et pose des épines près de tes racines. Abattue, sa benne te rend tout ; sinon elle repart avec, après ' + Math.round(BOSS.excavatrice.tenue / TPS) + ' s.';
   if (boss === 'portique') return 'Le Portique-largueur roule vers ton cerveau jusqu’à ' + BOSS.portique.arret + ' tuiles, sans jamais le toucher ni tirer. Chargé (' + Math.round(BOSS.portique.charge / TPS) + ' s), il est blindé : il ne subit que ' + Math.round(BOSS.portique.blinde * 100) + ' % des dégâts. ' + Math.round(BOSS.portique.marque / TPS) + ' s avant d’ouvrir ses conteneurs, des anneaux rouges marquent au sol, sur un cercle de ' + BOSS.portique.anneau + ' tuiles autour de ton cerveau, les points de largage : ' + BOSS.portique.fronts + ' fronts d’abord, jusqu’à ' + BOSS.portique.frontsMax + ' ensuite. Une escouade de ' + BOSS.portique.soldats + ' soldats et ' + BOSS.portique.incinerateurs + ' incinérateur débarque à chaque point (un marcheur de plus dès le ' + (BOSS.portique.marcheurDes + 1) + 'e largage). Puis le portique, vide, s’arrête ' + Math.round(BOSS.portique.decharge / TPS) + ' s et subit ' + Math.round(BOSS.portique.ouvert * 100) + ' % des dégâts (anneau rouge autour de lui) : c’est la fenêtre. Contre-jeu : des défenses sur tous les côtés du cerveau plutôt qu’un seul bloc, ton drapeau de ralliement déplacé vers le front le plus chargé, et ta meute lancée sur lui quand il est vide.';
   if (boss === 'regie') return 'La Régie-antenne roule vers ton cerveau jusqu’à ' + BOSS.regie.arret + ' tuiles, sans jamais le toucher. Antenne déployée (' + Math.round(BOSS.regie.deploie / 30) + ' s), elle brouille les phéromones dans un cercle de ' + BOSS.regie.rayon + ' tuiles : tes créatures qui y entrent oublient le drapeau de ralliement et les postures de leur couveuse (retour à la Chasse simple) et ses humains y frappent ' + Math.round((BOSS.regie.bonus - 1) * 100) + ' % plus fort, ordres coordonnés (traits bleus). Tes défenses fixes ne sont pas brouillées. Puis l’antenne se replie ' + Math.round(BOSS.regie.recharge / 30) + ' s pour recharger : plus de brouillage, la Régie s’arrête et s’expose (anneau rouge). Tant que l’antenne tient, la coque ne subit que ' + Math.round(BOSS.regie.fuite * 100) + ' % des dégâts, et ' + Math.round(BOSS.regie.fuiteRepli * 100) + ' % pendant la recharge. Contre-jeu : plante le drapeau de ralliement hors du cercle (les créatures s’y regroupent), puis lance la meute dessus quand l’antenne se replie ; abats l’antenne pour couper le brouillage pour de bon.';
   if (boss === 'pompe') return 'La Pompe-vampire ne tire pas : elle roule jusqu’à ' + BOSS.pompe.plante + ' tuiles du cerveau, se plante et aspire une fois par seconde une part de ton stock (biomasse, fer, chitine) vers sa cuve de verre, un long tuyau vert la reliant au cerveau. Elle ne prend jamais plus de ' + Math.round(BOSS.pompe.plafond * 100) + ' % de ce que tu avais à son arrivée (' + BOSS.pompe.plafondAbs + ' par matière au plus), et jamais sous ' + BOSS.pompe.plancherBio + ' de biomasse : pas de famine à cause d’elle. La jauge verte sous sa barre montre sa cuve. Abats-la avant qu’elle soit pleine : à sa chute, ' + Math.round(BOSS.pompe.rendu * 100) + ' % de la cuve te revient, plus un butin. Cuve pleine, elle ferme ses vannes et repart avec tout. Pour t’en protéger : une défense forte autour du cerveau, et un revenu qui remplace vite ce qu’elle prend.';
@@ -267,6 +285,7 @@ export function bossRepartTexte(boss: HumanId): string {
 
 /** Alerte à l'arrivée du boss. */
 export function bossArrivee(boss: HumanId): string {
+  if (boss === 'excavatrice') return 'L’Excavatrice-pilleuse vient piller ta récolte !';
   if (boss === 'portique') return 'Le Portique-largueur arrive, ses conteneurs pleins !';
   if (boss === 'regie') return 'La Régie-antenne brouille tes phéromones !';
   if (boss === 'pompe') return 'La Pompe-vampire est sur nous : elle va aspirer ton stock !';
@@ -301,6 +320,39 @@ export function bossConseilReseau(state: GameState, boss: HumanId): string | nul
   const f = branchesFragiles(state, null, 1, BOSS.moissonneuse.distMin);
   if (f.length === 0 || f[0].redondante || f[0].organes < 3) return null;
   return 'Ton réseau n’a aucun second chemin : la branche en (' + f[0].x + ', ' + f[0].y + ') nourrit ' + f[0].organes + ' organes et la Moissonneuse-trancheuse la visera. Fais toucher un second tentacule à cette branche, pour que la coupe ne laisse rien orphelin.';
+}
+
+/** Direction en mots de (dx, dy) : « au nord-est », « à l’ouest »... (y croît vers le sud). */
+function directionMots(dx: number, dy: number): string {
+  const a = Math.atan2(dy, dx);
+  const i = ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
+  return ['à l’est', 'au sud-est', 'au sud', 'au sud-ouest', 'à l’ouest', 'au nord-ouest', 'au nord', 'au nord-est'][i];
+}
+
+/**
+ * Conseil conditionnel de l'Excavatrice-pilleuse : combien de racines elle peut viser (celles qui récoltent entre `proche` et `portee` tuiles du cerveau), où est la
+ * plus éloignée, et si une défense la couvre déjà. Sans racine à sa portée : elle creusera à vide. Null pour un autre boss. Pur.
+ */
+export function bossConseilRecolte(state: GameState, boss: HumanId): string | null {
+  if (boss !== 'excavatrice') return null;
+  const E = BOSS.excavatrice;
+  const bx = state.brain.x + 0.5, by = state.brain.y + 0.5;
+  let n = 0, loin: { x: number; y: number; d: number } | null = null;
+  for (const s of state.segments.values()) {
+    if (!s.rooted || !s.connected || s.aerien === true) continue;
+    const d = Math.hypot(s.x + 0.5 - bx, s.y + 0.5 - by);
+    if (d < E.proche || d > E.portee) continue;
+    n++;
+    if (loin === null || d > loin.d) loin = { x: s.x + 0.5, y: s.y + 0.5, d };
+  }
+  if (loin === null || excavatriceCible(state, { x: bx, y: by }) === null) return 'Aucune de tes racines ne récolte entre ' + E.proche + ' et ' + E.portee + ' tuiles du cerveau : l’Excavatrice-pilleuse creusera à vide, à ' + E.arret + ' tuiles de lui. Frappe-la quand sa roue se bourre.';
+  let garde = false;
+  for (const o of state.organs.values()) {
+    const d = ORGANS[o.type];
+    if (!o.connected || o.building > 0 || !d.range || !d.hitsGround) continue;
+    if (Math.hypot(o.x + 0.5 - loin.x, o.y + 0.5 - loin.y) <= d.range + E.atteinte) { garde = true; break; }
+  }
+  return n + (n > 1 ? ' de tes racines récoltent' : ' de tes racines récolte') + ' à portée de l’Excavatrice-pilleuse. La plus éloignée est à ' + Math.round(loin.d) + ' tuiles du cerveau, ' + directionMots(loin.x - bx, loin.y - by) + (garde ? ' : une défense la couvre déjà, renforce-la.' : ' : rien ne la défend. Pose 2 ou 3 épines à côté, ou tiens ta meute prête à y courir.');
 }
 
 /**

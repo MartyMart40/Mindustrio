@@ -310,6 +310,16 @@ export function deserialize(text: string): GameState {
     for (const k of ['cd2', 'cd3', 'cdn'] as const) if (!Number.isFinite(h[k] ?? 0)) delete h[k];
     if (h.cd2 === undefined) h.cd2 = BOSS.portique.charge; // sans minuterie de phase, le cycle se figerait (NaN) : il repart d'une charge entière
   }
+  // Excavatrice-pilleuse : la benne, le blindage, la racine visée et la phase d'un exemplaire abîmé sont reconstitués (une benne illisible est vide, une cible illisible est oubliée : elle en choisira une autre)
+  for (const h of state.humans.values()) if (h.type === 'excavatrice') {
+    const nb = BOSS.excavatrice.matieres.length;
+    if (!(Array.isArray(h.cuve) && h.cuve.length === nb && h.cuve.every((v) => Number.isFinite(v) && v >= 0))) h.cuve = BOSS.excavatrice.matieres.map(() => 0);
+    if (!Number.isFinite(h.hp0 ?? 0)) h.hp0 = h.hp;
+    if (!Number.isFinite(h.bq ?? 0)) h.bq = h.maxHp * BOSS.excavatrice.plafond * BOSS.excavatrice.banque;
+    if (h.goal === 1 && !(typeof h.bx === 'number' && typeof h.by === 'number' && Number.isFinite(h.bx) && Number.isFinite(h.by))) h.goal = 0;
+    if (!Number.isFinite(h.ba ?? 0)) h.ba = BOSS.excavatrice.portee;
+    for (const k of ['cd2', 'cd3', 'cdp', 'cdn', 'drops', 'bombs', 'goal', 'st', 'sy', 'stuck'] as const) if (!Number.isFinite(h[k] ?? 0)) delete h[k];
+  }
   if (state.megasEclos !== undefined) state.megasEclos = Array.isArray(raw.megasEclos) ? (raw.megasEclos as unknown[]).filter((v): v is CreatureId => typeof v === 'string' && v in CREATURES) : undefined;
   // bac à sable : seuls les réglages connus sont gardés (un état abîmé redevient un bac à sable neutre)
   if (state.bac !== undefined) {

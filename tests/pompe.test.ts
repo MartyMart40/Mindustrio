@@ -71,13 +71,14 @@ describe('Pompe-vampire : calendrier', () => {
     for (const p of [4, 5, 8]) {
       const suite: [number, string][] = [[6, 'phare'], [8, 'gyrodyne'], [10, 'pompe'], [15, 'croiseur'], [20, 'croiseur'], [24, 'zeppelin']];
       for (const [n, b] of suite) expect(bossOf(p, n, 3, true), 'P' + p + ' assaut ' + n).toBe(b);
-      for (const n of [5, 7, 9, 11, 12, 13, 14]) expect(bossOf(p, n, 3, true), 'P' + p + ' assaut ' + n).toBeNull();
+      for (const n of [5, 7, 9, 11, 13, 14]) expect(bossOf(p, n, 3, true), 'P' + p + ' assaut ' + n).toBeNull();
     }
   });
   it('le Mécha anticipé évite les assauts 9 et 11 et attend l’assaut 12 dès la planète 4', () => {
     expect(bossOf(4, 11, 4, false)).toBeNull();
-    expect(bossOf(4, 12, 4, false)).toBe('mecha');
-    expect(bossOf(3, 11, 4, false)).toBe('mecha'); // (planète 3 : pas de Pompe, le Mécha garde l'assaut 11)
+    expect(bossOf(4, 12, 4, false)).toBe('excavatrice'); // l'Excavatrice-pilleuse tient l'assaut 12
+    expect(bossOf(4, 17, 4, false)).toBe('mecha');
+    expect(bossOf(3, 17, 4, false)).toBe('mecha');
   });
   it('c’est un boss au sol sans arme, dont la récompense est versée à sa chute, plafond de vol compris', () => {
     expect(HUMANS.pompe.boss).toBe(true);

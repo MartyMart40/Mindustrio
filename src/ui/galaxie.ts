@@ -73,11 +73,11 @@ export function bossPlanete(n: number): BossAttendu[] {
   // le Mécha-goliath vient dès l'assaut qui suit le dixième, une fois le stade 4 atteint (la simulation en décide en cours de partie)
   // (il ne vient jamais juste à côté d'un autre boss du calendrier : il attend l'assaut libre suivant)
   let premier = MECHA_ASSAUT_MIN;
-  while (premier < MECHA_ASSAUT_MIN + 4 && bossOf(Math.max(1, n), premier, MECHA_STADE) !== 'mecha') premier++;
+  while (premier < MECHA_ASSAUT_MIN + 8 && bossOf(Math.max(1, n), premier, MECHA_STADE) !== 'mecha') premier++;
   const vus: BossAttendu[] = [{ id: 'mecha', nom: HUMANS.mecha.name, assaut: premier, stade: MECHA_STADE }];
-  for (let a = 1; a <= 80 && vus.length < 10; a++) {
+  for (let a = 1; a <= 80 && vus.length < 11; a++) {
     const b = bossOf(Math.max(1, n), a);
-    if (b !== 'croiseur' && b !== 'zeppelin' && b !== 'rouleau' && b !== 'gyrodyne' && b !== 'moissonneuse' && b !== 'phare' && b !== 'pompe' && b !== 'regie' && b !== 'portique') continue;
+    if (b !== 'croiseur' && b !== 'zeppelin' && b !== 'rouleau' && b !== 'gyrodyne' && b !== 'moissonneuse' && b !== 'phare' && b !== 'pompe' && b !== 'regie' && b !== 'portique' && b !== 'excavatrice') continue;
     if (vus.some((v) => v.id === b)) continue;
     vus.push({ id: b, nom: HUMANS[b].name, assaut: a });
   }

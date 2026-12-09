@@ -85,7 +85,7 @@ describe('Tour-phare : calendrier', () => {
     expect(bossOf(3, 19, 4, false)).toBeNull();
     expect(bossOf(3, 21, 4, false)).toBeNull();
     expect(bossOf(3, 17, 4, false)).toBe('mecha');
-    expect(bossOf(3, 11, 4, false)).toBe('mecha');
+    expect(bossOf(3, 11, 4, false)).toBeNull(); // à côté de l'Excavatrice-pilleuse de l'assaut 12
   });
   it('c’est un boss au sol sans arme à distance, dont la récompense est versée à sa chute', () => {
     expect(HUMANS.phare.boss).toBe(true);

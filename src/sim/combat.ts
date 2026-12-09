@@ -14,7 +14,7 @@ import type { AdnEffet } from './adn';
 import { damageOrgan, sectorRadius } from './organs';
 import { hash2, rand } from './rng';
 import { porteeBrouillard } from './toxique';
-import { glaceAt, vaseAt } from './world';
+import { glaceAt, takeFromNode, vaseAt } from './world';
 import { FAR, nearestFooting, nextStep, pathOpen, solid, stepX, stepY, walkDistance } from './path';
 import { biomeRules, fortressPhaseOf, garrisonMax, planetScale, reprisalBoost, reprisalDamage, reprisalLevel, traitOf } from './scale';
 import { defiMult } from './defi';
@@ -49,9 +49,10 @@ import { lancerChute, tickChutesZep } from './zeppelin';
 import { phareAllume, phareExposee, phareLanterneVive } from './phare';
 import { regieAntenneVive, regieDeployee, regieRepliee } from './regie';
 import { portiqueDecharge, portiqueEscouade, portiqueFronts, portiquePoints } from './portique';
+import { excavatriceBenne, excavatriceBourree, excavatriceCible, excavatriceMatiere, excavatricePrise, excavatriceTotal } from './excavatrice';
 import { pompeAspirer, pompeCuve, pompePleine, pompePlanter } from './pompe';
 import { tickLanceCiel, tickLances } from './lanceCiel';
-import type { BossId, Cost, Creature, CreatureId, Fx, GameState, Human, HumanId, ItemId, Organ, Outpost, PostureId, TargetRef } from './types';
+import type { BossId, Cost, Creature, CreatureId, Fx, GameState, Human, HumanId, ItemId, Organ, Outpost, PostureId, Segment, TargetRef } from './types';
 import { TPS, tkey, tkeyX, tkeyY } from './types';
 
 /** rayon de vision des humains (tuiles). */
@@ -134,6 +135,10 @@ export function spawnHuman(state: GameState, type: HumanId, x: number, y: number
       h.nac = [Math.round(hp * BOSS.regie.antenne)];
     } else if (type === 'portique') {
       h.cd2 = BOSS.portique.charge; h.cd3 = 0; h.cdn = BOSS.portique.tenue; h.drops = 0; h.hp0 = hp; h.bq = hp * BOSS.portique.plafond * BOSS.portique.banque; h.sx = x; h.sy = y;
+    } else if (type === 'excavatrice') {
+      const E = BOSS.excavatrice;
+      h.cd2 = 0; h.cd3 = 0; h.cdp = E.godet; h.cdn = E.tenue; h.drops = 0; h.bombs = 0; h.goal = 0; h.ba = E.portee; h.st = 0; h.sy = 1e9; h.stuck = 0; h.hp0 = hp; h.bq = hp * E.plafond * E.banque;
+      h.cuve = E.matieres.map(() => 0);
     } else if (type === 'pompe') {
       h.cd2 = 0; h.cd3 = 0; h.cdp = TPS; h.cdn = BOSS.pompe.tenue; h.hp0 = hp; h.bq = hp * BOSS.pompe.blindage * BOSS.pompe.banque; h.sx = x; h.sy = y;
     } else if (type === 'gyrodyne') {
@@ -2236,6 +2241,159 @@ function portiqueStep(state: GameState, h: Human, def: HumanDef, occ: Map<number
   separate(occ, h, h.id, state, true);
 }
 
+/**
+ * Excavatrice-pilleuse : absorption des dégâts reçus depuis le dernier passage. Blindage : la perte de vie est plafonnée par une réserve qui se remplit de maxHp * plafond
+ * par seconde (le surplus est dissipé). En route ou roue baissée, elle ne garde que `blinde` de la perte ; roue bourrée (arrêtée), elle en subit `ouvert` fois.
+ */
+function excavatriceAbsorbe(h: Human): void {
+  const E = BOSS.excavatrice;
+  const prev = h.hp0 ?? h.hp;
+  const flux = h.maxHp * E.plafond / TPS;
+  const banque = Math.min(h.maxHp * E.plafond * E.banque, (h.bq ?? 0) + flux);
+  let perte = prev - h.hp;
+  if (perte > 0) {
+    perte = Math.min(perte, banque);
+    h.bq = banque - perte;
+    h.hp = Math.min(h.maxHp, prev - perte * (excavatriceBourree(h) ? E.ouvert : E.blinde));
+  } else h.bq = banque;
+  h.hp0 = h.hp;
+}
+
+/** Excavatrice-pilleuse : les racines qui récoltent à moins de `rayon` tuiles de (x, y), les plus proches d'abord, au plus `racines`. Ordre déterministe. */
+function excavatriceRacines(state: GameState, x: number, y: number): Segment[] {
+  const E = BOSS.excavatrice;
+  const out: { s: Segment; d: number; k: number }[] = [];
+  const r = Math.ceil(E.rayon), cx = Math.floor(x), cy = Math.floor(y);
+  for (let ty = cy - r; ty <= cy + r; ty++) for (let tx = cx - r; tx <= cx + r; tx++) {
+    const d = Math.hypot(tx + 0.5 - x, ty + 0.5 - y);
+    if (d > E.rayon) continue;
+    const k = tkey(tx, ty);
+    const s = state.segments.get(k);
+    if (s !== undefined && s.rooted && s.connected) out.push({ s, d, k });
+  }
+  out.sort((a, b) => a.d - b.d || a.k - b.k);
+  return out.slice(0, E.racines).map((o) => o.s);
+}
+
+/**
+ * Excavatrice-pilleuse : excavatrice à roue-pelle qui pille la récolte. Elle ne vient pas au cerveau : elle roule vers une racine qui récolte (la plus proche d'elle, puis
+ * toujours plus près du cerveau : voir excavatriceCible), s'y plante et CREUSE (`creuse` tics, blindée) : les racines autour d'elle ne livrent plus rien, leur récolte part
+ * dans sa benne un godet à la fois. Puis sa roue se BOURRE (`bourrage` tics : arrêtée, exposée), et elle repart vers la racine suivante. Elle ne blesse rien ni personne.
+ * Phases (cd3) : 0 en route, 1 elle creuse, 2 roue bourrée, 3 départ (le temps de combat est écoulé : elle emporte sa benne).
+ */
+function excavatriceStep(state: GameState, h: Human, def: HumanDef, occ: Map<number, Mobile>, footSpeed: number): void {
+  const E = BOSS.excavatrice;
+  excavatriceAbsorbe(h);
+  const b = state.brain;
+  const bx = b.x + 0.5, by = b.y + 0.5;
+  const dB = Math.hypot(bx - h.x, by - h.y);
+  let speed = def.speed / TPS * footSpeed * (dB > E.transitDist ? E.transit : 1);
+  if (h.slow !== undefined) speed *= 1 - STING.slow;
+  if (h.gel !== undefined) speed *= TEMPETE.gel.vitesse;
+  const phase = h.cd3 ?? 0;
+  if (phase !== 3 && (dB < E.engage || phase !== 0 || (h.bombs ?? 0) > 0) && (h.cdn = (h.cdn ?? E.tenue) - 1) <= 0) {
+    h.cd3 = 3; h.goal = 0;
+    state.events.push({ type: 'bossRepart', boss: h.type, x: h.x, y: h.y });
+    return;
+  }
+  if (phase === 3) {
+    // départ : cap droit loin du cerveau, puis elle disparaît avec sa benne (ni mort ni butin)
+    const ex = h.x - bx, ey = h.y - by, el = Math.max(1e-6, Math.hypot(ex, ey));
+    h.x += (ex / el) * speed * 1.5; h.y += (ey / el) * speed * 1.5;
+    if (el > E.engage + 25) { state.humans.delete(h.id); fx(state, 'mort', h.x, h.y, h.x, h.y, 8, true); }
+    return;
+  }
+  if (phase === 1) {
+    // elle creuse : les racines autour d'elle sont ensevelies (elles n'absorbent plus), et chaque godet leur prend ce qu'elles auraient récolté
+    const racines = excavatriceRacines(state, h.x, h.y);
+    for (const s of racines) if (s.absorbTimer < 2) s.absorbTimer = 2;
+    if (--(h.cdp as number) <= 0) {
+      h.cdp = E.godet;
+      const k = h.drops ?? 0;
+      h.drops = k + 1;
+      const cuve = h.cuve ?? (h.cuve = E.matieres.map(() => 0));
+      let place = E.benneMax - excavatriceTotal(h), pris = 0;
+      for (const s of racines) {
+        if (place <= 0) break;
+        const m = excavatriceMatiere(state, s.x, s.y);
+        if (m === null) continue;
+        const got = takeFromNode(state, s.x, s.y, Math.min(place, excavatricePrise(k, m.absorbTicks)));
+        if (got <= 0) continue;
+        cuve[m.i] += got; place -= got; pris += got;
+      }
+      state.events.push({ type: 'excavGodet', x: h.x, y: h.y, n: pris });
+    }
+    if (--(h.cd2 as number) <= 0) {
+      h.cd3 = 2; h.cd2 = E.bourrage;
+      for (const s of racines) if (s.absorbTimer < E.bourrage) s.absorbTimer = E.bourrage; // ensevelies jusqu'à ce qu'elle reparte
+      state.events.push({ type: 'excavBourrage', x: h.x, y: h.y });
+      fx(state, 'mort', h.x, h.y, h.x, h.y, 10, true, 'excavatrice');
+    }
+    separate(occ, h, h.id, state, true);
+    return;
+  }
+  if (phase === 2) {
+    // roue bourrée : arrêtée, flèche relevée, exposée ; puis elle repart vers une racine plus proche du cerveau
+    if (--(h.cd2 as number) <= 0) { h.cd3 = 0; h.goal = 0; h.st = 0; h.stuck = 0; h.sy = 1e9; }
+    separate(occ, h, h.id, state, true);
+    return;
+  }
+  // en route : la racine visée doit encore récolter ; sinon elle en choisit une autre (au plus près d'elle, jamais plus loin du cerveau que la précédente)
+  if (h.goal === 1 && (state.tick + h.id) % 15 === 0) {
+    const s = state.segments.get(tkey(Math.floor(h.bx as number), Math.floor(h.by as number)));
+    if (s === undefined || !s.rooted || !s.connected) h.goal = 0;
+  }
+  // (encore loin, elle suit la route des humains vers le cerveau : elle ne choisit sa racine qu'en entrant dans la zone, à `portee + approche` tuiles de lui)
+  if (h.goal !== 1 && dB <= E.portee + E.approche && (h.goal === 0 || (state.tick + h.id) % 60 === 0)) {
+    const c = excavatriceCible(state, { x: h.x, y: h.y }, h.ba ?? E.portee);
+    if (c !== null) {
+      h.goal = 1; h.bx = c.x; h.by = c.y; h.st = 0; h.stuck = 0; h.sy = 1e9;
+      state.events.push({ type: 'excavVise', x: h.x, y: h.y, tx: c.x, ty: c.y });
+    } else h.goal = 2;
+  }
+  let tx = bx, ty = by, stop = E.arret;
+  if (h.goal === 1) { tx = h.bx as number; ty = h.by as number; stop = E.atteinte; }
+  const d = Math.hypot(tx - h.x, ty - h.y);
+  if (h.goal !== 1 && dB < E.arret - 1) {
+    // sans racine à prendre et trop près du cerveau (sa cible vient de disparaître en chemin) : elle recule jusqu'à `arret` tuiles avant de creuser à vide
+    const ex = (h.x - bx) / Math.max(1e-6, dB), ey = (h.y - by) / Math.max(1e-6, dB);
+    if (canStepBoss(state, h.x + ex * speed, h.y + ey * speed, h.x, h.y)) { h.x += ex * speed; h.y += ey * speed; separate(occ, h, h.id, state, true); return; }
+  }
+  if (d <= stop) {
+    // plantée : la roue descend
+    h.cd3 = 1; h.cd2 = E.creuse; h.cdp = E.godet; h.bombs = (h.bombs ?? 0) + 1;
+    if (h.goal === 1) h.ba = Math.max(E.proche, Math.hypot(tx - bx, ty - by) - E.pas);
+    state.events.push({ type: 'excavPlante', x: h.x, y: h.y });
+    separate(occ, h, h.id, state, true);
+    return;
+  }
+  if (h.goal === 1) {
+    if ((h.st ?? 0) > 0) {
+      // contournement : elle suit le champ de distance jusqu'à ce que le droit chemin se rouvre ; trop long, elle renonce à cette racine
+      h.st = (h.st as number) + 1;
+      if (d < (h.sy ?? 1e9) - 1.5 && canStepBoss(state, h.x + ((tx - h.x) / d) * 2, h.y + ((ty - h.y) / d) * 2, h.x, h.y)) { h.st = 0; h.stuck = 0; }
+      else if ((h.st as number) > E.detour) { h.ba = Math.max(E.proche, Math.min(h.ba ?? E.portee, Math.hypot(tx - bx, ty - by) - 0.5)); h.goal = 0; h.st = 0; h.stuck = 0; h.sy = 1e9; }
+    } else if (d < (h.sy ?? 1e9) - speed * 0.3) { h.sy = d; h.stuck = 0; }
+    else if ((h.stuck = (h.stuck ?? 0) + 1) > E.stuckTicks) { h.st = 1; h.stuck = 0; }
+  }
+  let mx = tx, my = ty;
+  if (((h.st ?? 0) > 0 || h.goal !== 1) && nextStep(state, h.x, h.y)) { mx = stepX; my = stepY; }
+  const ex = mx - h.x, ey = my - h.y, el = Math.sqrt(ex * ex + ey * ey);
+  if (el > 1e-6) {
+    const st = Math.min(speed, el);
+    const sx = (ex / el) * st, sy = (ey / el) * st;
+    if (canStepBoss(state, h.x + sx, h.y + sy, h.x, h.y)) { h.x += sx; h.y += sy; }
+    else if (canStepBoss(state, h.x + sx, h.y, h.x, h.y)) h.x += sx;
+    else if (canStepBoss(state, h.x, h.y + sy, h.x, h.y)) h.y += sy;
+    else if ((state.tick + h.id) % 30 === 0) {
+      // une paroi lui barre la route : la roue la ronge (la paroi seulement)
+      const bid = blockerAt(state, h.x + sx * 20, h.y + sy * 20, h.x, h.y) || blockerAt(state, h.x + sx * 20, h.y, h.x, h.y) || blockerAt(state, h.x, h.y + sy * 20, h.x, h.y);
+      if (bid !== 0) damageOrgan(state, bid, E.murs);
+    }
+  }
+  separate(occ, h, h.id, state, true);
+}
+
 /** Un organe du joueur tiré au hasard (rng.ts) parmi ceux qui sont finis, ou null. */
 function organeAuHasard(state: GameState): { x: number; y: number; id: number } | null {
   let n = 0;
@@ -2455,6 +2613,7 @@ function tickHumans(state: GameState): void {
       if (role === 'pompe') { pompeStep(state, h, def, occ, footSpeed); continue; }
       if (role === 'regie') { regieStep(state, h, def, occ, footSpeed); continue; }
       if (role === 'portique') { portiqueStep(state, h, def, occ, footSpeed); continue; }
+      if (role === 'excavatrice') { excavatriceStep(state, h, def, occ, footSpeed); continue; }
       if (role === 'moissonneuse') { moissonneuseStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'rouleau') { rouleauStep(state, h, def, enemy, occ, footSpeed); continue; }
       if (role === 'mecha') mechaCannon(state, h);
@@ -2935,6 +3094,7 @@ function cleanup(state: GameState): void {
     if (h.type === 'pompe' && h.hp <= 0) pompeAbsorbe(h);
     if (h.type === 'regie' && h.hp <= 0) regieAbsorbe(state, h);
     if (h.type === 'portique' && h.hp <= 0) portiqueAbsorbe(h);
+    if (h.type === 'excavatrice' && h.hp <= 0) excavatriceAbsorbe(h);
     if (h.type === 'rouleau' && h.hp <= 0) rouleauAbsorbe(h); // les dégâts de ce tic passent d'abord par le blindage (ou la soupape)
     if (h.type === 'zeppelin' && h.hp <= 0) zeppelinAbsorbe(state, h); // les dégâts de ce tic vont d'abord aux nacelles
     if (h.hp > 0) continue;
@@ -2963,6 +3123,14 @@ function cleanup(state: GameState): void {
         for (const k of Object.keys(cuve) as ItemId[]) rendu[k] = (cuve[k] as number) * BOSS.pompe.rendu;
         gain(state, rendu);
         state.events.push({ type: 'pompeRend', x: h.x, y: h.y, rendu });
+      }
+      if (h.type === 'excavatrice') {
+        // la benne se renverse : toute la récolte détournée revient au stock
+        const rendu: Cost = {};
+        const benne = excavatriceBenne(h);
+        for (const k of Object.keys(benne) as ItemId[]) rendu[k] = Math.round((benne[k] as number) * BOSS.excavatrice.rendu);
+        gain(state, rendu);
+        state.events.push({ type: 'excavRend', x: h.x, y: h.y, rendu });
       }
       if (h.type === 'zeppelin') lancerChute(state, h); // il s'embrase et s'écrase lentement
       (state.bossSlain ??= []).push(h.type);

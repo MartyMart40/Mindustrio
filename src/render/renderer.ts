@@ -53,6 +53,7 @@ import { souPompe, surcouchePompe } from './pompeDessin';
 import { souRegie, surcoucheRegie } from './regieDessin';
 import { marquesBossDansVue } from './marquesBoss';
 import { marquesPortiqueDansVue, souPortique, surcouchePortique } from './portiqueDessin';
+import { souExcavatrice, surcoucheExcavatrice } from './excavatriceDessin';
 import { sousGyrodyne, surcoucheGyrodyne, GYRO_ROTOR } from './gyrodyneDessin';
 import { posChute } from '../sim/zeppelin';
 import { phareAllume, phareExposee, phareLanterneVive } from '../sim/phare';
@@ -3340,6 +3341,7 @@ export class Renderer {
     if (bossVu) for (const h of state.humans.values()) if (h.type === 'portique' && !list.includes(h) && marquesPortiqueDansVue(h, x0, y0, x1, y1)) souPortique(g, h, h.x, h.y, tZ, this.calm || this.reduced);
     // (Régie, Gyrodyne, Phare hors champ : leur cercle, leur ligne de passe ou leur faisceau touchent pourtant la vue)
     if (bossVu) for (const h of state.humans.values()) if (!list.includes(h) && marquesBossDansVue(h, x0, y0, x1, y1)) this.marquesBossHors(g, state, h, tZ, h.x, h.y, list, hx, hy);
+    for (let i = 0; i < list.length; i++) if (list[i].type === 'excavatrice') souExcavatrice(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced);
     for (let i = 0; i < list.length; i++) if (list[i].type === 'pompe') souPompe(g, list[i], hx[i], hy[i], state.brain.x + 0.5, state.brain.y + 0.5, tZ, this.calm || this.reduced);
     for (let i = 0; i < list.length; i++) if (list[i].type === 'gyrodyne') sousGyrodyne(g, list[i], hx[i], hy[i], tZ, this.calm || this.reduced);
     const chZ = state.chutesZep;
@@ -3463,6 +3465,7 @@ export class Renderer {
       if (h.type === 'moissonneuse') surcoucheMoissonneuse(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.type === 'regie') surcoucheRegie(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.type === 'portique') surcouchePortique(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
+      if (h.type === 'excavatrice') surcoucheExcavatrice(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.type === 'pompe') surcouchePompe(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.type === 'phare') surcouchePhare(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);
       if (h.type === 'rouleau') surcoucheRouleau(g, h, x, y + pose.dy, ha[i] + pose.rot, time, this.calm || this.reduced, !this.lowDetail);

@@ -3755,7 +3755,7 @@ export class Hud {
     if (this.bossCuve.hidden !== (b.cuve === null)) this.bossCuve.hidden = b.cuve === null;
     if (b.cuve !== null) {
       this.bossCuveFill.style.width = (b.cuve * 100).toFixed(0) + '%';
-      this.bossCuve.title = 'Cuve de la Pompe-vampire : ' + Math.round(b.cuve * 100) + ' % pleine. Détruis-la avant qu’elle soit pleine pour récupérer l’essentiel de ce qu’elle t’a pris.';
+      this.bossCuve.title = b.type === 'excavatrice' ? 'Benne de l’Excavatrice-pilleuse : ' + Math.round(b.cuve * 100) + ' % pleine. Abats-la : sa benne te rend toute la récolte qu’elle a détournée.' : 'Cuve de la Pompe-vampire : ' + Math.round(b.cuve * 100) + ' % pleine. Détruis-la avant qu’elle soit pleine pour récupérer l’essentiel de ce qu’elle t’a pris.';
       setClass(this.bossCuve, 'vx-pleine', b.cuve >= 0.999);
     }
     setText(this.bossPct, b.pct + ' %');
@@ -3781,7 +3781,8 @@ export class Hud {
     setClass(this.bossEl, 'vx-pompe', b.type === 'pompe');
     setClass(this.bossEl, 'vx-regie', b.type === 'regie');
     setClass(this.bossEl, 'vx-portique', b.type === 'portique');
-    setClass(this.bossEl, 'vx-soupape', b.etat === 'soupape ouverte' || b.etat === 'scie surchauffée' || b.etat === 'lanterne exposée' || b.etat === 'antenne repliée');
+    setClass(this.bossEl, 'vx-excavatrice', b.type === 'excavatrice');
+    setClass(this.bossEl, 'vx-soupape', b.etat === 'soupape ouverte' || b.etat === 'scie surchauffée' || b.etat === 'lanterne exposée' || b.etat === 'antenne repliée' || b.etat === 'roue bourrée, exposée');
     setClass(this.bossEl, 'vx-protege', b.nacelles.some((v) => v > 0));
     this.bossEl.setAttribute('aria-valuenow', String(b.pct));
     this.bossEl.setAttribute('aria-label', b.nom + ', ' + b.pct + ' % de vie');

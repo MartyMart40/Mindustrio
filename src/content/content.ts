@@ -1008,7 +1008,7 @@ export interface HumanDef {
   /** une phrase pour le codex. */
   desc?: string;
   /** tactique : éclaireur (coupe les lignes lointaines), sapeur (explose contre les organes), artilleur (pilonne les organes de loin), barge (débarque des soldats). */
-  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'pompe' | 'regie' | 'portique' | 'camion';
+  role?: 'brouilleur' | 'lanceflammes' | 'eclaireur' | 'sapeur' | 'artilleur' | 'barge' | 'dca' | 'renifleur' | 'harponneur' | 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'pompe' | 'regie' | 'portique' | 'excavatrice' | 'camion';
   /** bac à sable : peut être posé à la main (les boss le sont toujours). */
   bac?: boolean;
   /** boss : rare, annoncé à l'avance, barre de vie en haut de l'écran, grosse récompense à sa chute. */
@@ -1079,6 +1079,11 @@ export const HUMANS: Record<HumanId, HumanDef> = {
     name: 'Portique-largueur', hp: 18000, damage: 0, cooldown: 30, range: 0, speed: 0.5, color: '#3f8f96', flying: false, cost: 0, fromWave: 22, vsStructure: 1,
     role: 'portique', boss: true, vision: 6,
     desc: 'Boss d’épreuve : grue à portique géante sur quatre trains de roues, qui soulève des conteneurs d’escouades. Chargé, il roule blindé (conteneurs rouge, bleu et vert sous son pont) ; cinq secondes avant de les lâcher, des anneaux rouges marquent au sol, autour de ton cerveau, les points de largage : deux fronts d’abord, puis trois, puis quatre. Les conteneurs s’ouvrent d’un coup, chaque escouade part de son côté, puis le portique, vide, s’arrête et s’expose. Il ne tire pas et ne touche jamais au cerveau. Enseigne à tenir plusieurs fronts à la fois et à réagir vite : défenses sur tous les côtés, drapeau de ralliement déplacé sur le bon front, meute lancée sur lui quand il est vide.',
+  },
+  excavatrice: {
+    name: 'Excavatrice-pilleuse', hp: 15000, damage: 0, cooldown: 30, range: 0, speed: 1.0, color: '#c9a227', flying: false, cost: 0, fromWave: 12, vsStructure: 1,
+    role: 'excavatrice', boss: true, vision: 6,
+    desc: 'Boss d’épreuve : excavatrice géante à roue-pelle, sur chenilles. Elle ne vient pas au cerveau : elle va de racine en racine, là où tes tentacules récoltent, en se rapprochant à chaque fois. Sa cible est encadrée au sol dès son arrivée. Roue baissée, elle creuse : les racines autour d’elle ne te livrent plus rien, leur récolte part dans sa benne (jauge sous sa barre de vie). Puis sa roue se bourre : elle s’arrête, flèche relevée, trappe ouverte, et encaisse bien plus. Elle ne tire pas et ne détruit rien. Abats-la : sa benne te rend tout. Enseigne à défendre sa récolte loin du cerveau.',
   },
   croiseur: {
     name: 'Croiseur aérien', hp: 22000, damage: 0, cooldown: 30, range: 0, speed: 0.55, color: '#4a5878', flying: true, cost: 0, fromWave: 15, vsStructure: 1,
@@ -1385,8 +1390,34 @@ export const BOSS = {
     /** assaut forcé par le bot (--x-portique) : 0 = aucun. */
     force: 0,
   },
+  /**
+   * Excavatrice-pilleuse (boss d'épreuve de la récolte sous pression, au sol, sans arme, qui ne vient jamais au cerveau). Elle roule (vite en route : `transit` fois au-delà de
+   * `transitDist` tuiles du cerveau, en suivant le champ de distance jusqu'à `portee + approche` tuiles de lui : elle choisit sa première racine là) vers une racine qui
+   * récolte (segment enraciné et relié), entre `proche` et `portee` tuiles du cerveau : la plus proche d'elle, jamais de l'autre côté du cerveau, puis à chaque
+   * fois une racine au moins `pas` tuiles plus près du cerveau que la précédente (voir excavatrice.ts). À moins de `atteinte` tuiles de sa cible elle CREUSE `creuse` tics
+   * (blindée : elle ne garde que `blinde` des dégâts) : les racines à moins de `rayon` tuiles (au plus `racines`) ne livrent plus rien, et tous les `godet` tics leur récolte
+   * (au rythme naturel de chaque gisement) part dans sa benne, jusqu'à `benneMax` unités. Puis sa roue se BOURRE `bourrage` tics : arrêtée, elle subit `ouvert` fois les dégâts.
+   * Sans racine à prendre, elle s'arrête à `arret` tuiles du cerveau et creuse à vide. Détruite, elle rend `rendu` de sa benne. Blindage (`plafond` de sa vie maximale par
+   * seconde, réserve de `banque` secondes), départ après `tenue` tics de combat (à moins de `engage` tuiles du cerveau ou une fois plantée). Bloquée `stuckTicks` tics, elle
+   * contourne par le champ de distance pendant `detour` tics au plus, puis change de racine. Un mur lui barre la route : elle le ronge (`murs`).
+   */
+  excavatrice: {
+    creuse: 14 * TPS, bourrage: 6 * TPS, godet: TPS, rayon: 4.5, racines: 8, benneMax: 400, rendu: 1,
+    proche: 12, portee: 60, approche: 10, pas: 8, atteinte: 1.6, arret: 16,
+    blinde: 0.45, ouvert: 1.5, transit: 3, transitDist: 62, murs: 40, stuckTicks: 45, detour: 8 * TPS,
+    plafond: 0.015, banque: 3, engage: 34, tenue: 150 * TPS,
+    /** matières que la benne peut contenir, dans l'ordre de Human.cuve. */
+    matieres: <ItemId[]>['biomasse', 'minerai_fer', 'minerai_or', 'methane', 'ichor'],
+    /** assaut ordinaire d'escorte : part du budget normal. */
+    escorte: 0.3,
+    /** à partir de cette planète, et assaut où elle vient (le 12 : ni 11 ni 13 ne portent de boss, à deux assauts de la Pompe 10, trois avant le Croiseur 15 ; le Mécha anticipé l'évite). */
+    planeteMin: 3, assaut: 12,
+    /** assaut forcé par le bot (--x-excavatrice) : 0 = aucun. */
+    force: 0,
+  },
   /** récompense à la chute (ressources rares). */
   reward: <Record<BossId, Cost>>{
+    excavatrice: { or: 300, chitine: 300, methane: 250, neurogel: 200, ichor: 20, adn: 3 } as Cost,
     portique: { or: 500, chitine: 450, methane: 350, neurogel: 350, ichor: 50, adn: 4 } as Cost,
     regie: { or: 400, chitine: 400, methane: 300, neurogel: 300, ichor: 40, adn: 3 } as Cost,
     pompe: { or: 300, chitine: 300, neurogel: 200, adn: 3 } as Cost,

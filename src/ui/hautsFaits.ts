@@ -67,6 +67,7 @@ export const HAUTS_FAITS: HautFait[] = [
   { id: 'boss-rouleau', nom: 'Soupape grillée', description: 'Abats un Rouleau-forge.', test: (s) => (s.bossSlain ?? []).includes('rouleau') },
   { id: 'boss-phare', nom: 'Lumière éteinte', description: 'Abats une Tour-phare.', test: (s) => (s.bossSlain ?? []).includes('phare') },
   { id: 'boss-portique', nom: 'Grue à terre', description: 'Abats un Portique-largueur.', test: (s) => (s.bossSlain ?? []).includes('portique') },
+  { id: 'boss-excavatrice', nom: 'Benne renversée', description: 'Abats une Excavatrice-pilleuse.', test: (s) => (s.bossSlain ?? []).includes('excavatrice') },
   { id: 'boss-regie', nom: 'Onde coupée', description: 'Abats une Régie-antenne.', test: (s) => (s.bossSlain ?? []).includes('regie') },
   { id: 'boss-pompe', nom: 'Cuve percée', description: 'Abats une Pompe-vampire.', test: (s) => (s.bossSlain ?? []).includes('pompe') },
   { id: 'boss-moissonneuse', nom: 'Réseau bouclé', description: 'Abats une Moissonneuse-trancheuse.', test: (s) => (s.bossSlain ?? []).includes('moissonneuse') },

@@ -63,8 +63,9 @@ describe('Régie-antenne : calendrier', () => {
     for (const p of [5, 6, 8]) {
       const suite: [number, string][] = [[4, 'regie'], [6, 'phare'], [8, 'gyrodyne'], [10, 'pompe'], [15, 'croiseur'], [20, 'croiseur'], [24, 'zeppelin']];
       for (const [n, b] of suite) expect(bossOf(p, n, 3, true), 'P' + p + ' assaut ' + n).toBe(b);
-      for (const n of [3, 5, 7, 9, 11, 12, 13, 14]) expect(bossOf(p, n, 3, true), 'P' + p + ' assaut ' + n).toBeNull();
-      expect(bossOf(p, 12, 4, false)).toBe('mecha');
+      for (const n of [3, 5, 7, 9, 11, 13, 14]) expect(bossOf(p, n, 3, true), 'P' + p + ' assaut ' + n).toBeNull();
+      expect(bossOf(p, 12, 4, false)).toBe('excavatrice'); // l'Excavatrice-pilleuse tient l'assaut 12 : le Mécha anticipé passe à l'assaut 17
+      expect(bossOf(p, 17, 4, false)).toBe('mecha');
     }
   });
   it('c’est un boss au sol sans arme, avec sa récompense, et son escorte est réduite', () => {

@@ -652,6 +652,25 @@ export function jouerRecette(b: Bruiteur, nom: string, vol: number, va: Variatio
       T('triangle', 210 * r, 90 * r, 0.5, 0.06 * vol, 0.02, 0.004);
       T('sine', 62 * r, 44 * r, 0.9, 0.06 * vol, 0.05, 0.05);
       break;
+    case 'arriveExcav':
+      // arrivée de l'Excavatrice : un moteur diesel qui monte, puis trois claquements de godets de plus en plus rapprochés, 0,9 s
+      T('sawtooth', 48 * r, 74 * r, 0.8, 0.045 * vol, 0, 0.1);
+      N('lowpass', 300, 500, 0.8, 0.04 * vol, 0, 0.8, 0.1);
+      for (let k = 0; k < 3; k++) T('triangle', 320 * r, 180 * r, 0.07, 0.05 * vol, 0.3 + k * (0.22 - k * 0.04), 0.003);
+      break;
+    case 'excavCreuse':
+      // la roue mord le sol : un grincement d'acier qui descend, des gravats qui roulent et un choc sourd, 0,8 s
+      T('sawtooth', 190 * r, 70 * r, 0.6, 0.05 * vol, 0, 0.02);
+      C('bandpass', 900, 400, 0.7, 0.06 * vol, 0.05, 1.5, 1.4);
+      T('sine', 80 * r, 40 * r, 0.4, 0.1 * vol, 0.02, 0.004);
+      break;
+    case 'excavBourrage':
+      // la roue se bourre : un grincement qui ralentit et cale, un clac, puis deux coups de klaxon grave (le signal de la fenêtre), 1 s
+      T('sawtooth', 240 * r, 60 * r, 0.45, 0.05 * vol, 0, 0.01);
+      N('highpass', 1800, 900, 0.07, 0.07 * vol, 0.45, 1, 0.002);
+      T('square', 196 * r, 196 * r, 0.16, 0.05 * vol, 0.55, 0.01);
+      T('square', 196 * r, 196 * r, 0.22, 0.05 * vol, 0.78, 0.01);
+      break;
     case 'portiqueBip':
       // avertissement de largage : trois bips purs et nets (sine aiguë, ni le klaxon carré du Gyrodyne ni la sirène), 0,45 s
       for (let k = 0; k < 3; k++) T('sine', 1480 * r, 1480 * r, 0.09, 0.07 * vol, k * 0.15, 0.004);
