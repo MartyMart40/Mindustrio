@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 127,
+    titre: 'Signaux clairs, messages calmes',
+    date: '2026-12-09',
+    points: [
+      'Les signaux de danger des boss portent une forme en plus de la couleur : anneaux hachurés avec croix de visée, chevrons dans le sens des passes, flèches autour d’un boss exposé, triangle d’avertissement. Les anneaux du Portique, le cercle de la Régie, la passe du Gyrodyne et le faisceau du Phare se voient même boss hors de l’écran.',
+      'Pendant un assaut, les messages qui ne pressent pas attendent le calme (ils restent au Journal) et un message ne cache plus le cerveau en portrait. Une sauvegarde prise en plein combat de boss se recharge à l’identique, même abîmée.',
+    ],
+  },
+  {
     version: 126,
     titre: 'Chaque boss te dit quoi faire',
     date: '2026-12-09',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'À la souris, la fiche d’outil se replie en barre de titre dès ta première pose et rappelle « Clic droit ou Échap pour lâcher l’outil ». La carte autour du cerveau reste dégagée. Si tu l’as dépliée toi-même, elle reste dépliée.',
       'En vue éloignée, six boss (Portique, Régie, Pompe, Phare, Moissonneuse, Gyrodyne) avaient une silhouette 2 à 4 fois trop grande : ils ont repris leur vraie taille.',
-    ],
-  },
-  {
-    version: 121,
-    titre: 'Nouveau boss : le Portique-largueur',
-    date: '2026-12-09',
-    points: [
-      'Dès la planète 4, à l’assaut 22 : une grue à portique géante qui largue des escouades autour de ton cerveau. Des anneaux rouges au sol montrent où les conteneurs tomberont, 5 s avant : 2 fronts, puis 3, puis 4. Une fois vide, elle s’arrête et encaisse 150 % des dégâts. Elle ne touche jamais au cerveau.',
-      'Rouleau-forge mieux préparé : dès l’assaut 2, un préavis chiffré (4 épines et 2 parois du côté de l’attaque), une consigne avec le côté et le geste dans Objectifs, puis pendant le combat « attends la soupape » et « frappe maintenant ». À la souris, tous les textes disent « clique ».',
     ],
   },
 ];
