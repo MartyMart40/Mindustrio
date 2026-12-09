@@ -3346,14 +3346,15 @@ export class Hud {
     }
   }
 
-  /** La ligne d'assaut : visible seulement quand la pastille Objectifs est rangée par l'assaut (voir updateWave). */
+  /** La ligne d'assaut : visible quand la pastille Objectifs est rangée par l'assaut (voir updateWave) ; la consigne d'un boss en combat s'affiche même pastille masquée. */
   private updateAssautLigne(state: GameState): void {
-    const ranged = state.waves.phase === 'assaut' && !tutorialActive(state) && this.objShown && !state.gameOver;
+    const ranged = state.waves.phase === 'assaut' && !tutorialActive(state) && !state.gameOver;
     if (!ranged) { if (!this.objFlash.hidden) { this.objFlash.hidden = true; this.flashKey = ''; } return; }
     if (!this.objFlash.hidden && Math.abs(state.tick - this.flashTick) < 15) return;
     this.flashTick = state.tick;
     let l: LigneAssaut | null = null;
     try { l = ligneAssaut(state, this.advice, this.advice ? null : this.objective); } catch { l = null; }
+    if (l && !this.objShown && l.genre !== 'boss') l = null;
     if (!l) { if (!this.objFlash.hidden) this.objFlash.hidden = true; return; }
     const key = l.genre + '|' + l.texte;
     if (key !== this.flashKey) {
