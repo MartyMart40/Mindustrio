@@ -113,6 +113,15 @@ export function reperDanger(type: HumanId, mode: ModeCouleurs): ReperDanger | nu
   return { couleur: '#ff8a3c', largeur: 0.06 * g, alpha: 0.7 };
 }
 
+const REPERES = new Map<string, ReperDanger | null>();
+/** Comme reperDanger, mais mémorisé : le même objet à chaque appel (aucune allocation par unité et par image, et il sert de clé de regroupement des tracés). */
+export function reperDangerMemo(type: HumanId, mode: ModeCouleurs): ReperDanger | null {
+  const k = mode + type;
+  let r = REPERES.get(k);
+  if (r === undefined) { r = reperDanger(type, mode); REPERES.set(k, r); }
+  return r;
+}
+
 /** Rayon du halo de danger : un peu au-delà du corps. */
 export function rayonHalo(type: HumanId): number { return rayonHumain(type) + 0.12; }
 
