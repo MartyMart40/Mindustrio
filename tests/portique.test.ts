@@ -68,8 +68,8 @@ describe('Portique-largueur : calendrier', () => {
       }
     }
   });
-  it('la suite des boss de la planète 4 : Phare 6, Gyrodyne 8, Pompe 10, Croiseur 15 et 20, Portique 22, Zeppelin 35 ; le Mécha anticipé garde l’assaut 12', () => {
-    const suite: [number, string][] = [[6, 'phare'], [8, 'gyrodyne'], [10, 'pompe'], [15, 'croiseur'], [20, 'croiseur'], [22, 'portique'], [35, 'zeppelin']];
+  it('la suite des boss de la planète 4 : Phare 6, Gyrodyne 8, Pompe 10, Croiseur 15 et 20, Portique 22, Zeppelin 24 ; le Mécha anticipé garde l’assaut 12', () => {
+    const suite: [number, string][] = [[6, 'phare'], [8, 'gyrodyne'], [10, 'pompe'], [15, 'croiseur'], [20, 'croiseur'], [22, 'portique'], [24, 'zeppelin']];
     for (const [n, b] of suite) expect(bossOf(4, n, 3, true), 'assaut ' + n).toBe(b);
     expect(bossOf(4, 12, 4, false)).toBe('mecha');
     expect(bossOf(5, 4, 3, true)).toBe('regie');

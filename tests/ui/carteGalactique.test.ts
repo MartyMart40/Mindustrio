@@ -116,7 +116,7 @@ describe('carte galactique : biome et boss par planète', () => {
     expect(p3.some((b) => b.id === 'zeppelin')).toBe(false);
     for (let n = BOSS.zeppelinPlanet; n <= NB_PLANETES; n++) {
       const z = bossPlanete(n).find((b) => b.id === 'zeppelin');
-      expect(z?.assaut, 'planète ' + n).toBe(35);
+      expect(z?.assaut, 'planète ' + n).toBe(24);
     }
   });
 

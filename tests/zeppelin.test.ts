@@ -22,7 +22,7 @@ import { nodeAt, getChunk } from '../src/sim/world';
 function base(seed = 4, planet = 4): GameState {
   const s = createGame(seed, { planet });
   s.waves.mechaDone = true; // le Mécha est déjà passé : il ne prend pas la place du Zeppelin
-  s.waves.number = 35;
+  s.waves.number = 24;
   s.waves.phase = 'assaut';
   s.waves.timer = 1e9;
   s.waves.queue = [];
@@ -66,22 +66,23 @@ describe('zeppelin : calendrier', () => {
       for (let n = 1; n <= 120; n++) expect(bossOf(planet, n, 4, true), 'P' + planet + ' assaut ' + n).not.toBe('zeppelin');
     }
     expect(bossOf(3, 35, 4, true)).toBe('croiseur');
+    expect(bossOf(3, 24, 4, true)).toBeNull();
     expect(bossOf(1, 20, 4, true)).toBe('croiseur');
     expect(bossOf(1, 10, 4, true)).toBeNull();
   });
-  it('dès la planète 4 il remplace le Croiseur aux assauts 35, 55, 75, en alternance avec lui', () => {
+  it('dès la planète 4 il vient aux assauts 24, 44, 64, entre deux Croiseurs', () => {
     expect(BOSS.zeppelinPlanet).toBe(4);
-    for (const n of [35, 55, 75, 95]) expect(bossOf(4, n, 4, true), 'assaut ' + n).toBe('zeppelin');
-    for (const n of [15, 20, 40, 60, 80]) expect(bossOf(4, n, 4, true), 'assaut ' + n).toBe('croiseur');
+    for (const n of [24, 44, 64, 84]) expect(bossOf(4, n, 4, true), 'assaut ' + n).toBe('zeppelin');
+    for (const n of [15, 20, 35, 40, 55, 60, 80]) expect(bossOf(4, n, 4, true), 'assaut ' + n).toBe('croiseur');
     expect(bossOf(4, 15, 4, true)).toBe('croiseur');
     expect(bossOf(5, 30, 4, true)).toBe('mecha');
   });
   it('avant le stade des défenses aériennes, le Croiseur le remplace', () => {
     expect(ZEPPELIN_STADE).toBeGreaterThanOrEqual(ORGANS.aiguillon.stage);
-    expect(bossOf(4, 35, ZEPPELIN_STADE - 1)).toBe('croiseur');
-    expect(bossOf(4, 35, ZEPPELIN_STADE)).toBe('zeppelin');
+    expect(bossOf(4, 24, ZEPPELIN_STADE - 1)).toBeNull();
+    expect(bossOf(4, 24, ZEPPELIN_STADE)).toBe('zeppelin');
     // sans stade (annonce lointaine) : le calendrier de base
-    expect(bossOf(4, 35)).toBe('zeppelin');
+    expect(bossOf(4, 24)).toBe('zeppelin');
   });
   it('l\'assaut forcé (bot) fait venir le Zeppelin à n\'importe quelle planète', () => {
     BOSS.zeppelin.force = 12;
@@ -92,8 +93,8 @@ describe('zeppelin : calendrier', () => {
   });
   it('l\'aperçu, la file et l\'annonce le nomment', () => {
     const s = base();
-    s.waves.phase = 'calme'; s.waves.number = 35; s.waves.timer = 3 * TPS;
-    expect(bossProchain(s)).toEqual({ boss: 'zeppelin', assaut: 35 });
+    s.waves.phase = 'calme'; s.waves.number = 24; s.waves.timer = 3 * TPS;
+    expect(bossProchain(s)).toEqual({ boss: 'zeppelin', assaut: 24 });
     const annonces: string[] = [];
     for (let i = 0; i < 2 * TPS && annonces.length === 0; i++) {
       tick(s);
@@ -101,16 +102,16 @@ describe('zeppelin : calendrier', () => {
     }
     expect(annonces).toEqual(['zeppelin']);
     expect(previewWave(s).zeppelin).toBe(1);
-    expect(bossAnnonce('zeppelin', 35)).toContain('Zeppelin');
+    expect(bossAnnonce('zeppelin', 24)).toContain('Zeppelin');
     expect(bossResume('zeppelin')).toContain('Zeppelin');
     expect(bossConseil('zeppelin')).toContain('nacelles');
     expect(bossArrivee('zeppelin')).toContain('Zeppelin');
   });
-  it('en fin d\'assaut 35 le Zeppelin sort de la file, avec ses nacelles', () => {
+  it('en fin d\'assaut 24 le Zeppelin sort de la file, avec ses nacelles', () => {
     const s = base();
     s.waves.phase = 'calme'; s.waves.timer = 1;
     let arrive = false;
-    // étape 3 : la file de l'assaut 35 compte plus de 150 humains (une foule de légers, sortie en une minute environ) : sans défense le cerveau
+    // étape 3 : la file de l'assaut 24 compte plus de 150 humains (une foule de légers, sortie en une minute environ) : sans défense le cerveau
     // tomberait avant que le Zeppelin, qui ferme la marche, ne sorte ; on le garde donc en vie pendant que la file se vide
     for (let i = 0; i < 300 * TPS && !arrive; i++) {
       s.brain.hp = s.brain.maxHp;
@@ -120,7 +121,7 @@ describe('zeppelin : calendrier', () => {
     }
     expect(arrive).toBe(true);
     const h = [...s.humans.values()].find((x) => x.type === 'zeppelin') as Human;
-    expect(h.nac?.length).toBe(3);
+    expect(h.nac?.length).toBe(2); // à l'assaut 24 : deux nacelles (trois dès le 30)
     expect(h.maxHp).toBeGreaterThanOrEqual(HUMANS.zeppelin.hp);
   });
 });
@@ -134,6 +135,7 @@ describe('zeppelin : nacelles et enveloppe', () => {
   });
   it('tant qu\'une nacelle vit, l\'enveloppe ne subit que la fuite ; les nacelles tombent une à une', () => {
     const s = base();
+    s.waves.number = BOSS.zeppelin.nacelles3; // trois nacelles
     const h = zep(s);
     const hp0 = h.hp;
     const nacHp = h.nac![0];
