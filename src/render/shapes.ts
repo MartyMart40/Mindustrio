@@ -73,6 +73,76 @@ function shadeRaw(hex: string, k: number): string {
 /** Organes qui ont une forme dédiée dans drawOrgan : les autres reçoivent la pastille de repli. */
 export const ORGAN_SHAPES = new Set<string>(['mycelium', 'nid', 'nodule', 'epine', 'digesteur', 'paroi', 'couveuse', 'cracheur', 'aiguillon', 'glande', 'matrice', 'vortex', 'poche', 'spawner', 'bombarde', 'ruche', 'perchoir', 'fanal', 'terrier', 'cocon_royal', 'aerodrome', 'meduse', 'ouvrieres', 'pont', 'ruchevol', 'vessie', 'arbremonde', 'arche', 'abysse', 'lanceciel']);
 
+/** Nid : creux sombre et grappe d'oeufs (`fige` : oeufs sans respiration, pour le lutin figé). */
+function nidCorps(g: Ctx, x: number, y: number, u: number, t: number, col: string, fige: boolean): void {
+  g.fillStyle = '#2a1a12';
+  disc(g, x, y, 0.45 * u); g.fill(); g.stroke();
+  for (const [ex, ey, er] of [[-0.14, -0.1, 0.15], [0.13, -0.13, 0.14], [0, 0.1, 0.17], [-0.2, 0.14, 0.11], [0.21, 0.1, 0.12]] as const) {
+    const p = fige ? 1 : 1 + Math.sin(t * 2.2 + ex * 20) * 0.05;
+    g.fillStyle = col;
+    g.beginPath(); g.ellipse(x + ex * u, y + ey * u, er * u * p, er * u * 0.82 * p, ex * 3, 0, TAU); g.fill(); g.stroke();
+    g.fillStyle = shade(col, 0.6);
+    disc(g, x + (ex - 0.04) * u, y + (ey - 0.04) * u, er * 0.28 * u); g.fill();
+  }
+}
+
+/** Nid : les trois larves qui tournent autour. */
+function nidLarves(g: Ctx, x: number, y: number, u: number, t: number): void {
+  g.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    const a = t * (0.9 + i * 0.25) + i * 2.1, r = (0.36 + Math.sin(t * 1.7 + i) * 0.06) * u;
+    const lx = x + Math.cos(a) * r, ly = y + Math.sin(a) * r;
+    const tx = -Math.sin(a), ty = Math.cos(a), w = Math.sin(t * 9 + i * 2) * 0.03 * u;
+    g.strokeStyle = OUTLINE; g.lineWidth = 0.1 * u;
+    g.beginPath(); g.moveTo(lx - tx * 0.07 * u, ly - ty * 0.07 * u); g.quadraticCurveTo(lx + Math.cos(a) * w, ly + Math.sin(a) * w, lx + tx * 0.07 * u, ly + ty * 0.07 * u); g.stroke();
+    g.strokeStyle = '#fff3c4'; g.lineWidth = 0.055 * u;
+    g.stroke();
+  }
+  g.lineCap = 'butt';
+}
+
+/** Cracheur : disque sombre et anneau de la couleur de l'organe (rien n'y bouge). */
+function cracheurCorps(g: Ctx, x: number, y: number, u: number, col: string): void {
+  g.fillStyle = '#28340f';
+  disc(g, x, y, 0.44 * u); g.fill(); g.stroke();
+  g.strokeStyle = col; g.lineWidth = 0.12 * u;
+  disc(g, x, y, 0.28 * u); g.stroke();
+}
+
+/** Cracheur : noyau qui pulse et trois points qui tournent sur l'anneau. */
+function cracheurAnime(g: Ctx, x: number, y: number, u: number, t: number, col: string): void {
+  g.fillStyle = shade(col, 0.45);
+  disc(g, x, y, (0.14 + Math.sin(t * 2.4) * 0.02) * u); g.fill();
+  g.fillStyle = OUTLINE;
+  for (let i = 0; i < 3; i++) {
+    const a = t * 0.3 + (i * TAU) / 3;
+    disc(g, x + Math.cos(a) * 0.28 * u, y + Math.sin(a) * 0.28 * u, 0.045 * u); g.fill();
+  }
+}
+
+/** Vrai si le corps de ce type d'organe peut être posé par un lutin figé (voir drawOrganFixe), le reste étant animé en direct. */
+export function aCorpsFige(type: string): boolean { return type === 'nid' || type === 'cracheur'; }
+
+/** Corps figé (sans animation) d'un organe de aCorpsFige : tracé une fois dans un lutin. */
+export function drawOrganFixe(g: Ctx, type: OrganId, x: number, y: number, u: number, col: string): void {
+  col = te(col);
+  g.lineJoin = 'round';
+  g.lineWidth = 0.055 * u;
+  g.strokeStyle = OUTLINE;
+  if (type === 'nid') nidCorps(g, x, y, u, 0, col, true);
+  else cracheurCorps(g, x, y, u, col);
+}
+
+/** Partie animée d'un organe de aCorpsFige, tracée en direct par-dessus son lutin. */
+export function drawOrganAnime(g: Ctx, type: OrganId, x: number, y: number, u: number, t: number, col: string): void {
+  col = te(col);
+  g.lineJoin = 'round';
+  g.lineWidth = 0.055 * u;
+  g.strokeStyle = OUTLINE;
+  if (type === 'nid') nidLarves(g, x, y, u, t);
+  else cracheurAnime(g, x, y, u, t, col);
+}
+
 /**
  * Lance-ciel : `t` est l'angle de visée (radians) ; `kick` < 0 : bulbe qui se contracte (-1 = serré), > 0 : recul.
  * `kick` (0 à 1, facultatif) : recul au tir, utilisé par la bombarde dont le canon rentre dans son affût ; pour le pont, > 0 veut dire « ballon parti ».
@@ -131,26 +201,8 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
     }
     case 'nid': {
       // grappe d'oeufs dans un creux sombre, et de petites larves qui s'affairent autour
-      g.fillStyle = '#2a1a12';
-      disc(g, x, y, 0.45 * u); g.fill(); g.stroke();
-      for (const [ex, ey, er] of [[-0.14, -0.1, 0.15], [0.13, -0.13, 0.14], [0, 0.1, 0.17], [-0.2, 0.14, 0.11], [0.21, 0.1, 0.12]] as const) {
-        const p = 1 + Math.sin(t * 2.2 + ex * 20) * 0.05;
-        g.fillStyle = col;
-        g.beginPath(); g.ellipse(x + ex * u, y + ey * u, er * u * p, er * u * 0.82 * p, ex * 3, 0, TAU); g.fill(); g.stroke();
-        g.fillStyle = shade(col, 0.6);
-        disc(g, x + (ex - 0.04) * u, y + (ey - 0.04) * u, er * 0.28 * u); g.fill();
-      }
-      g.lineCap = 'round';
-      for (let i = 0; i < 3; i++) {
-        const a = t * (0.9 + i * 0.25) + i * 2.1, r = (0.36 + Math.sin(t * 1.7 + i) * 0.06) * u;
-        const lx = x + Math.cos(a) * r, ly = y + Math.sin(a) * r;
-        const tx = -Math.sin(a), ty = Math.cos(a), w = Math.sin(t * 9 + i * 2) * 0.03 * u;
-        g.strokeStyle = OUTLINE; g.lineWidth = 0.1 * u;
-        g.beginPath(); g.moveTo(lx - tx * 0.07 * u, ly - ty * 0.07 * u); g.quadraticCurveTo(lx + Math.cos(a) * w, ly + Math.sin(a) * w, lx + tx * 0.07 * u, ly + ty * 0.07 * u); g.stroke();
-        g.strokeStyle = '#fff3c4'; g.lineWidth = 0.055 * u;
-        g.stroke();
-      }
-      g.lineCap = 'butt';
+      nidCorps(g, x, y, u, t, col, false);
+      nidLarves(g, x, y, u, t);
       break;
     }
     case 'nodule': {
@@ -334,17 +386,8 @@ export function drawOrgan(g: Ctx, type: OrganId, x: number, y: number, u: number
       break;
     }
     case 'cracheur': {
-      g.fillStyle = '#28340f';
-      disc(g, x, y, 0.44 * u); g.fill(); g.stroke();
-      g.strokeStyle = col; g.lineWidth = 0.12 * u;
-      disc(g, x, y, 0.28 * u); g.stroke();
-      g.fillStyle = shade(col, 0.45);
-      disc(g, x, y, (0.14 + Math.sin(t * 2.4) * 0.02) * u); g.fill();
-      g.fillStyle = OUTLINE;
-      for (let i = 0; i < 3; i++) {
-        const a = t * 0.3 + (i * TAU) / 3;
-        disc(g, x + Math.cos(a) * 0.28 * u, y + Math.sin(a) * 0.28 * u, 0.045 * u); g.fill();
-      }
+      cracheurCorps(g, x, y, u, col);
+      cracheurAnime(g, x, y, u, t, col);
       break;
     }
     case 'aiguillon': {
