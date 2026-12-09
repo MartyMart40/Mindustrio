@@ -427,7 +427,7 @@ export class Hud {
     this.toasts.setAttribute('aria-live', 'polite');
     this.toasts.setAttribute('aria-relevant', 'additions');
     this.buildIntro();
-    this.pausedEl = h('button', 'vx-paused', 'En pause, touche pour reprendre', this.msgs);
+    this.pausedEl = h('button', 'vx-paused', 'En pause, ' + (isCoarse() ? 'touche' : 'clique') + ' pour reprendre', this.msgs);
     this.pausedEl.addEventListener('click', () => this.act.resume());
     this.fadeEl = h('div', 'vx-toolfade', undefined, root);
     this.fadeEl.addEventListener('click', () => { this.toolbar.scrollBy({ left: 180, behavior: 'smooth' }); });
@@ -814,13 +814,13 @@ export class Hud {
     ok.addEventListener('click', () => this.dismissIntro());
     this.introEl = el;
     // le premier toucher, où qu'il tombe, referme l'encart
-    const close = (): void => { if (this.root.querySelector('.vc-chute')) return; /* le toucher qui saute la chute n'est pas pour l'encart */ this.root.removeEventListener('pointerdown', close, true); if (this.open !== 'accueil') window.setTimeout(() => this.dismissIntro(), 0); else this.root.addEventListener('pointerdown', close, true); };
+    const close = (): void => { if (this.root.querySelector('.vc-chute') || document.querySelector('.vx-histoire')) return; /* ni l’histoire, ni la chute */ /* le toucher qui saute la chute n'est pas pour l'encart */ this.root.removeEventListener('pointerdown', close, true); if (this.open !== 'accueil') window.setTimeout(() => this.dismissIntro(), 0); else this.root.addEventListener('pointerdown', close, true); };
     this.root.addEventListener('pointerdown', close, true);
   }
 
   /** Une touche du clavier referme l’encart de départ, comme le premier toucher. Vrai si elle l’a fermé. */
   dismissIntroKey(key: string): boolean {
-    if (!this.introEl || this.open === 'accueil' || !toucheFermeEncart(key) || this.root.querySelector('.vc-chute')) return false;
+    if (!this.introEl || this.open === 'accueil' || !toucheFermeEncart(key) || this.root.querySelector('.vc-chute') || document.querySelector('.vx-histoire')) return false;
     this.dismissIntro();
     this.focusDepart();
     return true;
@@ -1259,13 +1259,15 @@ export class Hud {
       });
       this.tools.push({ tool, btn: b, note: b, chips, organ, name: full, desc, cost, costEl, lockEl });
     };
-    add({ kind: 'tentacule' }, TOOL_KEYS[0], 'Tentacule', 'Tentacule', 'touche une cible pour y pousser. Pour une nouvelle branche, touche d’abord le cerveau ou un tentacule : il devient le départ. Coût par tuile.',
+    // à la souris on clique, au doigt on touche : la fiche ne dit que le geste que le joueur fait
+    const tap = isCoarse() ? 'touche' : 'clique';
+    add({ kind: 'tentacule' }, TOOL_KEYS[0], 'Tentacule', 'Tentacule', tap + ' une cible pour y pousser. Pour une nouvelle branche, ' + tap + ' d’abord le cerveau ou un tentacule : il devient le départ. Coût par tuile.',
       icon(drawTentacleIcon), TENTACLE.cost, null);
     // Retirer vient tout de suite après Tentacule : il doit rester visible sur téléphone
-    add({ kind: 'retirer' }, 'R', 'Retirer', 'Retirer', 'touche l’organe ou le tentacule à supprimer, avec tout ce qui en dépend. Tailler les branches mortes réduit le métabolisme.',
+    add({ kind: 'retirer' }, 'R', 'Retirer', 'Retirer', tap + ' l’organe ou le tentacule à supprimer, avec tout ce qui en dépend. Tailler les branches mortes réduit le métabolisme.',
       icon(drawRemoveIcon), null, null);
     // Ralliement : un drapeau que les créatures en Chasse et en Assaut rejoignent (voir sim/ralliement.ts)
-    add({ kind: 'ralliement' }, 'V', 'Ralliement', 'Ralliement', 'touche un point de la carte pour y planter le drapeau : tes créatures en Chasse et en Assaut s’y rassemblent et attaquent tout ce qui est à moins de ' + RALLIEMENT.radius + ' tuiles. Retouche le drapeau pour le lever.',
+    add({ kind: 'ralliement' }, 'V', 'Ralliement', 'Ralliement', tap + ' un point de la carte pour y planter le drapeau : tes créatures en Chasse et en Assaut s’y rassemblent et attaquent tout ce qui est à moins de ' + RALLIEMENT.radius + ' tuiles. ' + (isCoarse() ? 'Retouche' : 'Reclique') + ' le drapeau pour le lever.',
       icon(drawDrapeauIcon), null, null);
     ORGAN_ORDER.forEach((id, i) => {
       const def = ORGANS[id];
@@ -1483,7 +1485,7 @@ export class Hud {
     this.modeStart.textContent = '';
     this.modeStart.classList.toggle('vx-picking', picking);
     if (picking) {
-      h('b', undefined, PICK_TEXT, this.modeStart);
+      h('b', undefined, isCoarse() ? PICK_TEXT : PICK_TEXT.replace(/^Touche/, 'Clique'), this.modeStart);
       this.modeChange.hidden = true;
       this.modeDeposit.hidden = true;
       this.modeAuto.hidden = true;
@@ -1493,7 +1495,7 @@ export class Hud {
     h('span', undefined, 'Départ : ', dep);
     if (depart === 'tentacule') h('b', 'vx-hide-phone', 'ce ', dep);
     h('b', undefined, depart === 'auto' ? 'automatique' : depart === 'cerveau' ? 'cerveau' : 'tentacule', dep);
-    if (depart !== 'auto') h('span', 'vx-hide-phone', ', touche une cible', dep);
+    if (depart !== 'auto') h('span', 'vx-hide-phone', isCoarse() ? ', touche une cible' : ', clique une cible', dep);
     const rc = h('span', 'vx-mode-roots' + (full ? ' vx-full' : ''), undefined, this.modeStart);
     h('span', undefined, 'Racines ', rc);
     h('span', undefined, isFinite(max) ? roots + ' sur ' + max : String(roots), rc);
@@ -2626,7 +2628,7 @@ export class Hud {
         // première apparition : une seule explication de ce que compte la pastille
         let vue = true;
         try { vue = window.localStorage.getItem(PULSION_KEY) === '1'; if (!vue) window.localStorage.setItem(PULSION_KEY, '1'); } catch { vue = true; }
-        if (!vue) this.toast('Pulsion : un défi chronométré qui se renouvelle. Le compteur (par exemple 0/150) est ta progression sur le but, et le temps restant suit. Touche la pastille pour le détail.', 'info', undefined, 'pulsion-intro');
+        if (!vue) this.toast('Pulsion : un défi chronométré qui se renouvelle. Le compteur (par exemple 0/150) est ta progression sur le but, et le temps restant suit. ' + (isCoarse() ? 'Touche' : 'Clique') + ' la pastille pour le détail.', 'info', undefined, 'pulsion-intro');
         this.pulsBtn.title = v.long;
         this.pulsBtn.setAttribute('aria-label', v.long);
       }
@@ -3396,8 +3398,13 @@ export class Hud {
     el.textContent = '';
     const m = /[Oo]util Tentacule/.exec(text);
     if (!m) { el.textContent = text; return; }
-    if (m.index > 0) el.appendChild(document.createTextNode(text.slice(0, m.index)));
-    const b = h('button', 'vx-obj-outil', m[0], el);
+    // « l’ » reste collé au bouton : la ligne ne se coupe pas entre l’article élidé et « outil Tentacule »
+    const avant = text.slice(0, m.index);
+    const elide = /(\S+’)$/.exec(avant);
+    if (avant.length > (elide ? elide[1].length : 0)) el.appendChild(document.createTextNode(elide ? avant.slice(0, -elide[1].length) : avant));
+    let parent: HTMLElement = el;
+    if (elide) { parent = h('span', undefined, undefined, el); parent.style.whiteSpace = 'nowrap'; parent.appendChild(document.createTextNode(elide[1])); }
+    const b = h('button', 'vx-obj-outil', m[0], parent);
     b.type = 'button';
     b.title = 'Prendre l’outil Tentacule';
     b.addEventListener('click', (e) => { e.stopPropagation(); this.act.selectTool({ kind: 'tentacule' }); });
@@ -3522,7 +3529,8 @@ export class Hud {
           if (chips[i]) setClass(chips[i], 'vx-lack', l && !stageLow);
           if (chips[i]) {
             // combien il manque de chaque matière
-            let sm = chips[i].querySelector<HTMLElement>('small');
+            // carte de stade : la matière garde son nom (sinon « manque 60 » ne dit pas quoi), le manque s’ajoute à côté
+            let sm = chips[i].querySelector<HTMLElement>(def.toStage ? 'small.vx-miss' : 'small');
             if (!sm) sm = h('small', 'vx-miss', undefined, chips[i]);
             setText(sm, l && (!stageLow || !!def.toStage) ? 'manque ' + fmt(Math.ceil(n - state.stock[id])) : '');
           }

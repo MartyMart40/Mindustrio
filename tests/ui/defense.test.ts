@@ -320,7 +320,7 @@ describe('interface plus claire (recette ux-10)', () => {
   });
 
   it('l’étiquette En pause vit dans la colonne des messages, pas au centre de la carte', () => {
-    expect(hudSrc).toMatch(/h\('button', 'vx-paused', 'En pause, touche pour reprendre', this\.msgs\)/);
+    expect(hudSrc).toMatch(/h\('button', 'vx-paused', 'En pause, ' \+ \(isCoarse\(\) \? 'touche' : 'clique'\) \+ ' pour reprendre', this\.msgs\)/);
     expect(css).toMatch(/\.vx-msgs \.vx-paused[^{]*\{ position: static/);
   });
 

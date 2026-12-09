@@ -28,7 +28,7 @@ import { Losses, waveSummary } from './pertes';
 import { GROUPE_ANNULE, waveShort } from './messages';
 import { methaneBudget } from '../sim/evolution';
 import { conseilStade3 } from './methane';
-import { getPref, setPref } from './confort';
+import { getPref, isCoarse, setPref } from './confort';
 import { GardeFluidite } from './gardeFluidite';
 import { PAUSE_APRES_SAUT_MS, fenetreVide, noteSaut } from './saccadeResolution';
 import { avecEclipse, cycleForce, forceMeteo, teinteCycle } from '../render/cielMath';
@@ -3720,7 +3720,7 @@ export function mount(root: HTMLElement): void {
         dim('Réglage : ' + (rate <= 0 ? 'à l’arrêt' : num(rate) + ' par seconde') + ', réel : ' + num(organ.actual || 0, 1) + ' par seconde');
         const why = idleReason(organ);
         if (why && rate > 0 && (organ.actual || 0) < rate - 0.05) lines.push({ t: why.replace(/^./, (c) => c.toUpperCase()), cls: 'vx-tip-bad' });
-        if (tool.kind === 'aucun') lines.push({ t: 'Touche pour régler son débit', cls: 'vx-tip-ok' });
+        if (tool.kind === 'aucun') lines.push({ t: (isCoarse() ? 'Touche' : 'Clique') + ' pour régler son débit', cls: 'vx-tip-ok' });
       } else if (od.spawn) {
         dim('Fait éclore : ' + CREATURES[od.spawn].name.toLowerCase() + (od.spawnCost ? ' (' + costWords(od.spawnCost) + ')' : ''));
         if (organ.building <= 0 && organ.connected && organ.cooldown > 0) dim('Prochaine éclosion dans ' + fmtTime(organ.cooldown / TPS));

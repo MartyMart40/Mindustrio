@@ -25,6 +25,7 @@ import { regleLignes } from './regles';
 import { voiesStatiques } from './voies';
 import { correspond } from './codexRecherche';
 import { PEINTURE_ARME_MS, PEINTURE_MAX } from './rapide';
+import { isCoarse } from './confort';
 
 /** « 8e, la 16e ou la 24e » : les fins de cycle où une éclipse peut tomber. */
 export function minutesEclipse(): string {
@@ -336,16 +337,12 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   // ------------------------------------------------------------ règles clés
   const rules = section(body, nav, body, 'Règles clés');
   const ul = h('ul', 'vx-cx-rules', undefined, rules);
+  const geste = isCoarse() ? 'touche' : 'clique'; // à la souris on clique, au doigt on touche
   const rule = (title: string, text: string): void => {
     const li = h('li', undefined, undefined, ul);
     h('b', undefined, title, li);
     h('span', undefined, text, li);
   };
-  rule('Épargner pour une merveille.',
-    'Serpent céleste, Kraken, Arbre-monde, Porte-nuée coûtent des dizaines de milliers de biomasse, et la colonie dépense sans cesse. Touche « Épargner » sur leur fiche ou leur entrée du Codex : le prix est mis de côté, nodules, glandes et méga-bibittes concurrentes n’y touchent plus (réparations, défense et entretien continuent), une pastille suit l’avancement, puis « Lancer ».');
-  rule('Épargne : la colonie se mobilise.',
-    'Tant qu’une épargne est active au stade Cortex, toute la colonie travaille pour la cible : les mycéliums rendent ' + Math.round((MOBILISATION.fungus - 1) * 100) + ' % de plus, digesteurs et glandes travaillent ' + num(MOBILISATION.plantRate) + ' fois plus vite, le cerveau jeûne (entretien réduit de ' + Math.round((1 - MOBILISATION.jeune) * 100) + ' %) et les nodules continuent de viser l’or, le méthane et le fer que la cible attend, au-delà de leur plafond habituel. Le reste dépend de toi : un grand champ de mycéliums près du cerveau, des glandes à neurogel en plus, des défenses qui tiennent. Un joueur appliqué compte 10 à 25 minutes de Cortex pour un Arbre-monde, 20 à 35 pour le Serpent céleste (épargne d’abord, l’une après l’autre, les deux méga-bibittes qui le débloquent).');
-  rule('Bac à sable.', 'Pour essayer les contenus très chers sans les mériter : bouton « Bac à sable » de l’accueil (menu, Nouvelle partie). Planète, stade et graine au choix, ressources illimitées, mégas, boss, météos et merveilles posées achevées. C’est une partie à part : rien n’y compte pour les hauts faits ni les records.');
   rule('Rien ne pousse sans biomasse.',
     'Chaque tuile de tentacule coûte ' + costWords(TENTACLE.cost) + ', chaque organe a son prix. Commence par les arbres et la faune, étends-toi ensuite.');
   if ('nodule' in (ORGANS as Record<string, unknown>)) {
@@ -362,8 +359,8 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     rule('Le cerveau grandit à chaque stade.',
       all.length
         ? 'Il passe de ' + all.map((s) => (2 * s.r + 1) + ' x ' + (2 * s.r + 1)).join(', puis ') + ' tuiles. Plus gros, il porte plus de racines (' + all.map((s) => s.roots).join(', ')
-          + ' tentacules partant du cerveau), encaisse mieux et débloque organes, évolutions et matières. Avec l’outil Tentacule, touche le cerveau pour faire partir une nouvelle branche de lui.'
-        : 'Chaque stade le fait grossir : plus de racines, plus de vie, de nouveaux organes et de nouvelles évolutions. Avec l’outil Tentacule, touche le cerveau pour faire partir une nouvelle branche de lui.');
+          + ' tentacules partant du cerveau), encaisse mieux et débloque organes, évolutions et matières. Avec l’outil Tentacule, ' + geste + ' le cerveau pour faire partir une nouvelle branche de lui.'
+        : 'Chaque stade le fait grossir : plus de racines, plus de vie, de nouveaux organes et de nouvelles évolutions. Avec l’outil Tentacule, ' + geste + ' le cerveau pour faire partir une nouvelle branche de lui.');
   }
   rule('Les paquets remontent vers le cerveau.',
     'Un segment enraciné sur une ressource l’absorbe et envoie des paquets, un par segment à la fois. Aux embranchements, les branches passent à tour de rôle : une ligne saturée ralentit tout ce qui est derrière.');
@@ -372,13 +369,13 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     + 'Plus gros, il transporte plus vite (' + [1, 2, 3].map((l) => num(TPS / TENTACLE.moveTicks[l], 1)).join(', puis ') + ' tuiles par seconde) et encaisse mieux ('
     + [1, 2, 3].map((l) => TENTACLE.hp[l]).join(', ') + ' points de vie).');
   rule('Joindre deux tentacules.',
-    'Avec l’outil Tentacule, choisis un départ (touche un tentacule ou le cerveau), puis touche un autre tentacule : le tracé s’y soude. '
+    'Avec l’outil Tentacule, choisis un départ (' + geste + ' un tentacule ou le cerveau), puis ' + geste + ' un autre tentacule : le tracé s’y soude. '
     + 'Sur une branche grise, coupée du cerveau, la jonction la rebranche et elle revit. Entre deux branches vivantes, elle crée un raccourci : les paquets prennent le chemin le plus court. '
     + 'Si la jonction ne raccourcit rien, elle est refusée et la raison s’affiche.');
   rule('Un tentacule coupé isole ce qui est derrière.',
     'Les segments coupés du cerveau dépérissent (' + num(TENTACLE.witherPerSec, 1) + ' points de vie par seconde) et les organes posés là s’éteignent. Repousse un tentacule pour les relier avant qu’ils meurent.');
   rule('Le minerai brut doit être digéré.',
-    'Le cerveau le fait seul mais lentement. Un digesteur posé sur le tapis vivant puise le minerai dans le stock et le digère bien plus vite, sans jamais bloquer un tentacule. Touche-le en vue libre pour régler son débit ou choisir ce qu’il digère.');
+    'Le cerveau le fait seul mais lentement. Un digesteur posé sur le tapis vivant puise le minerai dans le stock et le digère bien plus vite, sans jamais bloquer un tentacule. ' + (isCoarse() ? 'Touche' : 'Clique') + '-le en vue libre pour régler son débit ou choisir ce qu’il digère.');
   rule('Les glandes fusionnent deux matières.',
     'Une glande posée sur le tapis vivant puise ses ingrédients dans le stock et y dépose le produit, selon la recette choisie sur sa fiche (' + RECIPES.map((r) => costWords(r.in) + ' = ' + low(ITEMS[r.out].name)).join(' ; ') + '). Son débit se règle, et elle laisse toujours ' + GLAND_RESERVE + ' de biomasse au stock.');
   rule('Le tapis vivant porte les organes.',
@@ -404,6 +401,12 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
   } catch { /* contenu plus ancien : pas de conquête */ }
   rule('Les avant-postes humains tiennent le terrain.',
     'On les trouve à plus de ' + OUTPOST.minDist + ' tuiles du cerveau. Ils tirent à ' + OUTPOST.range + ' tuiles et envoient des patrouilles à partir de l’assaut ' + OUTPOST.patrolFromWave + '. En détruire un rapporte ' + costWords(OUTPOST.loot) + '.');
+  // le contenu de fin de partie vient après les bases : un nouveau venu lit d’abord ce qu’il vit dans ses premières minutes
+  rule('Épargner pour une merveille.',
+    'Serpent céleste, Kraken, Arbre-monde, Porte-nuée coûtent des dizaines de milliers de biomasse, et la colonie dépense sans cesse. Touche « Épargner » sur leur fiche ou leur entrée du Codex : le prix est mis de côté, nodules, glandes et méga-bibittes concurrentes n’y touchent plus (réparations, défense et entretien continuent), une pastille suit l’avancement, puis « Lancer ».');
+  rule('Épargne : la colonie se mobilise.',
+    'Tant qu’une épargne est active au stade Cortex, toute la colonie travaille pour la cible : les mycéliums rendent ' + Math.round((MOBILISATION.fungus - 1) * 100) + ' % de plus, digesteurs et glandes travaillent ' + num(MOBILISATION.plantRate) + ' fois plus vite, le cerveau jeûne (entretien réduit de ' + Math.round((1 - MOBILISATION.jeune) * 100) + ' %) et les nodules continuent de viser l’or, le méthane et le fer que la cible attend, au-delà de leur plafond habituel. Le reste dépend de toi : un grand champ de mycéliums près du cerveau, des glandes à neurogel en plus, des défenses qui tiennent. Un joueur appliqué compte 10 à 25 minutes de Cortex pour un Arbre-monde, 20 à 35 pour le Serpent céleste (épargne d’abord, l’une après l’autre, les deux méga-bibittes qui le débloquent).');
+  rule('Bac à sable.', 'Pour essayer les contenus très chers sans les mériter : bouton « Bac à sable » de l’accueil (menu, Nouvelle partie). Planète, stade et graine au choix, ressources illimitées, mégas, boss, météos et merveilles posées achevées. C’est une partie à part : rien n’y compte pour les hauts faits ni les records.');
 
   // ------------------------------------------------------------ bestiaire illustré
   {
