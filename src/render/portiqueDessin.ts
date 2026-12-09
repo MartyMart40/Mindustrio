@@ -161,6 +161,21 @@ export function surcouchePortique(g: Ctx, h: Human, x: number, y: number, ang: n
   g.restore();
 }
 
+/** Marge (tuiles) autour d'un point de largage : l'anneau, son voile et ses chevrons. */
+export const PORTIQUE_MARQUE_MARGE = 4;
+
+/**
+ * Vrai si une marque au sol du portique touche la vue [x0, x1] x [y0, y1] : les anneaux de largage sont posés autour du cerveau, souvent à des dizaines de tuiles du
+ * portique lui-même. Ils doivent se dessiner même quand le portique est hors champ (le joueur regarde alors son cerveau, pas le boss). Pur.
+ */
+export function marquesPortiqueDansVue(h: Pick<Human, 'cd3' | 'pts'>, x0: number, y0: number, x1: number, y1: number): boolean {
+  const pts = h.pts;
+  if (pts === undefined || h.cd3 === 3 || h.cd3 === 1) return false;
+  const m = PORTIQUE_MARQUE_MARGE;
+  for (let i = 0; i + 1 < pts.length; i += 2) if (pts[i] >= x0 - m && pts[i] <= x1 + m && pts[i + 1] >= y0 - m && pts[i + 1] <= y1 + m) return true;
+  return false;
+}
+
 /**
  * Sous les unités. À l'annonce (h.pts) : à chaque point de largage, un anneau rouge au sol avec un arc qui se remplit jusqu'à l'ouverture (`progres` : 0 à l'annonce, 1 à la
  * chute), l'ombre d'un conteneur qui descend du ciel, des chevrons qui convergent, et un trait pointillé du portique à ce point. Déchargé : un anneau rouge qui pulse autour

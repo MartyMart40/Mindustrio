@@ -246,6 +246,16 @@ export function bossConseilAerien(state: GameState, boss: HumanId): string | nul
     + (stade ? ', et une méduse-sentinelle (Défense) : elle dérive vers lui dans ' + MEDUSE.guard + ' tuiles, le ralentit et le brûle.' : '.');
 }
 
+/**
+ * Message quand un boss repart de lui-même, sans avoir été abattu. Le conseil suit le boss : la défense antiaérienne ne vaut que pour ceux qui volent
+ * (un boss au sol, comme le Portique-largueur, se frappe quand il s'expose).
+ */
+export function bossRepartTexte(boss: HumanId): string {
+  const debut = HUMANS[boss].name + ' s’éloigne, sans avoir été abattu : pas de butin. ';
+  if (boss === 'portique') return debut + 'Lance ta meute et concentre tes tirs sur lui quand il est déchargé : vide, il s’arrête et encaisse bien plus.';
+  return debut + (HUMANS[boss].flying ? 'Une défense antiaérienne plus solide aurait pu le terrasser.' : 'Plus de dégâts concentrés sur lui, quand il s’expose, auraient pu le terrasser.');
+}
+
 /** Alerte à l'arrivée du boss. */
 export function bossArrivee(boss: HumanId): string {
   if (boss === 'portique') return 'Le Portique-largueur arrive, ses conteneurs pleins !';

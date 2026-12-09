@@ -308,6 +308,7 @@ export function deserialize(text: string): GameState {
     if (!Number.isFinite(h.drops ?? 0) || (h.drops ?? 0) < 0) h.drops = 0;
     if (h.pts !== undefined && !(Array.isArray(h.pts) && h.pts.length % 2 === 0 && h.pts.every((v) => Number.isFinite(v)))) delete h.pts;
     for (const k of ['cd2', 'cd3', 'cdn'] as const) if (!Number.isFinite(h[k] ?? 0)) delete h[k];
+    if (h.cd2 === undefined) h.cd2 = BOSS.portique.charge; // sans minuterie de phase, le cycle se figerait (NaN) : il repart d'une charge entière
   }
   if (state.megasEclos !== undefined) state.megasEclos = Array.isArray(raw.megasEclos) ? (raw.megasEclos as unknown[]).filter((v): v is CreatureId => typeof v === 'string' && v in CREATURES) : undefined;
   // bac à sable : seuls les réglages connus sont gardés (un état abîmé redevient un bac à sable neutre)

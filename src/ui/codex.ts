@@ -48,6 +48,14 @@ export function assautsBoss(id: HumanId, planete: number, n: number): number[] {
   for (let a = 1; a <= 200 && out.length < n; a++) if (bossOf(planete, a) === id) out.push(a);
   return out;
 }
+/**
+ * Blindage du Portique-largueur, tel que la simulation l'applique (portiqueAbsorbe) : les dégâts reçus sont plafonnés à `plafond` de sa vie par seconde, puis il n'en garde
+ * que `blinde` chargé et en subit `ouvert` fois déchargé. La perte réelle par seconde est donc plafond x blinde, puis plafond x ouvert.
+ */
+export function portiqueBlindageTexte(): string {
+  const P = BOSS.portique;
+  return 'il ne perd jamais plus de ' + num(P.plafond * P.blinde * 100, 2) + ' % de sa vie par seconde quand il est chargé, ni plus de ' + num(P.plafond * P.ouvert * 100, 2) + ' % quand il est déchargé.';
+}
 /** « 10, 30, 50… » : les `n` premiers assauts d'un boss. */
 const assautsTexte = (id: HumanId, planete: number, n: number): string => assautsBoss(id, planete, n).join(', ');
 /** Première planète qui a une colonie humaine de caractère (la 2). */
@@ -591,7 +599,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
       rows.push(['Largage', Math.round(P.marque / TPS) + ' s avant l’ouverture des conteneurs, des anneaux rouges marquent au sol les points de largage, sur un cercle de ' + P.anneau + ' tuiles autour du cerveau (chaque point montre l’ombre du conteneur qui descend et un arc jaune qui se remplit).']);
       rows.push(['Fronts', P.fronts + ' fronts au premier largage, un de plus tous les ' + P.frontsPas + ' largages, jusqu’à ' + P.frontsMax + '. Les points changent de place à chaque largage.']);
       rows.push(['Escouade', 'à chaque point : ' + P.soldats + ' soldats et ' + P.incinerateurs + ' incinérateur, et un marcheur de plus dès le ' + (P.marcheurDes + 1) + 'e largage. Rien n’est largué si ' + P.foule + ' humains vivent déjà.']);
-      rows.push(['Blindage', 'il ne perd jamais plus de ' + num(P.plafond * 100) + ' % de sa vie par seconde. Il s’arrête à ' + P.arret + ' tuiles du cerveau et repart de lui-même, sans butin, après ' + Math.round(P.tenue / TPS) + ' s près de lui.']);
+      rows.push(['Blindage', portiqueBlindageTexte() + ' Il s’arrête à ' + P.arret + ' tuiles du cerveau et repart de lui-même, sans butin, après ' + Math.round(P.tenue / TPS) + ' s près de lui.']);
       rows.push(['Contre-jeu', 'des défenses sur tous les côtés du cerveau plutôt qu’un seul bloc ; ton drapeau de ralliement déplacé vers le front le plus chargé dès que les anneaux apparaissent ; la meute lancée sur le portique quand il est vide.']);
     }
     if (id === 'regie') {
