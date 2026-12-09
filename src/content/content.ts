@@ -576,12 +576,12 @@ export const ORGANS: Record<OrganId, OrganDef> = {
     spawn: 'frelon', spawnTicks: 18 * TPS, spawnCost: { biomasse: 150, chitine: 10, methane: 6 }, brood: 8, spawns: ['frelon', 'irisee', 'scarabee', 'portenuee', 'meduseceleste'],
   },
   vessie: {
-    name: 'Vessie-sentinelle', desc: "Un organe-ballon gonflé de gaz, relié au réseau par un cordon. Greffée sur un tentacule, elle pousse au sol puis, une fois mûre, s’élève et flotte au-dessus de la colonie : sélectionne-la, touche « Déplacer » puis un point de la carte (20 tuiles au plus d’un tentacule ou d’un organe relié). Défense antiaérienne : elle crache des filaments collants sur les volants humains (drones, barges, Croiseur, Zeppelin) qui les ralentissent et les blessent, mais ne touche jamais ce qui marche. Elle repère aussi les humains dans un grand rayon. Moins de dégâts que le Lance-ciel, mais mobile et elle ralentit. Les tireurs antiaériens l’abattent : elle éclate. Trois au plus.",
+    name: 'Vessie-sentinelle', desc: "Un organe-ballon gonflé de gaz, relié au réseau par un cordon. Greffée sur un tentacule, elle pousse au sol puis, une fois mûre, s’élève et flotte au-dessus de la colonie : sélectionne-la, choisis « Déplacer » puis un point de la carte (20 tuiles au plus d’un tentacule ou d’un organe relié). Défense antiaérienne : elle crache des filaments collants sur les volants humains (drones, barges, Croiseur, Zeppelin) qui les ralentissent et les blessent, mais ne touche jamais ce qui marche. Elle repère aussi les humains dans un grand rayon. Moins de dégâts que le Lance-ciel, mais mobile et elle ralentit. Les tireurs antiaériens l’abattent : elle éclate. Trois au plus.",
     cost: { biomasse: 480, chitine: 180, methane: 60 }, hp: 380, color: '#8fe3d2', stage: 3, place: 'ligne', buildTicks: 9 * TPS,
     vessie: true,
   },
   ruchevol: {
-    name: 'Ruche flottante', desc: "Une ruche vivante suspendue sous un ballon de chair translucide. Greffée sur un tentacule, elle pousse au sol puis, une fois mûre, s’élève et devient mobile : sélectionne-la, touche « Déplacer » puis un point de la carte, et elle y dérive lentement par-dessus tout, reliée à la colonie par un fil de soie (25 tuiles au plus du tentacule ou de l’organe le plus proche). Là où elle flotte, elle lâche des dards sur les humains en dessous, repère ceux qui approchent, et sert de point de ralliement aux frelons de l’Aérodrome. Les tireurs antiaériens et les drones la visent : abattue, elle s’écrase. Deux au plus.",
+    name: 'Ruche flottante', desc: "Une ruche vivante suspendue sous un ballon de chair translucide. Greffée sur un tentacule, elle pousse au sol puis, une fois mûre, s’élève et devient mobile : sélectionne-la, choisis « Déplacer » puis un point de la carte, et elle y dérive lentement par-dessus tout, reliée à la colonie par un fil de soie (25 tuiles au plus du tentacule ou de l’organe le plus proche). Là où elle flotte, elle lâche des dards sur les humains en dessous, repère ceux qui approchent, et sert de point de ralliement aux frelons de l’Aérodrome. Les tireurs antiaériens et les drones la visent : abattue, elle s’écrase. Deux au plus.",
     cost: { biomasse: 900, chitine: 320, or: 160 }, hp: 500, color: '#f0c85a', stage: 3, place: 'ligne', buildTicks: 14 * TPS,
     ruchevol: true,
   },
@@ -593,7 +593,7 @@ export const ORGANS: Record<OrganId, OrganDef> = {
   },
   // merveille volante (stade 4) : un chantier de trois minutes au sol, puis une île de chair qui plane et sert d'ancre mobile
   arche: {
-    name: 'Arche volante', desc: "La seconde base de ta race : une île de chair suspendue sous des ailes membraneuses géantes, unique par planète. Son chantier dure trois minutes au sol, sur le tapis. Achevée, elle s’élève et dérive où tu la mènes (touche « Déplacer » puis un point de la carte), lentement mais sans limite de portée. Là où elle plane, elle compte comme un point relié : tu fais pousser des tentacules et poses des organes à partir de la tuile qu’elle survole (4 tuiles autour), même loin de la colonie ; ces pousses sont reliées au cerveau par un cordon aérien (transport plus lent) tant qu’elle reste au-dessus, et se coupent quand elle s’éloigne. Elle lâche des dards sur les humains en dessous et soigne les organes proches. Les tireurs antiaériens, les balistes et les drones la visent : à zéro point de vie elle s’écrase et la merveille est perdue. Prix colossal.",
+    name: 'Arche volante', desc: "La seconde base de ta race : une île de chair suspendue sous des ailes membraneuses géantes, unique par planète. Son chantier dure trois minutes au sol, sur le tapis. Achevée, elle s’élève et dérive où tu la mènes (choisis « Déplacer » puis un point de la carte), lentement mais sans limite de portée. Là où elle plane, elle compte comme un point relié : tu fais pousser des tentacules et poses des organes à partir de la tuile qu’elle survole (4 tuiles autour), même loin de la colonie ; ces pousses sont reliées au cerveau par un cordon aérien (transport plus lent) tant qu’elle reste au-dessus, et se coupent quand elle s’éloigne. Elle lâche des dards sur les humains en dessous et soigne les organes proches. Les tireurs antiaériens, les balistes et les drones la visent : à zéro point de vie elle s’écrase et la merveille est perdue. Prix colossal.",
     cost: { biomasse: 64000, chitine: 3000, fer: 1500, or: 2000, methane: 2000, neurogel: 1800, ichor: 22 }, hp: 4500, color: '#d8a0c8', stage: 4, place: 'tapis', buildTicks: 180 * TPS,
     arche: true,
   },
@@ -1499,7 +1499,9 @@ export const WAVES = {
    * (coût `lourdCout` ou plus), le reste, multiplié par la « foule », pour les légers. foule = (1 + parAssaut n) x (1 + parPlanete (p-1))
    * x (1 + ADN.parRang x rangs). `vivantsMax` : plafond d'humains vivants (l'apparition attend) ; `finSecondes` : durée visée pour sortir toute la file.
    */
-  foule: { lourdPart: 0.30, lourdCout: 8, parAssaut: 0.10, parPlanete: 0.20, vivantsMax: 240, finSecondes: 70, minEvery: 5 },
+  foule: { lourdPart: 0.30, lourdCout: 8, parAssaut: 0.10, parPlanete: 0.20, vivantsMax: 240, finSecondes: 70, minEvery: 5,
+    /** Planète 1 seulement, seconde moitié : à partir de l’assaut `depuis`, la foule des légers gagne `parAssaut` par assaut de plus (jusqu’à x`plafond`), et le répit qui suit est multiplié par `calm` (avant, rien ne change). */
+    fin1: { depuis: 8, parAssaut: 0.42, plafond: 2.4, calm: 0.6 } },
   /** poids de l'alerte. */
   alerte: { perRooted: 1.2, treeFactor: 0.04, perOrgan: 1, perCreature: 1, perStage: 20, perEvolution: 4, perMinute: 2, perOutpostKilled: 15 },
   /** sim-02 : incidents surprise entre deux assauts. */
@@ -2274,11 +2276,11 @@ export interface SiteDef {
   cost?: Cost;
 }
 export const SITES: Record<SiteKind, SiteDef> = {
-  relique: { name: 'Relique ancestrale', desc: 'Un vestige enfoui. Touche-le avec un tentacule relié pendant 40 secondes : son bienfait est à toi pour toute la planète.', captureTicks: 40 * TPS },
+  relique: { name: 'Relique ancestrale', desc: 'Un vestige enfoui. Relie-le à un tentacule pendant 40 secondes : son bienfait est à toi pour toute la planète.', captureTicks: 40 * TPS },
   couvain: { name: 'Couvain fossile', desc: 'Des œufs dormants. Capturé, il éclôt sur place (6 rampants et 1 broyeur), puis en refait tant que ton réseau le touche.', captureTicks: 30 * TPS },
   cocon: { name: 'Cocon de colosse', desc: 'Un géant en gestation. Il faut le nourrir de 1500 de biomasse pendant 3 minutes : il naît alors, et part aux sièges avec la meute.', captureTicks: 180 * TPS, cost: { biomasse: 1500 } },
   antenne: { name: 'Antenne humaine', desc: 'Un relais de la colonie. Détruite, elle allonge de 20 % le répit entre deux assauts et rend du butin.', captureTicks: 0 },
-  fossile: { name: 'Fossile génétique', desc: 'Un ossement ambré qui luit dans la terre, chargé d’ADN fossile. Touche-le avec un tentacule relié pendant 20 secondes : il se vide d’un coup dans ta réserve, une seule fois. Les rangs d’ADN s’achètent dans le panneau Évolution.', captureTicks: 20 * TPS },
+  fossile: { name: 'Fossile génétique', desc: 'Un ossement ambré qui luit dans la terre, chargé d’ADN fossile. Relie-le à un tentacule pendant 20 secondes : il se vide d’un coup dans ta réserve, une seule fois. Les rangs d’ADN s’achètent dans le panneau Évolution.', captureTicks: 20 * TPS },
 };
 
 export const SITE_RULES = {

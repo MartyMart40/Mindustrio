@@ -94,7 +94,8 @@ describe('assauts', () => {
     // assaut de boss
     expect(cost(startWave(makeState(), 20))).toBeGreaterThan(1.15 * cost(startWave(makeState(), 19))); // (BOSS.budgetDizaine)
     // l'assaut 10 n'a plus de boss : son budget n'est pas doublé
-    expect(cost(startWave(makeState(), 10))).toBeLessThan(1.3 * cost(startWave(makeState(), 9)));
+    const p2 = (n: number): HumanId[] => { const t = makeState(); t.planet = 2; return startWave(t, n); }; // (planète 1 : la foule de fin de planète grossit de l’assaut 8 à 11)
+    expect(cost(p2(10))).toBeLessThan(1.3 * cost(p2(9)));
     // jamais de type avant son assaut
     for (let n = 1; n < 12; n++) for (const t of startWave(makeState(n), n)) expect(HUMANS[t].fromWave).toBeLessThanOrEqual(n);
   });
@@ -112,7 +113,7 @@ describe('assauts', () => {
     }
     // même alerte, plus de planète : plus de légers (foule) et au plus le même nombre de lourds par part de budget
     const s1 = makeState(3); const s5 = makeState(3); s5.planet = 5;
-    expect(nbLegers(startWave(s5, 15))).toBeGreaterThan(1.5 * nbLegers(startWave(s1, 15))); // (le budget des lourds ne bouge pas : seuls les légers suivent la foule ; les légers tirés sont aussi plus chers quand le budget grossit)
+    expect(nbLegers(startWave(s5, 7))).toBeGreaterThan(1.5 * nbLegers(startWave(s1, 7))); // (le budget des lourds ne bouge pas : seuls les légers suivent la foule ; les légers tirés sont aussi plus chers quand le budget grossit)
     // le nombre d'humains par assaut croît avec le numéro d'assaut
     const sa = makeState(3), sb = makeState(3);
     expect(startWave(sb, 25).length).toBeGreaterThan(startWave(sa, 10).length);

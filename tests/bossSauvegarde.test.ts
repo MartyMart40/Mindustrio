@@ -66,13 +66,13 @@ describe('calendrier des boss', () => {
 
 describe('apparition, aperçu et annonce', () => {
   it('l\'aperçu montre le boss, l\'annonce le nomme, et le boss sort bien en fin d\'assaut 30', () => {
-    const s = avantAssaut(29);
+    const s = avantAssaut(29, 2); // (planète 2 : sur la planète 1 la foule de fin de planète allonge la file au-delà du délai du test)
     // l'assaut 29 est ordinaire : pas de boss dans l'aperçu ; pendant lui, l'aperçu est celui du 30
     expect(previewWave(s).mecha).toBe(0);
     s.waves.phase = 'assaut';
     expect(previewWave(s).mecha).toBe(1);
     // le calme avant l'assaut 30 annonce le boss (événement assautAnnonce avec boss)
-    const t = avantAssaut(30);
+    const t = avantAssaut(30, 2);
     t.waves.timer = 3 * TPS;
     const annonces: string[] = [];
     for (let i = 0; i < 2 * TPS && annonces.length === 0; i++) {

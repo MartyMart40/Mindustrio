@@ -249,7 +249,8 @@ export function bossDe(state: GameState, n: number): HumanId | null {
 /** Facteur « foule » de l'assaut n : (1 + parAssaut n) x (1 + parPlanete (p-1)) x (1 + ADN.parRang x rangs). Ne grossit que la part des légers. Pur. */
 export function fouleDe(state: GameState, n: number): number {
   const F = WAVES.foule;
-  return (1 + F.parAssaut * n) * (1 + F.parPlanete * (Math.max(1, state.planet ?? 1) - 1)) * (1 + ADN.parRang * rangsAdn(state.evo.mods));
+  const fin1 = (state.planet ?? 1) === 1 ? Math.min(F.fin1.plafond, 1 + F.fin1.parAssaut * Math.max(0, n - F.fin1.depuis + 1)) : 1; // P1 : la fin de planète ne reste pas calme
+  return fin1 * (1 + F.parAssaut * n) * (1 + F.parPlanete * (Math.max(1, state.planet ?? 1) - 1)) * (1 + ADN.parRang * rangsAdn(state.evo.mods));
 }
 
 /** Dépense le budget de l'assaut n en unités (plus les titans d'un assaut de boss). rnd renvoie [0,1). */
@@ -517,7 +518,7 @@ export function tickWaves(state: GameState): void {
 
   state.events.push({ type: 'assautFin', number: w.number });
   w.phase = 'calme';
-  w.timer = Math.round(WAVES.calm * (DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal).calm * Math.pow(CONQUEST.reprisal.calm, reprisalLevel(state)) * (state.calmBonus ?? 1) * (state.evo.mods.calm ?? 1) * (traitOf(state)?.calm ?? 1) * defiMult(state, 'calm')); // défi du jour ; sim-03 : Nerf veilleur (calm) ; sim-08 : caractère
+  w.timer = Math.round(WAVES.calm * (DIFFICULTIES[state.difficulty] ?? DIFFICULTIES.normal).calm * Math.pow(CONQUEST.reprisal.calm, reprisalLevel(state)) * (state.calmBonus ?? 1) * (state.evo.mods.calm ?? 1) * (traitOf(state)?.calm ?? 1) * defiMult(state, 'calm') * ((state.planet ?? 1) === 1 && w.number >= WAVES.foule.fin1.depuis ? WAVES.foule.fin1.calm : 1)); // défi du jour ; sim-03 : Nerf veilleur (calm) ; sim-08 : caractère
   // sim-07 : la forteresse a appelé à l'aide pendant l'assaut : ce répit-ci est raccourci
   if (w.hurry) { w.timer = Math.max(1, Math.floor(w.timer * CONQUEST.fortressPhases.calmCut)); w.hurry = undefined; }
   w.number++;

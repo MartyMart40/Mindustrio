@@ -59,10 +59,10 @@ export function planCreatureBac(state: GameState, id: CreatureId, x: number, y: 
   const tx = Math.floor(x), ty = Math.floor(y);
   const terrain = terrainAt(state, tx, ty);
   if (def.kraken === true) {
-    if (terrain !== Terrain.Eau) return refus('Le Kraken naît dans l’eau : touche un grand lac.');
+    if (terrain !== Terrain.Eau) return refus('Le Kraken naît dans l’eau : choisis un grand lac.');
     if (tailleLac(state, tx, ty, KRAKEN.lacMin) < KRAKEN.lacMin) return refus('Ce plan d’eau est trop petit : il faut un lac de ' + KRAKEN.lacMin + ' tuiles d’eau reliées.');
   } else if (def.flying !== true && terrain !== Terrain.Sol) {
-    return refus(terrain === Terrain.Eau ? 'Cette créature ne nage pas : touche le sol.' : 'Touche une tuile de sol praticable.');
+    return refus(terrain === Terrain.Eau ? 'Cette créature ne nage pas : choisis le sol.' : 'Choisis une tuile de sol praticable.');
   }
   if (def.cap !== undefined) {
     let n = 0;

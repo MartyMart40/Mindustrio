@@ -115,7 +115,7 @@ describe('difficulté et échelle', () => {
     expect(normal.waves.timer).toBe(WAVES.firstDelay);
     expect(brutal.waves.timer).toBeLessThan(WAVES.firstDelay);
     expect(calme.waves.timer).toBeGreaterThan(WAVES.firstDelay);
-    const size = (s: GameState): number => { s.waves.number = 9; return (({ etaSeconds: _e, doctrine: _d, sources: _s, ...units }) => Object.values(units).reduce((a, b) => a + b, 0))(previewWave(s)); };
+    const size = (s: GameState): number => { s.waves.number = 7; return (({ etaSeconds: _e, doctrine: _d, sources: _s, ...units }) => Object.values(units).reduce((a, b) => a + b, 0))(previewWave(s)); };
     expect(size(brutal)).toBeGreaterThan(size(normal));
     expect(size(normal)).toBeGreaterThan(size(calme));
     expect(size(p3)).toBeGreaterThanOrEqual(size(normal)); // échelle adoucie : un type lourd peut remplacer plusieurs légers
