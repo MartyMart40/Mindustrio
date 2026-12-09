@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 125,
+    titre: 'Planète 1 : la fin qui brasse',
+    date: '2026-12-09',
+    points: [
+      'Sur la planète 1, à partir de l’assaut 8 (vers 24 min), les humains viennent plus nombreux à chaque assaut et les répits raccourcissent : environ deux fois plus de monde sur la carte en seconde moitié. Le début de partie ne change pas.',
+      'Les textes de la Vessie, de la Ruche, de l’Arche, des Reliques, des Fossiles et du bac à sable ne disent plus « touche » : ils valent à la souris comme au doigt.',
+    ],
+  },
+  {
     version: 124,
     titre: 'Zeppelin plus tôt, boss qui sonnent',
     date: '2026-12-09',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'L’encart « Pour commencer » s’affiche enfin après l’histoire, avec le jeu en pause et les gestes de base. Le « ? » ouvre le Codex sur les règles utiles au début plutôt que sur des choses pas encore vues.',
       'À la souris, les consignes disent « clique » et non plus « touche ». Les cartes de stade nomment la matière qui manque. Les ombres des nuages se dessinent environ trois fois plus vite.',
-    ],
-  },
-  {
-    version: 119,
-    titre: 'Des foules plus fluides',
-    date: '2026-12-09',
-    points: [
-      'Les grosses foules d’humains se dessinent environ deux fois plus vite en vue éloignée, et nettement plus vite de près quand plus de 120 humains sont à l’écran. Utile au téléphone quand l’assaut déferle.',
-      'Une lueur rouge discrète au bord de l’écran indique d’où arrive la masse des humains hors champ. Elle grandit avec leur nombre.',
     ],
   },
 ];
