@@ -205,6 +205,8 @@ export interface TipLine { t: string; cls?: string }
 /** Libellés courts de la barre d'outils en portrait étroit (8 boutons de 44 px sur 390 px : sept lettres au plus à 11 px). */
 const TOOL_SHORT: Record<string, string> = { Tentacule: 'Tentac.', Ralliement: 'Rallie.', Digestion: 'Digest.', 'Vue libre': 'Vue' };
 /** Écart de défilement (px) sous lequel on ne scrolle pas la bande de stock avant le tremblement d'une matière. */
+/** Paysage téléphone : places des notifications (classes de .vx-msgs, voir style.css), dans l'ordre d'essai. '' : sous les pastilles, à droite. */
+const PLACES_MSGS = ['', 'vx-mp-g', 'vx-mp-gb', 'vx-mp-d', 'vx-mp-b'];
 const STOCK_SCROLL_MARGIN = 8;
 /** Déplacement du doigt (px) au-delà duquel un geste sur la bande de stock est un glissé, pas un toucher. */
 const STOCK_DRAG_PX = 8;
@@ -2465,12 +2467,18 @@ export class Hud {
   toastAffichee(group: string): boolean { const l = this.lastToast.get(familleGroupe(group) as string); return !!l && l.el.isConnected && !l.el.classList.contains('vx-out'); }
 
   /**
-   * Portrait : les notifications (et la bannière) ne couvrent jamais le cerveau. Si leur place du moment mord sur lui, elles passent
-   * de l'autre côté de l'écran (haut ou bas) quand la place y est meilleure. Sans notification à l'écran, rien à faire.
+   * Les notifications (et la bannière) ne couvrent jamais le cerveau.
+   * Portrait : si leur place du moment mord sur lui, elles passent de l'autre côté de l'écran (haut ou bas) quand la place y est meilleure.
+   * Paysage téléphone : elles essaient quelques places (à droite en haut, à gauche, en bas, à droite en bas) et gardent la première
+   * qui ne mord ni sur le cerveau ni sur la colonne d'outils, les boutons de droite ou la barre du boss ; sinon la moins mauvaise.
+   * Sans notification à l'écran, rien à faire.
    */
   private placerMsgs(): void {
-    if (!this.act.brainEcran || !(window.innerWidth <= 560 && window.innerHeight > 520)) return;
-    const els = this.liveToasts();
+    if (!this.act.brainEcran) return;
+    const portrait = window.innerWidth <= 560 && window.innerHeight > 520;
+    const paysage = window.innerHeight <= 520 && window.innerWidth > 560;
+    if (!portrait && !paysage) return;
+    const els = this.liveToasts().filter((e) => e.offsetWidth > 0);
     if (this.bannerEl.classList.contains('vx-show')) els.push(this.bannerEl);
     if (!els.length) return;
     const b = this.act.brainEcran();
@@ -2484,10 +2492,54 @@ export class Hud {
       }
       return m;
     };
-    const avant = mord();
-    if (avant <= 2) return;
-    this.msgs.classList.toggle('vx-msgs-inverse');
-    if (mord() >= avant) this.msgs.classList.toggle('vx-msgs-inverse');
+    if (portrait) {
+      const avant = mord();
+      if (avant <= 2) return;
+      this.msgs.classList.toggle('vx-msgs-inverse');
+      if (mord() >= avant) this.msgs.classList.toggle('vx-msgs-inverse');
+      return;
+    }
+    // paysage : ce qu'il ne faut pas recouvrir (colonne d'outils et sa poignée, boutons de droite, barre du boss, bandeau d'outil, fiches)
+    const obst: DOMRect[] = [];
+    for (const e of Array.from(this.root.querySelectorAll<HTMLElement>('.vx-toolbar, .vx-replie-btn, .vx-rapide, .vx-corner, .vx-mode, .vx-undo, .vx-fo, .vx-tune, .vx-boss'))) {
+      if (e.hidden || this.msgs.contains(e)) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden') obst.push(r);
+    }
+    // les places du haut commencent sous la rangée des pastilles (et la barre du boss)
+    const bas = Math.max(0, ...Array.from(this.root.querySelectorAll<HTMLElement>('.vx-top, .vx-side, .vx-boss')).map((e) => (e.hidden ? 0 : e.getBoundingClientRect().bottom)));
+    if (bas > 0) this.root.style.setProperty('--msgtop', Math.round(bas + 4) + 'px');
+    const cout = (): number => {
+      let c = Math.max(0, mord() - 2) * 50;
+      for (const e of els) {
+        const r = e.getBoundingClientRect();
+        for (const o of obst) {
+          const w = Math.min(r.right, o.right) - Math.max(r.left, o.left), h = Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top);
+          if (w > 2 && h > 2) c += 10000 + w * h;
+        }
+      }
+      return c;
+    };
+    // à gauche et à droite du cerveau, les notifications se resserrent (150 px au moins) plutôt que de mordre sur lui
+    const largeur = (k: string): number => {
+      const libre = k === 'vx-mp-d' ? window.innerWidth - 58 - (b.x + b.r + 4) : b.x - b.r - 4 - (k === 'vx-mp-g' ? 176 : 134);
+      return Math.max(150, Math.min(230, Math.floor(libre)));
+    };
+    const place = (k: string): void => {
+      for (const c of PLACES_MSGS) if (c) this.msgs.classList.toggle(c, c === k);
+      if (k && k !== 'vx-mp-b') this.msgs.style.setProperty('--msgw', largeur(k) + 'px');
+    };
+    const actuel = PLACES_MSGS.find((c) => c && this.msgs.classList.contains(c)) || '';
+    place(actuel);
+    let meilleur = actuel, mc = cout();
+    if (mc <= 0) return;
+    for (const k of PLACES_MSGS) {
+      if (k === actuel) continue;
+      place(k);
+      const c = cout();
+      if (c < mc) { mc = c; meilleur = k; if (c <= 0) break; }
+    }
+    place(meilleur);
   }
 
   /**
@@ -2534,6 +2586,7 @@ export class Hud {
     if (fam) { this.lastToast.set(fam, { el, firstAt: now }); this.router.noteShown(fam, now); }
     this.scheduleToast(el, action ? Math.max(LIFE_MAX_MS, 15000) : messageLife(text.length));
     this.placerMsgs();
+    window.requestAnimationFrame(() => this.placerMsgs());
   }
 
   /** Téléphone : largeur sous 900 px ou hauteur sous 520 px. */
@@ -2832,6 +2885,8 @@ export class Hud {
   private hideBanner(): void {
     window.clearTimeout(this.bannerTimer);
     this.bannerEl.classList.remove('vx-show');
+    // les notifications que la bannière cachait reparaissent : à leur place, pas à celle de la bannière
+    this.placerMsgs();
     // les notifications critiques qui attendaient la fin de la bannière
     this.drain();
   }
@@ -3729,10 +3784,10 @@ export class Hud {
   private updateBoss(state: GameState): void {
     const b = bossBarre(state);
     if (b === null) {
-      if (!this.bossEl.hidden) { this.bossEl.hidden = true; this.bossKey = ''; this.msgs.classList.remove('vx-msgs-inverse'); this.placerMsgs(); }
+      if (!this.bossEl.hidden) { this.bossEl.hidden = true; this.bossKey = ''; this.msgs.classList.remove('vx-msgs-inverse', ...PLACES_MSGS.filter(Boolean)); this.placerMsgs(); }
       return;
     }
-    if (this.bossEl.hidden) { this.bossEl.hidden = false; this.msgs.classList.remove('vx-msgs-inverse'); this.placerMsgs(); }
+    if (this.bossEl.hidden) { this.bossEl.hidden = false; this.msgs.classList.remove('vx-msgs-inverse', ...PLACES_MSGS.filter(Boolean)); this.placerMsgs(); }
     const restants = state.waves.phase === 'assaut' ? state.waves.queue.length + state.humans.size : 0;
     const key = restants + '|' + b.type + ':' + b.etat + ':' + b.pct + ':' + b.autres + ':' + b.nacelles.map((v) => Math.ceil(v * 4)).join('') + ':' + (b.cuve === null ? '' : Math.round(b.cuve * 50));
     if (key === this.bossKey) return;

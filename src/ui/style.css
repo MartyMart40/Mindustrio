@@ -1977,6 +1977,23 @@ button.vx-dom-gene.vx-on { border-color: var(--ok); border-left-color: var(--ok)
   .vx-head:not(:has(.vx-boss:not([hidden]))) .vx-msgs.vx-msgs-inverse .vx-toasts { width: min(250px, 100%); }
   .vx-head:has(.vx-boss:not([hidden])) .vx-msgs.vx-msgs-inverse { position: static; width: auto; padding-right: 0; align-items: flex-end; }
 }
+/* paysage téléphone : le cerveau tient la moitié de la hauteur, les notifications cherchent une place qui ne le couvre pas (hud.ts, placerMsgs) :
+   à gauche sous les pastilles, en bas à gauche, en bas à droite (ces trois se resserrent contre le cerveau, --msgw), en bas entre la colonne d'outils et les boutons de droite. Les places du haut
+   commencent sous les pastilles et la barre du boss (--msgtop), les places du bas au-dessus du bandeau d'outil (--modeoff). */
+@media (max-height: 520px) and (min-width: 561px) {
+  .vx-msgs.vx-mp-g, .vx-msgs.vx-mp-gb, .vx-msgs.vx-mp-b, .vx-msgs.vx-mp-d { position: fixed; width: auto; margin: 0; padding-right: 0; align-items: flex-start; }
+  .vx-msgs.vx-mp-g .vx-banner, .vx-msgs.vx-mp-gb .vx-banner, .vx-msgs.vx-mp-b .vx-banner, .vx-msgs.vx-mp-d .vx-banner { align-self: flex-start; }
+  .vx-msgs.vx-mp-g { left: calc(176px + var(--sal)); top: var(--msgtop, 108px); }
+  .vx-msgs.vx-mp-gb { left: calc(134px + var(--sal)); bottom: calc(6px + var(--sab) + var(--modeoff, 0px)); }
+  .vx-msgs.vx-mp-b { left: calc(134px + var(--sal)); right: calc(58px + var(--sar)); bottom: calc(6px + var(--sab) + var(--modeoff, 0px)); }
+  .vx-msgs.vx-mp-g .vx-toasts, .vx-msgs.vx-mp-gb .vx-toasts, .vx-msgs.vx-mp-d .vx-toasts { width: var(--msgw, 230px); }
+  /* resserrée, une notification à bouton (« Évolution ») le range sous son texte au lieu de l'écraser */
+  .vx-msgs.vx-mp-g .vx-toast:has(.vx-toast-btn), .vx-msgs.vx-mp-gb .vx-toast:has(.vx-toast-btn), .vx-msgs.vx-mp-d .vx-toast:has(.vx-toast-btn) { flex-wrap: wrap; justify-content: flex-start; }
+  .vx-msgs.vx-mp-g .vx-toast:has(.vx-toast-btn) .vx-toast-text, .vx-msgs.vx-mp-gb .vx-toast:has(.vx-toast-btn) .vx-toast-text, .vx-msgs.vx-mp-d .vx-toast:has(.vx-toast-btn) .vx-toast-text { flex: 1 1 100%; }
+  .vx-msgs.vx-mp-b .vx-toasts { width: min(380px, 100%); }
+  .vx-msgs.vx-mp-d { right: calc(58px + var(--sar)); bottom: calc(6px + var(--sab) + var(--modeoff, 0px)); align-items: flex-end; }
+  .vx-msgs.vx-mp-d .vx-banner { align-self: flex-end; }
+}
 .vx-fo-astuce { font-size: calc(12.5px * var(--ts, 1)); line-height: 1.25; color: var(--flesh-hi); font-style: italic; overflow-wrap: anywhere; }
 .vx-fo-astuce[hidden] { display: none; }
 
