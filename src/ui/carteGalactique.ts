@@ -7,6 +7,7 @@
  * En Effets réduits : image fixe, redessinée seulement quand quelque chose change, voyage en fondu.
  * La boucle d'animation s'arrête dès que le calque est fermé. Rien ici ne touche la simulation.
  */
+import { gesteVerbe } from './geste';
 import './galaxie.css';
 import { h } from './dom';
 import { boucleTab } from './focus';
@@ -199,7 +200,7 @@ export class CarteGalactique {
     const tete = h('div', 'vg-tete', undefined, layer);
     const tt = h('div', undefined, undefined, tete);
     h('h2', undefined, 'Carte galactique', tt);
-    h('p', undefined, 'Glisse pour explorer, pince ou molette pour zoomer, touche une planète. Au clavier : flèches pour parcourir les planètes.', tt);
+    h('p', undefined, 'Glisse pour explorer, pince ou molette pour zoomer, ' + gesteVerbe() + ' une planète. Au clavier : flèches pour parcourir les planètes.', tt);
     const x = h('button', 'vx-btn vx-close', 'Fermer', tete);
     x.addEventListener('click', () => { this.hooks.son('ui'); this.fermer(); });
     x.focus({ preventScroll: true });
@@ -422,7 +423,7 @@ export class CarteGalactique {
         h('h1', undefined, r.titre, arrive);
         h('p', 'vg-sub', r.sub, arrive);
         if (r.gene) h('p', 'vg-gene', r.gene, arrive);
-        h('p', 'vg-passer', 'Touche pour passer', arrive);
+        h('p', 'vg-passer', gesteVerbe(true) + ' pour passer', arrive);
       }
       if (t >= c.fin) { finir(); return false; }
       const p = progresComete(t, c);

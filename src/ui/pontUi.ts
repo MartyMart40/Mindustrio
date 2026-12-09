@@ -2,6 +2,7 @@
  * Pont aérien côté interface : conseil quand on pousse vers une rive inaccessible, lignes de l'infobulle et libellés de la
  * fiche, texte de la barre de confirmation. Logique pure et textes, sans DOM ; l'état (organe en visée, tuile choisie) vit dans app.ts.
  */
+import { gesteVerbe } from './geste';
 import { ORGANS, PONT, STAGE_NAMES } from '../content/content';
 import { obstacle, planPont, pontAvance } from '../sim/pont';
 import type { GameState, Organ, Pt } from '../sim/types';
@@ -61,7 +62,7 @@ export function libellePont(o: Organ): string | undefined {
 
 /** La barre de confirmation de la visée : consigne tant qu'aucune tuile n'est choisie, puis coût et raison d'un refus. */
 export function barrePont(state: GameState, id: number, to: Pt | null): { text: string; ok: boolean; action: string } {
-  if (to === null) return { text: 'Touche une tuile de sol sur l’autre rive (' + PONT.range + ' tuiles au plus).', ok: false, action: LIBELLE_LANCER_PONT };
+  if (to === null) return { text: gesteVerbe(true) + ' une tuile de sol sur l’autre rive (' + PONT.range + ' tuiles au plus).', ok: false, action: LIBELLE_LANCER_PONT };
   const plan = planPont(state, id, to.x, to.y);
   if (!plan.ok) return { text: plan.reason || 'Lancement impossible.', ok: false, action: LIBELLE_LANCER_PONT };
   const cost = { biomasse: (PONT.perTile.biomasse ?? 0) * plan.neuves * state.evo.mods.growthCost };

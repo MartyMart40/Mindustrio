@@ -2,6 +2,7 @@
  * Drapeau de ralliement côté interface : où toucher pour le retirer, la commande d'un toucher sur la carte, les textes
  * (infobulle, message, conseil). Logique pure et textes, sans DOM ; l'outil lui-même vit dans app.ts et hud.ts.
  */
+import { gesteVerbe, regesteVerbe } from './geste';
 import { RALLIEMENT } from '../content/content';
 import type { Command, GameState, Pt } from '../sim/types';
 
@@ -38,5 +39,5 @@ export const MESSAGE_LEVE = 'Drapeau levé : tes créatures reprennent leur comp
 
 /** Conseil donné la première fois qu'on prend l'outil. */
 export function conseilRalliement(): string {
-  return 'Ralliement : touche la carte pour planter un drapeau. Tes créatures en Chasse et en Assaut, sans ennemi sous la dent, s’y rendent et frappent humains, avant-postes, bastions et forteresses à moins de ' + RALLIEMENT.radius + ' tuiles. Garde et Patrouille des lignes l’ignorent. Retouche le drapeau pour le lever.';
+  return 'Ralliement : ' + gesteVerbe() + ' la carte pour planter un drapeau. Tes créatures en Chasse et en Assaut, sans ennemi sous la dent, s’y rendent et frappent humains, avant-postes, bastions et forteresses à moins de ' + RALLIEMENT.radius + ' tuiles. Garde et Patrouille des lignes l’ignorent. ' + regesteVerbe(true) + ' le drapeau pour le lever.';
 }

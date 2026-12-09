@@ -4,6 +4,7 @@
  * Logique pure, sans DOM : le HUD l'affiche dans la pastille Objectifs, l'application le rappelle au préavis.
  * Les chiffres sont des estimations : elles servent à dire « il manque environ N épines », pas à prédire un résultat.
  */
+import { gesteVerbe } from './geste';
 import { HUMANS, ITEMS, ORGANS } from '../content/content';
 import { planRebrancher, vautLaPeine, coupures } from '../sim/auto';
 import { canPlaceOrgan } from '../sim/organs';
@@ -165,7 +166,7 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
       text: 'Relie un fragment céleste avant les humains',
       step: (tool, touch) => tool.kind === 'tentacule'
         ? (touch ? 'Touche' : 'Clique') + ' un tentacule relié (départ), puis le fragment qui scintille : ichor, neurogel ou or.'
-        : 'Outil Tentacule, choisis un départ relié, puis touche le fragment céleste. Bouton Voir.',
+        : 'Outil Tentacule, choisis un départ relié, puis ' + gesteVerbe(false, touch) + ' le fragment céleste. Bouton Voir.',
     };
   }
   if (w.number < 2) return null;
@@ -193,7 +194,7 @@ export function defenseAdvice(state: GameState, ctx: AdviceCtx): DefenseAdvice |
       text: 'Rebranche ce qui a été coupé' + (cutOrgans ? ' (' + pl(cutOrgans, 'organe inactif', 'organes inactifs') + ')' : ''),
       step: (tool, touch) => rien || (tool.kind === 'tentacule'
         ? tap(touch) + ' un tentacule relié (départ), puis la branche grise coupée.'
-        : 'Outil Tentacule, choisis un départ relié, puis touche la branche grise coupée. Bouton Voir.'),
+        : 'Outil Tentacule, choisis un départ relié, puis ' + gesteVerbe(false, touch) + ' la branche grise coupée. Bouton Voir.'),
     };
   }
   // 2. refaire les organes détruits : seulement ceux qu'on peut vraiment reposer (sinon une tache perdue bloquerait tout le guide)

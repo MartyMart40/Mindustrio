@@ -3,6 +3,7 @@
  * l'infobulle, texte de la barre de confirmation de la visée, annonce et conseil. Logique pure et textes, sans DOM ; l'état
  * (visée en cours, tuile choisie) vit dans app.ts.
  */
+import { gesteVerbe } from './geste';
 import { TEMPETE } from '../content/content';
 import { planCyclone, rechargeCyclone, reineTempete } from '../sim/tempete';
 import type { GameState, Organ, Pt } from '../sim/types';
@@ -33,7 +34,7 @@ export function pastilleCyclone(state: GameState): { label: string; etat: 'pret'
       raison: 'Le Cyclone se recharge : encore ' + r + ' s. Pendant ce temps, la Reine des tempêtes encaisse moins bien.',
     };
   }
-  return { label: LIBELLE_CYCLONE, etat: 'pret', pct: 100, raison: 'Lance le Cyclone de la Reine des tempêtes : touche, puis vise une direction.' };
+  return { label: LIBELLE_CYCLONE, etat: 'pret', pct: 100, raison: 'Lance le Cyclone de la Reine des tempêtes : ' + gesteVerbe() + ', puis vise une direction.' };
 }
 
 /** Lignes de l'infobulle du Cocon royal quand il couve la Reine ou qu'elle vit. */
@@ -48,7 +49,7 @@ export function lignesTempete(state: GameState, o: Organ): { t: string; cls?: st
   out.push({ t: 'Reine des tempêtes : ' + Math.max(0, Math.ceil(c.hp)) + ' / ' + Math.ceil(c.maxHp), cls: 'vx-tip-ok' });
   const r = rechargeCyclone(c);
   if (r > 0) out.push({ t: 'Cyclone : recharge ' + r + ' s (elle encaisse moins bien)', cls: 'vx-tip-dim' });
-  else out.push({ t: 'Cyclone prêt : touche « ' + LIBELLE_CYCLONE + ' » puis une direction', cls: 'vx-tip-dim' });
+  else out.push({ t: 'Cyclone prêt : ' + gesteVerbe() + ' « ' + LIBELLE_CYCLONE + ' » puis une direction', cls: 'vx-tip-dim' });
   return out;
 }
 
@@ -58,7 +59,7 @@ export function barreCyclone(state: GameState, to: Pt | null): { text: string; o
   if (to === null) {
     const c = reineTempete(state);
     if (c !== undefined && c.cooldown > 0) return { text: 'Le Cyclone se recharge : encore ' + rechargeCyclone(c) + ' s.', ok: false, action: LIBELLE_CYCLONE };
-    return { text: 'Touche une tuile : le Cyclone part de la Reine dans cette direction.', ok: false, action: LIBELLE_CYCLONE };
+    return { text: gesteVerbe(true) + ' une tuile : le Cyclone part de la Reine dans cette direction.', ok: false, action: LIBELLE_CYCLONE };
   }
   const p = planCyclone(state, to.x, to.y);
   if (!p.ok) return { text: p.reason || 'Le Cyclone ne peut pas partir.', ok: false, action: LIBELLE_CYCLONE };
@@ -72,5 +73,5 @@ export function annonceTempete(): string {
 
 /** Conseil donné quand elle éclôt. */
 export function conseilTempete(): string {
-  return 'La Reine des tempêtes commande la météo. Touche la pastille « ' + LIBELLE_CYCLONE + ' » (ou le bouton de la fiche du Cocon royal), puis vise : le tourbillon balaie une ligne, soulève les humains et les projette. Il se recharge ' + Math.round(TEMPETE.cyclone.recharge / TPS) + ' s, et pendant ce temps elle encaisse moins bien. Pendant un orage ses éclairs frappent deux fois plus fort, en blizzard ils gèlent, sur le volcan ils brûlent.';
+  return 'La Reine des tempêtes commande la météo. ' + gesteVerbe(true) + ' la pastille « ' + LIBELLE_CYCLONE + ' » (ou le bouton de la fiche du Cocon royal), puis vise : le tourbillon balaie une ligne, soulève les humains et les projette. Il se recharge ' + Math.round(TEMPETE.cyclone.recharge / TPS) + ' s, et pendant ce temps elle encaisse moins bien. Pendant un orage ses éclairs frappent deux fois plus fort, en blizzard ils gèlent, sur le volcan ils brûlent.';
 }

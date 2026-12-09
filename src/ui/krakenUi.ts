@@ -2,6 +2,7 @@
  * Kraken des lacs côté interface : libellé du bouton de la fiche de l'Abysse, lignes de l'infobulle, texte de la barre de confirmation
  * de la visée, conseils. Logique pure et textes, sans DOM ; l'état (visée en cours, tuile choisie) vit dans app.ts.
  */
+import { gesteVerbe } from './geste';
 import { KRAKEN, ORGANS, STAGE_NAMES } from '../content/content';
 import { krakenVivant, lacProche, planKraken, estNuitKraken } from '../sim/kraken';
 import type { GameState, Organ, Pt } from '../sim/types';
@@ -29,14 +30,14 @@ export function lignesAbysse(state: GameState, o: Organ): { t: string; cls?: str
     return out;
   }
   out.push({ t: 'Kraken : ' + Math.max(0, Math.ceil(c.hp)) + ' / ' + Math.ceil(c.maxHp) + (c.burrow === true ? ' (sous l’eau)' : ' (à la surface)'), cls: 'vx-tip-ok' });
-  out.push({ t: 'Touche « ' + LIBELLE_ENVOYER_KRAKEN + ' » puis un lac relié au sien', cls: 'vx-tip-dim' });
+  out.push({ t: gesteVerbe(true) + ' « ' + LIBELLE_ENVOYER_KRAKEN + ' » puis un lac relié au sien', cls: 'vx-tip-dim' });
   if (estNuitKraken(state)) out.push({ t: 'Il fait nuit : il frappe jusqu’à ' + KRAKEN.portee.nuit + ' tuiles des rives', cls: 'vx-tip-dim' });
   return out;
 }
 
 /** La barre de confirmation de la visée : consigne tant qu'aucune tuile n'est choisie, puis raison d'un refus ou départ. */
 export function barreKraken(state: GameState, to: Pt | null): { text: string; ok: boolean; action: string } {
-  if (to === null) return { text: 'Touche une tuile d’eau : le Kraken y nage.', ok: false, action: LIBELLE_ENVOYER_KRAKEN };
+  if (to === null) return { text: gesteVerbe(true) + ' une tuile d’eau : le Kraken y nage.', ok: false, action: LIBELLE_ENVOYER_KRAKEN };
   const p = planKraken(state, to.x, to.y);
   if (!p.ok) return { text: p.reason || 'Il ne peut pas y aller.', ok: false, action: LIBELLE_ENVOYER_KRAKEN };
   const c = krakenVivant(state);
@@ -66,7 +67,7 @@ export function conseilKraken(): string {
 
 /** Conseil donné quand le Kraken éclôt. */
 export function conseilKrakenEclos(): string {
-  return 'Le Kraken ne quitte jamais l’eau : il ne sert que près des rives. Sélectionne l’Abysse et touche « ' + LIBELLE_ENVOYER_KRAKEN + ' » pour l’envoyer vers un lac qui touche une route ou un bastion. Les humains finissent par lui envoyer des chasseurs de colosses.';
+  return 'Le Kraken ne quitte jamais l’eau : il ne sert que près des rives. Sélectionne l’Abysse et ' + gesteVerbe() + ' « ' + LIBELLE_ENVOYER_KRAKEN + ' » pour l’envoyer vers un lac qui touche une route ou un bastion. Les humains finissent par lui envoyer des chasseurs de colosses.';
 }
 
 /** Conseil de stade : l'Abysse devient disponible. */

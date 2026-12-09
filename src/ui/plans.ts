@@ -2,6 +2,7 @@
  * Plans à coller : carnet (localStorage) et textes, sans DOM.
  * Le carnet garde au plus 3 plans en décalages relatifs, d'une partie à l'autre.
  */
+import { gesteVerbe } from './geste';
 import { ORGANS, ORGAN_ORDER } from '../content/content';
 import { PLANS } from '../sim/plans';
 import type { CollePlan, PlanItem } from '../sim/plans';
@@ -117,7 +118,7 @@ export function libelleColler(c: Carnet): string {
 
 export function texteColle(p: CollePlan | null): BarreAction {
   const base = { action: 'Poser', cancel: 'Fini' };
-  if (!p) return { ...base, text: 'Plan en main : touche où le coller.', ok: false };
+  if (!p) return { ...base, text: 'Plan en main : ' + gesteVerbe() + ' où le coller.', ok: false };
   const n = p.poses.length;
   if (n > 0) {
     const partiel = n < p.total ? ' (' + n + ' sur ' + p.total + ')' : '';

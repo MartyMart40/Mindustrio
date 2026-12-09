@@ -3,6 +3,7 @@
  * choix de la ligne d'état, découpage des lignes de l'infobulle) et le panneau DOM `Fiche`, toujours au même
  * endroit, qui reste tant qu'on ne la ferme pas.
  */
+import { gesteVerbe } from './geste';
 import { LIBELLE_POUSSER_ICI } from './gisements';
 import type { CibleEpargne, OrganId } from '../sim/types';
 import type { CreatureId, PostureId } from '../sim/types';
@@ -116,7 +117,7 @@ export function nextLabel(ids: number[], cur: number): string | null {
 export function rankOf(ids: number[], cur: number): number { return ids.indexOf(cur) + 1; }
 
 /** Les lignes d'état qui ne sont qu'un conseil et non l'état de la chose. */
-const HINT = /^Touche pour/;
+const HINT = /^(?:Touche|Clique) pour/;
 
 /** La ligne d'état la plus importante : une ligne rouge d'abord, puis une verte ; sinon null. */
 export function statusLine(lines: FLine[]): FLine | null {
@@ -322,7 +323,7 @@ export class Fiche {
     bg.addEventListener('click', () => this.act.drapeau('general'));
     const bp = h('button', 'vx-btn vx-ord-btn' + (c.drapeau.propre ? ' vx-on' : ''), c.drapeau.poser, r3);
     bp.setAttribute('aria-pressed', c.drapeau.propre ? 'true' : 'false');
-    bp.title = 'Touche un point de la carte : seules les créatures de cette couveuse s’y rallient.';
+    bp.title = gesteVerbe(true) + ' un point de la carte : seules les créatures de cette couveuse s’y rallient.';
     bp.addEventListener('click', () => this.act.drapeau('poser'));
     h('p', 'vx-ord-desc', c.drapeau.texte, b);
     if (c.epargne) {

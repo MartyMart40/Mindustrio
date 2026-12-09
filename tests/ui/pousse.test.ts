@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GrowthPlan } from '../../src/sim/types';
 import { tkey } from '../../src/sim/types';
 import {
-  CONFIRM_SNAP_TILES, ORIGIN_PICK_TILES, PICK_FAIL, PICK_TEXT, coutEntier, ecartAuBut, isConfirmTap, manque, pickOrigin, prefereCerveau,
+  CONFIRM_SNAP_TILES, ORIGIN_PICK_TILES, PICK_FAIL, pickText, coutEntier, ecartAuBut, isConfirmTap, manque, pickOrigin, prefereCerveau,
   planEnd, planGenre, planLabelText, proposalText, tuiles,
 } from '../../src/ui/pousse';
 import type { Proposition } from '../../src/ui/pousse';
@@ -53,9 +53,11 @@ describe('textes de la proposition', () => {
       expect(TIRET.test(proposalText(pl, 1).text)).toBe(false);
       expect(TIRET.test(planLabelText(pl))).toBe(false);
     }
-    expect(TIRET.test(PICK_TEXT)).toBe(false);
+    expect(TIRET.test(pickText(true)) || TIRET.test(pickText(false))).toBe(false);
     expect(TIRET.test(PICK_FAIL)).toBe(false);
-    expect(PICK_TEXT.length).toBeLessThanOrEqual(60);
+    expect(pickText(true)).toBe('Touche le tentacule ou le cerveau d’où partir');
+    expect(pickText(false)).toBe('Clique le tentacule ou le cerveau d’où partir');
+    expect(pickText(true).length).toBeLessThanOrEqual(60);
   });
 });
 

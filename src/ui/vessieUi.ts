@@ -2,6 +2,7 @@
  * Vessie-sentinelle côté interface : libellé du bouton de la fiche, lignes de l'infobulle, texte de la barre de confirmation de la
  * visée, conseils. Logique pure et textes, sans DOM ; l'état (vessie en visée, tuile choisie) est tenu par app.ts avec celui de la ruche.
  */
+import { gesteVerbe } from './geste';
 import { ORGANS, STAGE_NAMES, VESSIE } from '../content/content';
 import { planVessie } from '../sim/vessie';
 import type { GameState, Organ, Pt } from '../sim/types';
@@ -22,7 +23,7 @@ export function lignesVessie(o: Organ): { t: string; cls?: string }[] {
   if (v === undefined || v.z < 1) return [{ t: 'La vessie se gonfle…', cls: 'vx-tip-ok' }];
   const out: { t: string; cls?: string }[] = [];
   if (v.tx !== undefined && v.ty !== undefined) out.push({ t: 'En route, à ' + Math.round(Math.hypot(v.tx + 0.5 - v.x, v.ty + 0.5 - v.y)) + ' tuiles de sa destination', cls: 'vx-tip-ok' });
-  else out.push({ t: 'Prête : touche « ' + LIBELLE_DEPLACER_VESSIE + ' » puis un point de la carte (' + VESSIE.range + ' tuiles au plus de la colonie)', cls: 'vx-tip-ok' });
+  else out.push({ t: 'Prête : ' + gesteVerbe() + ' « ' + LIBELLE_DEPLACER_VESSIE + ' » puis un point de la carte (' + VESSIE.range + ' tuiles au plus de la colonie)', cls: 'vx-tip-ok' });
   out.push({ t: 'Filaments sur les volants seulement, repère les humains à ' + VESSIE.sight + ' tuiles', cls: 'vx-tip-dim' });
   out.push({ t: 'Vie de la vessie : ' + Math.max(0, Math.ceil(v.hp)) + ' / ' + Math.ceil(VESSIE.hp), cls: 'vx-tip-dim' });
   return out;
@@ -30,7 +31,7 @@ export function lignesVessie(o: Organ): { t: string; cls?: string }[] {
 
 /** La barre de confirmation de la visée : consigne tant qu'aucune tuile n'est choisie, puis raison d'un refus ou départ. */
 export function barreVessie(state: GameState, id: number, to: Pt | null): { text: string; ok: boolean; action: string } {
-  if (to === null) return { text: 'Touche un point de la carte (' + VESSIE.range + ' tuiles au plus de la colonie).', ok: false, action: LIBELLE_DEPLACER_VESSIE };
+  if (to === null) return { text: gesteVerbe(true) + ' un point de la carte (' + VESSIE.range + ' tuiles au plus de la colonie).', ok: false, action: LIBELLE_DEPLACER_VESSIE };
   const plan = planVessie(state, id, to.x, to.y);
   if (!plan.ok) return { text: plan.reason || 'Déplacement impossible.', ok: false, action: LIBELLE_DEPLACER_VESSIE };
   const o = state.organs.get(id);
@@ -41,7 +42,7 @@ export function barreVessie(state: GameState, id: number, to: Pt | null): { text
 
 /** Conseil donné quand la vessie s'élève pour la première fois. */
 export function conseilVessie(): string {
-  return 'Ta vessie flotte : sélectionne-la et touche « ' + LIBELLE_DEPLACER_VESSIE + ' » pour la placer près d’un front aérien. Elle crache des filaments collants sur les volants (ils ralentissent et saignent) et repère les humains de loin, mais les tireurs antiaériens l’abattent.';
+  return 'Ta vessie flotte : sélectionne-la et ' + gesteVerbe() + ' « ' + LIBELLE_DEPLACER_VESSIE + ' » pour la placer près d’un front aérien. Elle crache des filaments collants sur les volants (ils ralentissent et saignent) et repère les humains de loin, mais les tireurs antiaériens l’abattent.';
 }
 
 /** Conseil de stade : quand la vessie deviendra disponible. */

@@ -2,6 +2,7 @@
  * Codex : la page d'aide du jeu, entièrement générée à partir de content.ts.
  * Si un chiffre change dans les données, l'aide suit toute seule.
  */
+import { gesteVerbe, regesteVerbe } from './geste';
 import { lignesAide } from './raccourcis';
 import {
   AIR_MIN_RANGE, BROUILLEUR, LANCEFLAMMES, BALISTE, MOBILISATION, RIPOSTE, ANIMALS, ANIMAL_GRAB_RANGE, BIOMES, BOSS, BRAIN, CONQUEST, CONVOI, SWARM, CREATURES, DIGEST, PLANET_STEP, EVOLUTIONS, GLAND_RESERVE, HUMANS, ITEMS, ITEM_ORDER,
@@ -210,7 +211,7 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Entretien', 'chaque ouvrière vivante pèse ' + num(OUVRIERES.upkeep) + ' créature dans l’entretien du cerveau, en plus de l’organe']);
   }
   if (d.pont) {
-    rows.push(['Pont', 'greffe-le sur le dernier tentacule, au bord de l’eau, d’une crevasse ou d’une roche qui bloque. Touche « Lancer le pont » sur sa fiche, puis une tuile de sol libre sur l’autre rive, à ' + PONT.range + ' tuiles au plus (en ligne, tuile par tuile)']);
+    rows.push(['Pont', 'greffe-le sur le dernier tentacule, au bord de l’eau, d’une crevasse ou d’une roche qui bloque. ' + gesteVerbe(true) + ' « Lancer le pont » sur sa fiche, puis une tuile de sol libre sur l’autre rive, à ' + PONT.range + ' tuiles au plus (en ligne, tuile par tuile)']);
     rows.push(['Vol', 'le ballon met ' + sec(PONT.fly) + ' à traverser, puis une liane aérienne relie les deux rives : c’est un tentacule ordinaire (transport, tapis à l’arrivée), qui reste mince et ne grossit jamais. Tu peux ensuite pousser des tentacules depuis l’autre rive']);
     rows.push(['Prix de la liane', costWords(PONT.perTile) + ' par tuile, payé au lancement et rendu si le vol échoue. L’organe seul n’en dépend pas']);
     rows.push(['Fragile', PONT.hp + ' points de vie par segment : les volants humains et les tireurs qui visent l’air la coupent, les fantassins au corps à corps ne la voient pas. Coupée, la partie au-delà dépérit : relance le ballon, il ne repaie que les tuiles manquantes']);
@@ -218,7 +219,7 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Entretien', 'un ballon en vol pèse ' + num(PONT.upkeep) + ' créature dans l’entretien du cerveau ; la liane compte comme des segments']);
   }
   if (d.vessie) {
-    rows.push(['Gonflage', 'greffée sur un tentacule, elle pousse au sol puis, une fois mûre, se gonfle et s’élève en ' + sec(VESSIE.lift) + '. Sélectionne-la, touche « Déplacer » puis un point de la carte : elle y flotte tout droit, à ' + num(VESSIE.speed) + ' tuile par seconde']);
+    rows.push(['Gonflage', 'greffée sur un tentacule, elle pousse au sol puis, une fois mûre, se gonfle et s’élève en ' + sec(VESSIE.lift) + '. Sélectionne-la, ' + gesteVerbe() + ' « Déplacer » puis un point de la carte : elle y flotte tout droit, à ' + num(VESSIE.speed) + ' tuile par seconde']);
     rows.push(['Cordon', 'un cordon vivant la relie à la colonie : le point visé doit se trouver à ' + VESSIE.range + ' tuiles au plus d’un tentacule relié, d’une liane ou d’un organe. Au-delà, elle refuse']);
     rows.push(['Filaments', 'toutes les ' + sec(VESSIE.strike) + ', elle crache des filaments collants sur les ' + VESSIE.targets + ' volants humains les plus proches dans ' + VESSIE.reach + ' tuiles (drones, barges, Croiseur, Zeppelin) : ' + VESSIE.damage + ' dégâts chacun, et ils marchent ' + Math.round((CREATURES.moucheron.sting?.slow ?? 0.4) * 100) + ' % moins vite pendant ' + sec(VESSIE.slow) + '. Elle ne touche jamais ce qui marche']);
     rows.push(['Repérage', 'elle repère tous les humains à moins de ' + VESSIE.sight + ' tuiles (pas de brouillard de guerre : un chevron vert d’eau les marque à l’écran, un anneau de plus sur les volants)']);
@@ -233,7 +234,7 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Limite', FANAL.cap + ' fanaux au plus, reliés au réseau (coupé du réseau, il s’éteint)']);
   }
   if (d.ruchevol) {
-    rows.push(['Envol', 'une fois mûre, elle s’élève en ' + sec(RUCHE.lift) + ' sous son ballon de chair et devient mobile. Sélectionne-la, touche « Déplacer » puis un point de la carte : elle y dérive tout droit, par-dessus tout, à ' + num(RUCHE.speed) + ' tuile par seconde']);
+    rows.push(['Envol', 'une fois mûre, elle s’élève en ' + sec(RUCHE.lift) + ' sous son ballon de chair et devient mobile. Sélectionne-la, ' + gesteVerbe() + ' « Déplacer » puis un point de la carte : elle y dérive tout droit, par-dessus tout, à ' + num(RUCHE.speed) + ' tuile par seconde']);
     rows.push(['Fil de soie', 'elle reste reliée à la colonie : le point visé doit se trouver à ' + RUCHE.range + ' tuiles au plus d’un tentacule relié, d’une liane ou d’un organe. Au-delà, elle refuse']);
     rows.push(['Dards', 'toutes les ' + sec(RUCHE.strike) + ', elle lâche un dard sur l’humain au sol le plus proche dans ' + RUCHE.reach + ' tuiles : ' + RUCHE.damage + ' dégâts en zone de ' + num(RUCHE.splash) + ' tuile. Elle ne touche pas les volants']);
     rows.push(['Vue', 'elle repère les humains à moins de ' + RUCHE.sight + ' tuiles (pas de brouillard de guerre : un repère doré les marque à l’écran)']);
@@ -245,12 +246,12 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     const min = (t: number): string => num(t / TPS / 60, 1);
     rows.push(['Au bord du lac', 'sur le tapis, à ' + KRAKEN.rayonPose + ' tuiles au plus d’un grand lac : au moins ' + KRAKEN.lacMin + ' tuiles d’eau reliées. Un seul par planète, réservé au stade ' + d.stage + '. Chantier de ' + min(d.buildTicks) + ' min']);
     rows.push(['Le Kraken', 'couvé par l’Abysse après ' + attenteMega(KRAKEN.couvaison, 'abysse') + ' minutes d’attente, puis le prix de l’éclosion est payé : ' + costWords(d.spawnCost ?? {}) + '. Il naît dans l’eau du lac voisin ; un seul en vie à la fois']);
-    rows.push(['Ordre', 'sélectionne l’Abysse et touche « Envoyer le Kraken » puis une tuile d’eau : il nage jusqu’à ce lac s’il est relié à l’eau où il se trouve, et le garde. Les consignes de l’organe valent aussi (Assaut : il va vers la rive la plus proche d’un bastion)']);
+    rows.push(['Ordre', 'sélectionne l’Abysse et ' + gesteVerbe() + ' « Envoyer le Kraken » puis une tuile d’eau : il nage jusqu’à ce lac s’il est relié à l’eau où il se trouve, et le garde. Les consignes de l’organe valent aussi (Assaut : il va vers la rive la plus proche d’un bastion)']);
   }
   if (d.arche) {
     const min = (t: number): string => num(t / TPS / 60, 1);
     rows.push(['Merveille', 'une seule par planète, réservée au stade ' + d.stage + '. Chantier de ' + min(d.buildTicks) + ' min au sol, sur le tapis : fragile, il peut être abattu. Achevé, l’organe disparaît et l’Arche s’élève en ' + sec(ARCHE.lift)]);
-    rows.push(['Déplacement', 'sélectionne-la, touche « Déplacer » puis un point de la carte : elle y dérive tout droit à ' + num(ARCHE.speed) + ' tuile par seconde, très lentement, sans limite de portée']);
+    rows.push(['Déplacement', 'sélectionne-la, ' + gesteVerbe() + ' « Déplacer » puis un point de la carte : elle y dérive tout droit à ' + num(ARCHE.speed) + ' tuile par seconde, très lentement, sans limite de portée']);
     rows.push(['Ancre mobile', 'là où elle plane, elle compte comme un second cerveau : fais pousser jusqu’à ' + ARCHE.racines + ' tentacules depuis la tuile qu’elle survole, et pose des organes sur son tapis (' + ARCHE.rayon + ' tuiles autour), même à des centaines de tuiles de la colonie']);
     rows.push(['Cordon aérien', 'ces pousses sont reliées au cerveau tant que l’Arche reste au-dessus : leurs ressources voyagent par un cordon à ' + Math.round(ARCHE.cordon * 100) + ' % de la vitesse normale. Si elle s’éloigne, elles restent mais sont coupées du réseau : elles dépérissent comme toute branche coupée']);
     rows.push(['Défense', 'toutes les ' + sec(ARCHE.strike) + ', ' + ARCHE.darts + ' dards sur les humains au sol dans ' + ARCHE.reach + ' tuiles (' + ARCHE.damage + ' dégâts en zone de ' + num(ARCHE.splash) + ' tuile). Son aura soigne de ' + num(ARCHE.soin.pct * 100, 1) + ' % de leur vie par seconde les organes à moins de ' + ARCHE.soin.rayon + ' tuiles']);
@@ -264,7 +265,7 @@ export function organFacts(id: OrganId, reach = 1): [string, string][] {
     rows.push(['Conquête', 'tes créatures et tes bombardes font +' + Math.round((ARBRE.siege - 1) * 100) + ' % de dégâts aux bastions et avant-postes, et la capture des sites va ' + Math.round((ARBRE.capture - 1) * 100) + ' % plus vite']);
     rows.push(['Chute', 'abattu, il laisse une ruine et un choc de ' + sec(ARBRE.choc.ticks) + ' : entretien x' + num(ARBRE.choc.upkeep) + ', pousse et éclosions ralenties, ' + Math.round(ARBRE.choc.wound * 100) + ' % de vie perdue dans l’aura et ' + Math.round(ARBRE.choc.stock * 100) + ' % de ta biomasse. Un chantier abattu ne coûte que la moitié du choc']);
   }
-  if (d.maxRate) rows.push(['Débit', 'réglable de 0 à ' + num(d.maxRate, 1) + ' par seconde, sur sa fiche (touche l’organe en vue libre)']);
+  if (d.maxRate) rows.push(['Débit', 'réglable de 0 à ' + num(d.maxRate, 1) + ' par seconde, sur sa fiche (' + gesteVerbe() + ' l’organe en vue libre)']);
 
   { const yl = (d as { yield?: number }).yield; if (yl) rows.push(['Production', '+' + num(yl) + ' de biomasse par seconde, en continu, tant qu’il est relié']); }
   if (d.spawn) {
@@ -403,7 +404,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     'On les trouve à plus de ' + OUTPOST.minDist + ' tuiles du cerveau. Ils tirent à ' + OUTPOST.range + ' tuiles et envoient des patrouilles à partir de l’assaut ' + OUTPOST.patrolFromWave + '. En détruire un rapporte ' + costWords(OUTPOST.loot) + '.');
   // le contenu de fin de partie vient après les bases : un nouveau venu lit d’abord ce qu’il vit dans ses premières minutes
   rule('Épargner pour une merveille.',
-    'Serpent céleste, Kraken, Arbre-monde, Porte-nuée coûtent des dizaines de milliers de biomasse, et la colonie dépense sans cesse. Touche « Épargner » sur leur fiche ou leur entrée du Codex : le prix est mis de côté, nodules, glandes et méga-bibittes concurrentes n’y touchent plus (réparations, défense et entretien continuent), une pastille suit l’avancement, puis « Lancer ».');
+    'Serpent céleste, Kraken, Arbre-monde, Porte-nuée coûtent des dizaines de milliers de biomasse, et la colonie dépense sans cesse. ' + gesteVerbe(true) + ' « Épargner » sur leur fiche ou leur entrée du Codex : le prix est mis de côté, nodules, glandes et méga-bibittes concurrentes n’y touchent plus (réparations, défense et entretien continuent), une pastille suit l’avancement, puis « Lancer ».');
   rule('Épargne : la colonie se mobilise.',
     'Tant qu’une épargne est active au stade Cortex, toute la colonie travaille pour la cible : les mycéliums rendent ' + Math.round((MOBILISATION.fungus - 1) * 100) + ' % de plus, digesteurs et glandes travaillent ' + num(MOBILISATION.plantRate) + ' fois plus vite, le cerveau jeûne (entretien réduit de ' + Math.round((1 - MOBILISATION.jeune) * 100) + ' %) et les nodules continuent de viser l’or, le méthane et le fer que la cible attend, au-delà de leur plafond habituel. Le reste dépend de toi : un grand champ de mycéliums près du cerveau, des glandes à neurogel en plus, des défenses qui tiennent. Un joueur appliqué compte 10 à 25 minutes de Cortex pour un Arbre-monde, 20 à 35 pour le Serpent céleste (épargne d’abord, l’une après l’autre, les deux méga-bibittes qui le débloquent).');
   rule('Bac à sable.', 'Pour essayer les contenus très chers sans les mériter : bouton « Bac à sable » de l’accueil (menu, Nouvelle partie). Planète, stade et graine au choix, ressources illimitées, mégas, boss, météos et merveilles posées achevées. C’est une partie à part : rien n’y compte pour les hauts faits ni les records.');
@@ -415,7 +416,7 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
     const groupes = groupesBestiaire();
     const total = groupes.reduce((n, g) => n + g.fiches.length, 0);
     const compteur = h('p', 'vx-cx-desc vx-bs-compte', undefined, bs);
-    const majCompteur = (): void => { compteur.textContent = reg.liste().length + ' sur ' + total + ' rencontrés dans ta carrière. Les silhouettes noires attendent encore leur première apparition à l’écran. Touche une vignette pour ouvrir sa fiche.'; };
+    const majCompteur = (): void => { compteur.textContent = reg.liste().length + ' sur ' + total + ' rencontrés dans ta carrière. Les silhouettes noires attendent encore leur première apparition à l’écran. ' + gesteVerbe(true) + ' une vignette pour ouvrir sa fiche.'; };
     majCompteur();
     try { window.addEventListener('voracine-bestiaire', majCompteur); } catch { /* sans fenêtre */ }
     for (const g of groupes) {
@@ -770,12 +771,12 @@ export function buildCodex(nav: HTMLElement, body: HTMLElement, onEpargne?: (c: 
 
   // ------------------------------------------------------------ postures des créatures
   const po = section(body, nav, body, 'Postures et éclosions');
-  h('p', 'vx-cx-desc', 'Touche une couveuse, une ruche ailée, un terrier, une matrice ou un cocon royal, puis Consigne : tu choisis ce qui éclot et la posture de ses créatures. Le changement agit tout de suite sur la meute vivante. Une créature blessée sous ' + Math.round(CREATURE_RULES.retreat.below * 100) + ' % de sa vie rentre à son foyer, soigne, et repart au-dessus de ' + Math.round(CREATURE_RULES.retreat.above * 100) + ' % (un anneau pointillé clair l’entoure).', po);
+  h('p', 'vx-cx-desc', gesteVerbe(true) + ' une couveuse, une ruche ailée, un terrier, une matrice ou un cocon royal, puis Consigne : tu choisis ce qui éclot et la posture de ses créatures. Le changement agit tout de suite sur la meute vivante. Une créature blessée sous ' + Math.round(CREATURE_RULES.retreat.below * 100) + ' % de sa vie rentre à son foyer, soigne, et repart au-dessus de ' + Math.round(CREATURE_RULES.retreat.above * 100) + ' % (un anneau pointillé clair l’entoure).', po);
   facts(po, POSTURE_ORDER.map((id): [string, string] => [POSTURES[id].name, POSTURES[id].desc]));
   h('h4', undefined, 'Drapeau de ralliement', po);
   facts(po, [
     ['Poser', 'barre d’outils, « Ralliement » (touche V), puis un point de la carte, à la souris ou au doigt. Un seul drapeau à la fois : en poser un autre le déplace'],
-    ['Lever', 'retouche le drapeau, ou « Lever le drapeau » dans le bandeau de l’outil'],
+    ['Lever', regesteVerbe() + ' le drapeau, ou « Lever le drapeau » dans le bandeau de l’outil'],
     ['Effet', 'les créatures en Chasse et en Assaut, sans ennemi à portée immédiate, convergent vers le drapeau et attaquent tout humain, avant-poste, bastion ou forteresse à moins de ' + RALLIEMENT.radius + ' tuiles (le cercle pointillé). Les méga-bibittes et les volantes obéissent aussi'],
     ['Ce qui l’ignore', 'Garde et Patrouille des lignes gardent leur rôle. Une créature blessée qui se replie rentre d’abord à son foyer'],
     ['Un drapeau par couveuse', 'fiche d’une couveuse ou d’une matrice, Consigne, « Envoyer au drapeau » : « Drapeau général » (par défaut) ou « Poser son drapeau », puis un point de la carte. Seules les créatures écloses de cette couveuse le suivent, à la place du drapeau général, avec le même rayon d’effet'],

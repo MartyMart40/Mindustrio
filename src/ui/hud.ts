@@ -2,6 +2,7 @@
  * Interface : bandeau du haut, barre d'outils, panneaux, messages.
  * Tout le DOM est construit une fois puis mis à jour sur place.
  */
+import { gesteVerbe, gesteMot } from './geste';
 import { organesDuStade } from './stades';
 import {
   BRAIN, CREATURES, DIGEST, DIGESTS, EVOLUTIONS, GAME_NAME, HUMANS, RECIPES, ITEMS, ITEM_ORDER, ORGANS, ORGAN_ORDER, RALLIEMENT, STAGE_NAMES, TENTACLE,
@@ -56,7 +57,7 @@ import { basculerReplie, lireReplie } from './replie';
 import { GLISSE_BOUTON_PX, RAPIDE_KEY, boutonsRapides, colonneRepliee, decalageColonneTiroir, lireRecents, noterRecent, rapideVisible } from './rapide';
 import type { CleRapide } from './rapide';
 import { modeDoigt } from './tactile';
-import { PICK_TEXT } from './pousse';
+import { pickText } from './pousse';
 import { SPEED_LONG_PRESS_MS, rhythmNote, speedLabel, togglePosePref } from './rythme';
 import { adaptVue, pulsionVue } from './milieu';
 import { cibleOrgane, estCible, libelleLancer, noterStock, nonPayable, pourcent, texteEpargne, texteEstimation } from './epargneUi';
@@ -530,7 +531,7 @@ export class Hud {
     // seules les matières utiles : les minerais bruts sont dans le panneau Production
     const stock = h('div', 'vx-stock vx-panel', undefined, top);
     this.stockEl = stock;
-    stock.title = 'Stock : toucher pour le détail (panneau Production)';
+    stock.title = 'Stock : ' + gesteMot('inf') + ' pour le détail (panneau Production)';
     // bande défilante : un glissé horizontal ne doit pas ouvrir Production à son arrivée
     let sx = 0, sl = 0;
     stock.addEventListener('pointerdown', (e) => { sx = e.clientX; sl = stock.scrollLeft; });
@@ -610,7 +611,7 @@ export class Hud {
     // assauts : une ligne, le détail au toucher
     const w = this.pill(side, 'vx-wave');
     this.wavePanel = w.root;
-    w.head.title = 'Prochain assaut : toucher pour le détail';
+    w.head.title = 'Prochain assaut : ' + gesteMot('inf') + ' pour le détail';
     this.waveTitle = h('span', 'vx-h', 'Assaut 1', w.head);
     this.wavePhase = h('span', 'vx-wave-time', '', w.head);
     this.waveShort = h('span', 'vx-pill-line', '', w.head);
@@ -646,7 +647,7 @@ export class Hud {
     const ep = this.pill(side, 'vx-epargne');
     this.epRoot = ep.root;
     this.epRoot.hidden = true;
-    ep.head.title = 'Objectif d’épargne : toucher pour le détail';
+    ep.head.title = 'Objectif d’épargne : ' + gesteMot('inf') + ' pour le détail';
     this.epTitle = h('span', 'vx-h vx-ep-title', '', ep.head);
     h('i', 'vx-ep-mini', undefined, ep.head).appendChild(this.epMiniFill = h('i'));
     h('i', 'vx-pill-caret', undefined, ep.head);
@@ -808,7 +809,7 @@ export class Hud {
     const li = (b: string, t: string): void => { const x = h('li', undefined, undefined, ul); h('b', undefined, b, x); h('span', undefined, t, x); };
     li('Suis la consigne en jaune', ' du cadre Objectifs : elle dit quoi faire, pas à pas.');
     li('Glisse', isCoarse() ? ' pour déplacer la vue, pince deux doigts pour zoomer.' : ' pour déplacer la vue, molette pour zoomer.');
-    li(isCoarse() ? 'Touche une cible' : 'Clique une cible', (isCoarse() ? '' : ' (ou touche K, puis Entrée)') + ' : ça pose ou pousse tout de suite. Annuler reste offert 20 s.');
+    li(gesteVerbe(true) + ' une cible', (isCoarse() ? '' : ' (ou touche K, puis Entrée)') + ' : ça pose ou pousse tout de suite. Annuler reste offert 20 s.');
     h('p', 'vx-intro-pause', 'Le jeu est en pause.', el);
     const ok = h('button', 'vx-btn vx-btn-evo', 'Compris', el);
     ok.addEventListener('click', () => this.dismissIntro());
@@ -1056,7 +1057,7 @@ export class Hud {
         const t: Tool = c === 'tentacule' ? { kind: 'tentacule' } : { kind: 'organe', organ: c as OrganId };
         const nom = c === 'tentacule' ? 'Tentacule' : ORGANS[c as OrganId].name;
         const b = h('button', 'vx-tool vx-rapide-btn', undefined, this.rapideEl);
-        b.title = nom + ' : toucher pour prendre, glisser vers la carte pour poser';
+        b.title = nom + ' : ' + gesteMot('inf') + ' pour prendre, glisser vers la carte pour poser';
         b.setAttribute('aria-label', nom);
         b.appendChild(c === 'tentacule' ? icon(drawTentacleIcon) : icon((g, x, y, u) => drawOrgan(g, c as OrganId, x, y, u, 0, ORGANS[c as OrganId].color)));
         let st: { id: number; x: number; y: number; drag: boolean } | null = null;
@@ -1333,7 +1334,7 @@ export class Hud {
     h('span', 'vx-hide-phone', 'En série', this.modeSerie);
     h('span', 'vx-only-phone', 'Série', this.modeSerie);
     this.modeSerie.setAttribute('aria-label', 'En série');
-    this.modeSerie.title = 'Poser à chaque toucher, sans confirmer : murs de parois, rangées d’épines';
+    this.modeSerie.title = 'Poser à chaque ' + gesteMot('nom') + ', sans confirmer : murs de parois, rangées d’épines';
     this.modeSerie.hidden = true;
     this.modeSerie.addEventListener('click', () => { this.act.toggleSerie(); });
     // « Lever le drapeau » : seulement avec l'outil Ralliement et un drapeau posé
@@ -1485,7 +1486,7 @@ export class Hud {
     this.modeStart.textContent = '';
     this.modeStart.classList.toggle('vx-picking', picking);
     if (picking) {
-      h('b', undefined, isCoarse() ? PICK_TEXT : PICK_TEXT.replace(/^Touche/, 'Clique'), this.modeStart);
+      h('b', undefined, pickText(), this.modeStart);
       this.modeChange.hidden = true;
       this.modeDeposit.hidden = true;
       this.modeAuto.hidden = true;
@@ -1495,7 +1496,7 @@ export class Hud {
     h('span', undefined, 'Départ : ', dep);
     if (depart === 'tentacule') h('b', 'vx-hide-phone', 'ce ', dep);
     h('b', undefined, depart === 'auto' ? 'automatique' : depart === 'cerveau' ? 'cerveau' : 'tentacule', dep);
-    if (depart !== 'auto') h('span', 'vx-hide-phone', isCoarse() ? ', touche une cible' : ', clique une cible', dep);
+    if (depart !== 'auto') h('span', 'vx-hide-phone', ', ' + gesteVerbe() + ' une cible', dep);
     const rc = h('span', 'vx-mode-roots' + (full ? ' vx-full' : ''), undefined, this.modeStart);
     h('span', undefined, 'Racines ', rc);
     h('span', undefined, isFinite(max) ? roots + ' sur ' + max : String(roots), rc);
@@ -2967,7 +2968,7 @@ export class Hud {
     setText(this.modeRhythmShort, note);
     this.modeRhythm.hidden = !note;
     setClass(this.speedBtn, 'vx-slow', !!note);
-    { const slow = getPref('pose') !== 'normal'; setClass(this.modePose, 'vx-on', slow); this.modePose.setAttribute('aria-pressed', slow ? 'true' : 'false'); this.modePose.setAttribute('aria-label', slow ? 'Ralenti de pose actif, toucher pour le couper' : 'Ralenti de pose coupé, toucher pour l’activer'); }
+    { const slow = getPref('pose') !== 'normal'; setClass(this.modePose, 'vx-on', slow); this.modePose.setAttribute('aria-pressed', slow ? 'true' : 'false'); this.modePose.setAttribute('aria-label', slow ? 'Ralenti de pose actif, ' + gesteMot('inf') + ' pour le couper' : 'Ralenti de pose coupé, ' + gesteMot('inf') + ' pour l’activer'); }
 
     // outils
     // apparition progressive : tant que le tutoriel est en cours au stade 1, les organes verrouillés (et les catégories qui n'ont que ça) restent cachés

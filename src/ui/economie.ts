@@ -3,6 +3,7 @@
  * dire quoi faire de cette biomasse (glandes, digesteurs, pousser vers un gisement). Logique pure, sans DOM :
  * le HUD l'affiche dans la pastille Objectifs quand le guide de défense n'a rien de plus pressant.
  */
+import { gesteVerbe } from './geste';
 import { EVOLUTIONS, ORGANS } from '../content/content';
 import { canEvolve, canOverdrive, evolutionCost } from '../sim/evolution';
 import { OVERDRIVE } from '../content/content';
@@ -151,7 +152,7 @@ export function economieAdvice(state: GameState, ctx: EcoCtx = {}): DefenseAdvic
     return {
       id: 'eco-surregime', test: never,
       text: 'Le stade ' + st.nom.replace(/^Stade /, '') + ' attend ' + m[lent] + ' ' + (lent === 'or' ? 'd’or' : 'de fer') + ' : lance le Surrégime',
-      step: () => 'Touche le bouton Surrégime : absorption plus rapide de moitié pendant ' + Math.round(OVERDRIVE.ticks / TPS) + ' s, pour ' + OVERDRIVE.cost + ' de biomasse.',
+      step: (_tool, touch) => gesteVerbe(true, touch) + ' le bouton Surrégime : absorption plus rapide de moitié pendant ' + Math.round(OVERDRIVE.ticks / TPS) + ' s, pour ' + OVERDRIVE.cost + ' de biomasse.',
     };
   }
   // 5. la biomasse déborde et rien d'autre ne la réclame : l'offrande au cerveau-mère, en gardant de quoi passer le stade

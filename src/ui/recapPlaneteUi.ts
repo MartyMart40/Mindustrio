@@ -5,6 +5,7 @@
  * Partager (copie un résumé en texte) et Continuer (lance le voyage). Classes .vr-, styles dans recap.css.
  * Rien ici ne touche la simulation. En Effets réduits, les courbes sont posées d'un coup, sans tracé animé.
  */
+import { gesteVerbe } from './geste';
 import './recap.css';
 import { h } from './dom';
 import { boucleTab } from './focus';
@@ -127,7 +128,7 @@ export class EcranRecap {
     const zone = h('div', 'vr-zone', undefined, sec);
     const lecture = h('p', 'vr-lecture', undefined, sec);
     lecture.setAttribute('aria-live', 'polite');
-    const defaut = 'Survole ou touche les courbes pour lire un instant précis.';
+    const defaut = 'Survole ou ' + gesteVerbe() + ' les courbes pour lire un instant précis.';
     lecture.textContent = defaut;
 
     const j = d.journal;

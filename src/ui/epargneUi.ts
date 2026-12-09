@@ -2,6 +2,7 @@
  * Objectif d'épargne, côté interface : logique pure (texte de la pastille, estimation du temps restant au rythme actuel,
  * avertissement quand un geste entame l'épargne, conseil devant une fiche trop chère). Le DOM vit dans hud.ts.
  */
+import { gesteVerbe } from './geste';
 import { CREATURES, ORGANS } from '../content/content';
 import { evolutionCost } from '../sim/evolution';
 import { reserveEpargne, vueEpargne } from '../sim/epargne';
@@ -148,5 +149,5 @@ export function avertissementEpargne(state: GameState, cmd: Command): string | n
 
 /** Conseil devant une fiche trop chère, une seule fois par cible : à quoi sert « Épargner ». */
 export function conseilTropCher(nom: string): string {
-  return nom + ' est trop cher pour l’instant. Touche « Épargner » : la colonie garde alors de côté ce qu’il faut (nodules, glandes et méga-bibittes concurrentes attendent), pendant que défense et réparations continuent.';
+  return nom + ' est trop cher pour l’instant. ' + gesteVerbe(true) + ' « Épargner » : la colonie garde alors de côté ce qu’il faut (nodules, glandes et méga-bibittes concurrentes attendent), pendant que défense et réparations continuent.';
 }

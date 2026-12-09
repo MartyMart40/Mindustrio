@@ -127,7 +127,7 @@ describe('textes', () => {
   });
   it('texteColle : les quatre cas', () => {
     const a = texteColle(null);
-    expect(a).toMatchObject({ text: 'Plan en main : touche où le coller.', ok: false, action: 'Poser', cancel: 'Fini' });
+    expect(a).toMatchObject({ text: 'Plan en main : clique où le coller.', ok: false, action: 'Poser', cancel: 'Fini' });
     const b = texteColle(cp(5, 5, 5));
     expect(b.ok).toBe(true);
     expect(b.text).toBe('Coller 5 organes : 125 de biomasse');

@@ -2,6 +2,7 @@
  * Le tentacule prévisible au doigt : le premier toucher PROPOSE (tracé, départ, coût), rien n'est dépensé,
  * puis le joueur confirme. Logique pure et textes, sans DOM ; l'état de la proposition vit dans app.ts.
  */
+import { gesteVerbe } from './geste';
 import type { GrowthPlan, Pt } from '../sim/types';
 import { tkeyX, tkeyY } from '../sim/types';
 
@@ -111,5 +112,5 @@ export function pickOrigin(cands: Pt[], wx: number, wy: number, tol = ORIGIN_PIC
 }
 
 /** Le texte de la ligne du bandeau quand on choisit le départ. */
-export const PICK_TEXT = 'Touche le tentacule ou le cerveau d’où partir';
+export const pickText = (coarse?: boolean): string => gesteVerbe(true, coarse) + ' le tentacule ou le cerveau d’où partir';
 export const PICK_FAIL = 'Aucun tentacule relié ici.';

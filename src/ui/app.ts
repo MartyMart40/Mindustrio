@@ -2,6 +2,7 @@
  * Point d'entrée de l'interface : construit le DOM, fait tourner la boucle,
  * traduit les gestes du joueur en commandes pour la simulation.
  */
+import { gesteVerbe } from './geste';
 import { ARCHE, FANAL, METEO, METEO_WARN, ADAPTS, PULSIONS, BOONS, GENES, PALIERS, SITES, SITE_RULES, biomeOf, ANIMALS, CONQUEST, CREATURES, MYCELIUM_SPACING, POCHE_SPILL, ORGAN_ORDER as ALL_ORGANS, OUTPOST, EVOLUTIONS, HUMANS, BOSS, estBoss, NODULE_RESERVE, ITEMS, ITEM_ORDER, NODES, ORGANS, ORGAN_ORDER, RECIPES, STAGE_NAMES, TENTACLE } from '../content/content';
 import { TPS, Terrain, tkey, tkeyX, tkeyY } from '../sim/types';
 import type { CibleEpargne, CmdResult, Command, Cost, CreatureId, Difficulty, Fx, GameState, GrowthPlan, Organ, OrganId, PostureId, Pt } from '../sim/types';
@@ -1536,7 +1537,7 @@ export function mount(root: HTMLElement): void {
     ecrireCarnet(carnet);
     sfx.play('ui'); vibre(VIBRE_PLAN);
     prendrePlan(items, null);
-    hud.toast('Plan copié : ' + resumePlan(items) + '. Touche où le coller.', 'good', undefined, 'plan');
+    hud.toast('Plan copié : ' + resumePlan(items) + '. ' + gesteVerbe(true) + ' où le coller.', 'good', undefined, 'plan');
   }
   function ficheNextPlan(): void {
     carnet = planSuivant(carnet);
@@ -3208,7 +3209,7 @@ export function mount(root: HTMLElement): void {
         case 'epargneReunie': {
           const nom = nomCible(ev.kind, ev.id);
           hud.banner('Épargne réunie', true);
-          hud.toast('Épargne réunie pour ' + nom + ' : ' + (ev.kind === 'organe' ? 'touche « Poser » dans la pastille Épargne, puis choisis l’emplacement.' : 'touche « Lancer » dans la pastille Épargne (la couvaison commence, le prix est payé à la naissance).'), 'good', undefined, 'epargne');
+          hud.toast('Épargne réunie pour ' + nom + ' : ' + (ev.kind === 'organe' ? gesteVerbe() + ' « Poser » dans la pastille Épargne, puis choisis l’emplacement.' : gesteVerbe() + ' « Lancer » dans la pastille Épargne (la couvaison commence, le prix est payé à la naissance).'), 'good', undefined, 'epargne');
           sfx.play('ui');
           break;
         }
@@ -3257,7 +3258,7 @@ export function mount(root: HTMLElement): void {
           break;
         }
         case 'adaptOffre':
-          hud.toast('Ton essaim peut s’adapter : touche Adaptation pour choisir.', 'good', undefined, 'adapt');
+          hud.toast('Ton essaim peut s’adapter : ' + gesteVerbe() + ' Adaptation pour choisir.', 'good', undefined, 'adapt');
           sfx.play('gain');
           break;
         case 'adaptPrise': {
@@ -4141,7 +4142,7 @@ export function mount(root: HTMLElement): void {
           else bar = proposalText(proposal.plan, game.stock.biomasse);
         }
         else if (pontVise) { bar = barrePont(game, pontVise, pontCible); onOk = confirmPont; onNo = clearPending; }
-        else if (drapeauVise) { bar = { text: 'Touche un point de la carte pour y planter le drapeau de cette couveuse.', ok: true, action: 'Annuler' }; onOk = clearPending; onNo = clearPending; }
+        else if (drapeauVise) { bar = { text: gesteVerbe(true) + ' un point de la carte pour y planter le drapeau de cette couveuse.', ok: true, action: 'Annuler' }; onOk = clearPending; onNo = clearPending; }
         else if (rucheVise) { bar = game.organs.get(rucheVise)?.type === 'vessie' ? barreVessie(game, rucheVise, rucheCible) : barreRuche(game, rucheVise, rucheCible); onOk = confirmRuche; onNo = clearPending; }
         else if (archeVise) { bar = barreArche(game, archeCible); onOk = confirmArche; onNo = clearPending; }
         else if (krakenVise) { bar = barreKraken(game, krakenCible); onOk = confirmKraken; onNo = clearPending; }

@@ -3,6 +3,7 @@
  * vitesse, heure), la visée « touche la carte », les textes. Le panneau ne touche jamais à la simulation : chaque geste
  * passe par une commande `bac` que l'application envoie (rejouable, sauvegardable). Le haut du fichier est pur.
  */
+import { gesteVerbe, gesteMot } from './geste';
 import { CREATURES, HUMANS, METEO, ORGANS, ORGAN_ORDER, STAGE_NAMES, biomeOf } from '../content/content';
 import { BAC_PLANETES, BAC_PLUS, BAC_STADES, creaturesBac, bossBac, humainsBac } from '../sim/bac';
 import type { BacAct, CreatureId, GameState, HumanId, MeteoId, OrganId } from '../sim/types';
@@ -33,10 +34,10 @@ export function nomVisee(v: Visee): string {
 /** Texte de la barre du bas quand une visée est armée. */
 export function texteVisee(v: Visee): string {
   const n = nomVisee(v);
-  if (v.k === 'organe') return 'Bac à sable : touche une tuile du tapis pour poser ' + n + ' achevé. Chaque toucher en pose un.';
-  if (v.k === 'creature' && CREATURES[v.id].kraken === true) return 'Bac à sable : touche un grand lac pour y faire naître ' + n + '.';
-  if (v.k === 'creature' && CREATURES[v.id].flying !== true) return 'Bac à sable : touche le sol pour faire apparaître ' + n + '. Chaque toucher en fait un.';
-  return 'Bac à sable : touche la carte pour faire apparaître ' + n + '. Chaque toucher en fait un.';
+  if (v.k === 'organe') return 'Bac à sable : ' + gesteVerbe() + ' une tuile du tapis pour poser ' + n + ' achevé. Chaque ' + gesteMot('nom') + ' en pose un.';
+  if (v.k === 'creature' && CREATURES[v.id].kraken === true) return 'Bac à sable : ' + gesteVerbe() + ' un grand lac pour y faire naître ' + n + '.';
+  if (v.k === 'creature' && CREATURES[v.id].flying !== true) return 'Bac à sable : ' + gesteVerbe() + ' le sol pour faire apparaître ' + n + '. Chaque ' + gesteMot('nom') + ' en fait un.';
+  return 'Bac à sable : ' + gesteVerbe() + ' la carte pour faire apparaître ' + n + '. Chaque ' + gesteMot('nom') + ' en fait un.';
 }
 
 /** La commande qui répond à un toucher en (x, y) avec la visée v. */
@@ -132,7 +133,7 @@ export class BacPanel {
     const ids = creaturesBac();
     for (const id of ids) {
       const d = CREATURES[id];
-      bouton(crea, d.name, () => this.act.viser({ k: 'creature', id }), d.mega === true ? 'vx-bac-mega' : '', (d.desc ? d.desc + ' ' : '') + (d.kraken === true ? 'Se touche sur un grand lac.' : 'Se pose en touchant la carte.'));
+      bouton(crea, d.name, () => this.act.viser({ k: 'creature', id }), d.mega === true ? 'vx-bac-mega' : '', (d.desc ? d.desc + ' ' : '') + (d.kraken === true ? 'Se ' + gesteVerbe() + ' sur un grand lac.' : 'Se pose en ' + gesteMot('ger') + ' la carte.'));
     }
 
     const boss = section('Faire apparaître : boss');
