@@ -391,6 +391,20 @@ export class Juice {
         if (this.vis(ev.x, ev.y, 14)) this.shake(3);
         break;
       }
+      case 'portiqueMarque': {
+        // le portique annonce ses points de largage : une onde rouge part de lui
+        this.ring(ev.x, ev.y, 0.6, 9, 1.0, C_ROUGE, 0.28, true);
+        break;
+      }
+      case 'portiqueLargue': {
+        // un conteneur touche le sol et s'ouvre : onde rouge, poussière, un tremblement bref (rien en Effets réduits)
+        this.ring(ev.x, ev.y, 0.6, 4.5, 0.8, C_ROUGE, 0.3, true);
+        this.ring(ev.x, ev.y, 0.4, 3, 0.6, C_TERRE, 0.22, true);
+        if (this.calm || this.reduced) break;
+        this.burst(ev.x, ev.y, 20, 0.7, 3.2, 0.9, 0.15, C_TERRE, C_TERRE2, 3);
+        if (this.vis(ev.x, ev.y, 14)) this.shake(2);
+        break;
+      }
       case 'pompePlante': {
         // la Pompe-vampire se plante : onde de choc verte, gerbe de terre, un tremblement bref (rien en Effets réduits)
         this.ring(ev.x, ev.y, 0.6, 7, 1.0, C_BIO, 0.3, true);

@@ -411,7 +411,7 @@ export type HumanId = 'soldat' | 'incinerateur' | 'marcheur' | 'drone' | 'titan'
   // convoi de ravitaillement : camion blindé (jamais tiré dans un assaut, voir convoi.ts)
   | 'camion';
 /** Identifiants des boss humains (ceux dont HUMANS[id].boss est vrai : voir `estBoss` dans content.ts). Ajouter un boss : l'ajouter ici. */
-export type BossId = 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'pompe' | 'regie';
+export type BossId = 'mecha' | 'croiseur' | 'zeppelin' | 'rouleau' | 'gyrodyne' | 'moissonneuse' | 'phare' | 'pompe' | 'regie' | 'portique';
 export interface Human {
   id: number; type: HumanId; x: number; y: number;
   hp: number; maxHp: number; cooldown: number;
@@ -466,6 +466,8 @@ export interface Human {
   sx?: number; sy?: number; st?: number;
   /** Tour-phare : voir phare.ts pour les champs utilisés. */
   /** Régie-antenne : voir regie.ts pour les champs utilisés (cd3 phase, cd2 tics de phase, nac = [vie de l'antenne], hp0 et bq = blindage). */
+  /** Portique-largueur : voir portique.ts pour les champs utilisés (cd3 phase, cd2 tics de phase, drops = largages faits, (sx, sy) = départ, pts = points de largage annoncés, hp0 et bq = blindage). */
+  pts?: number[];
   /** Pompe-vampire : contenu de la cuve et réserve de départ par matière (voir pompe.ts). */
   cuve?: number[];
   /** Moissonneuse-trancheuse : réserve de dégâts que son blindage encaisse encore (voir BOSS.moissonneuse.plafond). */
@@ -812,6 +814,8 @@ export type SimEvent =
   | { type: 'regieRepli'; x: number; y: number }
   | { type: 'regieDeploie'; x: number; y: number }
   | { type: 'regieAntenne'; x: number; y: number }
+  | { type: 'portiqueMarque'; x: number; y: number; n: number }
+  | { type: 'portiqueLargue'; x: number; y: number }
   | { type: 'bossCanon'; x: number; y: number; tx: number; ty: number }
   | { type: 'bossBombe'; x: number; y: number; r: number }
   | { type: 'bossTombe'; boss: HumanId; x: number; y: number; reward: Cost }

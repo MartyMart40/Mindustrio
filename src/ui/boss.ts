@@ -8,7 +8,9 @@ import { branchesFragiles } from '../sim/tentacles';
 import { phareExposee, phareLanterneVive } from '../sim/phare';
 import { pompePlafondMatiere, pompeRemplissage } from '../sim/pompe';
 import { regieAntenneVive, regieRepliee } from '../sim/regie';
+import { portiqueDecharge, portiqueFronts } from '../sim/portique';
 import { estNuit } from '../sim/noctule';
+import { TPS } from '../sim/types';
 import type { Cost, GameState, HumanId, Pt } from '../sim/types';
 
 /** Vrai pour un type de boss. */
@@ -60,6 +62,13 @@ function etatRegie(h: { cd3?: number; nac?: number[] }): string {
   return 'antenne déployée';
 }
 
+/** Portique-largueur : mot affiché dans la barre selon son état (cd3 : 0 chargé, 1 déchargé et exposé, 3 départ ; pts : points de largage annoncés au sol). */
+function etatPortique(h: { cd3?: number; pts?: number[]; drops?: number }): string {
+  if (h.cd3 === 3) return 'repart';
+  if (portiqueDecharge(h)) return 'déchargé, exposé';
+  return h.pts !== undefined ? 'largage dans quelques secondes : ' + portiqueFronts(h.drops ?? 0) + ' fronts' : 'chargé, blindé';
+}
+
 /** Pompe-vampire : mot affiché dans la barre selon son état (cd3 : 0 en route, 1 plantée : elle aspire, 2 cuve pleine, 3 départ). */
 function etatPompe(h: { cd3?: number }): string {
   return h.cd3 === 1 ? 'aspire ton stock' : h.cd3 === 2 ? 'cuve pleine' : h.cd3 === 3 ? 'repart' : 'en route';
@@ -72,7 +81,7 @@ export function bossBarre(state: GameState): BossBarre | null {
   for (const h of state.humans.values()) {
     if (h.hp <= 0 || !estBossType(h.type)) continue;
     n++;
-    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac, etat: h.type === 'rouleau' ? (h.cd3 === 1 ? 'soupape ouverte' : 'blindé') : h.type === 'gyrodyne' ? ETAT_GYRODYNE[h.cd3 ?? 0] ?? '' : h.type === 'moissonneuse' ? etatMoissonneuse(h) : h.type === 'phare' ? etatPhare(h) : h.type === 'pompe' ? etatPompe(h) : h.type === 'regie' ? etatRegie(h) : '', cuve: h.type === 'pompe' ? (h.cuve === undefined ? 0 : pompeRemplissage(h)) : null };
+    if (best === null || h.maxHp > best.maxHp || (h.maxHp === best.maxHp && h.hp > best.hp)) best = { type: h.type, hp: h.hp, maxHp: h.maxHp, nac: h.nac, etat: h.type === 'rouleau' ? (h.cd3 === 1 ? 'soupape ouverte' : 'blindé') : h.type === 'gyrodyne' ? ETAT_GYRODYNE[h.cd3 ?? 0] ?? '' : h.type === 'moissonneuse' ? etatMoissonneuse(h) : h.type === 'phare' ? etatPhare(h) : h.type === 'pompe' ? etatPompe(h) : h.type === 'regie' ? etatRegie(h) : h.type === 'portique' ? etatPortique(h) : '', cuve: h.type === 'pompe' ? (h.cuve === undefined ? 0 : pompeRemplissage(h)) : null };
   }
   if (best === null) return null;
   const frac = Math.max(0, Math.min(1, best.maxHp > 0 ? best.hp / best.maxHp : 0));
@@ -83,14 +92,14 @@ export function bossBarre(state: GameState): BossBarre | null {
 /**
  * Prochain assaut de boss à partir de l'assaut courant (inclus s'il est en calme), ou null s'il n'y en a pas dans les 40 prochains.
  * Le boss de l'assaut annoncé est celui décidé par la simulation ; les suivants sont prévus d'après le stade actuel. `sansMecha` :
- * saute le Mécha-goliath ; `sansRouleau` : saute les boss d'épreuve (Rouleau-forge, Gyrodyne-faucheur, Moissonneuse-trancheuse, Tour-phare, Pompe-vampire, Régie-antenne). Pur.
+ * saute le Mécha-goliath ; `sansRouleau` : saute les boss d'épreuve (Rouleau-forge, Gyrodyne-faucheur, Moissonneuse-trancheuse, Tour-phare, Pompe-vampire, Régie-antenne, Portique-largueur). Pur.
  */
 export function bossProchain(state: GameState, sansMecha = false, sansRouleau = false): { boss: HumanId; assaut: number } | null {
   const w = state.waves;
   const from = w.phase === 'assaut' ? w.number + 1 : w.number;
   for (let n = from; n < from + 40; n++) {
     const b = bossDe(state, n);
-    if (b !== null && !(sansMecha && b === 'mecha') && !(sansRouleau && (b === 'rouleau' || b === 'gyrodyne' || b === 'moissonneuse' || b === 'phare' || b === 'pompe' || b === 'regie'))) return { boss: b, assaut: n };
+    if (b !== null && !(sansMecha && b === 'mecha') && !(sansRouleau && (b === 'rouleau' || b === 'gyrodyne' || b === 'moissonneuse' || b === 'phare' || b === 'pompe' || b === 'regie' || b === 'portique'))) return { boss: b, assaut: n };
   }
   return null;
 }
@@ -115,6 +124,11 @@ export function premierBoss(planet: number): { boss: HumanId; assaut: number } {
  * l'arrivée au stade 4. Pur.
  */
 export function preavisBoss(planet: number, stade: number, numero: number, mechaDone = false, vu: (id: string) => boolean = () => false): { id: string; texte: string } | null {
+  // Portique-largueur : l'épreuve des plusieurs fronts, trois assauts avant, avec la parade à poser
+  const Pq = BOSS.portique;
+  if (Pq.force === 0 && bossOf(planet, Pq.assaut) === 'portique' && numero < Pq.assaut && numero >= Pq.assaut - PREAVIS_BOSS_ASSAUTS && !vu('boss-preavis:portique:' + planet)) {
+    return { id: 'boss-preavis:portique:' + planet, texte: 'Un ' + HUMANS.portique.name + ' viendra à l’assaut ' + Pq.assaut + ' : il largue des escouades sur plusieurs côtés de ton cerveau à la fois (' + Pq.fronts + ' fronts, puis jusqu’à ' + Pq.frontsMax + '), à ' + Pq.anneau + ' tuiles environ. Des anneaux rouges au sol annoncent chaque point ' + Math.round(Pq.marque / TPS) + ' s avant. Garde des défenses sur tous les côtés, plutôt qu’un seul gros bloc, et une meute prête à courir où il faut : vide, le portique s’arrête et s’expose.' };
+  }
   // Régie-antenne : l'épreuve du drapeau de ralliement et des postures, trois assauts avant, avec la parade à poser
   const Rg = BOSS.regie;
   if (Rg.force === 0 && bossOf(planet, Rg.assaut) === 'regie' && numero < Rg.assaut && numero >= Rg.assaut - PREAVIS_BOSS_ASSAUTS && !vu('boss-preavis:regie:' + planet)) {
@@ -158,6 +172,7 @@ export function preavisBoss(planet: number, stade: number, numero: number, mecha
 
 /** Phrase d'annonce d'un boss, pour le panneau Assaut et la notification. */
 export function bossAnnonce(boss: HumanId, assaut: number): string {
+  if (boss === 'portique') return 'Assaut ' + assaut + ' : le Portique-largueur approche. Épreuve : plusieurs fronts à la fois. Des anneaux rouges annoncent où ses conteneurs tombent autour de ton cerveau : tiens tous les côtés, et frappe-le quand il est vide.';
   if (boss === 'regie') return 'Assaut ' + assaut + ' : la Régie-antenne approche. Épreuve : le drapeau de ralliement et les postures. Elle brouille tes créatures dans un grand cercle bleu et coordonne son escorte : regroupe ta meute avec un drapeau hors du cercle, et frappe quand l’antenne se replie.';
   if (boss === 'pompe') return 'Assaut ' + assaut + ' : la Pompe-vampire approche. Épreuve : ton économie. Elle se plante près du cerveau et aspire ton stock vers sa cuve (jauge verte) : abats-la avant que la cuve soit pleine pour en récupérer l’essentiel.';
   if (boss === 'phare') return 'Assaut ' + assaut + ' : la Tour-phare approche. Épreuve : la nuit et le Fanal. Son faisceau révèle et fragilise ce qu’il éclaire ; un Fanal allumé le détourne, et sa lanterne s’expose quand elle surchauffe : tire dessus.';
@@ -171,6 +186,7 @@ export function bossAnnonce(boss: HumanId, assaut: number): string {
 
 /** Résumé d'un boss pour la ligne d'état du panneau Assaut. */
 export function bossResume(boss: HumanId): string {
+  if (boss === 'portique') return 'le Portique-largueur mène la charge : il lâche des escouades sur plusieurs côtés à la fois (anneaux rouges au sol). Défends tous les côtés, puis meute sur lui quand il est vide.';
   if (boss === 'regie') return 'la Régie-antenne mène la charge : son antenne brouille drapeau et postures dans le cercle bleu. Ralliement hors du cercle, puis meute sur elle quand l’antenne se replie.';
   if (boss === 'pompe') return 'la Pompe-vampire mène la charge : elle se plante et aspire ton stock par un tuyau vert jusqu’au cerveau. Abats-la avant que sa cuve soit pleine.';
   if (boss === 'phare') return 'la Tour-phare mène la charge : son faisceau balaie tes organes et renforce l’escorte. Un Fanal allumé le détourne ; abats la lanterne quand elle surchauffe.';
@@ -185,6 +201,7 @@ export function bossResume(boss: HumanId): string {
 
 /** Conseil court d'affrontement, affiché une fois. */
 export function bossConseil(boss: HumanId): string {
+  if (boss === 'portique') return 'Le Portique-largueur roule vers ton cerveau jusqu’à ' + BOSS.portique.arret + ' tuiles, sans jamais le toucher ni tirer. Chargé (' + Math.round(BOSS.portique.charge / TPS) + ' s), il est blindé : il ne subit que ' + Math.round(BOSS.portique.blinde * 100) + ' % des dégâts. ' + Math.round(BOSS.portique.marque / TPS) + ' s avant d’ouvrir ses conteneurs, des anneaux rouges marquent au sol, sur un cercle de ' + BOSS.portique.anneau + ' tuiles autour de ton cerveau, les points de largage : ' + BOSS.portique.fronts + ' fronts d’abord, jusqu’à ' + BOSS.portique.frontsMax + ' ensuite. Une escouade de ' + BOSS.portique.soldats + ' soldats et ' + BOSS.portique.incinerateurs + ' incinérateur débarque à chaque point (un marcheur de plus dès le ' + (BOSS.portique.marcheurDes + 1) + 'e largage). Puis le portique, vide, s’arrête ' + Math.round(BOSS.portique.decharge / TPS) + ' s et subit ' + Math.round(BOSS.portique.ouvert * 100) + ' % des dégâts (anneau rouge autour de lui) : c’est la fenêtre. Contre-jeu : des défenses sur tous les côtés du cerveau plutôt qu’un seul bloc, ton drapeau de ralliement déplacé vers le front le plus chargé, et ta meute lancée sur lui quand il est vide.';
   if (boss === 'regie') return 'La Régie-antenne roule vers ton cerveau jusqu’à ' + BOSS.regie.arret + ' tuiles, sans jamais le toucher. Antenne déployée (' + Math.round(BOSS.regie.deploie / 30) + ' s), elle brouille les phéromones dans un cercle de ' + BOSS.regie.rayon + ' tuiles : tes créatures qui y entrent oublient le drapeau de ralliement et les postures de leur couveuse (retour à la Chasse simple) et ses humains y frappent ' + Math.round((BOSS.regie.bonus - 1) * 100) + ' % plus fort, ordres coordonnés (traits bleus). Tes défenses fixes ne sont pas brouillées. Puis l’antenne se replie ' + Math.round(BOSS.regie.recharge / 30) + ' s pour recharger : plus de brouillage, la Régie s’arrête et s’expose (anneau rouge). Tant que l’antenne tient, la coque ne subit que ' + Math.round(BOSS.regie.fuite * 100) + ' % des dégâts, et ' + Math.round(BOSS.regie.fuiteRepli * 100) + ' % pendant la recharge. Contre-jeu : plante le drapeau de ralliement hors du cercle (les créatures s’y regroupent), puis lance la meute dessus quand l’antenne se replie ; abats l’antenne pour couper le brouillage pour de bon.';
   if (boss === 'pompe') return 'La Pompe-vampire ne tire pas : elle roule jusqu’à ' + BOSS.pompe.plante + ' tuiles du cerveau, se plante et aspire une fois par seconde une part de ton stock (biomasse, fer, chitine) vers sa cuve de verre, un long tuyau vert la reliant au cerveau. Elle ne prend jamais plus de ' + Math.round(BOSS.pompe.plafond * 100) + ' % de ce que tu avais à son arrivée (' + BOSS.pompe.plafondAbs + ' par matière au plus), et jamais sous ' + BOSS.pompe.plancherBio + ' de biomasse : pas de famine à cause d’elle. La jauge verte sous sa barre montre sa cuve. Abats-la avant qu’elle soit pleine : à sa chute, ' + Math.round(BOSS.pompe.rendu * 100) + ' % de la cuve te revient, plus un butin. Cuve pleine, elle ferme ses vannes et repart avec tout. Pour t’en protéger : une défense forte autour du cerveau, et un revenu qui remplace vite ce qu’elle prend.';
   if (boss === 'phare') return 'La Tour-phare roule lentement vers ton cerveau, sans jamais le toucher. Son grand faisceau (tache de ' + BOSS.phare.rayon + ' tuiles) glisse d’organe en organe : ce qu’il éclaire rougit, encaisse ' + Math.round(BOSS.zeppelin.litMult * 100) + ' % des dégâts pendant ' + Math.round(BOSS.phare.lit / 30) + ' s et reçoit les tirs de son canon-lampe ; les soldats dans la lumière frappent ' + Math.round((BOSS.phare.bonus - 1) * 100) + ' % plus fort et les noctules éblouies fuient. Tant que sa lanterne tient, la tour ne subit que ' + Math.round(BOSS.phare.fuite * 100) + ' % des dégâts (le reste va à la lanterne, sous sa lentille). Toutes les ' + Math.round((BOSS.phare.balayage + BOSS.phare.extinction) / 30) + ' s, elle s’arrête et surchauffe ' + Math.round(BOSS.phare.extinction / 30) + ' s : faisceau éteint, lanterne rouge et exposée, qui encaisse bien plus. Contre-jeu : la nuit, un Fanal allumé à moins de ' + BOSS.phare.leurre + ' tuiles capte son faisceau et l’arrête à ' + BOSS.phare.arret + ' tuiles de lui (de jour il reste inerte) ; ailleurs, concentre le tir sur la lanterne quand elle surchauffe. Une fois la lanterne brisée, plus de lumière du tout : la tour n’est plus qu’une cible, et tes noctules reprennent la nuit.';
@@ -230,6 +247,7 @@ export function bossConseilAerien(state: GameState, boss: HumanId): string | nul
 
 /** Alerte à l'arrivée du boss. */
 export function bossArrivee(boss: HumanId): string {
+  if (boss === 'portique') return 'Le Portique-largueur arrive, ses conteneurs pleins !';
   if (boss === 'regie') return 'La Régie-antenne brouille tes phéromones !';
   if (boss === 'pompe') return 'La Pompe-vampire est sur nous : elle va aspirer ton stock !';
   if (boss === 'phare') return 'La Tour-phare balaie la nuit de son faisceau !';

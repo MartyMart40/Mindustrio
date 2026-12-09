@@ -298,6 +298,15 @@ export function deserialize(text: string): GameState {
     if (!Number.isFinite(h.bq ?? 0)) h.bq = h.maxHp * BOSS.regie.plafond * BOSS.regie.banque;
     for (const k of ['cd2', 'cd3', 'cdn'] as const) if (!Number.isFinite(h[k] ?? 0)) delete h[k];
   }
+  // Portique-largueur : le blindage, le point de départ, le compteur de largages et les points annoncés d'un exemplaire abîmé sont reconstitués (des points illisibles sont oubliés : ils seront annoncés de nouveau)
+  for (const h of state.humans.values()) if (h.type === 'portique') {
+    if (!Number.isFinite(h.hp0 ?? 0)) h.hp0 = h.hp;
+    if (!Number.isFinite(h.bq ?? 0)) h.bq = h.maxHp * BOSS.portique.plafond * BOSS.portique.banque;
+    if (!Number.isFinite(h.sx ?? 0) || !Number.isFinite(h.sy ?? 0)) { h.sx = h.x; h.sy = h.y; }
+    if (!Number.isFinite(h.drops ?? 0) || (h.drops ?? 0) < 0) h.drops = 0;
+    if (h.pts !== undefined && !(Array.isArray(h.pts) && h.pts.length % 2 === 0 && h.pts.every((v) => Number.isFinite(v)))) delete h.pts;
+    for (const k of ['cd2', 'cd3', 'cdn'] as const) if (!Number.isFinite(h[k] ?? 0)) delete h[k];
+  }
   if (state.megasEclos !== undefined) state.megasEclos = Array.isArray(raw.megasEclos) ? (raw.megasEclos as unknown[]).filter((v): v is CreatureId => typeof v === 'string' && v in CREATURES) : undefined;
   // bac à sable : seuls les réglages connus sont gardés (un état abîmé redevient un bac à sable neutre)
   if (state.bac !== undefined) {

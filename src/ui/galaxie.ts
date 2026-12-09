@@ -75,9 +75,9 @@ export function bossPlanete(n: number): BossAttendu[] {
   let premier = MECHA_ASSAUT_MIN;
   while (premier < MECHA_ASSAUT_MIN + 4 && bossOf(Math.max(1, n), premier, MECHA_STADE) !== 'mecha') premier++;
   const vus: BossAttendu[] = [{ id: 'mecha', nom: HUMANS.mecha.name, assaut: premier, stade: MECHA_STADE }];
-  for (let a = 1; a <= 80 && vus.length < 8; a++) {
+  for (let a = 1; a <= 80 && vus.length < 10; a++) {
     const b = bossOf(Math.max(1, n), a);
-    if (b !== 'croiseur' && b !== 'zeppelin' && b !== 'rouleau' && b !== 'gyrodyne' && b !== 'moissonneuse' && b !== 'phare' && b !== 'pompe' && b !== 'regie') continue;
+    if (b !== 'croiseur' && b !== 'zeppelin' && b !== 'rouleau' && b !== 'gyrodyne' && b !== 'moissonneuse' && b !== 'phare' && b !== 'pompe' && b !== 'regie' && b !== 'portique') continue;
     if (vus.some((v) => v.id === b)) continue;
     vus.push({ id: b, nom: HUMANS[b].name, assaut: a });
   }

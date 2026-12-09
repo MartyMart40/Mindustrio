@@ -3137,6 +3137,11 @@ export function mount(root: HTMLElement): void {
         case 'gyroRage':
           hud.toast('Le Gyrodyne-faucheur fume : il est presque à terre, mais il accélère ses passes.', 'good', { x: ev.x, y: ev.y }, 'boss-rage');
           break;
+        case 'portiqueMarque':
+          // le portique annonce ses points de largage : anneaux rouges au sol, quelques secondes pour réagir
+          if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 90) sfx.play('gyroAlerte');
+          adviseOnce('portique-marque', 'Des anneaux rouges au sol : le Portique-largueur va lâcher une escouade sur chaque point dans ' + Math.round(BOSS.portique.marque / TPS) + ' s, sur plusieurs côtés de ton cerveau. Déplace ton drapeau de ralliement vers le front le plus faible, puis lance ta meute sur le portique quand il est vide.');
+          break;
         case 'regieRepli':
           // l'antenne de la Régie se replie : brouillage coupé, la Régie est exposée, c'est le moment de lancer la meute
           if (Math.hypot(ev.x - cam.x, ev.y - cam.y) < 80) sfx.play('regieRepli');
