@@ -11,6 +11,15 @@ export interface Nouveaute {
 
 export const NOUVEAUTES: Nouveaute[] = [
   {
+    version: 119,
+    titre: 'Des foules plus fluides',
+    date: '2026-12-09',
+    points: [
+      'Les grosses foules d’humains se dessinent environ deux fois plus vite en vue éloignée, et nettement plus vite de près quand plus de 120 humains sont à l’écran. Utile au téléphone quand l’assaut déferle.',
+      'Une lueur rouge discrète au bord de l’écran indique d’où arrive la masse des humains hors champ. Elle grandit avec leur nombre.',
+    ],
+  },
+  {
     version: 118,
     titre: 'Plus confortable au téléphone',
     date: '2026-12-09',
@@ -53,15 +62,6 @@ export const NOUVEAUTES: Nouveaute[] = [
     points: [
       'Rangs 3 et 5 de l’ADN : l’épine tire à travers 2 puis 4 humains alignés, l’aiguillon touche 3 puis 5 volants, la flaque du cracheur s’élargit, le fouet frappe en arc 4 puis 6 humains, et la paroi pique ceux qui la frappent.',
       'Chaque effet se voit : trait doré qui traverse la file, éclats cyan vers les volants, flaque cernée d’un anneau.',
-    ],
-  },
-  {
-    version: 113,
-    titre: 'Nouveau boss : la Régie-antenne',
-    date: '2026-12-08',
-    points: [
-      'Dès la planète 5, assaut 4 : la Régie-antenne déploie une grande antenne qui brouille tes créatures dans un cercle bleu de 10 tuiles (plus de drapeau ni de posture) et coordonne son escorte.',
-      'Épreuve : le drapeau de ralliement. Regroupe ta meute hors du cercle, puis lance-la quand l’antenne se replie pour recharger (7 s toutes les 21 s). Tes défenses fixes ne sont jamais brouillées. Elle ne touche pas le cerveau.',
     ],
   },
 ];
