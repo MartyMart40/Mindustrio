@@ -74,7 +74,7 @@ export function organKill(organ: OrganId, state: GameState): number {
 }
 
 /** Vrai si (x, y) est du côté annoncé (ou tout près du cerveau). */
-function onSide(state: GameState, x: number, y: number, dirs: number[]): boolean {
+export function onSide(state: GameState, x: number, y: number, dirs: number[]): boolean {
   const dx = x - state.brain.x, dy = y - state.brain.y;
   const d = Math.hypot(dx, dy);
   if (d <= DEFENSE.nearBrain) return true;

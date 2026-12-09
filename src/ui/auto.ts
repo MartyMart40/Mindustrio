@@ -13,6 +13,7 @@ import { economieAdvice } from './economie';
 import { besoinSiege } from './conquete';
 import { costText } from './pose';
 import { coutEntier, tuiles } from './pousse';
+import { rouleauManque } from './rouleauGuide';
 
 export type GenreGeste = 'remplacer' | 'renforcer' | 'spawner' | 'usine' | 'siege' | 'camp' | 'rebrancher';
 export interface Geste { genre: GenreGeste; plan: AutoPlan; organ?: OrganId; /** manque annoncé par le guide (renforcer) */ manque?: number; /** spawner : le gisement visé et son nom */ cible?: Pt; nomCible?: string; /** camp : le tentacule à pousser vers le camp de siège */ pousse?: { from: Pt; to: Pt; plan: GrowthPlan }; /** rebrancher : les tentacules qui reconnectent les branches coupées */ rebranche?: PlanRebranche; /** le conseil du guide qui a proposé ce geste */ conseil?: string }
@@ -30,6 +31,11 @@ export function gesteDuGuide(state: GameState, adviceId: string | undefined): Ge
     const n = rep.epinesShort > 0 ? rep.epinesShort : rep.aiguillonsShort;
     if (n <= 0) return null;
     g = { genre: 'renforcer', plan: planRenfort(state, organ, n), organ, manque: n };
+  } else if (adviceId === 'boss-rouleau-prepare') {
+    // la consigne du Rouleau-forge : « Fais-le » pose les épines manquantes (les parois se posent à la main, le bouton Voir montre où)
+    const n = rouleauManque(state).epines;
+    if (n <= 0) return null;
+    g = { genre: 'renforcer', plan: planRenfort(state, 'epine', n), organ: 'epine', manque: n };
   } else if (adviceId === 'def-rebrancher') {
     const rb = planRebrancher(state, { segMin: DEFENSE.cutMin });
     if (rb.pousses.length === 0) return null;

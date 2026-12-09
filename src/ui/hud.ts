@@ -32,8 +32,9 @@ import { economieAdvice } from './economie';
 
 /** secondes de jeu pendant lesquelles le conseil d'économie attend après un conseil de défense, pour ne pas alterner avec lui */
 const GARDE_DEFENSE = { attente: 10 };
-import { defenseAdvice } from './defense';
+import { DEFENSE, defenseAdvice } from './defense';
 import { conseilNeurogel } from './neurogel';
+import { conseilRouleau } from './rouleauGuide';
 import type { DefenseAdvice } from './defense';
 import { DominationPanel, StartScreen, planetName, targetList } from './planet';
 import { CONSEILS_REVUS, INTRO_KEY } from './conseils';
@@ -3276,6 +3277,14 @@ export class Hud {
     if (Math.abs(state.tick - this.adviceTick) >= 15) {
       this.adviceTick = state.tick;
       try { this.advice = defenseAdvice(state, { net: this.net, empty: this.emptyNodules, wasLow: !!this.advice && this.advice.id === 'def-revenu' }); } catch { this.advice = null; }
+      // le Rouleau-forge : la consigne du boss passe devant « il manque des épines » et devant un revenu bas quand le stock paie les épines, jamais devant une coupure ni un revenu à sec
+      try {
+        const r = conseilRouleau(state);
+        // en plein combat, la consigne du boss passe devant tout ; avant, seulement devant « il manque des épines » et un revenu bas payable
+        const combat = r !== null && (r.id === 'boss-rouleau-blinde' || r.id === 'boss-rouleau-soupape');
+        const libre = !this.advice || this.advice.id === 'def-renforcer' || (this.advice.id === 'def-revenu' && state.stock.biomasse >= DEFENSE.reserve);
+        if (r !== null && (combat || (libre && (!this.advice || r.id !== 'boss-rouleau-pret')))) this.advice = r;
+      } catch { /* sans consigne */ }
       if (this.advice) this.defenseSeen = state.tick;
       // la conquête est l'objectif courant : le conseil de siège dit quoi bâtir et où
       const ni = currentIndex(list, done);
